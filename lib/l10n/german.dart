@@ -4549,4 +4549,22 @@ const germanTexts = <String, String>{
   'grade {g}': 'Note {g}',
   'practice': 'Probe',
   '"{name}" is in your tasks': '„{name}" ist in deinen Aufgaben',
+  // practice exams
+  'Practice exam: {name}': 'Probeprüfung: {name}',
+  'Practice exam': 'Probeprüfung',
+  'A practice exam needs at least two cards from the notes of this course.': 'Eine Probeprüfung braucht mindestens zwei Karten aus den Notizen dieses Kurses.',
+  'Questions are cards of this course, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.':
+      'Die Fragen sind Karten dieses Kurses, zuerst die, die du am schlechtesten kannst. Du antwortest ohne Hilfe und mit laufender Uhr und bewertest dich danach selbst anhand der Karten.',
+  'Questions: {n}': 'Fragen: {n}',
+  'Time: {n} minutes': 'Zeit: {n} Minuten',
+  'This card was deleted.': 'Diese Karte wurde gelöscht.',
+  'Mark your answers': 'Bewerte deine Antworten',
+  'Come back to this': 'Später wieder ansehen',
+  'Hand in': 'Abgeben',
+  '(nothing written)': '(nichts geschrieben)',
+  'That would be a {g} on your scale.': 'Das wäre eine {g} auf deiner Skala.',
+  'You got every question right.': 'Du hast jede Frage richtig beantwortet.',
+  '{n} question comes back in your card reviews.': '{n} Frage kommt in deinen Kartenwiederholungen wieder.',
+  '{n} questions come back in your card reviews.': '{n} Fragen kommen in deinen Kartenwiederholungen wieder.',
+  'The result is kept with the course as a practice exam; it does not count towards the grade.': 'Das Ergebnis wird als Probeprüfung beim Kurs gespeichert; es zählt nicht für die Note.',
 };

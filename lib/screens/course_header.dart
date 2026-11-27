@@ -9,6 +9,8 @@ import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
+import '../review/mock_exam.dart';
+import 'mock_exam_screen.dart';
 import 'review_view.dart';
 
 /// A grade as it is written on [scale] (rounded to two places, without zeros at the end).
@@ -44,7 +46,11 @@ class CourseHeader extends StatefulWidget {
   final Future<void> Function(String title, DateTime due)? onAddTask;
   final DateTime Function()? clock;
 
-  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock});
+  /// The folder's name (for the title of a practice exam) and where practice exams are kept; null: no practice exams.
+  final String name;
+  final MockExamRepository? exams;
+
+  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -180,6 +186,13 @@ class _CourseHeaderState extends State<CourseHeader> {
                     },
                     child: const Text('Review'),
                   ),
+                  if (widget.exams != null)
+                    TextButton(
+                      key: const ValueKey('course-mock-exam'),
+                      onPressed: () => startMockExam(context,
+                          course: c, title: tr('Practice exam: {name}', {'name': widget.name}), noteIds: widget.noteIds, cards: widget.cards!, exams: widget.exams!, courses: widget.courses, clock: widget.clock),
+                      child: const Text('Practice exam'),
+                    ),
                 ]),
               ),
           ]),

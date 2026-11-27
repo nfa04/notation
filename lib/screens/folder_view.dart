@@ -41,6 +41,7 @@ import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 import '../data/card_repository.dart';
 import '../review/course.dart';
+import '../review/mock_exam.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import 'course_header.dart';
 
@@ -77,10 +78,11 @@ class FolderView extends StatefulWidget {
   /// deadlines); null: not offered.
   final CourseRepository? courses;
   final CardRepository? cards;
+  final MockExamRepository? exams;
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.events, this.onAddTask});
+  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.exams, this.events, this.onAddTask});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -976,6 +978,8 @@ class _FolderViewState extends State<FolderView> {
           courses: widget.courses!,
           noteIds: [for (final n in _notes) if (n.folderId != null && _subtreeOf(_scope).contains(n.folderId)) n.id],
           cards: widget.cards,
+          exams: widget.exams,
+          name: _folder(_scope)?.name ?? '',
           events: widget.events,
           onAddTask: widget.onAddTask,
         ),

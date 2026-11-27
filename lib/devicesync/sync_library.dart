@@ -53,6 +53,7 @@ bool syncedSetting(String key) =>
     key.startsWith('study_plan:') ||
     // the courses, one key each (see CourseRepository)
     key.startsWith('course:') ||
+    key.startsWith('mock_exam:') ||
     // designed brushes (see BrushLibrary)
     key.startsWith('brush:') ||
     key.startsWith('stylus_') ||

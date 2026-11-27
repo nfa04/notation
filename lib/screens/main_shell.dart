@@ -66,6 +66,7 @@ import '../events/event_sources.dart' show eventVars;
 import '../automations/automation_service.dart';
 import 'automations_view.dart';
 import '../llm/embedding_service.dart';
+import '../review/mock_exam.dart';
 import 'calendar_view.dart';
 import 'collab_ui.dart';
 import 'assistant_panel.dart';
@@ -1498,6 +1499,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           // (courses go with learning: their cards, their exams and their grades)
           courses: _learnOn ? _app.courses : null,
           cards: _cardsOn ? _app.cards : null,
+          exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
           events: _f(Feature.calendar) ? CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics).events : null,
           onAddTask: (title, due) async {
             await _app.tasks.createTask(title, dueDate: due);
