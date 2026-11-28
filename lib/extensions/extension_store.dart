@@ -102,15 +102,18 @@ class StoreEntry {
   static const maxLogoBytes = 200 << 10;
 }
 
-/// The catalogue: its entries and the number that only goes up.
-class StoreCatalogue {
+/// A page of the catalogue: some entries (already checked), how many match in all, and the number that only goes up.
+class StorePage {
   final int sequence;
-  final String generated;
+  final int total;
   final List<StoreEntry> entries;
-  const StoreCatalogue(this.sequence, this.generated, this.entries);
+
+  /// Category names and how many extensions each has (whole store, unsigned: only used to offer filters).
+  final Map<String, int> categories;
+  const StorePage(this.sequence, this.total, this.entries, this.categories);
 }
 
-/// Remembers the highest catalogue number seen, so that an old (once genuine) catalogue cannot be played back.
+/// Remembers the highest numbers seen (the store's, and each extension's own), so that an old (once genuine) answer cannot be played back.
 abstract class StoreMemory {
   Future<int> lastSequence(String store);
   Future<void> remember(String store, int sequence);
@@ -241,11 +244,17 @@ Future<Uint8List> fetchLimited(Uri url, int maxBytes) async {
   }
 }
 
-/// Talks to a store: reads the catalogue, checks its signature, and fetches logos and zips, checking each against the catalogue.
+/// Talks to a store: reads pages of the catalogue, checks their signatures, and fetches logos and zips, checking each against its entry.
+///
+/// Every entry is signed on its own, and the store's number (the "head") is signed too; the head also lists every entry's hash, so the set is
+/// signed as well: an entry that was removed or replaced cannot be served again. The server (and its database) only hold copies of
+/// signed text, so a taken-over one can leave things out but cannot change what an entry says.
 class ExtensionStoreClient {
-  /// What is mixed into what is signed (the store's `Catalogue::DOMAIN`).
-  static const domain = 'notation-extension-store-v1\n';
-  static const maxCatalogueBytes = 2 << 20;
+  /// What is mixed into what is signed (the store's `Catalogue::ENTRY_DOMAIN` and `HEAD_DOMAIN`): a signature for one kind never passes for the other.
+  static const entryDomain = 'notation-extension-store-entry-v2\n';
+  static const headDomain = 'notation-extension-store-head-v2\n';
+  static const maxPageBytes = 2 << 20;
+  static const pageSize = 24;
 
   final Uri base;
   final StoreFetch fetch;
@@ -267,43 +276,91 @@ class ExtensionStoreClient {
 
   String get _store => base.host;
 
-  Uri _url(String path) => base.replace(path: path, query: '', fragment: '');
+  Uri _url(String path, [Map<String, String>? query]) => base.replace(path: path, queryParameters: query == null || query.isEmpty ? null : query, fragment: '');
 
-  Future<StoreCatalogue> catalogue() async {
+  /// One page of what matches [query] (searched by the store in its name, summary, author, id and tags) and [category].
+  Future<StorePage> page({String query = '', String? category, int offset = 0, int limit = pageSize}) async {
     if (!configured) throw const StoreException('No extension store is set up.');
-    final json = await fetch(_url('/v1/index.json'), maxCatalogueBytes);
-    final sig = await fetch(_url('/v1/index.json.sig'), 1024);
-    if (!await verifies(json, sig)) throw const StoreException('The store\'s catalogue is not signed by the key this app trusts. Nothing was used.');
+    final q = query.trim();
+    final bytes = await fetch(
+      _url('/v1/extensions', {'limit': '$limit', 'offset': '$offset', if (q.isNotEmpty) 'q': q.length > 60 ? q.substring(0, 60) : q, if (category != null && category.isNotEmpty) 'category': category}),
+      maxPageBytes,
+    );
     final Object? doc;
     try {
-      doc = jsonDecode(utf8.decode(json));
+      doc = jsonDecode(utf8.decode(bytes));
     } catch (_) {
-      throw const StoreException('The store sent a catalogue that cannot be read.');
+      throw const StoreException('The store sent an answer that cannot be read.');
     }
-    if (doc is! Map || doc['format'] != 1) throw const StoreException('This app is too old for this store (or the store is too new).');
-    final sequence = doc['sequence'];
-    if (sequence is! int || sequence < 1) throw const StoreException('The store sent a bad catalogue number.');
+    if (doc is! Map || doc['format'] != 2) throw const StoreException('This app is too old for this store (or the store is too new).');
+    final head = doc['head'], headSig = doc['headSig'];
+    if (head is! String || headSig is! String || !await _verifies(headDomain, head, headSig)) {
+      throw const StoreException('The store\'s catalogue is not signed by the key this app trusts. Nothing was used.');
+    }
+    final Object? h;
+    try {
+      h = jsonDecode(head);
+    } catch (_) {
+      throw const StoreException('The store sent an answer that cannot be read.');
+    }
+    if (h is! Map || h['format'] != 2) throw const StoreException('This app is too old for this store (or the store is too new).');
+    final sequence = h['sequence'], count = h['count'];
+    if (sequence is! int || sequence < 1 || count is! int || count < 0) throw const StoreException('The store sent a bad catalogue number.');
+    // the head is the signed list of what exists: every id with the SHA-256 of its signed text. An entry that is not listed (one the
+    // maintainer removed) or whose text is not the listed one (an older genuine version) is refused, however well it is signed.
+    final listed = h['entries'];
+    if (listed is! Map || listed.length != count || listed.values.any((v) => v is! String)) throw const StoreException('The store sent a bad catalogue number.');
     if (sequence < await memory.lastSequence(_store)) {
       throw const StoreException('The store sent an older catalogue than one this app has seen: it was refused.');
     }
-    final list = doc['extensions'];
-    if (list is! List || list.length > 5000) throw const StoreException('The store sent a bad list.');
-    final entries = [for (final e in list) StoreEntry.fromJson(e)];
+    final total = doc['total'], list = doc['extensions'];
+    if (total is! int || total < 0 || total > count || list is! List || list.length > limit || list.length > 50) throw const StoreException('The store sent a bad list.');
+    final entries = <StoreEntry>[];
+    final sequences = <String, int>{};
+    for (final x in list) {
+      if (x is! Map || x['doc'] is! String || x['sig'] is! String || !await _verifies(entryDomain, x['doc'] as String, x['sig'] as String)) {
+        throw const StoreException('The store\'s catalogue is not signed by the key this app trusts. Nothing was used.');
+      }
+      final Object? d;
+      try {
+        d = jsonDecode(x['doc'] as String);
+      } catch (_) {
+        throw const StoreException('The store sent an answer that cannot be read.');
+      }
+      final e = StoreEntry.fromJson(d);
+      if (listed[e.id] != _sha(utf8.encode(x['doc'] as String))) throw const StoreException('The store sent an entry that its signed catalogue does not list. Nothing was used.');
+      final n = (d as Map)['sequence'];
+      if (n is! int || n < 1 || n > sequence) throw const StoreException('The store sent a bad catalogue number.');
+      // a genuine entry from before the one this app already knows would bring back an old version
+      if (n < await memory.lastSequence('$_store/${e.id}')) throw const StoreException('The store sent an older catalogue than one this app has seen: it was refused.');
+      sequences[e.id] = n;
+      entries.add(e);
+    }
     if (entries.map((e) => e.id).toSet().length != entries.length) throw const StoreException('The store lists an extension twice.');
     await memory.remember(_store, sequence);
-    return StoreCatalogue(sequence, '${doc['generated'] ?? ''}', entries);
+    for (final e in sequences.entries) {
+      await memory.remember('$_store/${e.key}', e.value);
+    }
+    final categories = <String, int>{};
+    final cats = doc['categories'];
+    if (cats is List) {
+      for (final c in cats.take(50)) {
+        if (c is Map && c['name'] is String && (c['name'] as String).length <= 20 && c['count'] is int) categories[c['name'] as String] = c['count'] as int;
+      }
+    }
+    return StorePage(sequence, total, entries, categories);
   }
 
-  /// Whether [signature] (base64 of 64 bytes) is a signature of [catalogue] by one of the trusted keys.
-  Future<bool> verifies(Uint8List catalogue, Uint8List signature) async {
+  /// Whether [signature] (base64 of 64 bytes) is a signature of [text] (with [domain] in front) by one of the trusted keys.
+  Future<bool> _verifies(String domain, String text, String signature) async {
     final List<int> sig;
     try {
-      sig = base64.decode(utf8.decode(signature).trim());
+      sig = base64.decode(signature.trim());
     } catch (_) {
       return false;
     }
     if (sig.length != 64) return false;
-    final message = [...utf8.encode(domain), ...catalogue];
+    final message = [...utf8.encode(domain), ...utf8.encode(text)];
     for (final k in publicKeys) {
       try {
         final key = base64.decode(k);

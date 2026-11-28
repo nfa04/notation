@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
@@ -63,7 +64,15 @@ class ExtensionStorePage extends StatefulWidget {
 }
 
 class _ExtensionStorePageState extends State<ExtensionStorePage> {
-  Future<StoreCatalogue>? _catalogue;
+  // what the store sent for the current search and filter (the store does the searching, a page at a time)
+  final List<StoreEntry> _entries = [];
+  Map<String, int> _categories = {};
+  int _total = 0;
+  Object? _error;
+  bool _loading = false;
+  bool _loaded = false;
+  int _generation = 0;
+  Timer? _debounce;
   String _query = '';
   String? _category;
   final _logos = <String, Future<Uint8List?>>{};
@@ -75,10 +84,58 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
     _reload();
   }
 
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
   void _reload() {
     _logos.clear();
-    _catalogue = widget.client.configured ? widget.client.catalogue() : null;
-    setState(() {});
+    _load(more: false);
+  }
+
+  /// Asks the store for the first page of the current search, or for the next one; an answer to an earlier search is dropped.
+  Future<void> _load({required bool more}) async {
+    if (!widget.client.configured) return;
+    final mine = ++_generation;
+    setState(() {
+      _loading = true;
+      _error = null;
+      if (!more) _loaded = false;
+    });
+    try {
+      final page = await widget.client.page(query: _query, category: _category, offset: more ? _entries.length : 0);
+      if (!mounted || mine != _generation) return;
+      setState(() {
+        if (!more) _entries.clear();
+        final known = {for (final e in _entries) e.id};
+        _entries.addAll(page.entries.where((e) => !known.contains(e.id)));
+        _total = page.total;
+        if (page.categories.isNotEmpty || _category == null) _categories = page.categories;
+        _loaded = true;
+        _loading = false;
+        // a page that brought nothing new ends the list, whatever the total says
+        if (page.entries.isEmpty) _total = _entries.length;
+      });
+    } catch (x) {
+      if (!mounted || mine != _generation) return;
+      setState(() {
+        _error = x;
+        _loading = false;
+      });
+    }
+  }
+
+  void _search(String v) {
+    _query = v;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () => _load(more: false));
+  }
+
+  void _pickCategory(String? c) {
+    _category = c;
+    _load(more: false);
   }
 
   Future<Uint8List?> _logo(StoreEntry e) => _logos.putIfAbsent(e.id, () => widget.client.logo(e));
@@ -119,13 +176,6 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
     }
   }
 
-  bool _matches(StoreEntry e) {
-    if (_category != null && e.category != _category) return false;
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return true;
-    return [e.name, e.author, e.summary, e.category, ...e.tags].any((s) => s.toLowerCase().contains(q));
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -136,19 +186,14 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
       body: ListenableBuilder(
         listenable: widget.service,
         builder: (context, _) {
-          final catalogue = _catalogue;
-          if (catalogue == null) return _message(tr('No extension store is set up in this version of the app.'), icon: Symbols.storefront);
-          return FutureBuilder<StoreCatalogue>(
-            future: catalogue,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-              if (snap.hasError) {
-                final x = snap.error;
-                return _message(x is StoreException ? tr(x.message, x.args) : tr('The store could not be reached.'), icon: Symbols.cloud_off, retry: true);
-              }
-              return _list(context, snap.data!);
-            },
-          );
+          if (!widget.client.configured) return _message(tr('No extension store is set up in this version of the app.'), icon: Symbols.storefront);
+          if (_error != null && !_loaded) {
+            final x = _error;
+            return _message(x is StoreException ? tr(x.message, x.args) : tr('The store could not be reached.'), icon: Symbols.cloud_off, retry: true);
+          }
+          // the first answer has not come yet (and nothing has been asked yet: the first page is asked for in initState)
+          if (!_loaded && _entries.isEmpty && _query.isEmpty && _category == null) return const Center(child: CircularProgressIndicator());
+          return _list(context);
         },
       ),
     );
@@ -169,9 +214,8 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
         ),
       );
 
-  Widget _list(BuildContext context, StoreCatalogue catalogue) {
-    final categories = {for (final e in catalogue.entries) e.category}.where((c) => c.isNotEmpty).toList()..sort();
-    final shown = catalogue.entries.where(_matches).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  Widget _list(BuildContext context) {
+    final categories = _categories.keys.where((c) => c.isNotEmpty).toList()..sort();
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
@@ -183,23 +227,32 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
         TextField(
           key: const ValueKey('store-search'),
           decoration: InputDecoration(prefixIcon: const Icon(Symbols.search, size: 18), hintText: tr('Search extensions'), isDense: true, border: const OutlineInputBorder()),
-          onChanged: (v) => setState(() => _query = v),
+          onChanged: _search,
         ),
-        if (categories.length > 1) ...[
+        if (categories.length > 1 || _category != null) ...[
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 4, children: [
-            ChoiceChip(key: const ValueKey('store-category-all'), label: const Text('All'), selected: _category == null, onSelected: (_) => setState(() => _category = null)),
+            ChoiceChip(key: const ValueKey('store-category-all'), label: const Text('All'), selected: _category == null, onSelected: (_) => _pickCategory(null)),
             for (final c in categories)
-              ChoiceChip(key: ValueKey('store-category-$c'), label: Text.verbatim(tr(_categoryNames[c] ?? c)), selected: _category == c, onSelected: (_) => setState(() => _category = c)),
+              ChoiceChip(key: ValueKey('store-category-$c'), label: Text.verbatim(tr(_categoryNames[c] ?? c)), selected: _category == c, onSelected: (_) => _pickCategory(c)),
           ]),
         ],
         const SizedBox(height: 8),
-        if (catalogue.entries.isEmpty)
-          Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(tr('The store has no extensions yet.'))))
-        else if (shown.isEmpty)
-          Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(tr('Nothing matches.'))))
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(child: Text.verbatim(_error is StoreException ? tr((_error as StoreException).message, (_error as StoreException).args) : tr('The store could not be reached.'))),
+          )
+        else if (_loaded && _entries.isEmpty)
+          Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(_query.trim().isEmpty && _category == null ? tr('The store has no extensions yet.') : tr('Nothing matches.'))))
         else
-          for (final e in shown) _card(context, e),
+          for (final e in _entries) _card(context, e),
+        if (_loading) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+        if (!_loading && _loaded && _entries.length < _total)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(child: OutlinedButton(key: const ValueKey('store-more'), onPressed: () => _load(more: true), child: const Text('Show more'))),
+          ),
       ],
     );
   }
@@ -225,11 +278,44 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
     final busy = _busy.contains(e.id);
     final upToDate = installed != null && !isNewerVersion(e.version, installed.manifest.version);
     final label = upToDate ? tr('Installed') : installed != null ? tr('Update') : tr('Install');
-    return FilledButton.tonal(
+    final install = FilledButton.tonal(
       key: ValueKey('store-install-${e.id}'),
       onPressed: busy || upToDate ? null : () => _install(e),
       child: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : Text.verbatim(label),
     );
+    if (installed == null) return install;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+      install,
+      TextButton(
+        key: ValueKey('store-remove-${e.id}'),
+        style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+        onPressed: busy ? null : () => _remove(e),
+        child: Text(tr('Remove')),
+      ),
+    ]);
+  }
+
+  /// Asks, then deletes the extension's files and its saved state.
+  Future<void> _remove(StoreEntry e) async {
+    final name = widget.service.byId(e.id)?.manifest.name ?? e.name;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text.verbatim(tr('Remove {name}?', {'name': name})),
+        content: Text(tr('The extension is deleted from this device. You can install it again from the store.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          TextButton(key: const ValueKey('store-remove-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Remove'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.service.remove(e.id);
+      _say(tr('Removed {name}.', {'name': name}));
+    } catch (x) {
+      _say(tr('Could not remove it: {error}', {'error': x}));
+    }
   }
 
   Widget _card(BuildContext context, StoreEntry e) {
