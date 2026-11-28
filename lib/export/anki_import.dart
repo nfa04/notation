@@ -34,7 +34,13 @@ class ImportedCard {
   final String clozeExtra;
   final int? cloze;
 
-  const ImportedCard({required this.deck, required this.front, required this.back, required this.schedule, this.clozeText, this.clozeExtra = '', this.cloze});
+  /// For a card of a part of a page that this app exported: what makes the card again ([RegionCard.toMedia]) and the picture as it was
+  /// taken. [front] and [back] are then the question and answer texts as they were.
+  final Map<String, Object?>? regionMedia;
+  final Uint8List? picture;
+
+  const ImportedCard(
+      {required this.deck, required this.front, required this.back, required this.schedule, this.clozeText, this.clozeExtra = '', this.cloze, this.regionMedia, this.picture});
 
   /// The card as it is kept here: a cloze card stays one (its parts are hidden when it is asked).
   Flashcard get card => clozeText != null && cloze != null ? Flashcard.cloze(clozeText!, cloze!, extra: clozeExtra) : Flashcard(front, back);
@@ -64,7 +70,7 @@ String _unescape(String s) => s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#\d+|
 
 /// The cards of an Anki package (`.apkg`, as Anki exports it with "Support older Anki versions" ticked). Basic notes give a card
 /// with the first field as the question and the second as the answer, cloze notes one card for each hidden part; the scheduling
-/// (interval, ease, reps, lapses and when the card is due) is taken over. Pictures and sounds are not (they stay as `[image]`).
+/// (interval, ease, reps, lapses and when the card is due) is taken over. Pictures and sounds are not (they stay as `[image]`), except the pictures of the cards of a part of a page that this app exported: those come back as such.
 /// [workDirectory] holds the collection file for the moment it is read.
 Future<List<ImportedCard>> readAnkiPackage(Uint8List bytes, {required Directory workDirectory, DateTime? now}) async {
   final Archive archive;
@@ -97,7 +103,7 @@ Future<List<ImportedCard>> readAnkiPackage(Uint8List bytes, {required Directory 
     await File(path).writeAsBytes(file.content as List<int>);
     final db = await databaseFactoryFfi.openDatabase(path, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
     try {
-      return await _cardsOf(db, now ?? DateTime.now());
+      return await _cardsOf(db, now ?? DateTime.now(), mediaOf: (name) => _mediaFile(archive, name));
     } finally {
       await db.close();
     }
@@ -115,7 +121,28 @@ Future<List<ImportedCard>> readAnkiPackage(Uint8List bytes, {required Directory 
   }
 }
 
-Future<List<ImportedCard>> _cardsOf(Database db, DateTime now) async {
+/// The package's media file called [name] (the package numbers its files and lists the names in `media`); null when it is not there.
+Uint8List? _mediaFile(Archive archive, String name) {
+  try {
+    ArchiveFile? find(String n) {
+      for (final f in archive) {
+        if (f.name == n) return f;
+      }
+      return null;
+    }
+
+    final list = find('media');
+    if (list == null) return null;
+    final names = jsonDecode(utf8.decode(list.content as List<int>)) as Map;
+    final number = names.entries.where((e) => e.value == name).firstOrNull?.key;
+    final file = number == null ? null : find('$number');
+    return file == null ? null : Uint8List.fromList(file.content as List<int>);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<List<ImportedCard>> _cardsOf(Database db, DateTime now, {Uint8List? Function(String name)? mediaOf}) async {
   final col = (await db.query('col')).first;
   final created = DateTime.fromMillisecondsSinceEpoch((col['crt'] as int) * 1000);
   final models = (jsonDecode(col['models'] as String) as Map).map((k, v) => MapEntry(k.toString(), v as Map));
@@ -129,6 +156,16 @@ Future<List<ImportedCard>> _cardsOf(Database db, DateTime now) async {
     final fields = (note['flds'] as String).split('\x1f').map(ankiPlainText).toList();
     if (fields.isEmpty) continue;
     final ord = c['ord'] as int;
+    // a card of a part of a page, exported by this app: its picture and what makes it again are with the note
+    final own = _ownRegion(note['data']);
+    if (own != null && mediaOf != null) {
+      final png = mediaOf(own.original);
+      if (png != null) {
+        out.add(ImportedCard(
+            deck: decks['${c['did']}'] ?? 'Default', front: own.question, back: own.answer, schedule: _scheduleOf(c, created, now), regionMedia: own.media, picture: png));
+        continue;
+      }
+    }
     String front, back;
     String? clozeText;
     var extra = '';
@@ -151,6 +188,17 @@ Future<List<ImportedCard>> _cardsOf(Database db, DateTime now) async {
         deck: deckName, front: front, back: back, schedule: _scheduleOf(c, created, now), clozeText: clozeText, clozeExtra: extra, cloze: clozeText == null ? null : ord + 1));
   }
   return out;
+}
+
+({Map<String, Object?> media, String original, String question, String answer})? _ownRegion(Object? data) {
+  if (data is! String || !data.startsWith('{')) return null;
+  try {
+    final j = jsonDecode(data);
+    if (j is! Map || j['notation'] != 1 || j['media'] is! Map || j['original'] is! String) return null;
+    return (media: (j['media'] as Map).cast<String, Object?>(), original: j['original'] as String, question: (j['question'] as String?) ?? '', answer: (j['answer'] as String?) ?? '');
+  } on FormatException {
+    return null;
+  }
 }
 
 CardSchedule _scheduleOf(Map<String, Object?> c, DateTime created, DateTime now) {

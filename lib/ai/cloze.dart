@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// Cloze cards: a text with parts hidden as `{{c1::answer}}` (or `{{c1::answer::hint}}`), as Anki writes them. Each number is a card
 /// of its own: that part is hidden, the others are shown.
 final clozePattern = RegExp(r'\{\{c(\d+)::(.*?)(?:::(.*?))?\}\}', dotAll: true);
@@ -37,4 +39,18 @@ String hideAsCloze(String text, int start, int end) {
   final numbers = clozeNumbers(text);
   final n = numbers.isEmpty ? 1 : numbers.last + 1;
   return '${text.substring(0, s)}{{c$n::${text.substring(s, e)}}}${text.substring(e)}';
+}
+
+/// The paragraph of [text] (up to blank lines) that holds the characters from [start] to [end], with the part of them that is in it
+/// hidden as a cloze; null when there is nothing to hide or the selection runs over a hidden part. A selection that goes over several
+/// paragraphs hides what is in the first.
+String? clozeAround(String text, int start, int end) {
+  if (start < 0 || end > text.length || start >= end) return null;
+  final before = text.lastIndexOf('\n\n', start > 0 ? start - 1 : 0);
+  final from = before < 0 ? 0 : before + 2;
+  final after = text.indexOf('\n\n', start);
+  final to = after < 0 ? text.length : after;
+  final paragraph = text.substring(from, to);
+  final hidden = hideAsCloze(paragraph, start - from, math.min(end, to) - from);
+  return hidden == paragraph ? null : hidden;
 }

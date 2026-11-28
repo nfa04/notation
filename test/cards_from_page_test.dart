@@ -12,6 +12,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/export/anki_export.dart';
+import 'package:notes/export/anki_import.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/card_from_selection.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
@@ -137,7 +138,7 @@ void main() {
       final work = Directory.systemTemp.createTempSync('anki_pictures');
       final zip = ZipDecoder().decodeBytes(await ankiPackage(anki, workDirectory: work, now: now));
       final media = jsonDecode(utf8.decode(zip.findFile('media')!.content)) as Map<String, dynamic>;
-      expect(media, hasLength(2));
+      expect(media, hasLength(3), reason: 'the question, the answer, and the picture as it was taken');
       expect(media.values.every((n) => (n as String).startsWith('notation-') && n.endsWith('.png')), isTrue);
       expect(zip.findFile('0'), isNotNull);
       final out = Directory.systemTemp.createTempSync('anki_pictures_out');
@@ -149,6 +150,52 @@ void main() {
       out.deleteSync(recursive: true);
       work.deleteSync(recursive: true);
       await db.close();
+    });
+  });
+
+  testWidgets('cards of a part of a page that were exported come back as picture cards with their covers and what was typed under them', (tester) async {
+    await tester.runAsync(() async {
+      // (each its own file: an in-memory database is one for every opening)
+      final dirs = Directory.systemTemp.createTempSync('anki_roundtrip_db');
+      addTearDown(() => dirs.deleteSync(recursive: true));
+      final mine = await AppDatabase.open(path: '${dirs.path}/mine.db'), yours = await AppDatabase.open(path: '${dirs.path}/yours.db');
+      final from = CardRepository(mine), into = CardRepository(yours);
+      final png = await _png(40, 20);
+      final id = await from.putPicture(png, width: 40, height: 20);
+      await from.addAll('n1', [
+        ...CardDraft(kind: CardDraftKind.covers, hideAll: true, labels: const ['Golgi body', ''], masks: const [
+          [0.1, 0.1, 0.3, 0.3],
+          [0.5, 0.5, 0.3, 0.3],
+        ]).cards(RegionCard(picture: id, width: 40, height: 20, note: 'n1', page: 3, area: const [0, 0, 400, 200])),
+        ...const CardDraft(kind: CardDraftKind.picture, text: 'The Krebs cycle').cards(RegionCard(picture: id, width: 40, height: 20, note: 'n1', page: 3)),
+        const Flashcard('Plain', 'card'),
+      ], now: now);
+      final work = Directory.systemTemp.createTempSync('anki_roundtrip');
+      final bytes = await ankiPackage([for (final c in await from.all()) await ankiCardOf(c, deck: 'Biology', cards: from)], workDirectory: work, now: now);
+      final scratch = Platform.environment['ANKI_PACKAGE_OUT'];
+      if (scratch != null) File(scratch).writeAsBytesSync(bytes);
+      final read = await readAnkiPackage(bytes, workDirectory: work, now: now);
+      expect(read, hasLength(4));
+      expect(await keepImportedCards(into, read), 4);
+      final back = await into.all();
+      final regions = [for (final c in back) if (RegionCard.of(c.card) case final r?) (r, c.card)];
+      expect(regions, hasLength(3));
+      final asked = regions.where((r) => r.$1.masks.length == 2).toList()..sort((a, b) => a.$1.ask.compareTo(b.$1.ask));
+      expect(asked.map((r) => (r.$1.ask, r.$1.hideAll, r.$2.back, r.$1.page, r.$1.note)), [(0, true, 'Golgi body', 3, 'n1'), (1, true, '', 3, 'n1')]);
+      expect(asked.first.$1.masks, [
+        [0.1, 0.1, 0.3, 0.3],
+        [0.5, 0.5, 0.3, 0.3],
+      ]);
+      expect(await into.picture(asked.first.$1.picture), png, reason: 'the picture as it was taken, with no covers on it');
+      expect(asked.first.$1.picture, id, reason: 'named by its bytes, so the same one');
+      final text = regions.firstWhere((r) => r.$1.masks.isEmpty).$2;
+      expect((text.front, text.back), ('', 'The Krebs cycle'));
+      expect(back.any((c) => c.card.front == 'Plain' && c.card.kind == CardKind.basic), isTrue);
+      // again: nothing new
+      expect(await keepImportedCards(into, read), 0);
+      work.deleteSync(recursive: true);
+      await mine.close();
+      await yours.close();
     });
   });
 
@@ -208,12 +255,14 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('make-card-mode-covers')));
     await tester.pumpAndSettle();
-    final area = tester.getRect(find.byKey(const ValueKey('make-card-cover-area')));
     for (final y in [0.2, 0.7]) {
+      // (the label fields under the picture move it)
+      final area = tester.getRect(find.byKey(const ValueKey('make-card-cover-area')));
       await tester.dragFrom(Offset(area.left + area.width * 0.2, area.top + area.height * y), Offset(area.width * 0.3, area.height * 0.2));
       await tester.pumpAndSettle();
     }
     expect(find.text('Make 2 cards'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('make-card-label-1')), ' Golgi body ');
     await tester.tap(find.byKey(const ValueKey('make-card-save')));
     for (var i = 0; i < 10 && find.byKey(const ValueKey('cards-made')).evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -225,6 +274,7 @@ void main() {
     expect(kept, hasLength(2));
     final r = RegionCard.of(kept.first.card)!;
     expect((r.note, r.page, r.masks.length, r.ask), (id, 0, 2, 0));
+    expect(kept.map((c) => (RegionCard.of(c.card)!.ask, c.card.back)).toList()..sort((x, y) => x.$1.compareTo(y.$1)), [(0, ''), (1, 'Golgi body')], reason: 'what was typed under a cover is its answer');
     expect(r.width, greaterThan(400), reason: 'sharper than the page');
     expect(r.area![0], lessThan(150));
     expect(await tester.runAsync(() => cards.picture(r.picture)), isNotNull);

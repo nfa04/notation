@@ -323,6 +323,25 @@ extension _EditorLookup on _FixedPageNoteEditorState {
           ),
         );
       }
+      final cards = widget.cards;
+      final cloze = cards != null && _on(Feature.flashcards) ? clozeAround(state.value.text, selection.start, selection.end) : null;
+      if (cloze != null) {
+        items.insert(
+          0,
+          ContextMenuButtonItem(
+            label: tr('Hide as a card'),
+            onPressed: () async {
+              state.hide();
+              final messenger = ScaffoldMessenger.of(context);
+              final added = await cards!.addAll(widget.noteId, clozeCards(cloze));
+              messenger.showSnackBar(SnackBar(
+                key: const ValueKey('cards-made'),
+                content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),
+              ));
+            },
+          ),
+        );
+      }
       // (the synonyms come after the tools of the extensions, which are looked for here by name)
       final synonyms = lookups.where((i) => i.label == 'Synonyms');
       items.insertAll(0, [

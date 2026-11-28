@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../data/note_data.dart';
+import 'mock_exam_screen.dart' show ExamTools;
 import '../previews/note_preview.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
@@ -79,10 +80,13 @@ class FolderView extends StatefulWidget {
   final CourseRepository? courses;
   final CardRepository? cards;
   final MockExamRepository? exams;
+
+  /// What a practice exam can use besides the cards: a past paper, questions the assistant writes, the study plans.
+  final ExamTools examTools;
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.exams, this.events, this.onAddTask});
+  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -979,6 +983,7 @@ class _FolderViewState extends State<FolderView> {
           noteIds: [for (final n in _notes) if (n.folderId != null && _subtreeOf(_scope).contains(n.folderId)) n.id],
           cards: widget.cards,
           exams: widget.exams,
+          examTools: widget.examTools,
           name: _folder(_scope)?.name ?? '',
           events: widget.events,
           onAddTask: widget.onAddTask,

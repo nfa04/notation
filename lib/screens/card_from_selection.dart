@@ -34,10 +34,13 @@ class CardDraft {
   final List<List<double>> masks;
   final bool hideAll;
 
+  /// What is under each cover, typed (empty: not said); the answer of its card.
+  final List<String> labels;
+
   /// The text with words hidden (`{{c1::...}}`).
   final String clozeText;
 
-  const CardDraft({required this.kind, this.text = '', this.reverse = false, this.masks = const [], this.hideAll = false, this.clozeText = ''});
+  const CardDraft({required this.kind, this.text = '', this.reverse = false, this.masks = const [], this.hideAll = false, this.labels = const [], this.clozeText = ''});
 
   /// The cards of this draft for the picture [base] (with its note and page); a cloze card keeps only the page.
   List<Flashcard> cards(RegionCard base) => switch (kind) {
@@ -54,7 +57,7 @@ class CardDraft {
             area: base.area,
             masks: masks,
             hideAll: hideAll,
-          )),
+          ), labels: labels),
         CardDraftKind.words => clozeCards(clozeText, page: base.page),
       };
 
@@ -91,16 +94,20 @@ class _MakeCardsDialogState extends State<_MakeCardsDialog> {
   late final _words = TextEditingController(text: widget.readText);
   var _reverse = false, _hideAll = true;
   final _masks = <List<double>>[];
+  final _labels = <TextEditingController>[];
   Offset? _dragFrom, _dragTo;
 
   @override
   void dispose() {
     _answer.dispose();
     _words.dispose();
+    for (final c in _labels) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  CardDraft get _draft => CardDraft(kind: _kind, text: _answer.text, reverse: _reverse, masks: [..._masks], hideAll: _hideAll, clozeText: _words.text);
+  CardDraft get _draft => CardDraft(kind: _kind, text: _answer.text, reverse: _reverse, masks: [..._masks], hideAll: _hideAll, labels: [for (final c in _labels) c.text], clozeText: _words.text);
 
   Widget _picture({Widget? over}) => AspectRatio(
         aspectRatio: widget.width / widget.height,
@@ -126,7 +133,12 @@ class _MakeCardsDialogState extends State<_MakeCardsDialog> {
               // a tap on a cover takes it away
               final p = part(d.localPosition);
               final i = _masks.lastIndexWhere((r) => Rect.fromLTWH(r[0], r[1], r[2], r[3]).contains(p));
-              if (i >= 0) setState(() => _masks.removeAt(i));
+              if (i >= 0) {
+                setState(() {
+                  _masks.removeAt(i);
+                  _labels.removeAt(i).dispose();
+                });
+              }
             },
             onPanStart: (d) => setState(() => _dragFrom = _dragTo = part(d.localPosition)),
             onPanUpdate: (d) => setState(() => _dragTo = part(d.localPosition)),
@@ -139,6 +151,7 @@ class _MakeCardsDialogState extends State<_MakeCardsDialog> {
                 // (too small to be meant: a slip of the pen)
                 if (r.width * w < 8 || r.height * h < 8) return;
                 _masks.add([r.left, r.top, r.width, r.height]);
+                _labels.add(TextEditingController());
               });
             },
             child: CustomPaint(painter: _DraftCoversPainter([..._masks, if (_dragFrom != null && _dragTo != null) _rectOf(_dragFrom!, _dragTo!)])),
@@ -204,6 +217,20 @@ class _MakeCardsDialogState extends State<_MakeCardsDialog> {
                 Text('Drag over each part to hide (a label, a name, a step). Each cover becomes a card. Tap a cover to take it away.', style: quiet),
                 const SizedBox(height: 8),
                 _coverEditor(width),
+                if (_masks.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text('What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)', style: quiet),
+                  for (final (i, c) in _labels.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TextField(
+                        key: ValueKey('make-card-label-$i'),
+                        controller: c,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(labelText: tr('Cover {n}', {'n': i + 1}), isDense: true, border: const OutlineInputBorder()),
+                      ),
+                    ),
+                ],
                 SwitchListTile.adaptive(
                   key: const ValueKey('make-card-hide-all'),
                   contentPadding: EdgeInsets.zero,
@@ -246,7 +273,7 @@ class _MakeCardsDialogState extends State<_MakeCardsDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
           key: const ValueKey('make-card-save'),
-          onPressed: draft.count == 0 ? null : () => Navigator.pop(context, draft),
+          onPressed: draft.count == 0 ? null : () => Navigator.pop(context, _draft),
           child: Text.verbatim(draft.count <= 1 ? tr('Make the card') : tr('Make {n} cards', {'n': draft.count})),
         ),
       ],

@@ -330,7 +330,8 @@ class RegionCard {
       ];
 
   /// One card for each cover (none without covers).
-  static List<Flashcard> coverCards(RegionCard base) => [
+  /// [labels] are what is under each cover (typed, optional): the answer of its card, as text.
+  static List<Flashcard> coverCards(RegionCard base, {List<String> labels = const []}) => [
         for (var i = 0; i < base.masks.length; i++)
           RegionCard(
             picture: base.picture,
@@ -342,6 +343,6 @@ class RegionCard {
             masks: base.masks,
             ask: i,
             hideAll: base.hideAll,
-          ).card(),
+          ).card(answer: i < labels.length ? labels[i].trim() : ''),
       ];
 }

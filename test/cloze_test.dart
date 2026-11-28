@@ -42,6 +42,17 @@ void main() {
       expect(hideAsCloze(plain, 12, 13), plain, reason: 'only a space');
     });
 
+    test('a selection in a document hides its words in the paragraph they are in, and only there', () {
+      const doc = '# Cells\n\nMitochondria make ATP from glucose.\nThey have two membranes.\n\nThe nucleus holds the DNA.';
+      final at = doc.indexOf('ATP');
+      expect(clozeAround(doc, at, at + 3), 'Mitochondria make {{c1::ATP}} from glucose.\nThey have two membranes.');
+      final dna = doc.indexOf('DNA');
+      expect(clozeAround(doc, dna, dna + 3), 'The nucleus holds the {{c1::DNA}}.');
+      final first = doc.indexOf('Cells');
+      expect(clozeAround(doc, first, first + 5), '# {{c1::Cells}}');
+      expect(clozeAround(doc, at, at), isNull);
+    });
+
     test('a text gives a card for each part, and each card is another card', () {
       final cards = clozeCards(text, extra: 'Data structures', page: 4);
       expect(cards.map((c) => c.clozeNumber), [1, 2]);

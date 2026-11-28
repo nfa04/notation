@@ -159,6 +159,8 @@ class StudyPlanCard extends StatelessWidget {
       if (attention.clashes > 0) trCount(attention.clashes, '{n} session now clashes with an event.', '{n} sessions now clash with an event.'),
       if (attention.dropped > 0) trCount(attention.dropped, 'The to-do of {n} session was deleted.', 'The to-dos of {n} sessions were deleted.'),
       if (attention.unfinished > 0) trCount(attention.unfinished, '{n} session left work undone.', '{n} sessions left work undone.'),
+      if (attention.gaps > 0)
+        trCount(attention.gaps, 'A practice exam went badly on {n} part: it now counts as harder.', 'A practice exam went badly on {n} parts: they now count as harder.'),
       if (attention.removed > 0)
         trCount(attention.removed, '{n} session was deleted in your calendar: its time is kept free.', '{n} sessions were deleted in your calendar: their time is kept free.'),
       if ((attention.pace ?? 1) > 1) tr('You take about {n} % longer than the plan expected.', {'n': ((attention.pace! - 1) * 100).round()}),

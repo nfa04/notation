@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
@@ -50,7 +51,10 @@ class CourseHeader extends StatefulWidget {
   final String name;
   final MockExamRepository? exams;
 
-  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams});
+  /// What a practice exam can use besides the cards (see [startMockExam]).
+  final ExamTools examTools;
+
+  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools()});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -147,10 +151,12 @@ class _CourseHeaderState extends State<CourseHeader> {
                   key: const ValueKey('course-next-lecture'), style: quiet),
             ),
           const SizedBox(height: 12),
-          Wrap(spacing: 24, runSpacing: 12, children: [
+          // (the columns are 260 and 200 wide where there is room, and as wide as the card where there is not: a narrow phone)
+          LayoutBuilder(
+            builder: (context, box) => Wrap(spacing: 24, runSpacing: 12, children: [
             // the grade
             SizedBox(
-              width: 260,
+              width: math.min(260, box.maxWidth),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Grade', style: quiet),
                 Text.verbatim(avg == null ? tr('Nothing graded yet') : gradeText(c.scale, avg),
@@ -163,7 +169,7 @@ class _CourseHeaderState extends State<CourseHeader> {
             // what comes next
             if (next.isNotEmpty)
               SizedBox(
-                width: 260,
+                width: math.min(260, box.maxWidth),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Next up', style: quiet),
                   for (final p in next)
@@ -173,7 +179,7 @@ class _CourseHeaderState extends State<CourseHeader> {
             // the cards
             if (widget.cards != null && (_due ?? 0) > 0)
               SizedBox(
-                width: 200,
+                width: math.min(200, box.maxWidth),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Cards', style: quiet),
                   Text.verbatim(trCount(_due!, '{n} card to review', '{n} cards to review'), key: const ValueKey('course-cards-due')),
@@ -190,12 +196,13 @@ class _CourseHeaderState extends State<CourseHeader> {
                     TextButton(
                       key: const ValueKey('course-mock-exam'),
                       onPressed: () => startMockExam(context,
-                          course: c, title: tr('Practice exam: {name}', {'name': widget.name}), noteIds: widget.noteIds, cards: widget.cards!, exams: widget.exams!, courses: widget.courses, clock: widget.clock),
+                          course: c, title: tr('Practice exam: {name}', {'name': widget.name}), noteIds: widget.noteIds, cards: widget.cards!, exams: widget.exams!, courses: widget.courses, tools: widget.examTools, clock: widget.clock),
                       child: const Text('Practice exam'),
                     ),
                 ]),
               ),
-          ]),
+            ]),
+          ),
         ]),
       ),
     );

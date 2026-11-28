@@ -197,6 +197,26 @@ void main() {
       expect(calendar.written.keys.toSet(), {for (final s in after.sessions) if (s.eventId != null) s.eventId});
     });
 
+    test('a practice exam that went badly makes the parts of that note count as harder, until the plan is made again', () async {
+      final e = await planner.approve(await planner.propose(await biology()));
+      expect(planner.attentionOf(e.id).gaps, 0);
+      expect(await planner.examWeakness({'unrelated'}), isEmpty);
+      final hit = await planner.examWeakness({'n1'});
+      expect(hit, isNotEmpty);
+      final kept = planner.plans.single;
+      expect(kept.units.every((u) => u.difficulty == Difficulty.hard), isTrue, reason: 'one step up from medium');
+      expect(kept.gaps, {for (final u in hit) u.id});
+      expect(planner.attentionOf(e.id).gaps, hit.length);
+      expect(planner.attentionOf(e.id).any, isTrue);
+      // kept, and read back the same
+      expect(StudyPlanEntry.fromJson(kept.toJson())!.gaps, kept.gaps);
+      // making the plan again clears it
+      await planner.approve(await planner.propose(kept));
+      expect(planner.plans.single.gaps, isEmpty);
+      await planner.refresh();
+      expect(planner.attentionOf(e.id).gaps, 0);
+    });
+
     test('a new event at the time of a session, or a deleted to-do, is noticed (nothing is changed before it is approved)', () async {
       final e = await planner.approve(await planner.propose(await biology()));
       final s = e.sessions[2];

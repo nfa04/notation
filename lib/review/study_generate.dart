@@ -102,6 +102,20 @@ List<String> parseSummaryPoints(String reply, {int max = 16}) {
   return [for (final p in points) if (p.length >= 8) p].take(max).toList();
 }
 
+/// The request for [count] exam questions with model answers from the [passages] of notes. They come back as plain lines like the cards
+/// of [flashcardPrompt], which small models keep to better than JSON.
+AiPrompt examQuestionsPrompt(String passages, int count) => AiPrompt(
+      system: 'You write exam questions for a student from the passages of their notes. Each question tests understanding of something that is in '
+          'the passages: ask to explain why, to compare, to apply an idea to an example or to work something out, not only to repeat a '
+          'definition. Do not invent anything that is not in the passages. The answer is a model answer a marker would accept: one to three '
+          'sentences with the points that must be in it. Write in the language of the passages. Write each question exactly like this:\n'
+          'Q: the question\n'
+          'A: the model answer\n'
+          'Page: the number of the page it is from, taken from the [Page N] marks (leave the line out if there is none)\n'
+          'Put a blank line between questions. Write nothing else: no numbering, no introduction.',
+      user: 'Passages of the notes:\n$passages\n\nWrite $count exam questions.',
+    );
+
 /// How many characters of a part's text one request shows the model (a small model on the device loses the thread with more).
 const _charsPerRequest = 6000;
 
@@ -135,6 +149,43 @@ class StudyMaterialMaker {
     }
     final text = textOfSection(await documentText(u.noteId), u.title).trim();
     return _start(text, _charsPerRequest);
+  }
+
+  /// The text of a whole note as passages for the model (its pages with "[Page n]" marks, else its written document); empty when
+  /// nothing was read of it.
+  Future<String> passagesOfNote(String noteId) async {
+    final texts = _pageCache[noteId] ??= await pageTexts(noteId);
+    final pages = [for (final e in texts.entries) if (e.value.trim().isNotEmpty) e.key]..sort();
+    if (pages.isNotEmpty) {
+      final each = math.max(150, _charsPerRequest ~/ pages.length);
+      return [for (final p in pages) '[Page ${p + 1}]\n${_start(texts[p]!, each)}'].join('\n\n');
+    }
+    return _start((await documentText(noteId)).trim(), _charsPerRequest);
+  }
+
+  /// Exam questions with model answers for a practice exam: [count] in all, spread over the notes that have text (at most five of
+  /// them, the ones with the most). Each one is told with the note it is from. A [StateError] says why when the model cannot be asked.
+  Future<List<({String noteId, Flashcard card})>> makeExamQuestions(List<String> noteIds, int count, {AiCancel? cancel}) async {
+    final provider = model();
+    if (provider == null || !ready) throw StateError(tr('No AI model is ready.'));
+    final have = <(String, String)>[];
+    for (final id in noteIds) {
+      final text = await passagesOfNote(id);
+      if (text.isNotEmpty) have.add((id, text));
+    }
+    have.sort((a, b) => b.$2.length.compareTo(a.$2.length));
+    final used = have.take(math.min(5, count)).toList();
+    final out = <({String noteId, Flashcard card})>[];
+    for (final (i, (id, text)) in used.indexed) {
+      final n = count ~/ used.length + (i < count % used.length ? 1 : 0);
+      if (n == 0) continue;
+      final reply = await provider.complete(examQuestionsPrompt(text, n), maxTokens: 140 * n + 60, cancel: cancel);
+      if (cancel?.cancelled ?? false) return out;
+      for (final c in parseFlashcards(reply).take(n)) {
+        out.add((noteId: id, card: Flashcard(c.front, c.back, page: c.page)));
+      }
+    }
+    return out;
   }
 
   /// Forgets what was read (the texts may have changed).

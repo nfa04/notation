@@ -34,12 +34,32 @@ class AnkiCard {
   /// Pictures shown above the text of the question and of the answer (PNG; a card of a part of a page, its covers drawn on).
   final Uint8List? frontPicture, backPicture;
 
+  /// For a card of a part of a page: what this app needs to make the card again when the package is imported here (see
+  /// [RegionCard.toMedia]) and the picture as it was taken, with no covers on it. Anki ignores it; it is kept in the note's spare
+  /// `data` column and as a file of the package.
+  final Map<String, Object?>? regionMedia;
+  final Uint8List? original;
+
   const AnkiCard(
-      {required this.id, required this.deck, required this.front, required this.back, this.source = '', required this.schedule, this.cloze, this.frontPicture, this.backPicture});
+      {required this.id,
+      required this.deck,
+      required this.front,
+      required this.back,
+      this.source = '',
+      required this.schedule,
+      this.cloze,
+      this.frontPicture,
+      this.backPicture,
+      this.regionMedia,
+      this.original});
 
   /// This card with pictures.
-  AnkiCard withPictures({Uint8List? front, Uint8List? back}) =>
-      AnkiCard(id: id, deck: deck, front: this.front, back: this.back, source: source, schedule: schedule, cloze: cloze, frontPicture: front, backPicture: back);
+  AnkiCard withPictures({Uint8List? front, Uint8List? back}) => AnkiCard(
+      id: id, deck: deck, front: this.front, back: this.back, source: source, schedule: schedule, cloze: cloze, frontPicture: front, backPicture: back, regionMedia: regionMedia, original: original);
+
+  /// This card with what it takes to make it again here.
+  AnkiCard withRegion(Map<String, Object?> media, Uint8List original) => AnkiCard(
+      id: id, deck: deck, front: front, back: back, source: source, schedule: schedule, cloze: cloze, frontPicture: frontPicture, backPicture: backPicture, regionMedia: media, original: original);
 
   /// [review] with the deck named [deck] and a [source] line (the page is one-based there).
   factory AnkiCard.of(ReviewCard review, {required String deck}) => AnkiCard(
@@ -271,6 +291,13 @@ Future<Uint8List> ankiPackage(List<AnkiCard> cards, {required Directory workDire
           media[name] = png;
           return field.isEmpty ? '<img src="$name">' : '<img src="$name"><br>$field';
         }
+        // (the picture as it was taken: a file of the package that no field shows, named by its bytes)
+        String? originalOf(Uint8List? png) {
+          if (png == null) return null;
+          final name = 'notation-original-${sha1.convert(png).toString().substring(0, 16)}.png';
+          media[name] = png;
+          return name;
+        }
         for (final c in cards) {
           final front = withPicture(c.frontPicture, ankiField(c.front)), back = withPicture(c.backPicture, ankiField(c.back)), source = _html(c.source);
           final shared = c.cloze == null ? null : clozeNotes[(c.deck, c.front)];
@@ -288,7 +315,7 @@ Future<Uint8List> ankiPackage(List<AnkiCard> cards, {required Directory workDire
               'sfld': front.replaceAll(RegExp(r'<[^>]*>'), ''),
               'csum': _checksum(front),
               'flags': 0,
-              'data': '',
+              'data': c.regionMedia == null ? '' : jsonEncode({'notation': 1, 'media': c.regionMedia, 'original': originalOf(c.original), 'question': c.front, 'answer': c.back}),
             });
           }
           final s = c.schedule;

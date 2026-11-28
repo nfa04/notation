@@ -36,6 +36,10 @@ class MockExam {
   final Set<String> flagged;
   final Map<String, Mark> marks;
 
+  /// The cards that were made for this exam (the pages of a past paper, questions the assistant wrote): the ones answered right are
+  /// taken away again when it is marked, so that only the mistakes stay as cards.
+  final Set<String> made;
+
   const MockExam({
     required this.id,
     this.courseId,
@@ -47,6 +51,7 @@ class MockExam {
     this.answers = const {},
     this.flagged = const {},
     this.marks = const {},
+    this.made = const {},
   });
 
   bool get finished => finishedAt != null;
@@ -74,6 +79,7 @@ class MockExam {
         answers: answers ?? this.answers,
         flagged: flagged ?? this.flagged,
         marks: marks ?? this.marks,
+        made: made,
       );
 
   Map<String, Object?> toJson() => {
@@ -87,6 +93,7 @@ class MockExam {
         if (answers.isNotEmpty) 'answers': answers,
         if (flagged.isNotEmpty) 'flags': flagged.toList(),
         if (marks.isNotEmpty) 'marks': {for (final e in marks.entries) e.key: e.value.name},
+        if (made.isNotEmpty) 'made': made.toList(),
       };
 
   static MockExam? fromJson(Object? j) {
@@ -102,6 +109,7 @@ class MockExam {
       finishedAt: time(j['end']),
       answers: {for (final e in ((j['answers'] as Map?) ?? const {}).entries) if (e.key is String && e.value is String) e.key as String: e.value as String},
       flagged: {for (final f in (j['flags'] as List?) ?? const []) if (f is String) f},
+      made: {for (final m in (j['made'] as List?) ?? const []) if (m is String) m},
       marks: {
         for (final e in ((j['marks'] as Map?) ?? const {}).entries)
           if (e.key is String) e.key as String: Mark.values.firstWhere((m) => m.name == e.value, orElse: () => Mark.wrong),
@@ -135,6 +143,18 @@ List<ReviewCard> pickQuestions(List<ReviewCard> cards, int count, {required Date
     out.add(pool.removeAt(i));
   }
   return out;
+}
+
+/// The notes (by [sourceOf], a question's note) a practice exam went badly on: those where less than 60 % of the points were earned.
+Set<String> weakSources(MockExam exam, Map<String, String> sourceOf) {
+  final earned = <String, double>{}, asked = <String, int>{};
+  for (final id in exam.cardIds) {
+    final source = sourceOf[id], mark = exam.marks[id];
+    if (source == null || mark == null) continue;
+    earned[source] = (earned[source] ?? 0) + mark.share;
+    asked[source] = (asked[source] ?? 0) + 1;
+  }
+  return {for (final e in asked.entries) if (earned[e.key]! / e.value < 0.6) e.key};
 }
 
 /// The mock exams, kept in the settings.

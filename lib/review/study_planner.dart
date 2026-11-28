@@ -261,6 +261,10 @@ class StudyPlanEntry {
   /// What was made for the parts (unit id -> summary points and number of cards, see [StudyMaterialMaker]).
   final Map<String, UnitMaterial> material;
 
+  /// The parts a practice exam went badly on, since the plan was last made: they count as harder and the plan wants to be made again
+  /// (see [StudyPlanner.examWeakness]).
+  final Set<String> gaps;
+
   const StudyPlanEntry({
     required this.id,
     required this.name,
@@ -284,6 +288,7 @@ class StudyPlanEntry {
     this.approvedAfter,
     this.strays = const [],
     this.material = const {},
+    this.gaps = const {},
   });
 
   StudyTime get time => StudyTime.daily(StudyWindow(windowStart, windowEnd), daysOff: daysOff, maxPerDay: maxPerDay, sessionLength: sessionLength);
@@ -320,6 +325,7 @@ class StudyPlanEntry {
     String? approvedAfter,
     List<StrayEvent>? strays,
     Map<String, UnitMaterial>? material,
+    Set<String>? gaps,
   }) =>
       StudyPlanEntry(
         id: id,
@@ -344,6 +350,7 @@ class StudyPlanEntry {
         approvedAfter: approvedAfter ?? this.approvedAfter,
         strays: strays ?? this.strays,
         material: material ?? this.material,
+        gaps: gaps ?? this.gaps,
       );
 
   Map<String, Object?> toJson() => {
@@ -370,6 +377,7 @@ class StudyPlanEntry {
         if (approvedAfter != null) 'after': approvedAfter,
         if (strays.isNotEmpty) 'strays': _straysJson(strays),
         if (material.isNotEmpty) 'material': {for (final e in material.entries) e.key: e.value.toJson()},
+        if (gaps.isNotEmpty) 'gaps': gaps.toList()..sort(),
       };
 
   /// A plan as it was kept; one kept before sessions had times (only flashcards, a to-do a day) is read with its to-dos kept aside.
@@ -412,6 +420,7 @@ class StudyPlanEntry {
         for (final e in ((j['material'] as Map?) ?? const {}).entries)
           '${e.key}': ?UnitMaterial.fromJson(e.value),
       },
+      gaps: {for (final g in (j['gaps'] as List?) ?? const []) if (g is String) g},
     );
   }
 }
@@ -472,9 +481,12 @@ class PlanAttention {
   /// (null: about the same).
   final double? pace;
 
-  const PlanAttention({this.missed = 0, this.clashes = 0, this.dropped = 0, this.unbooked = false, this.unfinished = 0, this.removed = 0, this.pace});
+  /// Parts of the plan that a practice exam went badly on.
+  final int gaps;
 
-  bool get any => missed > 0 || clashes > 0 || dropped > 0 || unbooked || unfinished > 0 || removed > 0 || pace != null;
+  const PlanAttention({this.missed = 0, this.clashes = 0, this.dropped = 0, this.unbooked = false, this.unfinished = 0, this.removed = 0, this.pace, this.gaps = 0});
+
+  bool get any => missed > 0 || clashes > 0 || dropped > 0 || unbooked || unfinished > 0 || removed > 0 || pace != null || gaps > 0;
 }
 
 /// The plans for exams. A plan is made from the material and the hours given, shown as a proposal and only put on the calendar (as
@@ -1176,7 +1188,7 @@ class StudyPlanner extends ChangeNotifier {
     }
     next.sort((a, b) => a.session.start.compareTo(b.session.start));
     final before = _plans.where((x) => x.id == e.id).firstOrNull;
-    e = e.copyWith(sessions: next, legacyTasks: const {}, strays: strays, approval: NoteRepository.newId(), approvedAfter: before?.approval ?? '');
+    e = e.copyWith(sessions: next, legacyTasks: const {}, strays: strays, approval: NoteRepository.newId(), approvedAfter: before?.approval ?? '', gaps: const {});
     final i = _plans.indexWhere((x) => x.id == e.id);
     _plans = i < 0 ? [..._plans, e] : [for (final x in _plans) x.id == e.id ? e : x];
     _attention.remove(e.id);
@@ -1280,6 +1292,7 @@ class StudyPlanner extends ChangeNotifier {
         unfinished: entry.sessions.where((s) => s.unfinished && !s.skipped).length,
         removed: entry.sessions.where((s) => s.gone && !s.skipped && s.session.end.isAfter(now)).length,
         pace: _paceChange(entry, upcoming.isNotEmpty),
+        gaps: entry.gaps.length,
       );
     }
     _plans = next;
@@ -1442,6 +1455,35 @@ class StudyPlanner extends ChangeNotifier {
     _running = r._with(checked: done ? {...r.checked, index} : ({...r.checked}..remove(index)));
     await _saveRunning();
     notifyListeners();
+  }
+
+  /// A practice exam went badly on the notes [noteIds]: the parts of the plans for exams to come that are from those notes count one step
+  /// harder (so that the next plan gives them more time) and are remembered as gaps until the plan is made again. Returns the parts
+  /// that were changed or noticed.
+  Future<List<StudyUnit>> examWeakness(Set<String> noteIds) async {
+    if (noteIds.isEmpty) return const [];
+    final today = _day(_now());
+    final hit = <StudyUnit>[];
+    final next = <StudyPlanEntry>[];
+    for (final p in _plans) {
+      final parts = [for (final u in p.units) if (u.included && noteIds.contains(u.noteId)) u];
+      if (p.exam.isBefore(today) || parts.isEmpty) {
+        next.add(p);
+        continue;
+      }
+      final ids = {for (final u in parts) u.id};
+      next.add(p.copyWith(
+        units: [for (final u in p.units) ids.contains(u.id) && u.difficulty != Difficulty.hard ? u.copyWith(difficulty: Difficulty.values[u.difficulty.index + 1]) : u],
+        gaps: {...p.gaps, ...ids},
+      ));
+      hit.addAll(parts);
+    }
+    if (hit.isEmpty) return const [];
+    _plans = next;
+    await _save();
+    notifyListeners();
+    await refresh();
+    return hit;
   }
 
   /// Lets go of the running session without saying anything about it.

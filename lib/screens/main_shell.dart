@@ -67,6 +67,7 @@ import '../automations/automation_service.dart';
 import 'automations_view.dart';
 import '../llm/embedding_service.dart';
 import '../review/mock_exam.dart';
+import 'mock_exam_screen.dart' show ExamTools;
 import 'calendar_view.dart';
 import 'collab_ui.dart';
 import 'assistant_panel.dart';
@@ -1500,6 +1501,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           courses: _learnOn ? _app.courses : null,
           cards: _cardsOn ? _app.cards : null,
           exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
+          examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, onWeak: _studyOn ? _app.planner!.examWeakness : null),
           events: _f(Feature.calendar) ? CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics).events : null,
           onAddTask: (title, due) async {
             await _app.tasks.createTask(title, dueDate: due);

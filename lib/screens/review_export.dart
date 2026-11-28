@@ -3,7 +3,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:path_provider/path_provider.dart';
 
-import '../ai/flashcards.dart' show RegionCard;
+import '../ai/flashcards.dart' show CardKind, Flashcard, RegionCard;
+import '../ai/spaced_repetition.dart' show CardSchedule;
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../export/anki_export.dart';
@@ -45,10 +46,36 @@ Future<AnkiCard> ankiCardOf(ReviewCard review, {required String deck, required C
   if (region == null) return card;
   final png = await cards.picture(region.picture);
   if (png == null) return card;
-  return card.withPictures(
-    front: region.reverse ? null : await pictureWithCovers(png, region, front: true),
-    back: await pictureWithCovers(png, region, front: false),
-  );
+  return card
+      .withPictures(
+        front: region.reverse ? null : await pictureWithCovers(png, region, front: true),
+        back: await pictureWithCovers(png, region, front: false),
+      )
+      .withRegion(region.toMedia(), png);
+}
+
+/// Keeps [read] (the cards of an Anki package) for review, a deck at a time, with their schedules. The cards of a part of a page that
+/// this app exported come back as such, with their picture. Returns how many were new.
+Future<int> keepImportedCards(CardRepository cards, List<ImportedCard> read) async {
+  var added = 0;
+  // (a package made by this app has its own deck above the others: that name is not kept)
+  String nameOf(String deck) => deck.startsWith('Notation::') ? deck.substring('Notation::'.length) : deck;
+  for (final deck in {for (final c in read) nameOf(c.deck)}) {
+    final here = <(Flashcard, CardSchedule)>[];
+    for (final c in read) {
+      if (nameOf(c.deck) != deck) continue;
+      final media = c.regionMedia, png = c.picture;
+      if (media != null && png != null) {
+        // (the picture is named by its bytes: the same one again is the same picture)
+        final id = await cards.putPicture(png, width: (media['w'] as num?)?.toInt() ?? 1, height: (media['h'] as num?)?.toInt() ?? 1);
+        here.add((Flashcard(c.front, c.back, kind: CardKind.region, media: {...media, 'picture': id}, page: (media['page'] as num?)?.toInt()), c.schedule));
+      } else {
+        here.add((c.card, c.schedule));
+      }
+    }
+    added += await cards.addScheduled('$ankiSourcePrefix$deck', here);
+  }
+  return added;
 }
 
 /// The source of cards that come from an Anki deck (the rest of it is the deck's name).
@@ -67,12 +94,7 @@ Future<int?> importCardsFromAnki(BuildContext context, CardRepository cards) asy
       messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('There are no cards in this package'))));
       return null;
     }
-    var added = 0;
-    // (a package made by this app has its own deck above the others: that name is not kept)
-    String nameOf(String deck) => deck.startsWith('Notation::') ? deck.substring('Notation::'.length) : deck;
-    for (final deck in {for (final c in read) nameOf(c.deck)}) {
-      added += await cards.addScheduled('$ankiSourcePrefix$deck', [for (final c in read) if (nameOf(c.deck) == deck) (c.card, c.schedule)]);
-    }
+    final added = await keepImportedCards(cards, read);
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Imported {n} new cards ({total} in the package)', {'n': added, 'total': read.length}))));
     return added;
   } on AnkiImportException catch (e) {

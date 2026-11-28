@@ -2,6 +2,7 @@ import 'ai/ai_service.dart';
 import 'ai/ai_switch.dart';
 import 'automations/automation_service.dart';
 import 'review/course.dart';
+import 'review/mock_paper.dart';
 import 'review/study_planner.dart';
 import 'citations/citation_service.dart';
 import 'collab/collab_service.dart';
@@ -119,6 +120,9 @@ class AppServices {
   /// The folders that are courses (their details and grades); null: not offered.
   final CourseRepository? courses;
 
+  /// Finds the PDF notes of a course and draws their pages (for a practice exam made of a past paper); null: not offered.
+  final PaperReader? papers;
+
   /// The tags of notes; null: no tags.
   final TagRepository? tags;
 
@@ -179,6 +183,7 @@ class AppServices {
     this.cards,
     this.planner,
     this.courses,
+    this.papers,
     this.tags,
     this.bookmarks,
     this.links,

@@ -11,11 +11,53 @@ import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
 import '../review/mock_exam.dart';
+import '../review/mock_paper.dart';
+import '../review/study_generate.dart' show StudyMaterialMaker;
+import '../review/study_material.dart' show StudyUnit;
 import 'card_picture.dart';
 import 'study_card.dart' show CardFaceText;
 
-/// Asks how long a practice exam is, and starts one made of the cards of [noteIds] (the notes of a course): the weak and overdue
-/// ones are the most likely. Nothing is started when there are no cards.
+/// What a practice exam can use besides the cards of a course.
+class ExamTools {
+  /// The PDF notes of the course and their pages, for an exam made of a past paper (null: not offered).
+  final PaperReader? papers;
+
+  /// Writes exam questions with an AI model (null: not offered; it is only offered while a model is ready).
+  final StudyMaterialMaker? maker;
+
+  /// Tells the study plans which notes the exam went badly on; gives the parts of the plans that now count as harder (null: no plans).
+  final Future<List<StudyUnit>> Function(Set<String> noteIds)? onWeak;
+
+  const ExamTools({this.papers, this.maker, this.onWeak});
+}
+
+/// Where the questions of a practice exam come from.
+enum ExamSource { cards, paper, assistant }
+
+/// Runs [work] with a waiting message on the screen.
+Future<T?> _busy<T>(BuildContext context, String message, Future<T> work) async {
+  final navigator = Navigator.of(context);
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        key: const ValueKey('exam-busy'),
+        content: Row(children: [const CircularProgressIndicator.adaptive(), const SizedBox(width: 16), Expanded(child: Text.verbatim(message))]),
+      ),
+    ),
+  ));
+  try {
+    return await work;
+  } finally {
+    navigator.pop();
+  }
+}
+
+/// Asks where the questions of a practice exam come from and how long it is, and starts one for the notes [noteIds] (the notes of a
+/// course): its cards (the weak and overdue ones are the most likely), the pages of a past paper (a PDF note of the course), or
+/// questions an AI model writes from the notes. Nothing is started when there is nothing to ask.
 Future<void> startMockExam(
   BuildContext context, {
   required Course course,
@@ -24,38 +66,111 @@ Future<void> startMockExam(
   required CardRepository cards,
   required MockExamRepository exams,
   required CourseRepository courses,
+  ExamTools tools = const ExamTools(),
   DateTime Function()? clock,
 }) async {
   final now = (clock ?? DateTime.now)();
   final all = [for (final id in noteIds) ...await cards.all(source: id)];
+  final papers = tools.papers == null ? const <PaperNote>[] : await tools.papers!.pdfNotes(noteIds);
+  final maker = tools.maker != null && tools.maker!.ready ? tools.maker : null;
   if (!context.mounted) return;
-  if (all.length < 2) {
+  final sources = [
+    if (all.length >= 2) ExamSource.cards,
+    if (papers.isNotEmpty) ExamSource.paper,
+    if (maker != null && noteIds.isNotEmpty) ExamSource.assistant,
+  ];
+  if (sources.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('A practice exam needs at least two cards from the notes of this course.'))));
     return;
   }
-  var count = [5, 10, 20, 30].lastWhere((n) => n <= all.length, orElse: () => all.length);
+  var source = sources.first;
+  int defaultCount(ExamSource x) => x == ExamSource.cards ? [5, 10, 20, 30].lastWhere((n) => n <= all.length, orElse: () => all.length.clamp(2, 5)) : 5;
+  var count = defaultCount(source);
   var minutes = count * 2;
+  var paper = papers.firstOrNull;
+  var pages = const RangeValues(1, 1);
+  void useCount(int n) {
+    count = n;
+    minutes = source == ExamSource.paper ? (n * 15).clamp(1, 180) : n * 2;
+  }
+
+  void usePaper(PaperNote? p) {
+    paper = p;
+    pages = RangeValues(1, p == null ? 1 : p.pages.clamp(1, 12).toDouble());
+    useCount((pages.end - pages.start).round() + 1);
+  }
+
+  if (source == ExamSource.paper) usePaper(paper);
   final go = await showDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
         title: const Text('Practice exam'),
+        scrollable: true,
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Questions are cards of this course, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.',
+          if (sources.length > 1) ...[
+            SegmentedButton<ExamSource>(
+              key: const ValueKey('exam-source'),
+              showSelectedIcon: false,
+              segments: [
+                for (final x in sources)
+                  ButtonSegment(
+                    value: x,
+                    label: Text.verbatim(tr(switch (x) { ExamSource.cards => 'Cards', ExamSource.paper => 'Past paper', ExamSource.assistant => 'Written for you' }), key: ValueKey('exam-source-${x.name}')),
+                  ),
+              ],
+              selected: {source},
+              onSelectionChanged: (v) => setState(() {
+                source = v.single;
+                if (source == ExamSource.paper) {
+                  usePaper(paper);
+                } else {
+                  useCount(defaultCount(source));
+                }
+              }),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Text(
+              switch (source) {
+                ExamSource.cards => 'Questions are cards of this course, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.',
+                ExamSource.paper => 'Each page of the paper is a question. You answer with a clock running (on paper, or type notes), then mark each page yourself against the mark scheme. The pages you miss stay as cards.',
+                ExamSource.assistant => 'The assistant writes exam questions from the notes of this course, with a model answer for each. The ones you miss stay as cards.',
+              },
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 16),
-          Text.verbatim(tr('Questions: {n}', {'n': count})),
-          Slider.adaptive(
-            key: const ValueKey('exam-count'),
-            value: count.toDouble(),
-            min: 2,
-            max: all.length.clamp(2, 50).toDouble(),
-            divisions: (all.length.clamp(2, 50) - 2).clamp(1, 48),
-            onChanged: (v) => setState(() {
-              count = v.round();
-              minutes = count * 2;
-            }),
-          ),
+          if (source == ExamSource.paper) ...[
+            DropdownButton<PaperNote>(
+              key: const ValueKey('exam-paper'),
+              isExpanded: true,
+              value: paper,
+              items: [for (final p in papers) DropdownMenuItem(value: p, child: Text.verbatim(p.title.trim().isEmpty ? tr('Untitled') : p.title, overflow: TextOverflow.ellipsis))],
+              onChanged: (p) => setState(() => usePaper(p)),
+            ),
+            Text.verbatim(tr('Pages {from} to {to}', {'from': pages.start.round(), 'to': pages.end.round()})),
+            RangeSlider(
+              key: const ValueKey('exam-pages'),
+              values: pages,
+              min: 1,
+              max: paper!.pages.toDouble().clamp(2, 100000),
+              divisions: (paper!.pages - 1).clamp(1, 1000),
+              onChanged: (v) => setState(() {
+                // (at most 30 pages: each is a picture that is kept while the exam lasts)
+                pages = v.end - v.start > 29 ? RangeValues(v.start, v.start + 29) : v;
+                useCount((pages.end - pages.start).round() + 1);
+              }),
+            ),
+          ] else ...[
+            Text.verbatim(tr('Questions: {n}', {'n': count})),
+            Slider.adaptive(
+              key: const ValueKey('exam-count'),
+              value: count.toDouble().clamp(2, source == ExamSource.assistant ? 10 : all.length.clamp(2, 50).toDouble()),
+              min: 2,
+              max: source == ExamSource.assistant ? 10 : all.length.clamp(2, 50).toDouble(),
+              divisions: ((source == ExamSource.assistant ? 10 : all.length.clamp(2, 50)) - 2).clamp(1, 48),
+              onChanged: (v) => setState(() => useCount(v.round())),
+            ),
+          ],
           Text.verbatim(tr('Time: {n} minutes', {'n': minutes})),
           Slider.adaptive(
             key: const ValueKey('exam-minutes'),
@@ -73,18 +188,61 @@ Future<void> startMockExam(
     ),
   );
   if (go != true || !context.mounted) return;
-  final picked = pickQuestions(all, count, now: now);
+
+  final ids = <String>[];
+  final made = <String>{};
+  try {
+    switch (source) {
+      case ExamSource.cards:
+        ids.addAll([for (final c in pickQuestions(all, count, now: now)) c.id]);
+      case ExamSource.paper:
+        final p = paper!;
+        final drawn = await _busy(context, tr('Drawing the pages of the paper...'), tools.papers!.pages(p.id, pages.start.round() - 1, pages.end.round() - 1));
+        if (drawn == null || drawn.isEmpty) throw StateError(tr('The pages of this PDF could not be drawn.'));
+        final before = {for (final c in await cards.all(source: p.id)) c.id};
+        final made0 = <Flashcard>[];
+        for (final (i, page) in drawn.indexed) {
+          final picture = await cards.putPicture(page.png, width: page.width, height: page.height);
+          made0.add(RegionCard(picture: picture, width: page.width, height: page.height, note: p.id, page: pages.start.round() - 1 + i)
+              .card(answer: tr('Check your answer against the mark scheme.')));
+        }
+        await cards.addAll(p.id, made0);
+        for (final c in made0) {
+          final id = CardRepository.idOf(p.id, c.identity);
+          ids.add(id);
+          if (!before.contains(id)) made.add(id);
+        }
+      case ExamSource.assistant:
+        final written = await _busy(context, tr('The assistant is writing the questions...'), maker!.makeExamQuestions(noteIds, count));
+        if (written == null || written.isEmpty) throw StateError(tr('The assistant did not write any questions. Try again.'));
+        for (final note in {for (final w in written) w.noteId}) {
+          final before = {for (final c in await cards.all(source: note)) c.id};
+          final mine = [for (final w in written) if (w.noteId == note) w.card];
+          await cards.addAll(note, mine);
+          for (final c in mine) {
+            final id = CardRepository.idOf(note, c.identity);
+            if (!ids.contains(id)) ids.add(id);
+            if (!before.contains(id)) made.add(id);
+          }
+        }
+    }
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': e})), duration: const Duration(seconds: 8)));
+    return;
+  }
+  if (!context.mounted) return;
   final exam = MockExam(
     id: now.microsecondsSinceEpoch.toRadixString(36),
     courseId: course.folderId,
     title: title,
     minutes: minutes,
-    cardIds: [for (final c in picked) c.id],
+    cardIds: ids,
+    made: made,
     startedAt: now,
   );
   await exams.save(exam);
   if (!context.mounted) return;
-  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, clock: clock)));
+  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, onWeak: tools.onWeak, clock: clock)));
 }
 
 /// A practice exam: first the questions with the clock, then marking each answer against its card, then the result. The cards you got
@@ -94,9 +252,12 @@ class MockExamScreen extends StatefulWidget {
   final CardRepository cards;
   final MockExamRepository exams;
   final CourseRepository courses;
+
+  /// Tells the study plans which notes the exam went badly on; gives the parts of the plans that now count as harder (null: no plans).
+  final Future<List<StudyUnit>> Function(Set<String> noteIds)? onWeak;
   final DateTime Function()? clock;
 
-  const MockExamScreen({super.key, required this.exam, required this.cards, required this.exams, required this.courses, this.clock});
+  const MockExamScreen({super.key, required this.exam, required this.cards, required this.exams, required this.courses, this.onWeak, this.clock});
 
   @override
   State<MockExamScreen> createState() => _MockExamScreenState();
@@ -110,6 +271,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
   final _left = ValueNotifier<Duration>(Duration.zero);
   final _answer = TextEditingController();
   bool _applied = false;
+  List<StudyUnit> _harder = const [];
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -188,6 +350,10 @@ class _MockExamScreenState extends State<MockExamScreen> {
       if (card == null || mark == null || mark == Mark.right) continue;
       await widget.cards.review(card, mark == Mark.wrong ? Recall.again : Recall.hard, now: now);
     }
+    // (questions made for this exam that were right need no card: only the mistakes stay)
+    for (final id in _exam.made) {
+      if (_exam.marks[id] == Mark.right) await widget.cards.remove(id);
+    }
     final course = widget.courses.of(_exam.courseId);
     if (course != null) {
       final part = Assessment(
@@ -201,6 +367,8 @@ class _MockExamScreenState extends State<MockExamScreen> {
       );
       await widget.courses.save(course.copyWith(parts: [for (final p in course.parts) if (p.id != part.id) p, part]));
     }
+    final weak = weakSources(_exam, {for (final c in _byId.values) c.id: c.source});
+    if (weak.isNotEmpty && widget.onWeak != null) _harder = await widget.onWeak!(weak);
     if (mounted) setState(() {});
   }
 
@@ -327,6 +495,12 @@ class _MockExamScreenState extends State<MockExamScreen> {
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
         if (course != null) Text('The result is kept with the course as a practice exam; it does not count towards the grade.', style: TextStyle(color: scheme.onSurfaceVariant)),
+        if (_harder.isNotEmpty)
+          Text.verbatim(
+            trCount(_harder.length, '{n} part of your study plans now counts as harder, so that the next plan gives it more time.', '{n} parts of your study plans now count as harder, so that the next plan gives them more time.'),
+            key: const ValueKey('exam-harder'),
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
         const SizedBox(height: 16),
         for (final (i, id) in _exam.cardIds.indexed)
           ListTile(

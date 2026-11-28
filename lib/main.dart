@@ -9,6 +9,7 @@ import 'images/subject_service.dart';
 import 'scan/ocr_service.dart';
 import 'shortcuts/shortcut_service.dart';
 import 'review/course.dart';
+import 'review/mock_paper.dart';
 import 'review/study_calendar.dart';
 import 'review/study_material_reader.dart';
 import 'review/study_planner.dart';
@@ -532,6 +533,7 @@ Future<void> _start() async {
       cards: cards,
       planner: planner,
       courses: courses,
+      papers: PaperReader(db),
       tags: tags,
       bookmarks: bookmarks,
       links: LinkRepository(db),
