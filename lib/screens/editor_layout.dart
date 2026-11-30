@@ -551,12 +551,17 @@ extension _EditorLayout on _FixedPageNoteEditorState {
                 d,
           },
         ),
-        child: SingleChildScrollView(
+        // (like the list below, it stands still while a line is being drawn: a finger that writes must not move the page sideways)
+        child: ValueListenableBuilder<bool>(
+        valueListenable: _penDownNote,
+        builder: (context, penDown, content) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         controller: _hScroll,
-        physics: _pinching
+        physics: penDown || _pinching
             ? const NeverScrollableScrollPhysics()
             : null,
+        child: content,
+        ),
         child: SizedBox(
           width:
               _contentWidth, // the banner fills it; the pages are centred in it
