@@ -29,6 +29,7 @@ class CalDavRemoteTodos implements RemoteTodos {
         title: t.summary,
         dueDate: dueDayOf(t),
         done: t.isCompleted,
+        notes: t.description,
         handle: t,
       );
 
@@ -73,7 +74,7 @@ class CalDavRemoteTodos implements RemoteTodos {
       href: base.href,
       etag: base.etag,
       summary: f.title,
-      description: base.description,
+      description: f.notes ?? base.description,
       location: base.location,
       // an unchanged due date keeps its original time; a changed one is a plain date
       dtstart: dueChanged ? null : base.dtstart,

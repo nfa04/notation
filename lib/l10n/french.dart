@@ -4589,4 +4589,8 @@ const frenchTexts = <String, String>{
   'Once a day, the app asks GitHub which version is the newest. Nothing else is sent. Off unless you turn it on.': "Une fois par jour, l'application demande à GitHub quelle est la version la plus récente. Rien d'autre n'est envoyé. Désactivé tant que vous ne l'activez pas.",
   'Version {v} is available': 'La version {v} est disponible',
   'Open the release page': 'Ouvrir la page de la version',
+  'Changed here at the same time: {field}: {value}': 'Modifié ici en même temps : {field} : {value}',
+  'title': 'titre',
+  'due date': 'échéance',
+  'done': 'terminé',
 };

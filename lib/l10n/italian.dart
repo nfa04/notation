@@ -4589,4 +4589,8 @@ const italianTexts = <String, String>{
   'Once a day, the app asks GitHub which version is the newest. Nothing else is sent. Off unless you turn it on.': "Una volta al giorno l'app chiede a GitHub qual è la versione più recente. Non viene inviato altro. Disattivato finché non lo attivi.",
   'Version {v} is available': 'La versione {v} è disponibile',
   'Open the release page': 'Apri la pagina della versione',
+  'Changed here at the same time: {field}: {value}': 'Modificato qui nello stesso momento: {field}: {value}',
+  'title': 'titolo',
+  'due date': 'scadenza',
+  'done': 'completata',
 };

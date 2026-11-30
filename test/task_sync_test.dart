@@ -11,16 +11,19 @@ class FakeRemote implements RemoteTodos {
   bool failOnCreate = false;
   bool sendsEtags = true;
 
+  /// Runs just before an update is checked against the server's etag (a third client may edit then).
+  void Function()? beforeUpdate;
+
   RemoteTodo _store(String uid, TodoFields f) {
     final etag = sendsEtags ? '"${++_version}"' : null;
     return todos[uid] = RemoteTodo(
-        uid: uid, href: '/cal/$uid.ics', etag: etag, title: f.title, dueDate: f.dueDate, done: f.done);
+        uid: uid, href: '/cal/$uid.ics', etag: etag, title: f.title, dueDate: f.dueDate, done: f.done, notes: f.notes ?? todos[uid]?.notes);
   }
 
   /// Another client edits the task.
-  void editElsewhere(String uid, {String? title, bool? done}) {
+  void editElsewhere(String uid, {String? title, bool? done, DateTime? due}) {
     final t = todos[uid]!;
-    _store(uid, TodoFields(title ?? t.title, t.dueDate, done ?? t.done));
+    _store(uid, TodoFields(title ?? t.title, due ?? t.dueDate, done ?? t.done));
   }
 
   @override
@@ -33,7 +36,11 @@ class FakeRemote implements RemoteTodos {
   }
 
   @override
-  Future<RemoteTodo> update(RemoteTodo existing, TodoFields fields) async => _store(existing.uid, fields);
+  Future<RemoteTodo> update(RemoteTodo existing, TodoFields fields) async {
+    beforeUpdate?.call();
+    if (sendsEtags && todos[existing.uid]?.etag != existing.etag) throw StateError('412 precondition failed');
+    return _store(existing.uid, fields);
+  }
 
   @override
   Future<void> delete(RemoteTodo existing) async => todos.remove(existing.uid);
@@ -42,10 +49,11 @@ class FakeRemote implements RemoteTodos {
 void main() {
   setUpAll(AppDatabase.initFfi);
 
+  late Database db;
   late TaskRepository local;
   late FakeRemote remote;
   setUp(() async {
-    final db = await AppDatabase.open(path: inMemoryDatabasePath);
+    db = await AppDatabase.open(path: inMemoryDatabasePath);
     await db.delete('tasks');
     local = TaskRepository(db);
     remote = FakeRemote();
@@ -157,5 +165,78 @@ void main() {
     await local.detachFromServer();
     final fresh = FakeRemote();
     expect((await syncTasks(local, fresh)).uploaded, 1);
+  });
+
+  Future<Task> only() async => (await local.listTasks()).single;
+
+  test('changed different fields on both sides: both kept and pushed', () async {
+    final id = await local.createTask('plan');
+    await syncTasks(local, remote);
+
+    await local.updateTask(id, title: 'plan, mine');
+    remote.editElsewhere(id, due: DateTime(2026, 12, 5));
+    final report = await syncTasks(local, remote);
+    expect(report.conflicts, isEmpty);
+    expect(report.uploaded, 1);
+    expect(remote.todos[id]!.title, 'plan, mine');
+    expect(remote.todos[id]!.dueDate, DateTime(2026, 12, 5));
+    expect(remote.todos[id]!.notes, isNull);
+    final t = await only();
+    expect((t.title, t.dueDate), ('plan, mine', DateTime(2026, 12, 5)));
+    // the next run has nothing to do
+    expect((await syncTasks(local, remote)).toString(), '0 uploaded, 0 downloaded, 0 removed');
+  });
+
+  test('the same field on both sides: the server wins, the local value goes into the notes', () async {
+    final id = await local.createTask('shared');
+    await syncTasks(local, remote);
+
+    await local.updateTask(id, title: 'mine');
+    remote.editElsewhere(id, title: 'theirs');
+    final report = await syncTasks(local, remote);
+    expect(report.conflicts, ['mine']);
+    expect(remote.todos[id]!.title, 'theirs');
+    expect(remote.todos[id]!.notes, 'Changed here at the same time: title: mine');
+    expect((await only()).title, 'theirs');
+  });
+
+  test('without a synced copy the server wins and the copy is written', () async {
+    final id = await local.createTask('old');
+    await syncTasks(local, remote);
+    await db.update('tasks', {'synced_copy': null}); // as after the upgrade
+    await local.updateTask(id, title: 'mine');
+    remote.editElsewhere(id, title: 'theirs');
+
+    final report = await syncTasks(local, remote);
+    expect(report.conflicts, ['mine']);
+    expect((await only()).title, 'theirs');
+    expect(remote.todos[id]!.notes, isNull);
+    final row = (await db.query('tasks')).single;
+    expect(TaskRepository.readSyncedCopy(row['synced_copy'] as String?)!.title, 'theirs');
+  });
+
+  test('an unchanged task without a copy gets one', () async {
+    await local.createTask('quiet');
+    await syncTasks(local, remote);
+    await db.update('tasks', {'synced_copy': null});
+    await syncTasks(local, remote);
+    expect((await db.query('tasks')).single['synced_copy'], isNotNull);
+  });
+
+  test('the server changed again during the push: nothing is overwritten and the next sync merges again', () async {
+    final id = await local.createTask('plan');
+    await syncTasks(local, remote);
+    await local.updateTask(id, title: 'plan, mine');
+    remote.editElsewhere(id, due: DateTime(2026, 12, 5));
+    remote.beforeUpdate = () => remote.editElsewhere(id, done: true); // a third client
+    final failed = await syncTasks(local, remote);
+    expect(failed.errors, hasLength(1));
+    expect(remote.todos[id]!.title, 'plan'); // not overwritten
+    expect((await only()).title, 'plan, mine'); // still here, still pending
+
+    remote.beforeUpdate = null;
+    final retry = await syncTasks(local, remote);
+    expect(retry.errors, isEmpty);
+    expect((remote.todos[id]!.title, remote.todos[id]!.dueDate, remote.todos[id]!.done), ('plan, mine', DateTime(2026, 12, 5), true));
   });
 }

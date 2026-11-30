@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -44,6 +45,9 @@ class SyncTask extends Task {
   /// Deleted here, but not yet on the server.
   final bool deleted;
 
+  /// The title, due date and done flag as they were at the last successful sync (JSON, see [TaskRepository.syncedCopyOf]); null until the first sync after the upgrade.
+  final String? syncedCopy;
+
   const SyncTask({
     required super.id,
     required super.title,
@@ -54,6 +58,7 @@ class SyncTask extends Task {
     this.remoteEtag,
     this.dirty = false,
     this.deleted = false,
+    this.syncedCopy,
   });
 }
 
@@ -239,17 +244,36 @@ class TaskRepository {
           remoteEtag: r['remote_etag'] as String?,
           dirty: r['dirty'] == 1,
           deleted: r['deleted_at'] != null,
+          syncedCopy: r['synced_copy'] as String?,
         ),
     ];
   }
 
   /// The server has the current version of [id] at [href] / [etag].
-  Future<void> markSynced(String id, {required String href, String? etag}) => _db.update(
+  /// [copy] is the task's fields as the server has them now (kept as the synced copy).
+  Future<void> markSynced(String id, {required String href, String? etag, required String copy}) => _db.update(
         'tasks',
-        {'remote_href': href, 'remote_etag': etag, 'dirty': 0},
+        {'remote_href': href, 'remote_etag': etag, 'dirty': 0, 'synced_copy': copy},
         where: 'id = ?',
         whereArgs: [id],
       );
+
+  /// The synced copy as JSON text: only what the sync maps (title, due day, done).
+  static String syncedCopyOf(String title, DateTime? dueDate, bool done) => jsonEncode({'t': title, 'd': dueDate == null ? null : _dayKey(dueDate), 'x': done});
+
+  /// The fields of a synced copy; null when there is none or it cannot be read.
+  static ({String title, DateTime? dueDate, bool done})? readSyncedCopy(String? copy) {
+    if (copy == null) return null;
+    try {
+      final j = jsonDecode(copy) as Map;
+      return (title: j['t'] as String, dueDate: j['d'] == null ? null : _parseDay(j['d'] as String), done: j['x'] as bool);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Writes the synced copy of a task that did not change (the first sync after the upgrade).
+  Future<void> saveSyncedCopy(String id, String copy) => _db.update('tasks', {'synced_copy': copy}, where: 'id = ?', whereArgs: [id]);
 
   /// Takes over the server's version of a task, inserting it if it is new here.
   Future<void> applyRemote({
@@ -267,6 +291,7 @@ class TaskRepository {
       'remote_etag': etag,
       'dirty': 0,
       'deleted_at': null,
+      'synced_copy': syncedCopyOf(title, dueDate, done),
     };
     final updated = await _db.update('tasks', values, where: 'id = ?', whereArgs: [id]);
     if (updated == 0) {

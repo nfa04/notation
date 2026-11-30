@@ -4614,4 +4614,8 @@ const germanTexts = <String, String>{
   'Once a day, the app asks GitHub which version is the newest. Nothing else is sent. Off unless you turn it on.': 'Einmal am Tag fragt die App GitHub, welche Version die neueste ist. Sonst wird nichts gesendet. Aus, solange du es nicht einschaltest.',
   'Version {v} is available': 'Version {v} ist verfügbar',
   'Open the release page': 'Seite der Version öffnen',
+  'Changed here at the same time: {field}: {value}': 'Hier gleichzeitig geändert: {field}: {value}',
+  'title': 'Titel',
+  'due date': 'Fälligkeitsdatum',
+  'done': 'erledigt',
 };
