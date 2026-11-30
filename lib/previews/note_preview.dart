@@ -1,6 +1,7 @@
 import '../pdf/open_pdf.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -67,12 +68,76 @@ class NotePreviews {
     return Directory(p.join(support, kIsWeb ? 'previews-2' : 'previews')).create(recursive: true);
   }
 
+  /// Whether this browser gives back the pixels that were drawn. Browsers that guard against fingerprinting (LibreWolf, Tor Browser,
+  /// Firefox with resistFingerprinting) hand out made-up pixels when a page reads its canvas, and every picture would be stripes or
+  /// noise: there, no pictures are drawn, and those kept from before (made the same way) go. Asked once, and only in the browser.
+  static Future<bool>? _readBackWorks;
+  static bool _cleared = false;
+
+  /// Draws a few known colours, makes a PNG of them the way a picture is made, reads that back, and compares.
+  @visibleForTesting
+  static Future<bool> pixelsReadBackTrue() async {
+    const colors = [Color(0xFFFF0000), Color(0xFF00FF00), Color(0xFF0000FF), Color(0xFFFFFFFF), Color(0xFF000000), Color(0xFF808040)];
+    const side = 8;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (var i = 0; i < colors.length; i++) {
+      canvas.drawRect(Rect.fromLTWH(i * side.toDouble(), 0, side.toDouble(), side.toDouble()), Paint()..color = colors[i]);
+    }
+    final picture = recorder.endRecording();
+    final drawn = await picture.toImage(colors.length * side, side);
+    picture.dispose();
+    final png = await drawn.toByteData(format: ui.ImageByteFormat.png);
+    drawn.dispose();
+    if (png == null) return false;
+    final codec = await ui.instantiateImageCodec(Uint8List.sublistView(png));
+    final read = (await codec.getNextFrame()).image;
+    codec.dispose();
+    final rgba = await read.toByteData(format: ui.ImageByteFormat.rawRgba);
+    final width = read.width;
+    read.dispose();
+    if (rgba == null || width != colors.length * side) return false;
+    // the middle of each square (a guard adds noise to some pixels or replaces them all; a few steps of difference are allowed for
+    // colour handling that is not exact)
+    for (var i = 0; i < colors.length; i++) {
+      for (final (x, y) in [(i * side + 2, 2), (i * side + 5, 5), (i * side + 3, 6)]) {
+        final at = (y * width + x) * 4;
+        final c = colors[i];
+        final want = [(c.r * 255).round(), (c.g * 255).round(), (c.b * 255).round(), 255];
+        for (var k = 0; k < 4; k++) {
+          if ((rgba.getUint8(at + k) - want[k]).abs() > 3) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   /// The picture of the first page of note [id] as it was at [changed], or null if there is none to show (a locked note, no page).
   Future<File?> of(String id, DateTime changed, {bool locked = false}) {
     if (locked) return Future.value(null);
     final key = '$id-${changed.millisecondsSinceEpoch}';
     return _asked.putIfAbsent(key, () async {
       final dir = await _dir();
+      if (kIsWeb) {
+        final works = await (_readBackWorks ??= pixelsReadBackTrue().catchError((Object e) {
+          debugPrint('Reading the canvas back failed: $e');
+          return false;
+        }));
+        if (!works) {
+          // (once: the first card to ask clears the folder of what was made before)
+          if (!_cleared) {
+            _cleared = true;
+            debugPrint('This browser does not give back the pixels a page draws (protection against fingerprinting): no pictures of the notes');
+            try {
+              await for (final f in dir.list()) {
+                if (f is File) await f.delete();
+              }
+            } catch (_) {}
+            _files = null;
+          }
+          return null;
+        }
+      }
       final file = File(p.join(dir.path, '$key.png'));
       if (await file.exists()) return file;
       // one at a time: a long list must not draw fifty pages at once
