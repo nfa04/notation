@@ -4575,4 +4575,6 @@ const spanishTexts = <String, String>{
   'Deny': 'Denegar',
   'Allow deletions without asking': 'Permitir eliminaciones sin preguntar',
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Desactivado: la app te pregunta antes de que un agente elimine una página, un cuadro de texto, una imagen, una carpeta, una tarea o un recordatorio, o sobrescriba una nota entera.',
+  'Your other notes would be sent to {name}': 'Tus otras notas se enviarían a {name}',
+  'Calendar: {name}': 'Calendario: {name}',
 };

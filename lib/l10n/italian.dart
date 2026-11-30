@@ -4575,4 +4575,6 @@ const italianTexts = <String, String>{
   'Deny': 'Rifiuta',
   'Allow deletions without asking': 'Consenti eliminazioni senza chiedere',
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Disattivato: l’app te lo chiede prima che un agente elimini una pagina, una casella di testo, un’immagine, una cartella, un’attività o un promemoria, o sovrascriva un’intera nota.',
+  'Your other notes would be sent to {name}': 'Le tue altre note verrebbero inviate a {name}',
+  'Calendar: {name}': 'Calendario: {name}',
 };

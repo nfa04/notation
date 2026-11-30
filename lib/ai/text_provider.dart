@@ -75,6 +75,15 @@ abstract class ToolCalling {
   });
 }
 
+/// A provider that may send what it is given to a service somewhere else (not on this device, not on this computer).
+abstract class OffDevice {
+  /// True when the text leaves the device (a cloud service); false for a model on the device or a server on this computer.
+  bool get sendsOffDevice;
+
+  /// Who gets it, for the person to read ("api.openai.com").
+  String get destination;
+}
+
 /// The service does not take tools (many models of a server of your own do not).
 class ToolsNotSupported implements Exception {
   final String message;

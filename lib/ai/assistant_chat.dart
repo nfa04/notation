@@ -252,6 +252,21 @@ class AssistantChat extends ChangeNotifier {
   /// What was allowed for the whole conversation (and [granted]).
   late final Set<ExtensionPermission> _allowed = {...granted};
 
+  /// What was allowed for this one question only (a permission that reaches the notes other than this one is not kept for the chat
+  /// when the AI is in the cloud).
+  final Set<ExtensionPermission> _thisTurn = {};
+
+  /// The provider that answers, when it may send what it is given off this device; null for one on the device.
+  OffDevice? get cloud {
+    final p = ai.provider;
+    return p is OffDevice && (p as OffDevice).sendsOffDevice ? p as OffDevice : null;
+  }
+
+  /// Whether [permission] must be asked again for each question: it lets the assistant read other notes, and the AI is in the cloud.
+  bool asksEachTurn(ExtensionPermission permission) => permission == ExtensionPermission.notesReadAll && cloud != null;
+
+  bool _covered(ExtensionPermission permission) => granted.contains(permission) || (_allowed.contains(permission) && !asksEachTurn(permission)) || _thisTurn.contains(permission);
+
   /// Where the answer of the person to the question that is open goes.
   Completer<AgentChoice>? _choice;
 
@@ -266,6 +281,7 @@ class AssistantChat extends ChangeNotifier {
 
   void clear() {
     stop();
+    _thisTurn.clear();
     _allowed
       ..clear()
       ..addAll(granted);
@@ -344,6 +360,7 @@ class AssistantChat extends ChangeNotifier {
     final answer = ChatMessage(false, '');
     messages.add(answer);
     _busy = true;
+    _thisTurn.clear();
     status = tr('Reading the document...');
     final cancel = _cancel = AiCancel();
     notifyListeners();
@@ -635,7 +652,7 @@ class AssistantChat extends ChangeNotifier {
     if (readOnly && (tool.changesNote || (permission != null && permission != ExtensionPermission.noteRead && !granted.contains(permission)))) {
       return failed(action.summary, '${call.name}: only reading is possible when answering a question. Answer from what you read.');
     }
-    final ask = permission != null && !_allowed.contains(permission) && !(readOnly && permission == ExtensionPermission.noteRead);
+    final ask = permission != null && !_covered(permission) && !(readOnly && permission == ExtensionPermission.noteRead);
     // what it would change is tried on copies first: the person looks at that when asked, and a change that cannot be done is not asked about
     AgentPreview? preview;
     final previewer = tool.preview, copies = agent.copies;
@@ -660,7 +677,7 @@ class AssistantChat extends ChangeNotifier {
         notifyListeners();
         return '${call.name}: the user did not allow this.';
       }
-      if (choice == AgentChoice.always) _allowed.add(permission);
+      if (choice == AgentChoice.always || choice == AgentChoice.once && asksEachTurn(permission)) (asksEachTurn(permission) ? _thisTurn : _allowed).add(permission);
       step.state = AgentStepState.running;
     }
     status = action.summary;

@@ -4575,4 +4575,6 @@ const frenchTexts = <String, String>{
   'Deny': 'Refuser',
   'Allow deletions without asking': 'Autoriser les suppressions sans demander',
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Désactivé : l’app vous demande avant qu’un agent supprime une page, une zone de texte, une image, un dossier, une tâche ou un rappel, ou écrase une note entière.',
+  'Your other notes would be sent to {name}': 'Tes autres notes seraient envoyées à {name}',
+  'Calendar: {name}': 'Calendrier : {name}',
 };

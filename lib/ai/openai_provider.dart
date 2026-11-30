@@ -98,7 +98,7 @@ typedef OpenAiTransport = Stream<String> Function(Uri url, Map<String, String> h
 /// Any service that speaks the OpenAI chat API (`/chat/completions`): OpenAI
 /// itself, OpenRouter, Groq, or a server of your own such as Ollama, LM Studio or
 /// vLLM. The text to summarize goes to the address set here and nowhere else.
-class OpenAiProvider extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling {
+class OpenAiProvider extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling, OffDevice {
   static const _configKey = 'ai_openai_config'; // before there were several: becomes the first profile
   static const _profilesKey = 'ai_openai_profiles';
 
@@ -326,6 +326,15 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       throw StateError(tr('Could not reach {host}: {error}', {'host': url.host, 'error': e.message ?? e.error ?? e.type.name}));
     }
   }
+
+  @override
+  bool get sendsOffDevice {
+    final host = (Uri.tryParse(config.baseUrl.trim())?.host ?? '').toLowerCase();
+    return !(host == 'localhost' || host == '::1' || host == '[::1]' || host.startsWith('127.'));
+  }
+
+  @override
+  String get destination => _active.title;
 
   @override
   String get id => 'openai-compatible';

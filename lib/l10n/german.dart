@@ -4600,4 +4600,6 @@ const germanTexts = <String, String>{
   'Deny': 'Ablehnen',
   'Allow deletions without asking': 'Löschen ohne Nachfrage erlauben',
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Aus: Du wirst in der App gefragt, bevor ein Agent eine Seite, ein Textfeld, ein Bild, einen Ordner, eine Aufgabe oder eine Erinnerung löscht oder eine ganze Notiz überschreibt.',
+  'Your other notes would be sent to {name}': 'Deine anderen Notizen würden an {name} gesendet',
+  'Calendar: {name}': 'Kalender: {name}',
 };
