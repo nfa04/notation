@@ -4592,4 +4592,12 @@ const germanTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Was ist unter jeder Abdeckung? (optional: es ist die Antwort auf der Rückseite und das, was du in einer Probeprüfung eintippen kannst)',
   'Cover {n}': 'Abdeckung {n}',
   'Version {v}': 'Version {v}',
+  '{client} asks to run {tool}.': '{client} möchte {tool} ausführen.',
+  '{client} asks to run {tool} on {target}.': '{client} möchte {tool} auf {target} ausführen.',
+  'This removes or overwrites content and cannot be undone from the note\'s history.': 'Das entfernt oder überschreibt Inhalt und lässt sich nicht über den Verlauf der Notiz rückgängig machen.',
+  'Allow once': 'Einmal erlauben',
+  'Allow for this agent until it disconnects': 'Für diesen Agenten erlauben, bis er die Verbindung trennt',
+  'Deny': 'Ablehnen',
+  'Allow deletions without asking': 'Löschen ohne Nachfrage erlauben',
+  'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Aus: Du wirst in der App gefragt, bevor ein Agent eine Seite, ein Textfeld, ein Bild, einen Ordner, eine Aufgabe oder eine Erinnerung löscht oder eine ganze Notiz überschreibt.',
 };

@@ -113,7 +113,7 @@ void main() {
     open.clear();
     canChange = true;
     final notes = McpNotes(repository: repo, tasks: tasks, tags: tags, history: versions, editorOf: (id) => open[id], saveWait: const Duration(milliseconds: 200));
-    protocol = McpProtocol(tools: () => notes.tools, canChange: () => canChange);
+    protocol = McpProtocol(tools: () => notes.tools, canChange: () => canChange, allowDeletions: () => true);
   });
 
   var next = 0;

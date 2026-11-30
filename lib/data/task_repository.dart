@@ -91,7 +91,7 @@ class TaskRepository {
 
   /// Open tasks first, then by due date (undated last), then oldest first.
   Future<List<Task>> listTasks() async {
-    final rows = await _db.query('tasks', where: 'deleted_at IS NULL', orderBy: '''
+    final rows = await _db.query('tasks', where: 'deleted_at IS NULL AND trashed_at IS NULL', orderBy: '''
       done_at IS NOT NULL, due_date IS NULL, due_date, created_at
     ''');
     return rows.map(_task).toList();
@@ -156,6 +156,38 @@ class TaskRepository {
     _changed();
   }
 
+  // ---- the trash (tasks an agent or the assistant deleted: kept for 30 days)
+
+  /// How long a trashed task or reminder is kept before it is gone for good.
+  static const trashKept = Duration(days: 30);
+
+  /// Puts a task in the trash: it is hidden everywhere, and [restoreTask] brings it back until [purgeTrashed] removes it.
+  Future<void> trashTask(String id, {DateTime? now}) async {
+    await _db.update('tasks', {'trashed_at': (now ?? DateTime.now()).millisecondsSinceEpoch}, where: 'id = ? AND trashed_at IS NULL AND deleted_at IS NULL', whereArgs: [id]);
+    _changed();
+  }
+
+  Future<void> restoreTask(String id) async {
+    await _db.update('tasks', {'trashed_at': null}, where: 'id = ? AND deleted_at IS NULL', whereArgs: [id]);
+    _changed();
+  }
+
+  /// The tasks in the trash, the last one put there first.
+  Future<List<Task>> trashedTasks() async {
+    final rows = await _db.query('tasks', where: 'deleted_at IS NULL AND trashed_at IS NOT NULL', orderBy: 'trashed_at DESC');
+    return rows.map(_task).toList();
+  }
+
+  /// Deletes (as [deleteTask] does) what has been in the trash longer than [trashKept]; answers how many.
+  Future<int> purgeTrashed({DateTime? now}) async {
+    final cutoff = (now ?? DateTime.now()).subtract(trashKept).millisecondsSinceEpoch;
+    final rows = await _db.query('tasks', columns: ['id'], where: 'deleted_at IS NULL AND trashed_at IS NOT NULL AND trashed_at < ?', whereArgs: [cutoff]);
+    for (final r in rows) {
+      await deleteTask(r['id'] as String);
+    }
+    return rows.length;
+  }
+
   // ---- events kept from the server (see CalDavService.events)
 
   /// What [source] answered for the days [rangeKey], and when; null if nothing was kept.
@@ -193,7 +225,8 @@ class TaskRepository {
 
   /// Every task, including those deleted here and not yet on the server.
   Future<List<SyncTask>> listForSync() async {
-    final rows = await _db.query('tasks');
+    // (a task in the trash is left out: the server keeps its copy until the task is purged or brought back)
+    final rows = await _db.query('tasks', where: 'trashed_at IS NULL');
     return [
       for (final r in rows)
         SyncTask(

@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../sync/caldav_service.dart' show SecretStore;
+import 'mcp_approvals.dart';
 import 'mcp_notes.dart';
 import 'mcp_protocol.dart';
 import 'mcp_server.dart';
@@ -22,7 +23,7 @@ class McpActivity {
 /// stay on this device.
 class McpService extends ChangeNotifier {
   static const defaultPort = 7332;
-  static const _enabledKey = 'mcp_enabled', _portKey = 'mcp_port', _accessKey = 'mcp_access';
+  static const _enabledKey = 'mcp_enabled', _portKey = 'mcp_port', _accessKey = 'mcp_access', _deletionsKey = 'mcp_allow_deletions';
 
   final McpNotes notes;
   final Future<String?> Function(String key) _read;
@@ -36,7 +37,17 @@ class McpService extends ChangeNotifier {
         _write = write,
         _secret = secret;
 
-  late final McpProtocol protocol = McpProtocol(tools: () => notes.tools, canChange: () => _canChange, instructions: mcpInstructions, onChanged: _changed);
+  late final McpProtocol protocol = McpProtocol(
+    tools: () => notes.tools,
+    canChange: () => _canChange,
+    instructions: mcpInstructions,
+    onChanged: _changed,
+    allowDeletions: () => _allowDeletions,
+  );
+
+  /// Where the person is asked before an agent deletes something (the shell of the app, which has the window); null: nowhere, and such calls are refused.
+  McpApprover? get approver => protocol.approver;
+  set approver(McpApprover? value) => protocol.approver = value;
 
   final _activity = StreamController<McpActivity>.broadcast();
 
@@ -52,6 +63,7 @@ class McpService extends ChangeNotifier {
 
   bool _enabled = false;
   bool _canChange = true;
+  bool _allowDeletions = false;
   int _port = defaultPort;
   String? _token;
   String? _error;
@@ -61,6 +73,9 @@ class McpService extends ChangeNotifier {
   /// Whether the agent may change things, or only read.
   bool get canChange => _canChange;
   int get port => _port;
+
+  /// Whether an agent may delete without the person being asked each time (off unless the person turned it on).
+  bool get allowDeletions => _allowDeletions;
 
   /// What a request has to present; null before [load].
   String? get token => _token;
@@ -93,6 +108,7 @@ class McpService extends ChangeNotifier {
   Future<void> load() async {
     _enabled = await _read(_enabledKey) == '1';
     _canChange = await _read(_accessKey) != 'read';
+    _allowDeletions = await _read(_deletionsKey) == '1';
     final port = int.tryParse(await _read(_portKey) ?? '');
     if (port != null && port >= 1024 && port <= 65535) _port = port;
     try {
@@ -126,6 +142,7 @@ class McpService extends ChangeNotifier {
     } else {
       _error = null;
       await _server.stop();
+      protocol.disconnectAll();
     }
     notifyListeners();
   }
@@ -133,6 +150,12 @@ class McpService extends ChangeNotifier {
   Future<void> setCanChange(bool on) async {
     _canChange = on;
     await _write(_accessKey, on ? 'write' : 'read');
+    notifyListeners();
+  }
+
+  Future<void> setAllowDeletions(bool on) async {
+    _allowDeletions = on;
+    await _write(_deletionsKey, on ? '1' : '0');
     notifyListeners();
   }
 
@@ -151,6 +174,7 @@ class McpService extends ChangeNotifier {
   /// A new token: the agents that had the old one are let out.
   Future<void> regenerateToken() async {
     _token = newToken();
+    protocol.disconnectAll(); // (what was allowed for the agents that had the old token goes)
     try {
       await _secret?.write(_token!);
     } catch (e) {

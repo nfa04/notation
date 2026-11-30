@@ -4567,4 +4567,12 @@ const italianTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Cosa c’è sotto ogni copertura? (facoltativo: è la risposta sul retro, e ciò che puoi scrivere in una simulazione d’esame)',
   'Cover {n}': 'Copertura {n}',
   'Version {v}': 'Versione {v}',
+  '{client} asks to run {tool}.': '{client} chiede di eseguire {tool}.',
+  '{client} asks to run {tool} on {target}.': '{client} chiede di eseguire {tool} su {target}.',
+  'This removes or overwrites content and cannot be undone from the note\'s history.': 'Questo rimuove o sovrascrive contenuto e non si può annullare dalla cronologia della nota.',
+  'Allow once': 'Consenti una volta',
+  'Allow for this agent until it disconnects': 'Consenti a questo agente finché non si disconnette',
+  'Deny': 'Rifiuta',
+  'Allow deletions without asking': 'Consenti eliminazioni senza chiedere',
+  'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Disattivato: l’app te lo chiede prima che un agente elimini una pagina, una casella di testo, un’immagine, una cartella, un’attività o un promemoria, o sovrascriva un’intera nota.',
 };

@@ -70,7 +70,7 @@ void main() {
       ),
       reminders: ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: _Sink(), read: (k) async => null, write: (k, v) async {}),
     );
-    protocol = McpProtocol(tools: () => notes.tools, canChange: () => true);
+    protocol = McpProtocol(tools: () => notes.tools, canChange: () => true, allowDeletions: () => true);
   });
 
   var next = 0;

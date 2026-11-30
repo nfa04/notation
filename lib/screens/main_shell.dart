@@ -14,6 +14,7 @@ import '../extensions/extension_doors.dart' show CommandPlace;
 import 'extension_commands.dart';
 import 'extension_dialogs.dart';
 import '../mcp/mcp_service.dart' show McpActivity;
+import 'mcp_approval.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform, exit;
@@ -1106,6 +1107,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _links?.cancel();
     _notices?.cancel();
     _agentActivity?.cancel();
+    _app.mcp?.approver = null; // (no window to ask in any more)
     _app.aiSwitch?.removeListener(_aiSwitched);
     _app.features?.removeListener(_featuresChanged);
     _shortcuts.removeHandler(_onShortcut);
@@ -1174,6 +1176,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _app.collab?.addListener(_collabChanged);
     _notices = _app.collab?.notices.listen(_showNotice);
     _agentActivity = _app.mcp?.activity.listen(_showAgentNotice);
+    _app.mcp?.approver = WindowMcpApprover(() => mounted ? context : null);
     if (_app.collab != null) {
       try {
         // a link that opens the app (or that is clicked while it runs) is an invitation

@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 64;
+const int schemaVersion = 65;
 
 const List<String> createStatements = [
   '''
@@ -266,7 +266,8 @@ const String _createReminders = '''
     repeat     TEXT NOT NULL DEFAULT 'none',
     auto       INTEGER NOT NULL DEFAULT 0,        -- 1: made by the app for a task's due date
     fired_to   INTEGER,                           -- the occurrence last announced
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    trashed_at INTEGER                            -- removed by an agent (or the assistant); brought back or purged after 30 days
   )
   ''';
 const String _indexReminders = 'CREATE INDEX IF NOT EXISTS idx_reminders_ref ON reminders(kind, ref_id)';
@@ -729,7 +730,8 @@ const String _createTasks = '''
     remote_etag  TEXT,
     dirty        INTEGER NOT NULL DEFAULT 1,
     deleted_at   INTEGER,
-    auto         INTEGER NOT NULL DEFAULT 0     -- 1: made by an automation or found in a note, not typed in
+    auto         INTEGER NOT NULL DEFAULT 0,    -- 1: made by an automation or found in a note, not typed in
+    trashed_at   INTEGER                        -- put in the trash by an agent (or the assistant); brought back or purged after 30 days
   )
   ''';
 
@@ -838,6 +840,8 @@ const String _createImagesV6 = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // tasks and reminders an agent removed wait in a trash for 30 days (`tasks.deleted_at` is already what the calendar sync deletes)
+  64: ['ALTER TABLE tasks ADD COLUMN trashed_at INTEGER', 'ALTER TABLE reminders ADD COLUMN trashed_at INTEGER'],
   // a locked note has its own random data key; the secret only wraps it (see NoteLockService). A lock without one is made again at its next opening
   63: ['ALTER TABLE note_locks ADD COLUMN wrapped_key BLOB'],
   62: [_reviewCardsBase],

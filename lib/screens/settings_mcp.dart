@@ -67,6 +67,15 @@ class _McpSettingsState extends State<_McpSettings> {
               selected: {service.canChange},
               onSelectionChanged: (v) => service.setCanChange(v.first),
             ),
+            if (service.canChange)
+              SwitchListTile.adaptive(
+                key: const ValueKey('mcp-allow-deletions'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Allow deletions without asking'),
+                subtitle: Text('Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.', style: muted),
+                value: service.allowDeletions,
+                onChanged: service.setAllowDeletions,
+              ),
             const SizedBox(height: 16),
             Row(children: [
               Expanded(
