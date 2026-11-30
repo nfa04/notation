@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import '../app_version.dart';
+import 'mcp_approvals.dart';
 
 /// The revision of the Model Context Protocol that has no `initialize` handshake: every request says what it speaks.
 const mcpModernVersion = '2026-07-28';
@@ -29,16 +31,26 @@ class McpTool {
   /// A JSON schema of the arguments.
   final Map<String, Object?> inputSchema;
 
-  /// Changes something (a note, a folder, a task); it is off while the person allows reading only.
-  final bool changes;
+  /// How much harm it can do (see [McpKind]); the tools of the app are classified in one table, `mcpToolKinds`.
+  final McpKind kind;
 
-  /// Cannot be taken back by the person with the version history or the trash.
-  final bool destructive;
+  /// Changes something (a note, a folder, a task); it is off while the person allows reading only.
+  bool get changes => kind != McpKind.read;
+
+  /// Removes or overwrites whole content, or cannot be taken back by the person with the version history or the trash: the person is asked.
+  bool get destructive => kind == McpKind.destructive;
 
   /// Does it; the result is the text the agent reads. Fails with [McpToolError].
   final Future<String> Function(Map<String, Object?> args) run;
 
-  const McpTool({required this.name, required this.description, required this.inputSchema, this.changes = false, this.destructive = false, required this.run});
+  /// What a call is about, in the person's words (the title of the note, the name of the folder), for the card that asks; null: unknown.
+  final Future<String?> Function(Map<String, Object?> args)? target;
+
+  const McpTool({required this.name, required this.description, required this.inputSchema, bool changes = false, bool destructive = false, McpKind? kind, this.target, required this.run})
+      : kind = kind ?? (destructive ? McpKind.destructive : (changes ? McpKind.write : McpKind.read));
+
+  McpTool withKind(McpKind kind, {Future<String?> Function(Map<String, Object?> args)? target}) =>
+      McpTool(name: name, description: description, inputSchema: inputSchema, kind: kind, target: target ?? this.target, run: run);
 
   Map<String, Object?> toJson() => {
         'name': name,
@@ -57,14 +69,20 @@ class McpTool {
 /// The headers of a request that mirror its body (see [McpProtocol.handle]); null where there was none.
 class McpHeaders {
   final String? version, method, name;
-  const McpHeaders({this.version, this.method, this.name});
+
+  /// `Mcp-Session-Id`: how an agent that began with `initialize` is told from another (the server keeps no state but the agent's name).
+  final String? session;
+  const McpHeaders({this.version, this.method, this.name, this.session});
 }
 
 /// What goes back: the JSON-RPC message and the HTTP status that carries it.
 class McpReply {
   final int status;
   final Map<String, Object?> body;
-  const McpReply(this.body, [this.status = 200]);
+
+  /// Headers to send with it (the session of an agent that has just said who it is).
+  final Map<String, String> headers;
+  const McpReply(this.body, [this.status = 200, this.headers = const {}]);
 }
 
 /// The Model Context Protocol for a list of tools, apart from any transport: it takes a decoded JSON-RPC message (and the headers of
@@ -84,8 +102,51 @@ class McpProtocol {
   /// person can be shown what an agent is doing).
   final void Function(McpTool tool, Map<String, Object?> args, String result)? onChanged;
 
-  McpProtocol({required this.tools, required this.canChange, this.name = 'Notation', String? version, this.instructions = '', this.onChanged})
-      : version = version ?? (appVersion.name.isEmpty ? 'unknown' : appVersion.name);
+  /// Where the person is asked before a destructive tool runs; null: nobody can be asked, so such a call is refused.
+  McpApprover? approver;
+
+  /// Whether destructive tools run without asking (the setting "Allow deletions without asking").
+  final bool Function() allowDeletions;
+
+  /// How long the person is given to answer.
+  final Duration approvalTimeout;
+
+  final McpRateLimiter _limiter;
+
+  McpProtocol({
+    required this.tools,
+    required this.canChange,
+    this.name = 'Notation',
+    String? version,
+    this.instructions = '',
+    this.onChanged,
+    this.approver,
+    this.allowDeletions = _never,
+    this.approvalTimeout = const Duration(minutes: 2),
+    DateTime Function()? clock,
+  })  : version = version ?? (appVersion.name.isEmpty ? 'unknown' : appVersion.name),
+        _limiter = McpRateLimiter(clock: clock);
+
+  static bool _never() => false;
+
+  /// The agents that said who they are with `initialize`, by the session id they were given: their names. Oldest first, a few at most.
+  final _sessions = <String, String>{};
+  static const _maxSessions = 64;
+
+  /// The agents the person allowed destructive calls of "until it disconnects" (by session id, or by name for one that has no session).
+  final _trusted = <String>{};
+
+  /// Forgets what was allowed for the agents and how many calls they made (the server stopped, the token changed: they are not connected now).
+  void disconnectAll() {
+    _sessions.clear();
+    _trusted.clear();
+    _limiter.clear();
+  }
+
+  static String _newSession() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
 
   Future<void> _tail = Future.value();
 
@@ -156,12 +217,23 @@ class McpProtocol {
       case 'initialize':
         final wanted = params['protocolVersion'];
         final chosen = mcpLegacyVersions.contains(wanted) ? wanted : mcpLegacyVersions.first;
+        final who = params['clientInfo'] is Map ? (params['clientInfo'] as Map)['name'] : null;
+        final session = _newSession();
+        if (who is String && who.trim().isNotEmpty) {
+          _sessions[session] = who.trim().length > 80 ? who.trim().substring(0, 80) : who.trim();
+          while (_sessions.length > _maxSessions) {
+            final old = _sessions.keys.first;
+            _sessions.remove(old);
+            _trusted.remove(old);
+            _limiter.forget(old);
+          }
+        }
         return McpReply(result({
           'protocolVersion': chosen,
           'capabilities': _capabilities,
           'serverInfo': {'name': name, 'version': version},
           if (instructions.isNotEmpty) 'instructions': instructions,
-        }));
+        }), 200, {if (_sessions.containsKey(session)) 'Mcp-Session-Id': session});
       case 'ping':
         return McpReply(result({}));
       case 'server/discover':
@@ -178,14 +250,54 @@ class McpProtocol {
           'tools': [for (final t in tools()) if (canChange() || !t.changes) t.toJson()],
         }, cacheable: true));
       case 'tools/call':
-        return _call(id, params, result);
+        return _call(id, params, headers, meta, result);
     }
     return _error(id, -32601, 'Method not found: $method', status: modern ? 404 : 200);
   }
 
+  /// Who is calling: a key for what is kept about it, and the name to show the person. An agent that began with `initialize` has a session
+  /// (and a name); one of the stateless revision may say its name in `_meta`; any other is an unnamed agent (all of them one, then).
+  ({String key, String name}) _clientOf(McpHeaders headers, Map<String, Object?> meta) {
+    final session = headers.session;
+    final named = session == null ? null : _sessions[session];
+    if (named != null) return (key: session!, name: named);
+    final info = meta['io.modelcontextprotocol/clientInfo'];
+    final who = info is Map && info['name'] is String && (info['name'] as String).trim().isNotEmpty ? (info['name'] as String).trim() : null;
+    if (who != null) return (key: 'name:$who', name: who);
+    return (key: 'unnamed', name: 'An agent');
+  }
+
+  /// Null when the call may go ahead; otherwise what the agent is told (too fast, or the person said no).
+  Future<String?> _allowed(McpTool tool, Map<String, Object?> args, McpHeaders headers, Map<String, Object?> meta) async {
+    final client = _clientOf(headers, meta);
+    final wait = _limiter.take(client.key, tool.kind);
+    if (wait != null) {
+      final seconds = (wait.inMilliseconds / 1000).ceil();
+      return 'Slow down: ${client.name} has made too many ${tool.destructive ? 'deleting' : 'changing'} calls in a minute. Wait about $seconds seconds and try again.';
+    }
+    if (!tool.destructive || allowDeletions() || _trusted.contains(client.key)) return null;
+    final asker = approver;
+    if (asker == null) return 'This needs the person\'s approval, and Notation has no window to ask in right now. Nothing was changed.';
+    String? target;
+    try {
+      target = await tool.target?.call(args);
+    } catch (_) {
+      // (a card without the name of the thing is better than none)
+    }
+    McpDecision decision;
+    try {
+      decision = await asker.ask(McpApprovalRequest(client: client.name, tool: tool.name, target: target)).timeout(approvalTimeout, onTimeout: () => McpDecision.deny);
+    } catch (_) {
+      decision = McpDecision.deny;
+    }
+    if (decision == McpDecision.deny) return 'The person did not allow ${tool.name}${target == null ? '' : ' on "$target"'} (denied, or no answer in time). Nothing was changed. Do not try again unless the person asks for it.';
+    if (decision == McpDecision.forClient) _trusted.add(client.key);
+    return null;
+  }
+
   static const _capabilities = {'tools': {'listChanged': false}};
 
-  Future<McpReply> _call(Object? id, Map<String, Object?> params, Map<String, Object?> Function(Map<String, Object?>, {bool cacheable}) result) async {
+  Future<McpReply> _call(Object? id, Map<String, Object?> params, McpHeaders headers, Map<String, Object?> meta, Map<String, Object?> Function(Map<String, Object?>, {bool cacheable}) result) async {
     final tool = tools().where((t) => t.name == params['name']).firstOrNull;
     if (tool == null) return _error(id, -32602, 'Unknown tool: ${params['name']}');
     final args = params['arguments'];
@@ -203,6 +315,10 @@ class McpProtocol {
     }
     try {
       final given = (args as Map?)?.cast<String, Object?>() ?? const <String, Object?>{};
+      if (tool.changes) {
+        final refused = await _allowed(tool, given, headers, meta);
+        if (refused != null) return McpReply(done(refused, true));
+      }
       final text = await _serially(() => tool.run(given));
       if (tool.changes) {
         try {

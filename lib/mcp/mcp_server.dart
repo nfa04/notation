@@ -108,7 +108,7 @@ class McpHttpServer {
       return _send(request.response, HttpStatus.badRequest, _failure(-32700, 'Parse error'));
     }
     final h = request.headers;
-    final reply = await protocol.handle(message, McpHeaders(version: h.value('mcp-protocol-version'), method: h.value('mcp-method'), name: h.value('mcp-name')));
-    await (reply == null ? _send(request.response, HttpStatus.accepted) : _send(request.response, reply.status, reply.body));
+    final reply = await protocol.handle(message, McpHeaders(version: h.value('mcp-protocol-version'), method: h.value('mcp-method'), name: h.value('mcp-name'), session: h.value('mcp-session-id')));
+    await (reply == null ? _send(request.response, HttpStatus.accepted) : _send(request.response, reply.status, reply.body, reply.headers));
   }
 }

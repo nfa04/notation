@@ -50,7 +50,7 @@ mixin LibraryApi on ExtensionApi {
   @override
   Future<void> removeTask(String id) async {
     await _task(id);
-    await _tasks().deleteTask(id);
+    await _tasks().trashTask(id); // (kept in the trash for 30 days)
   }
 
   // ---- reminders
@@ -87,7 +87,7 @@ mixin LibraryApi on ExtensionApi {
     final service = libraryReminders;
     if (service == null) throw ExtensionError('Reminders cannot be removed here.');
     if (!(await service.reminders.all()).any((r) => r.id == id && !r.auto)) throw ExtensionError('There is no reminder with the id "$id". reminders.list has the ids.');
-    await service.reminders.remove(id);
+    await service.reminders.trash(id); // (kept in the trash for 30 days)
   }
 
   // ---- the calendar

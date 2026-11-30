@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 63;
+const int schemaVersion = 65;
 
 const List<String> createStatements = [
   '''
@@ -266,7 +266,8 @@ const String _createReminders = '''
     repeat     TEXT NOT NULL DEFAULT 'none',
     auto       INTEGER NOT NULL DEFAULT 0,        -- 1: made by the app for a task's due date
     fired_to   INTEGER,                           -- the occurrence last announced
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    trashed_at INTEGER                            -- removed by an agent (or the assistant); brought back or purged after 30 days
   )
   ''';
 const String _indexReminders = 'CREATE INDEX IF NOT EXISTS idx_reminders_ref ON reminders(kind, ref_id)';
@@ -728,7 +729,8 @@ const String _createTasks = '''
     remote_etag  TEXT,
     dirty        INTEGER NOT NULL DEFAULT 1,
     deleted_at   INTEGER,
-    auto         INTEGER NOT NULL DEFAULT 0     -- 1: made by an automation or found in a note, not typed in
+    auto         INTEGER NOT NULL DEFAULT 0,    -- 1: made by an automation or found in a note, not typed in
+    trashed_at   INTEGER                        -- put in the trash by an agent (or the assistant); brought back or purged after 30 days
   )
   ''';
 
@@ -837,6 +839,8 @@ const String _createImagesV6 = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // (step 63, upgrading from 63 to 64, is another change's; this one is from 64 to 65)
+  64: ['ALTER TABLE tasks ADD COLUMN trashed_at INTEGER', 'ALTER TABLE reminders ADD COLUMN trashed_at INTEGER'],
   62: [_reviewCardsBase],
   61: [_createReviewCards, ..._reviewCardsFsrs],
   // the people invited to an event of the app's own calendars

@@ -34,7 +34,7 @@ class ReminderRepository {
 
   /// Every reminder, the one that goes off first first.
   Future<List<Reminder>> all() async {
-    final rows = await _db.query('reminders');
+    final rows = await _db.query('reminders', where: 'trashed_at IS NULL');
     final list = rows.map(_reminder).toList();
     list.sort((a, b) {
       final x = a.pending, y = b.pending;
@@ -86,6 +86,26 @@ class ReminderRepository {
   Future<void> remove(String id) async {
     await _db.delete('reminders', where: 'id = ?', whereArgs: [id]);
     _changed();
+  }
+
+  /// Puts a reminder in the trash: it is hidden (and never announced), and [restore] brings it back until [purgeTrashed] removes it.
+  Future<void> trash(String id, {DateTime? now}) async {
+    await _db.update('reminders', {'trashed_at': (now ?? DateTime.now()).millisecondsSinceEpoch}, where: 'id = ? AND trashed_at IS NULL', whereArgs: [id]);
+    _changed();
+  }
+
+  Future<void> restore(String id) async {
+    await _db.update('reminders', {'trashed_at': null}, where: 'id = ?', whereArgs: [id]);
+    _changed();
+  }
+
+  /// The reminders in the trash, the last one put there first.
+  Future<List<Reminder>> trashed() async => (await _db.query('reminders', where: 'trashed_at IS NOT NULL', orderBy: 'trashed_at DESC')).map(_reminder).toList();
+
+  /// Removes what has been in the trash for 30 days; answers how many.
+  Future<int> purgeTrashed({DateTime? now}) async {
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+    return _db.delete('reminders', where: 'trashed_at IS NOT NULL AND trashed_at < ?', whereArgs: [cutoff]);
   }
 
   /// Takes away the reminders about a note or task (it was deleted).

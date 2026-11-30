@@ -18,6 +18,7 @@ import '../search/search_query.dart';
 import '../sync/calendar_access.dart';
 import '../tags/tag_names.dart';
 import 'agent_editable.dart';
+import 'mcp_approvals.dart';
 import 'library_api.dart';
 import 'mcp_protocol.dart';
 import 'stored_note_api.dart';
@@ -33,6 +34,62 @@ const mcpInstructions = 'Notation is a note-taking app. These tools read and cha
     '- A note that is open in the app is changed through its editor, as the person would.\n'
     '- A note is pages: the written document is page 1, and text boxes, pictures and drawings are placed on pages (list_pages, add_text_box, draw_shape). '
     'Positions are measured from the top left of a page. Look at list_pages before you place anything.';
+
+/// How much harm each tool can do: the one place that says which tools the person is asked about (`destructive`), which are held to the
+/// lower limit of calls (`write`) and which only look (`read`). A new tool has to be put here (a test fails until it is).
+const Map<String, McpKind> mcpToolKinds = {
+  'list_notes': McpKind.read,
+  'search_notes': McpKind.read,
+  'read_note': McpKind.read,
+  'list_folders': McpKind.read,
+  'list_tags': McpKind.read,
+  'list_tasks': McpKind.read,
+  'list_trash': McpKind.read,
+  'inspect_note_formatting': McpKind.read,
+  'read_pdf': McpKind.read,
+  'search_pdf': McpKind.read,
+  'list_pages': McpKind.read,
+  'list_text_boxes': McpKind.read,
+  'list_images': McpKind.read,
+  'list_calendar_events': McpKind.read,
+  'list_reminders': McpKind.read,
+  'create_note': McpKind.write,
+  'append_to_note': McpKind.write,
+  'replace_in_note': McpKind.write,
+  'format_note_text': McpKind.write,
+  'set_note_title': McpKind.write,
+  'resolve_tracked_changes': McpKind.write,
+  'add_flashcards': McpKind.write,
+  'add_page': McpKind.write,
+  'move_page': McpKind.write,
+  'set_up_pages': McpKind.write,
+  'add_text_box': McpKind.write,
+  'move_text_box': McpKind.write,
+  'move_image': McpKind.write,
+  'draw_shape': McpKind.write,
+  'draw_strokes': McpKind.write,
+  'move_note': McpKind.write,
+  'set_note_tags': McpKind.write,
+  'set_note_favorite': McpKind.write,
+  'trash_note': McpKind.write, // (goes to the trash for 30 days)
+  'restore_note': McpKind.write,
+  'create_folder': McpKind.write,
+  'rename_folder': McpKind.write,
+  'move_folder': McpKind.write,
+  'add_task': McpKind.write,
+  'set_task_done': McpKind.write,
+  'update_task': McpKind.write,
+  'add_calendar_event': McpKind.write,
+  'add_reminder': McpKind.write,
+  // the person is asked before these:
+  'set_note_text': McpKind.destructive,
+  'delete_page': McpKind.destructive,
+  'delete_text_box': McpKind.destructive,
+  'delete_image': McpKind.destructive,
+  'delete_folder': McpKind.destructive,
+  'delete_task': McpKind.destructive,
+  'remove_reminder': McpKind.destructive,
+};
 
 /// The tools an agent outside the app works on the notes with. Reading goes to the database; changing a note that is open goes through
 /// its editor (which would write over anything written behind its back), and a note that is not goes through the repository.
@@ -598,9 +655,47 @@ class McpNotes {
     return done ? 'The task is done.' : 'The task is open again.';
   }
 
+  // ---- what a card says it is about ---------------------------------------------------------------------------------------------
+
+  /// The person's name for what a destructive call is about, to show beside the question; null when it cannot be told.
+  Future<String?> _targetOf(String tool, Map<String, Object?> a) async {
+    String? text(String key) => a[key] is String && (a[key] as String).isNotEmpty ? a[key] as String : null;
+    switch (tool) {
+      case 'delete_folder':
+        final id = text('folder_id');
+        return id == null ? null : 'the folder "${(await _folders())[id]?.name ?? id}"';
+      case 'delete_task':
+        final id = text('id');
+        final t = id == null ? null : (await tasks.listTasks()).where((t) => t.id == id).firstOrNull;
+        return t == null ? null : 'the task "${t.title}"';
+      case 'remove_reminder':
+        final id = text('id');
+        final r = id == null ? null : (await reminders?.reminders.all())?.where((r) => r.id == id).firstOrNull;
+        return r == null ? null : 'the reminder "${r.title}"';
+    }
+    final id = text('note_id');
+    if (id == null) return null;
+    final title = (await repository.noteInfo(id))?.title;
+    final note = title == null || title.isEmpty ? 'an untitled note' : 'the note "$title"';
+    return switch (tool) {
+      'delete_page' => a['page'] == null ? 'a page of $note' : 'page ${a['page']} of $note',
+      'delete_text_box' => 'a text box of $note',
+      'delete_image' => 'a picture of $note',
+      'set_note_text' => 'the whole text of $note',
+      _ => note,
+    };
+  }
+
+  /// [all] with each tool given its kind from [mcpToolKinds] (and, when it is destructive, the way to say what it is about). A tool that is
+  /// not in the table is a mistake that the tests catch: it is treated as destructive until it is classified.
+  List<McpTool> _classified(List<McpTool> all) => [
+        for (final t in all)
+          t.withKind(mcpToolKinds[t.name] ?? McpKind.destructive, target: (mcpToolKinds[t.name] ?? McpKind.destructive) == McpKind.destructive ? (a) => _targetOf(t.name, a) : null),
+      ];
+
   // ---- the list ---------------------------------------------------------------------------------------------------------------
 
-  late final List<McpTool> tools = [
+  late final List<McpTool> tools = _classified([
     McpTool(
       name: 'list_notes',
       description: 'Lists notes, the most recently edited first: id, title, folder, tags, kind (note or pdf). Locked notes and notes in the trash are left out.',
@@ -764,7 +859,7 @@ class McpNotes {
     if (reminders != null) _viaLibrary('reminders.list', name: 'list_reminders', changes: false),
     if (reminders != null) _viaLibrary('reminders.add', name: 'add_reminder'),
     if (reminders != null) _viaLibrary('reminders.remove', name: 'remove_reminder', destructive: true),
-  ];
+  ]);
 }
 
 /// The part of the assistant's API that adds a task, done on the task list.

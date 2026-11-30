@@ -4566,4 +4566,12 @@ const frenchTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Qu’y a-t-il sous chaque masque ? (facultatif : c’est la réponse au verso, et ce que vous pouvez taper dans un examen blanc)',
   'Cover {n}': 'Masque {n}',
   'Version {v}': 'Version {v}',
+  '{client} asks to run {tool}.': '{client} demande d’exécuter {tool}.',
+  '{client} asks to run {tool} on {target}.': '{client} demande d’exécuter {tool} sur {target}.',
+  'This removes or overwrites content and cannot be undone from the note\'s history.': 'Cela supprime ou écrase du contenu et ne peut pas être annulé depuis l’historique de la note.',
+  'Allow once': 'Autoriser une fois',
+  'Allow for this agent until it disconnects': 'Autoriser cet agent jusqu’à sa déconnexion',
+  'Deny': 'Refuser',
+  'Allow deletions without asking': 'Autoriser les suppressions sans demander',
+  'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Désactivé : l’app vous demande avant qu’un agent supprime une page, une zone de texte, une image, un dossier, une tâche ou un rappel, ou écrase une note entière.',
 };

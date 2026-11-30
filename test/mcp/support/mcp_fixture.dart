@@ -76,7 +76,7 @@ Future<McpFixture> startMcpFixture({int? port, String token = mcpDevToken, bool 
   final history = NoteHistory(db, repository, supportDirectory: () async => dir); // (not started: only the versions the agent asks for)
   final ids = await _seed(repository, tasks, tags);
 
-  final stored = {'mcp_enabled': '1', 'mcp_port': '${port ?? await freeLoopbackPort()}', 'mcp_access': canChange ? 'write' : 'read'};
+  final stored = {'mcp_enabled': '1', 'mcp_port': '${port ?? await freeLoopbackPort()}', 'mcp_access': canChange ? 'write' : 'read', 'mcp_allow_deletions': '1'};
   final service = McpService(
     notes: McpNotes(repository: repository, tasks: tasks, tags: tags, history: history, editorOf: editorOf),
     read: (k) async => stored[k],

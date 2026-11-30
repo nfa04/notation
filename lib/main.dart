@@ -432,6 +432,13 @@ Future<void> _start() async {
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
     ..eventAlarms = ((from, to) => localEventAlarms(eventRepository, from, to));
+  // (what an agent deleted more than 30 days ago is gone for good)
+  try {
+    await tasks.purgeTrashed();
+    await reminders.reminders.purgeTrashed();
+  } catch (e) {
+    debugPrint('emptying the old trash of tasks and reminders failed: $e');
+  }
   eventRepository.changes.listen((_) => unawaited(reminders.reconcile())); // (an event with alarms was made, moved or deleted)
   planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
   final ai = AiService(settings: settings, providers: [summaryModel, cloudModel]);
