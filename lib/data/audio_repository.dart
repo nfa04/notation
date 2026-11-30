@@ -35,6 +35,18 @@ class NoteAudio {
   const NoteAudio({required this.id, required this.noteId, required this.kind, required this.title, required this.file, required this.duration, required this.bytes, required this.createdAt});
 }
 
+/// A sound whose file is written and whose row is not yet in the database (see [AudioRepository.stage]).
+class StagedAudio {
+  final NoteAudio audio;
+  final Map<String, Object?> row;
+  final File file;
+
+  /// Whether the file was there before (a sound of the same id, which the new file replaced).
+  final bool existed;
+
+  const StagedAudio(this.audio, this.row, this.file, this.existed);
+}
+
 /// The sounds kept with notes: a row in `note_audio` and a file in the audio folder for each.
 class AudioRepository {
   final Database _db;
@@ -89,15 +101,26 @@ class AudioRepository {
 
   /// Keeps [wav] (a WAV file) with the note. [id] is given when a note file brings its sounds along (the same id again replaces it).
   Future<NoteAudio> add(String noteId, Uint8List wav, {AudioKind kind = AudioKind.recording, String title = '', Duration? duration, String? id, DateTime? createdAt}) async {
+    final staged = await stage(noteId, wav, kind: kind, title: title, duration: duration, id: id, createdAt: createdAt);
+    await _db.insert('note_audio', staged.row, conflictAlgorithm: ConflictAlgorithm.replace);
+    return announce(staged, fromFile: id != null);
+  }
+
+  /// The first half of [add]: writes the file of the sound and gives its row (and the file, and whether it was there before), which is
+  /// not in the database yet. A note file that is being opened writes all its sounds this way, and their rows in one transaction with
+  /// the rest of the note.
+  Future<StagedAudio> stage(String noteId, Uint8List wav, {AudioKind kind = AudioKind.recording, String title = '', Duration? duration, String? id, DateTime? createdAt}) async {
     final newId = id ?? NoteRepository.newId();
     // both become parts of a path, and a note file of somebody else names its sounds
     if (!isSafeId(noteId) || !isSafeId(newId)) throw ArgumentError('A sound needs a plain note id and sound id (letters, digits, - and _).');
     final dir = await Directory(p.join((await _root()).path, noteId)).create(recursive: true);
     final name = p.join(noteId, '$newId.wav');
-    await File(p.join(dir.path, '$newId.wav')).writeAsBytes(wav, flush: true);
+    final file = File(p.join(dir.path, '$newId.wav'));
+    final existed = await file.exists();
+    await file.writeAsBytes(wav, flush: true);
     final length = duration ?? readWavInfo(wav)?.duration ?? Duration.zero;
     final at = createdAt ?? DateTime.now();
-    await _db.insert('note_audio', {
+    final row = <String, Object?>{
       'id': newId,
       'note_id': noteId,
       'kind': kind.name,
@@ -106,10 +129,18 @@ class AudioRepository {
       'duration_ms': length.inMilliseconds,
       'bytes': wav.length,
       'created_at': at.millisecondsSinceEpoch,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    };
+    return StagedAudio(NoteAudio(id: newId, noteId: noteId, kind: kind, title: title, file: name, duration: length, bytes: wav.length, createdAt: at), row, file, existed);
+  }
+
+  /// Writes the row of a [stage]d sound inside the transaction [txn] of the caller.
+  Future<void> insertStaged(DatabaseExecutor txn, StagedAudio staged) => txn.insert('note_audio', staged.row, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  /// The second half of [add], once the row of a [stage]d sound is in the database: tells the screens.
+  NoteAudio announce(StagedAudio staged, {required bool fromFile}) {
     _changed();
-    final audio = NoteAudio(id: newId, noteId: noteId, kind: kind, title: title, file: name, duration: length, bytes: wav.length, createdAt: at);
-    if (id == null && kind == AudioKind.recording && !_added.isClosed) _added.add(audio);
+    final audio = staged.audio;
+    if (!fromFile && audio.kind == AudioKind.recording && !_added.isClosed) _added.add(audio);
     return audio;
   }
 

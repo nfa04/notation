@@ -202,6 +202,54 @@ void main() {
       return id;
     }
 
+    List<String> filesIn(String dir) {
+      final d = Directory('${support.path}/$dir');
+      return d.existsSync() ? ([for (final f in d.listSync()) f.path]..sort()) : [];
+    }
+
+    test('restoring a new version over an old one deletes the old picture and PDF files that the note no longer uses', () async {
+      final id = await richNote();
+      final bytes = (await service.exportBytes(id))!;
+      await service.restoreInto(id, bytes);
+      final first = [...filesIn('images'), ...filesIn('pdfs')];
+      // (the PDF has the file it had, as its checksum is the same; the picture is written afresh)
+      expect(first.length, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await service.restoreInto(id, bytes);
+      final second = [...filesIn('images'), ...filesIn('pdfs')];
+      // the picture is a new file and the old one is gone
+      expect(second.length, 1);
+      expect(second.where(first.contains), isEmpty);
+      final note = (await repo.loadNote(id))!;
+      expect(File(note.images[1]!.single.path).existsSync(), isTrue);
+      expect(second, contains(note.images[1]!.single.path));
+      expect(File(note.pdfPath!).existsSync(), isTrue);
+    });
+
+    test('a failure while the rows of a restored note are written leaves the note as it was and removes the new files', () async {
+      final id = await richNote();
+      final other = await richNote();
+      final change = (await repo.loadNote(other))!
+        ..title = 'A different note'
+        ..documentText = 'other words';
+      change.strokes[0] = [line(1), line(2), line(3)];
+      await repo.saveNote(change);
+      final newer = (await service.exportBytes(other))!;
+      await service.restoreInto(id, (await service.exportBytes(id))!);
+      final before = (await repo.loadNote(id))!;
+      final filesBefore = [...filesIn('images'), ...filesIn('pdfs')];
+      service.beforeRestoreCommit = () async => throw StateError('the disk gave up');
+      await expectLater(service.restoreInto(id, newer), throwsStateError);
+      service.beforeRestoreCommit = null;
+      final after = (await repo.loadNote(id))!;
+      expect(after.title, before.title);
+      expect(after.documentText, 'words');
+      expect(after.strokes[0]!.length, before.strokes[0]!.length);
+      expect(after.images[1]!.single.path, before.images[1]!.single.path);
+      expect([...filesIn('images'), ...filesIn('pdfs')], filesBefore);
+      expect(File(after.images[1]!.single.path).existsSync(), isTrue);
+    });
+
     test('the sounds of a note go into its file and come out again, also when the note is opened as a copy on the same device', () async {
       final audio = AudioRepository(db, root: () async => Directory('${support.path}/audio'));
       service.audio = audio;
