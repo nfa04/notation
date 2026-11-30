@@ -4566,4 +4566,7 @@ const italianTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Cosa c’è sotto ogni copertura? (facoltativo: è la risposta sul retro, e ciò che puoi scrivere in una simulazione d’esame)',
   'Cover {n}': 'Copertura {n}',
   'Version {v}': 'Versione {v}',
+  'Allow once': 'Consenti una volta',
+  'Your other notes would be sent to {name}': 'Le tue altre note verrebbero inviate a {name}',
+  'Calendar: {name}': 'Calendario: {name}',
 };

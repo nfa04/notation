@@ -4566,4 +4566,7 @@ const spanishTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': '¿Qué hay debajo de cada tapa? (opcional: es la respuesta al dorso, y lo que puedes escribir en un examen de práctica)',
   'Cover {n}': 'Tapa {n}',
   'Version {v}': 'Versión {v}',
+  'Allow once': 'Permitir una vez',
+  'Your other notes would be sent to {name}': 'Tus otras notas se enviarían a {name}',
+  'Calendar: {name}': 'Calendario: {name}',
 };

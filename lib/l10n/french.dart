@@ -4566,4 +4566,7 @@ const frenchTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Qu’y a-t-il sous chaque masque ? (facultatif : c’est la réponse au verso, et ce que vous pouvez taper dans un examen blanc)',
   'Cover {n}': 'Masque {n}',
   'Version {v}': 'Version {v}',
+  'Allow once': 'Autoriser une fois',
+  'Your other notes would be sent to {name}': 'Tes autres notes seraient envoyées à {name}',
+  'Calendar: {name}': 'Calendrier : {name}',
 };

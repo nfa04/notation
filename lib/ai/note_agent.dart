@@ -563,7 +563,15 @@ final agentTools = <AgentTool>[
       if (start is! String || !shape.hasMatch(start) || end != null && (end is! String || !shape.hasMatch(end))) {
         throw ExtensionError(allDay ? '"start" and "end" have to be days like 2026-12-24.' : '"start" and "end" have to be times like 2026-12-24T09:30.');
       }
-      return AgentAction(tr('Add the event "{title}" on {start}', {'title': _text(args, 'title', max: 300), 'start': start}), end == null ? null : tr('Until {end}', {'end': end as String}));
+      // (all of it is shown: the event goes to the calendar, and from there to the calendar server)
+      final calendar = args['calendar'], description = args['description'];
+      final detail = [
+        if (end != null) tr('Until {end}', {'end': end as String}),
+        if (allDay) tr('All day'),
+        if (calendar is String && calendar.trim().isNotEmpty) tr('Calendar: {name}', {'name': calendar.trim()}),
+        if (description is String && description.isNotEmpty) description,
+      ].join('\n');
+      return AgentAction(tr('Add the event "{title}" on {start}', {'title': _text(args, 'title', max: 300), 'start': start}), detail.isEmpty ? null : detail);
     },
     run: (api, args) async {
       final end = args['end'], calendar = args['calendar'], description = args['description'];

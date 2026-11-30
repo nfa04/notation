@@ -712,19 +712,25 @@ class _AssistantPanelState extends State<AssistantPanel> {
           const SizedBox(height: 6),
           Text.verbatim(agentQuestion(permission), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
           const SizedBox(height: 6),
+          if (widget.chat.asksEachTurn(permission))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': widget.chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+            ),
           Wrap(spacing: 6, runSpacing: 4, children: [
             FilledButton(
               key: const ValueKey('agent-allow'),
               style: const ButtonStyle(visualDensity: VisualDensity.compact),
               onPressed: () => widget.chat.decide(AgentChoice.once),
-              child: const Text('Allow'),
+              child: Text(widget.chat.asksEachTurn(permission) ? 'Allow once' : 'Allow'),
             ),
-            OutlinedButton(
-              key: const ValueKey('agent-allow-chat'),
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onPressed: () => widget.chat.decide(AgentChoice.always),
-              child: const Text('Allow for this chat'),
-            ),
+            if (!widget.chat.asksEachTurn(permission))
+              OutlinedButton(
+                key: const ValueKey('agent-allow-chat'),
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                onPressed: () => widget.chat.decide(AgentChoice.always),
+                child: const Text('Allow for this chat'),
+              ),
             TextButton(
               key: const ValueKey('agent-deny'),
               style: const ButtonStyle(visualDensity: VisualDensity.compact),

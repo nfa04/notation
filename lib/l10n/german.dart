@@ -4591,4 +4591,7 @@ const germanTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Was ist unter jeder Abdeckung? (optional: es ist die Antwort auf der Rückseite und das, was du in einer Probeprüfung eintippen kannst)',
   'Cover {n}': 'Abdeckung {n}',
   'Version {v}': 'Version {v}',
+  'Allow once': 'Einmal erlauben',
+  'Your other notes would be sent to {name}': 'Deine anderen Notizen würden an {name} gesendet',
+  'Calendar: {name}': 'Kalender: {name}',
 };
