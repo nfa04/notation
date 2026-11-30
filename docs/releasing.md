@@ -47,6 +47,22 @@ Both are unsigned, so users see a warning (steps in `docs/install.md`). To remov
   This step has not been run yet (no account): expect to fix details on its first run, for instance a library that the signing loop misses or an entitlement the hardened runtime needs.
 * **Windows**: the Inno Setup installer (`windows/installer/notation.iss`) is built in CI already. [SignPath Foundation](https://signpath.org/) signs open-source projects for free (an application is needed), or a paid certificate / Azure Trusted Signing. Signing the installer removes the SmartScreen warning.
 
+## Store builds and the update check
+
+The app has an opt-in "Check for new versions" setting (Settings → About): once a day it asks `api.github.com/repos/nfa04/notation/releases/latest`
+and says when the tag there is newer than the app. A store brings updates itself, so **every build that goes to a store must be made with
+`--dart-define=STORE_BUILD=true`**: such a build has no update check at all (no setting, no request). Without the flag the check is there
+(still off until the person turns it on), and it is never there in the web build.
+
+* Flathub: `flathub/flatpak-flutter.yml` (`flutter build linux --release --no-pub --dart-define=STORE_BUILD=true`).
+* F-Droid: `fdroid/io.github.nfa04.notation.yml` (`flutter build apk ... --dart-define=STORE_BUILD=true`).
+* Google Play: `flutter build appbundle --release --dart-define=STORE_BUILD=true`.
+* App Store: `flutter build ipa --release --dart-define=STORE_BUILD=true`.
+* The workflows (`builds.yml`, `release.yml`) make the files of the GitHub release page (APKs, the `.flatpak`, the Windows installer, the AltStore
+  iOS build, the macOS zip); those are sideloaded and keep the check, so they do not pass the flag. If a workflow ever builds for a store, add the flag there.
+
+Release tags are `v` plus the pubspec name (`v0.1.0`); the check strips the `v` and compares the numbers (a build number after `+` does not count).
+
 ## Flathub
 
 Flathub builds from source, so it cannot use `linux/flatpak/io.github.nfa04.notation.yml` (that one packs the CI's prebuilt

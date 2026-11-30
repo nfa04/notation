@@ -70,7 +70,7 @@ modules:
       - mkdir -p build/linux/$DART_ARCH/release/plugins/flutter_onnxruntime/onnxruntime
       - cp -r downloads/onnxruntime build/linux/$DART_ARCH/release/plugins/flutter_onnxruntime/onnxruntime/onnxruntime-linux-$ORT_ARCH-1.28.0
 
-      - flutter build linux --release --no-pub
+      - flutter build linux --release --no-pub --dart-define=STORE_BUILD=true
 
       - mkdir -p /app/notation /app/bin
       - cp -r $BUNDLE_PATH/. /app/notation/

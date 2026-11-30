@@ -47,6 +47,7 @@ import '../templates/templates.dart';
 import 'shared_badge.dart';
 import 'share_people.dart';
 import '../widgets/paper.dart';
+import '../widgets/update_notice.dart';
 
 /// The first screen: recent and starred notes, tasks, and the buttons that make a note (blank, from a PDF, a template,
 /// a recording) or ask the assistant about all notes.
@@ -469,6 +470,7 @@ class _DashboardViewState extends State<DashboardView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          const UpdateNotice(),
                           if (widget.collab?.nativeShares != null) ShareInvitations(service: widget.collab!.nativeShares!),
                           if (widget.automations != null) AskCard(service: widget.automations!, repository: widget.repository, onOpenNote: widget.onOpenNote),
                           if (widget.planner != null || widget.cards != null)

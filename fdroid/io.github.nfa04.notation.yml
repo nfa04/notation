@@ -45,7 +45,7 @@ Builds:
       - .pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm64
+      - $$flutter$$/bin/flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define=STORE_BUILD=true
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$

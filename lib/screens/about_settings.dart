@@ -9,6 +9,7 @@ import '../l10n/text.dart';
 import '../widgets/notation_logo.dart';
 import '../l10n/language.dart';
 import '../app_version.dart';
+import '../util/update_check.dart';
 import 'lookup_panel.dart' show openInBrowser;
 
 /// Where the privacy policy is read (docs/privacy.md). Once the website serves it, point this at that page and use the same address
@@ -28,6 +29,7 @@ class AboutSettings extends StatelessWidget {
         Text.verbatim(tr('Version {v}', {'v': appVersion.build.isEmpty ? appVersion.name : '${appVersion.name} (${appVersion.build})'}), key: const ValueKey('about-version')),
         const SizedBox(height: 6),
       ],
+      const _UpdateCheckSetting(),
       Text(
         'Notation is built with open-source software and fonts; their licences are listed on the page below. '
         'The models and dictionaries that are downloaded on request name their licence where you turn them on.',
@@ -74,5 +76,38 @@ class AboutSettings extends StatelessWidget {
         },
       ),
     ]);
+  }
+}
+
+/// "Check for new versions" and what it found. Nothing at all in a store build or in the browser (see [updateCheckExists]).
+class _UpdateCheckSetting extends StatelessWidget {
+  const _UpdateCheckSetting();
+
+  @override
+  Widget build(BuildContext context) {
+    final check = UpdateCheck.instance;
+    if (check == null || !check.exists) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: check,
+      builder: (context, _) {
+        final newer = check.newer;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SwitchListTile.adaptive(
+            key: const ValueKey('about-update-check'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('Check for new versions'),
+            subtitle: Text('Once a day, the app asks GitHub which version is the newest. Nothing else is sent. Off unless you turn it on.'),
+            value: check.on,
+            onChanged: check.setOn,
+          ),
+          if (newer != null)
+            Row(children: [
+              Flexible(child: Text.verbatim(tr('Version {v} is available', {'v': newer.version}), key: const ValueKey('about-update-available'))),
+              TextButton(key: const ValueKey('about-update-open'), onPressed: () => openInBrowser(newer.url), child: Text('Open the release page')),
+            ]),
+          const SizedBox(height: 6),
+        ]);
+      },
+    );
   }
 }

@@ -4585,4 +4585,8 @@ const spanishTexts = <String, String>{
   'Copy diagnostics': 'Copiar diagnóstico',
   'Clear the log': 'Vaciar el registro',
   'The log was cleared.': 'El registro se vació.',
+  'Check for new versions': 'Buscar versiones nuevas',
+  'Once a day, the app asks GitHub which version is the newest. Nothing else is sent. Off unless you turn it on.': 'Una vez al día, la app pregunta a GitHub cuál es la versión más reciente. No se envía nada más. Desactivado hasta que lo actives.',
+  'Version {v} is available': 'La versión {v} está disponible',
+  'Open the release page': 'Abrir la página de la versión',
 };
