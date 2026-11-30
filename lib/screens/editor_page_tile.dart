@@ -346,8 +346,6 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       width: _paperWidth,
       height: pageHeight,
       // (none for the sheets of a document, which have their own: and nothing of the tile takes a tap that is for what is on them, below it)
-      // (a hairline round the page, painted over it so it takes no room: on the white of the light theme the shadow alone is not an edge)
-      foregroundDecoration: split || _infinite ? null : BoxDecoration(border: Border.all(color: Colors.black.withValues(alpha: 0.10))),
       decoration: split
           ? null
           : BoxDecoration(
@@ -1145,6 +1143,15 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           ],
         ),
       )),
+        // A hairline round the page, painted over it so it takes no room: on the white of the light theme the shadow alone is not an
+        // edge. A layer of its own over the page, not the foregroundDecoration of the tile: Firefox's WebAssembly renderer drew that
+        // one without the page's zoom, a line across the page where the unzoomed page would end (2026-11-30).
+        if (!split && !_infinite)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: Colors.black.withValues(alpha: 0.10)))),
+            ),
+          ),
         ],
       ),
     );
