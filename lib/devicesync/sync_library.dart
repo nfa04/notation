@@ -795,7 +795,10 @@ class SyncLibrary {
       // what the note grows from now: what the other's grew from - and, unless it is a conflict, what this one grew from too
       var ancestors = info.ancestors;
       if (existing.isEmpty) {
-        await _db.insert('notes', {'id': info.id, 'title': '', 'created_at': info.created, 'updated_at': info.version});
+        // (version 0, one that can never be agreed on: a note whose content did not come in - the app was closed in between - is asked for again by the next sync; its real version is written last)
+        await _db.insert('notes', {'id': info.id, 'title': '', 'created_at': info.created, 'updated_at': 0});
+      } else if (existing.single['updated_at'] == 0) {
+        // left empty by a take-over that did not finish (see above): nothing of it is worth keeping, and nothing here was changed
       } else {
         final here = existing.single['updated_at'] as int;
         final b = await mark(peer, info.id);
@@ -811,11 +814,15 @@ class SyncLibrary {
       }
       await files.restoreInto(info.id, bytes);
       await _rememberContent(info.id, info.version, bytes);
-      await notes.setTimes(info.id,
-          created: DateTime.fromMillisecondsSinceEpoch(info.created == 0 ? info.version : info.created), edited: DateTime.fromMillisecondsSinceEpoch(info.version));
-      await _setLineage(info.id, (cur: info.version, anc: ancestors));
-      await _db.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', info.id]);
-      await _db.delete('sync_stubs', where: 'id = ?', whereArgs: [info.id]);
+      // the version, the lineage and the clean-up come last and together: only a note whose content is all in counts as having this version
+      await _db.transaction((txn) async {
+        await txn.update('notes',
+            {'created_at': info.created == 0 ? info.version : info.created, 'updated_at': info.version},
+            where: 'id = ?', whereArgs: [info.id]);
+        await txn.insert('sync_lineage', {'id': info.id, 'cur': info.version, 'anc': jsonEncode(ancestors)}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', info.id]);
+        await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [info.id]);
+      });
       requested.remove(info.id);
     }
     if (meta || existing.isEmpty) await _applyPlace(info);
