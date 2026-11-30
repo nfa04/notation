@@ -185,12 +185,14 @@ jobs:
       # --no-web-resources-cdn: CanvasKit and the fonts come from the build itself, not from gstatic.com
       # (blocked or offline, the page would stay white)
       # --base-href /live/: the build is served from the "live" folder of the website
-      - run: flutter build web --release --no-web-resources-cdn --no-wasm-dry-run --base-href /live/
+      # --wasm: a WebAssembly version next to the JavaScript one; web/flutter_bootstrap.js lets every browser with WasmGC use it
+      - run: flutter build web --release --no-web-resources-cdn --wasm --base-href /live/
       - name: Check that the files the page needs are in the build
         run: |
-          for f in index.html main.dart.js canvaskit/canvaskit.wasm sqlite3.wasm sqflite_sw.js pdfium_sync.js ort .htaccess; do
+          for f in index.html main.dart.js main.dart.wasm main.dart.mjs canvaskit/canvaskit.wasm canvaskit/skwasm.wasm sqlite3.wasm sqflite_sw.js pdfium_sync.js ort .htaccess; do
             test -e "build/web/$f" || { echo "missing build/web/$f"; exit 1; }
           done
+          grep -q 'gecko: true' build/web/flutter_bootstrap.js || { echo "flutter_bootstrap.js does not allow WebAssembly in every browser"; exit 1; }
       - run: tar -czf notation-web.tar.gz -C build/web .
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
