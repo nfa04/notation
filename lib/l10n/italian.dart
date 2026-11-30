@@ -4566,4 +4566,12 @@ const italianTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Cosa c’è sotto ogni copertura? (facoltativo: è la risposta sul retro, e ciò che puoi scrivere in una simulazione d’esame)',
   'Cover {n}': 'Copertura {n}',
   'Version {v}': 'Versione {v}',
+  'Notation closed unexpectedly last time.': 'Notation si è chiuso in modo imprevisto l\'ultima volta.',
+  'Send report': 'Invia il rapporto',
+  'Dismiss': 'Ignora',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'Questo è ciò che verrebbe inviato. Nulla lascia il tuo dispositivo finché non scegli; togli tutto ciò che non vuoi condividere.',
+  'Open a GitHub issue': 'Apri una issue su GitHub',
+  'Copy diagnostics': 'Copia la diagnostica',
+  'Clear the log': 'Svuota il registro',
+  'The log was cleared.': 'Il registro è stato svuotato.',
 };

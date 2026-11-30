@@ -4566,4 +4566,12 @@ const frenchTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Qu’y a-t-il sous chaque masque ? (facultatif : c’est la réponse au verso, et ce que vous pouvez taper dans un examen blanc)',
   'Cover {n}': 'Masque {n}',
   'Version {v}': 'Version {v}',
+  'Notation closed unexpectedly last time.': 'Notation s\'est fermé de façon inattendue la dernière fois.',
+  'Send report': 'Envoyer le rapport',
+  'Dismiss': 'Ignorer',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'Voici ce qui serait envoyé. Rien ne quitte votre appareil tant que vous n\'avez pas choisi ; retirez tout ce que vous ne voulez pas partager.',
+  'Open a GitHub issue': 'Ouvrir un ticket GitHub',
+  'Copy diagnostics': 'Copier le diagnostic',
+  'Clear the log': 'Vider le journal',
+  'The log was cleared.': 'Le journal a été vidé.',
 };

@@ -1,5 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
+
+import '../util/error_log.dart';
 
 import '../widgets/paper.dart';
 import '../l10n/text.dart';
@@ -47,6 +50,28 @@ class AboutSettings extends StatelessWidget {
         icon: const Icon(Symbols.privacy_tip),
         label: Text('Privacy policy'),
         onPressed: () => openInBrowser(privacyPolicyUrl),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        key: const ValueKey('about-diagnostics'),
+        icon: const Icon(Symbols.content_copy),
+        label: Text('Copy diagnostics'),
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          await Clipboard.setData(ClipboardData(text: await ErrorLog.instance.diagnostics()));
+          messenger?.showSnackBar(SnackBar(content: Text('Copied')));
+        },
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        key: const ValueKey('about-clear-log'),
+        icon: const Icon(Symbols.delete),
+        label: Text('Clear the log'),
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          await ErrorLog.instance.clear();
+          messenger?.showSnackBar(SnackBar(content: Text('The log was cleared.')));
+        },
       ),
     ]);
   }

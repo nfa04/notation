@@ -4591,4 +4591,12 @@ const germanTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Was ist unter jeder Abdeckung? (optional: es ist die Antwort auf der Rückseite und das, was du in einer Probeprüfung eintippen kannst)',
   'Cover {n}': 'Abdeckung {n}',
   'Version {v}': 'Version {v}',
+  'Notation closed unexpectedly last time.': 'Notation wurde beim letzten Mal unerwartet beendet.',
+  'Send report': 'Bericht senden',
+  'Dismiss': 'Verwerfen',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'So würde der Bericht aussehen. Nichts verlässt dein Gerät, bevor du es wählst; entferne alles, was du nicht teilen möchtest.',
+  'Open a GitHub issue': 'GitHub-Issue öffnen',
+  'Copy diagnostics': 'Diagnose kopieren',
+  'Clear the log': 'Protokoll leeren',
+  'The log was cleared.': 'Das Protokoll wurde geleert.',
 };

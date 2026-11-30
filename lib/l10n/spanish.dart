@@ -4566,4 +4566,12 @@ const spanishTexts = <String, String>{
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': '¿Qué hay debajo de cada tapa? (opcional: es la respuesta al dorso, y lo que puedes escribir en un examen de práctica)',
   'Cover {n}': 'Tapa {n}',
   'Version {v}': 'Versión {v}',
+  'Notation closed unexpectedly last time.': 'Notation se cerró de forma inesperada la última vez.',
+  'Send report': 'Enviar informe',
+  'Dismiss': 'Descartar',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'Esto es lo que se enviaría. Nada sale de tu dispositivo hasta que lo elijas; quita todo lo que no quieras compartir.',
+  'Open a GitHub issue': 'Abrir una incidencia en GitHub',
+  'Copy diagnostics': 'Copiar diagnóstico',
+  'Clear the log': 'Vaciar el registro',
+  'The log was cleared.': 'El registro se vació.',
 };

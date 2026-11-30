@@ -1,0 +1,216 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show Directory, File, FileMode, Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../app_version.dart';
+
+/// A small log of the errors the app ran into, kept on the device and nowhere else: two files of at most [maxBytes] each (the current
+/// one and the one before), in the app's support folder. Only the text of the error and its stack are written, never what a note says.
+/// Nothing is sent: after a run that ended with errors the person may look at the report, edit it and send it themselves (see
+/// widgets/crash_banner.dart). On the web the entries stay in memory.
+///
+/// A marker file is written when the app starts and removed when it is closed in the proper way; one that is still there at the next
+/// start means the app did not end the way it should, and [pendingReport] then says what was logged since.
+class ErrorLog {
+  /// Where the files go; defaults to the app's support folder.
+  final Future<Directory> Function() _directory;
+  final DateTime Function() _clock;
+  final bool _memoryOnly;
+  final String Function() _platform;
+  final int maxBytes;
+
+  ErrorLog({Future<Directory> Function()? directory, DateTime Function()? clock, bool? memoryOnly, String Function()? platform, this.maxBytes = 512 * 1024})
+      : _directory = directory ?? getApplicationSupportDirectory,
+        _clock = clock ?? DateTime.now,
+        _memoryOnly = memoryOnly ?? kIsWeb,
+        _platform = platform ?? _thisPlatform;
+
+  /// The log the app uses.
+  static ErrorLog instance = ErrorLog();
+
+  static String _thisPlatform() => kIsWeb ? 'web' : '${Platform.operatingSystem} ${Platform.operatingSystemVersion}'.replaceAll('\n', ' ');
+
+  /// What an entry's first line starts with.
+  static const entryMark = '## ';
+
+  final List<String> _memory = [];
+  Future<void> _queue = Future.value();
+  Directory? _dir;
+
+  /// The report of the run before, if it ended without being closed properly and logged errors (null otherwise, and once dismissed).
+  String? pendingReport;
+
+  String get _versionText => appVersion.name.isEmpty ? 'unknown' : (appVersion.build.isEmpty ? appVersion.name : '${appVersion.name}+${appVersion.build}');
+
+  Future<File?> _file(String name) async {
+    if (_memoryOnly) return null;
+    try {
+      final dir = _dir ??= await _directory();
+      if (!await dir.exists()) await dir.create(recursive: true);
+      return File(p.join(dir.path, name));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<File?> get currentFile => _file('error_log.txt');
+  Future<File?> get previousFile => _file('error_log.1.txt');
+  Future<File?> get _marker => _file('running.marker');
+
+  /// Looks at the marker of the run before and writes this run's marker. Never throws.
+  Future<void> start() => _serial(() async {
+        try {
+          final marker = await _marker;
+          if (marker == null) return;
+          DateTime? since;
+          if (await marker.exists()) {
+            since = DateTime.tryParse((await marker.readAsString()).trim()) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+          }
+          if (since != null) {
+            final entries = [
+              for (final e in await _entries())
+                if (!_timeOf(e)!.isBefore(since)) e
+            ];
+            if (entries.isNotEmpty) pendingReport = _report(entries);
+          }
+          await marker.writeAsString(_clock().toUtc().toIso8601String(), flush: true);
+        } catch (e) {
+          debugPrint('The error log could not be started: $e');
+        }
+      });
+
+  /// The app is closed in the proper way: the marker goes. Never throws.
+  Future<void> cleanExit() => _serial(() async {
+        try {
+          final marker = await _marker;
+          if (marker != null && await marker.exists()) await marker.delete();
+        } catch (_) {}
+      });
+
+  /// Forgets the report of the run before.
+  void dismiss() => pendingReport = null;
+
+  /// Notes an error. Returns at once; the write happens in turn after the ones before. Never throws.
+  Future<void> record(Object error, StackTrace? stack, {String? context}) {
+    String text;
+    try {
+      final at = _clock().toUtc().toIso8601String();
+      var body = '$error\n${stack ?? ''}'.trimRight();
+      if (body.length > maxBytes ~/ 4) body = '${body.substring(0, maxBytes ~/ 4)}\n[cut]';
+      text = '$entryMark$at v$_versionText ${_platform()}${context == null ? '' : ' [$context]'}\n$body\n';
+    } catch (_) {
+      return Future.value();
+    }
+    return _serial(() async {
+      try {
+        if (_memoryOnly) {
+          _memory.add(text);
+          var size = _memory.fold<int>(0, (a, b) => a + b.length);
+          while (_memory.length > 1 && size > maxBytes) {
+            size -= _memory.removeAt(0).length;
+          }
+          return;
+        }
+        final file = await currentFile;
+        if (file == null) return;
+        final bytes = utf8.encode(text);
+        if (await file.exists() && await file.length() + bytes.length > maxBytes) {
+          final previous = await previousFile;
+          if (previous != null) await file.rename(previous.path); // (replaces the one before it)
+        }
+        await file.writeAsBytes(bytes, mode: FileMode.append, flush: true);
+      } catch (e) {
+        debugPrint('The error log could not be written: $e');
+      }
+    });
+  }
+
+  /// Runs [job] after everything before it; a failure of it is not passed on.
+  Future<void> _serial(Future<void> Function() job) {
+    final next = _queue.then((_) => job()).catchError((Object _) {});
+    _queue = next;
+    return next;
+  }
+
+  /// Waits until everything noted so far is written.
+  Future<void> flush() => _serial(() async {});
+
+  /// The entries, oldest first (the file before, then the current one).
+  Future<List<String>> _entries() async {
+    final text = StringBuffer();
+    if (_memoryOnly) {
+      for (final e in _memory) {
+        text.write(e);
+      }
+    } else {
+      for (final f in [await previousFile, await currentFile]) {
+        try {
+          if (f != null && await f.exists()) text.write(utf8.decode(await f.readAsBytes(), allowMalformed: true));
+        } catch (_) {}
+      }
+    }
+    final out = <String>[];
+    StringBuffer? one;
+    for (final line in const LineSplitter().convert(text.toString())) {
+      if (_timeOf(line) != null) {
+        if (one != null) out.add(one.toString());
+        one = StringBuffer();
+      }
+      one?.writeln(line);
+    }
+    if (one != null) out.add(one.toString());
+    return out;
+  }
+
+  /// The time an entry starts with (null for any other line).
+  static DateTime? _timeOf(String entry) {
+    if (!entry.startsWith(entryMark)) return null;
+    final end = entry.indexOf(' ', entryMark.length);
+    return DateTime.tryParse(entry.substring(entryMark.length, end < 0 ? entry.length : end));
+  }
+
+  String _header() => 'Notation $_versionText, ${_platform()}\n';
+
+  String _report(List<String> entries) => '${_header()}\n${entries.join('\n')}';
+
+  /// The text for "Copy diagnostics": the version, the platform and the last [lines] lines of the log.
+  Future<String> diagnostics({int lines = 200}) async {
+    await flush();
+    final all = [for (final e in await _entries()) ...const LineSplitter().convert(e)];
+    final last = all.length > lines ? all.sublist(all.length - lines) : all;
+    return '${_header()}\n${last.join('\n')}\n';
+  }
+
+  /// Empties the log (the marker stays).
+  Future<void> clear() => _serial(() async {
+        _memory.clear();
+        try {
+          for (final f in [await previousFile, await currentFile]) {
+            if (f != null && await f.exists()) await f.delete();
+          }
+        } catch (_) {}
+      });
+
+  /// The address that opens a new issue on GitHub with [title] and [body] filled in, the body cut so that the whole address stays within
+  /// [maxLength] (browsers and servers refuse longer ones).
+  static Uri issueUrl(String title, String body, {int maxLength = 7000}) {
+    Uri make(String b) => Uri.parse('https://github.com/nfa04/notation/issues/new?title=${Uri.encodeQueryComponent(title)}&body=${Uri.encodeQueryComponent(b)}');
+    var url = make(body);
+    if (url.toString().length <= maxLength) return url;
+    const note = '\n[cut: the report was too long for the address]';
+    var cut = body.length;
+    while (cut > 0) {
+      cut = (cut - ((url.toString().length - maxLength) ~/ 9 + 1)).clamp(0, body.length);
+      var piece = body.substring(0, cut);
+      // (not in the middle of a character that takes two units)
+      if (piece.isNotEmpty && piece.codeUnitAt(piece.length - 1) >= 0xD800 && piece.codeUnitAt(piece.length - 1) <= 0xDBFF) piece = piece.substring(0, piece.length - 1);
+      url = make('$piece$note');
+      if (url.toString().length <= maxLength) break;
+    }
+    return url;
+  }
+}
