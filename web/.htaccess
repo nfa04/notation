@@ -21,3 +21,14 @@
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE application/wasm application/javascript text/javascript application/json
 </IfModule>
+
+# The app's files keep their names from one build to the next (main.dart.wasm, main.dart.js, flutter_bootstrap.js ...), so a
+# cache that keeps one of them (the browser, or a CDN such as Cloudflare in front of the server) mixes an old file with new
+# ones: an old start script loads an old app that refuses the newer database, or old code meets new code. "no-cache" lets
+# them keep the file but ask the server each time (a 304 when nothing changed). The assets folder may stay cached.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|mjs|wasm|json)$">
+    Header always set Cache-Control "no-cache"
+    Header always unset Expires
+  </FilesMatch>
+</IfModule>

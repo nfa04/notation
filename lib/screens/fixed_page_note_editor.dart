@@ -2025,7 +2025,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           context,
         ).showSnackBar(SnackBar(content: Text(warning)));
       }
-    } catch (e) {
+    } catch (e, st) {
+      // (the screen shows only the error: where it came from goes to the log)
+      debugPrint('The note ${widget.noteId} could not be opened: $e\n$st');
       if (mounted) setState(() => _loadError = e);
       if (!_ready.isCompleted) _ready.complete();
       if (!_looked.isCompleted) _looked.complete();
