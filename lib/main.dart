@@ -124,6 +124,7 @@ import 'data/app_secure_storage.dart';
 import 'net/extra_roots.dart';
 import 'app_version.dart';
 import 'util/error_log.dart';
+import 'util/update_check.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -518,6 +519,12 @@ Future<void> _start() async {
   await reminders.load();
   // (started after the first frame: it talks to the system and must not hold up the app)
   unawaited(reminders.start());
+  // (the opt-in check for a newer version of a sideloaded build: nothing is asked unless the person turned it on, and not in a store build)
+  if (updateCheckExists()) {
+    final updates = UpdateCheck.instance = UpdateCheck(settings.get, settings.set);
+    await updates.load();
+    unawaited(updates.checkIfDue());
+  }
   runApp(NotationApp(
     services: AppServices(
       repository: repository,

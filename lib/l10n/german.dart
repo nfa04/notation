@@ -4610,4 +4610,8 @@ const germanTexts = <String, String>{
   'Copy diagnostics': 'Diagnose kopieren',
   'Clear the log': 'Protokoll leeren',
   'The log was cleared.': 'Das Protokoll wurde geleert.',
+  'Check for new versions': 'Nach neuen Versionen suchen',
+  'Once a day, the app asks GitHub which version is the newest. Nothing else is sent. Off unless you turn it on.': 'Einmal am Tag fragt die App GitHub, welche Version die neueste ist. Sonst wird nichts gesendet. Aus, solange du es nicht einschaltest.',
+  'Version {v} is available': 'Version {v} ist verfügbar',
+  'Open the release page': 'Seite der Version öffnen',
 };
