@@ -1040,6 +1040,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    // an open locked note's encrypted copy is written now: the app may be stopped while out of sight
+    if (state == AppLifecycleState.resumed) {
+      _app.locks?.resumed();
+    } else {
+      unawaited(_app.locks?.flushAll());
+    }
     _reportOpenNotes();
     // back from sending the link (or from anything else): live sessions get their connections back
     final share = _app.collab?.cloudShare;

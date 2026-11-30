@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 63;
+const int schemaVersion = 64;
 
 const List<String> createStatements = [
   '''
@@ -602,7 +602,8 @@ const String _createNoteLocks = '''
     verifier    BLOB,
     nonce       BLOB,
     data        BLOB,
-    open        INTEGER NOT NULL DEFAULT 0
+    open        INTEGER NOT NULL DEFAULT 0,
+    wrapped_key BLOB                              -- the note's random data key, encrypted under the key the secret makes (nonce first)
   )
   ''';
 
@@ -837,6 +838,8 @@ const String _createImagesV6 = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // a locked note has its own random data key; the secret only wraps it (see NoteLockService). A lock without one is made again at its next opening
+  63: ['ALTER TABLE note_locks ADD COLUMN wrapped_key BLOB'],
   62: [_reviewCardsBase],
   61: [_createReviewCards, ..._reviewCardsFsrs],
   // the people invited to an event of the app's own calendars

@@ -772,6 +772,8 @@ class NoteRepository {
     }
     if (!_savedNotes.isClosed) _savedNotes.add(n.id);
     _changed(n.id);
+    // (a locked note that is open: its encrypted copy is written again, so that it is current if the app stops)
+    if (locks.unlocked.contains(n.id)) await locks.afterSave?.call(n.id);
   }
 
   final StreamController<String> _savedNotes = StreamController<String>.broadcast();

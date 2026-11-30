@@ -14,6 +14,10 @@ class LockRepository {
   /// The notes whose content may be read now: unlocked in this run of the app. (Exporting and sharing check it.)
   final Set<String> unlocked = {};
 
+  /// Called after every save of a note (see `NoteRepository.saveNote`); the lock service keeps the encrypted copy of an open note
+  /// current with it.
+  Future<void> Function(String noteId)? afterSave;
+
   /// 0 not locked, 1 passcode, 2 encrypted; 0 for a note that is not there.
   Future<int> lockModeOf(String id) async {
     final rows = await _db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [id]);
@@ -36,7 +40,34 @@ class LockRepository {
       nonce: r['nonce'] == null ? null : Uint8List.fromList(r['nonce'] as List<int>),
       data: r['data'] == null ? null : Uint8List.fromList(r['data'] as List<int>),
       open: (r['open'] as int) == 1,
+      wrappedKey: r['wrapped_key'] == null ? null : Uint8List.fromList(r['wrapped_key'] as List<int>),
     );
+  }
+
+  /// The notes that are marked open, with whether their encrypted copy can be trusted to be current (it has a data key: every save
+  /// of an open note writes it again). After the app stopped, none of them is really open.
+  Future<List<({String id, bool current})>> openRows() async {
+    final rows = await _db.query('note_locks', columns: ['note_id', 'wrapped_key', 'data'], where: 'open = 1');
+    return [for (final r in rows) (id: r['note_id'] as String, current: r['wrapped_key'] != null && r['data'] != null)];
+  }
+
+  /// Writes only the encrypted copy of a note that is open (every save of it does), leaving the rest of its lock as it is.
+  Future<void> putSealed(String id, Uint8List nonce, Uint8List data) =>
+      _db.update('note_locks', {'nonce': nonce, 'data': data}, where: 'note_id = ?', whereArgs: [id]);
+
+  /// Marks the note closed (its content is out of the database).
+  Future<void> markClosed(String id) => _db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [id]);
+
+  /// Takes the content out of every note that is marked open and has a current encrypted copy, and marks it closed (the app stopped
+  /// while they were open). Gives back each one with the files that held its pictures and PDFs, for the caller to wipe.
+  Future<Map<String, List<String>>> purgeLeftOpen() async {
+    final out = <String, List<String>>{};
+    for (final r in await openRows()) {
+      if (!r.current) continue;
+      out[r.id] = await purgeContent(r.id);
+      await markClosed(r.id);
+    }
+    return out;
   }
 
   /// Keeps the lock of a note (and its mode, which the lists look at).
@@ -52,6 +83,7 @@ class LockRepository {
             'nonce': lock.nonce,
             'data': lock.data,
             'open': lock.open ? 1 : 0,
+            'wrapped_key': lock.wrappedKey,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
@@ -67,7 +99,10 @@ class LockRepository {
   /// gives back the files that held pictures and the PDF, for the caller to delete. The note itself stays, empty.
   Future<List<String>> purgeContent(String id) async {
     final files = <String>[];
-    final rows = await _db.query('notes', columns: ['pdf_path', 'pdf_files', 'theme_image'], where: 'id = ?', whereArgs: [id]);
+    // (what a database of an older schema has is purged too: this also runs on the copy made before an upgrade)
+    final tables = {for (final r in await _db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String};
+    final columns = {for (final r in await _db.rawQuery('PRAGMA table_info(notes)')) r['name'] as String};
+    final rows = await _db.query('notes', columns: [for (final c in ['pdf_path', 'pdf_files', 'theme_image']) if (columns.contains(c)) c], where: 'id = ?', whereArgs: [id]);
     if (rows.isNotEmpty) {
       for (final k in ['pdf_path', 'theme_image']) {
         if (rows.single[k] != null) files.add(rows.single[k] as String);
@@ -76,14 +111,16 @@ class LockRepository {
         if (!files.contains(f.path)) files.add(f.path);
       }
     }
-    for (final r in await _db.query('images', columns: ['path'], where: 'note_id = ?', whereArgs: [id])) {
-      files.add(r['path'] as String);
+    if (tables.contains('images')) {
+      for (final r in await _db.query('images', columns: ['path'], where: 'note_id = ?', whereArgs: [id])) {
+        files.add(r['path'] as String);
+      }
     }
     // (the rows are overwritten with zeros as they are deleted, for this purge only: the setting costs every other delete, and
     // is per connection)
     await _db.rawQuery('PRAGMA secure_delete = ON');
     try {
-      await _purge(id);
+      await _purge(id, tables, columns);
     } finally {
       try {
         await _db.rawQuery('PRAGMA secure_delete = OFF');
@@ -98,14 +135,12 @@ class LockRepository {
     return files;
   }
 
-  Future<void> _purge(String id) async {
+  Future<void> _purge(String id, Set<String> tables, Set<String> columns) async {
     await _db.transaction((txn) async {
       for (final t in ['strokes', 'text_boxes', 'highlights', 'images', 'pdf_text', 'ink_text', 'ink_reads', 'note_embeddings', 'note_chunks', 'note_chunk_state', 'note_ai', 'facts', 'fact_state']) {
-        await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
+        if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }
-      await txn.update(
-        'notes',
-        {
+      final cleared = <String, Object?>{
           'title': '',
           'document_text': '',
           'document_spans': '[]',
@@ -116,10 +151,9 @@ class LockRepository {
           'pdf_page_count': null,
           'pdf_files': null,
           'native_pages': '[]',
-        },
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+      };
+      cleared.removeWhere((k, _) => !columns.contains(k));
+      await txn.update('notes', cleared, where: 'id = ?', whereArgs: [id]);
     });
   }
 }
@@ -134,8 +168,12 @@ class LockRow {
   final Uint8List? data;
   final bool open;
 
-  const LockRow({required this.mode, required this.salt, required this.iterations, this.verifier, this.nonce, this.data, this.open = false});
+  /// The data key of the note, encrypted (AES-256-GCM) under the key the secret makes: 12 bytes of nonce, then the cipher text with its
+  /// tag. Null for a lock made before data keys (its note is encrypted under the secret's key itself, or, for a passcode, not at all).
+  final Uint8List? wrappedKey;
 
-  LockRow copyWith({Uint8List? nonce, Uint8List? data, bool? open}) =>
-      LockRow(mode: mode, salt: salt, iterations: iterations, verifier: verifier, nonce: nonce ?? this.nonce, data: data ?? this.data, open: open ?? this.open);
+  const LockRow({required this.mode, required this.salt, required this.iterations, this.verifier, this.nonce, this.data, this.open = false, this.wrappedKey});
+
+  LockRow copyWith({Uint8List? nonce, Uint8List? data, bool? open}) => LockRow(
+      mode: mode, salt: salt, iterations: iterations, verifier: verifier, nonce: nonce ?? this.nonce, data: data ?? this.data, open: open ?? this.open, wrappedKey: wrappedKey);
 }
