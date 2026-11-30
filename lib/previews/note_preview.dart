@@ -10,6 +10,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../data/note_repository.dart';
+import '../export/widget_pictures.dart';
+import '../markdown/document_images.dart';
+import '../markdown/live_markdown.dart';
+import '../markdown/markdown_view.dart';
+import '../models/canvas_models.dart';
+import '../models/image_item.dart';
+import '../models/layers.dart';
 import '../models/canvas_view.dart';
 import '../painters/canvas_painters.dart';
 import '../pdf/pdf_page_loader.dart';
@@ -23,10 +30,14 @@ class NotePreviews {
   /// Where the pictures are kept (the app's support directory when null).
   final Future<Directory> Function()? directory;
 
+  /// A place in the app on screen, where the text of the notes is laid out out of sight (the way the editor shows it: Markdown, formulas,
+  /// lists, tables); null, or one that is gone: the text is drawn plain.
+  final BuildContext? Function()? context;
+
   /// How wide the pictures are, in pixels.
   static const width = 360;
 
-  NotePreviews(this.repository, {this.directory});
+  NotePreviews(this.repository, {this.directory, this.context});
 
   final Map<String, Future<File?>> _asked = {};
   Future<void> _queue = Future.value();
@@ -149,41 +160,191 @@ class NotePreviews {
       }
       canvas.restore();
     }
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
-    canvas.scale(scale);
-    if (canvasView != null) canvas.translate(-canvasView.left, -canvasView.top);
-    if (note.documentText.trim().isNotEmpty && pdfPath == null) {
-      final text = TextPainter(
-        text: TextSpan(text: note.documentText, style: const TextStyle(color: Colors.black87, fontSize: 18, height: 1.3)),
-        textDirection: TextDirection.ltr,
-        maxLines: 40,
-      )..layout(maxWidth: units - note.marginLeft - note.marginRight);
-      text.paint(canvas, Offset(note.marginLeft, note.marginTop));
-      painters.add(text);
-    }
-    for (final box in note.textBoxes[0] ?? const []) {
-      if (!note.layers.byId(box.layer).visible) continue;
-      final text = TextPainter(
-        text: TextSpan(text: box.text, style: TextStyle(color: Colors.black87, fontSize: box.fontSize)),
-        textDirection: TextDirection.ltr,
-        maxLines: 30,
-      )..layout(maxWidth: box.size.width > 0 ? box.size.width : 260);
-      text.paint(canvas, box.position);
-      painters.add(text);
-    }
-    UnifiedInkPainter(strokes: note.strokes[0] ?? const [], layers: note.layers).paint(canvas, canvasView != null ? const Size(canvasExtent, canvasExtent) : Size(units, units * aspect));
-    canvas.restore();
 
-    final picture = recorder.endRecording();
-    // (what is drawn lives outside the memory of Dart, which does not see it fill up: let go of it now, not at the next collection)
-    for (final t in painters) {
-      t.dispose();
+    // What is on the page, as the editor shows it: the written document (a page of the blank notebook, not a canvas), the pictures,
+    // the highlights, the lines and the text boxes, in the order of the layers, hidden layers left out.
+    final layers = note.layers;
+    final document = pdfPath == null && canvasView == null && note.documentText.trim().isNotEmpty;
+    final boxes = [
+      for (final b in note.textBoxes[0] ?? const <TextBoxWidgetModel>[])
+        if (layers.byId(b.layer).visible && b.text.trim().isNotEmpty) b,
+    ];
+    final pictures = <(ImageItem, ui.Image)>[];
+    final shots = <WidgetPicture>[];
+    WidgetPicture? documentShot;
+    final boxShots = <TextBoxWidgetModel, WidgetPicture>{};
+    final marks = LiveMarkdownController();
+    late final ui.Image image;
+    try {
+      for (final m in note.images[0] ?? const <ImageItem>[]) {
+        if (!layers.byId(m.layer).visible) continue;
+        try {
+          final f = File(m.path);
+          if (!await f.exists()) continue;
+          // (decoded no larger than they are shown)
+          final shown = (m.size.width * scale * 2).ceil().clamp(1, 2048);
+          final codec = await ui.instantiateImageCodec(await f.readAsBytes(), targetWidth: shown);
+          final frame = await codec.getNextFrame();
+          codec.dispose();
+          pictures.add((m, frame.image));
+        } catch (e) {
+          debugPrint('A picture of note $id could not be drawn into its preview: $e');
+        }
+      }
+
+      // The text (the document and the boxes: Markdown, formulas, lists, tables, code) is laid out by the widgets of the editor, drawn out
+      // of sight. Without the app on screen, or when that takes too long, a plain text stands in.
+      if (document) await DocumentImages.init().catchError((Object _) {}); // (pictures in the text)
+      final host = context?.call();
+      if (host != null && host.mounted && (document || boxes.isNotEmpty)) {
+        try {
+          marks
+            ..text = note.documentText
+            ..attributes.addAll(note.documentSpans)
+            ..readingView = true;
+          final taken = await pictureWidgets(
+            host,
+            [
+              if (document)
+                SizedBox(
+                  width: units - note.marginLeft - note.marginRight,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    LiveMarkdownView(controller: marks, fontSize: 16),
+                    ReferenceList(text: note.documentText, fontSize: 16, appended: true),
+                  ]),
+                ),
+              for (final box in boxes)
+                Container(
+                  width: box.size.width,
+                  constraints: BoxConstraints(minHeight: box.size.height),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: box.style.fill,
+                    borderRadius: BorderRadius.circular(box.style.radius),
+                    border: box.style.borderWidth > 0 ? Border.all(color: box.style.borderColor, width: box.style.borderWidth) : null,
+                  ),
+                  child: MarkdownView(controller: box.controller, fontSize: box.fontSize, textColor: box.style.textColor),
+                ),
+            ],
+            pixelRatio: scale * 2,
+            settle: const Duration(seconds: 3),
+          ).timeout(const Duration(seconds: 15));
+          shots.addAll(taken.whereType<WidgetPicture>());
+          if (document) documentShot = taken.first;
+          for (var k = 0; k < boxes.length; k++) {
+            final shot = taken[k + (document ? 1 : 0)];
+            if (shot != null) boxShots[boxes[k]] = shot;
+          }
+        } catch (e) {
+          debugPrint('The text of note $id could not be laid out for its preview: $e');
+        }
+      }
+
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
+      canvas.scale(scale);
+      if (canvasView != null) canvas.translate(-canvasView.left, -canvasView.top);
+
+      void drawPictures(Iterable<(ImageItem, ui.Image)> list) {
+        for (final (m, image) in list) {
+          canvas.drawImageRect(
+            image,
+            Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+            m.position & m.size,
+            Paint()
+              ..color = Color.fromRGBO(255, 255, 255, layers.byId(m.layer).opacity)
+              ..filterQuality = FilterQuality.medium,
+          );
+        }
+      }
+
+      void drawBoxes(Iterable<TextBoxWidgetModel> list) {
+        for (final box in list) {
+          final opacity = layers.byId(box.layer).opacity;
+          final shot = boxShots[box];
+          if (shot != null) {
+            canvas.drawImageRect(shot.image, Rect.fromLTWH(0, 0, shot.image.width.toDouble(), shot.image.height.toDouble()), box.position & shot.size,
+                Paint()
+                  ..color = Color.fromRGBO(255, 255, 255, opacity)
+                  ..filterQuality = FilterQuality.medium);
+          } else if (boxShots.isEmpty) {
+            // (no picture of the widgets: the text alone)
+            final text = TextPainter(
+              text: TextSpan(text: box.text, style: TextStyle(color: box.style.textColor.withValues(alpha: opacity), fontSize: box.fontSize)),
+              textDirection: TextDirection.ltr,
+              maxLines: 30,
+            )..layout(maxWidth: box.size.width > 0 ? box.size.width : 260);
+            text.paint(canvas, box.position);
+            painters.add(text);
+          }
+        }
+      }
+
+      // the order of the layers: pictures, lines and boxes of a layer lie over those of the layers below
+      final stacking = layers.isPlain
+          ? null
+          : PageStacking(
+              layers,
+              pictures: {for (final m in note.images[0] ?? const <ImageItem>[]) layers.indexOf(m.layer)},
+              ink: {for (final s in note.strokes[0] ?? const <DrawingStroke>[]) layers.indexOf(s.layer)},
+              boxes: {for (final b in boxes) layers.indexOf(b.layer)},
+            );
+      final order = stacking == null || stacking.isUsual ? null : stacking;
+      final strokes = note.strokes[0] ?? const <DrawingStroke>[];
+      final inkSize = canvasView != null ? const Size(canvasExtent, canvasExtent) : Size(units, units * aspect);
+
+      if (documentShot != null) {
+        canvas.drawImageRect(documentShot.image, Rect.fromLTWH(0, 0, documentShot.image.width.toDouble(), documentShot.image.height.toDouble()),
+            Offset(note.marginLeft, note.marginTop) & documentShot.size, Paint()..filterQuality = FilterQuality.medium);
+      } else if (document) {
+        final text = TextPainter(
+          text: TextSpan(text: note.documentText, style: const TextStyle(color: Colors.black87, fontSize: 16, height: 1.3)),
+          textDirection: TextDirection.ltr,
+          maxLines: 60,
+        )..layout(maxWidth: units - note.marginLeft - note.marginRight);
+        text.paint(canvas, Offset(note.marginLeft, note.marginTop));
+        painters.add(text);
+      }
+      drawPictures([for (final p in pictures) if (order == null || order.isUsualFor(StackKind.picture, layers.indexOf(p.$1.layer))) p]);
+      // (on a page of a PDF the marker tints the printed text without dimming it)
+      HighlightsPainter(highlights: note.highlights[0] ?? const [], behindText: pdfPath != null).paint(canvas, inkSize);
+      UnifiedInkPainter(strokes: strokes, layers: layers, only: order?.usualLayers(StackKind.ink)).paint(canvas, inkSize);
+      drawBoxes([for (final b in boxes) if (order == null || order.isUsualFor(StackKind.box, layers.indexOf(b.layer))) b]);
+      // (the parts that lie over those by their layers)
+      for (final part in order?.above ?? const <StackPart>[]) {
+        switch (part.kind) {
+          case StackKind.picture:
+            drawPictures([for (final p in pictures) if (layers.indexOf(p.$1.layer) == part.layer) p]);
+          case StackKind.ink:
+            UnifiedInkPainter(strokes: strokes, layers: layers, only: {part.layer}).paint(canvas, inkSize);
+          case StackKind.box:
+            drawBoxes([for (final b in boxes) if (layers.indexOf(b.layer) == part.layer) b]);
+        }
+      }
+      canvas.restore();
+
+      final picture = recorder.endRecording();
+      // (what is drawn lives outside the memory of Dart, which does not see it fill up: let go of it now, not at the next collection)
+      for (final t in painters) {
+        t.dispose();
+      }
+      image = await picture.toImage(width, height);
+      picture.dispose();
+    } finally {
+      // (not before: the picture only points at the page, and in the browser a page let go of by now is drawn as nothing)
+      pdfImage?.dispose();
+      for (final p in pictures) {
+        p.$2.dispose();
+      }
+      for (final s in shots) {
+        s.dispose();
+      }
+      marks.dispose();
+      // (the controllers of the boxes were made for the picture)
+      for (final b in boxes) {
+        b.dispose();
+      }
     }
-    final image = await picture.toImage(width, height);
-    picture.dispose();
-    // (not before: the picture only points at the page, and in the browser a page let go of by now is drawn as nothing)
-    pdfImage?.dispose();
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     if (bytes == null) return null;

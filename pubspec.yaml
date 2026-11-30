@@ -223,7 +223,7 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# The web side of the plugin made ids that could repeat (see packages/flutter_onnxruntime/lib/web); otherwise the same as 1.9.0.
+# The web side of the plugin made ids that could repeat (see packages/flutter_onnxruntime/lib/web); otherwise the same as 1.9.0, with the download changes of 1.9.1 and 1.10.0 (ORT from masicai/onnxruntime-binaries, SPM fork 1.28.1).
 dependency_overrides:
   flutter_onnxruntime:
     path: packages/flutter_onnxruntime

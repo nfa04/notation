@@ -112,7 +112,7 @@ class MainShellNavigation extends StatefulWidget {
 class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   AppServices get _app => widget.services;
 
-  late final NotePreviews _previews = NotePreviews(_app.repository);
+  late final NotePreviews _previews = NotePreviews(_app.repository, context: () => mounted ? context : null);
 
   /// Reads text out loud (the speech of the system).
   late final ReadAloud _reader = ReadAloud.forPlatform();

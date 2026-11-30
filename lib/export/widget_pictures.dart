@@ -15,12 +15,13 @@ class WidgetPicture {
 
 /// Draws each of [widgets] to a picture, as it looks on a light screen (the paper is white), at [pixelRatio] pixels to a unit - or
 /// fewer where it would be more than [maxSide] pixels on a side. A widget that has no size has no picture (null). Needs the app on
-/// screen: the widgets are laid out in an overlay, out of sight. The caller disposes the pictures.
+/// screen: the widgets are laid out in an overlay, out of sight. With [settle], it waits that long at most for the pictures in them to load. The caller disposes the pictures.
 Future<List<WidgetPicture?>> pictureWidgets(
   BuildContext context,
   List<Widget> widgets, {
   required double pixelRatio,
   double maxSide = 8192,
+  Duration settle = Duration.zero,
 }) async {
   if (widgets.isEmpty) return const [];
   final keys = [for (var i = 0; i < widgets.length; i++) GlobalKey()];
@@ -47,6 +48,16 @@ Future<List<WidgetPicture?>> pictureWidgets(
   Overlay.of(context, rootOverlay: true).insert(entry);
   try {
     await WidgetsBinding.instance.endOfFrame;
+    // (pictures in the widgets are read from files after the first frame: wait until they are there, but not for ever)
+    if (settle > Duration.zero) {
+      final until = DateTime.now().add(settle);
+      var calm = 0;
+      while (calm < 2 && DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await WidgetsBinding.instance.endOfFrame;
+        calm = PaintingBinding.instance.imageCache.pendingImageCount == 0 ? calm + 1 : 0;
+      }
+    }
     final pictures = <WidgetPicture?>[];
     for (final key in keys) {
       final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;

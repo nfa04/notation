@@ -66,9 +66,9 @@ modules:
       - install -Dm755 downloads/pdfium/lib/libpdfium.so .dart_tool/hooks_runner/shared/pdfium_dart/build/chromium_8125/linux-$DART_ARCH/libpdfium.so
       # SQLite (sqlite3 3.8.0 = SQLite 3.54.0): compiled from the amalgamation below instead of the prebuilt library the hook downloads
       - tool/use_sqlite_source.sh third_party/sqlite3/sqlite3.c
-      # ONNX Runtime (flutter_onnxruntime 1.9.0): the plugin's CMake skips the download when this folder exists
+      # ONNX Runtime (flutter_onnxruntime 1.9.0 with the 1.10.0 download changes): the plugin's CMake skips the download when this folder exists
       - mkdir -p build/linux/$DART_ARCH/release/plugins/flutter_onnxruntime/onnxruntime
-      - cp -r downloads/onnxruntime build/linux/$DART_ARCH/release/plugins/flutter_onnxruntime/onnxruntime/onnxruntime-linux-$ORT_ARCH-1.28.3
+      - cp -r downloads/onnxruntime build/linux/$DART_ARCH/release/plugins/flutter_onnxruntime/onnxruntime/onnxruntime-linux-$ORT_ARCH-1.28.0
 
       - flutter build linux --release --no-pub
 
@@ -114,14 +114,14 @@ modules:
 
       - type: archive
         only-arches: [x86_64]
-        url: https://github.com/microsoft/onnxruntime/releases/download/v1.28.3/onnxruntime-linux-x64-1.28.3.tgz
-        sha256: db14e4863bd37893fc59729d986ab2a0d043d10b7d44da1913c4982b7e3d009c
+        url: https://github.com/masicai/onnxruntime-binaries/releases/download/v1.28.0/onnxruntime-linux-x64-1.28.0.tgz
+        sha256: 604a71d53433a5b5e0351d5f055cd66e16df823516e86bd3220c93d2ed51ded9
         strip-components: 1
         dest: downloads/onnxruntime
       - type: archive
         only-arches: [aarch64]
-        url: https://github.com/microsoft/onnxruntime/releases/download/v1.28.3/onnxruntime-linux-aarch64-1.28.3.tgz
-        sha256: 6c6b1ae96d7b0be9f555092857c6a4f2b0b5587a5298d732d9e52e8253038ce7
+        url: https://github.com/masicai/onnxruntime-binaries/releases/download/v1.28.0/onnxruntime-linux-aarch64-1.28.0.tgz
+        sha256: 42d66c6b5fdb217e56cfb146bf755c4af9e2c960511de8dc21fd016db8c13de1
         strip-components: 1
         dest: downloads/onnxruntime
 
