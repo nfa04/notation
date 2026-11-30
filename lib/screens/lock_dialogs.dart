@@ -226,13 +226,19 @@ class _LockSetupDialogState extends State<_LockSetupDialog> {
                   _problem = null;
                 }),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  _option(LockMode.passcode, Symbols.visibility_off, 'Passcode', 'Keeps the note out of sight: its title is hidden and it asks for the passcode to open. The content is stored as usual, so this does not protect against someone who reads the files of the app.'),
+                  _option(LockMode.passcode, Symbols.visibility_off, 'Passcode', 'Keeps the note out of sight and encrypts it with the passcode: its title is hidden and it asks for the passcode to open. Nothing of it is stored in plain, except while it is open.'),
                   _option(LockMode.encrypted, Symbols.lock_outline, 'Encrypted', 'Encrypts the whole note, its title too, with a passphrase. Nothing of it is stored in plain, except while it is open. If you forget the passphrase, the note is lost for good.'),
                 ]),
               ),
             if (widget.upgrade)
               Text('Encrypts the whole note, its title too, with a passphrase. Nothing of it is stored in plain, except while it is open. If you forget the passphrase, the note is lost for good.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 8),
+            if (!encrypted && !widget.upgrade)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text('A short passcode is easy to guess. For more safety, use a long passcode or a passphrase.',
+                    key: const ValueKey('lock-weak-warning'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12.5)),
+              ),
             TextField(
               key: const ValueKey('lock-secret'),
               controller: _secret,

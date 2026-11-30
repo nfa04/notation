@@ -188,7 +188,7 @@ void main() {
       expect((await repo.text.searchSources()).where((s) => s.noteId == id), isEmpty);
       expect(await files.exportBytes(id), isNull);
       expect((await repo.listNotes()).singleWhere((n) => n.id == id).lockMode, 1);
-      expect((await repo.loadNote(id))!.title, 'Diary'); // (kept: the lists hide it)
+      expect((await repo.loadNote(id))!.title, ''); // (encrypted like the other kind: nothing of it stays in the database)
 
       expect(await locks.unlock(id, '0000'), isFalse);
       expect(await locks.unlock(id, '1234'), isTrue);
@@ -290,7 +290,7 @@ void main() {
       final after = (await repo.locks.lockRow(id))!;
       expect(after.iterations, 2000);
       expect(after.salt, isNot(before.salt));
-      expect(after.verifier, isNot(before.verifier));
+      expect(after.wrappedKey, isNot(before.wrappedKey)); // (the same data key, wrapped under the new key)
 
       await next.seal(id);
       expect(await next.unlock(id, '0000'), isFalse);

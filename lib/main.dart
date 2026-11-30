@@ -282,6 +282,8 @@ Future<void> _start() async {
     await history.forgetNote(id);
     await audio.removeAllFor(id);
   });
+  // notes that were open when the app stopped have their content taken out of the database again (the encrypted copy is current)
+  await locks.startup().catchError((Object e) => debugPrint('Locked notes left open could not be put away: $e'));
   final s3 = S3Storage(settings);
   // services that need an app registration: always listed; the registration is the build's (collab/defaults.dart)
   // or one the person enters in the settings

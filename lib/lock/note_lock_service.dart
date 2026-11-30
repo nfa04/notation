@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -15,8 +17,8 @@ import '../data/app_secure_storage.dart';
 enum LockMode {
   none,
 
-  /// A passcode to open it, and it is kept out of sight (no title shown in the lists, not searched, no preview). Its content is
-  /// stored as it is, so this keeps people from looking, not from reading the database.
+  /// A short passcode to open it, and it is kept out of sight (no title shown in the lists, not searched, no preview). It is
+  /// encrypted exactly like an [encrypted] note; a short passcode is only easier to guess.
   passcode,
 
   /// Its content (and title) is encrypted under a passphrase and is not in the database until it is opened, and put away again
@@ -56,7 +58,9 @@ class LocalDeviceAuth implements DeviceAuth {
   }
 }
 
-/// Where the passphrase of a note is kept when the person lets the device unlock it (the platform keystore).
+/// Where what lets the device open a note is kept (the platform keystore): the note's data key, with the prefix
+/// [NoteLockService.keyPrefix]. Builds before data keys kept the passphrase here; such an entry is replaced by the data key the next
+/// time the note is opened.
 abstract class PassphraseVault {
   Future<String?> read(String noteId);
   Future<void> write(String noteId, String secret);
@@ -82,10 +86,19 @@ class KeystoreVault implements PassphraseVault {
 
 /// Locks notes, opens them and puts them away again.
 ///
-/// A note is [locked] in one of two ways ([LockMode]). Opening one ([unlock]) makes it readable until it is put away
-/// ([seal]): when the person leaves it, the app goes out of sight or closes. An encrypted note is, while it is open, in the
-/// database in plain, like any note; [seal] writes it into its encrypted block again and takes it out of the database.
+/// A note is [locked] in one of two ways ([LockMode]), and both encrypt it the same way. Each locked note has a random 256-bit data
+/// key that encrypts it (AES-256-GCM). The secret (passcode or passphrase) is stretched into a key (PBKDF2-HMAC-SHA256) that only
+/// wraps the data key (AES-256-GCM again; the row's `wrapped_key` is 12 bytes of nonce, then the wrapped key with its tag). A wrong
+/// secret is found out by the wrap not opening, and a new secret makes a new data key. "Unlock with the device" keeps the data key
+/// (never the secret) in the keystore.
+///
+/// Opening one ([unlock]) makes it readable until it is put away ([seal]): when the person leaves it, the app goes out of sight or
+/// closes. While it is open it is in the database in plain, like any note, but every save of it writes the encrypted copy again, so
+/// that the copy is current whenever the app stops; [startup] takes what an earlier run left in plain out of the database.
 class NoteLockService extends ChangeNotifier {
+  /// What the data key in the keystore starts with (an entry without it is a passphrase kept by an older build).
+  static const keyPrefix = 'dk1:';
+
   final NoteRepository repository;
   final NoteFileService files;
   final DeviceAuth deviceAuth;
@@ -98,11 +111,15 @@ class NoteLockService extends ChangeNotifier {
   final int _iterations;
 
   /// Wrong secrets in a row for each note, and when the next try is allowed: each one after the third doubles the wait (up to 15 minutes).
-  /// In memory only, as a person at an unlocked device is the one this is meant for; it keeps a script of guesses from being fast.
+  /// Kept in the settings too (on this device only, they do not sync), so that closing the app does not start the count again; this
+  /// map is what is read, and [startup] and each try load what was kept.
   final Map<String, ({int failures, DateTime until})> _guesses = {};
+  final Set<String> _guessesRead = {};
   final DateTime Function() _clock;
 
-  /// How long until [noteId] may be tried again (zero when it may).
+  static const _guessKey = 'lock_guess:';
+
+  /// How long until [noteId] may be tried again (zero when it may). Knows what [startup] or an earlier try loaded.
   Duration waitFor(String noteId) {
     final g = _guesses[noteId];
     if (g == null) return Duration.zero;
@@ -110,20 +127,180 @@ class NoteLockService extends ChangeNotifier {
     return left.isNegative ? Duration.zero : left;
   }
 
-  void _failed(String noteId) {
-    final n = (_guesses[noteId]?.failures ?? 0) + 1;
-    final seconds = n <= 3 ? 0 : (1 << (n - 3).clamp(1, 10)).clamp(2, 900); // (the shift is capped: it would wrap to 0)
-    _guesses[noteId] = (failures: n, until: _clock().add(Duration(seconds: seconds)));
+  Future<void> _loadGuess(String noteId) async {
+    if (!_guessesRead.add(noteId)) return;
+    try {
+      final g = _decodeGuess(await repository.settings.get('$_guessKey$noteId'));
+      if (g != null) _guesses.putIfAbsent(noteId, () => g);
+    } catch (_) {}
   }
 
-  /// The key of each encrypted note that is open, kept in memory only.
+  static ({int failures, DateTime until})? _decodeGuess(String? v) {
+    final parts = v?.split(',');
+    if (parts == null || parts.length != 2) return null;
+    final n = int.tryParse(parts[0]), at = int.tryParse(parts[1]);
+    return n == null || at == null ? null : (failures: n, until: DateTime.fromMillisecondsSinceEpoch(at));
+  }
+
+  Future<void> _failed(String noteId) async {
+    final n = (_guesses[noteId]?.failures ?? 0) + 1;
+    final seconds = n <= 3 ? 0 : (1 << (n - 3).clamp(1, 10)).clamp(2, 900); // (the shift is capped: it would wrap to 0)
+    final until = _clock().add(Duration(seconds: seconds));
+    _guesses[noteId] = (failures: n, until: until);
+    try {
+      await repository.settings.set('$_guessKey$noteId', '$n,${until.millisecondsSinceEpoch}');
+    } catch (_) {
+      // (the count still holds for this run)
+    }
+  }
+
+  Future<void> _cleared(String noteId) async {
+    if (_guesses.remove(noteId) == null) return;
+    try {
+      await repository.settings.remove('$_guessKey$noteId');
+    } catch (_) {}
+  }
+
+  /// The data key of each locked note that is open, kept in memory only.
   final Map<String, Uint8List> _keys = {};
 
-  NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, DateTime Function()? clock})
+  /// Work on one note that must not overlap (a save writing the encrypted copy, putting the note away).
+  final Map<String, Future<void>> _chain = {};
+  final Map<String, Future<void>> _queuedRefresh = {};
+
+  NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
       : _iterations = iterations ?? lockIterations,
         _clock = clock ?? DateTime.now,
         deviceAuth = deviceAuth ?? LocalDeviceAuth(),
-        vault = vault ?? const KeystoreVault();
+        vault = vault ?? const KeystoreVault() {
+    repository.locks.afterSave = _refresh;
+  }
+
+  /// To be run once when the app starts, before any note is opened: notes that were open when the app stopped have their content
+  /// taken out of the database (their encrypted copy is current, so nothing is lost; the files of their pictures and PDFs are zeroed and
+  /// deleted), and the waits after wrong secrets are read. A lock made before data keys that was left open is not touched: its copy
+  /// may be older than what is in the database, so that is put away when the note is opened with its secret.
+  Future<void> startup() async {
+    final gone = await repository.locks.purgeLeftOpen();
+    for (final e in gone.entries) {
+      for (final path in e.value) {
+        await _wipe(path);
+      }
+      await onSealed?.call(e.key);
+    }
+    try {
+      final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
+      for (final e in rows.entries) {
+        final id = e.key.substring(_guessKey.length);
+        final g = _decodeGuess(e.value.value);
+        if (g != null) _guesses.putIfAbsent(id, () => g);
+        _guessesRead.add(id);
+      }
+    } catch (_) {}
+  }
+
+  /// Overwrites a file with zeros and deletes it. Flash storage gives no guarantee that the blocks overwritten are the ones that held
+  /// the file (it remaps writes), so this only makes the content harder to get back, as `secure_delete` does for the database.
+  static Future<void> _wipe(String path) async {
+    try {
+      final f = File(path);
+      if (!await f.exists()) return;
+      final length = await f.length();
+      final raf = await f.open(mode: FileMode.writeOnly);
+      try {
+        final zeros = Uint8List(math.min(length, 1 << 20));
+        var left = length;
+        while (left > 0) {
+          final n = math.min(left, zeros.length);
+          await raf.writeFrom(zeros, 0, n);
+          left -= n;
+        }
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
+    } on FileSystemException {
+      // (it could not be overwritten: it is deleted all the same)
+    }
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // already gone
+    }
+  }
+
+  Future<T> _serial<T>(String noteId, Future<T> Function() work) {
+    final previous = _chain[noteId] ?? Future<void>.value();
+    final result = previous.then((_) => work());
+    final mine = result.then((_) {}, onError: (_) {});
+    _chain[noteId] = mine;
+    mine.whenComplete(() {
+      if (identical(_chain[noteId], mine)) _chain.remove(noteId);
+    });
+    return result;
+  }
+
+  /// How often the encrypted copy of an open note is written again at most: that is a whole note (PDFs and pictures too) read, encrypted
+  /// and written, too much to do at each save on a slow device. A save inside the window is covered by one refresh at its end. So an
+  /// app that stops without warning (a crash, the battery) loses up to this long of the edits of an open locked note, never more and
+  /// never the whole note. Going out of sight, closing or putting the note away writes it at once ([flushAll], [seal]).
+  final Duration refreshEvery;
+  final Map<String, DateTime> _refreshedAt = {};
+  final Map<String, Timer> _refreshTimers = {};
+
+  /// Set while the app is out of sight: nothing is held back then (it may be stopped at any moment).
+  bool _outOfSight = false;
+
+  /// Called after each save of an open note: writes its encrypted copy again now, or at the end of the window since the last time.
+  Future<void> _refresh(String noteId) {
+    if (!_keys.containsKey(noteId)) return Future<void>.value();
+    final last = _refreshedAt[noteId];
+    final wait = last == null || _outOfSight ? Duration.zero : refreshEvery - _clock().difference(last);
+    if (wait <= Duration.zero) return _refreshNow(noteId);
+    _refreshTimers[noteId] ??= Timer(wait, () => _refreshNow(noteId));
+    return Future<void>.value();
+  }
+
+  /// Writes what is waiting for the end of its window now, for every open note. [outOfSight] (the app left the screen) also lets later
+  /// saves through at once, until [resumed].
+  Future<void> flushAll({bool outOfSight = true}) async {
+    if (outOfSight) _outOfSight = true;
+    for (final id in _refreshTimers.keys.toList()) {
+      await _refreshNow(id);
+    }
+  }
+
+  /// The app is in front again: refreshes are spaced as usual.
+  void resumed() => _outOfSight = false;
+
+  Future<void> _refreshNow(String noteId) {
+    _refreshTimers.remove(noteId)?.cancel();
+    final queued = _queuedRefresh[noteId];
+    if (queued != null) return queued; // (the one waiting reads the note when it runs, so it covers this save too)
+    _refreshedAt[noteId] = _clock();
+    final f = _serial(noteId, () async {
+      _queuedRefresh.remove(noteId);
+      final key = _keys[noteId];
+      if (key == null || !repository.locks.unlocked.contains(noteId)) return;
+      try {
+        final bytes = await files.exportBytes(noteId, locked: true);
+        if (bytes == null) return;
+        // (a big note is encrypted on another isolate by [encrypt] itself)
+        final sealed = await encrypt(key, bytes);
+        if (!identical(_keys[noteId], key)) return; // (put away or given a new key meanwhile)
+        await repository.locks.putSealed(noteId, sealed.nonce, sealed.data);
+      } catch (e) {
+        debugPrint('The encrypted copy of a locked note could not be written: $e');
+      }
+    });
+    _queuedRefresh[noteId] = f;
+    return f;
+  }
+
+  void _forgetRefresh(String noteId) {
+    _refreshTimers.remove(noteId)?.cancel();
+    _refreshedAt.remove(noteId);
+  }
 
   Future<LockMode> modeOf(String noteId) async => LockMode.of(await repository.locks.lockModeOf(noteId));
 
@@ -135,36 +312,58 @@ class NoteLockService extends ChangeNotifier {
   /// Whether the device may unlock this note (the person allowed it when locking).
   Future<bool> deviceUnlockAllowed(String noteId) async => await vault.read(noteId) != null;
 
+  // ---- keys
+
+  static String _vaultValue(Uint8List dataKey) => '$keyPrefix${base64.encode(dataKey)}';
+
+  /// The data key [wrapped] holds, opened with the key a secret makes; null if that key is wrong.
+  static Future<Uint8List?> _unwrap(Uint8List kek, Uint8List wrapped) async {
+    if (wrapped.length < 12 + 16) return null;
+    return decrypt(kek, Uint8List.sublistView(wrapped, 0, 12), Uint8List.sublistView(wrapped, 12));
+  }
+
+  static Future<Uint8List> _wrap(Uint8List kek, Uint8List dataKey) async {
+    final w = await encrypt(kek, dataKey);
+    return Uint8List.fromList([...w.nonce, ...w.data]);
+  }
+
+  /// A lock of [mode] holding [bytes] under a new data key, which is wrapped under [secret] (with a new salt); gives the row and the key.
+  Future<(LockRow, Uint8List)> _newLock(int mode, String secret, Uint8List bytes, {required bool open}) async {
+    final salt = randomBytes(16);
+    final kek = await deriveKey(secret, salt, _iterations);
+    final dataKey = randomBytes(32);
+    final wrapped = await _wrap(kek, dataKey);
+    final sealed = await encrypt(dataKey, bytes);
+    return (LockRow(mode: mode, salt: salt, iterations: _iterations, nonce: sealed.nonce, data: sealed.data, open: open, wrappedKey: wrapped), dataKey);
+  }
+
   // ---- locking
 
-  /// Locks [noteId] with a passcode. With [allowDevice] the device's fingerprint or face can open it too.
-  Future<void> lockWithPasscode(String noteId, String passcode, {bool allowDevice = false}) async {
-    final salt = randomBytes(16);
-    final verifier = await passcodeVerifier(passcode, salt, _iterations);
-    await repository.locks.putLock(noteId, LockRow(mode: 1, salt: salt, iterations: _iterations, verifier: verifier));
-    if (allowDevice) await vault.write(noteId, passcode);
+  /// Locks [noteId] with a passcode: the note is encrypted like an encrypted one, but stays open (readable) until it is put away. With
+  /// [allowDevice] the device's fingerprint or face can open it too.
+  Future<void> lockWithPasscode(String noteId, String passcode, {bool allowDevice = false}) => _lock(noteId, 1, passcode, allowDevice);
+
+  /// Locks [noteId] and encrypts it under [passphrase]. The note is put away at once (so it should not be open in an editor
+  /// that saves it again): its content is only in the encrypted block afterwards.
+  Future<void> lockEncrypted(String noteId, String passphrase, {bool allowDevice = false}) async {
+    await _lock(noteId, 2, passphrase, allowDevice);
+    await seal(noteId);
+  }
+
+  Future<void> _lock(String noteId, int mode, String secret, bool allowDevice) async {
+    final bytes = await files.exportBytes(noteId, locked: true);
+    if (bytes == null) throw StateError('There is no such note.');
+    final (row, dataKey) = await _newLock(mode, secret, bytes, open: true);
+    await repository.locks.putLock(noteId, row);
+    if (allowDevice) await vault.write(noteId, _vaultValue(dataKey));
+    _keys[noteId] = dataKey;
     // the note is open now: the person has just set the lock
     repository.locks.unlocked.add(noteId);
     notifyListeners();
   }
 
-  /// Locks [noteId] and encrypts it under [passphrase]. The note is put away at once (so it should not be open in an editor
-  /// that saves it again): its content is only in the encrypted block afterwards.
-  Future<void> lockEncrypted(String noteId, String passphrase, {bool allowDevice = false}) async {
-    final bytes = await files.exportBytes(noteId, locked: true);
-    if (bytes == null) throw StateError('There is no such note.');
-    final salt = randomBytes(16);
-    final key = await deriveKey(passphrase, salt, _iterations);
-    final sealed = await encrypt(key, bytes);
-    await repository.locks.putLock(noteId, LockRow(mode: 2, salt: salt, iterations: _iterations, nonce: sealed.nonce, data: sealed.data, open: true));
-    if (allowDevice) await vault.write(noteId, passphrase);
-    _keys[noteId] = key;
-    repository.locks.unlocked.add(noteId);
-    await seal(noteId);
-  }
-
-  /// Turns the open passcode note [noteId] into an encrypted one under [passphrase]. The passcode's copy in the keystore is
-  /// dropped first (it is not the passphrase, so it must not open the note). Like [lockEncrypted] it puts the note away.
+  /// Turns the open passcode note [noteId] into an encrypted one under [passphrase] (a new data key too). The passcode's copy in the
+  /// keystore is dropped first (it must not open the note). Like [lockEncrypted] it puts the note away.
   Future<void> upgradeToEncrypted(String noteId, String passphrase, {bool allowDevice = false}) async {
     if (!repository.locks.unlocked.contains(noteId) || await modeOf(noteId) != LockMode.passcode) throw StateError('Only an open passcode note can be encrypted.');
     await vault.delete(noteId);
@@ -175,12 +374,13 @@ class NoteLockService extends ChangeNotifier {
 
   /// Opens [noteId] with [secret] (the passcode or the passphrase). False if it is wrong.
   Future<bool> unlock(String noteId, String secret) async {
+    await _loadGuess(noteId);
     if (waitFor(noteId) > Duration.zero) return false;
     final ok = await _unlock(noteId, secret);
     if (ok) {
-      _guesses.remove(noteId);
+      await _cleared(noteId);
     } else {
-      _failed(noteId);
+      await _failed(noteId);
     }
     return ok;
   }
@@ -188,51 +388,78 @@ class NoteLockService extends ChangeNotifier {
   Future<bool> _unlock(String noteId, String secret) async {
     final lock = await repository.locks.lockRow(noteId);
     if (lock == null) return true;
-    if (lock.mode == 1) {
+    Uint8List dataKey;
+    final wrapped = lock.wrappedKey;
+    if (wrapped != null) {
+      final kek = await deriveKey(secret, lock.salt, lock.iterations);
+      final key = await _unwrap(kek, wrapped);
+      if (key == null) return false;
+      dataKey = key;
+      if (!await _open(noteId, lock, dataKey)) return false;
+      await _strengthen(noteId, secret, dataKey);
+    } else if (lock.mode == 1 && lock.data == null) {
+      // a passcode note of an earlier build: its content is in the database as it is, and only the passcode was checked
       final check = await passcodeVerifier(secret, lock.salt, lock.iterations);
       if (lock.verifier == null || !sameBytes(check, lock.verifier!)) return false;
-      await _strengthenPasscode(noteId, lock, secret);
-      repository.locks.unlocked.add(noteId);
-      notifyListeners();
-      return true;
+      final bytes = await files.exportBytes(noteId, locked: true);
+      if (bytes == null) return false;
+      final (row, key) = await _newLock(1, secret, bytes, open: true);
+      await repository.locks.putLock(noteId, row);
+      dataKey = key;
+    } else {
+      // an encrypted note of an earlier build: its block is encrypted under the key the passphrase makes
+      final old = await deriveKey(secret, lock.salt, lock.iterations);
+      final clear = lock.nonce == null || lock.data == null ? null : await decrypt(old, lock.nonce!, lock.data!);
+      if (clear == null) return false;
+      // (a note left open then has newer content in the database than the block)
+      Uint8List? bytes = clear;
+      if (lock.open) bytes = await files.exportBytes(noteId, locked: true) ?? clear;
+      final (row, key) = await _newLock(lock.mode, secret, bytes, open: true);
+      await repository.locks.putLock(noteId, row);
+      if (!lock.open) await files.restoreInto(noteId, clear);
+      dataKey = key;
     }
-    final key = await deriveKey(secret, lock.salt, lock.iterations);
-    final clear = lock.nonce == null || lock.data == null ? null : await decrypt(key, lock.nonce!, lock.data!);
-    if (clear == null) return false;
-    if (!lock.open) {
-      // put the note back into the database; one that was left open (the app stopped) still has its newer content there
-      await files.restoreInto(noteId, clear);
-      await repository.locks.putLock(noteId, lock.copyWith(open: true));
-    }
-    _keys[noteId] = key;
-    await _strengthenEncrypted(noteId, lock, secret, clear);
+    await _forgetPassphraseInVault(noteId, dataKey);
+    _keys[noteId] = dataKey;
     repository.locks.unlocked.add(noteId);
     notifyListeners();
     return true;
   }
 
-  /// A lock made when passphrases were stirred fewer times is made again with [_iterations] (a new salt too), now that the secret is
-  /// known. It is only a better lock: if anything goes wrong the old one is still there and still works.
-  Future<void> _strengthenPasscode(String noteId, LockRow lock, String passcode) async {
-    if (lock.iterations >= _iterations) return;
+  /// Opens a note that has a data key: the block must read with [dataKey], and the note is back in the database.
+  Future<bool> _open(String noteId, LockRow lock, Uint8List dataKey) async {
+    final clear = lock.nonce == null || lock.data == null ? null : await decrypt(dataKey, lock.nonce!, lock.data!);
+    if (clear == null) return false;
+    if (!lock.open) {
+      // marked open first: if the app stops half way, the start finds a note marked open and takes what is there out again
+      await repository.locks.putLock(noteId, lock.copyWith(open: true));
+      await files.restoreInto(noteId, clear);
+    }
+    return true;
+  }
+
+  /// A lock made when passphrases were stirred fewer times keeps its data key and wraps it again under a key made with [_iterations]
+  /// (and a new salt), now that the secret is known. It is only a better lock: if anything goes wrong the old one is still there.
+  Future<void> _strengthen(String noteId, String secret, Uint8List dataKey) async {
     try {
+      final lock = await repository.locks.lockRow(noteId);
+      if (lock == null || lock.iterations >= _iterations) return;
       final salt = randomBytes(16);
-      await repository.locks.putLock(noteId, LockRow(mode: 1, salt: salt, iterations: _iterations, verifier: await passcodeVerifier(passcode, salt, _iterations)));
+      final kek = await deriveKey(secret, salt, _iterations);
+      final wrapped = await _wrap(kek, dataKey);
+      await repository.locks.putLock(
+          noteId, LockRow(mode: lock.mode, salt: salt, iterations: _iterations, nonce: lock.nonce, data: lock.data, open: true, wrappedKey: wrapped));
     } catch (_) {
       // (tried again the next time it is opened)
     }
   }
 
-  /// Like [_strengthenPasscode]: the key is made again and the block sealed under it. [clear] is what the block holds. The note is
-  /// marked open, as it is while it is in use.
-  Future<void> _strengthenEncrypted(String noteId, LockRow lock, String passphrase, Uint8List clear) async {
-    if (lock.iterations >= _iterations) return;
+  /// A keystore that still holds the passphrase (an older build) gets the data key instead, so that nothing there can open the note
+  /// by itself again.
+  Future<void> _forgetPassphraseInVault(String noteId, Uint8List dataKey) async {
     try {
-      final salt = randomBytes(16);
-      final key = await deriveKey(passphrase, salt, _iterations);
-      final sealed = await encrypt(key, clear);
-      await repository.locks.putLock(noteId, LockRow(mode: 2, salt: salt, iterations: _iterations, nonce: sealed.nonce, data: sealed.data, open: true));
-      _keys[noteId] = key;
+      final kept = await vault.read(noteId);
+      if (kept != null && !kept.startsWith(keyPrefix)) await vault.write(noteId, _vaultValue(dataKey));
     } catch (_) {
       // (tried again the next time it is opened)
     }
@@ -240,37 +467,59 @@ class NoteLockService extends ChangeNotifier {
 
   /// Opens the note with the device's fingerprint, face or screen lock, if that was allowed when it was locked.
   Future<bool> unlockWithDevice(String noteId, String reason) async {
-    final secret = await vault.read(noteId);
-    if (secret == null) return false;
+    final kept = await vault.read(noteId);
+    if (kept == null) return false;
     if (!await deviceAuth.authenticate(reason)) return false;
     // (the device's own check stands in for the secret and is not throttled: the throttle is for guessing, which this is not)
-    final ok = await _unlock(noteId, secret);
-    if (ok) _guesses.remove(noteId);
+    var ok = false;
+    if (kept.startsWith(keyPrefix)) ok = await _unlockWithKey(noteId, kept.substring(keyPrefix.length));
+    // an entry from an older build holds the passphrase itself (opening with it also replaces it by the data key); a passphrase that
+    // happens to start like a key is tried as one too
+    if (!ok) ok = await _unlock(noteId, kept);
+    if (ok) await _cleared(noteId);
     return ok;
+  }
+
+  Future<bool> _unlockWithKey(String noteId, String encoded) async {
+    final lock = await repository.locks.lockRow(noteId);
+    if (lock == null) return true;
+    if (lock.wrappedKey == null) return false;
+    final Uint8List dataKey;
+    try {
+      dataKey = base64.decode(encoded);
+    } on FormatException {
+      return false;
+    }
+    if (dataKey.length != 32 || !await _open(noteId, lock, dataKey)) return false;
+    _keys[noteId] = dataKey;
+    repository.locks.unlocked.add(noteId);
+    notifyListeners();
+    return true;
   }
 
   // ---- putting away
 
-  /// Closes [noteId]: an encrypted note is written into its encrypted block (the editor must have saved it) and taken out of
-  /// the database; a passcode note only has to be opened again with the passcode. Does nothing for a note that is not open.
-  Future<void> seal(String noteId) async {
+  /// Closes [noteId]: the note is written into its encrypted block (the editor must have saved it) and taken out of the database.
+  /// Does nothing for a note that is not open.
+  Future<void> seal(String noteId) => _serial(noteId, () => _seal(noteId));
+
+  Future<void> _seal(String noteId) async {
     if (!repository.locks.unlocked.contains(noteId)) return;
+    _forgetRefresh(noteId); // (the note is written out in full just below)
     final lock = await repository.locks.lockRow(noteId);
-    if (lock != null && lock.mode == 2) {
+    if (lock != null) {
       final key = _keys[noteId];
-      if (key == null) return; // (opened before the app stopped: it is put away when it is opened with its passphrase)
+      if (key == null) return; // (opened before the app stopped: it is put away when it is opened with its secret)
       final bytes = await files.exportBytes(noteId, locked: true);
       if (bytes == null) return;
       final sealed = await encrypt(key, bytes);
-      // the block is written first: only then is the plain content taken away
-      await repository.locks.putLock(noteId, lock.copyWith(nonce: sealed.nonce, data: sealed.data, open: false));
+      // the block is written first: only then is the plain content taken away. The note stays marked open until it is gone, so
+      // that an app that stops in between takes it out at the next start.
+      await repository.locks.putLock(noteId, lock.copyWith(nonce: sealed.nonce, data: sealed.data, open: true));
       final gone = await repository.locks.purgeContent(noteId);
+      await repository.locks.markClosed(noteId);
       for (final path in gone) {
-        try {
-          await File(path).delete();
-        } on FileSystemException {
-          // already gone
-        }
+        await _wipe(path);
       }
       await onSealed?.call(noteId);
       _keys.remove(noteId);
@@ -293,34 +542,32 @@ class NoteLockService extends ChangeNotifier {
     if (!repository.locks.unlocked.contains(noteId)) return false;
     await repository.locks.removeLock(noteId);
     await vault.delete(noteId);
+    await _cleared(noteId);
     _keys.remove(noteId);
+    _forgetRefresh(noteId);
     repository.locks.unlocked.remove(noteId);
     notifyListeners();
     return true;
   }
 
-  /// A new passcode or passphrase for an open note.
-  Future<bool> changeSecret(String noteId, String newSecret, {bool allowDevice = false}) async {
-    if (!repository.locks.unlocked.contains(noteId)) return false;
-    final lock = await repository.locks.lockRow(noteId);
-    if (lock == null) return false;
-    final salt = randomBytes(16);
-    if (lock.mode == 1) {
-      await repository.locks.putLock(noteId, LockRow(mode: 1, salt: salt, iterations: _iterations, verifier: await passcodeVerifier(newSecret, salt, _iterations)));
-    } else {
-      final key = await deriveKey(newSecret, salt, _iterations);
-      final bytes = await files.exportBytes(noteId, locked: true);
-      if (bytes == null) return false;
-      final sealed = await encrypt(key, bytes);
-      await repository.locks.putLock(noteId, LockRow(mode: 2, salt: salt, iterations: _iterations, nonce: sealed.nonce, data: sealed.data, open: true));
-      _keys[noteId] = key;
-    }
-    if (allowDevice) {
-      await vault.write(noteId, newSecret);
-    } else {
-      await vault.delete(noteId);
-    }
-    notifyListeners();
-    return true;
-  }
+  /// A new passcode or passphrase for an open note. The note gets a new data key too, so that what the keystore held of the old one
+  /// opens nothing.
+  Future<bool> changeSecret(String noteId, String newSecret, {bool allowDevice = false}) => _serial(noteId, () async {
+        if (!repository.locks.unlocked.contains(noteId)) return false;
+        final lock = await repository.locks.lockRow(noteId);
+        if (lock == null) return false;
+        final bytes = await files.exportBytes(noteId, locked: true);
+        if (bytes == null) return false;
+        final (row, dataKey) = await _newLock(lock.mode, newSecret, bytes, open: true);
+        await repository.locks.putLock(noteId, row);
+        _keys[noteId] = dataKey;
+        _forgetRefresh(noteId);
+        if (allowDevice) {
+          await vault.write(noteId, _vaultValue(dataKey));
+        } else {
+          await vault.delete(noteId);
+        }
+        notifyListeners();
+        return true;
+      });
 }
