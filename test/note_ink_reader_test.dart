@@ -155,6 +155,9 @@ void main() {
       final r = await checking();
       r.prefetcher!.changed();
       await until(() => formulas.calls.length == 2);
+      // (and the text of both rows: on a slow machine the formulas can be in before the second row's text is, and what is saved
+      // then lacks it, so the next opening reads that row again, which is right)
+      await until(() => r.prefetcher!.lookupText(strokes[0]!) == 'x = 1\ny = 2');
       await r.saveReadings();
       final (_, read, alive) = saved.single;
       expect(read.single.key, block.key, reason: 'by block, as the search and the PDF text have it');
@@ -168,6 +171,9 @@ void main() {
       var r = await checking();
       r.prefetcher!.changed();
       await until(() => formulas.calls.length == 2);
+      // (and the text of both rows: on a slow machine the formulas can be in before the second row's text is, and what is saved
+      // then lacks it, so the next opening reads that row again, which is right)
+      await until(() => r.prefetcher!.lookupText(strokes[0]!) == 'x = 1\ny = 2');
       await r.saveReadings();
       r.dispose();
       kept = {for (final t in saved.last.$2) t.key: t.text};

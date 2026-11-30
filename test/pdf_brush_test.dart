@@ -105,6 +105,12 @@ void _expectSame(List<int> screen, List<int> pdf, String what, {double darkness 
 }
 
 void main() {
+  // PDFium runs in a worker isolate of pdfrx: stopped at the end, so that it is not still working while the test process shuts down
+  // (CI saw that process crash with a segmentation fault after all of these tests had passed)
+  tearDownAll(() async {
+    if (_pdfium.existsSync()) await PdfrxEntryFunctions.instance.stopBackgroundWorker();
+  });
+
   group('a shape kept as its pieces', () {
     test('its path is made from the pieces, and made again when one is added', () {
       final o = Outline()..addPolygon(const [Offset(0, 0), Offset(10, 0), Offset(10, 10)]);
