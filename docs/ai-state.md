@@ -1,8 +1,8 @@
-# AI support: where things stand (2026-11-12)
+# AI support: where things stand (2026-11-12, checked 2026-11-30)
 
 Everything below runs on the device with ONNX Runtime through the local plugin `packages/flutter_onnxruntime`, except the optional
 cloud provider. "Verified" means it was run on the development machine (Linux, AMD Ryzen 7 8845HS, Radeon 780M, no NVIDIA or Intel
-hardware). Everything in this file is uncommitted work unless it says otherwise.
+hardware). All of it is committed; what was not run is said where it is described.
 
 ## 1. What uses a model
 
@@ -41,7 +41,7 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
 * **Setting** (Settings > AI > Run models on): "Accelerator when available" / "Processor only". Models opened with
   `openOnnxSession(..., accelerate: true)` get the accelerators of `onnxPlatformAccelerators()`; `accelerate: false` is chosen per call site.
 * **macOS / iOS:** CoreML. **Android:** NNAPI. **Browser:** WebGPU. None of these were run in this work.
-* **Linux:** the bundled ONNX Runtime 1.28.3 is the processor build. A graphics card needs a **runtime pack** (a whole ONNX Runtime
+* **Linux:** the bundled ONNX Runtime 1.28.0 (from a SHA-256-pinned mirror, see `packages/flutter_onnxruntime/linux/CMakeLists.txt`) is the processor build. A graphics card needs a **runtime pack** (a whole ONNX Runtime
   with the provider libraries), chosen in the same settings section and used from the next start. Kinds: `cuda12`, `cuda13`
   (Microsoft's GPU build), `migraphx` (AMD's ORT 1.23.1 + MIGraphX, uses the system ROCm), `openvino` (Intel). Built by
   `tool/gpu_runtime/make_pack.sh`, which also writes `manifest.json`. The settings screen has a Download button for the pack that

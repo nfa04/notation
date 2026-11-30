@@ -737,21 +737,22 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 
 ## Locking notes
 
-The lock button of a note offers two ways, chosen per note:
+The lock button of a note offers two ways, chosen per note. Both encrypt the note; they differ in the secret and in how the note behaves:
 
-- **Passcode**: keeps the note out of sight. Its title is hidden in the lists (it is called "Locked note"), it is not searched,
-  read by the assistant or automations, written out or shared, and opening it asks for the passcode. Its content is stored as
-  usual, so this does not protect against someone who reads the files of the app.
-- **Encrypted**: the whole note, its title too, is a note file encrypted with AES-256-GCM under a key made from the passphrase
-  (PBKDF2-HMAC-SHA256, 250,000 rounds, a salt of its own) and kept in `note_locks`. Nothing of it is in the other tables, its picture
-  and PDF files are deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long
-  as it is open; leaving it, the app going out of sight or closing writes it into the block again (`seal`). A note that was open
-  when the app stopped keeps the newer content that is in the database, and is put away when it is next opened with its passphrase.
-  There is no way back from a forgotten passphrase.
+- **Passcode**: a short code, quick to type. The note is encrypted like an encrypted note (below), but a short code can be guessed
+  by someone who has the app's files and time, which the lock dialog says. Failed guesses make the next try wait longer, also after a restart.
+- **Encrypted**: a passphrase. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
+  (the *data key*); the passphrase only wraps that key (PBKDF2-HMAC-SHA256, 600,000 rounds where the system does it, 250,000 in Dart, a salt
+  of its own), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
+  deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long as it is open; while it
+  is open its encrypted copy is written again after a save (at most every 20 seconds, and at once when the app goes out of sight), so if
+  the app stops, the next start removes the plain content and at most the last 20 seconds of edits are lost. Leaving it, or the app going
+  out of sight or closing, writes it into the block again (`seal`). There is no way back from a forgotten passphrase.
 
-Both can also be opened with the device's fingerprint, face or screen lock if the person allows it when locking (the secret is then
-kept in the platform keystore; `local_auth`, not run on a device yet). A locked note cannot be shared or put in a live session until
-the lock is taken off. The bits in `lib/lock/` are tested against a real database and files; the screens in `test/lock/`.
+Both can also be opened with the device's fingerprint, face or screen lock if the person allows it when locking: the note's data key
+(never the passcode or passphrase) is then kept in the platform keystore (`local_auth`, not run on a device yet). A note locked before
+this way of storing keys is converted when it is next opened. A locked note cannot be shared or put in a live session until the lock is
+taken off. The bits in `lib/lock/` are tested against a real database and files; the screens in `test/lock/`.
 
 ## Duplicating
 

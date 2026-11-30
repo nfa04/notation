@@ -12,7 +12,7 @@ Noel Aeby (the "author"), the controller under the GDPR. Contact: mail@noelaeby.
 
 ## What stays on your device
 
-Your notes, drawings, PDFs, images, flashcards, tasks, reminders and settings are stored in the app's own folder on your device. Notes you lock with a passcode or biometrics are encrypted with a key kept in the system keystore. Handwriting, maths, text and speech recognition, and the built-in AI models, run on the device; recorded sound and your writing are not uploaded by the app. Deleting the app deletes this data. None of this reaches the author.
+Your notes, drawings, PDFs, images, flashcards, tasks, reminders and settings are stored in the app's own folder on your device. Notes you lock (with a passcode or a passphrase) are encrypted with AES-256-GCM under a random key of their own, which only your passcode or passphrase can open; while a locked note is open its content is also in the app's database, and it is removed from there when the note is put away (or, after a crash, when the app next starts). If you allow the device's fingerprint, face or screen lock to open a note, that note's key (never your passcode or passphrase) is kept in the system keystore. A short passcode is easier to guess than a long passphrase. Handwriting, maths, text and speech recognition, and the built-in AI models, run on the device; recorded sound and your writing are not uploaded by the app. Deleting the app deletes this data. None of this reaches the author.
 
 ## The website and the web version
 
