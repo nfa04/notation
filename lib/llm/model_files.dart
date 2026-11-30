@@ -68,6 +68,8 @@ abstract class ModelFilesService extends DownloadableModel {
 
   Future<File> file(String name) async => File(p.join((await directory()).path, name));
 
+  /// Only checks that the files are there. A file that was downloaded before the checksums existed (or by an older version of the app) is
+  /// kept as it is and is not hashed again: it is checked when it is downloaded again, never deleted for lacking a checksum.
   @override
   Future<void> load() async {
     var ready = true;
