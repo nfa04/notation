@@ -31,10 +31,16 @@ jobs:
       # which a fresh checkout has not (on a developer's machine its .dart_tool is already there)
       - run: dart pub get
         working-directory: pdf_overlay
+      # the same for pure_audio (its tests import package:test)
+      - run: dart pub get
+        working-directory: pure_audio
       - run: flutter analyze
       - name: Tests of pdf_overlay
         run: dart test
         working-directory: pdf_overlay
+      - name: Tests of pure_audio
+        run: dart test
+        working-directory: pure_audio
 
   test:
     # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)

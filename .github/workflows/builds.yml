@@ -9,6 +9,8 @@ on:
       - lib/**
       - assets/**
       - pdf_overlay/**
+      - pure_audio/**
+      - packages/**
       - ios/**
       - macos/**
       - windows/**
