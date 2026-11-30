@@ -74,8 +74,8 @@ class NoteRepository {
 
   /// The banner image of a note (null removes it). Kept apart from [saveNote]:
   /// it is not part of what the editor autosaves.
-  Future<void> setNoteThemeImage(String id, String? path) =>
-      _db.update('notes', {'theme_image': path, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
+  Future<void> setNoteThemeImage(String id, String? path, [DatabaseExecutor? within]) =>
+      (within ?? _db).update('notes', {'theme_image': path, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
 
   /// Sets the dates of a note (a note put back from a lock keeps the dates it had).
   Future<void> setTimes(String id, {required DateTime created, required DateTime edited}) =>
@@ -593,7 +593,53 @@ class NoteRepository {
   /// ones deleted.
   Future<void> saveNote(NoteData n) async {
     final written = <(DrawingStroke, _StoredStroke)>[];
-    await _db.transaction((txn) async {
+    await _db.transaction((txn) => _writeNote(txn, n, written));
+    _savedAfterCommit(n, written);
+    // (a locked note that is open: its encrypted copy is written again, so that it is current if the app stops)
+    if (locks.unlocked.contains(n.id)) await locks.afterSave?.call(n.id);
+  }
+
+  /// Runs [action] in one transaction (all its writes happen or none do).
+  Future<T> inTransaction<T>(Future<T> Function(Transaction txn) action) => _db.transaction(action);
+
+  /// Like [saveNote], but inside the transaction [txn] of the caller, who writes other rows in it too. Returns what is to be run once the
+  /// transaction has committed (tells the screens that the note is saved); never run it if the transaction fails.
+  Future<void Function()> saveNoteIn(Transaction txn, NoteData n) async {
+    final written = <(DrawingStroke, _StoredStroke)>[];
+    await _writeNote(txn, n, written);
+    return () => _savedAfterCommit(n, written);
+  }
+
+  /// The paths of the files the rows of note [id] point to: its PDFs, its pictures and its banner.
+  Future<Set<String>> filesOf(String id, [DatabaseExecutor? within]) async {
+    final db = within ?? _db;
+    final paths = <String>{};
+    final row = (await db.query('notes', columns: ['pdf_path', 'pdf_files', 'theme_image'], where: 'id = ?', whereArgs: [id])).firstOrNull;
+    if (row != null) {
+      if (row['pdf_path'] != null) paths.add(row['pdf_path'] as String);
+      if (row['theme_image'] != null) paths.add(row['theme_image'] as String);
+      for (final f in NotePdfs.fromJsonText(row['pdf_files'] as String?)?.files ?? const <NotePdf>[]) {
+        paths.add(f.path);
+      }
+    }
+    for (final r in await db.query('images', columns: ['path'], where: 'note_id = ?', whereArgs: [id])) {
+      paths.add(r['path'] as String);
+    }
+    return paths;
+  }
+
+  /// Whether any note row points to the file [path] (a picture or PDF file is never deleted while one does).
+  Future<bool> fileInUse(String path) async {
+    if ((await _db.query('notes', columns: ['id'], where: 'pdf_path = ? OR theme_image = ?', whereArgs: [path, path], limit: 1)).isNotEmpty) return true;
+    for (final r in await _db.query('notes', columns: ['pdf_files'], where: 'pdf_files IS NOT NULL')) {
+      if (NotePdfs.fromJsonText(r['pdf_files'] as String?)?.files.any((f) => f.path == path) ?? false) return true;
+    }
+    if ((await _db.query('images', columns: ['id'], where: 'path = ?', whereArgs: [path], limit: 1)).isNotEmpty) return true;
+    return false;
+  }
+
+  Future<void> _writeNote(DatabaseExecutor txn, NoteData n, List<(DrawingStroke, _StoredStroke)> written) async {
+    {
       final filesBefore = (await txn.query('notes', columns: ['pdf_files'], where: 'id = ?', whereArgs: [n.id])).firstOrNull?['pdf_files'];
       final updated = await txn.update(
         'notes',
@@ -759,7 +805,10 @@ class NoteRepository {
         }
       });
       await batch.commit(noResult: true);
-    });
+    }
+  }
+
+  void _savedAfterCommit(NoteData n, List<(DrawingStroke, _StoredStroke)> written) {
     // only now, with the changes safely written, are the rows remembered
     for (final (stroke, row) in written) {
       _stored[stroke] = row;
@@ -772,8 +821,6 @@ class NoteRepository {
     }
     if (!_savedNotes.isClosed) _savedNotes.add(n.id);
     _changed(n.id);
-    // (a locked note that is open: its encrypted copy is written again, so that it is current if the app stops)
-    if (locks.unlocked.contains(n.id)) await locks.afterSave?.call(n.id);
   }
 
   final StreamController<String> _savedNotes = StreamController<String>.broadcast();

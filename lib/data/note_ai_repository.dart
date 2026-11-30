@@ -30,7 +30,7 @@ class NoteAiRepository {
   Future<NoteAiRow?> get(String noteId, String kind, [String key = '']) async =>
       (await of(noteId, kind: kind)).where((r) => r.key == key).firstOrNull;
 
-  Future<void> put(NoteAiRow row) => _db.insert(
+  Future<void> put(NoteAiRow row, [DatabaseExecutor? within]) => (within ?? _db).insert(
         'note_ai',
         {
           'note_id': row.noteId,

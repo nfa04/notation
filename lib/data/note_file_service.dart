@@ -3,6 +3,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -14,7 +16,9 @@ import 'brush_library.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
 import 'note_file.dart';
+import '../search/search_query.dart' show InkText;
 import 'note_repository.dart';
+import 'note_text_repository.dart' show InkRead;
 import '../l10n/language.dart';
 
 /// What opening a note file came to.
@@ -211,8 +215,30 @@ class NoteFileService {
     return true;
   }
 
-  /// Writes the files of [parsed] to disk and its content into the note [id].
+  /// Runs while a note file is being put in, once its files are written and all its rows are in the transaction, just before it commits
+  /// (a test makes it fail to see that nothing of the note is half there).
+  @visibleForTesting
+  Future<void> Function()? beforeRestoreCommit;
+
+  /// Writes the files of [parsed] to disk and its content into the note [id]. The files come first, under names of their own (a file
+  /// that is left behind by a crash is only waste); then every row of the note is written in one transaction, so the note is either as
+  /// it was or all of the new one; and only after the commit are the files of the old rows, that the new rows no longer use, deleted.
   Future<List<String>> _materialise(String id, ParsedNoteFile parsed) async {
+    final written = <File>[];
+    try {
+      return await _materialiseFiles(id, parsed, written);
+    } catch (_) {
+      // nothing was committed: the files of this attempt are of no use to anyone
+      for (final f in written) {
+        try {
+          await f.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<String>> _materialiseFiles(String id, ParsedNoteFile parsed, List<File> written) async {
     final warnings = [...parsed.warnings];
     final support = (await _support()).path;
     final note = parsed.note;
@@ -251,6 +277,7 @@ class NoteFileService {
         var path = had[sha256.convert(parsed.pdf!).toString()] ?? '';
         if (path.isEmpty) {
           path = p.join(dir.path, '${stamp}_${note.pdfName ?? 'document.pdf'}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_'));
+          written.add(File(path));
           await File(path).writeAsBytes(parsed.pdf!, flush: true);
         }
         copy
@@ -273,6 +300,7 @@ class NoteFileService {
             var more = had[sha256.convert(bytes).toString()] ?? '';
             if (more.isEmpty) {
               more = p.join(dir.path, '${stamp}_$i ${name.isEmpty ? 'document.pdf' : name}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_'));
+              written.add(File(more));
               await File(more).writeAsBytes(bytes, flush: true);
             }
             files.add(table.files[i].copyWith(path: more));
@@ -297,10 +325,13 @@ class NoteFileService {
       final dir = await Directory(p.join(support, 'images')).create(recursive: true);
       final target = File(p.join(dir.path, p.basename(e.key.substring(6))));
       // (a picture the device has under that name is never replaced by one from a file: another note may be showing it)
-      if (await target.exists() && !_sameBytes(await target.readAsBytes(), e.value)) {
+      final there = await target.exists();
+      if (there && !_sameBytes(await target.readAsBytes(), e.value)) {
         warnings.add(tr('A picture in the file has the name of another picture on this device and was left out'));
         continue;
       }
+      if (there) continue; // (the same bytes are there already)
+      written.add(target);
       await target.writeAsBytes(e.value, flush: true);
     }
     var n = 0;
@@ -310,6 +341,7 @@ class NoteFileService {
         final image = parsed.images[m.id]!;
         final dir = await Directory(p.join(support, 'images')).create(recursive: true);
         final path = p.join(dir.path, '${stamp}_${n++}.${image.extension}');
+        written.add(File(path));
         await File(path).writeAsBytes(image.bytes, flush: true);
         placed.add(ImageItem(id: m.id, path: path, position: m.position, size: m.size, author: m.author, layer: m.layer, group: m.group));
       }
@@ -318,46 +350,98 @@ class NoteFileService {
     // the brushes the lines were drawn with: kept (not in the brush menu), so that the lines look as they were made to. Before the note
     // is saved, which tells the screens (and makes the picture of the note on the dashboard) that it is there
     if (parsed.brushes.isNotEmpty) await BrushLibrary(_notes.settings).adopt(parsed.brushes);
-    await _notes.saveNote(copy);
+    // the sounds, the theme picture: their files, before any row
     final sounds = audio;
-    for (final a in parsed.audio) {
-      if (sounds == null) break;
-      try {
-        await sounds.add(id, a.bytes,
-            kind: AudioKind.values.where((k) => k.name == a.kind).firstOrNull ?? AudioKind.recording,
-            title: a.title,
-            duration: Duration(milliseconds: a.durationMs),
-            id: a.id,
-            createdAt: a.createdAt);
-      } on ArgumentError {
-        warnings.add(tr('A sound with an unusable name was left out'));
-      }
-    }
-    for (final a in parsed.ai) {
-      await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt));
-    }
-    // what the handwriting reader made of the strokes (the keys are the same here, so nothing is read twice); a failure here loses
-    // only that
-    if (!parsed.ink.isEmpty) {
-      try {
-        // (a note that is there already keeps the readings it has: the file's are added to them; what no longer fits its strokes is
-        // dropped when the editor keeps its readings)
-        final known = {for (final t in await _notes.text.inkTexts(id)) t.key};
-        if (parsed.ink.texts.isNotEmpty) await _notes.text.saveInkText(id, parsed.ink.texts, {...known, for (final t in parsed.ink.texts) t.key});
-        if (parsed.ink.reads.isNotEmpty) {
-          final mine = await _notes.text.inkReads(id);
-          final fromFile = {for (final r in parsed.ink.reads) r.key};
-          await _notes.text.saveInkReads(id, [...mine.where((r) => !fromFile.contains(r.key)), ...parsed.ink.reads]);
+    final staged = <StagedAudio>[];
+    try {
+      for (final a in parsed.audio) {
+        if (sounds == null) break;
+        try {
+          staged.add(await sounds.stage(id, a.bytes,
+              kind: AudioKind.values.where((k) => k.name == a.kind).firstOrNull ?? AudioKind.recording,
+              title: a.title,
+              duration: Duration(milliseconds: a.durationMs),
+              id: a.id,
+              createdAt: a.createdAt));
+        } on ArgumentError {
+          warnings.add(tr('A sound with an unusable name was left out'));
         }
-      } catch (e) {
-        warnings.add(tr('The readings of the handwriting in the file were left out'));
       }
-    }
-    if (parsed.themeImage != null) {
-      final dir = await Directory(p.join(support, 'note_images')).create(recursive: true);
-      final path = p.join(dir.path, '$stamp.${parsed.themeExtension}');
-      await File(path).writeAsBytes(parsed.themeImage!, flush: true);
-      await _notes.setNoteThemeImage(id, path);
+      String? themePath;
+      if (parsed.themeImage != null) {
+        final dir = await Directory(p.join(support, 'note_images')).create(recursive: true);
+        themePath = p.join(dir.path, '$stamp.${parsed.themeExtension}');
+        written.add(File(themePath));
+        await File(themePath).writeAsBytes(parsed.themeImage!, flush: true);
+      }
+      // what the handwriting reader made of the strokes (the keys are the same here, so nothing is read twice); a failure here loses
+      // only that
+      List<InkText>? inkTexts;
+      Set<String>? inkAlive;
+      List<InkRead>? inkReads;
+      if (!parsed.ink.isEmpty) {
+        try {
+          // (a note that is there already keeps the readings it has: the file's are added to them; what no longer fits its strokes is
+          // dropped when the editor keeps its readings)
+          final known = {for (final t in await _notes.text.inkTexts(id)) t.key};
+          if (parsed.ink.texts.isNotEmpty) {
+            inkTexts = parsed.ink.texts;
+            inkAlive = {...known, for (final t in parsed.ink.texts) t.key};
+          }
+          if (parsed.ink.reads.isNotEmpty) {
+            final mine = await _notes.text.inkReads(id);
+            final fromFile = {for (final r in parsed.ink.reads) r.key};
+            inkReads = [...mine.where((r) => !fromFile.contains(r.key)), ...parsed.ink.reads];
+          }
+        } catch (e) {
+          warnings.add(tr('The readings of the handwriting in the file were left out'));
+        }
+      }
+      // the files the note's rows point to now: when the new rows are in, those of them the new rows do not use are no longer wanted
+      final oldFiles = await _notes.filesOf(id);
+      late void Function() saved;
+      var readingsLost = false;
+      await _notes.inTransaction((txn) async {
+        saved = await _notes.saveNoteIn(txn, copy);
+        for (final a in staged) {
+          await sounds!.insertStaged(txn, a);
+        }
+        for (final a in parsed.ai) {
+          await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt), txn);
+        }
+        if (inkTexts != null || inkReads != null) {
+          try {
+            if (inkTexts != null) await _notes.text.saveInkTextIn(txn, id, inkTexts, inkAlive!);
+            if (inkReads != null) await _notes.text.saveInkReadsIn(txn, id, inkReads);
+          } catch (e) {
+            readingsLost = true;
+          }
+        }
+        if (themePath != null) await _notes.setNoteThemeImage(id, themePath, txn);
+        await beforeRestoreCommit?.call();
+      });
+      if (readingsLost) warnings.add(tr('The readings of the handwriting in the file were left out'));
+      // committed: now the screens are told, and the old files that nothing points to any more are deleted
+      saved();
+      for (final a in staged) {
+        sounds!.announce(a, fromFile: true);
+      }
+      if (inkTexts != null) _notes.text.indexVersion++;
+      for (final path in oldFiles) {
+        try {
+          if (written.any((f) => f.path == path) || await _notes.fileInUse(path)) continue;
+          final file = File(path);
+          if (await file.exists()) await file.delete();
+        } catch (_) {
+          // (a file that cannot be deleted is waste, nothing more)
+        }
+      }
+    } catch (_) {
+      // the sound files that were not there before are of this attempt too
+      for (final a in staged) {
+        if (!a.existed) written.add(a.file);
+      }
+      rethrow;
     }
     return warnings;
   }

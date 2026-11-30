@@ -116,7 +116,12 @@ class NoteTextRepository {
     indexVersion++;
   }
 
-  Future<void> _saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) => _db.transaction((txn) async {
+  /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed).
+  Future<void> saveInkTextIn(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) => _writeInkText(txn, noteId, read, alive);
+
+  Future<void> _saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) => _db.transaction((txn) => _writeInkText(txn, noteId, read, alive));
+
+  Future<void> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) async {
         final batch = txn.batch();
         for (final r in await txn.query('ink_text', columns: ['key'], where: 'note_id = ?', whereArgs: [noteId])) {
           if (!alive.contains(r['key'])) batch.delete('ink_text', where: 'note_id = ? AND key = ?', whereArgs: [noteId, r['key']]);
@@ -139,7 +144,7 @@ class NoteTextRepository {
           );
         }
         await batch.commit(noResult: true);
-      });
+  }
 
   /// What was read of the handwriting of [noteId] that is not for the search (see `ink_reads`): formulas, and conversions of
   /// selections that are not a whole block.
@@ -165,7 +170,10 @@ class NoteTextRepository {
       ];
 
   /// Keeps [reads] of [noteId] in place of what was kept before (they are few: a note's formulas and conversions).
-  Future<void> saveInkReads(String noteId, Iterable<InkRead> reads) => _db.transaction((txn) async {
+  Future<void> saveInkReads(String noteId, Iterable<InkRead> reads) => _db.transaction((txn) => saveInkReadsIn(txn, noteId, reads));
+
+  /// Like [saveInkReads] inside the transaction [txn] of the caller.
+  Future<void> saveInkReadsIn(DatabaseExecutor txn, String noteId, Iterable<InkRead> reads) async {
         final batch = txn.batch()..delete('ink_reads', where: 'note_id = ?', whereArgs: [noteId]);
         for (final r in reads) {
           batch.insert(
@@ -177,7 +185,7 @@ class NoteTextRepository {
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
         await batch.commit(noResult: true);
-      });
+  }
 
   /// PDF notes whose text has not been read completely yet: id, the file and the number of pages.
   Future<List<({String id, String path, int pages, NotePdfs? table})>> pdfsToRead() async {
