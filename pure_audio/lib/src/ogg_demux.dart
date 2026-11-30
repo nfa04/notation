@@ -32,9 +32,11 @@ class OggStream {
       if (tail[i] == 0x4F && tail[i + 1] == 0x67 && tail[i + 2] == 0x67 && tail[i + 3] == 0x53) {
         final s = ByteData.sublistView(tail).getUint32(i + 14, Endian.little);
         if (s != serial) continue;
-        final g = ByteData.sublistView(tail).getUint64(i + 6, Endian.little);
-        if (g != 0xFFFFFFFFFFFFFFFF) {
-          last = g;
+        // two 32-bit halves: 64-bit reads and literals do not exist in the browser. All ones means "no position on this page".
+        final lo = ByteData.sublistView(tail).getUint32(i + 6, Endian.little);
+        final hi = ByteData.sublistView(tail).getUint32(i + 10, Endian.little);
+        if (!(lo == 0xFFFFFFFF && hi == 0xFFFFFFFF)) {
+          last = hi * 4294967296 + lo;
           break;
         }
       }

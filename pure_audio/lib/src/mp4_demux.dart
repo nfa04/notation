@@ -40,7 +40,7 @@ Iterable<_Box> _boxes(Uint8List b, int from, int to) sync* {
     var header = 8;
     if (size == 1) {
       if (pos + 16 > to) return;
-      size = d.getUint64(pos + 8);
+      size = _u64(d, pos + 8);
       header = 16;
     } else if (size == 0) {
       size = to - pos;
@@ -67,7 +67,7 @@ Future<Mp4Audio> readMp4Audio(ByteSource source) async {
     var header = 8;
     if (size == 1) {
       if (head.length < 16) break;
-      size = d.getUint64(8);
+      size = _u64(d, 8);
       header = 16;
     } else if (size == 0) {
       size = source.length - pos;
@@ -111,7 +111,7 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
     final v = b[mdhd.bodyStart];
     if (v == 1) {
       timeScale = d.getUint32(mdhd.bodyStart + 20);
-      duration = d.getUint64(mdhd.bodyStart + 24);
+      duration = _u64(d, mdhd.bodyStart + 24);
     } else {
       timeScale = d.getUint32(mdhd.bodyStart + 12);
       duration = d.getUint32(mdhd.bodyStart + 16);
@@ -189,7 +189,7 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
   final chunkCount = d.getUint32((stco ?? co64!).bodyStart + 4);
   final chunkOffsets = Int64List(chunkCount);
   for (var i = 0; i < chunkCount; i++) {
-    chunkOffsets[i] = stco != null ? d.getUint32(stco.bodyStart + 8 + 4 * i) : d.getUint64(co64!.bodyStart + 8 + 8 * i);
+    chunkOffsets[i] = stco != null ? d.getUint32(stco.bodyStart + 8 + 4 * i) : _u64(d, co64!.bodyStart + 8 + 8 * i);
   }
   final runs = d.getUint32(stsc.bodyStart + 4);
   final firstChunk = <int>[], perChunk = <int>[];
@@ -240,7 +240,7 @@ Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base
       var p = tfhd.bodyStart + 8;
       var baseOffset = start; // (default-base-is-moof, and what nearly every writer means)
       if (tf & 1 != 0) {
-        baseOffset = d.getUint64(p);
+        baseOffset = _u64(d, p);
         p += 8;
       }
       if (tf & 2 != 0) p += 4;
@@ -343,3 +343,6 @@ Stream<Uint8List> mp4Samples(ByteSource source, Mp4Audio audio) async* {
     i = j + 1;
   }
 }
+
+/// A big-endian 64-bit number from two 32-bit halves (the browser has no 64-bit reads; values stay below 2^53 in practice).
+int _u64(ByteData d, int at) => d.getUint32(at) * 4294967296 + d.getUint32(at + 4);
