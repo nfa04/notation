@@ -28,6 +28,7 @@ import 'note_text_repository.dart';
 import 'settings_repository.dart';
 import 'template_repository.dart';
 import 'point_codec.dart';
+import '../util/whole_number.dart';
 
 /// Reads and writes notes. Saving replaces a note's annotations wholesale in
 /// one transaction: simple, and fast enough for a few thousand strokes.
@@ -504,7 +505,7 @@ class NoteRepository {
       final stroke = DrawingStroke(
         id: s['uid'] as String?,
         color: Color(s['color'] as int),
-        width: s['width'] as double,
+        width: realNumber(s['width']),
         points: StrokePoints.owning(decodePoints(s['points'] as Uint8List)),
         author: s['author'] as String?,
         dash: StrokeDash.byIndex(s['dash'] as int?),
@@ -527,11 +528,11 @@ class NoteRepository {
     for (final b in results[3]) {
       final box = TextBoxWidgetModel(
         id: b['id'] as String,
-        position: Offset(b['x'] as double, b['y'] as double),
+        position: Offset(realNumber(b['x']), realNumber(b['y'])),
         // notes from before boxes could be resized all say 140, which was never a choice
-        size: Size(b['width'] as double, (b['height'] as double) == 140 ? 0 : b['height'] as double),
+        size: Size(realNumber(b['width']), (realNumber(b['height'])) == 140 ? 0 : realNumber(b['height'])),
         initialText: b['text'] as String,
-        fontSize: b['font_size'] as double,
+        fontSize: realNumber(b['font_size']),
         style: b['style'] == null ? TextBoxStyle.defaults : TextBoxStyle.fromJson(_decodeJson(b['style'] as String)),
         author: b['author'] as String?,
         layer: (b['layer'] as String?) ?? baseLayerId,
@@ -545,8 +546,8 @@ class NoteRepository {
       note.images.putIfAbsent(m['page_index'] as int, () => []).add(ImageItem(
             id: m['id'] as String,
             path: m['path'] as String,
-            position: Offset(m['x'] as double, m['y'] as double),
-            size: Size(m['width'] as double, m['height'] as double),
+            position: Offset(realNumber(m['x']), realNumber(m['y'])),
+            size: Size(realNumber(m['width']), realNumber(m['height'])),
             author: m['author'] as String?,
             layer: (m['layer'] as String?) ?? baseLayerId,
             group: (m['grp'] as String?) ?? noGroup,
@@ -556,8 +557,8 @@ class NoteRepository {
     for (final h in results[5]) {
       note.highlights.putIfAbsent(h['page_index'] as int, () => []).add(PdfHighlight(
             id: h['uid'] as String?,
-            rect: Rect.fromLTRB(h['left'] as double, h['top'] as double,
-                h['right'] as double, h['bottom'] as double),
+            rect: Rect.fromLTRB(realNumber(h['left']), realNumber(h['top']),
+                realNumber(h['right']), realNumber(h['bottom'])),
             color: Color(h['color'] as int),
             commentBox: h['comment_box'] as String?,
             author: h['author'] as String?,

@@ -7,3 +7,11 @@ int wholeNumber(Object? value) => switch (value) {
       num() => value.toInt(),
       _ => throw TypeError(),
     };
+
+/// A number with a fraction read from the database (a REAL column). In the WebAssembly build of the web version a whole value (a
+/// font size of 16, a box 140 high) comes from the browser's SQLite as an `int`, which is no `double` there (as it is in JavaScript).
+double realNumber(Object? value) => switch (value) {
+      double() => value,
+      num() => value.toDouble(),
+      _ => throw TypeError(),
+    };

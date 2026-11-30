@@ -11,4 +11,12 @@ void main() {
     expect(() => wholeNumber('7'), throwsA(isA<TypeError>()));
     expect(() => wholeNumber(null), throwsA(isA<TypeError>()));
   });
+
+  test('a number with a fraction read from the database is a double, also when the WebAssembly build hands a whole one over as an int', () {
+    expect(realNumber(2.5), 2.5);
+    expect(realNumber(16), isA<double>());
+    expect(realNumber(16), 16.0);
+    expect(() => realNumber('16'), throwsA(isA<TypeError>()));
+    expect(() => realNumber(null), throwsA(isA<TypeError>()));
+  });
 }
