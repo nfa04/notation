@@ -145,6 +145,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
         speech,
         source,
         name: picked.name,
+        path: kIsWeb ? null : picked.path,
         progress: (done, total) {
           if (mounted) {
             setState(() {
