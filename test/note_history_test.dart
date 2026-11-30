@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -88,6 +89,48 @@ void main() {
     expect(madeByAssistant((await history.snapshot(id, reason: VersionReason.edit, manual: true, label: 'mine'))!), isFalse);
     expect((await history.read(before)).note.title, 'Plan');
     expect((await history.read(after)).note.title, 'Retitled by the assistant');
+  });
+
+  test('a clean-up or a prune of another note, running while a snapshot is made, keeps the picture the version needs', () async {
+    final picture = File('${dir.path}/pic.png')..writeAsBytesSync(Uint8List.fromList(List.generate(300, (i) => i % 256)));
+    await change((n) => n.images[1] = [ImageItem(id: 'i1', path: picture.path, position: const Offset(5, 5), size: const Size(50, 40))]);
+    final other = await notes.createNote(title: 'Other');
+    final made = history.snapshot(id);
+    for (var i = 0; i < 5; i++) {
+      unawaited(history.cleanUp());
+      unawaited(history.prune(other));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    final v = (await made)!;
+    await history.cleanUp();
+    await history.prune(other);
+    expect((await history.read(v)).images['i1']!.bytes, picture.readAsBytesSync());
+  });
+
+  test('deleting a version of another note, or forgetting a note, while a snapshot is made keeps the picture the version needs', () async {
+    final picture = File('${dir.path}/pic.png')..writeAsBytesSync(Uint8List.fromList(List.generate(300, (i) => i % 256)));
+    await change((n) => n.images[1] = [ImageItem(id: 'i1', path: picture.path, position: const Offset(5, 5), size: const Size(50, 40))]);
+    final other = await notes.createNote(title: 'Other');
+    final old = (await history.snapshot(other, manual: true))!;
+    final made = history.snapshot(id);
+    for (var i = 0; i < 5; i++) {
+      unawaited(history.delete(old));
+      unawaited(history.forgetNote(other));
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    final v = (await made)!;
+    await history.delete(old);
+    await history.forgetNote(other);
+    expect((await history.read(v)).images['i1']!.bytes, picture.readAsBytesSync());
+  });
+
+  test('a half-written version file left by a crash is removed by the clean-up', () async {
+    final v = (await history.snapshot(id))!;
+    final dirOf = File(await Future.value(Directory('${dir.path}/support/versions').listSync().whereType<Directory>().firstWhere((d) => !d.path.endsWith('blobs')).listSync().whereType<File>().first.path)).parent;
+    final part = File('${dirOf.path}/zzz.zip.part')..writeAsBytesSync([1, 2, 3]);
+    await history.cleanUp();
+    expect(part.existsSync(), isFalse);
+    expect((await history.read(v)).note.title, 'Plan');
   });
 
   test('the app makes no version when nothing changed; a version the person saves is always made', () async {
