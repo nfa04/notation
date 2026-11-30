@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../app_version.dart';
+
 /// The revision of the Model Context Protocol that has no `initialize` handshake: every request says what it speaks.
 const mcpModernVersion = '2026-07-28';
 
@@ -82,7 +84,8 @@ class McpProtocol {
   /// person can be shown what an agent is doing).
   final void Function(McpTool tool, Map<String, Object?> args, String result)? onChanged;
 
-  McpProtocol({required this.tools, required this.canChange, this.name = 'Notation', this.version = '0.0.2', this.instructions = '', this.onChanged});
+  McpProtocol({required this.tools, required this.canChange, this.name = 'Notation', String? version, this.instructions = '', this.onChanged})
+      : version = version ?? (appVersion.name.isEmpty ? 'unknown' : appVersion.name);
 
   Future<void> _tail = Future.value();
 

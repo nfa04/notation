@@ -4590,4 +4590,5 @@ const germanTexts = <String, String>{
   'Hide as a card': 'Als Karte verstecken',
   'What is under each cover? (optional: it is the answer on the back, and what you can type in a practice exam)': 'Was ist unter jeder Abdeckung? (optional: es ist die Antwort auf der Rückseite und das, was du in einer Probeprüfung eintippen kannst)',
   'Cover {n}': 'Abdeckung {n}',
+  'Version {v}': 'Version {v}',
 };

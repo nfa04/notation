@@ -23,6 +23,7 @@ import 'extensions/extension_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'web/temporary_session.dart';
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -121,6 +122,7 @@ import 'legal/bundled_licenses.dart';
 import 'web/web_files_io.dart' if (dart.library.js_interop) 'web/web_files_web.dart';
 import 'data/app_secure_storage.dart';
 import 'net/extra_roots.dart';
+import 'app_version.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,6 +130,11 @@ void main() async {
   await warmUpSecureStorage(); // (before anything writes to the keystore: see there)
   await wipeEndedTemporarySession(); // (a browser whose temporary session was closed forgets it before anything is opened)
   registerBundledLicenses();
+  try {
+    appVersion = parseAppVersion(await rootBundle.loadString('pubspec.yaml'));
+  } catch (e) {
+    debugPrint('The version of the app could not be read: $e');
+  }
   // errors go to the log in a release build too (adb logcat -s flutter), and a widget that fails says why instead of going blank
   FlutterError.onError = (details) {
     FlutterError.presentError(details);

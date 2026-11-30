@@ -404,6 +404,12 @@ the engine when it is here, the rules name real events and actions), tells the m
 the result: what it adds, the permissions it asks for, the rules, the script, and a box to ask for a change. *Install* puts it in the list switched off
 and without permissions; *Install and allow* also switches it on, gives the permissions you read and turns its rules on.
 
+Beyond tools and actions, an extension can add **importers** (bring in notes from another app), **exporters** (save the open note in a format of its own), **commands** (in the note menu, on the dashboard and in the palette), **settings** the person sets,
+**blocks** (a code block of a language that the extension draws), **transcript sources**, **tools for the assistant** (`agentTools`), and read what the handwriting reader has read and use the AI the person chose. `docs/extensions.md` has each one, with its permission.
+
+**The extension store** (*Settings > Extensions > Browse the store*, not on the web): a list of reviewed packages from a store server. The app checks the catalogue's signature with a public key it trusts, the size and checksums of the package, and that its files are the ones the store reviewed; then it shows
+what the extension asks for, and nothing is switched on until the person approves. A store of your own can be set in *Settings > Advanced > Extension store* (its address and its public key). `lib/extensions/extension_store.dart`, `lib/screens/extension_store.dart`.
+
 Design (`lib/extensions/`): an extension is `manifest.json` and a script in the app's storage. It is **off** until switched on and has
 **no permission** until the person gives it (`note.read`, `note.write`, `tasks.add`, `clipboard.write`, `network` with the websites it
 lists); a newer version keeps what was decided as far as it still asks for it. Each run gets its own engine (`ExtensionRuntime`) in which the
@@ -416,7 +422,7 @@ cannot do fails with an error the script can catch.
 
 Each run happens on an isolate of its own (`isolate_engine.dart`), so what a script computes never holds up the screen; its calls into the
 app travel back as text and are checked on the main isolate. Not a hostile-code boundary on its own: the engine runs in the app's process (a
-bug in QuickJS would be a bug in the app). A review process for extensions that are shared is the next step. The engine's native library is built with the
+bug in QuickJS would be a bug in the app). Extensions shared through the store are reviewed before they are listed (see the store paragraphs above). The engine's native library is built with the
 app (`libjsf.so` on Linux); under `flutter test` it is not there, so the tests that run scripts are skipped unless it is found:
 `flutter build linux --debug` and then `LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib flutter test test/extensions`.
 
@@ -946,6 +952,8 @@ the other choices as a text box. `lib/screens/add_to_note.dart`,
 * **New event** (calendar bar) writes an event to a calendar of the server (CalDAV) or of the phone, if it allows writing.
 * **Tasks on a calendar** puts the tasks with a day on a calendar as all-day events - by default the ones made by automations or
   found in a note - and takes them away again when the task is done or deleted (`task_events`, `lib/sync/task_calendar_mirror.dart`).
+* **The app's own calendars** (`local_calendars`, `local_events`): calendars and events that need no server and no phone calendar. An event has a place, a link, notes, reminders, people and a repeat; *Calendar* in the
+  event's dialog moves it to another calendar. The calendar view shows them next to the others and the reminders go off like those of other events. `lib/data/event_repository.dart`, `lib/sync/local_events.dart`, `lib/screens/event_dialogs.dart`.
 * The events of the server are kept in the database (`event_cache`): the calendar shows them at once, asks the server again when it
   is opened, and shows what was kept when the server cannot be reached.
 
@@ -1004,15 +1012,25 @@ renames a tag (with the tags under it; a name that exists already merges the two
 
 ## Spaced repetition
 
-*Keep for review* on flashcards (the assistant's, and those made in the graph) puts the cards in a store with a schedule (SM-2 like:
-Again, Hard, Good and Easy bring a card back after a longer gap each; a forgotten card starts again and costs some ease). The *Review
-cards* button on the dashboard, with the number of cards due, goes through them; a card answered "again" comes back in the same round.
-`lib/ai/spaced_repetition.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`.
+*Keep for review* on flashcards (the assistant's, and those made in the graph) puts the cards in a store with a schedule. The schedule is FSRS: it keeps
+for each card how firmly it is known (its stability) and how hard it is, and brings the card back on the day you are 90 % likely to still remember it. A new or forgotten
+card comes back after ten minutes until it is answered good or easy. Old cards, scheduled before FSRS, are taken over on their first answer (the interval becomes the stability, the ease the difficulty).
+*How often cards come back* in the learning hub moves that chance between 70 and 97 %: higher means more reviews and less forgotten. The *Review cards* button on the dashboard, with the number of cards due,
+goes through them; a card answered "again" comes back in the same round. `lib/ai/spaced_repetition.dart`, `lib/ai/fsrs.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`, `lib/screens/study_card.dart`.
+
+**Kinds of cards.** Besides question and answer there are **cloze** cards (words of a text are hidden, one card for each hidden part, `{{c1::...}}`) and cards of **a part of a page**: select a part of a page and *Make cards* offers the picture
+as a question or an answer, covers over parts of it that are asked one at a time (image occlusion, with the other covers kept on or taken off), or a text with words hidden. A card of a part of a page opens its note at that page.
+`lib/ai/flashcards.dart` (`RegionCard`), `lib/screens/card_from_selection.dart`, `lib/screens/editor_cards.dart`.
+
+**Decks on several devices.** The cards, their schedules and every answer given travel between devices, directly (device sync) and through the cloud folder, a deck (the cards of one note, Anki deck or graph) at a time. A card answered on two devices
+while they were apart counts both answers, worked out again in the order they were given; deleted cards are told by tombstones. The retention setting is synced too. A device of an older version is sent no cards.
+`lib/devicesync/card_sync.dart`, `lib/cloudsync/folder_sync.dart`.
 
 **Export to Anki.** The share button in the review's top bar saves the cards (all of them, or those of one note) as an Anki package, `.apkg`
 (`lib/export/anki_export.dart`, `lib/screens/review_export.dart`). One note type (Front, Back, Source), one deck for each note below a deck *Notation*, the note's
-title as a tag, formulas written the way Anki shows them (`$x$` becomes `\(x\)`, `$$x$$` becomes `\[x\]`). Cards that were answered come as review cards with
-their interval, ease, repetitions, lapses and due day (an overdue card is due on the day of the import), the others as new cards; when importing, Anki asks
+title as a tag, formulas written the way Anki shows them (`$x$` becomes `\(x\)`, `$$x$$` becomes `\[x\]`). Cloze cards come as Anki cloze notes (one note for the text, a card for each part), and the
+cards of a part of a page as pictures (a file of the package for each). Anki has no FSRS data here: a card that was answered comes as a review card with
+the interval, the ease that goes with its difficulty, repetitions, lapses and due day (an overdue card is due on the day of the import), the others as new cards; when importing, Anki asks
 whether to include the scheduling information, which is what carries these over. Every card keeps its id, so a second import updates the first. It is
 built with the SQLite and ZIP libraries the app already has (no program is run), as the format of Anki's collection file up to 2.1.x, which every version imports; checked by importing a package into
 the real Anki library (notes, decks, tags, fields and schedule came through; a second import made no duplicates).
@@ -1021,9 +1039,24 @@ the real Anki library (notes, decks, tags, fields and schedule came through; a s
 (`anki:<deck>`; the *Notation* deck of this app's own packages is dropped from the name, so a round trip keeps the names). A basic note gives a card with
 the first field as the question and the second as the answer, a note with a card in the other direction gives that card turned round, a cloze note one
 card for each hidden part (`[...]`, or the hint). The scheduling is taken over (interval, ease, repetitions, lapses, the due day); markup becomes plain text, `\(a\)`
-becomes `$a$`, pictures show as `[image]` (no media is imported). The same card imported twice is kept once. Anki's newest export format (`collection.anki21b`,
+becomes `$a$`, pictures show as `[image]` (no media is imported, except the pictures of the cards of a part of a page that this app exported, which come back as such). The same card imported twice is kept once. Anki's newest export format (`collection.anki21b`,
 compressed with Zstandard) is not read: the error says to export again with "Support older Anki versions" ticked. Checked against a package made by the real Anki
 library (basic, cloze and reversed notes, a review card with its schedule).
+
+## Courses, practice exams and study plans
+
+The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`) has the cards that are due, the plans for exams and the courses.
+
+* **Courses**: a folder can be marked as a course. It keeps the term, credits, who teaches it and where, a grading scale (percent, GPA, Swiss, German or UK), a grade to aim at, and its graded parts (exam, assignment, quiz, lab, other, each with a weight and a grade or points).
+  Above the notes of the folder a header shows the next lecture, what is due next, the cards that are due and how the grade stands, with what is needed on the parts not yet graded to end at the grade aimed at. The notes stay where they are.
+  `lib/review/course.dart`, `lib/review/grades.dart`, `lib/screens/course_header.dart`.
+* **Practice exams**: a timed exam made of the cards of a course, or of the pages of a past paper (a PDF note of the course), or of questions the assistant writes while a model is ready. The answers are not shown while the clock runs;
+  afterwards you mark each one (wrong, partly, right). The cards made for the exam that you got right are taken away again, so only the mistakes stay as cards for the reviews. An exam under way survives a restart.
+  `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
+* **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
+  that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
+  The plan page shows how ready you are, whether you are on track and what to focus on. It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
+  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
 
 ## Mind maps, diagrams and presenting
 
@@ -1102,6 +1135,13 @@ itself, in its own font where that can show the translation and in a stand-in fo
 A line no font can show stays as it was. The PDF is replaced as a whole and Undo brings the earlier PDF back with the text.
 `lib/ai/translation.dart`, `lib/screens/editor_translate.dart`.
 
+## Transcripts of audio and video
+
+* **From a file**: *New note from a transcript* on the dashboard takes an audio or video file (MP4, M4A, MOV, MP3, WAV, FLAC, AAC, Matroska, WebM, Ogg, Opus) and writes down what is said with Whisper on the device, with the true time of each paragraph. *Add a transcript...* in a note's menu on the dashboard adds it to the end of that note instead. The sound is decoded in plain Dart by the `pure_audio` package, so the same code runs on every platform, the web included; its formats and what is not supported are in `pure_audio/README.md`.
+* **From captions**: paste captions or pick a caption file (SRT, VTT, YouTube's own formats). An extension can also be a *source* that fetches the captions from an address (`transcriptSources` in its manifest); the YouTube extension in `extensions/youtube-transcripts` is one.
+* The Opus decoder is a port of libopus; the AAC and MP3 decoders are written after Symphonia and take their tables from it. Their licences (BSD-3-Clause, MPL-2.0) are in `pure_audio/LICENSE`.
+  `lib/transcript/`, `lib/screens/transcript_import.dart`, `pure_audio/`.
+
 ## Sound kept with a note
 
 * **Recordings**: *Record a meeting* and *Dictate* have a *Keep the sound with the note* choice. The sound is stored small (G.711 mu-law
@@ -1113,9 +1153,9 @@ A line no font can show stays as it was. The PDF is replaced as a whole and Undo
 
 ## Languages
 
-The app comes in English and German. *Settings → Language* picks one, or follows the language of the
+The app comes in English, German, French, Spanish and Italian; all its texts are translated into each. *Settings → Language* picks one, or follows the language of the
 device (the default). The words of the app are written in English in the code and looked up in
-`lib/l10n/german.dart` when the language is German: `tr('Some text')` in code, and the `Text` of
+`lib/l10n/german.dart` (or `french.dart`, `spanish.dart`, `italian.dart`) when the language is one of those: `tr('Some text')` in code, and the `Text` of
 `lib/l10n/text.dart` (import it instead of Flutter's, with `hide Text`) translates its text by itself.
 Texts that carry values use places — `tr('Page {n}', {'n': 3})`, `trCount(n, '1 note', '{n} notes')` —
 and a text missing from the table is shown in English. `test/l10n_test.dart` checks that a translation keeps

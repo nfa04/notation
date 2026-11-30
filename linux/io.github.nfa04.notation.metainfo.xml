@@ -52,6 +52,11 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="0.1.0" date="2026-11-30" type="development">
+      <description>
+        <p>Flashcards are scheduled with FSRS, can be cloze cards or a covered part of a page, and sync between devices. A folder can be a course with grades and timed practice exams, and study plans put their sessions in a study calendar. The app has calendars of its own, with repeating events, reminders and people. Audio and video files become transcripts. Extensions can add importers, exporters, commands and blocks. A calmer new look, and French, Spanish and Italian are complete.</p>
+      </description>
+    </release>
     <release version="0.0.3" date="2026-11-16" type="development">
       <description>
         <p>Notes, the graph and every other place of the menu open as tabs, several side by side, and a note you left stays ready for ten minutes. Handwriting reading can use the graphics chip or neural engine (Settings has a check), the reader picks its next word faster, and pictures are decoded no larger than shown. Text boxes now sync, deleting is all or nothing, and an older app no longer opens a newer database. Also: native encryption, a text layer per PDF page, and a layout for phones.</p>
