@@ -173,6 +173,19 @@ class NoteHistory extends ChangeNotifier {
   static const mainBranch = 'main';
 
   StreamSubscription<String>? _saves;
+
+  /// The jobs that change the version files (a snapshot, a prune, a clean-up) run one after the other: the end of the last one queued.
+  Future<void> _turn = Future<void>.value();
+
+  /// The checksums of pictures and PDFs a snapshot has written (or is about to rely on) whose version row is not in the database yet: the
+  /// sweeps that remove blobs nothing names must leave these alone (the number is how many snapshots hold the checksum).
+  final Map<String, int> _inFlight = {};
+
+  Future<T> _oneAtATime<T>(Future<T> Function() job) {
+    final run = _turn.then((_) => job());
+    _turn = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
   final Map<String, Timer> _pending = {};
 
   /// Starts making versions as notes are saved, and clears away files of versions that are gone.
@@ -198,7 +211,7 @@ class NoteHistory extends ChangeNotifier {
       await _db.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
       await _deleteFile(v._file);
     }
-    await _collect();
+    await _oneAtATime(_collect);
     notifyListeners();
   }
 
@@ -320,7 +333,7 @@ class NoteHistory extends ChangeNotifier {
       _digested.remove(v.id);
     }
     await _db.delete('note_branches', where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
-    await _collect();
+    await _oneAtATime(_collect);
     notifyListeners();
   }
 
@@ -370,7 +383,10 @@ class NoteHistory extends ChangeNotifier {
 
   /// Keeps the note as it is now as a version. A version the app makes is not made when the note is the same as in
   /// the newest version (that one is returned); one the person saves ([manual]) always is. Null if there is no such note.
-  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) async {
+  Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) =>
+      _oneAtATime(() => _snapshot(noteId, reason: reason, manual: manual, label: label, who: who));
+
+  Future<NoteVersion?> _snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) async {
     // an encrypted note has no copies of itself lying about (they would be the plain text the encryption is there to keep)
     if (await _notes.locks.lockModeOf(noteId) == 2) return null;
     final note = await _notes.loadNote(noteId);
@@ -382,71 +398,105 @@ class NoteHistory extends ChangeNotifier {
       if (last != null && last._fingerprint == print) return last;
     }
 
-    // the pictures, and the PDF, go to the shared folder (once); the version names them by their checksum
-    final blobs = await _dir('blobs');
-    final images = <String, Uint8List>{};
-    final extensions = <String, String>{};
-    for (final list in note.images.values) {
-      for (final m in list) {
-        final bytes = await _read(m.path);
-        if (bytes == null) continue;
-        images[m.id] = bytes;
-        final dot = m.path.lastIndexOf('.');
-        extensions[m.id] = dot < 0 ? 'png' : m.path.substring(dot + 1).toLowerCase();
-      }
+    final held = <String>[]; // (the checksums this snapshot keeps safe until its row is in)
+    void hold(String sum) {
+      held.add(sum);
+      _inFlight[sum] = (_inFlight[sum] ?? 0) + 1;
     }
-    final hasPdf = note.pdfName != null && note.pdfPath != null;
-    final times = await _notes.noteTimes(noteId);
-    final entries = noteFileEntries(NoteFileParts(note,
-        createdAt: times?.created, updatedAt: times?.edited, pdf: hasPdf ? Uint8List(0) : null,
-        morePdfs: [for (final _ in note.pdfs?.files.skip(1) ?? const <NotePdf>[]) Uint8List(0)], images: images, imageExtensions: extensions));
-    final kept = <NoteFileEntry>[];
-    final refs = <String, String>{}; // name in the file -> checksum
-    for (final e in entries) {
-      final (name, bytes, _) = e;
-      if (name == 'source.pdf' || name.startsWith('pdfs/')) {
-        // (the first file, or file number n of a note with several: its blob is kept once under its checksum)
-        final n = name == 'source.pdf' ? 0 : int.tryParse(name.substring(5, name.length - 4)) ?? -1;
-        final file = n == 0 ? (path: note.pdfPath, sha: note.pdfSha256) : (n > 0 && note.pdfs != null && n < note.pdfs!.files.length ? (path: note.pdfs!.files[n].path, sha: note.pdfs!.files[n].sha256) : (path: null, sha: null));
-        final known = file.sha != null && file.sha!.isNotEmpty && File(p.join(blobs.path, file.sha!)).existsSync();
-        final pdf = known ? null : await _read(file.path);
-        final sum = (file.sha?.isNotEmpty ?? false) ? file.sha : (pdf == null ? null : await sha256Of(pdf));
-        if (sum == null) continue;
-        await _putBlob(blobs, sum, pdf);
-        refs[name] = sum;
-      } else if (name.startsWith('media/')) {
-        final sum = await sha256Of(bytes); // (a photograph is megabytes of Dart hashing: not on this isolate when it is big)
-        await _putBlob(blobs, sum, bytes);
-        refs[name] = sum;
-      } else {
-        kept.add(e);
-      }
-    }
-    kept.add(('blobs.json', Uint8List.fromList(utf8.encode(jsonEncode(refs))), true));
-    final zipped = await runApart(() => zipNoteFile(kept));
 
-    final id = '${_now().microsecondsSinceEpoch.toRadixString(36)}${Random.secure().nextInt(1 << 30).toRadixString(36)}';
-    final dir = await _dir(noteId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_'));
-    final file = p.join(dir.path, '$id.zip');
-    await File(file).writeAsBytes(zipped, flush: true);
-    final row = {
-      'id': id,
-      'note_id': noteId,
-      'created_at': _now().millisecondsSinceEpoch,
-      'manual': manual ? 1 : 0,
-      'label': label,
-      'reason': (manual ? VersionReason.manual : reason).name,
-      'who': who,
-      'branch': branch,
-      'fingerprint': print,
-      'file': file,
-      'blobs': refs.values.toSet().join(','),
-      'size': zipped.length,
-    };
-    await _db.insert('note_versions', row);
-    if (!manual) await prune(noteId);
-    notifyListeners();
-    return NoteVersion._fromRow(row);
+    try {
+      // the pictures, and the PDF, go to the shared folder (once); the version names them by their checksum
+      final blobs = await _dir('blobs');
+      final images = <String, Uint8List>{};
+      final extensions = <String, String>{};
+      for (final list in note.images.values) {
+        for (final m in list) {
+          final bytes = await _read(m.path);
+          if (bytes == null) continue;
+          images[m.id] = bytes;
+          final dot = m.path.lastIndexOf('.');
+          extensions[m.id] = dot < 0 ? 'png' : m.path.substring(dot + 1).toLowerCase();
+        }
+      }
+      final hasPdf = note.pdfName != null && note.pdfPath != null;
+      final times = await _notes.noteTimes(noteId);
+      final entries = noteFileEntries(NoteFileParts(note,
+          createdAt: times?.created, updatedAt: times?.edited, pdf: hasPdf ? Uint8List(0) : null,
+          morePdfs: [for (final _ in note.pdfs?.files.skip(1) ?? const <NotePdf>[]) Uint8List(0)], images: images, imageExtensions: extensions));
+      final kept = <NoteFileEntry>[];
+      final refs = <String, String>{}; // name in the file -> checksum
+      for (final e in entries) {
+        final (name, bytes, _) = e;
+        if (name == 'source.pdf' || name.startsWith('pdfs/')) {
+          // (the first file, or file number n of a note with several: its blob is kept once under its checksum)
+          final n = name == 'source.pdf' ? 0 : int.tryParse(name.substring(5, name.length - 4)) ?? -1;
+          final file = n == 0 ? (path: note.pdfPath, sha: note.pdfSha256) : (n > 0 && note.pdfs != null && n < note.pdfs!.files.length ? (path: note.pdfs!.files[n].path, sha: note.pdfs!.files[n].sha256) : (path: null, sha: null));
+          if (file.sha != null && file.sha!.isNotEmpty) hold(file.sha!);
+          final known = file.sha != null && file.sha!.isNotEmpty && File(p.join(blobs.path, file.sha!)).existsSync();
+          final pdf = known ? null : await _read(file.path);
+          final sum = (file.sha?.isNotEmpty ?? false) ? file.sha : (pdf == null ? null : await sha256Of(pdf));
+          if (sum == null) continue;
+          if (sum != file.sha) hold(sum);
+          await _putBlob(blobs, sum, pdf);
+          refs[name] = sum;
+        } else if (name.startsWith('media/')) {
+          final sum = await sha256Of(bytes); // (a photograph is megabytes of Dart hashing: not on this isolate when it is big)
+          hold(sum);
+          await _putBlob(blobs, sum, bytes);
+          refs[name] = sum;
+        } else {
+          kept.add(e);
+        }
+      }
+      kept.add(('blobs.json', Uint8List.fromList(utf8.encode(jsonEncode(refs))), true));
+      final zipped = await _zipApart(kept);
+
+      final id = '${_now().microsecondsSinceEpoch.toRadixString(36)}${Random.secure().nextInt(1 << 30).toRadixString(36)}';
+      final dir = await _dir(noteId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_'));
+      final file = p.join(dir.path, '$id.zip');
+      // (written under another name and renamed, so that a crash leaves no half a zip under the name of a version)
+      final part = File('$file.part');
+      await part.writeAsBytes(zipped, flush: true);
+      await part.rename(file);
+      final row = {
+        'id': id,
+        'note_id': noteId,
+        'created_at': _now().millisecondsSinceEpoch,
+        'manual': manual ? 1 : 0,
+        'label': label,
+        'reason': (manual ? VersionReason.manual : reason).name,
+        'who': who,
+        'branch': branch,
+        'fingerprint': print,
+        'file': file,
+        'blobs': refs.values.toSet().join(','),
+        'size': zipped.length,
+      };
+      await _db.insert('note_versions', row);
+      for (final sum in held) {
+        _release(sum);
+      }
+      held.clear();
+      if (!manual) await _prune(noteId);
+      notifyListeners();
+      return NoteVersion._fromRow(row);
+    } finally {
+      for (final sum in held) {
+        _release(sum);
+      }
+    }
+  }
+
+  /// (a static method: a closure made inside [_snapshot] would carry the history itself to the other isolate)
+  static Future<Uint8List> _zipApart(List<NoteFileEntry> kept) => runApart(() => zipNoteFile(kept));
+
+  void _release(String sum) {
+    final n = (_inFlight[sum] ?? 1) - 1;
+    if (n <= 0) {
+      _inFlight.remove(sum);
+    } else {
+      _inFlight[sum] = n;
+    }
   }
 
   static Future<Uint8List?> _read(String? path) async {
@@ -588,7 +638,7 @@ class NoteHistory extends ChangeNotifier {
   Future<void> delete(NoteVersion version) async {
     await _db.delete('note_versions', where: 'id = ?', whereArgs: [version.id]);
     await _deleteFile(version._file);
-    await _collect();
+    await _oneAtATime(_collect);
     notifyListeners();
   }
 
@@ -612,7 +662,9 @@ class NoteHistory extends ChangeNotifier {
   }
 
   /// Drops the versions the app made of [noteId] that it does not keep any more (see [maxAutomatic]).
-  Future<void> prune(String noteId) async {
+  Future<void> prune(String noteId) => _oneAtATime(() => _prune(noteId));
+
+  Future<void> _prune(String noteId) async {
     final rows = await _db.query('note_versions', where: 'note_id = ? AND manual = 0', whereArgs: [noteId], orderBy: 'created_at DESC');
     final now = _now();
     // the version a branch began from, and where each branch is, are what merging and switching need: they stay
@@ -657,12 +709,14 @@ class NoteHistory extends ChangeNotifier {
     final used = {for (final r in rows) ...((r['blobs'] as String? ?? '').split(',').where((s) => s.isNotEmpty))};
     final blobs = await _dir('blobs');
     await for (final f in blobs.list()) {
-      if (f is File && !used.contains(p.basename(f.path))) await _deleteFile(f.path);
+      if (f is File && !used.contains(p.basename(f.path)) && !_inFlight.containsKey(p.basename(f.path))) await _deleteFile(f.path);
     }
   }
 
   /// Removes the files of versions that are gone (their note was deleted for good, which takes its rows with it).
-  Future<void> cleanUp() async {
+  Future<void> cleanUp() => _oneAtATime(_cleanUp);
+
+  Future<void> _cleanUp() async {
     try {
       final rows = await _db.rawQuery('SELECT file FROM note_versions');
       final files = {for (final r in rows) p.normalize(r['file'] as String)};
@@ -672,6 +726,13 @@ class NoteHistory extends ChangeNotifier {
         if (d is! Directory || p.basename(d.path) == 'blobs') continue;
         await for (final f in d.list()) {
           if (f is File && !files.contains(p.normalize(f.path))) await _deleteFile(f.path);
+        }
+      }
+      // (what a crash left half-written: no snapshot is running, as this holds the turn)
+      await for (final d in root.list()) {
+        if (d is! Directory) continue;
+        await for (final f in d.list()) {
+          if (f is File && f.path.endsWith('.part')) await _deleteFile(f.path);
         }
       }
       await _collect();
