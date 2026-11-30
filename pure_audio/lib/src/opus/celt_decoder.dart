@@ -1,3 +1,6 @@
+// A port of libopus 1.5.2 (BSD-3-Clause, Copyright Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry,
+// CSIRO, Gregory Maxwell, Mozilla, Amazon and others); the licence text is in the LICENSE of pure_audio.
+
 import 'dart:math' as math;
 import 'dart:typed_data';
 

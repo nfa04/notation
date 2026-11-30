@@ -29,6 +29,18 @@ Files are read in pieces, so a video of many gigabytes needs memory for about a 
 
 There are no encoders.
 
+## Hostile files
+
+A file that is damaged or made to do harm may only end in an `AudioFormatException` (or decode as far as it goes); it must not hang,
+grow in memory beyond what the file justifies, or fail with any other error. Sizes, counts and rates that a file declares are checked
+against the file (and against sane limits: 768 kHz, 64 channels) where they are read, and every read goes through a guard that never
+asks the source for more than the file has. `test/hostile_test.dart` holds the reduced inputs of every problem found, and
+`test/fuzz_test.dart` damages every fixture (flipped bytes, cuts, runs of 0x00/0xFF, and the length, size and count fields of each
+container and codec set to absurd values) and decodes it in an isolate with a time limit and a memory watch. It runs about half a minute by
+default; `FUZZ_ITERATIONS=3000 dart test -t fuzz` is the real hunt (every case has a fixed seed: `FUZZ_ONLY=file FUZZ_CASE=n` repeats one).
+Decoding time follows the sound that a file makes, not its size: a FLAC file of tiny frames that each make 65536 samples is
+legal, and decodes as slowly as the sound is long (memory stays at one frame).
+
 ## Tests
 
 `dart test`. The test files are made by `test/fixtures/make_fixtures.sh` (needs `ffmpeg` and `espeak-ng`); every file has the output

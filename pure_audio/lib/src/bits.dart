@@ -8,6 +8,15 @@ class AudioFormatException implements Exception {
   String toString() => message;
 }
 
+/// The highest sampling rate (Hz) and number of channels that are read: what a file declares beyond this is damage, not sound.
+const maxSampleRate = 768000, maxChannels = 64;
+
+/// Throws an [AudioFormatException] when the sampling rate or the number of channels a file declares cannot be a real sound.
+void checkFormat(int sampleRate, int channels) {
+  if (sampleRate < 1 || sampleRate > maxSampleRate) throw AudioFormatException('This audio has a sampling rate of $sampleRate Hz, which is not possible.');
+  if (channels < 1 || channels > maxChannels) throw AudioFormatException('This audio has $channels channels, which cannot be read.');
+}
+
 /// Reads bits from bytes, the most significant bit of each byte first (the order of AAC, MP3, FLAC, MPEG and most others).
 class BitReader {
   final Uint8List data;

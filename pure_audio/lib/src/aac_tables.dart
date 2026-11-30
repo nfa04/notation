@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with
+// this file, You can obtain one at https://mozilla.org/MPL/2.0/. (Written after the Symphonia project; see the LICENSE of pure_audio.)
+
 // GENERATED from the AAC codebook tables (ISO/IEC 13818-7 / 14496-3, as laid out in the Symphonia project, MPL-2.0).
 // The Huffman codes (value, length) of the 11 spectral codebooks and of the scale factors.
 

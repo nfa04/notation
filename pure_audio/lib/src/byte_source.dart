@@ -19,11 +19,34 @@ class MemoryByteSource implements ByteSource {
 
   @override
   Future<Uint8List> read(int offset, int count) async {
-    if (offset >= bytes.length || offset < 0) return Uint8List(0);
-    final end = offset + count > bytes.length ? bytes.length : offset + count;
+    if (offset >= bytes.length || offset < 0 || count <= 0) return Uint8List(0);
+    final end = count > bytes.length - offset ? bytes.length : offset + count;
     return Uint8List.sublistView(bytes, offset, end);
   }
 
   @override
   Future<void> close() async {}
+}
+
+/// What the readers of containers and codecs read through: it never lets a size that a file declares (a box of 4 GB in a file of 100 KB)
+/// turn into a read or an allocation bigger than the file, whatever the real [ByteSource] does with such a request.
+class GuardedByteSource implements ByteSource {
+  final ByteSource _inner;
+  GuardedByteSource._(this._inner);
+
+  /// [source] itself when it is guarded already.
+  factory GuardedByteSource(ByteSource source) => source is GuardedByteSource ? source : GuardedByteSource._(source);
+
+  @override
+  int get length => _inner.length;
+
+  @override
+  Future<Uint8List> read(int offset, int count) {
+    if (offset < 0 || count <= 0 || offset >= _inner.length) return Future.value(Uint8List(0));
+    final left = _inner.length - offset;
+    return _inner.read(offset, count > left ? left : count);
+  }
+
+  @override
+  Future<void> close() => _inner.close();
 }

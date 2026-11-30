@@ -22,7 +22,8 @@ Float64List downmix(List<Float64List> block) {
   final out = Float64List(block[0].length);
   final k = 1.0 / block.length;
   for (final c in block) {
-    for (var i = 0; i < out.length; i++) {
+    final n = c.length < out.length ? c.length : out.length;
+    for (var i = 0; i < n; i++) {
       out[i] += c[i] * k;
     }
   }
@@ -45,6 +46,8 @@ class Resampler {
       : _step = inRate / outRate,
         _cut = math.min(1.0, outRate / inRate) * 0.96,
         _half = (6 * math.max(1.0, inRate / outRate)).ceil() {
+    checkFormat(inRate, 1);
+    checkFormat(outRate, 1);
     _table = Float64List(2 * _half * _perSample + 2);
     for (var i = 0; i < _table.length; i++) {
       _table[i] = _kernel(i / _perSample - _half);

@@ -62,17 +62,30 @@ class MkvAudio {
     }
   }
 
+  /// The frames in a block; a block with a broken number in it gives none.
   Stream<Uint8List> _block(Uint8List b) async* {
-    if (b.length < 4) return;
-    final (track, used) = _vint(b, 0, keepMarker: false);
-    if (track != trackNumber || used + 3 > b.length) return;
+    final List<Uint8List> parts;
+    try {
+      parts = _blockParts(b);
+    } on AudioFormatException {
+      return;
+    }
+    yield* Stream.fromIterable(parts);
+  }
+
+  List<Uint8List> _blockParts(Uint8List b) {
+    final out = <Uint8List>[];
+    if (b.length < 4) return out;
+    final (track, used) = _vint(b, 0, keepMarker: false); // (a number that is cut off throws: caught in _block)
+    if (track != trackNumber || used + 3 > b.length) return out;
     final flags = b[used + 2];
     var p = used + 3;
     final lacing = (flags >> 1) & 3;
     if (lacing == 0) {
-      yield Uint8List.sublistView(b, p);
-      return;
+      out.add(Uint8List.sublistView(b, p));
+      return out;
     }
+    if (p >= b.length) return out;
     final count = b[p++] + 1;
     final sizes = <int>[];
     if (lacing == 1) {
@@ -82,6 +95,7 @@ class MkvAudio {
           n += 255;
           p++;
         }
+        if (p >= b.length) return out;
         n += b[p++];
         sizes.add(n);
       }
@@ -107,10 +121,11 @@ class MkvAudio {
     }
     sizes.add(b.length - p - used2);
     for (final s in sizes) {
-      if (s < 0 || p + s > b.length) return;
-      yield Uint8List.sublistView(b, p, p + s);
+      if (s < 0 || p + s > b.length) return out;
+      out.add(Uint8List.sublistView(b, p, p + s));
       p += s;
     }
+    return out;
   }
 }
 
@@ -155,6 +170,7 @@ Future<_Header?> _header(ByteSource source, int pos) async {
 
 /// Finds the first audio track of a Matroska / WebM file. Throws an [AudioFormatException] when there is none.
 Future<MkvAudio> openMkv(ByteSource source) async {
+  source = GuardedByteSource(source);
   var pos = 0;
   var h = await _header(source, pos);
   if (h == null || h.id != 0x1A45DFA3) throw const AudioFormatException('This is not a Matroska or WebM file.');
@@ -182,7 +198,7 @@ Future<MkvAudio> openMkv(ByteSource source) async {
         if (id == 0x2AD7B1) scale = _uint(body, from, to);
         if (id == 0x4489) duration = _float(body, from, to);
       });
-      if (duration != null) seconds = duration! * scale / 1e9;
+      if (duration != null && duration!.isFinite) seconds = duration! * scale / 1e9;
     } else if (c.id == _tracks) {
       final body = await source.read(c.bodyStart, c.size);
       _children(body, 0, body.length, (id, from, to) {
@@ -208,7 +224,7 @@ Future<MkvAudio> openMkv(ByteSource source) async {
               });
           }
         });
-        if (type == 2) audio = MkvAudio._(source, codec, priv, rate.round(), channels, number, seconds, 0, segmentEnd);
+        if (type == 2) audio = MkvAudio._(source, codec, priv, rate.isFinite && rate >= 0 && rate < 1e9 ? rate.round() : 0, channels, number, seconds, 0, segmentEnd);
       });
     }
     pos = c.bodyStart + c.size;
@@ -246,5 +262,5 @@ int _uint(Uint8List b, int from, int to) {
 
 double _float(Uint8List b, int from, int to) {
   final d = ByteData.sublistView(b, from, to);
-  return to - from == 4 ? d.getFloat32(0) : d.getFloat64(0);
+  return switch (to - from) { 4 => d.getFloat32(0), 8 => d.getFloat64(0), _ => 0.0 };
 }

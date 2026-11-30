@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with
+// this file, You can obtain one at https://mozilla.org/MPL/2.0/. (Written after the Symphonia project; see the LICENSE of pure_audio.)
+
 // GENERATED from the MPEG-1/2/2.5 audio Layer III tables (ISO/IEC 11172-3, 13818-3) as laid out in the Symphonia project (MPL-2.0).
 
 /// The big-value Huffman tables (table number -> codes, lengths), the width of their symbol grid, and the quad tables A and B.

@@ -18,6 +18,7 @@ class FlacSource implements PcmSource {
     int? rate, channels, bits, total;
     while (pos + 4 <= source.length) {
       final h = await source.read(pos, 4);
+      if (h.length < 4) break;
       final last = h[0] & 0x80 != 0;
       final type = h[0] & 0x7F;
       final size = (h[1] << 16) | (h[2] << 8) | h[3];
@@ -33,6 +34,7 @@ class FlacSource implements PcmSource {
       if (last) break;
     }
     if (rate == null || channels == null || bits == null || rate == 0) throw const AudioFormatException('This FLAC file has no stream information.');
+    checkFormat(rate, channels);
     return FlacSource._(source, rate, channels, bits, total ?? 0, pos);
   }
 
@@ -62,7 +64,6 @@ class FlacSource implements PcmSource {
       // frames are decoded while there is more than the longest frame in the buffer (or nothing more will come)
       final reader = BitReader(buffer);
       var consumedTo = 0;
-      final out = <List<Float64List>>[];
       while (reader.bitsLeft > 64 && (done || reader.bitsLeft > 8 * 120000)) {
         final startBit = reader.position;
         try {
@@ -79,17 +80,18 @@ class FlacSource implements PcmSource {
             consumedTo = reader.position ~/ 8;
             continue;
           }
-          out.add(frame);
           reader.alignToByte();
           reader.skip(16); // frame CRC
           consumedTo = reader.position ~/ 8;
+          // (a frame is given on at once: a file of tiny frames that each make 65536 samples must not pile up in memory)
+          yield frame;
         } on AudioFormatException {
           if (done) return;
-          break;
+          // a frame that cannot be read in a buffer that holds a whole frame is damaged: go on at the next sync code
+          final sync = _findSync(buffer, (startBit ~/ 8) + 1);
+          consumedTo = sync < 0 ? buffer.length : sync;
+          reader.position = consumedTo * 8;
         }
-      }
-      for (final f in out) {
-        yield f;
       }
       if (consumedTo == 0 && done) return;
       buffer = Uint8List.sublistView(buffer, consumedTo);
@@ -105,6 +107,7 @@ class FlacSource implements PcmSource {
   }
 
   List<Float64List>? _frame(BitReader r) {
+    final headerStart = r.position >> 3;
     if (r.readBits(14) != 0x3FFE) return null;
     r.skip(1); // reserved
     r.skip(1); // fixed or variable block size
@@ -142,7 +145,10 @@ class FlacSource implements PcmSource {
     } else if (rateCode == 13 || rateCode == 14) {
       r.skip(16);
     }
-    r.skip(8); // header CRC
+    // the header CRC: a damaged file is full of byte pairs that look like a sync code, and each would cost a whole frame of work
+    final headerEnd = r.position >> 3;
+    if (headerEnd + 1 > r.data.length || _crc8(r.data, headerStart, headerEnd) != r.data[headerEnd]) return null;
+    r.skip(8);
     final bits = switch (bitsCode) { 0 => _bits, 1 => 8, 2 => 12, 4 => 16, 5 => 20, 6 => 24, 7 => 32, _ => -1 };
     if (bits < 0) throw const AudioFormatException('This FLAC file has an invalid sample size.');
     int count;
@@ -192,6 +198,7 @@ class FlacSource implements PcmSource {
       wasted = r.readUnary() + 1;
     }
     final b = bits - wasted;
+    if (b < 1 || b > 33) throw const AudioFormatException('This FLAC file has an invalid sample size.');
     final out = Int32List(n);
     if (type == 0) {
       final v = r.readSigned(b);
@@ -202,6 +209,7 @@ class FlacSource implements PcmSource {
       }
     } else if (type >= 8 && type <= 12) {
       final order = type - 8;
+      if (order > n) throw const AudioFormatException('This FLAC file has an invalid subframe.');
       for (var i = 0; i < order; i++) {
         out[i] = r.readSigned(b);
       }
@@ -223,6 +231,7 @@ class FlacSource implements PcmSource {
       }
     } else if (type >= 32) {
       final order = type - 31;
+      if (order > n) throw const AudioFormatException('This FLAC file has an invalid subframe.');
       for (var i = 0; i < order; i++) {
         out[i] = r.readSigned(b);
       }
@@ -258,6 +267,7 @@ class FlacSource implements PcmSource {
     var i = order;
     for (var p = 0; p < partitions; p++) {
       final count = (n >> partitionOrder) - (p == 0 ? order : 0);
+      if (count < 0) throw const AudioFormatException('This FLAC file has an invalid residual.');
       final parameter = r.readBits(parameterBits);
       if (parameter == escape) {
         final bits = r.readBits(5);
@@ -276,4 +286,16 @@ class FlacSource implements PcmSource {
       }
     }
   }
+}
+
+/// The CRC-8 (polynomial 0x07) of bytes [from] to [to) of [b], as FLAC frame headers have it.
+int _crc8(Uint8List b, int from, int to) {
+  var crc = 0;
+  for (var i = from; i < to; i++) {
+    crc ^= b[i];
+    for (var k = 0; k < 8; k++) {
+      crc = (crc & 0x80) != 0 ? ((crc << 1) ^ 0x07) & 0xFF : (crc << 1) & 0xFF;
+    }
+  }
+  return crc;
 }

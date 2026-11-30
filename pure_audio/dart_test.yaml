@@ -1,0 +1,4 @@
+tags:
+  fuzz:
+    # the fuzz run is small by default (a few seconds); FUZZ_ITERATIONS=3000 runs thousands of cases per fixture
+    timeout: 30m

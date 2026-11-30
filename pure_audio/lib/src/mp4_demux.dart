@@ -54,6 +54,7 @@ Iterable<_Box> _boxes(Uint8List b, int from, int to) sync* {
 /// Finds the audio track of the MP4 file in [source] and its sample table. Throws an [AudioFormatException] with a plain sentence
 /// when there is no audio or the file is built in a way that is not supported.
 Future<Mp4Audio> readMp4Audio(ByteSource source) async {
+  source = GuardedByteSource(source);
   // top level boxes: look for moov without reading the media data
   var pos = 0;
   Uint8List? moov;
@@ -73,13 +74,18 @@ Future<Mp4Audio> readMp4Audio(ByteSource source) async {
       size = source.length - pos;
     }
     if (size < header) break;
+    // (the box sizes are the file's word: a box that reaches beyond the end of the file is cut off, and cannot be read)
+    if (size > source.length - pos) {
+      if (type == 'moov') throw const AudioFormatException('This MP4 file is cut short: its description of the sound is incomplete.');
+      break;
+    }
     if (type == 'moov') moov = await source.read(pos + header, size - header);
     if (type == 'moof') fragments.add((pos, size));
     pos += size;
   }
   if (moov == null) throw const AudioFormatException('This does not look like an MP4 file (no "moov" box).');
   for (final trak in _boxes(moov, 0, moov.length).where((b) => b.type == 'trak')) {
-    final audio = _readTrack(moov, trak);
+    final audio = _readTrack(moov, trak, source.length);
     if (audio == null) continue;
     if (fragments.isEmpty) return audio;
     return _withFragments(source, moov, audio, fragments);
@@ -94,11 +100,17 @@ _Box? _find(Uint8List b, _Box parent, String type) {
   return null;
 }
 
-Mp4Audio? _readTrack(Uint8List b, _Box trak) {
+/// Throws when [box] holds fewer than [n] bytes after its header: the numbers of a box are read at fixed places.
+void _need(_Box box, int n) {
+  if (box.end - box.bodyStart < n) throw const AudioFormatException('A part of this MP4 file is too short.');
+}
+
+Mp4Audio? _readTrack(Uint8List b, _Box trak, int fileLength) {
   final mdia = _find(b, trak, 'mdia');
   if (mdia == null) return null;
   var trackId = 0;
   final tkhd = _find(b, trak, 'tkhd');
+  if (tkhd != null) _need(tkhd, tkhd.end > tkhd.bodyStart && b[tkhd.bodyStart] == 1 ? 24 : 16);
   if (tkhd != null) trackId = ByteData.sublistView(b).getUint32(tkhd.bodyStart + (b[tkhd.bodyStart] == 1 ? 20 : 12));
   final hdlr = _find(b, mdia, 'hdlr');
   if (hdlr == null || hdlr.end - hdlr.bodyStart < 12) return null;
@@ -108,7 +120,9 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
   var timeScale = 0, duration = 0;
   final mdhd = _find(b, mdia, 'mdhd');
   if (mdhd != null) {
+    _need(mdhd, 1);
     final v = b[mdhd.bodyStart];
+    _need(mdhd, v == 1 ? 32 : 20);
     if (v == 1) {
       timeScale = d.getUint32(mdhd.bodyStart + 20);
       duration = _u64(d, mdhd.bodyStart + 24);
@@ -130,6 +144,7 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
   // the sample entry
   var codec = '', sampleRate = 0, channels = 0;
   Uint8List? config;
+  _need(stsd, 8);
   final entries = _boxes(b, stsd.bodyStart + 8, stsd.end).toList();
   if (entries.isEmpty) return null;
   final entry = entries.first;
@@ -137,6 +152,7 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
   final e = entry.bodyStart;
   if (entry.end - e >= 28) {
     final version = d.getUint16(e + 8);
+    if (version == 2 && entry.end - e < 64) throw const AudioFormatException('A sound description of this MP4 file is too short.');
     channels = d.getUint16(e + 16);
     sampleRate = d.getUint16(e + 24);
     var inner = e + 28;
@@ -144,7 +160,8 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
       inner += 16;
     } else if (version == 2) {
       channels = d.getUint32(e + 48);
-      sampleRate = d.getFloat64(e + 32).round();
+      final rate = d.getFloat64(e + 32);
+      sampleRate = rate.isFinite && rate >= 0 && rate < 1e9 ? rate.round() : 0;
       inner = e + 28 + 36;
     }
     for (final c in _boxes(b, inner, entry.end)) {
@@ -179,22 +196,38 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
     if (codec == 'fLaC') codec = 'flac';
   }
 
-  // the sample table
+  // the sample table (every count is checked against the size of its box: the file's word is not an allocation)
+  _need(stsz, 12);
   final count = d.getUint32(stsz.bodyStart + 8);
   final fixed = d.getUint32(stsz.bodyStart + 4);
+  if (fixed != 0) {
+    if (fixed > fileLength || count > fileLength ~/ fixed) throw const AudioFormatException('The sample table of this MP4 file is broken.');
+  } else if (count > (stsz.end - stsz.bodyStart - 12) ~/ 4) {
+    throw const AudioFormatException('The sample table of this MP4 file is broken.');
+  }
   final sizes = Int32List(count);
   for (var i = 0; i < count; i++) {
-    sizes[i] = fixed != 0 ? fixed : d.getUint32(stsz.bodyStart + 12 + 4 * i);
+    final size = fixed != 0 ? fixed : d.getUint32(stsz.bodyStart + 12 + 4 * i);
+    if (size > fileLength) throw const AudioFormatException('The sample table of this MP4 file is broken.');
+    sizes[i] = size;
   }
-  final chunkCount = d.getUint32((stco ?? co64!).bodyStart + 4);
+  final chunkBox = (stco ?? co64)!;
+  _need(chunkBox, 8);
+  final chunkCount = d.getUint32(chunkBox.bodyStart + 4);
+  if (chunkCount > (chunkBox.end - chunkBox.bodyStart - 8) ~/ (stco != null ? 4 : 8)) throw const AudioFormatException('The sample table of this MP4 file is broken.');
   final chunkOffsets = Int64List(chunkCount);
   for (var i = 0; i < chunkCount; i++) {
     chunkOffsets[i] = stco != null ? d.getUint32(stco.bodyStart + 8 + 4 * i) : _u64(d, co64!.bodyStart + 8 + 8 * i);
   }
+  _need(stsc, 8);
   final runs = d.getUint32(stsc.bodyStart + 4);
+  if (runs > (stsc.end - stsc.bodyStart - 8) ~/ 12) throw const AudioFormatException('The sample table of this MP4 file is broken.');
   final firstChunk = <int>[], perChunk = <int>[];
   for (var i = 0; i < runs; i++) {
-    firstChunk.add(d.getUint32(stsc.bodyStart + 8 + 12 * i));
+    final first = d.getUint32(stsc.bodyStart + 8 + 12 * i);
+    // (the runs must go forward: that keeps the work below to one step for every chunk)
+    if (first < 1 || (i > 0 && first <= firstChunk.last)) throw const AudioFormatException('The sample table of this MP4 file is broken.');
+    firstChunk.add(first);
     perChunk.add(d.getUint32(stsc.bodyStart + 12 + 12 * i));
   }
   final offsets = Int64List(count);
@@ -217,11 +250,13 @@ Mp4Audio? _readTrack(Uint8List b, _Box trak) {
 
 /// A file built in fragments: the samples are in the `trun` boxes of the `moof` boxes ([fragments]), not in the sample table.
 Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base, List<(int, int)> fragments) async {
+  // (no file holds more samples than it has bytes: that keeps a count in a `trun` box from becoming an allocation)
+  final maxSamples = source.length;
   var defaultSize = 0, defaultDuration = 0;
   for (final mvex in _boxes(moov, 0, moov.length).where((b) => b.type == 'mvex')) {
     for (final trex in _boxes(moov, mvex.bodyStart, mvex.end).where((b) => b.type == 'trex')) {
       final d = ByteData.sublistView(moov);
-      if (d.getUint32(trex.bodyStart + 4) == base.trackId) {
+      if (trex.end - trex.bodyStart >= 24 && d.getUint32(trex.bodyStart + 4) == base.trackId) {
         defaultDuration = d.getUint32(trex.bodyStart + 12);
         defaultSize = d.getUint32(trex.bodyStart + 16);
       }
@@ -235,10 +270,13 @@ Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base
     final d = ByteData.sublistView(b);
     for (final traf in _boxes(b, 8, b.length).where((x) => x.type == 'traf')) {
       final tfhd = _find(b, traf, 'tfhd');
-      if (tfhd == null || d.getUint32(tfhd.bodyStart + 4) != base.trackId) continue;
+      if (tfhd == null) continue;
+      _need(tfhd, 8);
+      if (d.getUint32(tfhd.bodyStart + 4) != base.trackId) continue;
       final tf = d.getUint32(tfhd.bodyStart) & 0xFFFFFF;
       var p = tfhd.bodyStart + 8;
       var baseOffset = start; // (default-base-is-moof, and what nearly every writer means)
+      _need(tfhd, 8 + (tf & 1 != 0 ? 8 : 0) + (tf & 2 != 0 ? 4 : 0) + (tf & 8 != 0 ? 4 : 0) + (tf & 0x10 != 0 ? 4 : 0));
       if (tf & 1 != 0) {
         baseOffset = _u64(d, p);
         p += 8;
@@ -252,9 +290,15 @@ Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base
       if (tf & 0x10 != 0) sz = d.getUint32(p);
       var next = -1; // where the data of a run goes on after the previous one
       for (final trun in _boxes(b, traf.bodyStart, traf.end).where((x) => x.type == 'trun')) {
+        _need(trun, 8);
         final fl = d.getUint32(trun.bodyStart) & 0xFFFFFF;
         final n = d.getUint32(trun.bodyStart + 4);
         var q = trun.bodyStart + 8;
+        final perSample = (fl & 0x100 != 0 ? 4 : 0) + (fl & 0x200 != 0 ? 4 : 0) + (fl & 0x400 != 0 ? 4 : 0) + (fl & 0x800 != 0 ? 4 : 0);
+        _need(trun, 8 + (fl & 1 != 0 ? 4 : 0) + (fl & 4 != 0 ? 4 : 0));
+        if (n > maxSamples - offsets.length || (perSample > 0 && n > (trun.end - q - (fl & 1 != 0 ? 4 : 0) - (fl & 4 != 0 ? 4 : 0)) ~/ perSample)) {
+          throw const AudioFormatException('The sample table of this MP4 file is broken.');
+        }
         var at = next;
         if (fl & 1 != 0) {
           at = baseOffset + d.getInt32(q);
@@ -275,6 +319,7 @@ Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base
           if (fl & 0x400 != 0) q += 4;
           if (fl & 0x800 != 0) q += 4;
           offsets.add(at);
+          if (sSize > source.length) throw const AudioFormatException('The sample table of this MP4 file is broken.');
           sizes.add(sSize);
           at += sSize;
           total += sDur;
@@ -290,10 +335,15 @@ Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base
 /// The decoder-specific bytes and the object type of an 'esds' box body (after its version and flags).
 (Uint8List, int)? _esds(Uint8List b, int from, int to) {
   var p = from;
+  int at(int i) {
+    if (i < from || i >= to) throw const AudioFormatException('The settings of the audio of this MP4 file are cut short.');
+    return b[i];
+  }
+
   int length() {
     var n = 0;
     for (var i = 0; i < 4 && p < to; i++) {
-      final v = b[p++];
+      final v = at(p++);
       n = (n << 7) | (v & 0x7F);
       if (v & 0x80 == 0) break;
     }
@@ -302,18 +352,19 @@ Future<Mp4Audio> _withFragments(ByteSource source, Uint8List moov, Mp4Audio base
 
   int? objectType;
   while (p < to) {
-    final tag = b[p++];
+    final tag = at(p++);
     final len = length();
     if (tag == 0x03) {
       p += 2; // ES id
-      final flags = b[p++];
+      final flags = at(p++);
       if (flags & 0x80 != 0) p += 2;
-      if (flags & 0x40 != 0) p += 1 + b[p];
+      if (flags & 0x40 != 0) p += 1 + at(p);
       if (flags & 0x20 != 0) p += 2;
     } else if (tag == 0x04) {
-      objectType = b[p];
+      objectType = at(p);
       p += 13;
     } else if (tag == 0x05) {
+      if (p > to) return null;
       return (Uint8List.fromList(b.sublist(p, (p + len).clamp(p, to))), objectType ?? 0);
     } else {
       p += len;
@@ -329,10 +380,11 @@ Stream<Uint8List> mp4Samples(ByteSource source, Mp4Audio audio) async* {
   while (i < audio.count) {
     var j = i;
     var end = audio.offsets[i] + audio.sizes[i];
-    while (j + 1 < audio.count && audio.offsets[j + 1] == end && end - audio.offsets[i] + audio.sizes[j + 1] <= maxRead) {
+    while (j + 1 < audio.count && audio.sizes[j + 1] >= 0 && audio.offsets[j + 1] == end && end - audio.offsets[i] + audio.sizes[j + 1] <= maxRead) {
       j++;
       end += audio.sizes[j];
     }
+    if (audio.offsets[i] < 0 || audio.sizes[i] < 0) throw const AudioFormatException('The sample table of this MP4 file is broken.');
     final block = await source.read(audio.offsets[i], end - audio.offsets[i]);
     if (block.length < end - audio.offsets[i]) throw const AudioFormatException('The file ends before its audio does.');
     var at = 0;

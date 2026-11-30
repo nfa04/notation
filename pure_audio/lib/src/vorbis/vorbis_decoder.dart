@@ -38,6 +38,8 @@ double _float32Unpack(int x) {
   return mantissa * math.pow(2, exponent - 788);
 }
 
+const _maxEntries = 1 << 20, _maxVectorValues = 1 << 22;
+
 class _Codebook {
   int dims = 0, entries = 0;
   Int32List lengths = Int32List(0);
@@ -49,11 +51,14 @@ class _Codebook {
     if (b.read(24) != 0x564342) throw const AudioFormatException('Vorbis: bad codebook.');
     dims = b.read(16);
     entries = b.read(24);
+    // (what the header says is not an allocation: real codebooks have a few thousand entries of a few dimensions)
+    if (dims < 1 || entries > _maxEntries || dims * entries > _maxVectorValues) throw const AudioFormatException('Vorbis: bad codebook.');
     lengths = Int32List(entries);
     final ordered = b.bit() == 1;
     if (!ordered) {
       final sparse = b.bit() == 1;
       for (var i = 0; i < entries; i++) {
+        if (b.eop) throw const AudioFormatException('Vorbis: the codebooks are cut short.');
         if (sparse) {
           lengths[i] = b.bit() == 1 ? b.read(5) + 1 : 0;
         } else {
@@ -64,6 +69,7 @@ class _Codebook {
       var current = b.read(5) + 1;
       var i = 0;
       while (i < entries) {
+        if (current > 32 || b.eop) throw const AudioFormatException('Vorbis: bad codebook.');
         final n = b.read(_ilog(entries - i));
         for (var j = 0; j < n && i < entries; j++) {
           lengths[i++] = current;
@@ -71,6 +77,7 @@ class _Codebook {
         current++;
       }
     }
+    if (b.eop) throw const AudioFormatException('Vorbis: the codebooks are cut short.');
     _buildTree();
     final type = b.read(4);
     if (type == 0) return;
@@ -81,13 +88,16 @@ class _Codebook {
     int count;
     if (type == 1) {
       count = 0;
-      while (math.pow(count + 1, dims) <= entries) {
+      // (as doubles: with whole numbers the power wraps around for a large number of dimensions)
+      while (math.pow((count + 1).toDouble(), dims.toDouble()) <= entries) {
         count++;
       }
     } else {
       count = entries * dims;
     }
+    if (count < 1 || count > _maxVectorValues) throw const AudioFormatException('Vorbis: bad codebook lookup.');
     final mult = [for (var i = 0; i < count; i++) b.read(valueBits)];
+    if (b.eop) throw const AudioFormatException('Vorbis: the codebooks are cut short.');
     final v = Float64List(entries * dims);
     for (var e = 0; e < entries; e++) {
       var last = 0.0;
@@ -202,6 +212,8 @@ class _Floor {
       }
     }
     final n = xs.length;
+    // (two points at the same place would be a division by zero when the curve is drawn)
+    if (xs.toSet().length != n) throw const AudioFormatException('Vorbis: bad floor.');
     order = List.generate(n, (i) => i)..sort((a, c) => xs[a].compareTo(xs[c]));
     lowN = List.filled(n, 0);
     highN = List.filled(n, 1);
@@ -275,7 +287,7 @@ class _Floor {
     }
     if (hx < n) {
       for (var i = hx; i < n; i++) {
-        out[i] = _dbTable[ly];
+        out[i] = _dbTable[ly.clamp(0, 255)];
       }
     }
     return out;
@@ -420,6 +432,10 @@ class VorbisDecoder {
     b.read(32);
     b.read(32);
     final sizes = b.read(8);
+    if (b.eop) throw const AudioFormatException('Vorbis: the identification header is cut short.');
+    checkFormat(sampleRate, channels);
+    // (the block sizes are 64 to 8192 samples, the short one not longer than the long one)
+    if ((sizes & 15) < 6 || (sizes & 15) > 13 || (sizes >> 4) < 6 || (sizes >> 4) > 13 || (sizes & 15) > (sizes >> 4)) throw const AudioFormatException('Vorbis: bad block sizes.');
     _bs0 = 1 << (sizes & 15);
     _bs1 = 1 << (sizes >> 4);
     _parseSetup(setup);
@@ -476,6 +492,47 @@ class VorbisDecoder {
       b.read(16);
       b.read(16);
       _modes.add((long, b.read(8)));
+    }
+    if (b.eop) throw const AudioFormatException('Vorbis: the setup header is cut short.');
+    _validate();
+  }
+
+  /// Every number of the setup header that points at something else (a codebook, a floor, a residue, a channel, a mapping) must point
+  /// at something that is there: the audio packets index with them without looking again.
+  void _validate() {
+    const bad = AudioFormatException('Vorbis: the setup header points at something that is not there.');
+    for (final f in _floors) {
+      for (final c in f.partClass) {
+        if (f.classSub[c] != 0 && f.classMaster[c] >= _books.length) throw bad;
+        for (final bk in f.subBooks[c]) {
+          if (bk >= _books.length) throw bad;
+        }
+      }
+    }
+    for (final r in _residues) {
+      if (r.classbook >= _books.length || _books[r.classbook].dims < 1) throw bad;
+      for (final cls in r.books) {
+        for (final bk in cls) {
+          if (bk >= _books.length || (bk >= 0 && _books[bk].vectors == null)) throw bad;
+        }
+      }
+    }
+    for (final m in _mappings) {
+      for (final c in [...m.magnitude, ...m.angle]) {
+        if (c >= channels) throw bad;
+      }
+      for (final x in m.mux) {
+        if (x >= m.submaps) throw bad;
+      }
+      for (final x in m.floors) {
+        if (x >= _floors.length) throw bad;
+      }
+      for (final x in m.residues) {
+        if (x >= _residues.length) throw bad;
+      }
+    }
+    for (final mode in _modes) {
+      if (mode.$2 >= _mappings.length) throw bad;
     }
   }
 

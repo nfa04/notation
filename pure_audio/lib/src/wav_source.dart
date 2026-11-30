@@ -27,7 +27,9 @@ class WavSource implements PcmSource {
       final id = String.fromCharCodes(head.sublist(0, 4));
       final size = d.getUint32(4, Endian.little);
       if (id == 'fmt ') {
+        if (size < 16) throw const AudioFormatException('The format description of this WAV file is too short.');
         final f = await source.read(pos + 8, size < 40 ? size : 40);
+        if (f.length < 16) throw const AudioFormatException('This WAV file ends in its format description.');
         final fd = ByteData.sublistView(f);
         var tag = fd.getUint16(0, Endian.little);
         channels = fd.getUint16(2, Endian.little);
@@ -43,7 +45,7 @@ class WavSource implements PcmSource {
         }
       } else if (id == 'data') {
         if (rate == null || channels == null || bits == null) throw const AudioFormatException('This WAV file has no format description.');
-        if (channels < 1) throw const AudioFormatException('This WAV file has no channels.');
+        checkFormat(rate, channels);
         if (law != 0 ? bits != 8 : !(isFloat ? (bits == 32 || bits == 64) : (bits == 8 || bits == 16 || bits == 24 || bits == 32))) {
           throw AudioFormatException('This WAV file has $bits bits per sample, which is not supported.');
         }

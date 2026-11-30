@@ -11,6 +11,7 @@ import 'ogg_demux.dart';
 import 'vorbis/vorbis_decoder.dart';
 import 'opus/opus_decoder.dart';
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'dart:typed_data';
@@ -18,6 +19,7 @@ import 'dart:typed_data';
 /// The decoded sound of an audio or video file in [source], found out from the first bytes. Throws an [AudioFormatException] with a
 /// plain sentence when the kind of file or the way it was made (codec) cannot be read.
 Future<PcmSource> openAudio(ByteSource source) async {
+  source = GuardedByteSource(source);
   switch (await sniffAudio(source)) {
     case 'wav':
       return WavSource.open(source);
@@ -73,7 +75,9 @@ class _AacMp4 implements PcmSource {
   final ByteSource _source;
   final Mp4Audio _audio;
   final AacDecoder _decoder;
-  _AacMp4(this._source, this._audio) : _decoder = AacDecoder.fromConfig(_audio.config!);
+  _AacMp4(this._source, this._audio) : _decoder = AacDecoder.fromConfig(_audio.config!) {
+    checkFormat(_decoder.sampleRate, _decoder.channels);
+  }
 
   @override
   String get codec => 'aac';
@@ -116,7 +120,9 @@ class _AacMp4 implements PcmSource {
 class _Mp3Mp4 implements PcmSource {
   final ByteSource _source;
   final Mp4Audio _audio;
-  _Mp3Mp4(this._source, this._audio);
+  _Mp3Mp4(this._source, this._audio) {
+    checkFormat(_audio.sampleRate, _audio.channels);
+  }
 
   @override
   String get codec => 'mp3';
@@ -185,7 +191,10 @@ class _FramePcm implements PcmSource {
   /// Cut the sound off after this many samples per channel (the end granule of an Ogg file says where the last page really ends).
   final int? _limit;
   _FramePcm(this.codec, this.sampleRate, this.channels, this.seconds, this._frames, this._decode, this._frameSamples, {bool trim = false})
-      : _limit = trim && seconds != null ? (seconds * sampleRate).round() : null;
+      : _limit = trim && seconds != null && seconds * sampleRate < 1e15 ? (seconds * sampleRate).round() : null {
+    // (the numbers come from the file: a rate of 0 or 4 billion, or a million channels, is not a sound)
+    checkFormat(sampleRate, channels);
+  }
 
   @override
   Stream<List<Float64List>> blocks() async* {
@@ -280,19 +289,35 @@ Future<PcmSource> _openOgg(ByteSource source) async {
     return _opusPcm(first, packets(), seconds, trim: true);
   }
   if (first.length > 7 && first[0] == 1 && String.fromCharCodes(first.sublist(1, 7)) == 'vorbis') {
+    // (the three headers are read now; the packets after them are read as they are decoded, not held in memory)
+    final packets = StreamIterator(ogg.packets());
     final headers = <Uint8List>[];
-    final rest = <Uint8List>[];
-    await for (final p in ogg.packets()) {
-      if (headers.length < 3) {
-        headers.add(p);
-      } else {
-        rest.add(p);
+    while (headers.length < 3 && await packets.moveNext()) {
+      headers.add(packets.current);
+    }
+    if (headers.length < 3) {
+      await packets.cancel();
+      throw const AudioFormatException('The Vorbis headers of this file are incomplete.');
+    }
+    final VorbisDecoder decoder;
+    try {
+      decoder = VorbisDecoder(headers[0], headers[2]);
+    } catch (_) {
+      await packets.cancel();
+      rethrow;
+    }
+    final seconds = ogg.lastGranule < 0 ? null : ogg.lastGranule / decoder.sampleRate;
+    Stream<Uint8List> rest() async* {
+      try {
+        while (await packets.moveNext()) {
+          yield packets.current;
+        }
+      } finally {
+        await packets.cancel();
       }
     }
-    if (headers.length < 3) throw const AudioFormatException('The Vorbis headers of this file are incomplete.');
-    final decoder = VorbisDecoder(headers[0], headers[2]);
-    final seconds = ogg.lastGranule < 0 ? null : ogg.lastGranule / decoder.sampleRate;
-    return _FramePcm('vorbis', decoder.sampleRate, decoder.channels, seconds, Stream.fromIterable(rest), decoder.decode, 1024, trim: true);
+
+    return _FramePcm('vorbis', decoder.sampleRate, decoder.channels, seconds, rest(), decoder.decode, 1024, trim: true);
   }
   throw const AudioFormatException('The sound in this Ogg file is not Opus or Vorbis; other kinds cannot be read yet.');
 }
