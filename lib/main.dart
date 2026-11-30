@@ -123,6 +123,7 @@ import 'web/web_files_io.dart' if (dart.library.js_interop) 'web/web_files_web.d
 import 'data/app_secure_storage.dart';
 import 'net/extra_roots.dart';
 import 'app_version.dart';
+import 'util/error_log.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -135,10 +136,13 @@ void main() async {
   } catch (e) {
     debugPrint('The version of the app could not be read: $e');
   }
+  // (the error log of the device: looks at how the run before ended; see ErrorLog)
+  await ErrorLog.instance.start();
   // errors go to the log in a release build too (adb logcat -s flutter), and a widget that fails says why instead of going blank
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     if (kReleaseMode) debugPrint('${details.exceptionAsString()}\n${details.stack}');
+    unawaited(ErrorLog.instance.record(details.exception, details.stack, context: details.library));
   };
   ErrorWidget.builder = (details) => Material(
         color: Colors.transparent,
@@ -150,6 +154,7 @@ void main() async {
   // a future nobody waits for that fails ends up here: it is logged, and the app goes on
   PlatformDispatcher.instance.onError = (error, stack) {
     debugPrint('Unhandled error: $error\n$stack');
+    unawaited(ErrorLog.instance.record(error, stack, context: 'unhandled'));
     return true;
   };
   try {
@@ -160,6 +165,7 @@ void main() async {
   } catch (e, stack) {
     // (the database would not open, a service would not load: say so, instead of a window that stays empty)
     debugPrint('The app could not start: $e\n$stack');
+    unawaited(ErrorLog.instance.record(e, stack, context: 'start'));
     runApp(_StartFailed(error: '$e'));
   }
 }

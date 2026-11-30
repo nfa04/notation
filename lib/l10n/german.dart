@@ -4602,4 +4602,12 @@ const germanTexts = <String, String>{
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Aus: Du wirst in der App gefragt, bevor ein Agent eine Seite, ein Textfeld, ein Bild, einen Ordner, eine Aufgabe oder eine Erinnerung löscht oder eine ganze Notiz überschreibt.',
   'Your other notes would be sent to {name}': 'Deine anderen Notizen würden an {name} gesendet',
   'Calendar: {name}': 'Kalender: {name}',
+  'Notation closed unexpectedly last time.': 'Notation wurde beim letzten Mal unerwartet beendet.',
+  'Send report': 'Bericht senden',
+  'Dismiss': 'Verwerfen',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'So würde der Bericht aussehen. Nichts verlässt dein Gerät, bevor du es wählst; entferne alles, was du nicht teilen möchtest.',
+  'Open a GitHub issue': 'GitHub-Issue öffnen',
+  'Copy diagnostics': 'Diagnose kopieren',
+  'Clear the log': 'Protokoll leeren',
+  'The log was cleared.': 'Das Protokoll wurde geleert.',
 };

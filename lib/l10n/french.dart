@@ -4577,4 +4577,12 @@ const frenchTexts = <String, String>{
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Désactivé : l’app vous demande avant qu’un agent supprime une page, une zone de texte, une image, un dossier, une tâche ou un rappel, ou écrase une note entière.',
   'Your other notes would be sent to {name}': 'Tes autres notes seraient envoyées à {name}',
   'Calendar: {name}': 'Calendrier : {name}',
+  'Notation closed unexpectedly last time.': 'Notation s\'est fermé de façon inattendue la dernière fois.',
+  'Send report': 'Envoyer le rapport',
+  'Dismiss': 'Ignorer',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'Voici ce qui serait envoyé. Rien ne quitte votre appareil tant que vous n\'avez pas choisi ; retirez tout ce que vous ne voulez pas partager.',
+  'Open a GitHub issue': 'Ouvrir un ticket GitHub',
+  'Copy diagnostics': 'Copier le diagnostic',
+  'Clear the log': 'Vider le journal',
+  'The log was cleared.': 'Le journal a été vidé.',
 };

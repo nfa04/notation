@@ -13,6 +13,8 @@ import '../extensions/command_api.dart';
 import '../extensions/extension_doors.dart' show CommandPlace;
 import 'extension_commands.dart';
 import 'extension_dialogs.dart';
+import '../widgets/crash_banner.dart';
+import '../util/error_log.dart';
 import '../mcp/mcp_service.dart' show McpActivity;
 import 'mcp_approval.dart';
 import 'dart:async';
@@ -983,6 +985,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         await _editorOf(id)?.saveNow();
       }
       await _app.locks?.sealAll(); // (locked notes are put away; nothing of them stays open)
+      await ErrorLog.instance.cleanExit(); // (the window is being closed: the marker of this run goes)
     },
     hasCopies: () => _app.collab?.cloudShare?.markers.hasMarkers ?? false,
     putUpCopies: () async => await _app.collab?.cloudShare?.markers.retire(),
@@ -1067,6 +1070,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       _leftAt ??= DateTime.now();
       _lockTimer?.cancel();
       if (state == AppLifecycleState.detached) {
+        unawaited(ErrorLog.instance.cleanExit());
         _lockAway();
       } else {
         _lockTimer = Timer(lockGrace, _lockAway);
@@ -1308,7 +1312,13 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned.fill(child: _shell(context)),
+        // (after a run that ended unexpectedly: a quiet note at the bottom, see CrashBanner)
+        Positioned(left: 0, right: 0, bottom: 0, child: CrashBanner(log: ErrorLog.instance)),
+      ]);
+
+  Widget _shell(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _reportOpenNotes();
       final measured = (_railKey.currentContext?.findRenderObject() as RenderBox?)?.size.width;

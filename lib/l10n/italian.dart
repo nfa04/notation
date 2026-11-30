@@ -4577,4 +4577,12 @@ const italianTexts = <String, String>{
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Disattivato: l’app te lo chiede prima che un agente elimini una pagina, una casella di testo, un’immagine, una cartella, un’attività o un promemoria, o sovrascriva un’intera nota.',
   'Your other notes would be sent to {name}': 'Le tue altre note verrebbero inviate a {name}',
   'Calendar: {name}': 'Calendario: {name}',
+  'Notation closed unexpectedly last time.': 'Notation si è chiuso in modo imprevisto l\'ultima volta.',
+  'Send report': 'Invia il rapporto',
+  'Dismiss': 'Ignora',
+  'This is what would be sent. Nothing leaves your device until you choose; take out anything you do not want to share.': 'Questo è ciò che verrebbe inviato. Nulla lascia il tuo dispositivo finché non scegli; togli tutto ciò che non vuoi condividere.',
+  'Open a GitHub issue': 'Apri una issue su GitHub',
+  'Copy diagnostics': 'Copia la diagnostica',
+  'Clear the log': 'Svuota il registro',
+  'The log was cleared.': 'Il registro è stato svuotato.',
 };
