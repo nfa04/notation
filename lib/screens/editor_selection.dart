@@ -591,6 +591,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                     onPressed: _duplicateSelection,
                   ),
                   IconButton(
+                    key: const ValueKey('delete-selection'),
                     icon: Icon(
                       Symbols.delete_outline,
                       color: Theme.of(context).colorScheme.error,
