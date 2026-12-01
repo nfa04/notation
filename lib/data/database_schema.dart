@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 66;
+const int schemaVersion = 67;
 
 const List<String> createStatements = [
   '''
@@ -23,7 +23,8 @@ const List<String> createStatements = [
     sort_order  INTEGER NOT NULL DEFAULT 0,
     theme_image TEXT,                    -- banner image, a copy in app storage
     created_at  INTEGER NOT NULL,
-    updated_at  INTEGER NOT NULL
+    updated_at  INTEGER NOT NULL,
+    hlc         INTEGER                  -- the sync's version of the folder (see Hlc); NULL: updated_at as an Hlc
   )
   ''',
   'CREATE INDEX idx_folders_parent ON folders(parent_id)',
@@ -64,7 +65,8 @@ const List<String> createStatements = [
 
     page_width      REAL NOT NULL DEFAULT 800,
     created_at      INTEGER NOT NULL,
-    updated_at      INTEGER NOT NULL,
+    updated_at      INTEGER NOT NULL,             -- when it was last edited, by the clock of the device that did (for showing)
+    hlc             INTEGER,                      -- the sync's version of the note: a hybrid logical clock (see Hlc); NULL: updated_at as an Hlc
     deleted_at      INTEGER,                      -- set = in the trash
 
     CHECK ((pdf_path IS NULL) = (pdf_name IS NULL))
@@ -168,8 +170,12 @@ const List<String> createStatements = [
   _createLocalEventsIndex,
   _createSyncTombstones,
   _createSyncMarks,
+  _createSyncBases,
+  _createSyncBaseIndexes,
+  ..._createHlcTriggers,
   _createSyncLineage,
   _createSyncDigest,
+  _createSyncDigestBaseIndex,
   _createSyncStubs,
   _createNativeShares,
   _createNativeShareItems,
@@ -381,7 +387,8 @@ const String _createSavedGraphs = '''
     folder_id  TEXT,
     built_at   INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    payload    TEXT NOT NULL
+    payload    TEXT NOT NULL,
+    hlc        INTEGER                              -- the sync's version of the graph (see Hlc); NULL: updated_at as an Hlc
   )
 ''';
 
@@ -523,6 +530,7 @@ const String _createSyncMarks = '''
     id      TEXT NOT NULL,
     version INTEGER NOT NULL,
     meta    TEXT NOT NULL DEFAULT '',
+    base    TEXT,                                 -- the `sha` of the base of a three-way merge in sync_bases (notes only; see SyncBase)
     PRIMARY KEY (peer, kind, id)
   )
 ''';
@@ -546,6 +554,7 @@ const String _createSyncDigest = '''
     id      TEXT NOT NULL,
     version INTEGER NOT NULL,
     digest  TEXT NOT NULL,
+    base    TEXT,                                 -- the `sha` in sync_bases of the note as it was at this version (only the newest of a note keeps one)
     PRIMARY KEY (id, version)
   )
 ''';
@@ -750,7 +759,8 @@ const String _createSettingsNow = '''
   CREATE TABLE settings (
     key        TEXT PRIMARY KEY,
     value      TEXT NOT NULL,
-    changed_at INTEGER NOT NULL DEFAULT 0       -- when the value was set (for syncing settings between devices); 0: not known
+    changed_at INTEGER NOT NULL DEFAULT 0,      -- when the value was set (for syncing settings between devices); 0: not known
+    hlc        INTEGER                          -- the sync's version of the value (see Hlc); NULL: changed_at as an Hlc
   )
   ''';
 
@@ -839,8 +849,92 @@ const String _createImagesV6 = '''
   )
   ''';
 
+/// What a note was when two devices last agreed on it, kept to merge three ways when both change it (see `SyncBase`): its elements by
+/// digest, and the boxes and settings of the note whole (they are small: their texts are merged). Named by the SHA-256 of `body`, so that
+/// several marks (one per device) share one row; a row no mark points to is deleted (`SyncLibrary.collectBases`).
+const String _createSyncBases = '''
+  CREATE TABLE IF NOT EXISTS sync_bases (
+    sha  TEXT PRIMARY KEY,
+    body BLOB NOT NULL
+  )
+''';
+
+const String _createSyncBaseIndexes = 'CREATE INDEX IF NOT EXISTS idx_sync_marks_base ON sync_marks(base) WHERE base IS NOT NULL';
+const String _createSyncDigestBaseIndex = 'CREATE INDEX IF NOT EXISTS idx_sync_digest_base ON sync_digest(base) WHERE base IS NOT NULL';
+
+/// The sync's version of a row (`hlc`, see Hlc) moves on whenever the app writes `updated_at` of it: the next version is the later of
+/// "the one it had, plus one" and "the clock of this device" (the same as `Hlc.tick`). A writer that sets `hlc` itself (the sync, taking
+/// a version over) is left alone. A new row gets the time as a version.
+const String _createHlcNewNotes = '''
+  CREATE TRIGGER IF NOT EXISTS notes_hlc_new AFTER INSERT ON notes WHEN NEW.hlc IS NULL
+  BEGIN
+    UPDATE notes SET hlc = NEW.updated_at * 65536 WHERE rowid = NEW.rowid;
+  END
+''';
+const String _createHlcTickNotes = '''
+  CREATE TRIGGER IF NOT EXISTS notes_hlc_tick AFTER UPDATE OF updated_at ON notes WHEN NEW.hlc IS OLD.hlc
+  BEGIN
+    UPDATE notes SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 65536 + 65535) + 1, NEW.updated_at * 65536) WHERE rowid = NEW.rowid;
+  END
+''';
+const String _createHlcNewFolders = '''
+  CREATE TRIGGER IF NOT EXISTS folders_hlc_new AFTER INSERT ON folders WHEN NEW.hlc IS NULL
+  BEGIN
+    UPDATE folders SET hlc = NEW.updated_at * 65536 WHERE rowid = NEW.rowid;
+  END
+''';
+const String _createHlcTickFolders = '''
+  CREATE TRIGGER IF NOT EXISTS folders_hlc_tick AFTER UPDATE OF updated_at ON folders WHEN NEW.hlc IS OLD.hlc
+  BEGIN
+    UPDATE folders SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 65536 + 65535) + 1, NEW.updated_at * 65536) WHERE rowid = NEW.rowid;
+  END
+''';
+const String _createHlcNewSavedGraphs = '''
+  CREATE TRIGGER IF NOT EXISTS saved_graphs_hlc_new AFTER INSERT ON saved_graphs WHEN NEW.hlc IS NULL
+  BEGIN
+    UPDATE saved_graphs SET hlc = NEW.updated_at * 65536 WHERE rowid = NEW.rowid;
+  END
+''';
+const String _createHlcTickSavedGraphs = '''
+  CREATE TRIGGER IF NOT EXISTS saved_graphs_hlc_tick AFTER UPDATE OF updated_at ON saved_graphs WHEN NEW.hlc IS OLD.hlc
+  BEGIN
+    UPDATE saved_graphs SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 65536 + 65535) + 1, NEW.updated_at * 65536) WHERE rowid = NEW.rowid;
+  END
+''';
+
+const List<String> _createHlcTriggers = [
+  _createHlcNewNotes,
+  _createHlcTickNotes,
+  _createHlcNewFolders,
+  _createHlcTickFolders,
+  _createHlcNewSavedGraphs,
+  _createHlcTickSavedGraphs,
+];
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // The sync's version of a note, folder, graph and setting is a hybrid logical clock (`hlc`, see Hlc), made from the old time: the time
+  // shifted left by 16 bits. A mark keeps the base of the last agreement (sync_bases) for merging three ways.
+  66: [
+    'ALTER TABLE notes ADD COLUMN hlc INTEGER',
+    'ALTER TABLE folders ADD COLUMN hlc INTEGER',
+    'ALTER TABLE saved_graphs ADD COLUMN hlc INTEGER',
+    'ALTER TABLE settings ADD COLUMN hlc INTEGER',
+    'ALTER TABLE sync_marks ADD COLUMN base TEXT',
+    'ALTER TABLE sync_digest ADD COLUMN base TEXT',
+    _createSyncBases,
+    _createSyncBaseIndexes,
+    _createSyncDigestBaseIndex,
+    'UPDATE notes SET hlc = updated_at * 65536 WHERE hlc IS NULL',
+    'UPDATE folders SET hlc = updated_at * 65536 WHERE hlc IS NULL',
+    'UPDATE saved_graphs SET hlc = updated_at * 65536 WHERE hlc IS NULL',
+    'UPDATE settings SET hlc = changed_at * 65536 WHERE hlc IS NULL',
+    // what the sync kept as times are versions now (a list of ancestors is read as versions whatever it holds, see Hlc.norm)
+    'UPDATE sync_marks SET version = version * 65536 WHERE version < 70368744177664',
+    'UPDATE sync_digest SET version = version * 65536 WHERE version < 70368744177664',
+    'UPDATE sync_lineage SET cur = cur * 65536 WHERE cur < 70368744177664',
+    ..._createHlcTriggers,
+  ],
   // the task as it was at the last sync with the server, so a task changed on both sides can be merged field by field
   65: [_createTasks, 'ALTER TABLE tasks ADD COLUMN synced_copy TEXT'],
   // tasks and reminders an agent removed wait in a trash for 30 days (`tasks.deleted_at` is already what the calendar sync deletes)

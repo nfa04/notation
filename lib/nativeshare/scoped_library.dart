@@ -45,8 +45,7 @@ class ScopedSyncLibrary extends SyncLibrary {
       [
         for (final n in all.notes)
           if (scope.currentNotes.contains(n.id))
-            SyncNote(n.id, n.version, n.created, n.folderId, n.favorite, n.deletedAt,
-                marks: {for (final e in n.marks.entries) if (participants.contains(e.key)) e.key: e.value}, ancestors: n.ancestors),
+            n.withMarksOf(participants.contains),
       ],
       const [],
       [
@@ -140,7 +139,7 @@ class ScopedSyncLibrary extends SyncLibrary {
       final here = await database.query('folders', columns: ['parent_id'], where: 'id = ?', whereArgs: [f.id]);
       final target = targetFolderId;
       final targetOk = target != null && (await database.query('folders', columns: ['id'], where: 'id = ?', whereArgs: [target])).isNotEmpty;
-      folder = SyncFolder(f.id, here.isNotEmpty ? here.single['parent_id'] as String? : (targetOk ? target : null), f.name, f.color, f.sortOrder, f.updatedAt);
+      folder = SyncFolder(f.id, here.isNotEmpty ? here.single['parent_id'] as String? : (targetOk ? target : null), f.name, f.color, f.sortOrder, f.updatedAt, hlc: f.hlc);
     }
     await scope.addFolder(f.id);
     await super.applyFolder(folder, image: image);

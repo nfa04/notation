@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/devicesync/hlc.dart';
 import 'package:notes/devicesync/sealed_lock.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
@@ -255,7 +256,7 @@ void main() {
     final same = SyncManifest.fromJson({
       'folders': [],
       'notes': [
-        {'id': id, 'v': mine.lockedNotes.single.version, 'c': 1, 'f': null, 'star': false, 'del': null},
+        {'id': id, 'v': Hlc.ms(mine.lockedNotes.single.version), 'c': 1, 'f': null, 'star': false, 'del': null},
       ],
       'settings': [],
       'tombs': [],
