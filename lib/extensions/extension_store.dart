@@ -118,25 +118,75 @@ class StoreEntry {
   static const maxLogoBytes = 200 << 10;
 }
 
+/// An extension (and, if [versions] is not empty, only those versions of it) the store's signed head says must no longer run.
+class StoreRevocation {
+  final String id;
+
+  /// The versions that are revoked; empty: every version.
+  final List<String> versions;
+  const StoreRevocation(this.id, [this.versions = const []]);
+
+  bool covers(String id, String version) => this.id == id && (versions.isEmpty || versions.contains(version));
+
+  Map<String, Object?> toJson() => {'id': id, if (versions.isNotEmpty) 'versions': versions};
+
+  /// A name alone, or `{"id": ..., "versions": [...]}`; null if it is neither.
+  static StoreRevocation? tryParse(Object? json) {
+    if (json is String) return StoreEntry.idPattern.hasMatch(json) ? StoreRevocation(json) : null;
+    if (json is! Map) return null;
+    final id = json['id'], v = json['versions'] ?? const [];
+    if (id is! String || !StoreEntry.idPattern.hasMatch(id) || v is! List || v.length > 50 || v.any((e) => e is! String || e.length > 20)) return null;
+    return StoreRevocation(id, v.cast<String>());
+  }
+}
+
+/// The signing keys beyond the ones built into the app that this store handed over (each signed by a key that was trusted at the time),
+/// and the number of the first head signed by one of them: from then on the built-in keys are no longer accepted for newer heads.
+class StoreTrust {
+  final List<String> keys;
+  final int? retireBaseAfter;
+  const StoreTrust([this.keys = const [], this.retireBaseAfter]);
+
+  Map<String, Object?> toJson() => {'keys': keys, if (retireBaseAfter != null) 'retireBaseAfter': retireBaseAfter};
+
+  static StoreTrust fromJson(Object? json) {
+    if (json is! Map) return const StoreTrust();
+    final k = json['keys'], r = json['retireBaseAfter'];
+    return StoreTrust(k is List ? [for (final e in k) if (e is String) e] : const [], r is int ? r : null);
+  }
+}
+
 /// A page of the catalogue: some entries (already checked), how many match in all, and the number that only goes up.
 class StorePage {
   final int sequence;
   final int total;
   final List<StoreEntry> entries;
 
+  /// What the signed head revokes (the whole list, as of this head).
+  final List<StoreRevocation> revoked;
+
   /// Category names and how many extensions each has (whole store, unsigned: only used to offer filters).
   final Map<String, int> categories;
-  const StorePage(this.sequence, this.total, this.entries, this.categories);
+  const StorePage(this.sequence, this.total, this.entries, this.categories, [this.revoked = const []]);
 }
 
 /// Remembers the highest numbers seen (the store's, and each extension's own), so that an old (once genuine) answer cannot be played back.
 abstract class StoreMemory {
   Future<int> lastSequence(String store);
   Future<void> remember(String store, int sequence);
+
+  /// The keys this store handed over (see [StoreTrust]).
+  Future<StoreTrust> trust(String store);
+  Future<void> rememberTrust(String store, StoreTrust trust);
 }
 
 class MemoryStoreMemory implements StoreMemory {
   final Map<String, int> _seen = {};
+  final Map<String, StoreTrust> _trust = {};
+  @override
+  Future<StoreTrust> trust(String store) async => _trust[store] ?? const StoreTrust();
+  @override
+  Future<void> rememberTrust(String store, StoreTrust trust) async => _trust[store] = trust;
   @override
   Future<int> lastSequence(String store) async => _seen[store] ?? 0;
   @override
@@ -158,7 +208,20 @@ class FileStoreMemory implements StoreMemory {
   }
 
   @override
-  Future<int> lastSequence(String store) async => (await _read())[store] as int? ?? 0;
+  Future<int> lastSequence(String store) async {
+    final v = (await _read())[store];
+    return v is int ? v : 0;
+  }
+
+  @override
+  Future<StoreTrust> trust(String store) async => StoreTrust.fromJson((await _read())['$store#trust']);
+
+  @override
+  Future<void> rememberTrust(String store, StoreTrust trust) async {
+    final all = await _read();
+    all['$store#trust'] = trust.toJson();
+    await (await _file()).writeAsString(jsonEncode(all), flush: true);
+  }
 
   @override
   Future<void> remember(String store, int sequence) async {
@@ -269,6 +332,10 @@ class ExtensionStoreClient {
   /// What is mixed into what is signed (the store's `Catalogue::ENTRY_DOMAIN` and `HEAD_DOMAIN`): a signature for one kind never passes for the other.
   static const entryDomain = 'notation-extension-store-entry-v2\n';
   static const headDomain = 'notation-extension-store-head-v2\n';
+
+  /// What is signed for a next key: this, then the key in base64. Made by a key that is trusted now, so that a taken-over server cannot add one.
+  static const nextKeyDomain = 'notation-extension-store-next-key-v1\n';
+  static const maxExtraKeys = 4;
   static const maxPageBytes = 2 << 20;
   static const pageSize = 24;
 
@@ -310,7 +377,9 @@ class ExtensionStoreClient {
     }
     if (doc is! Map || doc['format'] != 2) throw const StoreException('This app is too old for this store (or the store is too new).');
     final head = doc['head'], headSig = doc['headSig'];
-    if (head is! String || headSig is! String || !await _verifies(headDomain, head, headSig)) {
+    final trust = await memory.trust(_store);
+    final signer = head is String && headSig is String ? await _signer(headDomain, head, headSig, [...publicKeys, ...trust.keys]) : null;
+    if (head is! String || signer == null) {
       throw const StoreException('The store\'s catalogue is not signed by the key this app trusts. Nothing was used.');
     }
     final Object? h;
@@ -326,6 +395,31 @@ class ExtensionStoreClient {
     // maintainer removed) or whose text is not the listed one (an older genuine version) is refused, however well it is signed.
     final listed = h['entries'];
     if (listed is! Map || listed.length != count || listed.values.any((v) => v is! String)) throw const StoreException('The store sent a bad catalogue number.');
+    // once a head signed by a handed-over key has been seen, the keys built into the app no longer count for later heads
+    final signedByBuiltIn = publicKeys.contains(signer);
+    if (signedByBuiltIn && trust.retireBaseAfter != null && sequence > trust.retireBaseAfter!) {
+      throw const StoreException('The store\'s catalogue is signed with a key that has been replaced. Nothing was used.');
+    }
+    var newTrust = trust;
+    if (!signedByBuiltIn && trust.retireBaseAfter == null) newTrust = StoreTrust(trust.keys, sequence);
+    final next = h['nextKey'];
+    if (next is Map && next['key'] is String && next['sig'] is String) {
+      final nk = (next['key'] as String).trim();
+      if (!newTrust.keys.contains(nk) && !publicKeys.contains(nk) && await _keyOk(nk) && await _signer(nextKeyDomain, nk, next['sig'] as String, [signer]) != null) {
+        final all = [...newTrust.keys, nk];
+        newTrust = StoreTrust(all.length > maxExtraKeys ? all.sublist(all.length - maxExtraKeys) : all, newTrust.retireBaseAfter);
+      }
+    }
+    final revoked = <StoreRevocation>[];
+    final rawRevoked = h['revoked'];
+    if (rawRevoked != null) {
+      if (rawRevoked is! List || rawRevoked.length > 500) throw const StoreException('The store sent a bad "{key}".', {'key': 'revoked'});
+      for (final r in rawRevoked) {
+        final x = StoreRevocation.tryParse(r);
+        if (x == null) throw const StoreException('The store sent a bad "{key}".', {'key': 'revoked'});
+        revoked.add(x);
+      }
+    }
     if (sequence < await memory.lastSequence(_store)) {
       throw const StoreException('The store sent an older catalogue than one this app has seen: it was refused.');
     }
@@ -334,7 +428,7 @@ class ExtensionStoreClient {
     final entries = <StoreEntry>[];
     final sequences = <String, int>{};
     for (final x in list) {
-      if (x is! Map || x['doc'] is! String || x['sig'] is! String || !await _verifies(entryDomain, x['doc'] as String, x['sig'] as String)) {
+      if (x is! Map || x['doc'] is! String || x['sig'] is! String || await _signer(entryDomain, x['doc'] as String, x['sig'] as String, [...publicKeys, ...newTrust.keys]) == null) {
         throw const StoreException('The store\'s catalogue is not signed by the key this app trusts. Nothing was used.');
       }
       final Object? d;
@@ -354,6 +448,7 @@ class ExtensionStoreClient {
     }
     if (entries.map((e) => e.id).toSet().length != entries.length) throw const StoreException('The store lists an extension twice.');
     await memory.remember(_store, sequence);
+    if (newTrust != trust) await memory.rememberTrust(_store, newTrust);
     for (final e in sequences.entries) {
       await memory.remember('$_store/${e.key}', e.value);
     }
@@ -364,27 +459,35 @@ class ExtensionStoreClient {
         if (c is Map && c['name'] is String && (c['name'] as String).length <= 20 && c['count'] is int) categories[c['name'] as String] = c['count'] as int;
       }
     }
-    return StorePage(sequence, total, entries, categories);
+    return StorePage(sequence, total, entries, categories, revoked);
   }
 
-  /// Whether [signature] (base64 of 64 bytes) is a signature of [text] (with [domain] in front) by one of the trusted keys.
-  Future<bool> _verifies(String domain, String text, String signature) async {
+  static Future<bool> _keyOk(String k) async {
+    try {
+      return base64.decode(k).length == 32;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The one of [keys] (base64 of 32 bytes) that made [signature] (base64 of 64 bytes) of [text] (with [domain] in front); null if none did.
+  Future<String?> _signer(String domain, String text, String signature, List<String> keys) async {
     final List<int> sig;
     try {
       sig = base64.decode(signature.trim());
     } catch (_) {
-      return false;
+      return null;
     }
-    if (sig.length != 64) return false;
+    if (sig.length != 64) return null;
     final message = [...utf8.encode(domain), ...utf8.encode(text)];
-    for (final k in publicKeys) {
+    for (final k in keys) {
       try {
         final key = base64.decode(k);
         if (key.length != 32) continue;
-        if (await Ed25519().verify(message, signature: Signature(sig, publicKey: SimplePublicKey(key, type: KeyPairType.ed25519)))) return true;
+        if (await Ed25519().verify(message, signature: Signature(sig, publicKey: SimplePublicKey(key, type: KeyPairType.ed25519)))) return k;
       } catch (_) {}
     }
-    return false;
+    return null;
   }
 
   /// The logo (a PNG, its hash as the catalogue says); null if it is wrong in any way (a missing logo is no reason to stop).

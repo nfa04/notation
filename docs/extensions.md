@@ -313,6 +313,10 @@ An unknown `id` fails with a message that says to look at `tasks.list` for the i
 
 - `url` has to be `https://` and its host has to be listed in the manifest's `hosts` (exactly: `api.example.com` does not allow `example.com`).
 - `method` defaults to `GET`; `headers` is an object of strings; `body` a string (`JSON.stringify(...)` for JSON).
+- The app looks the host up itself and refuses it if **any** address it has is on this device or in a private network (loopback, 10/8,
+  172.16/12, 192.168/16, 100.64/10, link-local, fc00::/7, multicast, unspecified, 0.0.0.0/8, or such an IPv4 address inside an IPv6 one). It then
+  connects to the address it checked, not to a second lookup, so the name cannot be changed between the check and the connection (DNS rebinding).
+  No proxy is used.
 - No redirects are followed; an answer larger than 1 MB fails. Parse JSON yourself: `JSON.parse(res.body)`.
 - `responseType: "base64"` returns the body as base64 (for pictures and files); importers may fetch up to 20 MB.
 - A status of 4xx/5xx is **not** an error: look at `res.status`.
@@ -585,7 +589,33 @@ What the app checks, whatever the server says:
 - The extension's id, version and permissions are the ones listed. Then the same review as for any install (what it asks for) is shown, and nothing
   is switched on until the person does so.
 
+- **Revocation.** The signed head may list `revoked`: extensions (and, optionally, versions) that must no longer run. An installed one is switched
+  off with a notice and cannot be switched on again until the store takes it off the list (or a version that is not listed is installed).
+- **Key rotation.** The head may carry a `nextKey`. The app stores it only if the signature on it is from a key it trusts at that moment, and
+  accepts heads signed by it from then on. The key built into the app stays accepted until a head signed by the next key has been seen; after that,
+  a head signed by the built-in key with a newer `sequence` is refused. The `sequence` rule applies across the change.
+- **Updates.** Once a day (and when the store screen opens) the app looks in the catalogue for a newer version of each extension that was installed
+  from the store ("Update available" on its row in the settings and in the store). One tap updates it through the same checks as an install (zip
+  hash, reviewed files, id/version/permissions). An update that asks for no permission and no website the installed version did not goes in place and
+  keeps the settings, the permissions given and the data; one that asks for more shows the review with the new asks marked and needs approval, and
+  the new permission still has to be given afterwards. Extensions installed from a file or a folder are never replaced from the store.
+
+### The head, as the app reads it
+
+```json
+{
+  "format": 2, "sequence": 12, "count": 3, "entries": { "<id>": "<sha256 of the entry's signed text>" },
+  "revoked": [ "some-id", { "id": "other-id", "versions": ["1.0.0", "1.0.1"] } ],
+  "nextKey": { "key": "<base64 of the 32-byte Ed25519 public key>", "sig": "<base64 signature>" }
+}
+```
+
+`revoked` and `nextKey` are optional. `revoked` is the whole list as of this head (an id that is gone from it is no longer revoked); an entry
+without `versions` covers every version; at most 500 entries. `nextKey.sig` is an Ed25519 signature, by the key that signs this head, over
+`"notation-extension-store-next-key-v1\n"` followed by the `key` text exactly as written in the head.
+
 The store is a place to find extensions, not what keeps a bad one out: the person's own approval is.
+
 
 ## Developing an extension
 

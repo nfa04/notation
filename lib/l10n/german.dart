@@ -4698,4 +4698,12 @@ const germanTexts = <String, String>{
   'Earlier versions take {size} now.': 'Frühere Versionen belegen jetzt {size}.',
   'Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.': 'Gespeicherte Versionen belegen {size}, mehr als die Grenze von {limit}. Lösche einige, die du nicht mehr brauchst.',
   'Advanced: room for earlier versions': 'Erweitert: Platz für frühere Versionen',
+  'Updated {name} to {version}.': '{name} wurde auf {version} aktualisiert.',
+  'Update available (you have {version})': 'Aktualisierung verfügbar (du hast {version})',
+  'The store revoked {names}: switched off.': 'Der Store hat {names} widerrufen: ausgeschaltet.',
+  'The store revoked this extension: it is switched off and cannot be switched on.': 'Der Store hat diese Erweiterung widerrufen: Sie ist ausgeschaltet und lässt sich nicht einschalten.',
+  'Update available: {version}': 'Aktualisierung verfügbar: {version}',
+  'Update to {version}': 'Auf {version} aktualisieren',
+  '(new websites: {hosts})': '(neue Websites: {hosts})',
+  'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'Der Katalog des Stores ist mit einem Schlüssel signiert, der ersetzt wurde. Nichts wurde verwendet.',
 };

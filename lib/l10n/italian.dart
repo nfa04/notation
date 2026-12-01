@@ -4673,4 +4673,12 @@ const italianTexts = <String, String>{
   'Earlier versions take {size} now.': 'Le versioni precedenti occupano ora {size}.',
   'Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.': 'Le versioni salvate occupano {size}, più del limite di {limit}. Elimina quelle che non ti servono più.',
   'Advanced: room for earlier versions': 'Avanzate: spazio per le versioni precedenti',
+  'Updated {name} to {version}.': '{name} è stato aggiornato alla {version}.',
+  'Update available (you have {version})': 'Aggiornamento disponibile (hai la {version})',
+  'The store revoked {names}: switched off.': 'Lo store ha revocato {names}: disattivato.',
+  'The store revoked this extension: it is switched off and cannot be switched on.': 'Lo store ha revocato questa estensione: è disattivata e non può essere attivata.',
+  'Update available: {version}': 'Aggiornamento disponibile: {version}',
+  'Update to {version}': 'Aggiorna alla {version}',
+  '(new websites: {hosts})': '(nuovi siti: {hosts})',
+  'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'Il catalogo dello store è firmato con una chiave sostituita. Non è stato usato nulla.',
 };

@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
-import '../util/public_host.dart';
+import 'package:dio/io.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'extension_host.dart' show ExtensionError;
+import 'pinned_connection.dart';
 
 /// One extension in the gallery: what it is, and where its package is with the checksum it has to have.
 class GalleryEntry {
@@ -67,13 +71,11 @@ class ExtensionGallery {
 
   static Future<List<int>> _download(Uri url, {int limit = 8 * 1024 * 1024}) async {
     if (url.scheme != 'https') throw GalleryException('Only https addresses are used.');
-    try {
-      await checkPublicHost(url);
-    } on StateError catch (e) {
-      throw GalleryException(e.message);
-    }
     final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
+    // (connects only to an address that was looked up and checked, see pinned_connection.dart)
+    if (!kIsWeb) dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: () => pinnedHttpClient());
     try {
+      await checkedAddress(url.host);
       final response = await dio.get<ResponseBody>(
         url.toString(),
         options: Options(responseType: ResponseType.stream, followRedirects: false, validateStatus: (_) => true, receiveTimeout: const Duration(seconds: 30)),
@@ -85,6 +87,8 @@ class ExtensionGallery {
         if (bytes.length > limit) throw GalleryException('The answer is too big.');
       }
       return bytes;
+    } on ExtensionError catch (e) {
+      throw GalleryException(e.message);
     } on DioException catch (e) {
       throw GalleryException('Could not reach the gallery: ${e.message ?? e.type.name}');
     } finally {

@@ -9,12 +9,13 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import '../data/safe_zip.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../events/event_bus.dart';
-import '../util/public_host.dart';
+import 'pinned_connection.dart';
 import '../models/brush.dart';
 import 'draw_result.dart';
 import '../models/canvas_models.dart';
@@ -24,6 +25,7 @@ import 'door_results.dart';
 import 'extension_doors.dart';
 import 'extension_host.dart';
 import 'extension_manifest.dart';
+import 'extension_store.dart';
 import 'script_engine.dart';
 
 /// An extension that is on the device: what it says it is, its script, and what the person decided about it.
@@ -303,6 +305,26 @@ class ExtensionService extends ChangeNotifier {
       }
     }
     try {
+      final r = jsonDecode(await _read(revokedKey) ?? '{}') as Map;
+      _revoked
+        ..clear()
+        ..addAll({for (final e in r.entries) '${e.key}': [for (final x in e.value as List) ...[?StoreRevocation.tryParse(x)]]});
+    } catch (_) {}
+    try {
+      // (id -> host of the store it came from; an older list of ids has no host: such an extension is not touched by any store's revocations)
+      final o = jsonDecode(await _read(originKey) ?? '{}');
+      _fromStore
+        ..clear()
+        ..addAll(o is Map ? {for (final e in o.entries) '${e.key}': '${e.value}'} : {for (final x in o as List) '$x': ''});
+    } catch (_) {}
+    try {
+      _lastUpdateCheck = DateTime.fromMillisecondsSinceEpoch(int.parse(await _read(updateCheckKey) ?? '0'));
+    } catch (_) {}
+    // a revoked extension stays off, whatever the saved state says
+    for (final e in _installed.values.toList()) {
+      if (e.enabled && isRevoked(e.id)) _installed[e.id] = e.copyWith(enabled: false);
+    }
+    try {
       final dev = jsonDecode(await _read(devKey) ?? '{}') as Map;
       for (final e in dev.entries) {
         if (_installed.containsKey('${e.key}') && !kIsWeb) {
@@ -320,6 +342,147 @@ class ExtensionService extends ChangeNotifier {
           for (final e in _installed.values) e.id: {'enabled': e.enabled, 'granted': [for (final g in e.granted) g.id]},
         }),
       );
+
+  // ---- the store: revoked extensions and updates ----
+
+  static const revokedKey = 'extensions_revoked';
+  static const originKey = 'extensions_from_store';
+  static const updateCheckKey = 'extensions_update_check';
+  static const updateEvery = Duration(days: 1);
+
+  /// What each store's signed head revokes, by the store's host.
+  final Map<String, List<StoreRevocation>> _revoked = {};
+  final Map<String, String> _fromStore = {};
+  final Map<String, StoreEntry> _availableUpdates = {};
+  DateTime _lastUpdateCheck = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Whether the store [origin] (its host) revokes this version of [id]. A store only speaks for what it installed itself: an extension that came
+  /// from a file, a folder or another store is none of its business.
+  bool _revokedBy(String? origin, String id, String version) => origin != null && origin.isNotEmpty && (_revoked[origin]?.any((r) => r.covers(id, version)) ?? false);
+
+  /// Whether the store says the installed version of [id] must not run.
+  bool isRevoked(String id) {
+    final e = _installed[id];
+    return e != null && _revokedBy(_fromStore[id], id, e.manifest.version);
+  }
+
+  /// Whether [id] was installed from a store.
+  bool isFromStore(String id) => _fromStore.containsKey(id);
+
+  /// The newer version of each installed store extension that the catalogue has, as of the last check.
+  Map<String, StoreEntry> get availableUpdates => Map.unmodifiable(_availableUpdates);
+
+  /// Takes what the head of [store] revokes (all of it, so a name that is gone from the list is no longer revoked): installed extensions it
+  /// covers are switched off, and cannot be switched on. Returns their names, for a notice.
+  Future<List<String>> applyRevocations(String store, List<StoreRevocation> revoked) async {
+    if (revoked.isEmpty && !_revoked.containsKey(store)) return const [];
+    _revoked[store] = revoked;
+    if (revoked.isEmpty) _revoked.remove(store);
+    final hit = <String>[];
+    for (final e in _installed.values.toList()) {
+      if (e.enabled && isRevoked(e.id)) {
+        _installed[e.id] = e.copyWith(enabled: false);
+        hit.add(e.manifest.name);
+      }
+    }
+    await _write(revokedKey, jsonEncode({for (final e in _revoked.entries) e.key: [for (final r in e.value) r.toJson()]}));
+    await _saveState();
+    notifyListeners();
+    return hit;
+  }
+
+  /// Whether an update from [before] to [now] has to be read and approved again: it asks for a permission or a website the installed
+  /// version did not (or there is no installed version).
+  static bool needsApproval(ExtensionManifest? before, ExtensionManifest now) {
+    if (before == null) return true;
+    return now.permissions.any((p) => !before.permissions.contains(p)) || now.hosts.any((h) => !before.hosts.contains(h));
+  }
+
+  /// Downloads the package of [e] from [client] and checks it: the zip is the one listed, its files are the ones the store reviewed, and
+  /// what is in it is the extension (id, version, permissions) the signed entry promised. Installs nothing.
+  Future<ExtensionPackage> fetchStorePackage(ExtensionStoreClient client, StoreEntry e) async {
+    final bytes = await client.zip(e);
+    final package = inspectZip(bytes);
+    final m = package.manifest;
+    if (!ExtensionStoreClient.matchesReview(e, package.manifestText, package.script, package.files)) {
+      throw const StoreException('The files in the download are not the ones the store reviewed. Nothing was installed.');
+    }
+    final asked = {for (final p in m.permissions) p.id};
+    if (m.id != e.id || m.version != e.version || asked.length != e.permissions.length || !asked.containsAll(e.permissions)) {
+      throw const StoreException('The extension in the download is not the one the store listed (a different id, version or permissions). Nothing was installed.');
+    }
+    return package;
+  }
+
+  /// Installs a package that [fetchStorePackage] checked (an update keeps the settings, the data and what was allowed).
+  Future<InstalledExtension> installStorePackage(ExtensionPackage package, ExtensionStoreClient client) =>
+      installSource(package.manifestText, package.script, files: package.files, fromStore: client.base.host);
+
+  /// Looks in the catalogue of [client] for a newer version of every extension installed from a store, and takes what the store revokes.
+  /// Once a day unless [force]. Gives the names of extensions that were just switched off because they were revoked.
+  Future<List<String>> checkStoreUpdates(ExtensionStoreClient client, {bool force = false, DateTime? now}) async {
+    final at = now ?? DateTime.now();
+    if (!force && at.difference(_lastUpdateCheck) < updateEvery) return const [];
+    if (!client.configured) return const [];
+    final switchedOff = <String>[];
+    final found = <String, StoreEntry>{};
+    var reached = false;
+    final mine = [for (final e in _fromStore.entries) if (e.value == client.base.host && _installed.containsKey(e.key)) e.key];
+    for (final id in mine) {
+      try {
+        final page = await client.page(query: id, limit: 10);
+        reached = true;
+        switchedOff.addAll(await applyRevocations(client.base.host, page.revoked));
+        for (final e in page.entries) {
+          final have = _installed[e.id];
+          if (e.id == id && have != null && isNewerVersion(e.version, have.manifest.version)) found[id] = e;
+        }
+      } catch (_) {
+        // (an unreachable store, or one that is not trusted: nothing to do now, the next check tries again)
+      }
+    }
+    if (mine.isEmpty || reached) {
+      _lastUpdateCheck = at;
+      await _write(updateCheckKey, '${at.millisecondsSinceEpoch}');
+    }
+    _availableUpdates
+      ..clear()
+      ..addAll(found);
+    notifyListeners();
+    return switchedOff;
+  }
+
+  /// Notes that [e] is a newer version of an installed extension (the store screen has just seen it).
+  void noteUpdate(StoreEntry e, String store) {
+    final have = _installed[e.id];
+    if (have == null || _fromStore[e.id] != store) return;
+    if (isNewerVersion(e.version, have.manifest.version)) {
+      if (_availableUpdates[e.id]?.version != e.version) {
+        _availableUpdates[e.id] = e;
+        notifyListeners();
+      }
+    } else if (_availableUpdates.remove(e.id) != null) {
+      notifyListeners();
+    }
+  }
+
+  /// Whether [offered] is a later version than [have]: numbers compared part by part (1.10.0 is after 1.9.0), a release after its
+  /// pre-release (1.0.0 after 1.0.0-beta). A version that is not numbers counts as "different is newer".
+  static bool isNewerVersion(String offered, String have) {
+    if (offered == have) return false;
+    List<int>? parts(String v) {
+      final m = RegExp(r'^v?(\d+(?:\.\d+)*)(-.*)?$').firstMatch(v.trim());
+      return m == null ? null : [...m.group(1)!.split('.').map(int.parse), m.group(2) == null ? 1 : 0];
+    }
+    final a = parts(offered), b = parts(have);
+    if (a == null || b == null) return true;
+    final na = a.sublist(0, a.length - 1), nb = b.sublist(0, b.length - 1);
+    for (var i = 0; i < (na.length > nb.length ? na.length : nb.length); i++) {
+      final x = i < na.length ? na[i] : 0, y = i < nb.length ? nb[i] : 0;
+      if (x != y) return x > y;
+    }
+    return a.last > b.last;
+  }
 
   // ---- installing ----
 
@@ -399,7 +562,7 @@ class ExtensionService extends ChangeNotifier {
       [for (final m in manifest.modules) files[m] ?? '', main].join('\n;\n');
 
   /// Installs an extension from its manifest and its script as text.
-  Future<InstalledExtension> installSource(String manifestText, String script, {Map<String, String> files = const {}}) async {
+  Future<InstalledExtension> installSource(String manifestText, String script, {Map<String, String> files = const {}, String? fromStore}) async {
     final manifest = inspectSource(manifestText, script, files: files).manifest;
     final dir = Directory(p.join((await _directory()).path, manifest.id));
     await dir.create(recursive: true);
@@ -417,10 +580,19 @@ class ExtensionService extends ChangeNotifier {
       manifest,
       combineScripts(manifest, script, files),
       files: files,
-      enabled: before?.enabled ?? false,
+      enabled: (before?.enabled ?? false) && !_revokedBy(fromStore, manifest.id, manifest.version),
       granted: {if (before != null) ...before.granted.where(manifest.permissions.contains)},
     );
     _installed[manifest.id] = installed;
+    // where it came from decides whether the store's updates are offered for it (a file or a folder is not replaced from a store)
+    final was = _fromStore[manifest.id];
+    if (fromStore != null) {
+      _fromStore[manifest.id] = fromStore;
+    } else {
+      _fromStore.remove(manifest.id);
+    }
+    if (was != fromStore) await _write(originKey, jsonEncode(_fromStore));
+    _availableUpdates.remove(manifest.id);
     await _saveState();
     notifyListeners();
     return installed;
@@ -428,6 +600,8 @@ class ExtensionService extends ChangeNotifier {
 
   Future<void> remove(String id) async {
     if (_installed.remove(id) == null) return;
+    _availableUpdates.remove(id);
+    if (_fromStore.remove(id) != null) await _write(originKey, jsonEncode(_fromStore));
     final dir = Directory(p.join((await _directory()).path, id));
     if (await dir.exists()) await dir.delete(recursive: true);
     await _saveState();
@@ -437,6 +611,7 @@ class ExtensionService extends ChangeNotifier {
   Future<void> setEnabled(String id, bool on) async {
     final e = _installed[id];
     if (e == null) return;
+    if (on && isRevoked(id)) return;
     _installed[id] = e.copyWith(enabled: on);
     await _saveState();
     notifyListeners();
@@ -954,13 +1129,9 @@ class ExtensionService extends ChangeNotifier {
 
   /// A request for an extension: https only, no redirects (they could lead to a website that was not allowed), a limit on time and size.
   static Future<Map<String, Object?>> _defaultFetch(Uri url, {String method = 'GET', Map<String, String> headers = const {}, String? body}) async {
+    final dio = _pinnedDio();
     try {
-      await checkPublicHost(url);
-    } on StateError catch (e) {
-      throw ExtensionError(e.message);
-    }
-    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
-    try {
+    await checkedAddress(url.host);
     final response = await dio.request<ResponseBody>(
       url.toString(),
       data: body,
@@ -993,15 +1164,18 @@ class ExtensionService extends ChangeNotifier {
   }
 }
 
+/// A client for what extensions fetch: it connects only to addresses that were looked up and checked (see `pinned_connection.dart`).
+Dio _pinnedDio() {
+  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
+  if (!kIsWeb) dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: () => pinnedHttpClient());
+  return dio;
+}
+
 /// A request whose answer is read as bytes (up to [limit]) and given as base64: https only, no redirects, a public host.
 Future<Map<String, Object?>> _defaultFetchBytes(Uri url, {String method = 'GET', Map<String, String> headers = const {}, String? body, int limit = 4 * 1024 * 1024}) async {
+  final dio = _pinnedDio();
   try {
-    await checkPublicHost(url);
-  } on StateError catch (e) {
-    throw ExtensionError(e.message);
-  }
-  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
-  try {
+    await checkedAddress(url.host);
     final response = await dio.request<ResponseBody>(
       url.toString(),
       data: body,
