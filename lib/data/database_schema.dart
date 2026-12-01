@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 68;
+const int schemaVersion = 69;
 
 const List<String> createStatements = [
   _createFolders,
@@ -226,8 +226,12 @@ const List<String> _reviewCardsFsrs = [
   )
   ''',
   // the pictures of cards made from a part of a page (PNG), by the SHA-1 of their bytes
-  'CREATE TABLE IF NOT EXISTS card_pictures (id TEXT PRIMARY KEY, png BLOB NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL)',
+  _createCardPictures,
 ];
+
+/// (version 69: [png_sha] names the file in the content store that holds the picture, and [png] is then empty; see ContentStore)
+const String _createCardPictures =
+    'CREATE TABLE IF NOT EXISTS card_pictures (id TEXT PRIMARY KEY, png BLOB NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, png_sha TEXT)';
 
 /// The tags of notes (see `TagRepository`): one row per note and tag, the tag as `normalizeTag` makes it.
 const String _createNoteTags = '''
@@ -626,9 +630,10 @@ const String _createNoteLocks = '''
     iterations  INTEGER NOT NULL,
     verifier    BLOB,
     nonce       BLOB,
-    data        BLOB,
+    data        BLOB,                             -- the encrypted copy of the note; NULL when it is in the content store (data_sha)
     open        INTEGER NOT NULL DEFAULT 0,
-    wrapped_key BLOB                              -- the note's random data key, encrypted under the key the secret makes (nonce first)
+    wrapped_key BLOB,                             -- the note's random data key, encrypted under the key the secret makes (nonce first)
+    data_sha    TEXT                              -- the SHA-256 naming the file of the encrypted copy in the content store (version 69)
   )
   ''';
 
@@ -650,7 +655,8 @@ const String _createTemplates = '''
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
     created_at  INTEGER NOT NULL,
-    data        BLOB NOT NULL
+    data        BLOB NOT NULL,                    -- empty when the file is in the content store (data_sha)
+    data_sha    TEXT                              -- the SHA-256 naming that file (version 69)
   )
   ''';
 
@@ -942,6 +948,16 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // big blobs move to files named by their SHA-256 (see ContentStore); the rows move later, one by one, when the app has started (BlobKeeper),
+  // not in this upgrade. (each table is made first if a database somehow lacks it: then it has the column already)
+  68: [
+    _createNoteLocks,
+    _createTemplates,
+    _createCardPictures,
+    'ALTER TABLE note_locks ADD COLUMN data_sha TEXT',
+    'ALTER TABLE templates ADD COLUMN data_sha TEXT',
+    'ALTER TABLE card_pictures ADD COLUMN png_sha TEXT',
+  ],
   // what the sync knows of the devices it meets: when, and what each acknowledged (incremental manifests, pruning of tombstones and lineage).
   // The peers it has marks with are known already (their meeting time is unknown: now), so nothing is pruned for want of a row.
   67: [

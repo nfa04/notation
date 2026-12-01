@@ -468,7 +468,7 @@ class SyncLibrary {
     final lockedRows = !carriesLocks
         ? const <Map<String, Object?>>[]
         : await _db.rawQuery('SELECT n.id, n.updated_at, n.hlc, n.created_at, n.folder_id, n.favorite, n.deleted_at FROM notes n JOIN note_locks l ON l.note_id = n.id '
-            'WHERE n.lock_mode != 0 AND l.wrapped_key IS NOT NULL AND l.data IS NOT NULL AND l.nonce IS NOT NULL');
+            'WHERE n.lock_mode != 0 AND l.wrapped_key IS NOT NULL AND (l.data IS NOT NULL OR l.data_sha IS NOT NULL) AND l.nonce IS NOT NULL');
     final marks = <String, Map<String, ({int version, String meta})>>{};
     for (final r in await _db.query('sync_marks', where: 'kind = ?', whereArgs: ['note'])) {
       (marks[r['id'] as String] ??= {})[r['peer'] as String] = (version: wholeNumber(r['version']), meta: r['meta'] as String);

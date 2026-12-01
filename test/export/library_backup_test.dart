@@ -24,14 +24,15 @@ class _Counting extends NoteFileService {
   _Counting(super.notes, {required super.supportDirectory});
   int live = 0, peak = 0, made = 0;
 
+  // (the backup writes each note file to a file of its own and copies it in pieces: it is "made" when exportTo says so)
   @override
-  Future<Uint8List?> exportBytes(String noteId, {bool locked = false}) async {
-    final b = await super.exportBytes(noteId, locked: locked);
-    if (b != null) {
+  Future<bool> exportTo(String noteId, String path) async {
+    final ok = await super.exportTo(noteId, path);
+    if (ok) {
       made++;
       peak = max(peak, ++live);
     }
-    return b;
+    return ok;
   }
 }
 

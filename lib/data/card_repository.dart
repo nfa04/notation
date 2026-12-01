@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
+import 'content_store.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
 import '../review/study_plan.dart';
@@ -259,7 +260,8 @@ class CardRepository {
   /// Keeps the picture [png] ([width] x [height] pixels) of a card; the answer is its id (the same picture is kept once).
   Future<String> putPicture(Uint8List png, {required int width, required int height}) async {
     final id = sha1.convert(png).toString();
-    await _db.insert('card_pictures', {'id': id, 'png': png, 'width': width, 'height': height}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await _db.insert('card_pictures', {'id': id, ...await BlobColumn.cardPicture.pack(ContentStore.shared, png), 'width': width, 'height': height},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
     return id;
   }
 
@@ -268,8 +270,8 @@ class CardRepository {
   /// The picture [id] (null when it is not here: one that has not come from another device yet).
   Future<Uint8List?> picture(String id) async {
     if (_pictures.containsKey(id)) return _pictures[id];
-    final rows = await _db.query('card_pictures', columns: ['png'], where: 'id = ?', whereArgs: [id]);
-    final png = rows.isEmpty ? null : rows.single['png'] as Uint8List;
+    final rows = await _db.query('card_pictures', columns: ['png', 'png_sha'], where: 'id = ?', whereArgs: [id]);
+    final png = rows.isEmpty ? null : await BlobColumn.cardPicture.unpack(ContentStore.shared, rows.single);
     if (png != null) {
       if (_pictures.length > 40) _pictures.remove(_pictures.keys.first);
       _pictures[id] = png;
@@ -286,7 +288,9 @@ class CardRepository {
     for (final r in await _db.query('card_pictures', columns: ['id'])) {
       final id = r['id'] as String;
       if (!used.contains(id)) {
+        final was = await BlobColumn.cardPicture.shaOf(_db, id);
         await _db.delete('card_pictures', where: 'id = ?', whereArgs: [id]);
+        await BlobColumn.release(_db, ContentStore.shared, was);
         _pictures.remove(id);
       }
     }
