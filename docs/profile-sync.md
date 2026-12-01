@@ -270,8 +270,7 @@ file (the person is told so, and nothing on the device changes).
 
 **What it does not do (yet).**
 
-* **No rotation of the profile's secret.** Removing a device, or making a new recovery key, does not change the secret: a device that already had it keeps being able to read the files in the folder. Changing the
-  secret would have to reach every remaining device sealed for each of them (the device keys sign only), which is not built. The same gap exists for link pairing.
+* **Making a new recovery key does not change the profile's secret** (removing a device does: see "Secrets and who can do what" above; it makes a new secret, rewrites the folder under it and turns recovery-key sign-in off until a new key is made).
 * A new key reaches a device that had not yet looked at an endorsement made with the old key only through the list of another device that had; otherwise that device signs in again.
 * The folder is found by name: the new device uses the name the person types (default `Notation Sync`).
 * The Nextcloud account is connected with *Log in with the browser* (Nextcloud's Login Flow v2: the app gets an app password of its own, `lib/sync/nextcloud_login_flow.dart`); entering an app password by hand still works.

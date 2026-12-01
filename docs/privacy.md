@@ -1,10 +1,10 @@
 # Notation privacy policy
 
-*Last updated: 2026-11-10*
+*Last updated: 2026-12-01*
 
 Notation is a free, open-source app (AGPL-3.0-or-later). It has no accounts, no advertising, no analytics tools and no tracking. The author keeps no database of users and stores none of your notes. This page says what data reaches the author's services, what reaches other parties, and what you decide yourself.
 
-**Short version:** the author runs two things on the internet: the **website** (with the web version of the app), which only delivers files, and a *signalling server*, a meeting point that lets your devices find each other when you use live collaboration or device sync. The web host keeps access logs with IP addresses for up to 90 days; the signalling server stores nothing permanent. Everything else stays on your device, or goes to a service **you** choose, under that service's own rules.
+**Short version:** the author runs three things on the internet: the **website** (with the web version of the app), which only delivers files; the **extension store**, a list of reviewed extensions the app reads when you browse it or have installed an extension from it; and a *signalling server*, a meeting point that lets your devices find each other when you use live collaboration or device sync. The web host keeps access logs with IP addresses for up to 90 days; the signalling server stores nothing permanent. Everything else stays on your device, or goes to a service **you** choose, under that service's own rules.
 
 ## Who is responsible
 
@@ -12,7 +12,7 @@ Noel Aeby (the "author"), the controller under the GDPR. Contact: mail@noelaeby.
 
 ## What stays on your device
 
-Your notes, drawings, PDFs, images, flashcards, tasks, reminders and settings are stored in the app's own folder on your device. Notes you lock (with a passcode or a passphrase) are encrypted with AES-256-GCM under a random key of their own, which only your passcode or passphrase can open; while a locked note is open its content is also in the app's database, and it is removed from there when the note is put away (or, after a crash, when the app next starts). If you allow the device's fingerprint, face or screen lock to open a note, that note's key (never your passcode or passphrase) is kept in the system keystore. A short passcode is easier to guess than a long passphrase. Handwriting, maths, text and speech recognition, and the built-in AI models, run on the device; recorded sound and your writing are not uploaded by the app. Deleting the app deletes this data. None of this reaches the author.
+Your notes, drawings, PDFs, images, flashcards, tasks, reminders and settings are stored in the app's own folder on your device. Notes you lock (with a passcode or a passphrase) are encrypted with AES-256-GCM under a random key of their own, which only your passcode or passphrase can open; while a locked note is open its content is also in the app's database, and it is removed from there when the note is put away (or, after a crash, when the app next starts). If you allow the device's fingerprint, face or screen lock to open a note, that note's key (never your passcode or passphrase) is kept in the system keystore. A short passcode is easier to guess than a long passphrase. Handwriting, maths, text and speech recognition, and the built-in AI models, run on the device; recorded sound and your writing are not uploaded by the app. The app also keeps a log of its own errors on the device (error messages and technical details such as where in the program an error happened, not what a note says); after the app closed unexpectedly it offers to show you that log, and you may copy it or open a prefilled report on GitHub in your browser, which you can read and change first. The app sends nothing by itself. Deleting the app deletes this data. None of this reaches the author.
 
 ## The website and the web version
 
@@ -27,6 +27,12 @@ lima-city logs every request: the full IP address (not shortened), the date and 
 **Cookies and storage in your browser.** The website itself sets no cookies and uses no analytics tools, advertising or tracking (only the web host's statistics above, made from its logs). Cloudflare and lima-city may each set a cookie that is needed to keep out automated attacks. The web version stores your notes and settings in your browser (see below). All of this is strictly necessary to provide the service you asked for, so no consent is needed (§ 25(2) no. 2 TDDDG, and the corresponding rules elsewhere).
 
 **The web version.** Everything it needs is delivered from the same website (no fonts or scripts from other services). Your notes and settings live **in your browser** (its IndexedDB and local storage), not on the server; the server only hands out the app's files and never receives your notes. If you set up a profile, its secret is kept in the browser's local storage, and a flag there ("a profile is set up") lets the start page send you straight to the app; neither leaves your browser. A temporary session is erased from the browser the next time the page is opened after its tab was closed. Clearing the site's data in your browser deletes everything the web version stored. In the web version, the features in the sections below work the same way: your browser connects directly to the signalling server, to the storage or AI provider you chose, and to the download sources of the models.
+
+## The extension store
+
+The extension store (`store.notation.noelaeby.me`) is a list of extensions the author has reviewed, with their files, signed so the app can check that nothing was changed on the way. It is hosted like the website, by **lima-city** behind **Cloudflare**, acting on the author's behalf, with the same access logs (IP address, time, address requested, user agent; up to 90 days) and the same purpose and legal basis as described above. The store itself has no accounts and sets no cookies.
+
+The app contacts it when you open the store, and, only if you have installed at least one extension from it, about once a day in the background to look for updates and for extensions that were withdrawn. It asks for the extensions by name, so the log shows which extensions were asked about. The web version does not use the store. You can instead point the app at another store, or install extensions from a file, and then the author's store is not contacted.
 
 ## What the author's signalling server receives
 
@@ -61,7 +67,10 @@ Only when you use the feature in question. Each of these receives at least your 
 | --- | --- |
 | Live collaboration and device sync (direct connection) | To find a route between devices, the app asks **Cloudflare's STUN server** (`stun.cloudflare.com`) for the address the internet sees. Cloudflare receives your IP address. The notes themselves travel end-to-end encrypted, directly from device to device. |
 | Models, dictionaries | A download from Hugging Face, GitHub or LibreOffice's dictionary repository, when you switch the feature on. Nothing is sent but what any download sends (your IP address). |
-| Cloud sync and sharing (Dropbox, OneDrive, Nextcloud, S3, CalDAV) | Your notes go to the storage account **you** sign in to, encrypted or not as you configure it. Access tokens are kept in the system keystore. The author never sees them. |
+| Example extensions | When you open the list of example extensions, it and the extensions you choose are downloaded from **GitHub** (`raw.githubusercontent.com`). GitHub receives your IP address. |
+| Extensions you install | An extension can only reach the websites you allow when you install it (the permission screen names them). Those websites receive what the extension sends them and your IP address. |
+| Checking for a new version (off unless you switch it on) | Once a day the app asks **GitHub** (`api.github.com`) for the newest release. GitHub receives your IP address. Builds from an app store and the web version do not have this. |
+| Cloud sync and sharing (Dropbox, OneDrive, Nextcloud, S3, CalDAV) | Your notes go to the storage account **you** sign in to, encrypted or not as you configure it. Sharing a note with a person who uses the same service puts it in a folder you share there, **not** encrypted: that service can read it. Access tokens are kept in the system keystore, and device sync copies them to your other devices over the encrypted connection between them (never through the signalling server). The author never sees them. |
 | Citation lookup | The DOI, ISBN or title you look up goes to Crossref, Open Library or doi.org. |
 | Look-up panel | Opens Google Translate, DuckDuckGo, Wikipedia or a thesaurus with the word you chose, inside the app (Android, iOS, macOS) or in your browser. Those sites may set their own cookies there. |
 
