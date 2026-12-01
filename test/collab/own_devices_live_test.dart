@@ -10,6 +10,7 @@ import 'package:notes/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
+import '../support/temp_dir.dart';
 
 DrawingStroke line(String id, double y) => DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)]);
 
@@ -24,7 +25,7 @@ void main() {
 
   test('the same note on two devices of one person: one hosts, the other joins without being asked, both have both drawings and then follow each other', () async {
     final root = await Directory.systemTemp.createTemp('own_live_');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() => deleteTree(root));
     final hostDb = await AppDatabase.open(path: '${root.path}/h.db');
     final guestDb = await AppDatabase.open(path: '${root.path}/g.db');
     addTearDown(() async {

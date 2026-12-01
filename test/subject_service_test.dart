@@ -9,6 +9,7 @@ import 'package:notes/images/picture_edit.dart';
 import 'package:notes/images/subject_service.dart';
 import 'package:notes/screens/picture_edit_dialog.dart';
 import 'package:path/path.dart' as p;
+import 'support/temp_dir.dart';
 
 /// A model that says the left half is the subject, and keeps what it was asked.
 class _FakeModel implements SubjectModel {
@@ -49,7 +50,7 @@ void main() {
     model = _FakeModel();
     downloads = [];
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   group('the service', () {
     test('without the model it finds nothing, and installing it fetches the one small file, after which it works', () async {

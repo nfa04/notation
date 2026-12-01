@@ -7,6 +7,7 @@ import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/ink/math_decoder.dart';
 import 'package:notes/ink/math_service.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke stroke(double left, double top, double right, double bottom, {Color color = const Color(0xFF000000)}) =>
     DrawingStroke(color: color, width: 3, points: [Offset(left, top), Offset((left + right) / 2, bottom), Offset(right, top)]);
@@ -146,7 +147,7 @@ void main() {
         },
       );
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     test('downloads both files, remembers them, and removes them', () async {
       await service.load();
@@ -158,7 +159,7 @@ void main() {
       expect(downloads.length, 2);
       expect(downloads.every((u) => u.contains('pix2text-mfr-1.5')), isTrue);
       expect(service.progress, closeTo(1, 1e-9));
-      expect(Directory('${dir.path}/m').listSync().map((f) => f.path.split('/').last).toList()..sort(),
+      expect(Directory('${dir.path}/m').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toList()..sort(),
           ['decoder_model.onnx', 'encoder_model.onnx']); // no .part left
 
       final again = MathService(defaultModel: FormulaModel.pix2text, modelDirectory: () async => Directory('${dir.path}/m'));

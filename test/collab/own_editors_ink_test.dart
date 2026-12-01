@@ -10,6 +10,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 
 import '../ink_prefetch_test.dart' show FakeReader, word;
+import '../support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -44,7 +45,7 @@ void main() {
       await hostRepo.saveNote(seeded);
       await guestDb.insert('notes', {'id': id, 'title': 'Plan', 'created_at': 1, 'updated_at': 1});
     });
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteTreeSync(dir));
 
     await tester.pumpWidget(Column(textDirection: TextDirection.ltr, children: [
       Expanded(child: MaterialApp(home: FixedPageNoteEditor(key: const ValueKey('host-editor'), noteId: id, repository: hostRepo, collab: host, handwriting: hostReader, inkIdle: const Duration(milliseconds: 40)))),

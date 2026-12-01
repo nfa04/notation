@@ -10,6 +10,7 @@ import 'package:notes/models/page_format.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:notes/models/rich_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -43,7 +44,7 @@ void main() {
 
   test('a note keeps its theme image, which goes with the note', () async {
     final dir = await Directory.systemTemp.createTemp('note_theme_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final file = File('${dir.path}/banner.png')..writeAsBytesSync([1, 2, 3]);
 
     final id = await repo.createNote(title: 'Pretty');

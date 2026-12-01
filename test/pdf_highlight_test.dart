@@ -16,6 +16,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:notes/pdf/pdf_text_layer.dart';
 import 'pdf_words.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -47,7 +48,7 @@ void main() {
       note.pdfPageCount = 1;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
     // the page's text layer knows where each of the three 'alpha' is
@@ -109,7 +110,7 @@ void main() {
         note.pdfPageCount = 1;
         await repo.saveNote(note);
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
 
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
       for (var i = 0; i < 60 && pdfWords(tester, 'beta').isEmpty; i++) {
@@ -196,7 +197,7 @@ void main() {
       note.pdfPageCount = 1;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
     for (var i = 0; i < 60 && pdfWords(tester, 'beta').isEmpty; i++) {

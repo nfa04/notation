@@ -12,6 +12,7 @@ import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
+import '../support/temp_dir.dart';
 
 /// Anna (the host, with the editor on the screen) and Ben (a guest without a screen) in one session.
 typedef Pair = ({CollabSession anna, CollabSession ben, NoteData benNote, Future<void> Function({int rounds}) let});
@@ -39,7 +40,7 @@ Future<Pair> openSession(WidgetTester tester) async {
     id = await repo.createNote(title: 'Shared');
     await repo.settings.set('draw_bar_more', '1'); // (the rarely used tools, symmetry among them, are folded away by default)
   });
-  addTearDown(() => dir.deleteSync(recursive: true));
+  addTearDown(() => deleteTreeSync(dir));
 
   await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, collab: service)));
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

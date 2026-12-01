@@ -16,6 +16,7 @@ import 'package:notes/models/layers.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 const sky = NoteLayer('sky', 'Sky');
 
@@ -29,7 +30,7 @@ void main() {
   group('kept with the note', () {
     test('the layer of a text box and of a picture is saved and comes back', () async {
       final dir = await Directory.systemTemp.createTemp('layeritems');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final file = File('${dir.path}/p.png')..writeAsBytesSync(encodePicture(RgbaPicture.filled(4, 4, 1, 2, 3)));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final id = await repo.createNote();
@@ -48,7 +49,7 @@ void main() {
 
     test('a whole note exported and imported again keeps them', () async {
       final dir = await Directory.systemTemp.createTemp('layeritemsfile');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final file = File('${dir.path}/p.png')..writeAsBytesSync(encodePicture(RgbaPicture.filled(4, 4, 1, 2, 3)));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final files = NoteFileService(repo, supportDirectory: () async => dir);
@@ -65,7 +66,7 @@ void main() {
 
     test('devices share the layer of boxes and pictures, and moving one to another layer is a change to send', () async {
       final dir = await Directory.systemTemp.createTemp('layeritemssync');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final file = File('${dir.path}/p.png')..writeAsBytesSync(encodePicture(RgbaPicture.filled(4, 4, 1, 2, 3)));
       final a = Replica('a'), b = Replica('b');
       final na = NoteData(id: 'n'), nb = NoteData(id: 'n');
@@ -113,7 +114,7 @@ void main() {
         ];
         await repo.saveNote(note);
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();

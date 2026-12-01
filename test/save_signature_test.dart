@@ -10,6 +10,7 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 // the editor saves when what it has differs from what it saved: a change it does not see there is lost when the note is closed
 void main() {
@@ -56,7 +57,7 @@ void main() {
 
   testWidgets('a text box and a picture that are put in a group stay in it', (tester) async {
     final dir = Directory.systemTemp.createTempSync('signature');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final picture = File('${dir.path}/p.png')..writeAsBytesSync(onePixelPng);
     final (repo, id) = await open(tester, fill: (n) {
       n.textBoxes[0] = [TextBoxWidgetModel(id: 'b', position: const Offset(130, 200), initialText: 'box')];

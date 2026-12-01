@@ -10,6 +10,7 @@ import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
 import 'package:notes/review/mock_exam.dart';
 import 'package:notes/screens/mock_exam_screen.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -25,7 +26,7 @@ void main() {
     late NoteRepository repo;
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('exam_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final db = await AppDatabase.open(path: '${dir.path}/n.db');
       repo = NoteRepository(db);
       cards = CardRepository(db);

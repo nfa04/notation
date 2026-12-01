@@ -14,6 +14,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'pdf_words.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -55,7 +56,7 @@ void main() {
       note.pdfs = table;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     Future<void> settle(bool Function() done) async {
       for (var i = 0; i < 80 && !done(); i++) {

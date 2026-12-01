@@ -6,6 +6,7 @@ import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
 import 'package:notes/transcript/transcript_source.dart';
+import '../support/temp_dir.dart';
 
 /// The extension in extensions/youtube-transcripts, run against answers shaped like YouTube's (made up here, not copied).
 void main() {
@@ -26,7 +27,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('ext');
     settings = {};
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   const timedtext = 'https://www.youtube.com/api/timedtext?v=abcdefghijk&lang=';
   const xml = '<?xml version="1.0"?><timedtext format="3"><body><p t="1000" d="2000">Hello &#39;there&#39;</p><p t="65000" d="1000">A minute on</p></body></timedtext>';

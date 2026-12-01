@@ -28,6 +28,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'reminder_service_test.dart' show FakeSink;
 import 'support/fake_model.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 Future<List<int>> _png() async {
   final recorder = ui.PictureRecorder();
@@ -678,7 +679,7 @@ void main() {
       note.pdfPageCount = 3;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     String call(String name, String args) => '<tool>{"name":"$name","args":$args}</tool>';
     final replies = <String>[
       [call('pdf.search', '{"query":"mitochondrion energy"}'), call('pdf.read', '{"from":2,"to":3}'), call('pdf.read', '{"from":9}')].join('\n'),

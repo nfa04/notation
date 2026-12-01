@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/util/error_log.dart';
 import 'package:notes/widgets/crash_banner.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   late Directory dir;
@@ -15,7 +16,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('error_log_test');
     now = DateTime.utc(2026, 11, 30, 10);
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(dir));
 
   test('an entry lands in the file with time, version, platform, error and stack', () async {
     final log = make();

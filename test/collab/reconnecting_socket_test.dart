@@ -28,6 +28,14 @@ class ScriptedServer {
 
   int get port => http.port;
 
+  /// The one socket that is open (the client has its answer to the upgrade a moment before the server has put the socket in the list).
+  Future<WebSocket> one() async {
+    for (var i = 0; i < 300 && sockets.length != 1; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return sockets.single;
+  }
+
   Future<void> stop() async {
     for (final s in List.of(sockets)) {
       await s.close();
@@ -104,7 +112,7 @@ void main() {
       await s.connect();
       expect(s.isUp, isTrue);
       expect(s.send('hello'), isTrue);
-      server.sockets.single.add('from the server');
+      (await server.one()).add('from the server');
       await until(() => got.isNotEmpty);
       await Future<void>.delayed(const Duration(milliseconds: 300)); // (it pings meanwhile, and the server answers)
       expect(got, ['from the server']);
@@ -115,7 +123,7 @@ void main() {
       final downs = <bool>[];
       final s = socketFor(server.port, onUp: () => ups++, onDown: downs.add);
       await s.connect();
-      await server.sockets.single.close();
+      await (await server.one()).close();
       await until(() => ups == 2);
       expect(downs, [true]);
       expect(s.isUp, isTrue);
@@ -138,7 +146,7 @@ void main() {
       final downs = <bool>[];
       final s = socketFor(server.port, persistent: false, onDown: downs.add);
       await s.connect();
-      await server.sockets.single.close();
+      await (await server.one()).close();
       await until(() => downs.isNotEmpty);
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(downs, [false]);
@@ -194,10 +202,10 @@ void main() {
       final connecting = s.connect();
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(s.isUp, isFalse);
-      server.sockets.single.add('challenge');
+      (await server.one()).add('challenge');
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(link!.isReady, isFalse);
-      server.sockets.single.add('ready');
+      (await server.one()).add('ready');
       await connecting;
       expect(s.isUp, isTrue);
       expect(link!.isReady, isTrue);
@@ -207,7 +215,7 @@ void main() {
       final s = socketFor(server.port, handshake: true);
       final refused = s.connect();
       await until(() => server.sockets.isNotEmpty);
-      await server.sockets.single.close();
+      await (await server.one()).close();
       await expectLater(refused, throwsA(predicate((e) => '$e'.contains('refused'))));
 
       final silent = socketFor(server.port, handshake: true);

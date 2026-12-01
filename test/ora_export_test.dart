@@ -12,6 +12,7 @@ import 'package:notes/models/layers.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:xml/xml.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke line({String id = 'a', Color color = const Color(0xFFFF0000), String layer = baseLayerId}) =>
     DrawingStroke(id: id, color: color, width: 8, points: [for (var i = 0; i <= 5; i++) Offset(10.0 + i * 20, 50)], layer: layer);
@@ -45,7 +46,7 @@ void main() {
   group('the page from the editor', () {
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('ora'));
-    tearDown(() => dir.deleteSync(recursive: true));
+    tearDown(() => deleteTreeSync(dir));
 
     testWidgets('the button writes an archive with a picture for each layer', (tester) async {
       tester.view.physicalSize = const Size(1600, 1000);

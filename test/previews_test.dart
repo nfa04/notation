@@ -16,6 +16,7 @@ import 'package:notes/models/pdf_models.dart';
 import 'package:notes/previews/note_preview.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -23,7 +24,7 @@ void main() {
   testWidgets('the first page of a note is drawn once, kept, and drawn again when the note changed', (tester) async {
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('previews_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final id = await repo.createNote(title: 'Pic');
       final note = (await repo.loadNote(id))!;
@@ -52,7 +53,7 @@ void main() {
       return const SizedBox();
     })));
     final dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('previews_')))!;
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final repo = (await tester.runAsync(() async => NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath))))!;
     final id = (await tester.runAsync(() => repo.createNote(title: 'Full')))!;
     final red = (await tester.runAsync(() async {
@@ -110,7 +111,7 @@ void main() {
   testWidgets('the pictures of another note stay, also when its id begins like this one', (tester) async {
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('previews_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final id = await repo.createNote(title: 'Pic');
       final leftOver = File('${dir.path}/$id-1000.png')..writeAsBytesSync([1]); // from an earlier run of the app
@@ -129,7 +130,7 @@ void main() {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('pdf_note_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final doc = pw.Document();
       doc.addPage(pw.Page(build: (_) => pw.Text('First')));
       doc.addPage(pw.Page(build: (_) => pw.Text('Second')));

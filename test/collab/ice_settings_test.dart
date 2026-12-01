@@ -12,6 +12,7 @@ import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
+import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -40,7 +41,7 @@ void main() {
     settings = SettingsRepository(db);
     secret = _Secret();
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(dir));
 
   test('without a relay only the STUN servers are used', () async {
     final ice = IceSettings(settings: settings, secret: secret);

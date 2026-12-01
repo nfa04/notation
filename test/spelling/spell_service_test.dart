@@ -9,6 +9,7 @@ import 'package:notes/spelling/spell_checker.dart';
 import 'package:notes/spelling/spell_service.dart';
 
 import 'hunspell_test.dart' show english, englishWords, german, germanWords;
+import '../support/temp_dir.dart';
 
 Future<HunspellDictionary> dict(String aff, String dic) => HunspellDictionary.parse(utf8.encode(aff), utf8.encode(dic));
 
@@ -110,7 +111,7 @@ void main() {
       downloads.clear();
       failFrequencies = false;
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     test('turning a language on downloads its dictionary and checks with it', () async {
       final service = make();

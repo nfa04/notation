@@ -8,6 +8,7 @@ import 'package:notes/scan/doc_scan.dart';
 import 'package:notes/scan/ocr_geometry.dart';
 import 'package:notes/scan/ocr_service.dart';
 import 'package:path/path.dart' as p;
+import 'support/temp_dir.dart';
 
 /// A photograph of a page: a light, slightly turned sheet on a dark table, with lines of "text" on it.
 img.Image photo() {
@@ -120,7 +121,7 @@ void main() {
 
     test('a page is read with the models (stand-ins here): lines found, read, and put together', () async {
       final dir = await Directory.systemTemp.createTemp('ocr');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final settings = <String, String>{};
       final service = OcrService(
         (k) async => settings[k],

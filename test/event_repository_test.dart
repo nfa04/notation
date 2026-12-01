@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/event_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   migrationTests();
@@ -117,7 +118,7 @@ void migrationTests() {
   for (final from in [59, 60]) {
     test('a database at version $from gets the attendees column when it is opened', () async {
       final dir = await Directory.systemTemp.createTemp('events_migration');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final path = '${dir.path}/notes.db';
       var db = await AppDatabase.open(path: path);
       // (put the file back the way a build of that version left it)

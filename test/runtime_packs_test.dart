@@ -10,13 +10,14 @@ import 'package:notes/llm/onnx_runtime_packs.dart';
 import 'package:notes/screens/acceleration_settings.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   test('a pack is a folder with a libonnxruntime.so, plain or versioned; other folders and files are left out', () async {
     final root = await Directory.systemTemp.createTemp('packs');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() => deleteTree(root));
     for (final f in ['cuda-12/libonnxruntime.so', 'migraphx/libonnxruntime.so.1.23.1', 'migraphx/libonnxruntime.so.1', 'empty/readme.txt']) {
       await File(p.join(root.path, f)).create(recursive: true);
     }
@@ -72,7 +73,7 @@ void main() {
 
   test('a pack is downloaded to a temporary folder, checked, and only then put in place; a bad manifest leaves nothing', () async {
     final root = await Directory.systemTemp.createTemp('packdl');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() => deleteTree(root));
     const lib = 'LIB';
     final sum = sha256.convert(utf8.encode(lib)).toString();
     Future<void> Function(String, String, void Function(double)) host(Map<String, dynamic> manifest, {String content = lib}) => (url, path, progress) async {
@@ -102,7 +103,7 @@ void main() {
 
   test('what the machine has decides which pack is suggested', () async {
     final sys = await Directory.systemTemp.createTemp('sys');
-    addTearDown(() => sys.delete(recursive: true));
+    addTearDown(() => deleteTree(sys));
     expect(await suggestedRuntimeDownloads(sys: sys.path), isEmpty);
     await File(p.join(sys.path, 'proc/driver/nvidia/version')).create(recursive: true);
     await File(p.join(sys.path, 'proc/driver/nvidia/version')).writeAsString('NVRM version: NVIDIA UNIX x86_64 Kernel Module  580.95.05  Mon Sep  1 2025\n');

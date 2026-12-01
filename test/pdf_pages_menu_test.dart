@@ -12,6 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke _stroke() => DrawingStroke(
   color: Colors.black,
@@ -51,7 +52,7 @@ void main() {
       note.strokes[1] = [_stroke(), _stroke()];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     // (PDFium works outside the test's clock, and a page that is loading keeps a spinner going)
     Future<void> settle() async {

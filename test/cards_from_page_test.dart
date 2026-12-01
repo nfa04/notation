@@ -19,6 +19,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/review_export.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// A plain PNG [w] x [h] pixels.
 Future<Uint8List> _png(int w, int h) async {
@@ -157,7 +158,7 @@ void main() {
     await tester.runAsync(() async {
       // (each its own file: an in-memory database is one for every opening)
       final dirs = Directory.systemTemp.createTempSync('anki_roundtrip_db');
-      addTearDown(() => dirs.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(dirs));
       final mine = await AppDatabase.open(path: '${dirs.path}/mine.db'), yours = await AppDatabase.open(path: '${dirs.path}/yours.db');
       final from = CardRepository(mine), into = CardRepository(yours);
       final png = await _png(40, 20);

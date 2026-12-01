@@ -24,6 +24,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 class _Provider extends ChangeNotifier implements TextModelProvider, ContextSized {
   _Provider({this.answer = 'It is about entropy (p. 1).', this.chars = 3000});
@@ -626,7 +627,7 @@ void main() {
       note.pdfPageCount = 2;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final provider = _Provider();
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [provider]))));
     for (var i = 0; i < 60 && find.byKey(const ValueKey('assistant-button')).evaluate().isEmpty; i++) {

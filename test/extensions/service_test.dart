@@ -7,6 +7,7 @@ import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
+import '../support/temp_dir.dart';
 
 class _Api extends ExtensionApi {
   final calls = <String>[];
@@ -54,7 +55,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('ext');
     settings = {};
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   group('installing', () {
     test('from text: it is off, with no permission, until the person says so', () async {
@@ -92,7 +93,7 @@ void main() {
       final s = make();
       await s.installZip(zipOf({'manifest.json': manifest(), 'main.js': script, '../../evil.txt': 'x'}));
       expect(File('${dir.path}/evil.txt').existsSync(), isFalse);
-      expect(Directory('${dir.path}/extensions/word-count').listSync().map((f) => f.path.split('/').last).toSet(), {'manifest.json', 'main.js'});
+      expect(Directory('${dir.path}/extensions/word-count').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toSet(), {'manifest.json', 'main.js'});
     });
   });
 

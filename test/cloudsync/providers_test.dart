@@ -14,6 +14,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/sync/caldav_service.dart';
 
 import '../collab/fake_nextcloud.dart';
+import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -253,7 +254,7 @@ void main() {
 
   late Directory dir;
   setUp(() async => dir = await Directory.systemTemp.createTemp('providers_'));
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   const signedIn = '{"access":"AT","refresh":"RT","expires":9999999999999}';
 

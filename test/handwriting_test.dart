@@ -9,6 +9,7 @@ import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/ink/ink_grouping.dart';
 import 'package:notes/ink/ink_image.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke stroke(double left, double top, double right, double bottom, {Color color = const Color(0xFF000000)}) =>
     DrawingStroke(color: color, width: 3, points: [Offset(left, top), Offset((left + right) / 2, bottom), Offset(right, top)]);
@@ -93,7 +94,7 @@ void main() {
       settings.clear();
       read.clear();
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     test('GLM-OCR reads unless the person chose another reader; a reader that is not offered is GLM-OCR', () async {
       final fresh = service();

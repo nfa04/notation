@@ -13,6 +13,7 @@ import 'package:notes/ink/ink_grouping.dart';
 import 'package:notes/ink/ink_image.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:path/path.dart' as p;
+import 'support/temp_dir.dart';
 
 /// The numbers in test/fixtures/glm_golden.json come from the Python of the model (the HF processor, `get_rope_index`):
 /// `python3 tool/handwriting_bench/glm_onnx/patches_check.py test/fixtures`.
@@ -94,7 +95,7 @@ void main() {
   group('the table of word vectors', () {
     test('a row is the whole numbers of its place times the scale of its row', () async {
       final dir = await Directory.systemTemp.createTemp('glm_table');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final path = p.join(dir.path, 'embeddings.bin');
       final file = await File(path).open(mode: FileMode.write);
       await file.setPosition(5 * glmHidden);
@@ -196,7 +197,7 @@ void main() {
     testWidgets('the service reads each line as a picture and writes the words (stand-in networks here), and the reader and the quality can be chosen', (tester) async {
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('glm_ocr');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final seen = <GlmPicture>[];
         final settings = <String, String>{};
         final glm = GlmOcrService(

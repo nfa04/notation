@@ -12,6 +12,7 @@ import 'package:notes/speech/mic_recorder.dart';
 import 'package:notes/speech/speech_to_text.dart';
 import 'package:notes/speech/whisper_timestamps.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _Mic extends ChangeNotifier implements MicRecorder {
   Float32List heard = Float32List(0);
@@ -64,7 +65,7 @@ void main() {
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
       final dir = await Directory.systemTemp.createTemp('stt_ui_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       speech = SpeechToText(settings: SettingsRepository(db), modelsRoot: () async => dir, engine: (_, _) async => _Engine());
       await speech.load();
       for (final name in speech.spec.files.keys) {
@@ -108,7 +109,7 @@ void main() {
       await tester.runAsync(() async {
         final db = await AppDatabase.open(path: inMemoryDatabasePath);
         final dir = await Directory.systemTemp.createTemp('stt_ui3_');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         speech = SpeechToText(settings: SettingsRepository(db), modelsRoot: () async => dir, engine: (_, _) async => _Engine());
         await speech.load();
         for (final name in speech.spec.files.keys) {
@@ -161,7 +162,7 @@ void main() {
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
       final dir = await Directory.systemTemp.createTemp('stt_ui2_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       speech = SpeechToText(settings: SettingsRepository(db), modelsRoot: () async => dir, download: (url, path, progress) async {});
       await speech.load();
     });

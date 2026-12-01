@@ -13,6 +13,7 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/layers.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke stroke(String layer, {double y = 50, Color color = Colors.black, double width = 20, String? id}) =>
     DrawingStroke(id: id, color: color, width: width, points: [for (var i = 0; i < 8; i++) Offset(20.0 + i * 10, y)], layer: layer);
@@ -130,7 +131,7 @@ void main() {
 
     test('a whole note exported and imported again has its layers and the layer of each line', () async {
       final dir = await Directory.systemTemp.createTemp('layerfile');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final files = NoteFileService(repo, supportDirectory: () async => dir);
       final id = await repo.createNote();
@@ -167,7 +168,7 @@ void main() {
 
     test('a database from before layers is upgraded in place', () async {
       final dir = await Directory.systemTemp.createTemp('oldlayers');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final path = '${dir.path}/notes.db';
       final db = await AppDatabase.open(path: path);
       expect((await db.rawQuery('PRAGMA table_info(strokes)')).map((c) => c['name']), contains('layer'));

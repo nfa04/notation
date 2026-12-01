@@ -10,6 +10,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/devicesync/card_sync.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// One device: its database, its cards and its side of the card sync.
 class _Device {
@@ -21,7 +22,7 @@ class _Device {
   static Future<_Device> open() async {
     // (each device its own database file)
     final dir = Directory.systemTemp.createTempSync('card_sync_');
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteTreeSync(dir));
     return _Device(await AppDatabase.open(path: '${dir.path}/notes.db'));
   }
 

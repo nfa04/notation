@@ -12,6 +12,7 @@ import 'package:notes/ink/paddle_vl.dart';
 import 'package:notes/ink/paddle_vl_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:path/path.dart' as p;
+import 'support/temp_dir.dart';
 
 void main() {
   group('the picture and the prompt', () {
@@ -96,7 +97,7 @@ void main() {
     testWidgets('the service reads each line as a picture and writes the words (stand-in networks here), and the reader can be chosen', (tester) async {
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('paddle_vl');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final seen = <PaddleVlPicture>[];
         final settings = <String, String>{};
         final paddle = PaddleVlService(

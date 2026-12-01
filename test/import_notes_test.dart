@@ -19,6 +19,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:notes/markdown/document_images.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 Uint8List zipOf(Map<String, List<int>> files) {
   final a = Archive();
@@ -311,7 +312,7 @@ void main() {
       final doc = pw.Document()..addPage(pw.Page(build: (_) => pw.Text('Slide')));
       final pdf = await doc.save();
       final copies = Directory.systemTemp.createTempSync('import_pdfs');
-      addTearDown(() => copies.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(copies));
       final source = sourceFromZip(zipOf({'V/Uni/Lecture 1.pdf': pdf, 'V/Notes.md': text('Slides: [[Lecture 1.pdf]] and ![[Lecture 1.pdf]]')}), name: 'v');
       final report = await importNotes(kind: ImportKind.obsidian, source: source, repository: repo, pdfDirectory: copies);
       expect(report.failed, isEmpty);

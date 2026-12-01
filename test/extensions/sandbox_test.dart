@@ -7,6 +7,7 @@ import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
+import '../support/temp_dir.dart';
 
 /// What the app was asked to do on behalf of the script: it has to stay empty wherever a permission is missing.
 class _Api extends ExtensionApi {
@@ -266,7 +267,7 @@ void main() {
       bus = EventBus();
       service = ExtensionService((k) async => null, (k, v) async {}, directory: () async => Directory('${dir.path}/ext'), bus: bus, addTask: (t, d) async => api.calls.add('task'));
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     Future<InstalledExtension> install(String id, String script, {List<String> permissions = const [], bool on = true, bool grant = true}) async {
       final events = permissions.contains('events.emit') ? ', "events": [{"id": "ping", "title": "Ping"}]' : '';

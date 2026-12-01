@@ -11,6 +11,7 @@ import 'package:notes/screens/share_people.dart';
 
 import '../devicesync/harness.dart';
 import 'fake_share_provider.dart';
+import '../support/temp_dir.dart';
 
 class _Unsupported extends FakeShareProvider {
   _Unsupported(super.hub, super.user);
@@ -57,7 +58,7 @@ void main() {
     root = await Directory.systemTemp.createTemp('share_ui_');
     hub = FakeShareHub();
   });
-  tearDown(() => root.delete(recursive: true));
+  tearDown(() => deleteTree(root));
 
   Future<(Device, NativeShareService)> make(WidgetTester tester, String user, {NativeShareProvider? provider}) async {
     late Device d;

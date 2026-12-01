@@ -271,7 +271,7 @@ class MergeResult {
 /// `docs/architecture.md` for why that is safe, and what a device that was away does when it comes back.
 class TextCrdt {
   /// The largest counter taken from another device (so that arithmetic on it never leaves the numbers a browser has).
-  static const maxClock = 1 << 44;
+  static const maxClock = 17592186044416; // 2^44 (written out: `1 << 44` is cut to 32 bits in a browser, which made every change from another device "bad")
   static const maxSiteLength = 64;
 
   /// How many characters (with the deleted ones) a text may have, and how many one message may bring.

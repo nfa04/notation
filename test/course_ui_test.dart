@@ -11,6 +11,7 @@ import 'package:notes/review/grades.dart';
 import 'package:notes/screens/folder_view.dart';
 import 'package:notes/screens/learning_hub.dart';
 import 'package:notes/sync/caldav_remote.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -22,7 +23,7 @@ void main() {
 
   Future<void> setUpData(WidgetTester tester) => tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('course_');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final db = await AppDatabase.open(path: '${dir.path}/n.db');
         repo = NoteRepository(db);
         cards = CardRepository(db);

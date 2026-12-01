@@ -9,6 +9,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/models/page_background.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:notes/models/rich_text.dart';
+import '../support/temp_dir.dart';
 
 DrawingStroke line(double y, {int points = 6}) =>
     DrawingStroke(color: Colors.black, width: 3, points: [for (var i = 0; i < points; i++) Offset(10.0 + i * 5, y + i)]);
@@ -50,7 +51,7 @@ class Device {
 void main() {
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('replica_'));
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(dir));
 
   List<double> ys(NoteData n, int page) => [for (final s in n.strokes[page] ?? const <DrawingStroke>[]) s.points.first.dy];
 

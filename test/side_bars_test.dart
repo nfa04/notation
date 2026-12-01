@@ -11,6 +11,7 @@ import 'package:notes/style/tool_columns.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -156,7 +157,7 @@ void main() {
       history = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/support'));
       id = await repo.createNote();
     });
-    addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, history: history)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump(const Duration(seconds: 1));

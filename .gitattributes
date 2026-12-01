@@ -1,0 +1,4 @@
+# Text files are checked out with LF on every system (on Windows the tests read files such as pubspec.yaml and the vocabulary and compare them with text that has "\n")
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

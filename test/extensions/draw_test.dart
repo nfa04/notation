@@ -10,6 +10,7 @@ import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
 import 'package:notes/models/brush.dart';
 import 'package:notes/models/canvas_models.dart';
+import '../support/temp_dir.dart';
 
 Map<String, Object?> valid([Map<String, Object?> more = const {}]) => {'id': 'inks', 'name': 'Inks', 'version': '1.0.0', ...more};
 
@@ -163,7 +164,7 @@ void main() {
       dir = await Directory.systemTemp.createTemp('ext');
       settings = {};
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     ExtensionService make() => ExtensionService((k) async => settings[k], (k, v) async => settings[k] = v, directory: () async => Directory('${dir.path}/extensions'));
     final gesture = DrawGesture(points: const [Offset(0, 0), Offset(40, 3)], color: const Color(0xFF000000), width: 2, page: const Size(100, 100));

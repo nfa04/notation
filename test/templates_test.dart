@@ -13,6 +13,7 @@ import 'package:notes/markdown/table_formulas.dart';
 import 'package:notes/templates/template_documents.dart';
 import 'package:notes/templates/templates.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -26,7 +27,7 @@ void main() {
     repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
     service = TemplateService(repo, NoteFileService(repo, supportDirectory: () async => dir), now: () => DateTime(2026, 3, 9));
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   test('a note from a page that comes with the app has its look and its words', () async {
     final lecture = service.builtIn.firstWhere((t) => t.id == 'lecture');

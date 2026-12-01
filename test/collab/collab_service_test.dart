@@ -15,6 +15,7 @@ import 'package:notes/data/note_pdfs.dart';
 import 'package:notes/collab/shared_pdf_files.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
+import '../support/temp_dir.dart';
 
 DrawingStroke line(double y) => DrawingStroke(color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)]);
 
@@ -47,7 +48,7 @@ void main() {
     await hostService.setName('Anna');
     await guestService.setName('Ben');
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(dir));
 
   CollabBinding bindingFor(NoteData note, void Function() onChange) => CollabBinding(
         note: () => note,

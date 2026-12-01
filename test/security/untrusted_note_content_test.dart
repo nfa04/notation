@@ -6,8 +6,8 @@ import 'package:notes/markdown/remote_image.dart';
 void main() {
   test('only the pictures the app keeps are read from this device', () async {
     DocumentImages.dir = '/data/images';
-    expect(DocumentImages.fileOf('image:a.png')!.path, '/data/images/a.png');
-    expect(DocumentImages.fileOf('image:../../etc/passwd')!.path, '/data/images/passwd');
+    expect(DocumentImages.fileOf('image:a.png')!.path.replaceAll('\\', '/'), '/data/images/a.png');
+    expect(DocumentImages.fileOf('image:../../etc/passwd')!.path.replaceAll('\\', '/'), '/data/images/passwd');
     expect(DocumentImages.fileOf('/home/me/.ssh/id_rsa'), isNull);
     expect(DocumentImages.fileOf('file:///home/me/photo.jpg'), isNull);
     expect(DocumentImages.fileOf('https://example.com/a.png'), isNull);

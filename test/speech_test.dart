@@ -11,6 +11,7 @@ import 'package:notes/speech/speech_to_text.dart';
 import 'package:notes/speech/whisper_timestamps.dart';
 import 'package:notes/speech/whisper_tokenizer.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _FakeWhisper implements WhisperEngine {
   final windows = <int>[];
@@ -53,7 +54,7 @@ void main() {
     final db = await AppDatabase.open(path: inMemoryDatabasePath);
     await db.delete('settings');
     final dir = await Directory.systemTemp.createTemp('stt_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final fake = _FakeWhisper();
     final service = SpeechToText(settings: SettingsRepository(db), modelsRoot: () async => dir, engine: (_, _) async => fake);
     await service.load();
@@ -113,7 +114,7 @@ void timedTests() {
     test('a long recording gets times that continue from piece to piece', () async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
       final dir = await Directory.systemTemp.createTemp('stt_t_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final service = SpeechToText(settings: SettingsRepository(db), modelsRoot: () async => dir, engine: (_, _) async => _FakeWhisper());
       await service.load();
       for (final name in service.spec.files.keys) {

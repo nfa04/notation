@@ -14,6 +14,7 @@ import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/temp_dir.dart';
 
 /// An engine whose "script" announces events: each call of [calls] goes to the app like `notation.events.emit` would.
 class _EmitEngine implements ScriptEngine {
@@ -83,7 +84,7 @@ void main() {
           directory: () async => Directory('${dir.path}/ext'), engine: ({onConsole}) => _EmitEngine(), bus: bus);
       await extensions.installSource(_manifest, 'notation.action("go", () => 1);');
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     Future<String> go([Map<String, Object?> context = const {}]) {
       final e = extensions.byId('pinger')!;
@@ -141,7 +142,7 @@ void main() {
 
   test('an automation reacts to an event that an extension announces', () async {
     final dir = await Directory.systemTemp.createTemp('extevents2');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final db = await AppDatabase.open(path: inMemoryDatabasePath);
     await db.delete('tasks');
     final tasks = TaskRepository(db);

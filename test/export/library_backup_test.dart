@@ -17,6 +17,7 @@ import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/temp_dir.dart';
 
 /// Counts the note files that exist at once: one is made, then written into the backup and dropped.
 class _Counting extends NoteFileService {
@@ -79,7 +80,7 @@ void main() {
 
   late Directory root;
   setUp(() async => root = await Directory.systemTemp.createTemp('libbackup'));
-  tearDown(() => root.delete(recursive: true));
+  tearDown(() => deleteTree(root));
 
   /// A library with notes of several kinds and rows in the other tables.
   Future<_Lib> populated(String name, {bool locked = true}) async {
@@ -172,7 +173,7 @@ void main() {
     expect(await service.unlock('note-l', 'open sesame'), isTrue);
     expect((await b.repo.loadNote('note-l'))!.documentText, secretPhrase);
     // nothing is left of the work: no .part file, no unsealed copy
-    expect(Directory('${root.path}/out').listSync().map((f) => f.path.split('/').last), ['all.notationbackup']);
+    expect(Directory('${root.path}/out').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last), ['all.notationbackup']);
   });
 
   test('a locked note is never written out in plain', () async {
@@ -392,7 +393,7 @@ void main() {
       t = t.add(const Duration(days: 1));
       await timed.writeInto(dir, keep: 2);
     }
-    final names = Directory(dir).listSync().map((f) => f.path.split('/').last).toList()..sort();
+    final names = Directory(dir).listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toList()..sort();
     expect(names, ['notation-backup-2026-12-04-080000.notationbackup', 'notation-backup-2026-12-05-080000.notationbackup', 'notes.txt']);
   });
 

@@ -16,6 +16,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// What the system adds to a keyboard: the floating cursor of iOS, the pen of an iPad and of Android, and pictures a keyboard puts in.
 final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
@@ -485,7 +486,7 @@ void main() {
         note.documentText = 'Before after';
         await repo.saveNote(note);
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();

@@ -10,6 +10,7 @@ import 'package:notes/ink/texteller_decoder.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, until, word;
 import 'texteller_test.dart' show FakeTeller, FakePix2Text, zigzag;
+import 'support/temp_dir.dart';
 
 ReadLine line(String key, double top, String? latex) => (page: 0, key: key, rect: Rect.fromLTWH(100, top, 200, 30), latex: latex);
 
@@ -127,7 +128,7 @@ void main() {
           ..writeAsBytesSync([1]);
       }
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     MathService make(FakeTeller teller, {FormulaModel model = FormulaModel.texteller}) => MathService(
           defaultModel: model,

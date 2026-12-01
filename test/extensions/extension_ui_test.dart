@@ -11,6 +11,7 @@ import 'package:notes/models/rich_text.dart';
 import 'package:notes/screens/extension_settings.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/temp_dir.dart';
 
 const manifest = '''{
   "id": "shout", "name": "Shout", "version": "1.0.0",
@@ -46,7 +47,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('extui');
     store = {};
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   testWidgets('the write dialog opens the documentation, which is the shipped docs/extensions.md', (tester) async {
     tester.view.physicalSize = const Size(1200, 2400);

@@ -48,6 +48,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'close_editor.dart';
 import 'extensions/extension_store_test.dart' show FakeStore, entryFor, manifestZip, png;
 import 'fake_study_calendar.dart';
+import 'support/temp_dir.dart';
 
 /// Guards against a screen that never goes still: a repeating animation, a periodic timer or a setState loop that keeps asking for
 /// frames while the person does nothing. That drains the battery, and the ink reader waits for 2.5 s of idle, which such a screen
@@ -564,7 +565,7 @@ void main() {
       dir = await Directory.systemTemp.createTemp('idle_store');
       saved = {};
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     Future<void> open(WidgetTester tester, ExtensionStoreClient client) async {
       size(tester, const Size(1000, 2000));

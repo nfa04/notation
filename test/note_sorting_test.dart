@@ -15,6 +15,7 @@ import 'package:notes/data/note_data.dart';
 import 'package:notes/llm/embedding_service.dart';
 import 'package:notes/screens/automations_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// Stands in for the sentence model: each word is one direction, so texts that share
 /// words are alike; and it counts how often it was asked.
@@ -274,7 +275,7 @@ void main() {
         },
       }));
     });
-    tearDown(() => root.delete(recursive: true));
+    tearDown(() => deleteTree(root));
 
     test('it mean-pools what the model gives, and makes a vector of length 1', () async {
       final seen = <List<int>>[];

@@ -158,9 +158,9 @@ void main() {
       await s.load();
       await s.install();
       expect(s.status, HandwritingStatus.installed);
-      expect(downloaded.keys.map((u) => u.split('/').last), containsAll(['model_int8.onnx', 'tokenizer.json']));
+      expect(downloaded.keys.map((u) => u.split(RegExp(r'[/\\]')).last), containsAll(['model_int8.onnx', 'tokenizer.json']));
       expect(seen.any((p) => p > 0 && p < 1), isTrue);
-      expect(dir.listSync().map((f) => f.path.split('/').last).toSet(), {'model_int8.onnx', 'tokenizer.json'});
+      expect(dir.listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toSet(), {'model_int8.onnx', 'tokenizer.json'});
     });
 
     test('a failing download is reported and leaves nothing behind', () async {

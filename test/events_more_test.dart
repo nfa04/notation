@@ -18,6 +18,7 @@ import 'package:notes/markdown/mention.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -38,7 +39,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('events_more_');
     audio = AudioRepository(db, root: () async => dir);
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 60));
 

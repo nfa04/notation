@@ -13,6 +13,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 class _Editor implements NoteEditorHandle {
   final List<String> lines;
@@ -272,7 +273,7 @@ void main() {
       note.pdfPageCount = 1;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final key = GlobalKey();
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: key, noteId: id, repository: repo)));
     for (var i = 0; i < 60 && (find.byType(Image).evaluate().isEmpty); i++) {

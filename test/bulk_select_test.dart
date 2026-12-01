@@ -6,6 +6,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/dashboard_view.dart';
 import 'package:notes/screens/folder_view.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -14,7 +15,7 @@ void main() {
     late NoteRepository repo;
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('bulk_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       repo = NoteRepository(await AppDatabase.open(path: '${dir.path}/n.db')); // (a database of its own: the in-memory one is shared)
       for (final t in titles) {
         await repo.createNote(title: t);

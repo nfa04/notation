@@ -7,6 +7,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/history/note_history.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke line(String id, double y) =>
     DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(100.0 + i * 5, y + i)]);
@@ -38,7 +39,7 @@ void main() {
       await history.snapshot(id, manual: true, label: 'Exam');
       await repo.saveNote((await repo.loadNote(id))!..strokes[0]!.add(line('s3', 500))); // not in any version yet
     });
-    addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
 
     Future<void> settle() async {
       // (not pumpAndSettle: a spinner in the editor never settles)
@@ -130,7 +131,7 @@ void main() {
       await history.snapshot(id, manual: true, label: 'Start');
       await repo.saveNote((await repo.loadNote(id))!..strokes[0]!.addAll([by('s3', 300, 'Ben'), by('s4', 400, 'Ben'), by('s5', 500, 'Anna')]));
     });
-    addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
 
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
@@ -189,7 +190,7 @@ void main() {
       await repo.saveNote((await repo.loadNote(id))!..strokes = {0: [by('s1', 100, '$ben1:Ben'), by('s2', 200, '$ben2:Ben'), by('s3', 300, '$ben2:Ben'), by('s4', 400, 'Anna')]});
       await history.snapshot(id, manual: true, label: 'Now');
     });
-    addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
 
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {
@@ -238,7 +239,7 @@ void main() {
       await repo.saveNote((await repo.loadNote(id))!..strokes[0]!.add(line('s2', 300)));
       await history.snapshot(id);
     });
-    addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
 
     Future<void> settle() async {
       for (var i = 0; i < 6; i++) {

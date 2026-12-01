@@ -22,6 +22,7 @@ import 'package:notes/sync/device_calendar_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'cloudsync/memory_cloud_folder.dart';
+import 'support/temp_dir.dart';
 
 class _Editor implements NoteEditorHandle {
   final String title;
@@ -184,11 +185,11 @@ void main() {
 
     test('the PDF goes to the folder, named after the note', () async {
       final dir = await Directory.systemTemp.createTemp('auto_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await service.add(Automation(id: '1', event: AutomationEvent.noteClosed, action: AutomationAction.exportPdf, params: {'dir': '${dir.path}/sub'}));
       final editor = _Editor('My/Note');
       final out = await service.run(AutomationEvent.noteClosed, noteId: 'n', title: 'My/Note', editor: editor);
-      expect(editor.exported, '${dir.path}/sub/My_Note.pdf');
+      expect(editor.exported!.replaceAll('\\', '/'), '${dir.path.replaceAll('\\', '/')}/sub/My_Note.pdf');
       expect(File('${dir.path}/sub/My_Note.pdf').existsSync(), isTrue);
       expect(out.single, startsWith('Exported to'));
     });

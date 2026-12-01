@@ -14,6 +14,7 @@ import 'package:notes/export/note_markdown.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/search/search_query.dart';
+import 'support/temp_dir.dart';
 
 TextBoxWidgetModel box(String id, double x, double y, String text) => TextBoxWidgetModel(id: id, position: Offset(x, y), initialText: text);
 
@@ -78,7 +79,7 @@ void main() {
     setUpAll(AppDatabase.initFfi);
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('md'));
-    tearDown(() => dir.deleteSync(recursive: true));
+    tearDown(() => deleteTreeSync(dir));
 
     testWidgets('the button is there and the note is written as a Markdown file', (tester) async {
       tester.view.physicalSize = const Size(1600, 1000);

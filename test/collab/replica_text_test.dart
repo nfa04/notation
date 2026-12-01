@@ -8,6 +8,7 @@ import 'package:notes/collab/replica.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/rich_text.dart';
+import '../support/temp_dir.dart';
 
 /// A device with a note, as in replica_test.dart, but what it sends goes through JSON (as it does over a link).
 class Dev {
@@ -55,7 +56,7 @@ class Dev {
 void main() {
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('replica_text_'));
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(dir));
 
   /// Two devices that both have a box with [text].
   (Dev, Dev) pair(String text) {

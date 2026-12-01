@@ -156,6 +156,8 @@ class PluginReadAloud extends BaseReadAloud {
   Future<void> stop() async {
     _session++;
     _finish();
+    // (nothing is being read: there is nothing to ask the system to stop - and a screen that closes has no call left hanging)
+    if (!speaking && !preparing) return;
     try {
       await _tts.stop().timeout(const Duration(seconds: 2));
     } catch (_) {}

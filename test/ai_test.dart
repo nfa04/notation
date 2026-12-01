@@ -19,6 +19,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// A provider that answers with a fixed text, growing it word by word.
 class _FakeProvider extends ChangeNotifier implements TextModelProvider {
@@ -677,7 +678,7 @@ void main() {
     final db = await tester.runAsync(() => AppDatabase.open(path: inMemoryDatabasePath));
     await tester.runAsync(() => db!.delete('settings', where: "key LIKE 'ai_%'"));
     final dir = await tester.runAsync(() => Directory.systemTemp.createTemp('picker_'));
-    addTearDown(() => dir!.delete(recursive: true));
+    addTearDown(() => deleteTree(dir!));
     final provider = OnnxChatProvider(
       settings: SettingsRepository(db!),
       ram: () async => 3700,

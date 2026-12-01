@@ -10,6 +10,7 @@ import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/temp_dir.dart';
 
 class _Vault implements PassphraseVault {
   final Map<String, String> kept = {};
@@ -51,7 +52,7 @@ void main() {
     sealedNotes.clear();
     locks = service();
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   /// A note with a drawing, a text box, a written document and a picture on disk.
   Future<(String, String)> secretNote() async {

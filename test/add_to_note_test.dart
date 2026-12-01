@@ -11,6 +11,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -226,7 +227,7 @@ void main() {
 
   test('a kept text goes with the note in its file', () async {
     final dir = await Directory.systemTemp.createTemp('kept_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final db = await AppDatabase.open(path: '${dir.path}/n.db');
     final notes = NoteRepository(db);
     final service = NoteFileService(notes, supportDirectory: () async => dir);

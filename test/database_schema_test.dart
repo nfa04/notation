@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/point_codec.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -58,7 +59,7 @@ void main() {
 
   test('a version 1 database is upgraded with the folder image column', () async {
     final dir = await Directory.systemTemp.createTemp('schema_upgrade_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final path = '${dir.path}/old.db';
 
     final old = await databaseFactory.openDatabase(path,
@@ -88,7 +89,7 @@ void main() {
 
   test('an upgraded note starts upright on A4', () async {
     final dir = await Directory.systemTemp.createTemp('schema_upgrade_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final path = '${dir.path}/old.db';
     final old = await databaseFactory.openDatabase(path,
         options: OpenDatabaseOptions(
@@ -126,7 +127,7 @@ void main() {
 
   test('a database that was numbered 29 before it had the margin and branch columns gets them', () async {
     final dir = await Directory.systemTemp.createTemp('schema_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final path = '${dir.path}/old.db';
     final fresh = await AppDatabase.open(path: path);
     await fresh.close();

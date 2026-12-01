@@ -16,6 +16,7 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart';
+import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -200,7 +201,7 @@ void main() {
   group('other storage services', () {
     test('any service that stores a sealed file can be offered next to Nextcloud, and may fetch its own links', () async {
       final root = await Directory.systemTemp.createTemp('cloudshare2_');
-      addTearDown(() => root.delete(recursive: true));
+      addTearDown(() => deleteTree(root));
       final db = await AppDatabase.open(path: '${root.path}/a.db');
       Directory('${root.path}/s').createSync();
       final notes = NoteRepository(db);

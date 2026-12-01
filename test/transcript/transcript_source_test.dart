@@ -9,6 +9,7 @@ import 'package:notes/extensions/script_engine.dart';
 import 'package:notes/transcript/script_result.dart';
 import 'package:notes/transcript/transcript.dart';
 import 'package:notes/transcript/transcript_source.dart';
+import '../support/temp_dir.dart';
 
 Map<String, Object?> valid([Map<String, Object?> more = const {}]) => {'id': 'videos', 'name': 'Videos', 'version': '1.0.0', ...more};
 const _source = {'id': 'site', 'title': 'The site', 'hint': 'A link'};
@@ -102,7 +103,7 @@ void main() {
       dir = await Directory.systemTemp.createTemp('ext');
       settings = {};
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     ExtensionService make({ExtensionFetch? fetch}) =>
         ExtensionService((k) async => settings[k], (k, v) async => settings[k] = v, directory: () async => Directory('${dir.path}/extensions'), fetch: fetch);

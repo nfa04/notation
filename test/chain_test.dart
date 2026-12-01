@@ -18,6 +18,7 @@ import 'package:notes/style/platform_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
+import 'support/temp_dir.dart';
 
 const _text = 'A binary heap keeps its largest item at the root. The swim function restores the heap property after an insertion by '
     'exchanging a node with its parent while it is larger.';
@@ -42,7 +43,7 @@ void main() {
     model = FakeModel('Heaps keep the biggest item on top.');
     dir = await Directory.systemTemp.createTemp('chain');
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<AutomationService> service() async {
     final s = AutomationService(notes, tasks,
@@ -102,7 +103,7 @@ void main() {
     expect(await boxes(id), [_text, '**Summary**\nHeaps keep the biggest item on top.']);
     expect((await tasks.listTasks()).single.title, 'Check: Added a text box to page 1');
     expect(await tags.tagsOf(id), ['summarized']);
-    expect(Directory(dest).listSync().map((f) => f.path.split('/').last), [startsWith('Heaps')]);
+    expect(Directory(dest).listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last), [startsWith('Heaps')]);
     final run = s.runsOf('c').single;
     expect(run.result, startsWith('1. Added a text box to page 1 2. Added the task'));
     expect(run.result, contains('4. Saved as'));

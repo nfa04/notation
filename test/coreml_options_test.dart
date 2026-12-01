@@ -3,11 +3,12 @@ import 'dart:io';
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/llm/onnx_session.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('coreml_options_test'));
-  tearDown(() => tmp.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(tmp));
 
   test('CoreML gets the MLProgram format and a cache folder named by the file', () async {
     final models = Directory('${tmp.path}/models/glm_ocr')..createSync(recursive: true);
@@ -18,7 +19,7 @@ void main() {
     expect(options['MLComputeUnits'], 'ALL');
     final folder = options['ModelCacheDirectory']!;
     expect(Directory(folder).existsSync(), isTrue);
-    expect(folder.split('/').last, startsWith('glm_ocr_vision.onnx-3-'));
+    expect(folder.split(RegExp(r'[/\\]')).last, startsWith('glm_ocr_vision.onnx-3-'));
     expect(await coreMlOptions(file.path, root: root), options, reason: 'the same file gets the same folder');
   });
 
@@ -30,7 +31,7 @@ void main() {
     final root = Directory('${tmp.path}/cache');
     final oldVision = await coreMlCacheFolder(vision.path, root: root);
     final gpuFolder = await coreMlCacheFolder(gpu.path, root: root);
-    expect(gpuFolder!.split('/').last, matches(RegExp(r'^glm_ocr_vision-gpu\.onnx-1-\d+-2-\d+$')), reason: 'the weights file is in the name');
+    expect(gpuFolder!.split(RegExp(r'[/\\]')).last, matches(RegExp(r'^glm_ocr_vision-gpu\.onnx-1-\d+-2-\d+$')), reason: 'the weights file is in the name');
 
     vision.writeAsBytesSync([1, 2, 3, 4]); // (a new version of the model)
     final newVision = await coreMlCacheFolder(vision.path, root: root);
@@ -61,7 +62,7 @@ void main() {
     final small = (await coreMlOptions(gpu.path, fixed: {'4*m': 240}, root: root))['ModelCacheDirectory']!;
     final large = (await coreMlOptions(gpu.path, fixed: {'4*m': 960}, root: root))['ModelCacheDirectory']!;
     expect(small, isNot(large), reason: 'CoreML keys its cache by the path only: one folder for two sizes gives one the other\'s model');
-    expect(small.split('/').last, '4_m-240');
+    expect(small.split(RegExp(r'[/\\]')).last, '4_m-240');
     expect(Directory(small).parent.path, Directory(large).parent.path);
     expect((await coreMlOptions(gpu.path, fixed: {'4*m': 240}, root: root))['ModelCacheDirectory'], small, reason: 'built once, found again');
 
