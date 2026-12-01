@@ -38,3 +38,6 @@ enum PageFormat {
   /// Height divided by width, turned on its side if [landscape].
   double aspect({required bool landscape}) => landscape ? 1 / ratio : ratio;
 }
+
+/// The width of a page of an imported PDF in the page space (an A4 sheet of the blank notebook is as wide): every PDF page is fitted to it.
+const double basePageWidth = 800.0;

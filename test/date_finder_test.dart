@@ -238,7 +238,7 @@ void main() {
     });
 
     test('the date and what it has to do with exporting', () {
-      expect(AutomationAction.exportPdf.worksAfter(AutomationEvent.dateFound), isFalse);
+      expect(AutomationAction.exportPdf.worksAfter(AutomationEvent.dateFound), isTrue); // (the note need not be open: it is exported from what is stored)
       expect(AutomationAction.addTask.worksAfter(AutomationEvent.dateFound), isTrue);
       expect(AutomationAction.moveToFolder.worksAfter(AutomationEvent.dateFound), isTrue);
     });

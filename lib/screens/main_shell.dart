@@ -1107,6 +1107,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _lockTimer?.cancel();
     _keptTimer?.cancel();
     _app.automations?.openEditor = null;
+    _app.exporter?.host = null;
     WidgetsBinding.instance.removeObserver(this);
     _app.collab?.removeListener(_collabChanged);
     _links?.cancel();
@@ -1136,6 +1137,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       _markSignedIn();
     }
     _app.automations?.openEditor = _editorOf; // (a note that is open is changed through its editor)
+    _app.exporter?.host = () => mounted ? context : null; // (text and formulas are drawn out of sight here for a note that is not open)
     _graphs.addListener(_graphsChanged);
     _app.planner?.facts = GraphStudyFacts(_graphs); // (the quizzes of study sessions)
     // (runs of pages cut by their topics, where the person asks for it)
@@ -1504,6 +1506,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     switch (place) {
       case 1:
         return FolderView(
+          exporter: _app.exporter,
           collab: _app.collab,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,

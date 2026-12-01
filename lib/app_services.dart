@@ -37,6 +37,7 @@ import 'spelling/spell_service.dart';
 import 'shortcuts/shortcut_service.dart';
 import 'style/accessibility.dart';
 import 'style/app_theme.dart';
+import 'export/note_export_service.dart';
 import 'style/style_service.dart';
 import 'style/stylus_settings.dart';
 import 'sync/caldav_service.dart';
@@ -72,6 +73,9 @@ class AppServices {
   final HandwritingService? handwriting;
   final MathService? math;
   final AutomationService? automations;
+
+  /// Exports a note from what is stored, with no editor; null in tests that do not need it.
+  final NoteExportService? exporter;
   final LlmService? llm;
   final EmbeddingService? embeddings;
   final NoteFileService? noteFiles;
@@ -167,6 +171,7 @@ class AppServices {
     this.handwriting,
     this.math,
     this.automations,
+    this.exporter,
     this.llm,
     this.embeddings,
     this.noteFiles,

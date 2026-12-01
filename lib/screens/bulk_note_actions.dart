@@ -1,11 +1,16 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:file_picker/file_picker.dart';
+import 'dart:async' show unawaited;
+import 'dart:io' show Directory;
 
 import '../data/note_repository.dart';
+import '../export/note_export_service.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'folder_picker.dart';
+import '../style/platform_dialog.dart';
 
 /// Whether a click should add to a selection instead of opening (a Ctrl or Cmd click, as in a file manager).
 bool get selectModifierPressed => HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
@@ -25,6 +30,46 @@ Future<bool> moveNotesTo(BuildContext context, NoteRepository repository, List<S
     await repository.moveNote(id, target.$1);
   }
   return true;
+}
+
+/// Asks for a folder and exports [ids] into it, one file each (`pdf` or `markdown`), with a progress window that can be cancelled. Locked
+/// notes are skipped; what was done (and what was skipped) is told when it is over. Returns what the export came to; null when the person
+/// chose no folder.
+Future<BulkExportResult?> exportNotesTo(BuildContext context, NoteExportService exporter, List<String> ids, String format, {String? folder}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final dir = folder ?? await FilePicker.getDirectoryPath(dialogTitle: tr('Export notes'));
+  if (dir == null || !context.mounted) return null;
+  final progress = ValueNotifier<(int, int)>((0, ids.length));
+  var cancelled = false;
+  var shown = true;
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => PlatformAlertDialog(
+      title: Text(tr('Export notes')),
+      content: ValueListenableBuilder<(int, int)>(
+        valueListenable: progress,
+        builder: (context, p, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text.verbatim(tr('Exporting {done} of {total}', {'done': '${p.$1}', 'total': '${p.$2}'})),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(value: p.$2 == 0 ? null : p.$1 / p.$2),
+        ]),
+      ),
+      actions: [TextButton(key: const ValueKey('export-cancel'), onPressed: () => cancelled = true, child: Text(tr('Cancel')))],
+    ),
+  ).whenComplete(() => shown = false));
+  BulkExportResult? result;
+  try {
+    result = await exporter.exportMany(ids, format, Directory(dir), progress: (done, total) => progress.value = (done, total), cancelled: () => cancelled);
+  } finally {
+    if (shown && navigator.mounted) navigator.pop();
+    progress.dispose();
+  }
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text.verbatim(result.message)));
+  return result;
 }
 
 /// Moves notes to the trash at once and says so, with an Undo that brings them back: the trash keeps them for 30 days, so there is
@@ -69,6 +114,9 @@ class SelectionBar extends StatefulWidget implements PreferredSizeWidget {
   final ValueChanged<bool> onFavorite;
   final bool allFavorite;
 
+  /// Exports the selected notes as files (told `pdf` or `markdown`); null: not offered.
+  final ValueChanged<String>? onExport;
+
   const SelectionBar({
     super.key,
     required this.count,
@@ -79,6 +127,7 @@ class SelectionBar extends StatefulWidget implements PreferredSizeWidget {
     required this.onDelete,
     required this.onFavorite,
     required this.allFavorite,
+    this.onExport,
   });
 
   @override
@@ -120,6 +169,18 @@ class _SelectionBarState extends State<SelectionBar> {
           icon: const Icon(Symbols.select_all),
           onPressed: count == total ? null : onSelectAll,
         ),
+        if (widget.onExport != null)
+          PopupMenuButton<String>(
+            key: const ValueKey('selection-export'),
+            tooltip: tr('Export'),
+            enabled: count != 0,
+            icon: const Icon(Symbols.ios_share),
+            onSelected: widget.onExport,
+            itemBuilder: (context) => [
+              PopupMenuItem(key: const ValueKey('selection-export-pdf'), value: 'pdf', child: Text(tr('Export as PDF...'))),
+              PopupMenuItem(key: const ValueKey('selection-export-markdown'), value: 'markdown', child: Text(tr('Export as Markdown...'))),
+            ],
+          ),
         IconButton(
           key: const ValueKey('selection-star'),
           tooltip: tr(allFavorite ? 'Remove from favourites' : 'Add to favourites'),

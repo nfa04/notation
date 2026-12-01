@@ -64,6 +64,7 @@ class McpService extends ChangeNotifier {
   bool _enabled = false;
   bool _canChange = true;
   bool _allowDeletions = false;
+  String? _exportFolder;
   int _port = defaultPort;
   String? _token;
   String? _error;
@@ -76,6 +77,9 @@ class McpService extends ChangeNotifier {
 
   /// Whether an agent may delete without the person being asked each time (off unless the person turned it on).
   bool get allowDeletions => _allowDeletions;
+
+  /// The folder agents may write exported notes into; null: they may not export.
+  String? get exportFolder => _exportFolder;
 
   /// What a request has to present; null before [load].
   String? get token => _token;
@@ -109,6 +113,8 @@ class McpService extends ChangeNotifier {
     _enabled = await _read(_enabledKey) == '1';
     _canChange = await _read(_accessKey) != 'read';
     _allowDeletions = await _read(_deletionsKey) == '1';
+    final folder = (await _read(mcpExportFolderSetting))?.trim();
+    _exportFolder = folder == null || folder.isEmpty ? null : folder;
     final port = int.tryParse(await _read(_portKey) ?? '');
     if (port != null && port >= 1024 && port <= 65535) _port = port;
     try {
@@ -156,6 +162,13 @@ class McpService extends ChangeNotifier {
   Future<void> setAllowDeletions(bool on) async {
     _allowDeletions = on;
     await _write(_deletionsKey, on ? '1' : '0');
+    notifyListeners();
+  }
+
+  /// The folder agents export notes into (null: none).
+  Future<void> setExportFolder(String? path) async {
+    _exportFolder = path == null || path.trim().isEmpty ? null : path.trim();
+    await _write(mcpExportFolderSetting, _exportFolder ?? '');
     notifyListeners();
   }
 

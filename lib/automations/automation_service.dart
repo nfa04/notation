@@ -30,6 +30,7 @@ import '../citations/source.dart';
 import '../data/card_repository.dart';
 import '../data/note_file_service.dart';
 import '../export/library_backup.dart';
+import '../export/note_export_service.dart';
 import '../data/app_secure_storage.dart' show appSecureStorage;
 import '../sync/caldav_service.dart' show KeystoreSecretStore, SecretStore;
 import '../data/note_repository.dart';
@@ -46,56 +47,8 @@ import 'rule_writer.dart';
 import 'note_sorter.dart';
 import 'todo_finder.dart';
 import '../l10n/language.dart';
-
-/// The open note, as far as an automation can use it.
-abstract class NoteEditorHandle {
-  /// Completes once the note is loaded and shown.
-  Future<void> get ready;
-
-  /// Writes what is changed in the note to the database now.
-  Future<void> saveNow();
-
-  String get noteTitle;
-
-  /// Writes the note as a PDF to [path]; null if it worked, else why not.
-  Future<String?> exportPdfTo(String path);
-
-  /// The lines of text of the imported PDF (empty for a note without one).
-  Future<List<String>> pdfTextLines();
-}
-
-/// An editor that was kept out of sight and is shown again: it takes what came to the note meanwhile (from the cloud, from another
-/// device) unless the person changed it here.
-abstract class StoreRefreshable {
-  Future<void> refreshFromStore();
-}
-
-/// An editor that can be given a title from outside (the note it shows has no title yet). A note that is open must be named through its
-/// editor, which writes its own title back when it saves.
-abstract class TitleSetter {
-  void setNoteTitle(String title);
-}
-
-/// An editor that can make pictures of its pages and save them where it is told.
-abstract class ImageExporter {
-  /// Saves a PNG of each page into [dir] in the size of [preset]; says what it did.
-  Future<String> exportImagesInto(String dir, ImagePreset preset);
-}
-
-/// An editor that can write its PDF without being kept open for all of it.
-abstract class PdfExportStarter {
-  /// Starts writing the note as a PDF to [path]: what needs the open editor (laying out the pages) is done when this completes; the
-  /// future it gives completes when the file is written (null if it worked, else why not). Reading the handwriting under the ink,
-  /// which takes long, lies in between: the note can be left or closed meanwhile.
-  Future<Future<String?>> startPdfExport(String path);
-}
-
-/// An editor that can read the writing on its pages ahead of time (see `InkPrefetcher`).
-abstract class InkPreparer {
-  /// Starts reading the strokes that lie close together as text ([text]) and as formulas ([math]) in the
-  /// background while the note is worked on. Says what it will do, or why it cannot.
-  Future<String> prepareInk({required bool text, required bool math});
-}
+import '../models/editor_handles.dart';
+export '../models/editor_handles.dart';
 
 /// What reading the dates of a PDF came to.
 class ScanReport {
@@ -397,6 +350,9 @@ class AutomationService extends ChangeNotifier {
   final EventBus bus;
   void Function()? _unlisten;
 
+  /// Exports a note from what is stored, for a note that is not open in an editor; null: only an open note can be exported.
+  final NoteExportService? _exporter;
+
   AutomationService(
     this._notes,
     this._tasks, {
@@ -419,7 +375,9 @@ class AutomationService extends ChangeNotifier {
     EventBus? bus,
     SecretStore Function(String ruleId)? backupSecret,
     Authorship? authorship,
+    NoteExportService? exporter,
   })  : bus = bus ?? EventBus(),
+        _exporter = exporter,
         _backupSecret = backupSecret ?? ((id) => KeystoreSecretStore(appSecureStorage, 'backup_passphrase_$id')),
         authorship = authorship ?? Authorship(),
         _cloudAccounts = cloudAccounts,
@@ -1520,10 +1478,10 @@ class AutomationService extends ChangeNotifier {
 
   /// Writes the note as a PDF into [dir] (a folder, `/` between the names) of the cloud account [providerId] - the account is the one
   /// connected on this device, so a rule that is synced works on every device that has the account, wherever its own folders are.
-  Future<String> _exportPdfToCloud(Automation a, NoteEditorHandle editor, String providerId, String dir, String? noteId, String title, AutomationEvent? event) async {
+  Future<String> _exportPdfToCloud(Automation a, NoteEditorHandle? editor, String providerId, String dir, String? noteId, String title, AutomationEvent? event) async {
     final (provider, why) = _cloudAccount(providerId);
     if (provider == null) return why!;
-    await editor.ready;
+    await editor?.ready;
     final temp = await Directory.systemTemp.createTemp('notation_pdf');
     final name = '${safeFileName(title)}.pdf';
     final file = p.join(temp.path, name);
@@ -1547,14 +1505,23 @@ class AutomationService extends ChangeNotifier {
   /// Writes the PDF of [editor] to [file] and says what [finish] makes of it. An editor that can ([PdfExportStarter]) is needed only
   /// until its pages are laid out: reading the handwriting under the ink and writing the file go on in the background, so that a
   /// note being left (its "closed" rules run first) is not held up by them. A chain waits for all of it (the next step needs the file).
-  Future<String> _writePdf(Automation a, NoteEditorHandle editor, String file, String? noteId, String title, AutomationEvent? event,
+  Future<String> _writePdf(Automation a, NoteEditorHandle? editor, String file, String? noteId, String title, AutomationEvent? event,
       Future<String> Function(Future<String?> written) finish) async {
-    if (editor is! PdfExportStarter || Zone.current[_inlineKey] == true) return finish(editor.exportPdfTo(file));
+    // (a note that is not open is exported from what is stored; one that is open, through its editor, which has what is not saved yet)
+    final exporter = _exporter;
+    final inline = Zone.current[_inlineKey] == true;
     final Future<String?> written;
-    try {
-      written = await (editor as PdfExportStarter).startPdfExport(file);
-    } catch (e) {
-      return finish(Future<String?>.value('$e'));
+    if (editor == null) {
+      if (exporter == null || noteId == null) return finish(Future<String?>.value(tr('This note cannot be exported from here')));
+      if (inline) return finish(exporter.writePdf(noteId, file));
+      written = exporter.writePdf(noteId, file);
+    } else {
+      if (editor is! PdfExportStarter || inline) return finish(editor.exportPdfTo(file));
+      try {
+        written = await (editor as PdfExportStarter).startPdfExport(file);
+      } catch (e) {
+        return finish(Future<String?>.value('$e'));
+      }
     }
     _deferred();
     _pdfQueue = _pdfQueue.then((_) async {
@@ -1582,10 +1549,10 @@ class AutomationService extends ChangeNotifier {
       case AutomationAction.exportPdf:
         final dir = a.params['dir'];
         if (dir == null || dir.trim().isEmpty) return tr('No folder chosen for the PDF');
-        if (editor == null) return tr('The note was not open');
+        if (editor == null && (_exporter == null || noteId == null)) return tr('This note cannot be exported from here');
         final cloud = a.params['cloud'];
         if (cloud != null && cloud.isNotEmpty) return _exportPdfToCloud(a, editor, cloud, dir.trim(), noteId, title, event);
-        await editor.ready;
+        await editor?.ready;
         await Directory(dir).create(recursive: true);
         final path = p.join(dir, '${safeFileName(title)}.pdf');
         return _writePdf(a, editor, path, noteId, title, event, (written) async {
@@ -1672,10 +1639,13 @@ class AutomationService extends ChangeNotifier {
       case AutomationAction.exportImages:
         final dir = (a.params['dir'] ?? '').trim();
         if (dir.isEmpty) return tr('No folder chosen for the pictures');
-        if (editor is! ImageExporter) return tr('The note was not open');
         final preset = ImagePreset.values.where((p) => p.name == a.params['preset']).firstOrNull ?? ImagePreset.screen;
         await Directory(dir).create(recursive: true);
-        return (editor as ImageExporter).exportImagesInto(dir, preset);
+        // (a note that is open is drawn by its editor, which has what is not saved yet; any other from what is stored)
+        if (editor is ImageExporter) return (editor as ImageExporter).exportImagesInto(dir, preset);
+        final exporter = _exporter;
+        if (exporter == null || noteId == null) return tr('This note cannot be exported from here');
+        return exporter.writeImagesInto(noteId, dir, preset);
       case AutomationAction.addCitation:
         return _citeCaptured(title, data);
       case AutomationAction.askAboutNote:

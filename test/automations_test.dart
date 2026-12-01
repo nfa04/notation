@@ -83,7 +83,8 @@ void main() {
 
     test('what follows what', () {
       expect(AutomationAction.exportPdf.worksAfter(AutomationEvent.noteClosed), isTrue);
-      expect(AutomationAction.exportPdf.worksAfter(AutomationEvent.noteCreated), isFalse); // not open in the editor
+      expect(AutomationAction.exportPdf.worksAfter(AutomationEvent.noteCreated), isTrue); // (a closed note is exported from what is stored)
+      expect(AutomationAction.exportPdf.worksAfter(AutomationEvent.appStarted), isFalse); // no note
       expect(AutomationAction.moveToFolder.worksAfter(AutomationEvent.appStarted), isFalse); // no note
       expect(AutomationAction.addTask.worksAfter(AutomationEvent.appStarted), isTrue);
       // reading the writing ahead of time is for the note that is open, while it is open
@@ -220,7 +221,7 @@ void main() {
 
     test('what cannot be done is said, not thrown', () async {
       await service.add(const Automation(id: '1', event: AutomationEvent.noteClosed, action: AutomationAction.exportPdf, params: {'dir': '/tmp/x'}));
-      expect((await service.run(AutomationEvent.noteClosed, noteId: 'n', title: 'T')).single, 'The note was not open');
+      expect((await service.run(AutomationEvent.noteClosed, noteId: 'n', title: 'T')).single, 'This note cannot be exported from here'); // (no exporter in this service: a closed note is not drawn)
       await service.add(const Automation(id: '2', event: AutomationEvent.noteClosed, action: AutomationAction.addTask, params: {'title': ' '}));
       expect(await service.run(AutomationEvent.noteClosed, title: 'T'), contains('The task has no text'));
     });

@@ -118,6 +118,7 @@ import 'mcp/mcp_service.dart';
 import 'mcp/mcp_support.dart';
 import 'profile/user_profile.dart';
 import 'features/feature.dart';
+import 'export/note_export_service.dart';
 import 'screens/intro_screen.dart';
 import 'screens/intro_look.dart';
 import 'screens/intro_models.dart';
@@ -495,7 +496,16 @@ Future<void> _start() async {
       embeddings.unload();
     }
   });
+  // exports a note from what is stored (a closed note, a lot of notes, an automation, an agent); a screen gives it a place to draw on
+  final exporter = NoteExportService(
+    repository,
+    citations: citations,
+    stylus: stylus,
+    readInk: (strokes) => aiSwitch.enabled ? handwriting.recognize(strokes) : throw StateError('The AI features are turned off.'),
+    inkReady: () => aiSwitch.enabled && features.on(Feature.handwriting) && handwriting.status == HandwritingStatus.installed,
+  );
   final automations = AutomationService(
+    exporter: exporter,
     repository,
     tasks,
     noteFiles: noteFiles,
@@ -542,6 +552,8 @@ Future<void> _start() async {
             tags: tags,
             history: history,
             editorOf: (id) => automations.openEditor?.call(id),
+            exporter: exporter,
+            exportFolder: () => settings.get(mcpExportFolderSetting),
             cards: cards,
             bookmarks: bookmarks,
             calendar: CalendarAccess.of(caldav: caldav, device: device, ics: ics),
@@ -576,6 +588,7 @@ Future<void> _start() async {
       math: math,
       aiSwitch: aiSwitch,
       automations: automations,
+      exporter: exporter,
       llm: llm,
       embeddings: embeddings,
       memory: memory,

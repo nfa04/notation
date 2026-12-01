@@ -170,6 +170,10 @@ Switches, sliders, check boxes and spinners are made with their `.adaptive` cons
 5. Words in English in the code, a line in `german.dart`.
 6. A unit test for the logic, a widget test for the screen, and a short section in the README for what the person sees.
 
+## Exporting a note without the editor
+
+`NoteExportService` (`lib/export/note_export_service.dart`) exports a note from what is stored: a PDF, pictures, SVG, OpenRaster, Markdown. The drawing code (`note_pdf_export.dart`, `note_pictures.dart`) reads an `ExportScene` (`export_scene.dart`): what is on the pages, the layers, the page sizes, and the few things only a screen can say (a text box's laid-out height, a PDF page as a picture, a place to draw text out of sight). The open editor makes a scene from what it holds in memory (`_exportScene`), the service makes one from `loadNote`, so a closed note, a whole folder (`exportMany`, the selection's Export button), an automation and the MCP tool `export_note` all use the same code. Text, formulas and written documents are drawn by widgets: the service gets a place for that from the shell (`host`); without one a PDF writes formulas as they are and a picture of text fails with a message. Locked notes are refused.
+
 ## Handwriting as text in an exported PDF
 
 A PDF viewer selects, copies and searches text it finds in the file, and finds none in a line drawn with a pen. `lib/export/pdf_ink_text.dart` puts
@@ -184,7 +188,7 @@ the text of the handwriting under the ink, in PDF text mode 3 (neither filled no
 * Only the strokes the page shows are used: nothing from a hidden layer is read or written into the file.
 * The font is the built in Helvetica, which costs the file nothing; letters it cannot write (Greek, say) are left out. A font to embed would carry them,
   and the file would grow by its size.
-* It is in `_buildOverlayPage`, so it holds for all three exports (a note, an imported PDF with the overlay merged on, the rasterised fallback). The
+* It is in `buildOverlayPage` (`lib/export/note_pdf_export.dart`), so it holds for all three exports (a note, an imported PDF with the overlay merged on, the rasterised fallback). The
   setting `pdf_handwriting_text` (on unless `0`) switches it off. Formulas (LaTeX) are not put in.
 
 ## Brush lines in an exported PDF

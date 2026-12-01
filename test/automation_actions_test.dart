@@ -304,7 +304,7 @@ void main() {
       await s.add(const Automation(id: 'p', event: AutomationEvent.noteStale, action: AutomationAction.exportImages, params: {}));
       expect((await s.run(AutomationEvent.noteStale, noteId: id, title: 'Heaps', editor: _Editor())).single, contains('No folder'));
       await s.update(s.all.single.copyWith(params: {'dir': dir.path}));
-      expect((await s.run(AutomationEvent.noteStale, noteId: id, title: 'Heaps')).single, contains('not open'));
+      expect((await s.run(AutomationEvent.noteStale, noteId: id, title: 'Heaps')).single, contains('cannot be exported from here'));
       s.dispose();
     });
   });
@@ -314,7 +314,8 @@ void main() {
       expect(AutomationAction.addTag.worksAfter(AutomationEvent.taskCompleted), isFalse);
       expect(AutomationAction.addTag.worksAfter(AutomationEvent.pdfImported), isTrue);
       expect(AutomationAction.exportImages.worksAfter(AutomationEvent.noteClosed), isTrue);
-      expect(AutomationAction.exportImages.worksAfter(AutomationEvent.noteStale), isFalse);
+      expect(AutomationAction.exportImages.worksAfter(AutomationEvent.noteStale), isTrue); // (a closed note is drawn from what is stored)
+      expect(AutomationAction.exportImages.worksAfter(AutomationEvent.appStarted), isFalse);
       expect(AutomationAction.appendToNote.worksAfter(AutomationEvent.appStarted), isTrue);
       expect(AutomationAction.createNoteFromTemplate.worksAfter(AutomationEvent.calendarEventStarting), isTrue);
       expect(AutomationAction.setReminder.worksAfter(AutomationEvent.taskCompleted), isTrue);

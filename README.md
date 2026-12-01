@@ -522,7 +522,7 @@ put on the page shows. A page is drawn out of sight the way the editor shows it:
 the picture is), the written document and the text boxes (formulas, lists and code included, drawn by the same widgets as on the page and
 taken as pictures), pictures, highlights and lines, in the order of the layers (`PageStacking`); hidden layers are left out, see-through
 layers keep their opacity. The size and the drawing are in `lib/export/image_export.dart` (`ImagePreset`, `planImage`, `drawImage`), the
-widgets-to-pictures in `lib/export/widget_pictures.dart`, the page in `lib/screens/editor_image_export.dart`. An infinite canvas is one
+widgets-to-pictures in `lib/export/widget_pictures.dart`, the page in `lib/export/note_pictures.dart`. An infinite canvas is one
 picture of the part that has something on it.
 
 **Text on lines and shapes.** The *Text on lines and shapes* tool (Settings → Tools) adds a button with a rotated *A* to the bar of a

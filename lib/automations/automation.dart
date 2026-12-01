@@ -175,7 +175,7 @@ enum AutomationAction {
 
   /// Whether this can be done after [event].
   bool worksAfter(AutomationEvent event) => switch (this) {
-        AutomationAction.exportPdf => event.hasEditor,
+        AutomationAction.exportPdf => event.hasNote,
         AutomationAction.addTask => true,
         AutomationAction.moveToFolder => event.hasNote,
         AutomationAction.saveNoteFile => event.hasNote,
@@ -192,8 +192,7 @@ enum AutomationAction {
         AutomationAction.createNoteFromTemplate || AutomationAction.setReminder => true,
         // it needs the event that is coming up
         AutomationAction.meetingNote => event == AutomationEvent.calendarEventStarting,
-        // the pictures are made by the editor, which has to be there
-        AutomationAction.exportImages => event.hasEditor,
+        AutomationAction.exportImages => event.hasNote,
         AutomationAction.askAboutNote => event.hasNote,
         // it needs the address the note came from
         AutomationAction.addCitation => event == AutomationEvent.captureReceived,
