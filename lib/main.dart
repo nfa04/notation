@@ -31,6 +31,7 @@ import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'l10n/language.dart';
+import 'l10n/dates.dart';
 
 import 'data/app_database.dart';
 import 'data/bookmark_repository.dart';
@@ -232,6 +233,8 @@ Future<void> _start() async {
   // the language first: what the services say while they load is in it
   AppLanguage.instance = AppLanguage(settings);
   await AppLanguage.instance.load();
+  FirstWeekday.instance = FirstWeekday(settings);
+  await FirstWeekday.instance.load();
   final caldav = CalDavService(settings, tasks);
   final device = DeviceCalendarService.forPlatform(settings);
   final ics = IcsCalendarService(db);

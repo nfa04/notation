@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import '../l10n/language.dart';
+import '../l10n/dates.dart';
 
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
@@ -60,14 +61,8 @@ class CalendarView extends StatefulWidget {
   State<CalendarView> createState() => _CalendarViewState();
 }
 
-const _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-const _weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
 String _formatDay(DateTime d) => tr('{weekday}, {day} {month} {year}',
-    {'weekday': tr(_weekdayNames[d.weekday - 1]), 'day': d.day, 'month': tr(_monthNames[d.month - 1]), 'year': d.year});
+    {'weekday': weekdayName(d.weekday), 'day': d.day, 'month': monthName(d.month), 'year': d.year});
 
 class _CalendarViewState extends State<CalendarView> {
   List<Task> _tasks = [];
@@ -95,6 +90,7 @@ class _CalendarViewState extends State<CalendarView> {
   @override
   void initState() {
     super.initState();
+    FirstWeekday.instance.addListener(_weekdayChanged);
     _live.start();
     _seenSync = _caldav?.lastSync;
     _caldav?.addListener(_onServiceChanged);
@@ -117,6 +113,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   @override
   void dispose() {
+    FirstWeekday.instance.removeListener(_weekdayChanged);
     _live.dispose();
     _localLive?.cancel();
     widget.mirror?.removeListener(_onStyleChanged);
@@ -207,8 +204,14 @@ class _CalendarViewState extends State<CalendarView> {
     setState(() {});
   }
 
-  /// The Monday of the week that contains the selected day.
-  DateTime get _weekStart => DateTime(_selected.year, _selected.month, _selected.day - (_selected.weekday - 1));
+  void _weekdayChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _loadEvents();
+  }
+
+  /// The first day of the week that contains the selected day (Monday, Sunday or Saturday, as set).
+  DateTime get _weekStart => weekStartOf(_selected, FirstWeekday.instance.weekday);
 
   /// The days the current view shows: the month grid or the week.
   (DateTime, DateTime) get _visibleRange {
@@ -216,7 +219,7 @@ class _CalendarViewState extends State<CalendarView> {
       final start = _weekStart;
       return (start, DateTime(start.year, start.month, start.day + 7));
     }
-    final days = monthGrid(_month);
+    final days = monthGrid(_month, FirstWeekday.instance.weekday);
     return (days.first, days.last.add(const Duration(days: 1)));
   }
 
@@ -403,10 +406,10 @@ class _CalendarViewState extends State<CalendarView> {
   String get _weekTitle {
     final start = _weekStart;
     final end = DateTime(start.year, start.month, start.day + 6);
-    final startMonth = tr(_monthNames[start.month - 1]);
-    final endMonth = tr(_monthNames[end.month - 1]);
+    final startMonth = monthName(start.month);
+    final endMonth = monthName(end.month);
     if (start.month == end.month) return tr('{d1} - {d2} {m2} {y2}', {'d1': start.day, 'd2': end.day, 'm2': endMonth, 'y2': end.year});
-    String short(String m) => m.substring(0, 3);
+    String short(String m) => monthName(m == startMonth ? start.month : end.month, short: true);
     return start.year == end.year
         ? tr('{d1} {m1} - {d2} {m2} {y2}',
             {'d1': start.day, 'm1': short(startMonth), 'd2': end.day, 'm2': short(endMonth), 'y2': end.year})
@@ -593,7 +596,7 @@ class _CalendarViewState extends State<CalendarView> {
   bool get _narrow => MediaQuery.sizeOf(context).width < 700;
 
   Widget _calendarTitle() => Text(
-        _weekMode ? _weekTitle : '${tr(_monthNames[_month.month - 1])} ${_month.year}',
+        _weekMode ? _weekTitle : '${monthName(_month.month)} ${_month.year}',
         overflow: TextOverflow.ellipsis,
         style: (_narrow ? Theme.of(context).textTheme.titleLarge : Theme.of(context).textTheme.headlineSmall)?.copyWith(fontWeight: FontWeight.w300),
       );
@@ -631,7 +634,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   Widget _buildCalendar() {
     final today = dayOf(DateTime.now());
-    final days = monthGrid(_month);
+    final days = monthGrid(_month, FirstWeekday.instance.weekday);
     final scheme = Theme.of(context).colorScheme;
 
     return Padding(
@@ -674,8 +677,8 @@ class _CalendarViewState extends State<CalendarView> {
             )
           else ...[
             Row(children: [
-              for (final n in _weekdayNames)
-                Expanded(child: Center(child: Text.verbatim(tr(n), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)))),
+              for (var i = 0; i < 7; i++)
+                Expanded(child: Center(child: Text.verbatim(weekdayName((FirstWeekday.instance.weekday + i - 1) % 7 + 1), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)))),
             ]),
             const SizedBox(height: 4),
             Expanded(

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../speech/speech_to_text.dart';
 import '../mcp/mcp_service.dart';
 import '../l10n/language.dart';
+import '../l10n/dates.dart';
 import '../l10n/text.dart';
 
 import '../data/note_repository.dart';
@@ -219,6 +220,8 @@ class SettingsScreen extends StatelessWidget {
           ]),
           const SizedBox(height: 28),
           const _LanguageSettings(),
+          const SizedBox(height: 24),
+          const _FirstWeekdaySettings(),
           if (accessibility != null) ...[
             const SizedBox(height: 28),
             AccessibilitySettingsCard(settings: accessibility!),
@@ -1028,6 +1031,36 @@ class _LanguageSettings extends StatelessWidget {
               label: Text.verbatim(choice == 'system' ? tr('Device language') : AppLanguage.names[choice]!),
               selected: language.choice == choice,
               onSelected: (_) => language.choose(choice),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// The day the weeks of the calendar start on: the language's way, or Monday, Sunday or Saturday.
+class _FirstWeekdaySettings extends StatelessWidget {
+  const _FirstWeekdaySettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final first = FirstWeekday.instance;
+    final names = {'auto': tr('Automatic'), 'monday': weekdayName(1, short: false), 'sunday': weekdayName(7, short: false), 'saturday': weekdayName(6, short: false)};
+    return ListenableBuilder(
+      listenable: first,
+      builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('First day of the week', style: PaperSection.style(context)),
+        const SizedBox(height: 8),
+        Text('Where the weeks of the calendar start. Automatic follows the language.',
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final choice in FirstWeekday.choices)
+            ChoiceChip(
+              key: ValueKey('first-weekday-$choice'),
+              label: Text.verbatim(names[choice]!),
+              selected: first.choice == choice,
+              onSelected: (_) => first.choose(choice),
             ),
         ]),
       ]),

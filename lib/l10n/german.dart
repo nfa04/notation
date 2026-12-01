@@ -4714,4 +4714,6 @@ const germanTexts = <String, String>{
   'Keep them': 'Behalten',
   '{n} deletions from {device} were not applied, because there were many. Keep this screen open and press "Sync now" to be asked.': '{n} Löschungen von {device} wurden nicht ausgeführt, weil es so viele waren. Lass diesen Bildschirm offen und tippe auf „Jetzt synchronisieren“, um gefragt zu werden.',
   'A new secret was made for the profile when a device was taken out. {n} of your devices still have to be given it: open the app on them.': 'Beim Entfernen eines Geräts wurde ein neues Geheimnis für das Profil erstellt. {n} deiner Geräte müssen es noch erhalten: öffne die App darauf.',
+  'First day of the week': 'Erster Wochentag',
+  'Where the weeks of the calendar start. Automatic follows the language.': 'Wo die Wochen des Kalenders beginnen. Automatisch folgt der Sprache.',
 };

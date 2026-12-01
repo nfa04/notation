@@ -7,6 +7,7 @@ import '../ai/note_ai.dart';
 import '../data/note_data.dart';
 import '../data/note_ai_repository.dart';
 import '../l10n/language.dart';
+import '../l10n/dates.dart';
 import '../l10n/text.dart';
 import 'add_to_note.dart';
 
@@ -80,7 +81,7 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
         NoteAiKind.actions => Symbols.checklist,
       };
 
-  String _when(DateTime t) => '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')}.${t.year}';
+  String _when(DateTime t) => formatDate(t);
 
   @override
   Widget build(BuildContext context) {

@@ -4689,4 +4689,6 @@ const spanishTexts = <String, String>{
   'Keep them': 'Conservarlas',
   '{n} deletions from {device} were not applied, because there were many. Keep this screen open and press "Sync now" to be asked.': '{n} eliminaciones de {device} no se aplicaron porque eran muchas. Deja esta pantalla abierta y pulsa «Sincronizar ahora» para que se te pregunte.',
   'A new secret was made for the profile when a device was taken out. {n} of your devices still have to be given it: open the app on them.': 'Al quitar un dispositivo se creó un nuevo secreto para el perfil. {n} de tus dispositivos aún tienen que recibirlo: abre la app en ellos.',
+  'First day of the week': 'Primer día de la semana',
+  'Where the weeks of the calendar start. Automatic follows the language.': 'Dónde empiezan las semanas del calendario. Automático sigue el idioma.',
 };

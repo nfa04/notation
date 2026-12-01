@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/language.dart';
+import '../l10n/dates.dart';
 import '../l10n/text.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -9,7 +10,7 @@ import '../sync/repeat_rule.dart';
 import '../sync/task_calendar_mirror.dart';
 import '../style/platform_dialog.dart';
 
-String _dateText(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+String _dateText(DateTime d) => formatDate(d);
 String _timeText(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// Whether events of the calendar [key] can repeat, and can have people invited, as far as this app can write it (a phone calendar
@@ -26,7 +27,6 @@ String alarmLabel(int minutes) {
 }
 
 const _alarmChoices = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080];
-const _weekdayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 final _emailPattern = RegExp(r'^[^\s@,;:<>"]+@[^\s@,;:<>"]+\.[^\s@,;:<>"]+$');
 
 /// Asks for the details of a new event on [day] and the calendar to put it in (one of [targets]); [save] writes it.
@@ -256,7 +256,7 @@ Future<bool> newEventDialog(
                             for (var d = 1; d <= 7; d++)
                               FilterChip(
                                 key: ValueKey('event-repeat-day-$d'),
-                                label: Text(_weekdayShort[d - 1]),
+                                label: Text(weekdayName(d)),
                                 selected: rule!.weekdays.contains(d),
                                 onSelected: (on) => setLocal(() {
                                   final days = {...rule!.weekdays};

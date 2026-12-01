@@ -4689,4 +4689,6 @@ const frenchTexts = <String, String>{
   'Keep them': 'Les garder',
   '{n} deletions from {device} were not applied, because there were many. Keep this screen open and press "Sync now" to be asked.': '{n} suppressions venant de {device} n\'ont pas été appliquées, car elles étaient nombreuses. Laisse cet écran ouvert et appuie sur « Synchroniser maintenant » pour être interrogé.',
   'A new secret was made for the profile when a device was taken out. {n} of your devices still have to be given it: open the app on them.': 'Un nouveau secret a été créé pour le profil quand un appareil a été retiré. {n} de tes appareils doivent encore le recevoir : ouvre l\'application dessus.',
+  'First day of the week': 'Premier jour de la semaine',
+  'Where the weeks of the calendar start. Automatic follows the language.': 'Où commencent les semaines du calendrier. Automatique suit la langue.',
 };

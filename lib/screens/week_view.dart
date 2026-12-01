@@ -6,14 +6,12 @@ import '../sync/caldav_remote.dart';
 import '../style/style_service.dart';
 import '../style/styled_box.dart';
 import 'week_layout.dart';
-import '../l10n/language.dart';
-
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+import '../l10n/dates.dart';
 
 /// Seven days with a time grid: all-day events and tasks above, timed events
 /// placed by their time below.
 class WeekView extends StatefulWidget {
-  /// The Monday of the week shown.
+  /// The first day of the week shown.
   final DateTime weekStart;
   final DateTime selected;
   final DateTime today;
@@ -155,7 +153,7 @@ class _WeekViewState extends State<WeekView> {
             border: Border(left: BorderSide(color: scheme.outlineVariant)),
           ),
           child: Column(children: [
-            Text.verbatim(tr(_weekdays[day.weekday - 1]), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            Text.verbatim(weekdayName(day.weekday), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             const SizedBox(height: 2),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               CircleAvatar(

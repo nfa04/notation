@@ -13,6 +13,7 @@ import '../ai/note_ai.dart';
 import '../ai/text_provider.dart';
 import '../data/note_data.dart';
 import '../l10n/language.dart';
+import '../l10n/dates.dart';
 import '../l10n/text.dart';
 
 /// What the AI can make of the whole note, listed: made once, kept with the note, shown from then on (made again on request).
@@ -571,7 +572,7 @@ class _ActionsViewState extends State<_ActionsView> {
   late final Set<int> _picked = {for (var i = 0; i < widget.items.length; i++) i};
   final Set<int> _added = {};
 
-  static String _day(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+  static String _day(DateTime d) => formatDate(d);
 
   Future<void> _addAll() async {
     for (final i in _picked.toList()) {

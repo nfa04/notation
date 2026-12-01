@@ -46,6 +46,7 @@ dependencies:
   path_provider: ^2.1.6
   crypto: ^3.0.7
   archive: ^4.0.9
+  intl: ^0.20.3
   flutter_localizations:
     sdk: flutter
   flutter_webrtc: ^1.0.0

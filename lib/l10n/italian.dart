@@ -4689,4 +4689,6 @@ const italianTexts = <String, String>{
   'Keep them': 'Mantienile',
   '{n} deletions from {device} were not applied, because there were many. Keep this screen open and press "Sync now" to be asked.': '{n} eliminazioni da {device} non sono state applicate perché erano molte. Tieni aperta questa schermata e premi «Sincronizza ora» per ricevere la domanda.',
   'A new secret was made for the profile when a device was taken out. {n} of your devices still have to be given it: open the app on them.': 'Quando un dispositivo è stato rimosso è stato creato un nuovo segreto per il profilo. {n} dei tuoi dispositivi devono ancora riceverlo: apri l\'app su di essi.',
+  'First day of the week': 'Primo giorno della settimana',
+  'Where the weeks of the calendar start. Automatic follows the language.': 'Dove iniziano le settimane del calendario. Automatico segue la lingua.',
 };

@@ -63,10 +63,10 @@ class SyncTask extends Task {
   });
 }
 
-/// The 42 days (six Monday-first weeks) shown for [month]'s grid.
-List<DateTime> monthGrid(DateTime month) {
+/// The 42 days (six weeks, each starting on [firstWeekday]: 1 = Monday ... 7 = Sunday) shown for [month]'s grid.
+List<DateTime> monthGrid(DateTime month, [int firstWeekday = 1]) {
   final first = DateTime(month.year, month.month, 1);
-  final start = first.subtract(Duration(days: first.weekday - 1));
+  final start = first.subtract(Duration(days: (first.weekday - firstWeekday + 7) % 7));
   // calendar arithmetic instead of adding Durations: days are not always 24h
   return [for (var i = 0; i < 42; i++) DateTime(start.year, start.month, start.day + i)];
 }

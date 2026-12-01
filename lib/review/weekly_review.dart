@@ -1,5 +1,6 @@
 import '../ai/ai_prompt.dart';
 import '../l10n/language.dart';
+import '../l10n/dates.dart';
 
 /// A note touched during the week.
 class ReviewNote {
@@ -121,9 +122,7 @@ String reviewTitle(DateTime from) => tr('Weekly review {from} to {to}', {'from':
 
 String _link(ReviewNote n) => '[${n.title.trim().isEmpty ? tr('Untitled') : n.title.replaceAll('[', '(').replaceAll(']', ')')}](note:${n.id})';
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-String _when(DateTime t, {bool time = true}) => '${tr(_weekdays[t.weekday - 1])} ${_two(t.day)}.${_two(t.month)}.${time ? ' ${_two(t.hour)}:${_two(t.minute)}' : ''}'.trimRight();
+String _when(DateTime t, {bool time = true}) => '${weekdayName(t.weekday)} ${_two(t.day)}.${_two(t.month)}.${time ? ' ${_two(t.hour)}:${_two(t.minute)}' : ''}'.trimRight();
 
 /// The review as Markdown (a note's text): what was written, what the notes said, the tasks, the week ahead, and what to look at
 /// again. [summary] and [plan] are what the assistant wrote, when it did; sections with nothing in them are left out.
