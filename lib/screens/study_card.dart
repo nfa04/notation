@@ -213,18 +213,23 @@ class _StudyCardState extends State<StudyCard> {
                 Expanded(
                   child: (r.primary ? FilledButton.new : OutlinedButton.new)(
                     key: r.key,
+                    // (four buttons share a phone's width: the buttons' own wide side padding would leave the names a letter wide)
+                    style: ButtonStyle(padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6, vertical: 8))),
                     onPressed: () {
                       _dir = 1;
                       widget.onRate(i);
                     },
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       // the key that gives this answer stands in front of its name
+                      // (only where there is a keyboard to press it)
                       Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text.verbatim('${i + 1}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                        const SizedBox(width: 6),
-                        Flexible(child: Text(r.label)),
+                        if (_keyboard) ...[
+                          Text.verbatim('${i + 1}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(child: Text(r.label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
                       ]),
-                      if (r.hint != null) Text.verbatim(r.hint!, style: const TextStyle(fontSize: 11)),
+                      if (r.hint != null) Text.verbatim(r.hint!, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 11)),
                     ]),
                   ),
                 ),

@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
+import 'package:notes/ai/spaced_repetition.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/screens/review_view.dart';
@@ -157,5 +160,39 @@ void main() {
       expect(find.text('No cards are due.'), findsOneWidget);
       await db.close();
     });
+  });
+
+  testWidgets('on a phone the four answers each have room for their name on one line', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(1080, 2160);
+    tester.view.devicePixelRatio = 3; // (360 x 720 dp)
+    addTearDown(tester.view.reset);
+    try {
+      await tester.runAsync(() async {
+        final db = await AppDatabase.open(path: inMemoryDatabasePath);
+        final cards = CardRepository(db);
+        await cards.addAll('phone', const [Flashcard('What is an eigenvector?', 'A vector the map only stretches.')], now: DateTime(2026, 3, 1, 9));
+        await tester.pumpWidget(MaterialApp(home: ReviewScreen(cards: cards, source: 'phone', clock: () => DateTime(2026, 3, 1, 9))));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.byKey(const ValueKey('flashcard-flip')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      });
+      for (final r in Recall.values) {
+        final label = find.descendant(of: find.byKey(ValueKey('review-${r.name}')), matching: find.text(r.label));
+        expect(label, findsOneWidget, reason: r.name);
+        final size = tester.getSize(label);
+        // one line, and wide enough for the whole name (not a letter-wide column)
+        expect(size.height, lessThan(24), reason: '${r.label} wraps');
+        expect(tester.renderObject<RenderParagraph>(label).didExceedMaxLines, isFalse, reason: '${r.label} is cut');
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }
