@@ -12,6 +12,7 @@ import '../data/brush_library.dart';
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/repo_changes.dart';
 import '../lock/lock_crypto.dart' show sameBytes;
 import '../data/safe_names.dart';
 import '../lock/note_lock_service.dart' show NoteLockService;
@@ -946,6 +947,7 @@ class SyncLibrary {
     }
     await _db.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['folder', f.id]);
     await _applyFolderImage(f, image);
+    RepoChanges.shared.announce(RepoKind.folder, [f.id]);
   }
 
   Future<void> _applyFolderImage(SyncFolder f, ({String ext, Uint8List bytes})? image) async {
@@ -978,6 +980,7 @@ class SyncLibrary {
       return;
     }
     await notes.knowledge.applySyncedGraph(g.toSaved(), payload);
+    RepoChanges.shared.announce(RepoKind.graph, [g.uid]);
   }
 
   Future<void> deleteGraph(String uid, {required int at}) =>
@@ -1007,6 +1010,7 @@ class SyncLibrary {
           if (await noteInfo(info.id) case final now? when now.version == info.version) await _setMark(peer, now);
         } finally {
           _st.applying.remove(info.id);
+          RepoChanges.shared.announce(RepoKind.note, [info.id]);
         }
       });
 

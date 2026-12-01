@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_repository.dart';
+import 'repo_changes.dart';
 
 /// A calendar day without a time; the time part is always zero.
 DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
@@ -83,6 +84,7 @@ class TaskRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.task);
   }
 
   static Task _task(Map<String, Object?> r) => Task(

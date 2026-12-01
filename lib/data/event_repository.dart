@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_repository.dart';
+import 'repo_changes.dart';
 
 /// One of the app's own calendars.
 class LocalCalendar {
@@ -116,6 +117,7 @@ class EventRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.event);
   }
 
   static int _ms(DateTime t) => t.toUtc().millisecondsSinceEpoch;

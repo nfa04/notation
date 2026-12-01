@@ -63,6 +63,12 @@ tests replace with a fake.
 | `outline/`, `tags/` | The table of contents of a note; tag names and the tag tree |
 | `spelling/`, `search/`, `templates/`, `style/`, `profile/`, `features/`, `l10n/` | Smaller features |
 
+## Changes in the library, and screens that follow them
+
+Every write to the library is announced after it is committed, on one hub: `RepoChanges.shared` (`lib/data/repo_changes.dart`) gives a `Stream<RepoChange>`, a `RepoKind` (note, folder, task, event, card, tag, reminder, bookmark, audio, graph, setting) and the ids that changed (empty: not known). The repositories call `announce` from their write methods (note and folder writes with ids), and the writers that go around them do the same in one line after their commit: the device sync (`SyncLibrary.applyNote`, `applyFolder`, `applyGraph`) and a restore of a backup. Never announce inside a transaction.
+
+A screen that shows a list does not listen to the repositories or wait for a signal from the shell. It holds a `LiveQuery` (`lib/data/live_query.dart`): `start()` runs the query, and a change that its `relevant` filter accepts runs it again after a debounce (150 ms by default), so a sync that writes 500 notes gives one run. It never runs two queries at once (a change during a run gives one more run after it), and after `dispose()` it neither runs nor delivers. The dashboard, the folder view, the trash, the sidebar favourites and the calendar's task list work this way. Tests: `test/data/live_query_test.dart`, `test/data/repo_changes_test.dart`.
+
 ## Conventions
 
 * **Words.** Text shown to people is written in English in the code. `l10n/text.dart` exports a `Text` that looks a

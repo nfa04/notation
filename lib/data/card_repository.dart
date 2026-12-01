@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
+import 'repo_changes.dart';
 import 'settings_repository.dart';
 import '../review/study_plan.dart';
 
@@ -70,6 +71,7 @@ class CardRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.card);
   }
 
   static String idOf(String source, String front) => sha1.convert('$source\n${front.trim()}'.codeUnits).toString();

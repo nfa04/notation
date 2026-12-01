@@ -5,7 +5,8 @@ import '../l10n/language.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
 
-import '../data/debounced_changes.dart';
+import '../data/live_query.dart';
+import '../data/repo_changes.dart';
 import '../data/event_repository.dart';
 import '../sync/local_events.dart';
 import '../data/task_repository.dart';
@@ -32,7 +33,6 @@ import '../style/platform_dialog.dart';
 /// Month calendar on the left, tasks on the right.
 class CalendarView extends StatefulWidget {
   /// Tells the page it was brought to the front again (it was kept, out of sight): it reads what changed meanwhile.
-  final Listenable? refresh;
   final TaskRepository repository;
 
   /// Optional: without it the calendar works on local tasks only.
@@ -54,7 +54,7 @@ class CalendarView extends StatefulWidget {
   /// The app's own calendars; null: only the calendars of a server, the phone and subscribed ones are shown.
   final EventRepository? local;
 
-  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders, this.refresh});
+  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders});
 
   @override
   State<CalendarView> createState() => _CalendarViewState();
@@ -89,17 +89,13 @@ class _CalendarViewState extends State<CalendarView> {
   TaskRepository get _repo => widget.repository;
 
   /// Loads the tasks again when they change under the list (an agent, a sync).
-  StreamSubscription<void>? _live;
+  late final LiveQuery<void> _live = LiveQuery<void>(query: _reload, onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.task}));
   StreamSubscription<void>? _localLive;
 
   @override
   void initState() {
     super.initState();
-    widget.refresh?.addListener(_reload);
-    _reload();
-    _live = debouncedChanges([_repo.changes]).listen((_) {
-      if (mounted) _reload();
-    });
+    _live.start();
     _seenSync = _caldav?.lastSync;
     _caldav?.addListener(_onServiceChanged);
     widget.device?.addListener(_loadEvents);
@@ -121,9 +117,8 @@ class _CalendarViewState extends State<CalendarView> {
 
   @override
   void dispose() {
-    _live?.cancel();
+    _live.dispose();
     _localLive?.cancel();
-    widget.refresh?.removeListener(_reload);
     widget.mirror?.removeListener(_onStyleChanged);
     _syncTimer?.cancel();
     _caldav?.removeListener(_onServiceChanged);

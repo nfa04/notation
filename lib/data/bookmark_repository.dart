@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'repo_changes.dart';
+
 /// A page the person marked to come back to.
 class PageBookmark {
   /// Zero-based.
@@ -31,6 +33,7 @@ class BookmarkRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.bookmark);
   }
 
   /// The bookmarks of the note, first page first.

@@ -24,7 +24,8 @@ import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../collab/collab_service.dart';
 import '../collab/shared_notes.dart';
-import '../data/debounced_changes.dart';
+import '../data/live_query.dart';
+import '../data/repo_changes.dart';
 import 'bulk_note_actions.dart';
 import 'learning_hub.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
@@ -55,7 +56,6 @@ typedef _DashboardTool = ({String key, IconData icon, String label, VoidCallback
 
 class DashboardView extends StatefulWidget {
   /// Tells the page it was brought to the front again (it was kept, out of sight): it reads what changed meanwhile.
-  final Listenable? refresh;
   final NoteRepository repository;
   final ValueChanged<String> onOpenNote;
   final NoteFileService? noteFiles;
@@ -114,7 +114,7 @@ class DashboardView extends StatefulWidget {
   /// The tags notes can have (the tags of imported notes are set through it); null: none are set.
   final TagRepository? tags;
 
-  const DashboardView({super.key, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.refresh, this.onOpenLearning});
+  const DashboardView({super.key, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -130,7 +130,7 @@ class _DashboardViewState extends State<DashboardView> {
   String? _welcomeId;
 
   /// Loads the notes again when they change under the list (an agent, a sync, another window of the app).
-  StreamSubscription<void>? _live;
+  late final LiveQuery<void> _live = LiveQuery<void>(query: () async => _reload(), onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note}));
   Offset _lastPress = Offset.zero;
 
   // ---- selecting several notes
@@ -201,13 +201,10 @@ class _DashboardViewState extends State<DashboardView> {
     widget.repository.settings.get(welcomeNoteKey).then((id) {
       if (mounted && id != null) setState(() => _welcomeId = id);
     }, onError: (Object _) {});
-    widget.refresh?.addListener(_reload);
     widget.sync?.addListener(_syncChanged);
     widget.collab?.nativeShares?.addListener(_syncChanged); // (what is shared with people changes notes too)
     _syncChanged();
-    _live = debouncedChanges([widget.repository.changes, widget.repository.created,]).listen((_) {
-      if (mounted) _reload();
-    });
+    _live.start(runNow: false);
   }
 
   @override
@@ -221,8 +218,7 @@ class _DashboardViewState extends State<DashboardView> {
 
   @override
   void dispose() {
-    _live?.cancel();
-    widget.refresh?.removeListener(_reload);
+    _live.dispose();
     widget.sync?.removeListener(_syncChanged);
     widget.collab?.nativeShares?.removeListener(_syncChanged);
     _cloud?.removeListener(_syncChanged);

@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../audio/sound_marks.dart';
 import '../audio/wav.dart';
 import 'note_repository.dart';
+import 'repo_changes.dart';
 import 'safe_names.dart';
 
 /// Where a piece of sound comes from.
@@ -61,6 +62,7 @@ class AudioRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.audio);
   }
 
   final _added = StreamController<NoteAudio>.broadcast();

@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../reminders/reminder.dart';
 import 'note_repository.dart';
+import 'repo_changes.dart';
 
 /// The reminders (table `reminders`).
 class ReminderRepository {
@@ -17,6 +18,7 @@ class ReminderRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.reminder);
   }
 
   static DateTime _time(Object? ms) => DateTime.fromMillisecondsSinceEpoch(ms as int);
