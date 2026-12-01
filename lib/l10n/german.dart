@@ -540,6 +540,7 @@ const germanTexts = <String, String>{
   '{name} wants to join': '{name} möchte teilnehmen',
   'Code {code}': 'Code {code}',
   'No': 'Nein',
+  'Yes': 'Ja',
   'Let in': 'Hereinlassen',
   'Last connection: {event}': 'Letzte Verbindung: {event}',
   'In this session': 'In dieser Sitzung',

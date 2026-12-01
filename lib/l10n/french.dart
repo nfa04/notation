@@ -531,6 +531,7 @@ const frenchTexts = <String, String>{
   '{name} wants to join': '{name} veut rejoindre',
   'Code {code}': 'Code {code}',
   'No': 'Non',
+  'Yes': 'Oui',
   'Let in': 'Laisser entrer',
   'Last connection: {event}': 'Dernière connexion : {event}',
   'In this session': 'Dans cette session',

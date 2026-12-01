@@ -531,6 +531,7 @@ const italianTexts = <String, String>{
   '{name} wants to join': '{name} vuole partecipare',
   'Code {code}': 'Codice {code}',
   'No': 'No',
+  'Yes': 'Sì',
   'Let in': 'Fallo entrare',
   'Last connection: {event}': 'Ultima connessione: {event}',
   'In this session': 'In questa sessione',

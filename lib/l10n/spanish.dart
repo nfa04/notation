@@ -531,6 +531,7 @@ const spanishTexts = <String, String>{
   '{name} wants to join': '{name} quiere unirse',
   'Code {code}': 'Código {code}',
   'No': 'No',
+  'Yes': 'Sí',
   'Let in': 'Dejar entrar',
   'Last connection: {event}': 'Última conexión: {event}',
   'In this session': 'En esta sesión',
