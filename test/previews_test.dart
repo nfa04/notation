@@ -15,6 +15,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:notes/previews/note_preview.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/native_libs.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -123,7 +124,7 @@ void main() {
     });
   });
 
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
   testWidgets('a note made from a PDF holds it, and its preview is the first page', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;
     await tester.runAsync(() async {

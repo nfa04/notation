@@ -14,12 +14,13 @@ import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
+import 'support/native_libs.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('a note with several PDFs in a live session: the order of pages and the files go both ways', skip: !pdfium.existsSync(), timeout: const Timeout(Duration(minutes: 3)), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

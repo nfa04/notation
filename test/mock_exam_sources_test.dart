@@ -17,6 +17,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
+import 'support/native_libs.dart';
 
 const _reply = 'Q: Why do cells need a membrane?\nA: It keeps the inside apart from the outside and controls what passes.\nPage: 2\n\n'
     'Q: Compare the two kinds of transport.\nA: Passive needs no energy; active does.\n\n'
@@ -24,7 +25,7 @@ const _reply = 'Q: Why do cells need a membrane?\nA: It keeps the inside apart f
 
 void main() {
   setUpAll(AppDatabase.initFfi);
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   test('the assistant is asked for exam questions with model answers, spread over the notes that have text', () async {
     final model = FakeModel(_reply);

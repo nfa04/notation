@@ -13,6 +13,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/native_libs.dart';
 
 /// "Translates" by a small dictionary, and leaves the marks as they are.
 class _Translator extends ChangeNotifier implements TextModelProvider {
@@ -193,7 +194,7 @@ class _NotReady extends _Translator {
 
 void pdfTests() {
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('the text of an imported PDF is rewritten in its translation, and Undo brings the old PDF back', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

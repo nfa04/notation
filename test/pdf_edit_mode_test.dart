@@ -12,12 +12,13 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'pdf_words.dart';
+import 'support/native_libs.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('document mode on an imported PDF changes the text in the PDF itself', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -10,9 +9,10 @@ import 'package:notes/models/brush_desc.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:pdf/pdf.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
+import 'support/native_libs.dart';
 
 // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-final _pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+final _pdfium = pdfiumLibrary();
 
 const _w = 300.0, _h = 160.0, _scale = 3;
 

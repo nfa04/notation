@@ -12,6 +12,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/native_libs.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -31,7 +32,7 @@ void main() {
   });
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('exported, a comment is a comment of the PDF and not a box drawn on the page', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

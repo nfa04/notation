@@ -323,7 +323,7 @@ void main() {
       await locks.lockEncrypted(id, 'pw');
       expect(File(pic).existsSync(), isFalse);
       expect(File(other).readAsBytesSync(), List.filled(8, 0));
-    });
+    }, skip: Platform.isWindows ? 'needs the ln program (a hard link)' : false);
   });
 
   group('wrong secrets', () {

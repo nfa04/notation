@@ -15,12 +15,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:notes/pdf/pdf_text_layer.dart';
 import 'pdf_words.dart';
+import 'support/native_libs.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('highlighting a word marks that word, not another copy of it', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

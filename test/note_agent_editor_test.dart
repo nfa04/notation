@@ -27,6 +27,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'reminder_service_test.dart' show FakeSink;
 import 'support/fake_model.dart';
+import 'support/native_libs.dart';
 
 Future<List<int>> _png() async {
   final recorder = ui.PictureRecorder();
@@ -652,7 +653,7 @@ void main() {
   });
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('the assistant reads the text of the PDF that is open, by page, and searches it', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

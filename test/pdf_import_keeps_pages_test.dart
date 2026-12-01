@@ -14,6 +14,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_file_picker.dart';
+import 'support/native_libs.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -28,7 +29,7 @@ DrawingStroke _stroke() => DrawingStroke(color: Colors.black, width: 3, points: 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('importing a PDF into a note with written pages adds its pages after them', skip: !pdfium.existsSync(), timeout: const Timeout(Duration(minutes: 3)), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

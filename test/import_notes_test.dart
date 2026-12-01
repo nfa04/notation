@@ -18,6 +18,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:notes/markdown/document_images.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/native_libs.dart';
 
 Uint8List zipOf(Map<String, List<int>> files) {
   final a = Archive();
@@ -304,7 +305,7 @@ void main() {
       expect(notes['Read chapter']!.folderId, folders['Tasks']!.id);
     });
 
-    final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+    final pdfium = pdfiumLibrary();
     test('a PDF becomes a PDF note that a link can point at', skip: !pdfium.existsSync(), () async {
       Pdfrx.pdfiumModulePath = pdfium.absolute.path;
       final doc = pw.Document()..addPage(pw.Page(build: (_) => pw.Text('Slide')));
