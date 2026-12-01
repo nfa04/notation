@@ -2468,8 +2468,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         actions: [
           // (beside the buttons, so that it is always in reach)
           _undoRedoButtons(),
-          ?_toolbarProfileMenu(),
-          _customizeToolbarButton(),
+          if (phone) _phoneToolbarMenu() else ...[?_toolbarProfileMenu(), _customizeToolbarButton()],
         ],
         bottom: phone && buttons.isNotEmpty
             ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _buttonStrip(buttons, key: const ValueKey('top-strip')))

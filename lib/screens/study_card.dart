@@ -126,9 +126,18 @@ class _StudyCardState extends State<StudyCard> {
       focusNode: _focus,
       autofocus: widget.autofocus,
       onKeyEvent: _key,
-      child: Padding(
+      child: LayoutBuilder(builder: (context, box) {
+        // a wide window: the card is about a page wide and as tall as a card needs, centred; a phone's screen is filled as before
+        final wide = box.maxWidth > _pageWidth + 32 && box.maxHeight.isFinite;
+        final cardHeight = wide ? (box.maxHeight * 0.5).clamp(320.0, 480.0) : null;
+        Widget card(Widget child) => wide ? SizedBox(height: cardHeight, child: child) : Expanded(child: child);
+        return Align(
+          alignment: wide ? Alignment.center : Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: wide ? _pageWidth + 32 : double.infinity),
+            child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: Column(mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           widget.header,
           const SizedBox(height: 4),
           TweenAnimationBuilder<double>(
@@ -138,8 +147,8 @@ class _StudyCardState extends State<StudyCard> {
             builder: (context, v, _) => LinearProgressIndicator(value: v),
           ),
           const SizedBox(height: 12),
-          Expanded(
-            child: GestureDetector(
+          card(
+            GestureDetector(
               key: const ValueKey('flashcard'),
               onTap: () {
                 _focus.requestFocus();
@@ -247,9 +256,14 @@ class _StudyCardState extends State<StudyCard> {
               ),
             ),
         ]),
-      ),
+            ),
+          ),
+        );
+      }),
     );
   }
+
+  static const _pageWidth = 720.0;
 
   /// Only where there is a keyboard to press (not on a phone or tablet).
   bool get _keyboard => switch (defaultTargetPlatform) {
