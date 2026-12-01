@@ -16,7 +16,7 @@ Native Wrapper Flutter Plugin for ONNX Runtime
 |----------|:------------:|--------|
 | Android | **1.28.0** | Maven `com.microsoft.onnxruntime:onnxruntime-android` |
 | iOS, macOS | **1.28.0** | CocoaPods `onnxruntime-objc`, or Swift Package Manager |
-| Linux, Windows | **1.28.0** | Downloaded at build time from a mirror of the official release, checked against its SHA-256 |
+| Linux, Windows | **1.28.0** | Downloaded at build time from the official GitHub release, or the masicai/onnxruntime-binaries mirror when that is gone, checked against its SHA-256 |
 | Web | chosen by your app | `onnxruntime-web` script tag in `web/index.html`|
 
 
@@ -185,7 +185,7 @@ Both install paths ship the same ONNX Runtime version and behave identically. Co
 
 ### Linux and Windows
 
-The build downloads ONNX Runtime 1.28.0 (a mirror of the official GitHub release, checked against its SHA-256). To use another version, set `ONNXRUNTIME_VERSION` as a plain variable in your app's `linux/CMakeLists.txt` or `windows/CMakeLists.txt`, anywhere before the `include(flutter/generated_plugins.cmake)` line:
+The build downloads ONNX Runtime 1.28.0 (the official GitHub release, falling back to the masicai/onnxruntime-binaries mirror, with the same SHA-256 check for both). To use another version, set `ONNXRUNTIME_VERSION` as a plain variable in your app's `linux/CMakeLists.txt` or `windows/CMakeLists.txt`, anywhere before the `include(flutter/generated_plugins.cmake)` line:
 
 ```cmake
 set(ONNXRUNTIME_VERSION "1.22.0")
