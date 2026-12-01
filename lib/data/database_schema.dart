@@ -14,19 +14,7 @@
 const int schemaVersion = 67;
 
 const List<String> createStatements = [
-  '''
-  CREATE TABLE folders (
-    id          TEXT PRIMARY KEY,
-    parent_id   TEXT REFERENCES folders(id) ON DELETE CASCADE,
-    name        TEXT NOT NULL,
-    color       INTEGER,
-    sort_order  INTEGER NOT NULL DEFAULT 0,
-    theme_image TEXT,                    -- banner image, a copy in app storage
-    created_at  INTEGER NOT NULL,
-    updated_at  INTEGER NOT NULL,
-    hlc         INTEGER                  -- the sync's version of the folder (see Hlc); NULL: updated_at as an Hlc
-  )
-  ''',
+  _createFolders,
   'CREATE INDEX idx_folders_parent ON folders(parent_id)',
 
   // One row per note. A note is either a blank notebook (no pdf_* columns,
@@ -756,7 +744,7 @@ const String _createSettings = '''
 
 /// [_createSettings] as it is from version 28 on, for a new database (the step that made the table stays as it was).
 const String _createSettingsNow = '''
-  CREATE TABLE settings (
+  CREATE TABLE IF NOT EXISTS settings (
     key        TEXT PRIMARY KEY,
     value      TEXT NOT NULL,
     changed_at INTEGER NOT NULL DEFAULT 0,      -- when the value was set (for syncing settings between devices); 0: not known
@@ -911,11 +899,32 @@ const List<String> _createHlcTriggers = [
   _createHlcTickSavedGraphs,
 ];
 
+const String _createFolders = '''
+  CREATE TABLE IF NOT EXISTS folders (
+    id          TEXT PRIMARY KEY,
+    parent_id   TEXT REFERENCES folders(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    color       INTEGER,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    theme_image TEXT,                    -- banner image, a copy in app storage
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    hlc         INTEGER                  -- the sync's version of the folder (see Hlc); NULL: updated_at as an Hlc
+  )
+''';
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // The sync's version of a note, folder, graph and setting is a hybrid logical clock (`hlc`, see Hlc), made from the old time: the time
   // times 2048. A mark keeps the base of the last agreement (sync_bases) for merging three ways.
   66: [
+    // (each table is made first if a database somehow lacks it: then it has the new columns already and adding them is skipped)
+    _createFolders,
+    _createSettingsNow,
+    _createSavedGraphs,
+    _createSyncMarks,
+    _createSyncDigest,
+    _createSyncLineage,
     'ALTER TABLE notes ADD COLUMN hlc INTEGER',
     'ALTER TABLE folders ADD COLUMN hlc INTEGER',
     'ALTER TABLE saved_graphs ADD COLUMN hlc INTEGER',
@@ -925,10 +934,7 @@ const Map<int, List<String>> migrations = {
     _createSyncBases,
     _createSyncBaseIndexes,
     _createSyncDigestBaseIndex,
-    'UPDATE notes SET hlc = updated_at * 2048 WHERE hlc IS NULL',
-    'UPDATE folders SET hlc = updated_at * 2048 WHERE hlc IS NULL',
-    'UPDATE saved_graphs SET hlc = updated_at * 2048 WHERE hlc IS NULL',
-    'UPDATE settings SET hlc = changed_at * 2048 WHERE hlc IS NULL',
+    // (the rows keep hlc NULL, which every reader takes as their time as a version: Hlc.fromMs(updated_at))
     // what the sync kept as times are versions now (a list of ancestors is read as versions whatever it holds, see Hlc.norm)
     'UPDATE sync_marks SET version = version * 2048 WHERE version < 4398046511104',
     'UPDATE sync_digest SET version = version * 2048 WHERE version < 4398046511104',
