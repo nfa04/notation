@@ -271,8 +271,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('automation-weeks')), findsOneWidget);
     expect(find.byKey(const ValueKey('automation-contains')), findsOneWidget);
-    // the export needs a note that is open: after "not opened" it is not offered, the task is chosen
-    expect(find.text('Add a task to the calendar'), findsOneWidget);
+    // (the export of a closed note is offered after "not opened" too: it is drawn from what is stored; here the task is chosen)
+    await tester.tap(find.byKey(const ValueKey('automation-action')));
+    await tester.pumpAndSettle();
+    expect(find.text('Export the note as a PDF'), findsWidgets);
+    await tester.tap(find.text('Add a task to the calendar').last);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('automation-weeks')), '0');
     await tester.pump();
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('automation-save'))).onPressed, isNull); // at least a week

@@ -7,29 +7,11 @@ extension _EditorMarkdownExport on _FixedPageNoteEditorState {
     try {
       _setLoadingPdf(true);
       await _saveNow();
-      final note = await widget.repository.loadNote(widget.noteId);
-      if (note == null || !mounted) {
-        if (mounted) _setLoadingPdf(false);
-        return;
-      }
-      final text = widget.repository.text;
-      final made = await noteToMarkdown(
-        note,
-        handwriting: await text.inkTexts(widget.noteId),
-        formulas: await text.inkFormulas(widget.noteId),
-        readPicture: (path) async {
-          try {
-            return await File(path).readAsBytes();
-          } catch (_) {
-            return null;
-          }
-        },
-        document: _hasDocument ? _documentController.text : null,
-      );
+      final made = await _exportService().exportMarkdown(widget.noteId, document: _hasDocument ? _documentController.text : null, name: _safeFileName(_titleController.text), allowLocked: true);
       if (!mounted) return;
       _setLoadingPdf(false);
       final name = _safeFileName(_titleController.text);
-      final packed = made.pack(name);
+      final packed = made;
       final target = _exportTo;
       if (target != null) {
         await File(target).writeAsBytes(packed.bytes);

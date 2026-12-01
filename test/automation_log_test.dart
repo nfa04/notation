@@ -149,7 +149,7 @@ void main() {
       final s = await service();
       await s.add(const Automation(id: 'e', event: AutomationEvent.noteClosed, action: AutomationAction.exportPdf, params: {'dir': '/nope'}));
       await s.run(AutomationEvent.noteClosed, noteId: id, title: 'Heaps');
-      expect(s.runsOf('e').single.result, 'The note was not open');
+      expect(s.runsOf('e').single.result, contains('cannot be exported from here')); // (no exporter here: a closed note has nobody to draw it)
       expect(s.runsOf('e').single.canUndo, isFalse);
       s.dispose();
     });

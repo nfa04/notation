@@ -1,15 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../ai/note_agent.dart';
-import '../automations/automation_service.dart' show NoteEditorHandle;
+import '../models/editor_handles.dart' show NoteEditorHandle;
 import '../data/bookmark_repository.dart';
 import '../data/card_repository.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
+import '../export/note_export_service.dart';
 import '../data/task_repository.dart';
 import '../extensions/extension_host.dart';
 import '../history/note_history.dart';
@@ -34,6 +36,9 @@ const mcpInstructions = 'Notation is a note-taking app. These tools read and cha
     '- A note that is open in the app is changed through its editor, as the person would.\n'
     '- A note is pages: the written document is page 1, and text boxes, pictures and drawings are placed on pages (list_pages, add_text_box, draw_shape). '
     'Positions are measured from the top left of a page. Look at list_pages before you place anything.';
+
+/// The setting that holds the folder agents may export notes into (none: they may not).
+const mcpExportFolderSetting = 'mcp_export_folder';
 
 /// How much harm each tool can do: the one place that says which tools the person is asked about (`destructive`), which are held to the
 /// lower limit of calls (`write`) and which only look (`read`). A new tool has to be put here (a test fails until it is).
@@ -81,6 +86,7 @@ const Map<String, McpKind> mcpToolKinds = {
   'update_task': McpKind.write,
   'add_calendar_event': McpKind.write,
   'add_reminder': McpKind.write,
+  'export_note': McpKind.write, // (writes a file, only into the folder the person chose)
   // the person is asked before these:
   'set_note_text': McpKind.destructive,
   'delete_page': McpKind.destructive,
@@ -114,6 +120,10 @@ class McpNotes {
   final CalendarAccess? calendar;
   final ReminderService? reminders;
 
+  /// Writes a note as a PDF or Markdown file; null: not offered. Only ever into the folder [exportFolder] gives (the person's choice).
+  final NoteExportService? exporter;
+  final Future<String?> Function()? exportFolder;
+
   McpNotes({
     required this.repository,
     required this.tasks,
@@ -125,6 +135,8 @@ class McpNotes {
     this.bookmarks,
     this.calendar,
     this.reminders,
+    this.exporter,
+    this.exportFolder,
   });
 
   // ---- arguments --------------------------------------------------------------------------------------------------------------
@@ -276,6 +288,21 @@ class McpNotes {
       ],
       if (results.cutOff) 'note': 'There are more matches than are shown.',
     });
+  }
+
+  Future<String> _exportNote(Map<String, Object?> a) async {
+    final id = _text(a, 'note_id');
+    final format = _text(a, 'format');
+    if (format != 'pdf' && format != 'markdown') throw McpToolError('"format" has to be pdf or markdown.');
+    final folder = (await exportFolder?.call())?.trim() ?? '';
+    if (exporter == null) throw McpToolError('Exporting notes is not available here.');
+    if (folder.isEmpty) throw McpToolError('No export folder is set. The person has to choose one in the app (Settings, Connect an AI agent, Export folder) before notes can be exported.');
+    await _usable(id);
+    final open = editorOf?.call(id);
+    if (open != null) await _saveOpen(open); // (what the person typed a moment ago is not in the database yet)
+    final done = await exporter!.exportMany([id], format, Directory(folder));
+    if (done.written.isEmpty) throw McpToolError(done.failed.isNotEmpty ? done.failed.first : 'The note could not be exported.');
+    return 'Exported to ${done.written.first}';
   }
 
   Future<String> _readNote(Map<String, Object?> a) async {
@@ -815,6 +842,14 @@ class McpNotes {
       changes: true,
       run: _restore,
     ),
+    McpTool(
+        name: 'export_note',
+        description: 'Writes a note as a file (a PDF, or Markdown) into the export folder the person chose in the app\'s settings. Gives the path of the file. '
+            'It fails when no export folder is set: the person has to choose one first.',
+        inputSchema: _object({'note_id': _string(_noteId), 'format': {'type': 'string', 'enum': ['pdf', 'markdown'], 'description': 'pdf or markdown.'}}, required: ['note_id', 'format']),
+        changes: true,
+        run: _exportNote,
+      ),
     McpTool(
       name: 'create_folder',
       description: 'Makes a folder, inside another one if parent_id is given.',

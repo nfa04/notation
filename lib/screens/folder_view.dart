@@ -23,6 +23,7 @@ import '../data/note_sort.dart';
 import '../collab/collab_service.dart';
 import '../collab/shared_notes.dart';
 import 'bulk_note_actions.dart';
+import '../export/note_export_service.dart';
 import 'folder_picker.dart';
 import 'share_people.dart';
 import 'note_file_actions.dart';
@@ -86,7 +87,10 @@ class FolderView extends StatefulWidget {
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
+  /// Exports notes as files, for the selection's Export button; null: not offered.
+  final NoteExportService? exporter;
+
+  const FolderView({super.key, this.exporter, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -185,6 +189,14 @@ class _FolderViewState extends State<FolderView> {
     if (ids.isEmpty) return;
     if (await trashNotes(context, _repo, ids, onRestored: () => unawaited(_run(() async {})))) _endSelecting();
     await _reload();
+  }
+
+  Future<void> _exportSelected(String format) async {
+    final ids = _selectedHere;
+    final exporter = widget.exporter;
+    if (ids.isEmpty || exporter == null) return;
+    final done = await exportNotesTo(context, exporter, ids, format);
+    if (done != null && !done.cancelled) _endSelecting();
   }
 
   Future<void> _starSelected(bool value) async {
@@ -647,6 +659,7 @@ class _FolderViewState extends State<FolderView> {
               onMove: _moveSelected,
               onDelete: _trashSelected,
               onFavorite: _starSelected,
+              onExport: widget.exporter == null ? null : _exportSelected,
               allFavorite: selectedHere.isNotEmpty && _visibleNotes.where((n) => _selected.contains(n.id)).every((n) => n.favorite),
             )
           : AppBar(

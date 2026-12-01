@@ -8,20 +8,20 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+export '../models/page_format.dart' show basePageWidth;
 import '../data/file_digest.dart';
 import '../data/note_pdfs.dart';
 import '../pdf/note_pdf_document.dart';
 import '../pdf/note_pdf_editor.dart';
-import 'package:archive/archive.dart' show Archive, ArchiveFile, CompressionType, ZipEncoder;
 import '../export/file_dialogs.dart';
+import '../export/export_scene.dart';
+import '../export/note_export_service.dart';
+import '../export/note_pdf_export.dart';
+import '../export/note_pictures.dart' show oraPage, paperLayer, picturePage, svgPage;
+export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
 import 'card_from_selection.dart';
-import '../export/pdf_brush.dart';
-import '../export/ora_export.dart';
-import '../export/svg_export.dart';
 import '../export/pdf_ink_text.dart';
-import '../export/pdf_label.dart';
-import '../export/widget_pictures.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -41,9 +41,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart' as pw;
-import 'package:pdf/widgets.dart' as pw_widgets;
-import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../ai/ai_prompt.dart' show AiPrompt, AiTask, hasWords, worthSummarizing;
@@ -72,7 +69,7 @@ import '../algebra/equation_solver.dart';
 import '../algebra/mistake_card.dart';
 import '../algebra/plot.dart';
 import '../algebra/text_equation.dart';
-import '../automations/automation_service.dart' show ImageExporter, InkPreparer, NoteEditorHandle, PdfExportStarter, StoreRefreshable, TitleSetter;
+import '../models/editor_handles.dart';
 import '../mcp/agent_editable.dart';
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
@@ -152,7 +149,6 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../lock/note_lock_service.dart';
 import '../markdown/block_svg.dart';
-import '../markdown/markdown_pdf.dart';
 import '../markdown/markdown_table.dart';
 import '../markdown/markdown_formatting.dart';
 import '../markdown/markdown_toolbar.dart';
@@ -324,8 +320,6 @@ part 'editor_ora_export.dart';
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
 typedef ClipboardContent = ({Uint8List? image, List<String> files, String? text});
-
-const double basePageWidth = 800.0;
 
 const double _bannerHeight = 190;
 

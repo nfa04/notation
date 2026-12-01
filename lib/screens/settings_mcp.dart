@@ -76,6 +76,24 @@ class _McpSettingsState extends State<_McpSettings> {
                 value: service.allowDeletions,
                 onChanged: service.setAllowDeletions,
               ),
+            const SizedBox(height: 8),
+            ListTile(
+              key: const ValueKey('mcp-export-folder'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Export folder'),
+              subtitle: Text(service.exportFolder ?? tr('None: an agent cannot export notes as files'), style: muted),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (service.exportFolder != null) IconButton(key: const ValueKey('mcp-export-folder-clear'), tooltip: tr('Clear'), icon: const Icon(Symbols.close), onPressed: () => service.setExportFolder(null)),
+                OutlinedButton(
+                  key: const ValueKey('mcp-export-folder-pick'),
+                  child: Text(tr('Choose')),
+                  onPressed: () async {
+                    final dir = await FilePicker.getDirectoryPath(dialogTitle: tr('Export folder'));
+                    if (dir != null) await service.setExportFolder(dir);
+                  },
+                ),
+              ]),
+            ),
             const SizedBox(height: 16),
             Row(children: [
               Expanded(
