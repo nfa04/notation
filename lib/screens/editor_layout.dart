@@ -78,6 +78,13 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     setState(() => _favorite = !_favorite);
   }
 
+  /// Moves this note to the trash (it can be brought back from the Undo that follows, or from the trash) and closes it.
+  Future<void> _trashThisNote() async {
+    final leave = widget.onLeave;
+    await trashNotes(context, widget.repository, [widget.noteId]);
+    leave?.call();
+  }
+
   Future<void> _remindAboutNote() => showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: widget.noteId, title: _titleController.text.trim().isEmpty ? tr('Untitled') : _titleController.text.trim());
 
   /// The buttons of the top bar, left to right: the view, undo, the mode, what can be put on the page, the page itself,
@@ -157,12 +164,19 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
       if (widget.locks != null && _on(Feature.lock)) _lockButton(),
       ?_extensionsMenu(),
+      IconButton(
+        key: const ValueKey('trash-note'),
+        tooltip: tr('Move to trash'),
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Symbols.delete_outline, size: 20),
+        onPressed: _trashThisNote,
+      ),
       if (_on(Feature.favorites))
       IconButton(
         key: const ValueKey('favorite-note'),
         tooltip: tr(_favorite ? 'Remove from favourites' : 'Add to favourites'),
         visualDensity: VisualDensity.compact,
-        icon: Icon(_favorite ? Symbols.star_rounded : Symbols.star_outline_rounded, size: 20, color: _favorite ? Theme.of(context).colorScheme.primary : null),
+        icon: FavouriteStar(on: _favorite, size: 20),
         onPressed: _toggleFavorite,
       ),
       ],

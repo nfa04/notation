@@ -93,6 +93,7 @@ import 'fixed_page_note_editor.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 import 'phone_nav_settings.dart';
+import 'extensions_page.dart';
 
 /// The channel to the window of the app (Linux: `hide`).
 @visibleForTesting
@@ -140,7 +141,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// The places of the menu on the left, by the index the rest of the shell goes by (the calendar and the
   /// automations go when they are off; the graph and the assistant go with the AI).
   /// (3, the open note, is not among them: notes open as tabs, and on a phone from the dashboard, so it has no place of its own in the menu)
-  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_aiOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, 5];
+  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_aiOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+
+  /// Whether extensions have a place of their own in the menu (they do not run in the browser, on purpose).
+  bool get _extensionsOn => _app.extensions != null && !kIsWeb;
 
   /// Whether the study plans are offered (they go by the calendar).
   bool get _studyOn => _app.planner != null && _f(Feature.calendar);
@@ -170,6 +174,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     4: NavigationRailDestination(icon: Icon(Symbols.bolt), selectedIcon: Icon(Symbols.bolt), label: Text('Automations')),
     6: NavigationRailDestination(icon: Icon(Symbols.search), selectedIcon: Icon(Symbols.search), label: Text('Search')),
     8: NavigationRailDestination(icon: Icon(Symbols.hub), selectedIcon: Icon(Symbols.hub), label: Text('Graph')),
+    11: NavigationRailDestination(icon: Icon(Symbols.extension), selectedIcon: Icon(Symbols.extension), label: Text('Extensions')),
     5: NavigationRailDestination(icon: Icon(Symbols.settings), selectedIcon: Icon(Symbols.settings), label: Text('Settings')),
   };
 
@@ -1593,6 +1598,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         final automations = _app.automations;
         if (automations == null) return const Center(child: Text('Automations are not available here.'));
         return AutomationsView(service: automations, repository: _app.repository, extensions: _app.extensions, ai: _aiOn ? _app.ai : null, templates: _templates);
+      case 11:
+        final extensions = _app.extensions;
+        if (extensions == null) return const SizedBox.shrink();
+        return ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations);
       case 5:
         return SettingsScreen(repository: _app.repository, sync: _app.sync, speech: _app.speech, theme: _app.appTheme, handwriting: _app.handwriting, math: _app.math, llm: _app.llm, embeddings: _app.embeddings, noteFiles: _app.noteFiles, collab: _app.collab, onOpenNote: (id) => _go(index: 3, note: id), ai: _app.ai, aiSwitch: _app.aiSwitch, features: _app.features, citations: _app.citations, spell: _app.spell, ocr: _app.ocr, subject: _app.subject, accessibility: _app.accessibility, stylus: _app.stylus, shortcuts: _app.shortcuts, extensions: _app.extensions, automations: _app.automations, profile: _app.profile, mcp: _app.mcp, history: _app.history);
       case 0:
@@ -1612,6 +1621,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           cards: _cardsOn ? _app.cards : null,
           onOpenLearning: _learnOn ? () => _go(index: 10) : null,
           onCommands: _app.extensions == null ? null : _openCommands,
+          onOpenFolders: () => _go(index: 1),
           reminders: _app.reminders,
           audio: _app.audio,
           capture: _app.capture,

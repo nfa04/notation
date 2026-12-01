@@ -4709,4 +4709,6 @@ const italianTexts = <String, String>{
   'Export folder': 'Cartella di esportazione',
   'None: an agent cannot export notes as files': 'Nessuna: un agente non può esportare le note come file',
   'Choose': 'Scegli',
+  'Move to trash': 'Sposta nel cestino',
+  '"{name}" moved to {folder}': '«{name}» spostata in {folder}',
 };

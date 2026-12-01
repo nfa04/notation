@@ -1,4 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
+import '../style/favourite_star.dart';
+import 'folder_drop_strip.dart';
 import '../widgets/bounded_image.dart';
 import '../web/picked_file.dart';
 import '../citations/citation_service.dart';
@@ -396,8 +398,16 @@ class _FolderViewState extends State<FolderView> {
     await _run(() async {
       switch (item) {
         case _DraggedNote():
-          for (final id in _draggedTogether(item)) {
-            await _repo.moveNote(id, target);
+          final together = _draggedTogether(item);
+          final single = _notes.where((n) => n.id == item.id).firstOrNull;
+          if (_narrow && together.length == 1 && single != null) {
+            // (a phone: the move says where the note went, with an Undo)
+            final name = target == null ? tr('No folder') : (_folder(target)?.name ?? '');
+            await moveNoteWithUndo(context, _repo, noteId: single.id, from: single.folderId, to: target, title: single.shownTitle, toName: name);
+          } else {
+            for (final id in together) {
+              await _repo.moveNote(id, target);
+            }
           }
           _selecting = false;
           _selected.clear();
@@ -423,6 +433,17 @@ class _FolderViewState extends State<FolderView> {
   }
 
   Widget _draggable(_Dragged data, String label, IconData icon, Widget child) {
+    // (a phone: the note is picked up with a long press, so that a finger can still scroll the list)
+    if (_narrow && data is _DraggedNote) {
+      return LongPressDraggable<_Dragged>(
+        data: data,
+        hapticFeedbackOnStart: true,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        feedback: DraggedNoteChip(label: label, icon: icon),
+        childWhenDragging: Opacity(opacity: 0.35, child: child),
+        child: child,
+      );
+    }
     return Draggable<_Dragged>(
       data: data,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -687,7 +708,7 @@ class _FolderViewState extends State<FolderView> {
               ],
             ),
       body: narrow
-          ? _buildContent()
+          ? Column(children: [if (_scope != _trash && !_selecting) _phoneStrip(), Expanded(child: _buildContent())])
           : Row(
               children: [
                 SizedBox(width: 280, child: _buildTree()),
@@ -918,26 +939,35 @@ class _FolderViewState extends State<FolderView> {
     );
   }
 
-  /// A folder as a flat row of a list (a phone finger needs more than a chip), with how many notes it holds.
-  Widget _phoneFolderTile(FolderEntry f) {
-    return _dropTarget(
-      f.id,
-      Column(
-        children: [
-          ListTile(
-            key: ValueKey('folder-tile-${f.id}'),
-            contentPadding: EdgeInsets.zero,
-            minVerticalPadding: 14,
-            leading: Icon(Symbols.folder_rounded, color: Theme.of(context).colorScheme.primary),
-            title: Text.verbatim(f.name, overflow: TextOverflow.ellipsis),
-            trailing: Text.verbatim('${f.noteCount}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            onTap: () => _openFolder(f),
-            onLongPress: () => _folderActions(f),
-          ),
-          const Divider(height: 1),
-        ],
-      ),
-      radius: BorderRadius.circular(8),
+  /// The folders a phone shows above the notes, always in sight and taking dropped notes: the folder one level up (or "no folder") and the
+  /// folders inside the one that is open, or the top level when none is.
+  Widget _phoneStrip() {
+    final inFolder = _inRealFolder;
+    final parent = inFolder ? _folder(_scope)?.parentId : null;
+    final places = [
+      DropPlace(parent, parent == null ? tr('No folder') : (_folder(parent)?.name ?? ''), icon: inFolder ? Symbols.arrow_upward : Symbols.folder_off),
+      for (final f in _childrenOf(inFolder ? _scope : null)) DropPlace.of(f),
+    ];
+    return FolderDropStrip<_Dragged>(
+      places: places,
+      canDrop: _canDrop,
+      onDrop: _drop,
+      onOpen: (place) {
+        final f = place.id == null ? null : _folder(place.id!);
+        if (place == places.first) {
+          if (inFolder) {
+            _goUp();
+          } else {
+            setState(() => _scope = _unfiled);
+          }
+        } else if (f != null) {
+          _openFolder(f);
+        }
+      },
+      onActions: (place) {
+        final f = place.id == null ? null : _folder(place.id!);
+        if (place != places.first && f != null) _folderActions(f);
+      },
     );
   }
 
@@ -1001,9 +1031,7 @@ class _FolderViewState extends State<FolderView> {
         ),
       if (subfolders.isNotEmpty) ...[
         const SizedBox(height: 16),
-        if (_narrow)
-          for (final f in subfolders) _phoneFolderTile(f)
-        else
+        if (!_narrow)
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1173,7 +1201,7 @@ class _FolderViewState extends State<FolderView> {
         title: Text.verbatim(n.shownTitle, overflow: TextOverflow.ellipsis),
         subtitle: Text.verbatim('${n.favorite && _narrow ? '★ ' : ''}${_ago(n.updatedAt)}$where${_tagLabel(n)}', overflow: TextOverflow.ellipsis),
         onTap: () => _selecting || selectModifierPressed ? _toggleSelected(n.id) : widget.onOpenNote(n.id),
-        onLongPress: _selecting ? null : () => _toggleSelected(n.id),
+        onLongPress: _selecting || _narrow ? null : () => _toggleSelected(n.id),
         trailing: _selecting
             ? null
             : Row(
@@ -1182,7 +1210,7 @@ class _FolderViewState extends State<FolderView> {
                   if (!_narrow) IconButton(
                     key: ValueKey('star-${n.id}'),
                     tooltip: tr(n.favorite ? 'Remove from favourites' : 'Add to favourites'),
-                    icon: Icon(n.favorite ? Symbols.star_rounded : Symbols.star_outline_rounded, color: n.favorite ? scheme.onSurface : null),
+                    icon: FavouriteStar(on: n.favorite),
                     onPressed: () => _toggleFavorite(n),
                   ),
                   SharedBadge(key: ValueKey('shared-badge-${n.id}'), kind: kind, from: widget.collab?.shared.fromWhom(n.id)),
@@ -1213,7 +1241,7 @@ class _FolderViewState extends State<FolderView> {
                         ),
                       if (widget.noteFiles != null && !n.locked)
                         PopupMenuItem(value: () => saveNoteAsFile(context, widget.noteFiles!, n.id, n.title), child: const Text('Save as a file...')),
-                      PopupMenuItem(value: () => _deleteNote(n), child: const Text('Delete')),
+                      PopupMenuItem(value: () => _deleteNote(n), child: Text(_narrow ? 'Move to trash' : 'Delete')),
                     ],
                   ),
                 ],

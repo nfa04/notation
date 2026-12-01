@@ -1,4 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
+import '../style/favourite_star.dart';
+import 'folder_drop_strip.dart';
 import '../widgets/bounded_image.dart';
 import '../web/picked_file.dart';
 import 'dart:async';
@@ -109,13 +111,16 @@ class DashboardView extends StatefulWidget {
   /// Opens the learning hub (a tap on the "Learn today" row); null: not offered.
   final VoidCallback? onOpenLearning;
 
+  /// Opens the folders page (a tap on a folder of the strip a phone shows); null: the strip only takes dropped notes.
+  final VoidCallback? onOpenFolders;
+
   /// Opens a note at a page (an item of a study session).
   final OpenNoteAt? onOpenNoteAt;
 
   /// The tags notes can have (the tags of imported notes are set through it); null: none are set.
   final TagRepository? tags;
 
-  const DashboardView({super.key, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning});
+  const DashboardView({super.key, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning, this.onOpenFolders});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -131,8 +136,32 @@ class _DashboardViewState extends State<DashboardView> {
   String? _welcomeId;
 
   /// Loads the notes again when they change under the list (an agent, a sync, another window of the app).
-  late final LiveQuery<void> _live = LiveQuery<void>(query: () async => _reload(), onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note}));
+  late final LiveQuery<void> _live = LiveQuery<void>(query: () async => _reload(), onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note, RepoKind.folder}));
   Offset _lastPress = Offset.zero;
+
+  /// The folders (on a phone they sit in a strip above the notes, so a note can be dragged onto one) and where the notes are.
+  List<FolderEntry> _folders = const [];
+
+  Future<void> _loadFolders() async {
+    try {
+      final folders = await widget.repository.listFolders();
+      if (mounted) setState(() => _folders = folders);
+    } catch (_) {}
+  }
+
+  Future<void> _dropNote(NoteSummary note, String? folderId) async {
+    final name = folderId == null ? tr('No folder') : (_folders.where((f) => f.id == folderId).firstOrNull?.name ?? '');
+    await moveNoteWithUndo(context, widget.repository, noteId: note.id, from: note.folderId, to: folderId, title: note.shownTitle, toName: name);
+    _reload();
+  }
+
+  /// The strip of folders of a phone: "no folder" is not here (the dashboard lists notes of every folder), only the folders to drop on.
+  Widget _folderStrip() => FolderDropStrip<NoteSummary>(
+        places: [for (final f in _folders) if (f.parentId == null) DropPlace.of(f)],
+        canDrop: (note, folderId) => note.folderId != folderId,
+        onDrop: _dropNote,
+        onOpen: widget.onOpenFolders == null ? null : (_) => widget.onOpenFolders!(),
+      );
 
   // ---- selecting several notes
   bool _selecting = false;
@@ -208,6 +237,18 @@ class _DashboardViewState extends State<DashboardView> {
     _live.start(runNow: false);
   }
 
+  bool _foldersAsked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // (only a phone shows the folders here: a wide screen has them on the Folders page, and asks the database nothing more)
+    if (_phone && !_foldersAsked) {
+      _foldersAsked = true;
+      _loadFolders();
+    }
+  }
+
   @override
   void didUpdateWidget(DashboardView old) {
     super.didUpdateWidget(old);
@@ -229,6 +270,7 @@ class _DashboardViewState extends State<DashboardView> {
   void _reload() {
     if (!mounted) return;
     final notes = widget.repository.listNotes();
+    if (_phone) _loadFolders();
     setState(() {
       _notes = notes; // (an arrow function would hand the Future to setState, which refuses it)
     });
@@ -304,7 +346,7 @@ class _DashboardViewState extends State<DashboardView> {
         const PopupMenuItem(value: 'select', child: Text('Select')),
         if (!note.locked) const PopupMenuItem(value: 'transcript', child: Text('Add a transcript...')),
         if (widget.noteFiles != null && !note.locked) const PopupMenuItem(value: 'file', child: Text('Save as a file...')),
-        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+        PopupMenuItem(value: 'delete', child: Text(MediaQuery.sizeOf(context).width < 600 ? 'Move to trash' : 'Delete')),
       ];
 
   Future<void> _cardChoice(NoteSummary note, String? choice) async {
@@ -445,7 +487,7 @@ class _DashboardViewState extends State<DashboardView> {
           const SizedBox(width: 8),
         ],
       ),
-      body: FutureBuilder<List<NoteSummary>>(
+      body: _withStrip(phone && !_selecting && _folders.any((f) => f.parentId == null), FutureBuilder<List<NoteSummary>>(
         future: _notes,
         builder: (context, snapshot) {
           if (snapshot.hasError) return Center(child: Text.verbatim(tr('Could not load notes: {error}', {'error': snapshot.error})));
@@ -521,10 +563,13 @@ class _DashboardViewState extends State<DashboardView> {
           );
         },
       ),
+      ),
       // (while there are no notes the box on the page has the buttons)
       floatingActionButton: FutureBuilder<List<NoteSummary>>(future: _notes, builder: (context, snapshot) => snapshot.hasData && snapshot.data!.isEmpty ? const SizedBox.shrink() : _newNoteButton(makes)),
     );
   }
+
+  Widget _withStrip(bool on, Widget body) => on ? Column(children: [_folderStrip(), Expanded(child: body)]) : body;
 
   /// "New Note", which makes a blank note at once, with two small buttons beside it: one for a PDF (its own button, as a PDF is what the
   /// app is for as much as a blank page) and one for the other ways to start a note (a template, a quick note, a recording, another
@@ -620,11 +665,11 @@ class _DashboardViewState extends State<DashboardView> {
     final scheme = Theme.of(context).colorScheme;
     final selected = _selected.contains(note.id);
     final corners = BorderRadius.circular(6);
-    return Card(elevation: 0, color: Colors.transparent, margin: EdgeInsets.zero, shape: const RoundedRectangleBorder(), child: InkWell(
+    final card = Card(elevation: 0, color: Colors.transparent, margin: EdgeInsets.zero, shape: const RoundedRectangleBorder(), child: InkWell(
       borderRadius: corners,
       onTap: () => _selecting || selectModifierPressed ? _toggleSelected(note.id) : widget.onOpenNote(note.id),
       onSecondaryTapUp: (d) => _showCardMenu(note, d.globalPosition),
-      onLongPress: () => _selecting ? _toggleSelected(note.id) : _showCardMenu(note, _lastPress),
+      onLongPress: _phone ? null : () => _selecting ? _toggleSelected(note.id) : _showCardMenu(note, _lastPress),
       onTapDown: (d) => _lastPress = d.globalPosition,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
@@ -656,7 +701,7 @@ class _DashboardViewState extends State<DashboardView> {
                       tooltip: tr(note.favorite ? 'Remove from favourites' : 'Add to favourites'),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                      icon: Icon(note.favorite ? Symbols.star_rounded : Symbols.star_outline_rounded, size: 20, color: note.favorite ? scheme.primary : Colors.black45),
+                      icon: FavouriteStar(on: note.favorite, size: 20, offColor: Colors.black45),
                       onPressed: () => _toggleFavorite(note),
                     ),
                   ),
@@ -701,5 +746,18 @@ class _DashboardViewState extends State<DashboardView> {
         ]),
       ]),
     ));
+    if (!_phone || _selecting) return card;
+    // a phone: a long press picks the note up (its menu is the ⋮ button), and the folders of the strip take it
+    return LongPressDraggable<NoteSummary>(
+      key: ValueKey('drag-${note.id}'),
+      data: note,
+      hapticFeedbackOnStart: true,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: DraggedNoteChip(label: note.shownTitle, icon: note.isPdf ? Symbols.picture_as_pdf : Symbols.edit_note_rounded),
+      childWhenDragging: Opacity(opacity: 0.35, child: card),
+      child: card,
+    );
   }
+
+  bool get _phone => MediaQuery.sizeOf(context).width < 600;
 }

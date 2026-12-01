@@ -1,4 +1,5 @@
 import 'package:material_symbols_icons/symbols.dart';
+import '../style/favourite_star.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:file_picker/file_picker.dart';
@@ -184,7 +185,7 @@ class _SelectionBarState extends State<SelectionBar> {
         IconButton(
           key: const ValueKey('selection-star'),
           tooltip: tr(allFavorite ? 'Remove from favourites' : 'Add to favourites'),
-          icon: Icon(allFavorite ? Symbols.star_rounded : Symbols.star_outline_rounded),
+          icon: FavouriteStar(on: allFavorite),
           onPressed: count == 0 ? null : () => onFavorite(!allFavorite),
         ),
         IconButton(key: const ValueKey('selection-move'), tooltip: tr('Move to...'), icon: const Icon(Symbols.drive_file_move_outline), onPressed: count == 0 ? null : onMove),

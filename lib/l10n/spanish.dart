@@ -4709,4 +4709,6 @@ const spanishTexts = <String, String>{
   'Export folder': 'Carpeta de exportación',
   'None: an agent cannot export notes as files': 'Ninguna: un agente no puede exportar notas como archivos',
   'Choose': 'Elegir',
+  'Move to trash': 'Mover a la papelera',
+  '"{name}" moved to {folder}': '«{name}» movida a {folder}',
 };

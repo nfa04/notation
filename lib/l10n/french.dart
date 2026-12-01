@@ -4709,4 +4709,6 @@ const frenchTexts = <String, String>{
   'Export folder': 'Dossier d\'export',
   'None: an agent cannot export notes as files': 'Aucun : un agent ne peut pas exporter les notes en fichiers',
   'Choose': 'Choisir',
+  'Move to trash': 'Mettre à la corbeille',
+  '"{name}" moved to {folder}': '« {name} » déplacée vers {folder}',
 };

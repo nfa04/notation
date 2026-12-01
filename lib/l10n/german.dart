@@ -4734,4 +4734,6 @@ const germanTexts = <String, String>{
   'Export folder': 'Exportordner',
   'None: an agent cannot export notes as files': 'Keiner: ein Agent kann keine Notizen als Dateien exportieren',
   'Choose': 'Wählen',
+  'Move to trash': 'In den Papierkorb',
+  '"{name}" moved to {folder}': '„{name}“ nach {folder} verschoben',
 };

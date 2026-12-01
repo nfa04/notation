@@ -1,4 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
+import '../style/favourite_star.dart';
+import 'bulk_note_actions.dart' show trashNotes;
 import '../widgets/bounded_image.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
