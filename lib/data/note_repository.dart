@@ -64,6 +64,9 @@ class NoteRepository {
     knowledge.onChange = _changed;
   }
 
+  /// The database itself, for what has to read or write every table (the whole-library backup, see `LibraryBackup`).
+  Database get database => _db;
+
   static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   static String newId() {

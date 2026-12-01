@@ -12,6 +12,8 @@ import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
 
 import '../automations/automation.dart';
+import '../data/app_secure_storage.dart' show appSecureStorage;
+import '../sync/caldav_service.dart' show KeystoreSecretStore;
 import '../automations/automation_service.dart';
 import '../automations/note_sorter.dart';
 import '../data/note_data.dart';
@@ -166,6 +168,7 @@ class AutomationsView extends StatelessWidget {
             AutomationAction.createNoteFromTemplate ||
             AutomationAction.meetingNote ||
             AutomationAction.setReminder ||
+            AutomationAction.backupLibrary ||
             AutomationAction.exportImages =>
               [
                 for (final f in a.action.fields)
@@ -400,6 +403,13 @@ class _AutomationDialogState extends State<AutomationDialog> {
         AutomationAction.setReminder ||
         AutomationAction.exportImages =>
           _action.fields.every((f) => !f.required || !_shown(f) || _value(f).trim().isNotEmpty),
+        // (an empty passphrase of a rule that has one already keeps it)
+        AutomationAction.backupLibrary =>
+          _value(AutomationAction.backupLibrary.fields[0]).trim().isNotEmpty &&
+              (int.tryParse(_value(AutomationAction.backupLibrary.fields[1]).trim()) ?? 0) >= 1 &&
+              (_value(AutomationAction.backupLibrary.fields[2]) != 'yes' ||
+                  _value(AutomationAction.backupLibrary.fields[3]).isNotEmpty ||
+                  (widget.existing?.action == AutomationAction.backupLibrary && widget.existing?.params['encrypt'] == 'yes')),
         AutomationAction.starNote || AutomationAction.summarizeToBox || AutomationAction.outlineToBox || AutomationAction.askAboutNote || AutomationAction.addCitation => true,
         AutomationAction.titleNote => true,
         AutomationAction.makeFlashcards => (int.tryParse(_count.text.trim()) ?? 0) >= 1,
@@ -439,10 +449,11 @@ class _AutomationDialogState extends State<AutomationDialog> {
           AutomationAction.createNoteFromTemplate ||
           AutomationAction.meetingNote ||
           AutomationAction.setReminder ||
+          AutomationAction.backupLibrary ||
           AutomationAction.exportImages =>
             {
               for (final f in _action.fields)
-                if (_shown(f) && _value(f).trim().isNotEmpty) f.key: f.kind == FieldKind.text || f.kind == FieldKind.multiline || f.kind == FieldKind.directory ? _value(f).trim() : _value(f),
+                if (f.kind != FieldKind.secret && _shown(f) && _value(f).trim().isNotEmpty) f.key: f.kind == FieldKind.text || f.kind == FieldKind.multiline || f.kind == FieldKind.directory ? _value(f).trim() : _value(f),
             },
           AutomationAction.starNote || AutomationAction.summarizeToBox || AutomationAction.outlineToBox || AutomationAction.askAboutNote || AutomationAction.addCitation => {},
           AutomationAction.titleNote => {},
@@ -459,6 +470,26 @@ class _AutomationDialogState extends State<AutomationDialog> {
           ..addAll(_event == AutomationEvent.triggerPressed ? {'trigger': _trigger} : {})
           ..addAll(_event == AutomationEvent.calendarEventStarting ? {'minutes': '${int.parse(_minutes.text.trim()).clamp(1, 720)}'} : {}),
       );
+
+  /// Closes the dialog with the rule. The passphrase of a backup rule goes to the keystore under the rule's id (and is removed when the
+  /// rule no longer seals its backups); it is not in the rule.
+  Future<void> _saveRule() async {
+    final rule = _build();
+    if (_action == AutomationAction.backupLibrary) {
+      final store = KeystoreSecretStore(appSecureStorage, 'backup_passphrase_${rule.id}');
+      final secret = _value(AutomationAction.backupLibrary.fields[3]);
+      try {
+        if (_value(AutomationAction.backupLibrary.fields[2]) != 'yes') {
+          await store.delete();
+        } else if (secret.isNotEmpty) {
+          await store.write(secret);
+        }
+      } catch (_) {
+        // (no keystore here: the rule then says that its passphrase is not kept, when it runs)
+      }
+    }
+    if (mounted) Navigator.pop(context, rule);
+  }
 
   Future<void> _browseCloud() async {
     final chosen = await showDialog<String>(
@@ -503,6 +534,19 @@ class _AutomationDialogState extends State<AutomationDialog> {
             maxLines: f.kind == FieldKind.multiline ? 4 : 1,
             onChanged: (v) => setState(() => _values[f.key] = v),
             decoration: InputDecoration(labelText: label, helperText: f.help == null ? null : tr(f.help!), helperMaxLines: 2),
+          ),
+        );
+      case FieldKind.secret:
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: TextField(
+            key: key,
+            controller: _input(f),
+            obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
+            onChanged: (v) => setState(() => _values[f.key] = v),
+            decoration: InputDecoration(labelText: label, helperText: f.help == null ? null : tr(f.help!), helperMaxLines: 3),
           ),
         );
       case FieldKind.directory:
@@ -977,7 +1021,7 @@ class _AutomationDialogState extends State<AutomationDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
           key: const ValueKey('automation-save'),
-          onPressed: _valid ? () => Navigator.pop(context, _build()) : null,
+          onPressed: _valid ? _saveRule : null,
           child: const Text('Save'),
         ),
       ],

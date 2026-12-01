@@ -1,7 +1,7 @@
 
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart' show OrtProvider;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -44,6 +44,8 @@ import '../data/note_file_service.dart';
 import '../llm/embedding_service.dart';
 import 'note_file_actions.dart';
 import 'share_storage_settings.dart';
+import 'library_backup_settings.dart';
+import '../export/library_backup.dart' show LibraryBackup;
 import 'openai_providers_settings.dart';
 import 'shortcut_settings.dart';
 import '../shortcuts/shortcut_service.dart';
@@ -362,6 +364,14 @@ class SettingsScreen extends StatelessWidget {
             if (collab?.nativeShares != null) NativeShareSettings(service: collab!.nativeShares!),
             if (noteFiles != null) _NoteFilesSettings(service: noteFiles!, onOpenNote: onOpenNote),
           ]),
+        ],
+      ),
+      (
+        // the whole library in one file, and back (a browser has no folders to write into)
+        label: 'Data',
+        icon: Symbols.database,
+        sections: [
+          if (!kIsWeb && repository != null && noteFiles != null) LibraryBackupSettings(backup: LibraryBackup(repository!, noteFiles!)),
         ],
       ),
     ].where((c) => c.sections.isNotEmpty).toList();

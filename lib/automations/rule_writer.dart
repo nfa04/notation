@@ -14,7 +14,8 @@ const _legacyParams = <AutomationAction, List<(String, String)>>{
 
 /// The parameters of [action] a rule may have: the key and what it is.
 List<(String, String)> ruleParams(AutomationAction action) => [
-      for (final f in action.fields) (f.key, f.kind == FieldKind.choice ? '${f.label}: one of ${f.choices.keys.join(', ')}' : f.label),
+      for (final f in action.fields)
+        if (f.kind != FieldKind.secret) (f.key, f.kind == FieldKind.choice ? '${f.label}: one of ${f.choices.keys.join(', ')}' : f.label),
       ...?_legacyParams[action],
     ];
 
@@ -136,6 +137,9 @@ RuleDrafts parseRules(String answer, {required List<FolderEntry> folders, requir
         case FieldKind.directory:
           keep(f.key, v);
           if (f.required && (v == null || v.isEmpty)) notes.add('Choose the folder for the files');
+        case FieldKind.secret:
+          // (a secret is never written into a rule: the person enters it in the rule's dialog, and it goes to the keystore)
+          break;
         case FieldKind.text || FieldKind.multiline:
           if (v != null && v.isNotEmpty) {
             params[f.key] = v;

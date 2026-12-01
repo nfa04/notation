@@ -50,6 +50,25 @@ PDF, and `media/` for pictures. The exact layout is documented at the top of
 menu), open one from the dashboard or a folder's menu, or add the automation "Save the note as a
 file" (Automations tab) to have a file written by itself, into a folder, when a note was changed.
 
+### Backing up the whole library
+
+Settings, Data: "Back up now" writes the whole library into one file (`notation-backup-<time>.notationbackup`, a ZIP):
+`backup.json` (what is in it), `notes/<id>.uninote` for every note (also the ones in the trash; written one at a time straight
+into the file, so the memory used does not grow with the library), `locks/<id>.json` for locked notes (only their sealed record: a
+locked note is never written out in plain), and `tables/<name>/<n>.jsonl` for folders, tags, tasks, reminders, flashcards and their
+log, saved graphs, own calendars and events, followed calendars, templates, styles and the settings. Passwords, keys, the data keys of
+locked notes and the pairing of your devices are not in it (the list, and why, is in `lib/export/library_backup.dart`): on a new
+device the sync is paired again and a locked note is opened with its passphrase.
+
+A backup can be sealed with a passphrase (XChaCha20-Poly1305 in pieces of 1 MB, the key made from the passphrase with
+PBKDF2-HMAC-SHA256 as for locked notes; a cut-off, reordered or changed file is refused). There is no way to open a sealed backup
+without the passphrase. "Restore from a backup..." shows what is in the file and asks twice (a step on the page itself) before it
+changes anything: *into an empty library* (a new installation; refused when there are notes) or *merge* (a note that is here keeps its
+newer version and the older one is kept as a copy; other rows are added, and the newer one wins). The file is checked as a whole first
+(passphrase, every piece, every checksum), so a wrong passphrase or a damaged file changes nothing. The automation "Back up the whole
+library into a folder" (when the app starts, once a day at most) keeps the last N backups; its passphrase is kept in the keystore of the
+device, not in the rule. Android's own Auto Backup stays off: the database is not copied by the system.
+
 ## Live collaboration
 
 Several people can work on one note at the same time. Start a session from the group button in a
