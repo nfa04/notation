@@ -116,6 +116,8 @@ import 'history/note_history.dart';
 import 'mcp/mcp_notes.dart';
 import 'mcp/mcp_service.dart';
 import 'mcp/mcp_support.dart';
+import 'data/file_gc.dart';
+import 'devicesync/blob_exchange.dart' show BlobStore;
 import 'profile/user_profile.dart';
 import 'features/feature.dart';
 import 'export/note_export_service.dart';
@@ -360,6 +362,9 @@ Future<void> _start() async {
     }
     Timer(const Duration(seconds: 45), () => unawaited(lookInStore()));
     Timer.periodic(const Duration(hours: 6), (_) => unawaited(lookInStore()));
+    // (files in images/ and pdfs/ that no row refers to any more: two minutes after start-up, so after the first frame, then every day)
+    FileGc.schedule(db, noteFiles.supportDirectory);
+    unawaited(BlobStore.sweep(await noteFiles.supportDirectory()));
   }
   final cards = CardRepository(db, settings: settings);
   final courses = CourseRepository(settings);

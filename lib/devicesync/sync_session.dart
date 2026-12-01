@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:convert';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -16,6 +17,7 @@ import 'sync_keys.dart';
 import 'sync_library.dart';
 import 'card_sync.dart';
 import 'device_trust.dart';
+import 'blob_exchange.dart';
 
 /// How a meeting of two devices ended.
 enum SyncEnd {
@@ -152,6 +154,10 @@ class SyncSession {
   /// for a while only; see `SyncLibrary.plan`).
   final bool lazyNotes;
 
+  /// Whether this device sends PDFs and media apart from the notes, by hash and only what the other device lacks (see [BlobExchange]); off,
+  /// it acts as a device of an older version, which gets and gives whole notes.
+  final bool splitFiles;
+
   /// This device answers a request for a live session: given the note and the device that asks, it gives the secret of the
   /// session it hosts on that note, or null if it hosts none.
   final Future<Uint8List?> Function(String noteId, String peerId)? liveSecretFor;
@@ -190,6 +196,7 @@ class SyncSession {
     this.accounts,
     this.syncsLibrary = true,
     this.lazyNotes = false,
+    this.splitFiles = true,
     this.confirmBulkDelete,
     this.rotationFor,
     this.rotationDelivered,
@@ -376,7 +383,7 @@ class SyncSession {
       // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
       // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
       try {
-        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot});
+        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1});
       } catch (_) {
         // (a device that does not sync its notes now has answered and closed the line already)
         await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
@@ -448,10 +455,16 @@ class SyncSession {
       });
       final want = await _next('want');
 
+      // the big files: what the notes to be given hold of them is offered by hash, and only what the other device lacks goes over
+      final splitting = !lazyNotes && splitFiles && devices['blob'] == 1;
+      final sliced = <String, _Sliced>{};
+      final needed = splitting ? await _exchangeBlobs(want, sliced) : <String>{};
+
       // giving
       final wantFolders = [for (final id in (want['folders'] as List? ?? const [])) id as String];
       final wantNotes = (want['notes'] as Map? ?? const {}).cast<String, dynamic>();
       final wantSettings = [for (final k in (want['settings'] as List? ?? const [])) k as String];
+      if (splitting) await _sendBlobs(sliced, needed);
       for (final f in await library.foldersFor(wantFolders)) {
         final image = await library.folderImage(f.id);
         await _send({'t': 'folder', 'f': f.toJson(), if (image != null) 'img': {'ext': image.ext, 'bytes': base64.encode(image.bytes)}});
@@ -461,9 +474,10 @@ class SyncSession {
         final info = await library.noteInfo(e.key);
         if (info == null) continue;
         final wantsData = (e.value as Map)['data'] == true;
-        final bytes = wantsData ? await library.noteBytes(e.key) : null;
+        final cut = sliced[e.key];
+        final bytes = wantsData ? (cut?.slim ?? await library.noteBytes(e.key)) : null;
         if (wantsData && bytes == null) continue; // locked or gone meanwhile
-        await _send({'t': 'note', 'n': info.toJson(), 'data': wantsData, 'meta': (e.value as Map)['meta'] == true, if (!wantsData) 'title': await library.noteTitle(e.key), if (bytes != null) 'bytes': base64.encode(bytes)});
+        await _send({'t': 'note', 'n': info.toJson(), 'data': wantsData, 'meta': (e.value as Map)['meta'] == true, if (!wantsData) 'title': await library.noteTitle(e.key), if (bytes != null) 'bytes': base64.encode(bytes), if (cut != null) 'blobs': cut.refs});
         onProgress?.call(tr('Sending notes...'), wantNotes.isEmpty ? null : ++given / wantNotes.length);
       }
       for (final id in [
@@ -511,8 +525,17 @@ class SyncSession {
             SyncFolder.fromJson(m['f'] as Map),
             image: img is Map ? (ext: '${img['ext']}', bytes: base64.decode(img['bytes'] as String)) : null,
           );
+        } else if (t == 'blob') {
+          if (!splitting) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+          await _takeBlob(m);
+          continue;
         } else if (t == 'note') {
-          final bytes = m['bytes'] is String ? Uint8List.fromList(base64.decode(m['bytes'] as String)) : null;
+          var bytes = m['bytes'] is String ? Uint8List.fromList(base64.decode(m['bytes'] as String)) : null;
+          if (m['blobs'] != null) {
+            if (!splitting || bytes == null) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+            bytes = await _joinBlobs(bytes, m['blobs']);
+            if (bytes == null) continue; // a file it needed was gone on the other side: the note comes next time
+          }
           await library.applyNote(peerId, SyncNote.fromJson(m['n'] as Map), bytes, data: m['data'] == true, meta: m['meta'] == true, title: m['title'] is String ? m['title'] as String : null, lazy: lazyNotes);
         } else if (t == 'graph') {
           if (m['payload'] is String) {
@@ -569,6 +592,7 @@ class SyncSession {
           held = bulk;
         }
       }
+      await _blobStore.finished();
       return SyncOutcome(SyncEnd.done, peerId: peerId, peerName: peerName, paired: paired, changes: changes, heldDeletions: held);
     } on _Stop catch (s) {
       debugPrint(
@@ -578,6 +602,7 @@ class SyncSession {
       debugPrint('A sync meeting failed: $e\n$stack');
       return SyncOutcome(SyncEnd.failed, problem: '$e', peerId: peerId, peerName: peerName, paired: paired, changes: changes);
     } finally {
+      await _blobStore.abandonParts();
       if (!_handedOver) {
         await _sub?.cancel();
         await channel.close();
@@ -586,6 +611,121 @@ class SyncSession {
   }
 
   bool _handedOver = false;
+
+  // ---- big files (see [BlobExchange])
+
+  late final BlobStore _blobStore = BlobStore(library.files.supportDirectory);
+
+  // what this device asked the other one for (hash -> length), and what the other one said is not there any more
+  Map<String, int> _wanted = {};
+  final Set<String> _goneFiles = {};
+
+  /// Cuts the notes about to be given (`want`) into slim notes and files, offers the files, takes the other device's offer, says what is
+  /// lacking here, and takes the other device's answer. Returns the files the other device needs.
+  Future<Set<String>> _exchangeBlobs(Map<String, Object?> want, Map<String, _Sliced> sliced) async {
+    final wantNotes = (want['notes'] as Map? ?? const {}).cast<String, dynamic>();
+    final offer = <String, int>{};
+    for (final e in wantNotes.entries) {
+      if ((e.value as Map)['data'] != true) continue;
+      if (await library.noteInfo(e.key) == null) continue;
+      final bytes = await library.noteBytes(e.key);
+      if (bytes == null || bytes.length < BlobExchange.splitMin) continue;
+      final split = await splitApart(bytes);
+      if (split == null) continue;
+      for (final b in split.blobs) {
+        offer[b.hash] = b.bytes.length;
+      }
+      sliced[e.key] = _Sliced(split.slim, {for (final b in split.blobs) b.name: {'h': b.hash, 'n': b.bytes.length}});
+    }
+    final list = offer.entries.toList();
+    for (var i = 0; i == 0 || i < list.length; i += BlobExchange.offerChunk) {
+      final end = min(i + BlobExchange.offerChunk, list.length);
+      await _send({'t': 'offer', 'l': [for (final e in list.sublist(i, end)) [e.key, e.value]], 'last': end >= list.length});
+    }
+    final theirs = <String, int>{};
+    while (true) {
+      final m = await _next('offer');
+      for (final x in (m['l'] as List? ?? const [])) {
+        if (x is List && x.length == 2 && BlobExchange.isHash(x[0]) && x[1] is int && (x[1] as int) > 0 && (x[1] as int) <= BlobExchange.maxBlobLength) theirs[x[0] as String] = x[1] as int;
+      }
+      if (theirs.length > BlobExchange.maxOffered) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+      if (m['last'] == true) break;
+    }
+    final have = await _blobStore.have(theirs);
+    final need = [for (final h in theirs.keys) if (!have.contains(h)) h];
+    _wanted = {for (final h in need) h: theirs[h]!};
+    for (var i = 0; i == 0 || i < need.length; i += BlobExchange.offerChunk) {
+      final end = min(i + BlobExchange.offerChunk, need.length);
+      await _send({'t': 'need', 'l': need.sublist(i, end), 'last': end >= need.length});
+    }
+    final asked = <String>{};
+    while (true) {
+      final m = await _next('need');
+      for (final h in (m['l'] as List? ?? const [])) {
+        if (h is String && offer.containsKey(h)) asked.add(h);
+      }
+      if (m['last'] == true) break;
+    }
+    return asked;
+  }
+
+  /// Sends the files in [needed], each once, however many notes hold it.
+  Future<void> _sendBlobs(Map<String, _Sliced> sliced, Set<String> needed) async {
+    final sent = <String>{};
+    for (final e in sliced.entries) {
+      final todo = {for (final r in e.value.refs.values) if (needed.contains(r['h']) && !sent.contains(r['h'])) r['h']! as String};
+      if (todo.isEmpty) continue;
+      final bytes = await library.noteBytes(e.key);
+      final split = bytes == null ? null : await splitApart(bytes);
+      final have = {if (split != null) for (final b in split.blobs) b.hash: b.bytes};
+      for (final h in todo) {
+        sent.add(h);
+        final data = have[h];
+        if (data == null) {
+          await _send({'t': 'blob', 'h': h, 'gone': true}); // (the note changed since it was offered)
+          continue;
+        }
+        for (final piece in blobPieces(data)) {
+          await _send({'t': 'blob', 'h': h, 'd': piece});
+        }
+      }
+    }
+  }
+
+  Future<void> _takeBlob(Map<String, Object?> m) async {
+    final h = m['h'];
+    final length = h is String ? _wanted[h] : null;
+    if (h is! String || length == null) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+    if (m['gone'] == true) {
+      _goneFiles.add(h);
+      return;
+    }
+    final d = m['d'];
+    if (d is! String) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+    try {
+      await _blobStore.piece(h, length, Uint8List.fromList(base64.decode(d)));
+    } on StateError {
+      throw _Stop(SyncEnd.failed, tr('A file that came over does not match what the other device said it was; it was not taken.'));
+    }
+  }
+
+  /// The note file whole again: the slim one with the files it was sent without (from what came over, or what this device has already).
+  /// Null when one of them was not there any more on the other side.
+  Future<Uint8List?> _joinBlobs(Uint8List slim, Object? refs) async {
+    if (refs is! Map) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+    final parts = <String, Uint8List>{};
+    for (final e in refs.entries) {
+      final r = e.value;
+      if (e.key is! String || r is! Map || !BlobExchange.isHash(r['h']) || r['n'] is! int) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+      final bytes = await _blobStore.read(r['h'] as String, r['n'] as int);
+      if (bytes == null) {
+        if (_goneFiles.contains(r['h'])) return null;
+        throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+      }
+      parts[e.key as String] = bytes;
+    }
+    return joinApart(slim, parts);
+  }
 
   /// A meeting about one note: only a device that is on the list is served, and the host sends the secret of its session; the
   /// line then goes to the live session.
@@ -726,4 +866,11 @@ class _HandoffChannel implements PeerChannel {
     if (!_out.isClosed) await _out.close();
     await _inner.close();
   }
+}
+
+/// A note cut into the note file without its big files, and the files (name in the note file -> {h: hash, n: length}).
+class _Sliced {
+  final Uint8List slim;
+  final Map<String, Map<String, Object?>> refs;
+  _Sliced(this.slim, this.refs);
 }
