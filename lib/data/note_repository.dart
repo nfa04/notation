@@ -29,6 +29,7 @@ import 'settings_repository.dart';
 import 'template_repository.dart';
 import 'point_codec.dart';
 import '../util/whole_number.dart';
+import '../devicesync/hlc.dart';
 
 /// Reads and writes notes. Saving replaces a note's annotations wholesale in
 /// one transaction: simple, and fast enough for a few thousand strokes.
@@ -95,7 +96,7 @@ class NoteRepository {
   Future<int?> noteHlc(String id) async {
     final rows = await _db.query('notes', columns: ['hlc', 'updated_at'], where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
-    return rows.single['hlc'] != null ? wholeNumber(rows.single['hlc']) : wholeNumber(rows.single['updated_at']) << 16;
+    return rows.single['hlc'] != null ? wholeNumber(rows.single['hlc']) : Hlc.fromMs(wholeNumber(rows.single['updated_at']));
   }
 
   /// When a note was made and last edited, or null if there is no such note.

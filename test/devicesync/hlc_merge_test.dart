@@ -48,6 +48,19 @@ void main() {
       expect(Hlc.compare(Hlc.fromMs(now), stray, now: now), lessThan(0));
     });
 
+    test('a version stays whole in a JavaScript web build (below 2^53) until 2109, and a full counter carries into the next millisecond', () {
+      const jsSafe = 9007199254740991; // 2^53 - 1
+      final y2109 = DateTime.utc(2109).millisecondsSinceEpoch;
+      expect(Hlc.fromMs(y2109) + Hlc.counterMax, lessThanOrEqualTo(jsSafe));
+      expect(Hlc.tick(null, now: y2109 + Duration(days: 1).inMilliseconds), lessThanOrEqualTo(jsSafe));
+      final now = DateTime.utc(2026, 12, 1).millisecondsSinceEpoch;
+      final full = Hlc.fromMs(now) + Hlc.counterMax;
+      final next = Hlc.tick(full, now: now);
+      expect(next, greaterThan(full));
+      expect(Hlc.ms(next), now + 1);
+      expect(Hlc.counter(next), 0);
+    });
+
     test('times kept before the clock existed are read as versions', () {
       expect(Hlc.norm(1700000000000), Hlc.fromMs(1700000000000));
       expect(Hlc.norm(Hlc.fromMs(1700000000000) + 3), Hlc.fromMs(1700000000000) + 3);

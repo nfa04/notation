@@ -80,7 +80,7 @@ class SyncFolder {
   /// the version of that time.
   final int hlc;
 
-  const SyncFolder(this.id, this.parentId, this.name, this.color, this.sortOrder, this.updatedAt, {int? hlc}) : hlc = hlc ?? (updatedAt << Hlc.counterBits);
+  const SyncFolder(this.id, this.parentId, this.name, this.color, this.sortOrder, this.updatedAt, {int? hlc}) : hlc = hlc ?? (updatedAt * Hlc.perMs);
 
   Map<String, Object?> toJson() => {'id': id, 'parent': parentId, 'name': name, 'color': color, 'sort': sortOrder, 'at': Hlc.ms(hlc), 'h': hlc};
 
@@ -187,7 +187,7 @@ class SyncGraph {
     this.builtAt,
     this.at, {
     int? hlc,
-  }) : hlc = hlc ?? (at << Hlc.counterBits);
+  }) : hlc = hlc ?? (at * Hlc.perMs);
 
   factory SyncGraph.of(SavedGraph g) => SyncGraph(
     g.uid,
@@ -243,7 +243,7 @@ class SyncSettingValue {
 
   /// The version the sync compares (see [Hlc]); a device that sends only the time is taken to have the version of that time.
   final int hlc;
-  const SyncSettingValue(this.key, this.value, this.at, {int? hlc}) : hlc = hlc ?? (at << Hlc.counterBits);
+  const SyncSettingValue(this.key, this.value, this.at, {int? hlc}) : hlc = hlc ?? (at * Hlc.perMs);
 
   Map<String, Object?> toJson() => {'k': key, 'v': value, 'at': Hlc.ms(hlc), 'h': hlc};
 

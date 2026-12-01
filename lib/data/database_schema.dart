@@ -868,37 +868,37 @@ const String _createSyncDigestBaseIndex = 'CREATE INDEX IF NOT EXISTS idx_sync_d
 const String _createHlcNewNotes = '''
   CREATE TRIGGER IF NOT EXISTS notes_hlc_new AFTER INSERT ON notes WHEN NEW.hlc IS NULL
   BEGIN
-    UPDATE notes SET hlc = NEW.updated_at * 65536 WHERE rowid = NEW.rowid;
+    UPDATE notes SET hlc = NEW.updated_at * 2048 WHERE rowid = NEW.rowid;
   END
 ''';
 const String _createHlcTickNotes = '''
   CREATE TRIGGER IF NOT EXISTS notes_hlc_tick AFTER UPDATE OF updated_at ON notes WHEN NEW.hlc IS OLD.hlc
   BEGIN
-    UPDATE notes SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 65536 + 65535) + 1, NEW.updated_at * 65536) WHERE rowid = NEW.rowid;
+    UPDATE notes SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 2048 + 2047) + 1, NEW.updated_at * 2048) WHERE rowid = NEW.rowid;
   END
 ''';
 const String _createHlcNewFolders = '''
   CREATE TRIGGER IF NOT EXISTS folders_hlc_new AFTER INSERT ON folders WHEN NEW.hlc IS NULL
   BEGIN
-    UPDATE folders SET hlc = NEW.updated_at * 65536 WHERE rowid = NEW.rowid;
+    UPDATE folders SET hlc = NEW.updated_at * 2048 WHERE rowid = NEW.rowid;
   END
 ''';
 const String _createHlcTickFolders = '''
   CREATE TRIGGER IF NOT EXISTS folders_hlc_tick AFTER UPDATE OF updated_at ON folders WHEN NEW.hlc IS OLD.hlc
   BEGIN
-    UPDATE folders SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 65536 + 65535) + 1, NEW.updated_at * 65536) WHERE rowid = NEW.rowid;
+    UPDATE folders SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 2048 + 2047) + 1, NEW.updated_at * 2048) WHERE rowid = NEW.rowid;
   END
 ''';
 const String _createHlcNewSavedGraphs = '''
   CREATE TRIGGER IF NOT EXISTS saved_graphs_hlc_new AFTER INSERT ON saved_graphs WHEN NEW.hlc IS NULL
   BEGIN
-    UPDATE saved_graphs SET hlc = NEW.updated_at * 65536 WHERE rowid = NEW.rowid;
+    UPDATE saved_graphs SET hlc = NEW.updated_at * 2048 WHERE rowid = NEW.rowid;
   END
 ''';
 const String _createHlcTickSavedGraphs = '''
   CREATE TRIGGER IF NOT EXISTS saved_graphs_hlc_tick AFTER UPDATE OF updated_at ON saved_graphs WHEN NEW.hlc IS OLD.hlc
   BEGIN
-    UPDATE saved_graphs SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 65536 + 65535) + 1, NEW.updated_at * 65536) WHERE rowid = NEW.rowid;
+    UPDATE saved_graphs SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 2048 + 2047) + 1, NEW.updated_at * 2048) WHERE rowid = NEW.rowid;
   END
 ''';
 
@@ -914,7 +914,7 @@ const List<String> _createHlcTriggers = [
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // The sync's version of a note, folder, graph and setting is a hybrid logical clock (`hlc`, see Hlc), made from the old time: the time
-  // shifted left by 16 bits. A mark keeps the base of the last agreement (sync_bases) for merging three ways.
+  // times 2048. A mark keeps the base of the last agreement (sync_bases) for merging three ways.
   66: [
     'ALTER TABLE notes ADD COLUMN hlc INTEGER',
     'ALTER TABLE folders ADD COLUMN hlc INTEGER',
@@ -925,14 +925,14 @@ const Map<int, List<String>> migrations = {
     _createSyncBases,
     _createSyncBaseIndexes,
     _createSyncDigestBaseIndex,
-    'UPDATE notes SET hlc = updated_at * 65536 WHERE hlc IS NULL',
-    'UPDATE folders SET hlc = updated_at * 65536 WHERE hlc IS NULL',
-    'UPDATE saved_graphs SET hlc = updated_at * 65536 WHERE hlc IS NULL',
-    'UPDATE settings SET hlc = changed_at * 65536 WHERE hlc IS NULL',
+    'UPDATE notes SET hlc = updated_at * 2048 WHERE hlc IS NULL',
+    'UPDATE folders SET hlc = updated_at * 2048 WHERE hlc IS NULL',
+    'UPDATE saved_graphs SET hlc = updated_at * 2048 WHERE hlc IS NULL',
+    'UPDATE settings SET hlc = changed_at * 2048 WHERE hlc IS NULL',
     // what the sync kept as times are versions now (a list of ancestors is read as versions whatever it holds, see Hlc.norm)
-    'UPDATE sync_marks SET version = version * 65536 WHERE version < 70368744177664',
-    'UPDATE sync_digest SET version = version * 65536 WHERE version < 70368744177664',
-    'UPDATE sync_lineage SET cur = cur * 65536 WHERE cur < 70368744177664',
+    'UPDATE sync_marks SET version = version * 2048 WHERE version < 4398046511104',
+    'UPDATE sync_digest SET version = version * 2048 WHERE version < 4398046511104',
+    'UPDATE sync_lineage SET cur = cur * 2048 WHERE cur < 4398046511104',
     ..._createHlcTriggers,
   ],
   // the task as it was at the last sync with the server, so a task changed on both sides can be merged field by field

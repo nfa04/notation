@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 
 /// A hybrid logical clock for ordering the versions of notes, folders, graphs and settings between devices.
 ///
-/// A version is one integer: the time in milliseconds (48 bits) shifted left by 16, plus a counter (16 bits). It fits the `version` integers
-/// the sync always used, sorts as a number, and for a device with a right clock it is the time of the edit (times 65536). Two rules keep it
-/// useful when the clocks are not right:
+/// A version is one integer: the time in milliseconds times 2048, plus a counter (0..2047). It fits the `version` integers the sync always
+/// used, sorts as a number, and for a device with a right clock it is the time of the edit (times 2048). Two rules keep it useful when the
+/// clocks are not right:
 ///  - **tick** (a change made here): the time part is the clock of this device, but never behind the version the thing already had - if it is
 ///    not ahead, the counter is counted up. So an edit made after another is always later, also when the clock was set back;
 ///  - **receive** (a version taken from another device): the version of the thing becomes the one that came; the next change made here is
@@ -17,13 +17,15 @@ import 'package:flutter/foundation.dart';
 /// The tiebreak of two equal versions is the device id, at the place where the two are compared (`SyncLibrary.plan`): it is not part of the
 /// number, so that the number stays a plain `int` that old devices can read as the time (the time part is what they are sent, see [ms]).
 ///
-/// The number is up to 2^63 (the time part is 47 bits wide until the year 6000), which every platform but a browser built to JavaScript holds
-/// whole; the web build is WebAssembly, where an `int` is 64 bits.
+/// The number stays below 2^53 until the year 2109, so a browser build to JavaScript (where an `int` is a double, whole only to 2^53, and
+/// `<<`, `>>` and `&` cut to 32 bits) holds it whole too: it is only ever multiplied, divided and taken the rest of, never shifted or masked.
+/// A counter that runs past 2047 within one millisecond carries into the time part (a version a millisecond later), which keeps the order.
 class Hlc {
   Hlc._();
 
-  static const counterBits = 16;
-  static const counterMax = (1 << counterBits) - 1;
+  /// How many versions one millisecond holds.
+  static const perMs = 2048;
+  static const counterMax = perMs - 1;
 
   /// How far ahead of this device's clock a version can be before it is not built on.
   static const maxSkew = Duration(hours: 24);
@@ -37,20 +39,20 @@ class Hlc {
   static void Function(String message) log = (m) => debugPrint(m);
 
   /// The version of a thing last changed at the time [ms] (what a device that has no clock of this kind is taken to have).
-  static int fromMs(int ms) => ms << counterBits;
+  static int fromMs(int ms) => ms * perMs;
 
   /// Below this a number is a time in milliseconds (before 1972 as an [Hlc] version it would be), above it a version: what the sync kept
   /// before the clock existed is read as versions of those times (the lists of ancestors in `sync_lineage`; the other tables are moved by
   /// the migration).
-  static const _firstVersion = 1 << 46;
+  static const _firstVersion = 4398046511104; // 2^42 (written out: a shift past 32 bits is wrong in JavaScript)
 
   /// [number] as a version, whether it was kept as a time in milliseconds or as a version.
   static int norm(int number) => number < _firstVersion ? fromMs(number) : number;
 
   /// The time part of [hlc], in milliseconds: what a device that knows only times is told.
-  static int ms(int hlc) => hlc >> counterBits;
+  static int ms(int hlc) => hlc ~/ perMs;
 
-  static int counter(int hlc) => hlc & counterMax;
+  static int counter(int hlc) => hlc % perMs;
 
   /// The version of a change made now to a thing that had [previous] (0 or null: none).
   static int tick(int? previous, {int? now}) {
