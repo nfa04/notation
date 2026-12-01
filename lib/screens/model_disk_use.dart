@@ -8,6 +8,9 @@ import '../llm/model_files.dart';
 import '../widgets/paper.dart';
 
 /// The room the downloaded models take on the device, in all and one by one, with a button to remove each.
+/// A size in bytes as the person reads it (KB, MB or GB).
+String byteSizeText(int bytes) => _ModelDiskUseState._size(bytes);
+
 class ModelDiskUse extends StatefulWidget {
   /// The models to list, with the name they are shown under.
   final List<({String name, ModelFilesService service})> models;

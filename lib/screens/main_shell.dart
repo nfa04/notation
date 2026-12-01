@@ -1595,7 +1595,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         if (automations == null) return const Center(child: Text('Automations are not available here.'));
         return AutomationsView(service: automations, repository: _app.repository, extensions: _app.extensions, ai: _aiOn ? _app.ai : null, templates: _templates);
       case 5:
-        return SettingsScreen(repository: _app.repository, sync: _app.sync, speech: _app.speech, theme: _app.appTheme, handwriting: _app.handwriting, math: _app.math, llm: _app.llm, embeddings: _app.embeddings, noteFiles: _app.noteFiles, collab: _app.collab, onOpenNote: (id) => _go(index: 3, note: id), ai: _app.ai, aiSwitch: _app.aiSwitch, features: _app.features, citations: _app.citations, spell: _app.spell, ocr: _app.ocr, subject: _app.subject, accessibility: _app.accessibility, stylus: _app.stylus, shortcuts: _app.shortcuts, extensions: _app.extensions, automations: _app.automations, profile: _app.profile, mcp: _app.mcp);
+        return SettingsScreen(repository: _app.repository, sync: _app.sync, speech: _app.speech, theme: _app.appTheme, handwriting: _app.handwriting, math: _app.math, llm: _app.llm, embeddings: _app.embeddings, noteFiles: _app.noteFiles, collab: _app.collab, onOpenNote: (id) => _go(index: 3, note: id), ai: _app.ai, aiSwitch: _app.aiSwitch, features: _app.features, citations: _app.citations, spell: _app.spell, ocr: _app.ocr, subject: _app.subject, accessibility: _app.accessibility, stylus: _app.stylus, shortcuts: _app.shortcuts, extensions: _app.extensions, automations: _app.automations, profile: _app.profile, mcp: _app.mcp, history: _app.history);
       case 0:
       default:
         return DashboardView(

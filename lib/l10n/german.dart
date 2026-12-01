@@ -4691,4 +4691,10 @@ const germanTexts = <String, String>{
   'Titles for tasks': 'Titel für Aufgaben',
   'Search by meaning': 'Suche nach Bedeutung',
   'Handwriting (PaddleOCR-VL)': 'Handschrift (PaddleOCR-VL)',
+  'Room for earlier versions': 'Platz für frühere Versionen',
+  'The most the earlier versions of all notes may take together. Over it, the oldest versions the app made are removed first (the newest of each note stays). The versions you saved are never removed.': 'Der meiste Platz, den die früheren Versionen aller Notizen zusammen einnehmen dürfen. Darüber werden zuerst die ältesten von der App gemachten Versionen entfernt (die neueste jeder Notiz bleibt). Von dir gespeicherte Versionen werden nie entfernt.',
+  'No limit': 'Keine Begrenzung',
+  'Earlier versions take {size} now.': 'Frühere Versionen belegen jetzt {size}.',
+  'Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.': 'Gespeicherte Versionen belegen {size}, mehr als die Grenze von {limit}. Lösche einige, die du nicht mehr brauchst.',
+  'Advanced: room for earlier versions': 'Erweitert: Platz für frühere Versionen',
 };

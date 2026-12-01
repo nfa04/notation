@@ -28,6 +28,8 @@ import 'advanced_section.dart';
 import 'stylus_settings_card.dart';
 import 'accessibility_settings.dart';
 import 'pdf_quality_settings.dart';
+import 'history_settings.dart';
+import '../history/note_history.dart';
 import 'straighten_settings.dart';
 import 'refresh_rate_settings.dart';
 import 'acceleration_settings.dart';
@@ -98,6 +100,9 @@ class SettingsScreen extends StatelessWidget {
   /// The pen; null hides the section.
   final StylusSettings? stylus;
 
+  /// The history of notes (null: no room setting is shown).
+  final NoteHistory? history;
+
   /// The keyboard shortcuts; null hides the section.
   final ShortcutService? shortcuts;
   final MathService? math;
@@ -135,7 +140,7 @@ class SettingsScreen extends StatelessWidget {
   /// The automations (the rules *Create with AI* adds for the actions of a new extension); null: none.
   final AutomationService? automations;
 
-  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp});
+  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history});
 
   /// The sections of the settings, by category: each is a tab (a category with nothing in it is left out).
   List<({String label, IconData icon, List<Widget> sections})> _categories(BuildContext context) {
@@ -248,6 +253,7 @@ class SettingsScreen extends StatelessWidget {
           ],
           if (repository != null) ...[
             AdvancedSection(children: [const SizedBox(height: 8), PdfQualitySettings(repository: repository!)]),
+            if (history != null) ...[const SizedBox(height: 28), AdvancedSection(label: 'Advanced: room for earlier versions', children: [const SizedBox(height: 8), HistorySettings(history: history!)])],
             const SizedBox(height: 28),
           ],
           if (repository != null && (features?.on(Feature.straighten) ?? true)) ...[

@@ -9,6 +9,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../history/note_history.dart';
+import 'model_disk_use.dart' show byteSizeText;
 import '../history/version_diff.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -129,6 +130,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   String? _viewBranch; // the branch whose versions are listed (null: the one the note is on)
   CompareWith _compare = CompareWith.nothing;
   bool _busy = false;
+  late Future<({int total, int? budget, bool manualOverBudget})> _usage = widget.history.usage();
 
   @override
   void initState() {
@@ -171,6 +173,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final versions = widget.history.list(widget.noteId);
     setState(() {
       _versions = versions;
+      _usage = widget.history.usage();
     });
     _loadBranches();
   }
@@ -469,6 +472,21 @@ class _HistoryPanelState extends State<HistoryPanel> {
           ),
         ),
         if (_canBranch) _branchBar(context),
+        FutureBuilder<({int total, int? budget, bool manualOverBudget})>(
+          future: _usage,
+          builder: (context, snap) {
+            final u = snap.data;
+            if (u == null || !u.manualOverBudget || u.budget == null) return const SizedBox.shrink();
+            return Padding(
+              key: const ValueKey('history-over-budget'),
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+              child: Text.verbatim(
+                tr('Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.', {'size': byteSizeText(u.total), 'limit': byteSizeText(u.budget!)}),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            );
+          },
+        ),
         TabBar(tabs: [
           Tab(key: const ValueKey('history-auto'), text: tr('Automatic')),
           Tab(key: const ValueKey('history-manual'), text: tr('Saved by you')),
