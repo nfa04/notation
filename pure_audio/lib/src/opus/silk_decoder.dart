@@ -14,7 +14,12 @@ int _smulwb(int a, int b) => (a * b.toSigned(16)) >> 16;
 int _smlawb(int a, int b, int c) => (a + ((b * c.toSigned(16)) >> 16)).toSigned(32);
 int _smulww(int a, int b) => ((a * b) >> 16).toSigned(32);
 int _smlaww(int a, int b, int c) => (a + ((b * c) >> 16)).toSigned(32);
-int _smmul(int a, int b) => ((a * b) >> 32).toSigned(32);
+// (a * b) >> 32 without a 64-bit product or a shift past 32 bits, so it is exact in a JavaScript build too: b is split in its high and
+// low 16 bits, every product stays below 2^48, and the divisions by 65536 are floors as `>>` is
+int _smmul(int a, int b) {
+  final lo = b % 65536, hi = (b - lo) ~/ 65536;
+  return ((a * hi + (a * lo / 65536).floor()) / 65536).floor().toSigned(32);
+}
 int _smulbb(int a, int b) => a.toSigned(16) * b.toSigned(16);
 int _smlabb(int a, int b, int c) => (a + b.toSigned(16) * c.toSigned(16)).toSigned(32);
 int _rshiftRound(int a, int s) => s == 1 ? (a >> 1) + (a & 1) : ((a >> (s - 1)) + 1) >> 1;
