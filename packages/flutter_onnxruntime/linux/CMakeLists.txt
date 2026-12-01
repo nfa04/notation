@@ -99,8 +99,9 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
 
   set(ONNXRUNTIME_ARCHIVE_NAME "onnxruntime-${ONNXRUNTIME_PLATFORM}-${ONNXRUNTIME_ARCH}-${ONNXRUNTIME_VERSION}")
 
-  # Microsoft's GitHub release downloads have been gone since November 2026 (#80), so the archive comes from
-  # masicai/onnxruntime-binaries, which repackages Microsoft's signed NuGet package in the same layout. The app can
+  # Microsoft's GitHub release downloads have been gone since November 2026 (#80). The official release URL is tried
+  # first, in case it is back, and then masicai/onnxruntime-binaries, which repackages Microsoft's signed NuGet
+  # package in the same layout; both are checked against the same SHA-256. The app can
   # download from elsewhere by setting ONNXRUNTIME_URL and pin that archive with ONNXRUNTIME_SHA256, the same way as
   # ONNXRUNTIME_VERSION. The archive must hold a top-level ${ONNXRUNTIME_ARCHIVE_NAME} directory, as Microsoft's do.
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-linux-x64-1.28.0
@@ -109,6 +110,9 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
       "42d66c6b5fdb217e56cfb146bf755c4af9e2c960511de8dc21fd016db8c13de1")
   if("${ONNXRUNTIME_URL}" STREQUAL "")
     set(ONNXRUNTIME_URL
+        "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.tgz"
+    )
+    set(ONNXRUNTIME_FALLBACK_URL
         "https://github.com/masicai/onnxruntime-binaries/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.tgz"
     )
     if("${ONNXRUNTIME_SHA256}" STREQUAL "")
@@ -129,6 +133,16 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
       STATUS ONNXRUNTIME_DOWNLOAD_STATUS
       SHOW_PROGRESS)
     list(GET ONNXRUNTIME_DOWNLOAD_STATUS 0 ONNXRUNTIME_DOWNLOAD_CODE)
+    if(NOT ONNXRUNTIME_DOWNLOAD_CODE EQUAL 0 AND NOT "${ONNXRUNTIME_FALLBACK_URL}" STREQUAL "")
+      message(STATUS "ONNX Runtime is not at ${ONNXRUNTIME_URL}, trying ${ONNXRUNTIME_FALLBACK_URL}")
+      file(REMOVE ${ONNXRUNTIME_ARCHIVE})
+      set(ONNXRUNTIME_URL "${ONNXRUNTIME_FALLBACK_URL}")
+      file(
+        DOWNLOAD ${ONNXRUNTIME_URL} ${ONNXRUNTIME_ARCHIVE}
+        STATUS ONNXRUNTIME_DOWNLOAD_STATUS
+        SHOW_PROGRESS)
+      list(GET ONNXRUNTIME_DOWNLOAD_STATUS 0 ONNXRUNTIME_DOWNLOAD_CODE)
+    endif()
     if(NOT ONNXRUNTIME_DOWNLOAD_CODE EQUAL 0)
       list(GET ONNXRUNTIME_DOWNLOAD_STATUS 1 ONNXRUNTIME_DOWNLOAD_ERROR)
       file(REMOVE ${ONNXRUNTIME_ARCHIVE})

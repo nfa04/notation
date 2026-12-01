@@ -77,6 +77,16 @@ bundle, for the `.flatpak` on the release page). See `flathub/README.md` for wha
 * **Build.** Try it with `fdroidserver` (`fdroid build -v -l io.github.nfa04.notation` in a checkout of fdroiddata) before opening the merge request.
 * The listing text and the changelogs come from `fastlane/metadata/android/`. Screenshots go in `fastlane/metadata/android/en-US/images/phoneScreenshots/` (1.png, 2.png, …).
 
+### F-Droid: PDFium
+
+The draft recipe does not handle PDFium yet. pdfrx (and `pdfium_dart`) fetch prebuilt PDFium from bblanchon/pdfium-binaries while the app is built, which `fdroid scanner` and a build without network access will refuse. The plan, to be tried with `fdroid build` rather than guessed at:
+
+1. In `prebuild`, download the Android archive of one pinned pdfium-binaries release (`pdfium-android-arm64.tgz` of a fixed `chromium/NNNN` tag) with `curl -fsSL`, check it with `sha256sum -c`, and unpack it under `third_party/pdfium/`.
+2. Point pdfrx at that copy instead of letting it download: pdfrx reads the PDFium location from its build settings (see the pdfrx README, "Using custom PDFium builds"; the exact name of the setting differs between pdfrx 2.x and 3.x, so check the version in `pubspec.lock`).
+3. If the F-Droid maintainers insist on PDFium built from source, the fallback is a srclib for `pdfium` itself (the Chromium checkout is very large) or listing PDFium under `scanignore` with a note that it is the unmodified BSD-licensed upstream binary. Ask in the fdroiddata merge request which they accept.
+
+Until one of these is done, the F-Droid recipe will not build offline.
+
 ## Google Play and the App Store (later)
 
 Reuse the same metadata. Play needs an app bundle signed with the upload key (`flutter build appbundle`), the Data safety form
