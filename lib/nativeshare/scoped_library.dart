@@ -30,6 +30,9 @@ class ScopedSyncLibrary extends SyncLibrary {
   @override
   bool get carriesLocks => false;
 
+  @override
+  bool get sendsIncremental => false;
+
   // ignore: use_super_parameters
   ScopedSyncLibrary(SyncLibrary base, this.scope, {this.targetFolderId}) : super.sharing(base);
 

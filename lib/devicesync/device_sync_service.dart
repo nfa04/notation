@@ -1394,6 +1394,11 @@ class DeviceSyncService extends ChangeNotifier {
       return;
     }
     if (outcome.ok) {
+      try {
+        await _library.pruneSyncData([for (final d in book.active) if (d.id != _identity?.id) d.id]);
+      } catch (e) {
+        debugPrint('[sync] pruning failed: $e');
+      }
       if (state != null) {
         state.problem = null;
         state.lastSync = DateTime.now();

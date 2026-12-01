@@ -281,6 +281,7 @@ class SyncSession {
       peerName = hi['name'] as String?;
       final theirCommit = hi['commit'] as String?;
       if (peerId == null || theirCommit == null || peerId == identity.id) throw _Stop(SyncEnd.failed, tr('The other device did not say who it is'));
+      final myGot = lazyNotes ? 0 : await library.peers.gotFrom(peerId); // (read before anything is sent: a device that turns the meeting away closes the line)
       await _send({'t': 'reveal', 'nonce': myNonce, 'key': myKey});
       final reveal = await _next('reveal');
       final peerNonce = reveal['nonce'] as String?;
@@ -341,7 +342,15 @@ class SyncSession {
 
       // 2. the devices
       onProgress?.call(tr('Comparing the devices...'), null);
-      await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()]});
+      // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
+      // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
+      try {
+        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot});
+      } catch (_) {
+        // (a device that does not sync its notes now has answered and closed the line already)
+        await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
+        if (_queue.isEmpty || _queue.first['t'] != 'declined') rethrow;
+      }
       final devices = await _nextOr('devices', 'declined', tr('The other device does not sync its notes now'), peerId, peerName);
       await book.merge([for (final j in (devices['list'] as List? ?? const [])) ?PairedDevice.fromJson(j)]);
       if (book.find(identity.id) == null) {
@@ -352,8 +361,10 @@ class SyncSession {
       // 3. the libraries
       onProgress?.call(tr('Looking at what changed...'), null);
       final mine = await library.manifest();
-      await _send({'t': 'manifest', 'm': mine.toJson()});
+      final outgoing = await library.peers.outgoingFor(mine, peerId, canIncremental: devices['inc'] == 1 && library.sendsIncremental, theyGot: devices['got'] is int ? devices['got'] as int : null);
+      await _send({'t': 'manifest', 'm': outgoing.manifest.toJson()});
       final theirs = SyncManifest.fromJson((await _next('manifest'))['m'] as Map);
+      library.deferredIds.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);
       for (final id in plan.deleteNotes) {
@@ -475,8 +486,21 @@ class SyncSession {
       await library.markAgreed(peerId, theirs);
 
       // 4. the cloud accounts: the newer of each is taken (they only go over this proven, sealed line)
-      await _send({'t': 'accounts', 'list': [if (accounts != null) for (final b in await accounts!.export()) b.toJson()]});
+      // (the manifest of the other device was taken in: said with the accounts, which is the last message each side sends; an older device
+      // ignores the key. What was left alone - a note that is open here - is not acknowledged and is sent again)
+      final theirWatermark = theirs.watermark;
+      if (theirWatermark != null && !lazyNotes) await library.peers.took(peerId, theirWatermark);
+      await _send({
+        't': 'accounts',
+        'list': [if (accounts != null) for (final b in await accounts!.export()) b.toJson()],
+        if (theirWatermark != null && !lazyNotes)
+          'ack': {'w': theirWatermark, 'skip': [...plan.deferred, for (final id in library.deferredIds) ...['n:$id', 'l:$id']]},
+      });
       final theirAccounts = await _next('accounts');
+      final ack = theirAccounts['ack'];
+      if (ack is Map && outgoing.watermark != 0 && ack['w'] == outgoing.watermark) {
+        await library.peers.acknowledge(peerId, outgoing, {for (final k in (ack['skip'] is List ? ack['skip'] as List : const [])) if (k is String) k});
+      }
       if (accounts != null) {
         changes += await accounts!.apply([for (final j in (theirAccounts['list'] as List? ?? const [])) ?AccountBundle.fromJson(j)]);
       }
