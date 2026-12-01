@@ -6,6 +6,7 @@ import '../sync/calendar_access.dart';
 import 'capture_dialogs.dart';
 import 'weekly_review_dialog.dart';
 import '../app_services.dart';
+import '../navigation_requests.dart';
 import '../ai/extension_agent_tools.dart';
 import '../extensions/extension_templates.dart';
 import '../markdown/extension_block.dart';
@@ -78,9 +79,6 @@ import 'dashboard_view.dart';
 import 'graph_study.dart';
 import 'learning_hub.dart';
 import 'study_session_screen.dart';
-import '../review/study_material_reader.dart' show readPageTexts;
-import '../review/study_generate.dart';
-import '../review/study_topics.dart';
 import '../reminders/reminder.dart' show ReminderKind;
 import '../widgets/notation_logo.dart';
 import '../widgets/notation_sidebar.dart';
@@ -106,16 +104,17 @@ void Function(int code) endProcess = exit;
 /// The frame of the app: the navigation (dashboard, folders, notes, calendar, ...) and the screen it is showing. It also owns
 /// what lives longer than a screen: the editors that are open, the split view, the lock timer and the graph run.
 class MainShellNavigation extends StatefulWidget {
-  final AppServices services;
+  /// The services; null: the ones in the [AppScope] above (the app puts them there, tests may give them by hand).
+  final AppServices? services;
 
-  const MainShellNavigation({super.key, required this.services});
+  const MainShellNavigation({super.key, this.services});
 
   @override
   State<MainShellNavigation> createState() => _MainShellNavigationState();
 }
 
 class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
-  AppServices get _app => widget.services;
+  late final AppServices _app = widget.services ?? context.getInheritedWidgetOfExactType<AppScope>()!.services;
 
   late final NotePreviews _previews = NotePreviews(_app.repository, context: () => mounted ? context : null);
 
@@ -447,6 +446,41 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// One key per note, so that the open editor can be asked to export itself.
   final Map<String, GlobalKey> _editorKeys = {};
   bool _navigating = false;
+
+  StreamSubscription<NavigationRequest>? _requests;
+
+  /// A service asked for something to be shown (see NavigationRequests).
+  void _onRequest(NavigationRequest request) {
+    if (!mounted) return;
+    switch (request) {
+      case OpenNoteRequest(:final noteId):
+        _go(index: 3, note: noteId);
+      case ReminderTappedRequest(:final kind, :final refId):
+        _reminderTapped(kind, refId);
+    }
+  }
+
+  /// A tap on a reminder's notification opens what it was about.
+  void _reminderTapped(ReminderKind kind, String? id) {
+    if (kind == ReminderKind.note && id != null) {
+      _go(index: 3, note: id);
+    } else if (kind == ReminderKind.task) {
+      _go(index: 2);
+    } else if (kind == ReminderKind.study && id != null && _app.planner != null) {
+      final found = _app.planner!.findByTask(id);
+      if (found == null) {
+        _go(index: 2); // (a session that is not in a plan any more: its to-do)
+      } else {
+        openStudySession(context, _app.planner!, found.plan.id, found.session.key,
+            cards: _cardsOn ? _app.cards : null, onOpenNoteAt: (note, page) => _openAtPage(note, page));
+      }
+    } else if (kind == ReminderKind.review && _app.review != null) {
+      // the review is offered on the dashboard, where its button is
+      _go(index: 0).then((_) {
+        if (mounted) showWeeklyReview(context, service: _app.review!, reminders: _app.reminders, onOpenNote: (id) => _go(index: 3, note: id));
+      });
+    }
+  }
 
   NoteEditorHandle? _editorOf(String id) {
     final state = _editorKeys[id]?.currentState;
@@ -1111,8 +1145,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _notesDraft.dispose();
     _lockTimer?.cancel();
     _keptTimer?.cancel();
-    _app.automations?.openEditor = null;
-    _app.exporter?.host = null;
+    _app.navigation.detachShell(this);
+    _requests?.cancel();
+    if (kIsWeb) _app.sync?.removeListener(_markSignedIn);
     WidgetsBinding.instance.removeObserver(this);
     _app.collab?.removeListener(_collabChanged);
     _links?.cancel();
@@ -1135,53 +1170,22 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void initState() {
     super.initState();
-    // a sync does not replace a note under an editor that has it open
-    _app.sync?.library.busy = () => _heldNotes;
+    // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
+    // they want shown (a tap on a reminder): see NavigationRequests
+    _app.navigation.attachShell(owner: this, editorOf: _editorOf, heldNotes: () => _heldNotes, context: () => mounted ? context : null);
+    _requests = _app.navigation.requests.listen(_onRequest);
     if (kIsWeb) {
       _app.sync?.addListener(_markSignedIn);
       _markSignedIn();
     }
-    _app.automations?.openEditor = _editorOf; // (a note that is open is changed through its editor)
-    _app.exporter?.host = () => mounted ? context : null; // (text and formulas are drawn out of sight here for a note that is not open)
     _graphs.addListener(_graphsChanged);
     _app.planner?.facts = GraphStudyFacts(_graphs); // (the quizzes of study sessions)
-    // (runs of pages cut by their topics, where the person asks for it)
-    _app.planner?.topics = StudyTopicSplitter(pageTexts: (id) => readPageTexts(_app.repository.text, id), model: () => _app.ai?.provider, enabled: () => _aiOn);
-    // (the summaries and cards of a plan's parts, where the person asks for them)
-    _app.planner?.maker = StudyMaterialMaker(
-      pageTexts: (id) => readPageTexts(_app.repository.text, id),
-      documentText: (id) async => (await _app.planner?.readNote?.call(id))?.documentText ?? '',
-      model: () => _app.ai?.provider,
-      enabled: () => _aiOn,
-    );
     WidgetsBinding.instance.addObserver(this);
     _shortcuts.addHandler(_onShortcut);
     _app.extensions?.addListener(_syncCommandKeys);
     _syncCommandKeys();
     _app.repository.purgeTrash().catchError((Object _) => 0); // what lay in the trash for long enough
     _app.repository.listNotes().then((all) => _previews.tidy({for (final n in all) n.id})).catchError((Object _) {}); // pictures of notes that are gone
-    // a tap on a reminder's notification opens what it was about
-    _app.reminders?.onOpen = (kind, id) {
-      if (!mounted) return;
-      if (kind == ReminderKind.note && id != null) {
-        _go(index: 3, note: id);
-      } else if (kind == ReminderKind.task) {
-        _go(index: 2);
-      } else if (kind == ReminderKind.study && id != null && _app.planner != null) {
-        final found = _app.planner!.findByTask(id);
-        if (found == null) {
-          _go(index: 2); // (a session that is not in a plan any more: its to-do)
-        } else {
-          openStudySession(context, _app.planner!, found.plan.id, found.session.key,
-              cards: _cardsOn ? _app.cards : null, onOpenNoteAt: (note, page) => _openAtPage(note, page));
-        }
-      } else if (kind == ReminderKind.review && _app.review != null) {
-        // the review is offered on the dashboard, where its button is
-        _go(index: 0).then((_) {
-          if (mounted) showWeeklyReview(context, service: _app.review!, reminders: _app.reminders, onOpenNote: (id) => _go(index: 3, note: id));
-        });
-      }
-    };
     _app.aiSwitch?.addListener(_aiSwitched);
     _app.features?.addListener(_featuresChanged);
     _app.collab?.addListener(_collabChanged);
@@ -1603,7 +1607,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         if (extensions == null) return const SizedBox.shrink();
         return ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations);
       case 5:
-        return SettingsScreen(repository: _app.repository, sync: _app.sync, speech: _app.speech, theme: _app.appTheme, handwriting: _app.handwriting, math: _app.math, llm: _app.llm, embeddings: _app.embeddings, noteFiles: _app.noteFiles, collab: _app.collab, onOpenNote: (id) => _go(index: 3, note: id), ai: _app.ai, aiSwitch: _app.aiSwitch, features: _app.features, citations: _app.citations, spell: _app.spell, ocr: _app.ocr, subject: _app.subject, accessibility: _app.accessibility, stylus: _app.stylus, shortcuts: _app.shortcuts, extensions: _app.extensions, automations: _app.automations, profile: _app.profile, mcp: _app.mcp, history: _app.history);
+        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id));
       case 0:
       default:
         return DashboardView(

@@ -109,6 +109,7 @@ import 'speech/speech_to_text.dart';
 import 'sync/device_calendar_service.dart';
 import 'sync/ics_service.dart';
 import 'app_services.dart';
+import 'navigation_requests.dart';
 import 'screens/dashboard_view.dart' show welcomeNoteKey;
 import 'screens/main_shell.dart';
 import 'screens/share_storage_settings.dart' show storageAccountSection;
@@ -222,8 +223,20 @@ class _StartFailed extends StatelessWidget {
 /// the part stays off for this run, as if it had never been set up, and nothing of it is written; the notes must open all the same.
 Future<void> _withKeystore(String part, Future<void> load) => load.catchError((Object e) => debugPrint('$part stays off, its secrets could not be read: $e'));
 
+/// How long the start took, by step (milliseconds since `main` began): `database` (open and upgraded), `settings` (language, date and
+/// locked-note settings read), `services` (everything the first screen needs is loaded), `first-frame` (the window is up) and `late`
+/// (the services that are not on the first screen are ready). tool/profile_app.dart prints them.
+final Map<String, int> startupMarks = {};
+
 /// Opens the database, makes the services and starts the app.
+///
+/// In two waves before the first frame (the settings the first screen is drawn from, then everything else, each wave's loads side by
+/// side), then, after the first frame, the services that are not on the first screen (citations, courses, study plans and the
+/// calendar mirror, live sessions, sync through a cloud folder, sync between devices, shares). Those tell their listeners when they
+/// are ready; until then they are empty or off, and what they would show the window asks for goes to [NavigationRequests].
 Future<void> _start() async {
+  final clock = Stopwatch()..start();
+  void mark(String step) => startupMarks[step] = clock.elapsedMilliseconds;
   installWebFiles(); // (on the web: files that live in memory; elsewhere: nothing)
   // (the PDF engine of the web is a WebAssembly module that has to be loaded before any PDF is opened; elsewhere the widgets do it)
   if (kIsWeb) await pdfrxFlutterInitialize();
@@ -231,15 +244,37 @@ Future<void> _start() async {
   final db = await AppDatabase.open();
   if (!kIsWeb) await ContentStore.install(db); // (big blobs live in files named by their SHA-256; the web keeps them in SQLite)
   if (kIsWeb) await keepWebFiles(db); // (puts back the PDFs and pictures that were kept in the browser)
+  mark('database');
+  final navigation = NavigationRequests();
   final tasks = TaskRepository(db);
   final settings = SettingsRepository(db);
   // (a brush that comes with a line in a live session is kept, so that the line looks right after a restart)
   CustomBrushes.keeper = BrushLibrary(settings).keep;
-  // the language first: what the services say while they load is in it
   AppLanguage.instance = AppLanguage(settings);
-  await AppLanguage.instance.load();
   FirstWeekday.instance = FirstWeekday(settings);
-  await FirstWeekday.instance.load();
+  final repository = NoteRepository(db);
+  final history = NoteHistory(db, repository)..start();
+  final noteFiles = NoteFileService(repository);
+  // sound kept with notes lives beside the pictures; it travels in a note's file, and an encrypted note leaves none of it lying about
+  final audio = AudioRepository(db, root: () async => Directory(p.join((await noteFiles.supportDirectory()).path, 'audio')));
+  noteFiles.audio = audio;
+  unawaited(audio.purgeOrphans().catchError((Object _) => 0));
+  final locks = NoteLockService(repository, noteFiles, onSealed: (id) async {
+    await history.forgetNote(id);
+    await audio.removeAllFor(id);
+  });
+  unawaited(applyRefreshRate(settings.get)); // (on Android: the fast rate of the screen, if it was asked for)
+  // First wave: what has to be there before anything is made or drawn. The language first (what the services say while they load is in
+  // it), the first weekday, the model runtime's settings, and the notes that were open when the app stopped have their content taken
+  // out of the database again (the encrypted copy is current).
+  await Future.wait([
+    AppLanguage.instance.load(),
+    FirstWeekday.instance.load(),
+    applyOnnxAcceleration(settings.get), // (cpu only, if the person chose that)
+    applyOnnxPadding(settings.get),
+    locks.startup().catchError((Object e) => debugPrint('Locked notes left open could not be put away: $e')),
+  ]);
+  mark('settings');
   final caldav = CalDavService(settings, tasks);
   final device = DeviceCalendarService.forPlatform(settings);
   final ics = IcsCalendarService(db);
@@ -250,11 +285,6 @@ Future<void> _start() async {
   final shortcuts = ShortcutService(settings);
   final style = StyleService(StyleRepository(db), settings, appTheme);
   final math = MathService(readSetting: settings.get, writeSetting: settings.set);
-  final repository = NoteRepository(db);
-  unawaited(applyRefreshRate(settings.get)); // (on Android: the fast rate of the screen, if it was asked for)
-  await applyOnnxAcceleration(settings.get); // (cpu only, if the person chose that)
-  await applyOnnxPadding(settings.get);
-  final history = NoteHistory(db, repository)..start();
   // who the person is (a name and an id of their own), and which tools they want
   final authorship = Authorship();
   final profile = UserProfile(settings.get, settings.set, authorship: authorship);
@@ -284,7 +314,6 @@ Future<void> _start() async {
       return out;
     },
   );
-  await citations.load();
   final ocr = OcrService(settings.get, settings.set);
   final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set);
   final subject = SubjectService();
@@ -292,17 +321,6 @@ Future<void> _start() async {
   final extensions = ExtensionService(settings.get, settings.set, bus: events, addTask: (title, due) async {
     await tasks.createTask(title, dueDate: due, auto: true);
   });
-  final noteFiles = NoteFileService(repository);
-  // sound kept with notes lives beside the pictures; it travels in a note's file, and an encrypted note leaves none of it lying about
-  final audio = AudioRepository(db, root: () async => Directory(p.join((await noteFiles.supportDirectory()).path, 'audio')));
-  noteFiles.audio = audio;
-  unawaited(audio.purgeOrphans().catchError((Object _) => 0));
-  final locks = NoteLockService(repository, noteFiles, onSealed: (id) async {
-    await history.forgetNote(id);
-    await audio.removeAllFor(id);
-  });
-  // notes that were open when the app stopped have their content taken out of the database again (the encrypted copy is current)
-  await locks.startup().catchError((Object e) => debugPrint('Locked notes left open could not be put away: $e'));
   final s3 = S3Storage(settings);
   // services that need an app registration: always listed; the registration is the build's (collab/defaults.dart)
   // or one the person enters in the settings
@@ -326,63 +344,15 @@ Future<void> _start() async {
   subject.joinMemory(memory, 'subject model');
   final cloudModel = OpenAiProvider(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ai_openai_key'), secretFor: (id) => KeystoreSecretStore(appSecureStorage, 'ai_openai_key_$id'));
   final aiSwitch = AiSwitch(settings);
-  // what each of these keeps (settings, model files, the keystore) is read at the same time: none of them needs another to start
-  await Future.wait([
-    _withKeystore('The calendar account', caldav.load()),
-    device.load(),
-    ics.load(),
-    speech.load(),
-    appTheme.load(),
-    accessibility.load(),
-    stylus.load(),
-    shortcuts.load(),
-    style.load(),
-    handwriting.load(),
-    math.load(),
-    profile.load(),
-    features.load(),
-    spell.load(),
-    ocr.load(),
-    subject.load(),
-    extensions.load(),
-    BrushLibrary(settings).load(),
-    _withKeystore('The S3 storage', s3.load()),
-    for (final s in oauthStorages) _withKeystore(s.label, s.load()),
-    _withKeystore('The relay for connections', ice.load()),
-    llm.load(),
-    embeddings.load(),
-    summaryModel.load(),
-    _withKeystore('The AI provider in the cloud', cloudModel.load()),
-    aiSwitch.load(),
-  ]);
-  if (!kIsWeb) {
-    // the store's updates and revocations: a look a short while after start-up, then every few hours (the service only goes to the store once a day)
-    Future<void> lookInStore() async {
-      try {
-        await extensions.checkStoreUpdates(await ExtensionStoreClient.forSettings());
-      } catch (_) {}
-    }
-    Timer(const Duration(seconds: 45), () => unawaited(lookInStore()));
-    Timer.periodic(const Duration(hours: 6), (_) => unawaited(lookInStore()));
-    // (files in images/ and pdfs/ that no row refers to any more: two minutes after start-up, so after the first frame, then every day)
-    FileGc.schedule(db, noteFiles.supportDirectory);
-    unawaited(BlobStore.sweep(await noteFiles.supportDirectory()));
-  }
   final cards = CardRepository(db, settings: settings);
   final courses = CourseRepository(settings);
-  await courses.load();
-  // (before the mirror's first run: the to-dos of study sessions are kept off its calendar)
   final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id));
-  await planner.load();
+  // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)
   final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device)..keepOff = planner.ownsTask;
-  await mirror.load();
-  caldav.addListener(mirror.runSoon); // after a sync: what came from the server may be due
-  mirror.runSoon();
   final nextcloud = NextcloudStorage(caldav, settings: settings);
   final shareStorages = <ShareStorage>[nextcloud, s3, ...oauthStorages];
   final collab = CollabService(repository, ice: ice, authorship: authorship);
   final share = CloudShare(noteFiles, shareStorages, markers: LiveMarkers(shareStorages, const KeystoreSecretStore(appSecureStorage, 'live_markers')));
-  await _withKeystore('The markers of live sessions', share.markers.load());
   // the copies up there are kept up to date with the note
   share.markers
     ..editedOf = ((id) async => (await repository.noteTimes(id))?.edited)
@@ -390,7 +360,6 @@ Future<void> _start() async {
   collab.attachShare(share);
   collab.history = history;
   collab.useProfile(profile);
-  await _withKeystore('The live sessions', collab.load());
   CloudSyncService? cloudSync;
   NativeShareService? nativeSharesRef;
   final sync = DeviceSyncService(
@@ -460,20 +429,7 @@ Future<void> _start() async {
   final liveNotes = CollabLiveNotes(collab);
   sync.live = liveNotes; // a note that is open on two of the person's devices is worked on live
   nativeShares.live = liveNotes; // and one that is open on a device of someone it is shared with
-  await _withKeystore('The sync through a cloud folder', cloudSync.load());
-  await _withKeystore('The sync of devices', sync.load());
-  await _withKeystore('The shares', nativeShares.load());
-  unawaited(nativeShares.refreshIncoming());
-  // a move to another network (mobile network to Wi-Fi) ends every direct connection at once: new ones are made right away, instead of
-  // waiting for the old ones to time out
-  NetworkWatch.guarded(() => Connectivity().onConnectivityChanged.map((kinds) => {for (final k in kinds) k.name}), () {
-    RtcChannel.dropAll();
-    collab.wake();
-    sync.wake();
-    nativeShares.wake(); // (and the rooms of the shares the person works on live)
-  });
   final tags = TagRepository(db);
-  planner.start();
   final capture = CaptureService(repository: repository, supportDirectory: noteFiles.supportDirectory)
     ..onCaptured = (c) async {
       final info = await repository.noteInfo(c.noteId);
@@ -484,17 +440,9 @@ Future<void> _start() async {
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
     ..eventAlarms = ((from, to) => localEventAlarms(eventRepository, from, to));
-  // (what an agent deleted more than 30 days ago is gone for good)
-  try {
-    await tasks.purgeTrashed();
-    await reminders.reminders.purgeTrashed();
-  } catch (e) {
-    debugPrint('emptying the old trash of tasks and reminders failed: $e');
-  }
   eventRepository.changes.listen((_) => unawaited(reminders.reconcile())); // (an event with alarms was made, moved or deleted)
   planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
   final ai = AiService(settings: settings, providers: [summaryModel, cloudModel]);
-  await ai.load();
   // turning AI off also lets go of the models in memory
   aiSwitch.addListener(() {
     if (!aiSwitch.enabled) {
@@ -503,7 +451,7 @@ Future<void> _start() async {
       embeddings.unload();
     }
   });
-  // exports a note from what is stored (a closed note, a lot of notes, an automation, an agent); a screen gives it a place to draw on
+  // exports a note from what is stored (a closed note, a lot of notes, an automation, an agent); the shell gives it a place to draw on
   final exporter = NoteExportService(
     repository,
     citations: citations,
@@ -541,12 +489,6 @@ Future<void> _start() async {
     cloudAccounts: () => cloudSync?.providers ?? const [],
     bus: events,
   );
-  await automations.load();
-  NoteEventSource(repository, automations.bus).start();
-  IdleSource(repository, automations.bus).start();
-  ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start();
-  MinuteSource(automations.bus).start();
-  TickSource(automations.bus).start();
   nativeShares.onReceived = (s) => automations.bus.emit(AppEvent(AutomationEvent.shareReceived.name, title: s.name, data: {'name': s.name, 'kind': s.kind.name, 'owner': s.owner}));
   final bookmarks = BookmarkRepository(db);
   // an AI agent beside the app can work with the notes, on a computer; the phones' builds leave all of it out
@@ -558,7 +500,7 @@ Future<void> _start() async {
             tasks: tasks,
             tags: tags,
             history: history,
-            editorOf: (id) => automations.openEditor?.call(id),
+            editorOf: navigation.editorOf, // (the window says which editor has a note open)
             exporter: exporter,
             exportFolder: () => settings.get(mcpExportFolderSetting),
             cards: cards,
@@ -571,18 +513,120 @@ Future<void> _start() async {
           write: settings.set,
           secret: const KeystoreSecretStore(appSecureStorage, 'mcp_token'),
         );
-  await mcp?.load();
-  await reminders.load();
-  // (started after the first frame: it talks to the system and must not hold up the app)
-  unawaited(reminders.start());
   // (the opt-in check for a newer version of a sideloaded build: nothing is asked unless the person turned it on, and not in a store build)
-  if (updateCheckExists()) {
-    final updates = UpdateCheck.instance = UpdateCheck(settings.get, settings.set);
-    await updates.load();
-    unawaited(updates.checkIfDue());
+  final UpdateCheck? updates = updateCheckExists() ? (UpdateCheck.instance = UpdateCheck(settings.get, settings.set)) : null;
+
+  // Second wave: everything else the first screen is made of. What each of these keeps (settings, model files, the keystore) is read
+  // at the same time: none of them needs another to start (the AI service after the two models it offers).
+  await Future.wait([
+    _withKeystore('The calendar account', caldav.load()),
+    device.load(),
+    ics.load(),
+    speech.load(),
+    appTheme.load(),
+    accessibility.load(),
+    stylus.load(),
+    shortcuts.load(),
+    style.load(),
+    handwriting.load(),
+    math.load(),
+    profile.load(),
+    features.load(),
+    spell.load(),
+    ocr.load(),
+    subject.load(),
+    extensions.load(),
+    BrushLibrary(settings).load(),
+    _withKeystore('The S3 storage', s3.load()),
+    for (final s in oauthStorages) _withKeystore(s.label, s.load()),
+    _withKeystore('The relay for connections', ice.load()),
+    llm.load(),
+    embeddings.load(),
+    Future.wait([summaryModel.load(), _withKeystore('The AI provider in the cloud', cloudModel.load())]).then((_) => ai.load()),
+    aiSwitch.load(),
+    automations.load(),
+    mcp?.load() ?? Future<void>.value(),
+    reminders.load(),
+    // (what an agent deleted more than 30 days ago is gone for good)
+    () async {
+      try {
+        await tasks.purgeTrashed();
+        await reminders.reminders.purgeTrashed();
+      } catch (e) {
+        debugPrint('emptying the old trash of tasks and reminders failed: $e');
+      }
+    }(),
+    if (updates != null) updates.load().then((_) => unawaited(updates.checkIfDue())),
+  ]);
+  if (!kIsWeb) {
+    // the store's updates and revocations: a look a short while after start-up, then every few hours (the service only goes to the store once a day)
+    Future<void> lookInStore() async {
+      try {
+        await extensions.checkStoreUpdates(await ExtensionStoreClient.forSettings());
+      } catch (_) {}
+    }
+    Timer(const Duration(seconds: 45), () => unawaited(lookInStore()));
+    Timer.periodic(const Duration(hours: 6), (_) => unawaited(lookInStore()));
+    // (files in images/ and pdfs/ that no row refers to any more: two minutes after start-up, so after the first frame, then every day)
+    FileGc.schedule(db, noteFiles.supportDirectory);
+    unawaited(BlobStore.sweep(await noteFiles.supportDirectory()));
   }
+  NoteEventSource(repository, automations.bus).start();
+  IdleSource(repository, automations.bus).start();
+  ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start();
+  MinuteSource(automations.bus).start();
+  TickSource(automations.bus).start();
+  mark('services');
+
+  // What is not on the first screen starts after it is up. A failure in one part is logged and leaves the others alone.
+  Future<void> step(String part, Future<void> Function() body) async {
+    try {
+      await body();
+    } catch (e, stack) {
+      debugPrint('$part could not start: $e');
+      unawaited(ErrorLog.instance.record(e, stack, context: 'start: $part'));
+    }
+  }
+
+  Future<void> startLate() async {
+    await Future.wait([
+      step('The citations', citations.load),
+      step('The courses', courses.load),
+      // the plans, then what needs them: the calendar mirror (its first run keeps the to-dos of study sessions off the calendar)
+      // and the reminders (a session's to-do is announced at the session's start)
+      step('The study plans', () async {
+        await planner.load();
+        planner.start();
+        await mirror.load();
+        caldav.addListener(mirror.runSoon); // after a sync: what came from the server may be due
+        mirror.runSoon();
+        await reminders.start();
+      }),
+      // the live sessions, the folder sync, the sync of devices and the shares, in this order
+      step('The sharing and the sync', () async {
+        await _withKeystore('The markers of live sessions', share.markers.load());
+        await _withKeystore('The live sessions', collab.load());
+        await _withKeystore('The sync through a cloud folder', cloudSync!.load());
+        await _withKeystore('The sync of devices', sync.load());
+        await _withKeystore('The shares', nativeShares.load());
+        unawaited(nativeShares.refreshIncoming());
+        // a move to another network (mobile network to Wi-Fi) ends every direct connection at once: new ones are made right away,
+        // instead of waiting for the old ones to time out
+        NetworkWatch.guarded(() => Connectivity().onConnectivityChanged.map((kinds) => {for (final k in kinds) k.name}), () {
+          RtcChannel.dropAll();
+          collab.wake();
+          sync.wake();
+          nativeShares.wake(); // (and the rooms of the shares the person works on live)
+        });
+      }),
+    ]);
+    mark('late');
+    debugPrint('The app was ready in ${startupMarks['late']} ms: ${startupMarks.entries.map((e) => '${e.key} ${e.value}').join(', ')}');
+  }
+
   runApp(NotationApp(
     services: AppServices(
+      navigation: navigation,
       repository: repository,
       tasks: tasks,
       events: eventRepository,
@@ -646,6 +690,10 @@ Future<void> _start() async {
       ),
     ),
   ));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    mark('first-frame');
+    unawaited(startLate());
+  });
 }
 
 /// The app: the theme, language and accessibility settings around the first screen (the intro, then [MainShellNavigation]).
@@ -671,7 +719,9 @@ class NotationApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // the accent colour the user picked colours the whole app
-    return ListenableBuilder(
+    return AppScope(
+      services: services,
+      child: ListenableBuilder(
       listenable: Listenable.merge([appTheme, AppLanguage.instance, ?accessibility]),
       builder: (context, _) => MaterialApp(
       title: 'Notation',
@@ -706,8 +756,9 @@ class NotationApp extends StatelessWidget {
           return profile != null && features != null && !profile.introDone
               // the first time the app opens: a name, what it is used for, the tools
               ? IntroScreen(profile: profile, features: features, sync: services.sync, settings: services.repository.settings, smart: _introSmart(services), look: IntroLook(theme: services.appTheme, stylus: services.stylus), welcome: (tools) => _welcomeNote(services, tools, firstStart: !profile.introSeen))
-              : MainShellNavigation(services: services);
+              : const MainShellNavigation();
         },
+      ),
       ),
       ),
     );

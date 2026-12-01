@@ -17,6 +17,8 @@
 // PROFILE_ONLY=startup runs the real main() of the app and follows its memory: set XDG_DATA_HOME to a folder inside PROFILE_DIR, copy
 // notes.db to <it>/io.github.nfa04.notation/ and run it with no network:
 //   unshare -rn sh -c 'ip link set lo up; PROFILE_ONLY=startup ... build/linux/x64/profile/bundle/notation'
+// It prints "start: <step> <ms>" for the steps of main.dart's `startupMarks` (database, settings, services, first-frame, late); CI runs it
+// on an empty database and only warns when the first frame comes late (.github/workflows/ci.yml, job startup-time).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
@@ -1123,6 +1125,15 @@ Future<void> main() async {
     say('process to main', '${(before / 1000).toStringAsFixed(0)} ms');
     say('main to the first frame', '${sw.elapsedMilliseconds} ms');
     say('memory then', '${ProcessInfo.currentRss >> 20} MB');
+    // the steps of the start (main.dart startupMarks): the database, the settings, the services of the first screen, the first frame;
+    // then (after the first frame) the services that are not on it
+    void marks() {
+      for (final e in app.startupMarks.entries) {
+        say('start: ${e.key}', '${e.value} ms');
+      }
+    }
+
+    marks();
     // what starts a moment after: the tick, the purge of the trash, the indexers, the previews of the notes
     await sampledAll('the first ${_afterStart.inSeconds} s after the start', () async {
       final watch = Stopwatch()..start();
@@ -1131,6 +1142,8 @@ Future<void> main() async {
         say('memory at ${watch.elapsed.inSeconds} s', '${ProcessInfo.currentRss >> 20} MB');
       }
     });
+    marks(); // (now with 'late': the services after the first frame are ready)
+    File('$dir/startup-${DateTime.now().millisecondsSinceEpoch}.txt').writeAsStringSync(_results.join('\n'));
     exit(0);
   }
   await Directory(dir).create(recursive: true);

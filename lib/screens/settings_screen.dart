@@ -1,4 +1,5 @@
 
+import '../app_services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
@@ -145,6 +146,37 @@ class SettingsScreen extends StatelessWidget {
   final AutomationService? automations;
 
   const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history});
+
+  /// The settings of the app as it runs: everything from the services in the [AppScope] (the shell uses this).
+  factory SettingsScreen.fromServices(AppServices s, {Key? key, ValueChanged<String>? onOpenNote}) => SettingsScreen(
+        key: key,
+        theme: s.appTheme,
+        repository: s.repository,
+        sync: s.sync,
+        speech: s.speech,
+        handwriting: s.handwriting,
+        math: s.math,
+        llm: s.llm,
+        embeddings: s.embeddings,
+        noteFiles: s.noteFiles,
+        collab: s.collab,
+        onOpenNote: onOpenNote,
+        ai: s.ai,
+        aiSwitch: s.aiSwitch,
+        features: s.features,
+        citations: s.citations,
+        spell: s.spell,
+        ocr: s.ocr,
+        subject: s.subject,
+        accessibility: s.accessibility,
+        stylus: s.stylus,
+        shortcuts: s.shortcuts,
+        extensions: s.extensions,
+        automations: s.automations,
+        profile: s.profile,
+        mcp: s.mcp,
+        history: s.history,
+      );
 
   /// The sections of the settings, by category: each is a tab (a category with nothing in it is left out).
   List<({String label, IconData icon, List<Widget> sections})> _categories(BuildContext context) {

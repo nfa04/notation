@@ -39,61 +39,98 @@ import 'style/accessibility.dart';
 import 'style/app_theme.dart';
 import 'export/note_export_service.dart';
 import 'style/style_service.dart';
+import 'package:flutter/widgets.dart';
+import 'navigation_requests.dart';
+import 'review/study_material_reader.dart';
+import 'review/study_generate.dart';
+import 'review/study_topics.dart';
 import 'style/stylus_settings.dart';
 import 'sync/caldav_service.dart';
 import 'sync/device_calendar_service.dart';
 import 'sync/ics_service.dart';
 import 'sync/task_calendar_mirror.dart';
 
-/// Every service of the app, made once in `main` and handed down to the screens in one piece. A service that is null is not offered
-/// (tests leave out what they do not need).
-class AppServices {
+/// The notes and what is kept with them: repositories, files, history, locks, tags, links, audio, capture, automations, the profile and the tools that are on.
+class CoreServices {
   final NoteRepository repository;
+
   final TaskRepository tasks;
 
-  /// The app's own calendars and events; null in tests that do not need them.
-  final EventRepository? events;
-  final CalDavService caldav;
-  final DeviceCalendarService device;
-  final StyleService style;
-  final AppTheme appTheme;
-  final IcsCalendarService? ics;
+  final NoteFileService? noteFiles;
 
-  /// Puts tasks on a calendar as events; null: not offered.
-  final TaskCalendarMirror? mirror;
+  final NoteHistory? history;
 
-  /// Writes down what is said (Whisper); null: not offered.
-  final SpeechToText? speech;
+  /// The tags of notes; null: no tags.
+  final TagRepository? tags;
 
-  /// Keeps the models in memory within what the device can spare, and lets idle ones go when the system is short of memory; null in tests.
-  final ModelMemoryCoordinator? memory;
+  /// Bookmarked pages; null: not offered.
+  final BookmarkRepository? bookmarks;
 
-  /// Syncs the profile with the person's other devices; null: not offered.
-  final DeviceSyncService? sync;
-  final HandwritingService? handwriting;
-  final MathService? math;
+  /// Finds which notes refer to a note; null: not offered.
+  final LinkRepository? links;
+
+  /// Sound kept with notes (recordings, notes read aloud); null: not offered.
+  final AudioRepository? audio;
+
+  /// Quick notes, clipped pages and what other apps share; null: not offered.
+  final CaptureService? capture;
+
+  /// Locked notes; null: notes cannot be locked.
+  final NoteLockService? locks;
+
   final AutomationService? automations;
 
   /// Exports a note from what is stored, with no editor; null in tests that do not need it.
   final NoteExportService? exporter;
+
+  /// Who the person is; null: nobody asked.
+  final UserProfile? profile;
+
+  /// Which tools are on; null: all of them.
+  final FeatureSettings? features;
+
+  final StyleService style;
+
+  /// The library of sources notes cite and the style they are cited in; null: no citations.
+  final CitationService? citations;
+
+  const CoreServices({
+    required this.repository,
+    required this.tasks,
+    this.noteFiles,
+    this.history,
+    this.tags,
+    this.bookmarks,
+    this.links,
+    this.audio,
+    this.capture,
+    this.locks,
+    this.automations,
+    this.exporter,
+    this.profile,
+    this.features,
+    required this.style,
+    this.citations,
+  });
+}
+
+/// The AI features: models, the assistant, and reading handwriting, pictures and speech.
+class AiServices {
   final LlmService? llm;
+
   final EmbeddingService? embeddings;
-  final NoteFileService? noteFiles;
-  final CollabService? collab;
-  final NoteHistory? history;
+
   final AiService? ai;
 
   /// The kill switch for every AI feature; null means always on.
   final AiSwitch? aiSwitch;
 
-  /// Which tools are on; null: all of them.
-  final FeatureSettings? features;
+  /// Keeps the models in memory within what the device can spare, and lets idle ones go when the system is short of memory; null in tests.
+  final ModelMemoryCoordinator? memory;
 
-  /// The library of sources notes cite and the style they are cited in; null: no citations.
-  final CitationService? citations;
+  final HandwritingService? handwriting;
 
-  /// The spelling dictionaries and the words the person added; null: no spell checking.
-  final SpellService? spell;
+  final MathService? math;
 
   /// Reads the text in pictures; null: no text reading.
   final OcrService? ocr;
@@ -101,24 +138,42 @@ class AppServices {
   /// Finds the subject of a picture, to take the background out; null: only the background colour can be removed.
   final SubjectService? subject;
 
-  /// Larger text, more contrast, less motion; null hides the settings for it.
-  final AccessibilitySettings? accessibility;
+  /// Writes down what is said (Whisper); null: not offered.
+  final SpeechToText? speech;
 
-  /// How the pen is used; null: the usual.
-  final StylusSettings? stylus;
+  const AiServices({
+    this.llm,
+    this.embeddings,
+    this.ai,
+    this.aiSwitch,
+    this.memory,
+    this.handwriting,
+    this.math,
+    this.ocr,
+    this.subject,
+    this.speech,
+  });
+}
 
-  /// Which keys do what; null: the default shortcuts, which cannot be changed.
-  final ShortcutService? shortcuts;
+/// Syncing with the person's other devices, sharing with other people, and the door for an AI agent beside the app.
+class SyncServices {
+  /// Syncs the profile with the person's other devices; null: not offered.
+  final DeviceSyncService? sync;
 
-  /// Locked notes; null: notes cannot be locked.
-  final NoteLockService? locks;
+  final CollabService? collab;
 
-  /// The extensions (scripts the person installed); null: none.
-  final ExtensionService? extensions;
+  /// Lets an AI agent on this computer use the notes; null on a phone (see `mcpSupported`).
+  final McpService? mcp;
 
-  /// Who the person is; null: nobody asked.
-  final UserProfile? profile;
+  const SyncServices({
+    this.sync,
+    this.collab,
+    this.mcp,
+  });
+}
 
+/// Learning: flashcards, study plans, courses, past papers and the weekly review.
+class StudyServices {
   /// Flashcards kept for spaced repetition; null: not offered.
   final CardRepository? cards;
 
@@ -131,76 +186,246 @@ class AppServices {
   /// Finds the PDF notes of a course and draws their pages (for a practice exam made of a past paper); null: not offered.
   final PaperReader? papers;
 
-  /// The tags of notes; null: no tags.
-  final TagRepository? tags;
-
-  /// Bookmarked pages; null: not offered.
-  final BookmarkRepository? bookmarks;
-
-  /// Finds which notes refer to a note; null: not offered.
-  final LinkRepository? links;
-
-  /// Tells the person when a reminder is due; null: no reminders.
-  final ReminderService? reminders;
-
-  /// Sound kept with notes (recordings, notes read aloud); null: not offered.
-  final AudioRepository? audio;
-
-  /// Quick notes, clipped pages and what other apps share; null: not offered.
-  final CaptureService? capture;
-
   /// The weekly review; null: not offered.
   final WeeklyReviewService? review;
 
-  /// Lets an AI agent on this computer use the notes; null on a phone (see `mcpSupported`).
-  final McpService? mcp;
-
-  const AppServices({
-    required this.repository,
-    required this.tasks,
-    this.events,
-    required this.caldav,
-    required this.device,
-    required this.style,
-    required this.appTheme,
-    this.ics,
-    this.mirror,
-    this.speech,
-    this.memory,
-    this.sync,
-    this.handwriting,
-    this.math,
-    this.automations,
-    this.exporter,
-    this.llm,
-    this.embeddings,
-    this.noteFiles,
-    this.collab,
-    this.history,
-    this.ai,
-    this.aiSwitch,
-    this.features,
-    this.citations,
-    this.spell,
-    this.ocr,
-    this.subject,
-    this.accessibility,
-    this.stylus,
-    this.shortcuts,
-    this.locks,
-    this.extensions,
-    this.profile,
+  const StudyServices({
     this.cards,
     this.planner,
     this.courses,
     this.papers,
-    this.tags,
-    this.bookmarks,
-    this.links,
-    this.reminders,
-    this.audio,
-    this.capture,
     this.review,
-    this.mcp,
   });
+}
+
+/// Calendars, the app's own events, and reminders.
+class CalendarServices {
+  /// The app's own calendars and events; null in tests that do not need them.
+  final EventRepository? events;
+
+  final CalDavService caldav;
+
+  final DeviceCalendarService device;
+
+  final IcsCalendarService? ics;
+
+  /// Puts tasks on a calendar as events; null: not offered.
+  final TaskCalendarMirror? mirror;
+
+  /// Tells the person when a reminder is due; null: no reminders.
+  final ReminderService? reminders;
+
+  const CalendarServices({
+    this.events,
+    required this.caldav,
+    required this.device,
+    this.ics,
+    this.mirror,
+    this.reminders,
+  });
+}
+
+/// How the app looks and is operated on this device: theme, accessibility, the pen, shortcuts, spelling and extensions.
+class PlatformServices {
+  final AppTheme appTheme;
+
+  /// Larger text, more contrast, less motion; null hides the settings for it.
+  final AccessibilitySettings? accessibility;
+
+  /// How the pen is used; null: the usual.
+  final StylusSettings? stylus;
+
+  /// Which keys do what; null: the default shortcuts, which cannot be changed.
+  final ShortcutService? shortcuts;
+
+  /// The spelling dictionaries and the words the person added; null: no spell checking.
+  final SpellService? spell;
+
+  /// The extensions (scripts the person installed); null: none.
+  final ExtensionService? extensions;
+
+  const PlatformServices({
+    required this.appTheme,
+    this.accessibility,
+    this.stylus,
+    this.shortcuts,
+    this.spell,
+    this.extensions,
+  });
+}
+
+/// Every service of the app, made once in `main` and handed down in six bundles ([coreServices], [aiServices], [syncServices],
+/// [studyServices], [calendarServices], [platformServices]) by [AppScope]. A service that is null is not offered (tests leave out
+/// what they do not need). The flat getters below read through the bundles; [AppServices.new] builds the bundles from the services
+/// by name, which is what most tests do.
+class AppServices {
+  final CoreServices coreServices;
+  final AiServices aiServices;
+  final SyncServices syncServices;
+  final StudyServices studyServices;
+  final CalendarServices calendarServices;
+  final PlatformServices platformServices;
+
+  /// Where services publish what the window should show, and what the window answers while it is there (see [NavigationRequests]).
+  final NavigationRequests navigation;
+
+  AppServices.grouped({
+    required this.coreServices,
+    this.aiServices = const AiServices(),
+    this.syncServices = const SyncServices(),
+    this.studyServices = const StudyServices(),
+    required this.calendarServices,
+    required this.platformServices,
+    NavigationRequests? navigation,
+  }) : navigation = navigation ?? NavigationRequests() {
+    _connect();
+  }
+
+  AppServices({
+    required NoteRepository repository,
+    required TaskRepository tasks,
+    NoteFileService? noteFiles,
+    NoteHistory? history,
+    TagRepository? tags,
+    BookmarkRepository? bookmarks,
+    LinkRepository? links,
+    AudioRepository? audio,
+    CaptureService? capture,
+    NoteLockService? locks,
+    AutomationService? automations,
+    NoteExportService? exporter,
+    UserProfile? profile,
+    FeatureSettings? features,
+    required StyleService style,
+    CitationService? citations,
+    LlmService? llm,
+    EmbeddingService? embeddings,
+    AiService? ai,
+    AiSwitch? aiSwitch,
+    ModelMemoryCoordinator? memory,
+    HandwritingService? handwriting,
+    MathService? math,
+    OcrService? ocr,
+    SubjectService? subject,
+    SpeechToText? speech,
+    DeviceSyncService? sync,
+    CollabService? collab,
+    McpService? mcp,
+    CardRepository? cards,
+    StudyPlanner? planner,
+    CourseRepository? courses,
+    PaperReader? papers,
+    WeeklyReviewService? review,
+    EventRepository? events,
+    required CalDavService caldav,
+    required DeviceCalendarService device,
+    IcsCalendarService? ics,
+    TaskCalendarMirror? mirror,
+    ReminderService? reminders,
+    required AppTheme appTheme,
+    AccessibilitySettings? accessibility,
+    StylusSettings? stylus,
+    ShortcutService? shortcuts,
+    SpellService? spell,
+    ExtensionService? extensions,
+    NavigationRequests? navigation,
+  }) : this.grouped(
+          coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, profile: profile, features: features, style: style, citations: citations),
+          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech),
+          syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
+          studyServices: StudyServices(cards: cards, planner: planner, courses: courses, papers: papers, review: review),
+          calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
+          platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
+          navigation: navigation,
+        );
+
+  NoteRepository get repository => coreServices.repository;
+  TaskRepository get tasks => coreServices.tasks;
+  NoteFileService? get noteFiles => coreServices.noteFiles;
+  NoteHistory? get history => coreServices.history;
+  TagRepository? get tags => coreServices.tags;
+  BookmarkRepository? get bookmarks => coreServices.bookmarks;
+  LinkRepository? get links => coreServices.links;
+  AudioRepository? get audio => coreServices.audio;
+  CaptureService? get capture => coreServices.capture;
+  NoteLockService? get locks => coreServices.locks;
+  AutomationService? get automations => coreServices.automations;
+  NoteExportService? get exporter => coreServices.exporter;
+  UserProfile? get profile => coreServices.profile;
+  FeatureSettings? get features => coreServices.features;
+  StyleService get style => coreServices.style;
+  CitationService? get citations => coreServices.citations;
+  LlmService? get llm => aiServices.llm;
+  EmbeddingService? get embeddings => aiServices.embeddings;
+  AiService? get ai => aiServices.ai;
+  AiSwitch? get aiSwitch => aiServices.aiSwitch;
+  ModelMemoryCoordinator? get memory => aiServices.memory;
+  HandwritingService? get handwriting => aiServices.handwriting;
+  MathService? get math => aiServices.math;
+  OcrService? get ocr => aiServices.ocr;
+  SubjectService? get subject => aiServices.subject;
+  SpeechToText? get speech => aiServices.speech;
+  DeviceSyncService? get sync => syncServices.sync;
+  CollabService? get collab => syncServices.collab;
+  McpService? get mcp => syncServices.mcp;
+  CardRepository? get cards => studyServices.cards;
+  StudyPlanner? get planner => studyServices.planner;
+  CourseRepository? get courses => studyServices.courses;
+  PaperReader? get papers => studyServices.papers;
+  WeeklyReviewService? get review => studyServices.review;
+  EventRepository? get events => calendarServices.events;
+  CalDavService get caldav => calendarServices.caldav;
+  DeviceCalendarService get device => calendarServices.device;
+  IcsCalendarService? get ics => calendarServices.ics;
+  TaskCalendarMirror? get mirror => calendarServices.mirror;
+  ReminderService? get reminders => calendarServices.reminders;
+  AppTheme get appTheme => platformServices.appTheme;
+  AccessibilitySettings? get accessibility => platformServices.accessibility;
+  StylusSettings? get stylus => platformServices.stylus;
+  ShortcutService? get shortcuts => platformServices.shortcuts;
+  SpellService? get spell => platformServices.spell;
+  ExtensionService? get extensions => platformServices.extensions;
+
+  /// Hands the window's questions and requests to the services that need them (see [NavigationRequests]). The services keep working
+  /// when there is no window: they get "none" and the requests wait.
+  void _connect() {
+    final nav = navigation;
+    automations?.openEditor = nav.editorOf; // (a note that is open is changed through its editor)
+    sync?.library.busy = nav.heldNotes; // (a sync does not replace a note under an editor that has it open)
+    exporter?.host = nav.context; // (text and formulas are drawn out of sight in the window for a note that is not open)
+    reminders?.onOpen = (kind, id) => nav.publish(ReminderTappedRequest(kind, id)); // (a tap on a reminder's notification)
+    final planner = this.planner;
+    if (planner != null) {
+      bool aiOn() => aiSwitch?.enabled ?? true;
+      // (runs of pages cut by their topics, and the summaries and cards of a plan's parts, where the person asks for them)
+      planner.topics ??= StudyTopicSplitter(pageTexts: (id) => readPageTexts(repository.text, id), model: () => ai?.provider, enabled: aiOn);
+      planner.maker ??= StudyMaterialMaker(
+        pageTexts: (id) => readPageTexts(repository.text, id),
+        documentText: (id) async => (await planner.readNote?.call(id))?.documentText ?? '',
+        model: () => ai?.provider,
+        enabled: aiOn,
+      );
+    }
+  }
+}
+
+/// Hands the services down the widget tree: a screen reads what it needs with `AppScope.of(context)` (or `maybeOf`, in a screen that
+/// also runs without it) instead of taking the services as constructor arguments. Tests put an [AppScope] with fake services above
+/// the screen.
+class AppScope extends InheritedWidget {
+  final AppServices services;
+
+  const AppScope({super.key, required this.services, required super.child});
+
+  static AppServices of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
+    assert(scope != null, 'No AppScope above this widget');
+    return scope!.services;
+  }
+
+  static AppServices? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()?.services;
+
+  /// The services never change for a running app.
+  @override
+  bool updateShouldNotify(AppScope old) => !identical(old.services, services);
 }

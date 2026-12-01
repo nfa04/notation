@@ -25,13 +25,50 @@ tests replace with a fake.
   path go through `safe_names.dart`, zip files are read with the limits of `safe_zip.dart`, and `decodeNoteFile` leaves out what is
   not in the form it expects instead of failing (`test/hostile_input_test.dart`).
 * **Services** hold the logic and the state that lives longer than a screen. They are `ChangeNotifier`s or plain
-  classes, are made once in `main()` and handed down by constructor (`NotationApp` → `MainShellNavigation` → the
-  screens). There is no service locator and no global state besides `AppLanguage.instance` and two deliberate exceptions, `ErrorLog.instance` (the error hooks) and `UpdateCheck.instance` (a once-a-day check). In the live-session code (`lib/collab/`) nothing is static and mutable: who is using the device (`Authorship`) and the waits of a session (`CollabTimings`, which also carries the link and wet-ink times) are objects that `main()` and the services hand down, and tests pass their own.
+  classes, are made once in `main()` and collected in `AppServices` (`lib/app_services.dart`), which holds six bundles: `CoreServices` (notes and
+  what is kept with them), `AiServices`, `SyncServices` (devices, live sessions and shares, the agent door), `StudyServices`,
+  `CalendarServices` (calendars, events, reminders) and `PlatformServices` (theme, accessibility, pen, shortcuts, spelling, extensions).
+  `NotationApp` puts them in an `AppScope` (an `InheritedWidget`: no `provider`/Riverpod), and the shell and the big screens read them
+  with `AppScope.of(context)` (`MainShellNavigation()` takes no arguments; `SettingsScreen.fromServices` builds the settings from the
+  scope). Leaf widgets still take what they need as constructor arguments, and tests build `AppServices` with fakes (the flat
+  `AppServices(repository: ..., tasks: ...)` constructor makes the bundles; the flat getters read through them) and put it in an
+  `AppScope`, or give it to `MainShellNavigation(services: ...)`. A null service is a feature that is not offered. There is no service locator and no global state besides `AppLanguage.instance` and two deliberate exceptions, `ErrorLog.instance` (the error hooks) and `UpdateCheck.instance` (a once-a-day check). In the live-session code (`lib/collab/`) nothing is static and mutable: who is using the device (`Authorship`) and the waits of a session (`CollabTimings`, which also carries the link and wet-ink times) are objects that `main()` and the services hand down, and tests pass their own.
 * **`screens/`** only shows state and calls services. `fixed_page_note_editor.dart` is a `State` too large for one file;
   it is split into `part` files (`editor_*.dart`) that are extensions on that state, one per feature.
 * **Pure code** (parsers, graph building, layout, the algebra checker, chunking, the Whisper mel spectrogram) takes data
   and returns data. It has no `BuildContext`, no I/O, and is what most unit tests cover. Heavy ones run in an isolate
   (`Isolate.run`) so the UI stays smooth.
+
+## Services and the window
+
+Services never hold a callback into the shell's state. What they want shown, they publish to `NavigationRequests`
+(`lib/navigation_requests.dart`, owned by `AppServices.navigation`): `OpenNoteRequest`, `ReminderTappedRequest` (a tap on a reminder's
+notification; the shell decides whether that opens a note, the calendar, a study session or the weekly review). The shell listens to
+`NavigationRequests.requests`; while nobody listens (the app is starting, or the window is closed and the app runs on) requests wait in a
+queue of at most 32 and arrive, in order, to the next listener. What services *ask* of the window while it is up (the editor that has a
+note open, the notes an editor holds, a place in the window to draw or to ask on) is answered through the same object: the shell
+`attachShell`s its answers in `initState` and `detachShell`s them in `dispose`, and `AppServices` connects `automations.openEditor`,
+`sync.library.busy`, `exporter.host` and `reminders.onOpen` to it once, when it is made. Without a shell the answers are none (no editor,
+nothing held, no window). The study plan's topic splitter and material maker are made there too (they need only the services); only
+`planner.facts` is still set by the shell, since it reads the shell's knowledge graph.
+
+### Start-up
+
+`_start()` in `lib/main.dart` runs in waves and fills `startupMarks` (milliseconds since `main`):
+
+1. `database`: open and upgrade (the web also restores kept files).
+2. First wave (`settings`): the language, the first weekday, the model runtime's settings and the locked-note clean-up
+   (`NoteLockService.startup`) side by side. Services are made after it (what they say while loading is in the language).
+3. Second wave (`services`): every service the first screen is made of loads side by side (calendar accounts, theme, accessibility, the
+   profile and the tools, the models' settings, the AI service after its two models, automations, the agent door, reminders' settings,
+   the purge of the old trash, the update check). Then the first frame (`first-frame`).
+4. After the first frame (`late`): citations, courses, the study plans and then what needs them (the calendar mirror, whose first run
+   must know which to-dos belong to study sessions, and the reminders' system hand-over), and the live sessions, folder sync, device
+   sync and shares in that order. Each of them calls `notifyListeners` when it is ready; until then it is empty or off. A part that
+   fails to start is logged (`ErrorLog`) and leaves the others alone.
+
+`PROFILE_ONLY=startup` of `tool/profile_app.dart` prints the marks (`PERF start: <step>`), and the `startup-time` job of the CI
+workflow runs it and warns (never fails) when the first frame is later than 4 s.
 
 ## Where things are
 
@@ -166,7 +203,7 @@ Switches, sliders, check boxes and spinners are made with their `.adaptive` cons
 2. If it keeps data: a table (or column) and a migration in `database_schema.dart`, access in a repository.
 3. If it should travel with a note: a field in the `.uninote` manifest (`note_file.dart`), read and written by
    `note_file_service.dart`. Old files without the field must still open.
-4. Wire the service in `main()` and pass it down; make the parameter nullable.
+4. Wire the service in `main()`, add it to the fitting bundle in `app_services.dart` (nullable, with a flat getter) and read it from `AppScope`; a leaf widget may take it as a nullable parameter.
 5. Words in English in the code, a line in `german.dart`.
 6. A unit test for the logic, a widget test for the screen, and a short section in the README for what the person sees.
 

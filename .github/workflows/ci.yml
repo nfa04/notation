@@ -129,6 +129,51 @@ jobs:
       - name: Tests in Chrome
         run: flutter test --platform chrome --concurrency=1 $(grep -v '^#' test/web_tests.txt | grep -v '^$' | tr '\n' ' ')
 
+  # How long the real app takes to its first frame (tool/profile_app.dart, PROFILE_ONLY=startup, an empty database, no network). A number
+  # for the job summary and a warning when it is slow; it never fails the build (a shared runner's speed varies far too much for that).
+  startup-time:
+    # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Linux build tools and libraries of the plugins
+        timeout-minutes: 10
+        run: |
+          opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          for try in 1 2 3; do
+            sudo apt-get $opts update && sudo apt-get $opts install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev liblzma-dev xvfb && exit 0
+            echo "apt failed (try $try), waiting"; sleep 20
+          done
+          exit 1
+      - run: flutter pub get
+      - run: flutter build linux --profile -t tool/profile_app.dart
+      - name: Start-up time
+        timeout-minutes: 10
+        run: |
+          export PROFILE_DIR="$RUNNER_TEMP/profile" PROFILE_ONLY=startup PROFILE_FRESH=1
+          export XDG_DATA_HOME="$PROFILE_DIR/data"
+          mkdir -p "$XDG_DATA_HOME"
+          (xvfb-run -a build/linux/x64/profile/bundle/notation 2>&1 || true) | tee "$RUNNER_TEMP/startup.txt"
+          {
+            echo '### Start-up'
+            echo '```'
+            grep -E 'PERF +(start:|main to the first frame|process to main|memory then)' "$RUNNER_TEMP/startup.txt" || echo 'no numbers (the app did not get that far)'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          first=$(grep -E 'PERF +main to the first frame' "$RUNNER_TEMP/startup.txt" | grep -oE '[0-9]+ ms' | grep -oE '[0-9]+' | head -1 || true)
+          if [ -n "$first" ] && [ "$first" -gt 4000 ]; then
+            echo "::warning::The app took $first ms from main to its first frame (a warning above 4000 ms; runners are slow and vary, this never fails the build)"
+          fi
+          exit 0
+
   android:
     # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository

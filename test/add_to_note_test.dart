@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/l10n/dates.dart' show formatDate;
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
@@ -145,7 +146,7 @@ void main() {
     }
     expect(find.byKey(const ValueKey('generated-panel')), findsOneWidget);
     expect(find.byKey(const ValueKey('generated-item-studyGuide')), findsOneWidget);
-    expect(find.text('30.10.2026'), findsOneWidget);
+    expect(find.text(formatDate(DateTime(2026, 10, 30))), findsOneWidget);
     // what is not made yet is offered, what is made is not
     expect(find.byKey(const ValueKey('generated-make-summary')), findsOneWidget);
     expect(find.byKey(const ValueKey('generated-make-studyGuide')), findsNothing);
