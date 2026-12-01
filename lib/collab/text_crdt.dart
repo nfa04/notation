@@ -287,7 +287,10 @@ class TextCrdt {
   static const endOfText = CharId(0, '');
 
   /// How many deleted characters (and pieces of formatting taken away) a text has before they are worth collecting.
-  static int collectAfter = 2000;
+  static const defaultCollectAfter = 2000;
+
+  /// How many of them this text has before they are worth collecting (the session gives the number to its texts).
+  int collectAfter;
 
   final String site;
   int _clock;
@@ -338,15 +341,15 @@ class TextCrdt {
   String? _text;
   List<MarkSpan>? _spans;
 
-  TextCrdt(this.site, {int clock = 0}) : _clock = clock {
+  TextCrdt(this.site, {int clock = 0, this.collectAfter = defaultCollectAfter}) : _clock = clock {
     _byId[''] = {0: _head};
   }
 
   /// A text that every device which starts from the same [text] (and [spans]) makes the same: the characters are by the device `~` and
   /// numbered from 1. Only for a text that all of them have (the note as it was when they joined, or the text of a device that does not
   /// merge); what is typed after is by the one who typed it.
-  factory TextCrdt.shared(String site, String text, [List<MarkSpan> spans = const []]) {
-    final c = TextCrdt(site);
+  factory TextCrdt.shared(String site, String text, [List<MarkSpan> spans = const [], int collectAfter = defaultCollectAfter]) {
+    final c = TextCrdt(site, collectAfter: collectAfter);
     final tail = c._append(const CharId(0, ''), '~', 1, text);
     var n = tail == null ? 0 : tail.ts;
     final vis = c._visibleItems();
@@ -1239,7 +1242,7 @@ class TextCrdt {
   /// (typed while away, or not yet sent) is typed into it again where it was, deletions it does not have are made again, and the same
   /// for the formatting. All of that is sent as changes of this device.
   MergeResult _rebase(Map json) {
-    final fresh = TextCrdt(site, clock: _clock);
+    final fresh = TextCrdt(site, clock: _clock, collectAfter: collectAfter);
     final taken = fresh.merge(json);
     if (taken.malformed && fresh._count == 0) return MergeResult(false, _waitingCount, true);
     fresh._clearNew();
@@ -1313,7 +1316,7 @@ class TextCrdt {
   /// [_dedupe]), what is only there is deleted. The formatting is that of the text here. All of that is sent as changes of this device.
   MergeResult adoptUnrelated(Object? json) {
     if (json is! Map) return MergeResult(false, _waitingCount, true);
-    final fresh = TextCrdt(site, clock: _clock);
+    final fresh = TextCrdt(site, clock: _clock, collectAfter: collectAfter);
     final taken = fresh.merge(json);
     if (taken.malformed && fresh._count == 0) return MergeResult(false, _waitingCount, true);
     fresh._clearNew();
@@ -1489,7 +1492,7 @@ class TextCrdt {
 
   /// A copy (for the tests, and for a device that must try something without touching its text).
   TextCrdt copyAs(String site) {
-    final c = TextCrdt(site, clock: _clock);
+    final c = TextCrdt(site, clock: _clock, collectAfter: collectAfter);
     c.merge(encode());
     c._clearNew();
     return c;

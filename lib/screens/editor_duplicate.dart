@@ -27,7 +27,7 @@ extension _EditorDuplicate on _FixedPageNoteEditorState {
     } on FileSystemException {
       // the file is gone (the picture shows as broken): the copy is as broken
     }
-    return ImageItem(id: id, path: path, position: m.position + shift, size: m.size, author: Authorship.current, layer: m.layer);
+    return ImageItem(id: id, path: path, position: m.position + shift, size: m.size, author: _authorship.current, layer: m.layer);
   }
 
   TextBoxWidgetModel _copyOfBox(TextBoxWidgetModel b, Offset shift) {
@@ -38,7 +38,7 @@ extension _EditorDuplicate on _FixedPageNoteEditorState {
       initialText: b.controller.text,
       fontSize: b.fontSize,
       style: b.style,
-      author: Authorship.current,
+      author: _authorship.current,
       layer: b.layer,
     );
     copy.controller.attributes.addAll([for (final a in b.controller.attributes) a.copy()]);
@@ -69,7 +69,7 @@ extension _EditorDuplicate on _FixedPageNoteEditorState {
 
     final newStrokes = [
       for (final s in strokes)
-        s.copyAt(shift, author: Authorship.current),
+        s.copyAt(shift, author: _authorship.current),
     ];
     final newBoxes = [for (final b in boxes) _copyOfBox(b, shift)];
     final newImages = [for (final m in images) _copyOfImage(m, shift)];

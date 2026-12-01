@@ -48,7 +48,7 @@ extension _EditorFillBucket on _FixedPageNoteEditorState {
       color: const Color(0x00000000),
       width: 1,
       points: outline,
-      author: Authorship.current,
+      author: _authorship.current,
       fill: _selectedPenColor,
       layer: layer,
     );

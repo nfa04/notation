@@ -576,6 +576,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Reads what is on the clipboard when the person pastes (the tests pass a stand-in).
   final Future<ClipboardContent> Function()? readClipboard;
 
+  /// Who is using this device, for what the person adds to the note; null (tests): nobody in particular.
+  final Authorship? authorship;
+
   const FixedPageNoteEditor({
     super.key,
     required this.noteId,
@@ -598,6 +601,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.spell,
     this.extensions,
     this.ocr,
+    this.authorship,
     this.subject,
     this.stylus,
     this.shortcuts,
@@ -629,6 +633,9 @@ class FixedPageNoteEditor extends StatefulWidget {
 }
 
 class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable {
+  /// Who adds what in this note (see [FixedPageNoteEditor.authorship]).
+  late final Authorship _authorship = widget.authorship ?? Authorship();
+
   /// Reads the writing of the note in the background: ahead of time, line by line for the maths check, and for the search (see
   /// `editor_ink_prefetch.dart`).
   late final NoteInkReader _reader = NoteInkReader(

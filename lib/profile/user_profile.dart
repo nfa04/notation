@@ -19,7 +19,12 @@ class UserProfile extends ChangeNotifier {
   final Future<void> Function(String key, String value) _write;
   final Random _random;
 
-  UserProfile(this._read, this._write, {Random? random}) : _random = random ?? Random.secure();
+  /// Who is using this device, kept up to date with the name and id here; shared with whatever adds things to notes.
+  final Authorship authorship;
+
+  UserProfile(this._read, this._write, {Random? random, Authorship? authorship})
+      : _random = random ?? Random.secure(),
+        authorship = authorship ?? Authorship();
 
   String _name = '';
   String _id = '';
@@ -68,8 +73,8 @@ class UserProfile extends ChangeNotifier {
   }
 
   void _apply() {
-    Authorship.set(_name);
-    Authorship.setId(_id);
+    authorship.set(_name);
+    authorship.setId(_id);
   }
 
   /// Sets the name others see.

@@ -39,12 +39,12 @@ class LinkTiming {
 /// Time is handed in by the caller, so that the numbers can be checked without waiting.
 class LinkStats {
   /// The times past which a link is fair or poor (the same on every device, so that all agree on the words).
-  static LinkTiming timing = const LinkTiming();
+  final LinkTiming timing;
 
   /// How many of the latest answers (and of the latest questions, for the loss) count.
   final int window;
 
-  LinkStats({this.window = 20});
+  LinkStats({this.window = 20, this.timing = const LinkTiming()});
 
   /// What the link goes over, as the connection itself reports it. A link through a relay costs the relay's bandwidth, so it is never
   /// called better than fair, and whoever is chosen for a job that carries much (hosting) is chosen among the direct ones first.

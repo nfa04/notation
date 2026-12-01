@@ -47,10 +47,14 @@ class WetStroke {
 /// the others what it has of them, at the pace of its link ([WetLane]).
 class WetBook extends ChangeNotifier {
   /// A line nothing more comes of for this long is taken away (the link of whoever drew it is gone, or the end was lost).
-  static Duration staleAfter = const Duration(seconds: 5);
+  final Duration staleAfter;
 
   /// A line whose pen was lifted is taken away when its finished form comes, or after this.
-  static Duration endedFor = const Duration(seconds: 3);
+  final Duration endedFor;
+
+  /// A line of this device that nothing more happened to for this long counts as ended and kept (the screen that drew it never said
+  /// so: it went away, or another tool took over in the middle of the line).
+  final Duration abandonedAfter;
 
   /// What one line may have, and how many lines may be in the book at once (whatever another device sends).
   static const maxPoints = 50000;
@@ -58,7 +62,12 @@ class WetBook extends ChangeNotifier {
   static const maxIdLength = 200;
 
   final DateTime Function() _now;
-  WetBook({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  WetBook({
+    DateTime Function()? now,
+    this.staleAfter = const Duration(seconds: 5),
+    this.endedFor = const Duration(seconds: 3),
+    this.abandonedAfter = const Duration(seconds: 30),
+  }) : _now = now ?? DateTime.now;
 
   final Map<String, WetStroke> _strokes = {};
 
@@ -244,10 +253,6 @@ class WetBook extends ChangeNotifier {
     if (changed) notifyListeners();
     return changed;
   }
-
-  /// A line of this device that nothing more happened to for this long counts as ended and kept (the screen that drew it never said
-  /// so: it went away, or another tool took over in the middle of the line).
-  static Duration abandonedAfter = const Duration(seconds: 30);
 
   /// Takes away lines that are stale. A line of this device ([self]) is left alone while it is being drawn (the pen may rest); once it
   /// ended, it goes like the others. Gives the lines of this device that were given up on (see [abandonedAfter]).

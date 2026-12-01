@@ -92,6 +92,9 @@ class WebRtcLinker implements PeerLinker {
   /// Told how the connections that are made go (the screen shows it).
   final LinkProgress? onProgress;
 
+  /// How the links that are made are watched (see [RtcChannel.heartbeat]); null: not at all.
+  final Heartbeat? heartbeat;
+
   /// The connections, by `<device>/<connection id>`.
   final Map<String, _Link> _links = {};
   final Map<String, List<RTCIceCandidate>> _early = {};
@@ -110,6 +113,7 @@ class WebRtcLinker implements PeerLinker {
     this.resendEvery = const Duration(seconds: 4),
     this.setupTimeout = const Duration(seconds: 45),
     this.onProgress,
+    this.heartbeat = const Heartbeat(),
   }) : _create = create ?? createPeerConnection {
     _sub = room.messages.listen(_onMessage);
   }
@@ -346,7 +350,7 @@ class WebRtcLinker implements PeerLinker {
     _progress(from, LinkStep.answering);
     final pc = link.pc;
     pc.onDataChannel = (dc) {
-      final channel = RtcChannel(pc, dc);
+      final channel = RtcChannel(pc, dc, heartbeat: heartbeat);
       unawaited(channel.closed.then((_) => _forget(link)));
       void opened() {
         if (link.open) return;
@@ -398,7 +402,7 @@ class WebRtcLinker implements PeerLinker {
     _lastOffered[peerId] = key;
     try {
       final dc = await pc.createDataChannel(label, RTCDataChannelInit()..ordered = true);
-      final channel = RtcChannel(pc, dc);
+      final channel = RtcChannel(pc, dc, heartbeat: heartbeat);
       unawaited(channel.closed.then((_) => _forget(link)));
       final opened = Completer<PeerChannel>();
       final previous = dc.onDataChannelState; // (the channel notices by it that the connection is gone)

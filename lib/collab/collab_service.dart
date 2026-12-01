@@ -149,6 +149,9 @@ class CollabService extends ChangeNotifier implements LiveSource {
   static const _nameKey = 'collab_name';
 
   final NoteRepository _notes;
+
+  /// Who is using this device (set from the name here, or from the profile's id and name); handed to whatever adds things to notes.
+  final Authorship authorship;
   final HostTransportFactory _hostTransport;
   final JoinTransportFactory _joinTransport;
   final WarmNetFactory _warmNet;
@@ -183,6 +186,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
 
   CollabService(
     this._notes, {
+    Authorship? authorship,
     HostTransportFactory? hostTransport,
     JoinTransportFactory? joinTransport,
     WarmNetFactory? warmNet,
@@ -190,7 +194,8 @@ class CollabService extends ChangeNotifier implements LiveSource {
     Future<Directory> Function()? supportDirectory,
     String builtInServer = builtInSignalingServer,
     this.ice,
-  })  : _builtIn = builtInServer,
+  })  : authorship = authorship ?? Authorship(),
+        _builtIn = builtInServer,
         _hostTransport = hostTransport ??
             ((invite) async {
               final host = WebRtcHost(invite, iceServers: ice?.servers ?? defaultIceServers);
@@ -558,7 +563,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
       _name = _profile!.name;
     } else {
       _name = (await _notes.settings.get(_nameKey)) ?? '';
-      Authorship.set(_name);
+      authorship.set(_name);
     }
     await shared.load();
     _imageDir = p.join((await _support()).path, 'images');
@@ -593,7 +598,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
       return;
     }
     _name = name.trim();
-    Authorship.set(_name);
+    authorship.set(_name);
     await _notes.settings.set(_nameKey, _name);
     notifyListeners();
   }

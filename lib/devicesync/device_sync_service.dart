@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../cloudsync/cloud_sync_service.dart';
+import '../collab/host_election.dart';
 import '../collab/invite.dart';
 import '../collab/transport.dart';
 import '../data/settings_repository.dart';

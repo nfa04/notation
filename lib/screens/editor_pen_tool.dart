@@ -126,7 +126,7 @@ extension _EditorPenTool on _FixedPageNoteEditorState {
       color: _selectedPenColor,
       width: _strokeWidth,
       points: points,
-      author: Authorship.current,
+      author: _authorship.current,
       dash: _shapeDash,
       fill: path.closed ? _shapeFill : null,
       gradient: path.closed ? _shapeGradient : null,

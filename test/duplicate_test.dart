@@ -23,10 +23,8 @@ Future<Uint8List> _png() async {
 
 void main() {
   setUpAll(AppDatabase.initFfi);
-  tearDown(() {
-    Authorship.set(null);
-    Authorship.setId(null);
-  });
+  late Authorship authorship;
+  setUp(() => authorship = Authorship());
 
   late NoteRepository repo;
   late String id;
@@ -49,7 +47,7 @@ void main() {
       await repo.saveNote(note);
     });
     addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
-    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, authorship: authorship)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
   }
@@ -64,7 +62,7 @@ void main() {
   }
 
   testWidgets('a drawing the lasso selected is duplicated: shifted, selected, with the name of who made it, and one step to take back', (tester) async {
-    Authorship.set('Noel');
+    authorship.set('Noel');
     await open(tester, fill: (n) {
       n.strokes[0] = [
         DrawingStroke(id: 'orig', color: const Color(0xFFD32F2F), width: 6, author: 'Anna', points: [for (var i = 0; i < 20; i++) Offset(300.0 + i * 4, 300.0 + (i.isEven ? 0 : 10))]),
@@ -154,7 +152,7 @@ void main() {
   });
 
   testWidgets('a picture is duplicated with a file of its own, next to the trash button, and the copy is selected', (tester) async {
-    Authorship.set('Noel');
+    authorship.set('Noel');
     await open(tester, fill: (n) {
       n.images[0] = [ImageItem(id: 'p', path: picture, position: const Offset(60, 100), size: const Size(200, 100), author: 'Anna')];
     });
@@ -195,7 +193,7 @@ void main() {
   });
 
   testWidgets('a text box is duplicated with its text, look and size, under a new id', (tester) async {
-    Authorship.set('Noel');
+    authorship.set('Noel');
     await open(tester, fill: (n) {
       n.textBoxes[0] = [
         TextBoxWidgetModel(

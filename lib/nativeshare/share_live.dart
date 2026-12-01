@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../collab/host_election.dart';
 import '../collab/invite.dart';
 import '../collab/transport.dart';
 import '../collab/webrtc_transport.dart' show defaultIceServers;
@@ -318,8 +319,8 @@ class ShareLive {
     if (!(_room?.connected ?? false)) return;
     for (final note in announced) {
       final others = [for (final p in _peers.values) if (p.online && p.open.contains(note) && book.find(p.id) != null) p.id];
-      if (others.isEmpty) continue; // (alone with it: a session hosted here stays, for whoever opens the note next)
-      final host = ([me, ...others]..sort()).first;
+      final host = electHost(me, others);
+      if (host == null) continue; // (alone with it: a session hosted here stays, for whoever opens the note next)
       if (host == me) {
         if (_joinedHost.containsKey(note)) await _leave(note);
         await _host(note);

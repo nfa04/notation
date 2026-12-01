@@ -209,6 +209,9 @@ class AutomationService extends ChangeNotifier {
   final NoteRepository _notes;
   final TaskRepository _tasks;
   final DateTime Function() _now;
+
+  /// Who is using this device, for what the automations add to a note.
+  final Authorship authorship;
   static const _key = 'automations';
   static const _firedKey = 'automations_fired';
 
@@ -408,7 +411,9 @@ class AutomationService extends ChangeNotifier {
     Future<List<UpcomingEvent>> Function(DateTime from, DateTime to)? upcomingEvents,
     List<CloudProvider> Function()? cloudAccounts,
     EventBus? bus,
+    Authorship? authorship,
   })  : bus = bus ?? EventBus(),
+        authorship = authorship ?? Authorship(),
         _cloudAccounts = cloudAccounts,
         _upcoming = upcomingEvents,
         _ai = ai,
@@ -722,7 +727,7 @@ class AutomationService extends ChangeNotifier {
         initialText: text,
         fontSize: 14,
         style: const TextBoxStyle(background: Color(0xFFFFF8E1), opacity: 0.9, borderWidth: 0, radius: 6),
-        author: Authorship.current,
+        author: authorship.current,
       );
       await _notes.putTextBox(noteId, entry.key, box, replacePrefix: 'hw-${entry.key}-');
       pages++;
@@ -1055,7 +1060,7 @@ class AutomationService extends ChangeNotifier {
       initialText: text,
       fontSize: 14,
       style: const TextBoxStyle(background: Color(0xFFE3F2FD), opacity: 0.9, borderWidth: 0, radius: 6),
-      author: Authorship.current,
+      author: authorship.current,
     );
     await _notes.putTextBox(noteId, page, box, replacePrefix: replacePrefix ?? id);
     _willUndo('box', {'noteId': noteId, 'page': page, 'id': id});

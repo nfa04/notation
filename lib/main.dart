@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io' show Directory;
 import 'package:path/path.dart' as p;
 import 'data/brush_library.dart';
+import 'models/authorship.dart';
 import 'models/brush_desc.dart';
 import 'spelling/spell_service.dart';
 import 'images/subject_service.dart';
@@ -245,7 +246,8 @@ Future<void> _start() async {
   await applyOnnxPadding(settings.get);
   final history = NoteHistory(db, repository)..start();
   // who the person is (a name and an id of their own), and which tools they want
-  final profile = UserProfile(settings.get, settings.set);
+  final authorship = Authorship();
+  final profile = UserProfile(settings.get, settings.set, authorship: authorship);
   final features = FeatureSettings(settings.get, settings.set);
   final spell = SpellService(settings.get, settings.set);
   final citations = CitationService(
@@ -345,7 +347,7 @@ Future<void> _start() async {
   mirror.runSoon();
   final nextcloud = NextcloudStorage(caldav, settings: settings);
   final shareStorages = <ShareStorage>[nextcloud, s3, ...oauthStorages];
-  final collab = CollabService(repository, ice: ice);
+  final collab = CollabService(repository, ice: ice, authorship: authorship);
   final share = CloudShare(noteFiles, shareStorages, markers: LiveMarkers(shareStorages, const KeystoreSecretStore(appSecureStorage, 'live_markers')));
   await _withKeystore('The markers of live sessions', share.markers.load());
   // the copies up there are kept up to date with the note
@@ -475,6 +477,7 @@ Future<void> _start() async {
     citations: citations,
     templates: TemplateService(repository, noteFiles),
     reminders: reminders,
+    authorship: authorship,
     aiReady: () => aiSwitch.enabled && ai.provider?.state == ProviderState.ready,
     // (a calendar that cannot be read is left out)
     upcomingEvents: (from, to) async {
@@ -510,6 +513,7 @@ Future<void> _start() async {
             bookmarks: bookmarks,
             calendar: CalendarAccess.of(caldav: caldav, device: device, ics: ics),
             reminders: reminders,
+            authorship: authorship,
           ),
           read: settings.get,
           write: settings.set,

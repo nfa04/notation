@@ -20,6 +20,7 @@ import 'roster.dart';
 import 'session_keys.dart';
 import 'succession.dart';
 import 'replica.dart';
+import 'text_crdt.dart' show TextCrdt;
 import 'compression.dart';
 import 'secure_box.dart';
 import 'transport.dart';
@@ -271,6 +272,51 @@ class _Peer {
   }
 }
 
+/// The waits of a session: what it does now and then on a timer, and how long it holds on to things. The defaults are what the app uses;
+/// tests make them short.
+class CollabTimings {
+  /// How often a guest tells the host where its texts are, and the host sees whether everybody is where it is (to collect what was
+  /// deleted from them: see `Replica.collectTexts`).
+  final Duration collectEvery;
+
+  /// How a link that does not watch itself is watched by the session: a sealed question every [heartbeatEvery], and a link that was
+  /// silent for [heartbeatDeadAfter] is closed (a guest then makes a new one, the host forgets the guest until it is back).
+  final Duration heartbeatEvery, heartbeatDeadAfter;
+
+  /// How long a guest waits before it tries again to reach a successor that could not be reached.
+  final Duration warmRetryAfter;
+
+  /// How long the host's list of successors keeps who is on it (see [Succession]).
+  final Duration successionHold;
+
+  /// How many deleted characters a text has before they are worth collecting (see [TextCrdt.collectAfter]).
+  final int collectTextsAfter;
+
+  /// How often what is new of the lines being drawn goes out (at most).
+  final Duration wetEvery;
+
+  /// How long a line being drawn by another device is kept without news, how long one whose pen was lifted waits for its finished form,
+  /// and when a line of this device that nothing happened to counts as ended (see [WetBook]).
+  final Duration wetStaleAfter, wetEndedFor, wetAbandonedAfter;
+
+  /// The times past which a link is fair or poor (see [LinkStats.timing]).
+  final LinkTiming linkTiming;
+
+  const CollabTimings({
+    this.collectEvery = const Duration(seconds: 5),
+    this.heartbeatEvery = const Duration(seconds: 10),
+    this.heartbeatDeadAfter = const Duration(seconds: 35),
+    this.warmRetryAfter = const Duration(seconds: 20),
+    this.successionHold = const Duration(minutes: 10),
+    this.collectTextsAfter = TextCrdt.defaultCollectAfter,
+    this.wetEvery = const Duration(milliseconds: 40),
+    this.wetStaleAfter = const Duration(seconds: 5),
+    this.wetEndedFor = const Duration(seconds: 3),
+    this.wetAbandonedAfter = const Duration(seconds: 30),
+    this.linkTiming = const LinkTiming(),
+  });
+}
+
 /// One live session on one note, as the host or as a guest. All traffic is sealed with the key
 /// of the invite: the host relays what a guest sends to the others (as sealed data it can
 /// read, being a member, but the transport and the signalling server never can).
@@ -279,7 +325,7 @@ class CollabSession extends ChangeNotifier {
   final SessionInvite invite;
   final String name;
   final String site;
-  late Replica replica = Replica(site);
+  late Replica replica = Replica(site, collectAfter: timings.collectTextsAfter);
 
   /// The version of what this app says in a session, sent in `join` and `welcome`. 1 (or none): texts go whole, and the last change of
   /// a text wins. 2: texts are merged character by character ([Replica]), lines are seen while they are drawn ([WetBook]), and what was
@@ -291,7 +337,7 @@ class CollabSession extends ChangeNotifier {
 
   /// How often a guest tells the host where its texts are, and the host sees whether everybody is where it is (to collect what was
   /// deleted from them: see [Replica.collectTexts]).
-  static Duration collectEvery = const Duration(seconds: 5);
+  Duration get collectEvery => timings.collectEvery;
   Timer? _collectTimer;
 
   /// On a guest: the version of the host (see [protocolVersion]), and what it was told last of the texts here.
@@ -358,19 +404,20 @@ class CollabSession extends ChangeNotifier {
   /// How a link that does not watch itself is watched by the session (see [_startHeartbeat]; a WebRTC link watches itself): a sealed
   /// question every [heartbeatEvery], and a link that was silent for [heartbeatDeadAfter] is closed (a guest then makes a new one, the host
   /// forgets the guest until it is back).
-  static Duration heartbeatEvery = const Duration(seconds: 10), heartbeatDeadAfter = const Duration(seconds: 35);
+  Duration get heartbeatEvery => timings.heartbeatEvery;
+  Duration get heartbeatDeadAfter => timings.heartbeatDeadAfter;
 
   /// The host's: what is measured on the link to each guest by site (kept while the guest is away, so that drops add up).
   final Map<String, LinkStats> _stats = {};
 
   /// A guest's: what is measured on the link to the host, and what the host says of the others'.
-  final LinkStats _hostStats = LinkStats();
+  late final LinkStats _hostStats = LinkStats(timing: timings.linkTiming);
   final Map<String, ({LinkBand band, bool relayed})> _bands = {};
 
   // ---- successors (see [Succession] and [WarmNet])
 
   /// The host's choice of who takes over.
-  final Succession _succession = Succession();
+  late final Succession _succession = Succession(hold: timings.successionHold);
 
   /// The host's: what the guests measured on their links to the successors, by successor and then by who measured it.
   final Map<String, Map<String, Observation>> _observed = {};
@@ -396,7 +443,7 @@ class CollabSession extends ChangeNotifier {
   String? _vetoSent;
 
   /// How long a guest waits before it tries again to reach a successor that could not be reached.
-  static Duration warmRetryAfter = const Duration(seconds: 20);
+  Duration get warmRetryAfter => timings.warmRetryAfter;
 
   /// How many of the successors the guests keep links to.
   static const warmSuccessors = 2;
@@ -444,7 +491,10 @@ class CollabSession extends ChangeNotifier {
   /// The id of the person here ([UserProfile.id]), sent to the others so that people of one name can be told apart.
   final String? userId;
 
-  CollabSession._(this.role, this.invite, this.name, this.site, CollabBinding? binding, {this.userId}) : _binding = binding;
+  /// How often and how long this session waits for the things it does on a timer (tests make them short).
+  final CollabTimings timings;
+
+  CollabSession._(this.role, this.invite, this.name, this.site, CollabBinding? binding, {this.userId, this.timings = const CollabTimings()}) : _binding = binding;
 
   static String _newSite() {
     final r = Random.secure();
@@ -740,8 +790,9 @@ class CollabSession extends ChangeNotifier {
   // ---- the host
 
   /// Starts a session on a note that [binding] gives access to. [transport] is how guests connect.
-  static CollabSession host(SessionInvite invite, HostTransport transport, CollabBinding binding, {String name = 'Host', String? userId}) {
-    final s = CollabSession._(SessionRole.host, invite, name, _newSite(), binding, userId: userId)
+  static CollabSession host(SessionInvite invite, HostTransport transport, CollabBinding binding,
+      {String name = 'Host', String? userId, CollabTimings timings = const CollabTimings()}) {
+    final s = CollabSession._(SessionRole.host, invite, name, _newSite(), binding, userId: userId, timings: timings)
       .._hostTransport = transport
       .._pdfProvider = binding.pdf;
     s._participants.add(Participant(s.site, name, uid: userId));
@@ -941,7 +992,7 @@ class CollabSession extends ChangeNotifier {
     _dropOldLinksOf(peer);
     _peers.add(peer);
     _participants.add(Participant(peer.site!, peer.name!, uid: peer.uid));
-    _startHeartbeat(peer, _stats.putIfAbsent(peer.site!, LinkStats.new));
+    _startHeartbeat(peer, _stats.putIfAbsent(peer.site!, () => LinkStats(timing: timings.linkTiming)));
     notifyListeners();
     await peer.send({
       't': 'welcome',
@@ -1127,7 +1178,7 @@ class CollabSession extends ChangeNotifier {
       if (_state == SessionState.ended || _disposed) return;
       final now = DateTime.now();
       final wait = heartbeatEvery * 2;
-      stats.expire(now, wait > LinkStats.timing.lostAfter ? wait : LinkStats.timing.lostAfter);
+      stats.expire(now, wait > timings.linkTiming.lostAfter ? wait : timings.linkTiming.lostAfter);
       final data = asked++ % 6 == 5;
       final n = stats.probe(now, data: data);
       unawaited(peer.send({'t': 'ping', 'n': n, if (data) 'pad': _probePad}).then((_) {}, onError: (Object _) {}));
@@ -1261,8 +1312,8 @@ class CollabSession extends ChangeNotifier {
   }
 
   /// How often the host looks at the list again (also without news: one on it that stays poor goes after a while).
-  static Duration get _successionTick {
-    final d = Succession.hold ~/ 10;
+  Duration get _successionTick {
+    final d = timings.successionHold ~/ 10;
     return d < const Duration(milliseconds: 100) ? const Duration(milliseconds: 100) : d;
   }
 
@@ -1443,7 +1494,7 @@ class CollabSession extends ChangeNotifier {
           return;
         }
         peer.admitted = true;
-        _startHeartbeat(peer, _warmStats.putIfAbsent(peer.site!, LinkStats.new));
+        _startHeartbeat(peer, _warmStats.putIfAbsent(peer.site!, () => LinkStats(timing: timings.linkTiming)));
         notifyListeners();
       case 'ping':
         if (peer.admitted) await _answerPing(peer, m);
@@ -1600,8 +1651,9 @@ class CollabSession extends ChangeNotifier {
       String? userId,
       WarmNet? warmNet,
       bool? web,
-      ValueListenable<String?>? budget}) async {
-    final s = CollabSession._(SessionRole.guest, invite, name, _newSite(), null, userId: userId)
+      ValueListenable<String?>? budget,
+      CollabTimings timings = const CollabTimings()}) async {
+    final s = CollabSession._(SessionRole.guest, invite, name, _newSite(), null, userId: userId, timings: timings)
       .._warmNet = warmNet
       .._budget = budget
       .._web = web ?? kIsWeb
@@ -1917,7 +1969,7 @@ class CollabSession extends ChangeNotifier {
       // headless copy. Bring the screen up to date with all of it, then carry on with the screen as the note.
       final old = replica;
       final catchUp = old.state(headless, includeDeleted: true);
-      replica = Replica(site, clock: old.clock)
+      replica = Replica(site, clock: old.clock, collectAfter: timings.collectTextsAfter)
         ..holdBack.addAll(old.holdBack)
         ..wholeTexts = old.wholeTexts
         ..mergesTexts = old.mergesTexts
@@ -2036,10 +2088,9 @@ class CollabSession extends ChangeNotifier {
 
   /// The lines that are being drawn right now, here and by the others (see [WetBook]); the screen shows the others' with
   /// [WetBook.on].
-  final WetBook wet = WetBook();
+  late final WetBook wet = WetBook(staleAfter: timings.wetStaleAfter, endedFor: timings.wetEndedFor, abandonedAfter: timings.wetAbandonedAfter);
 
   /// How often what is new of the lines being drawn goes out (at most: a slow link gets them less often, see [WetLane]).
-  static Duration wetEvery = const Duration(milliseconds: 40);
 
   Timer? _wetTimer;
   final WetLane _hostLane = WetLane();
@@ -2065,7 +2116,7 @@ class CollabSession extends ChangeNotifier {
 
   void _pumpWetSoon() {
     if (_wetTimer != null || _state == SessionState.ended || _disposed) return;
-    _wetTimer = Timer(wetEvery, _pumpWet);
+    _wetTimer = Timer(timings.wetEvery, _pumpWet);
   }
 
   Duration _wetGap(String? site) => switch (site == null ? LinkBand.unknown : bandOf(site)) {

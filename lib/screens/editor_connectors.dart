@@ -272,14 +272,14 @@ extension _EditorConnectors on _FixedPageNoteEditorState {
       size: Size(width, 0),
       fontSize: source?.fontSize ?? 16.0,
       style: source?.style ?? TextBoxStyle.defaults,
-      author: Authorship.current,
+      author: _authorship.current,
       layer: source?.layer ?? _placeLayer,
     );
     _attachBox(box);
     final rects = {for (final i in _connectItems(page)) i.id: i.rect, box.id: position & Size(width, height)};
     final link = StrokeLink(from: LinkEnd.to(from.id, anchor: from.anchor), to: LinkEnd.to(box.id), route: _connectorRoute);
     final routed = routeLink(link, (id) => rects[id]);
-    final line = DrawingStroke(color: _selectedPenColor, width: _strokeWidth, points: routed.points, author: Authorship.current, dash: _shapeDash, link: routed.link, layer: _placeLayer);
+    final line = DrawingStroke(color: _selectedPenColor, width: _strokeWidth, points: routed.points, author: _authorship.current, dash: _shapeDash, link: routed.link, layer: _placeLayer);
     _textBoxesPerPage.putIfAbsent(page, () => []).add(box);
     _strokesPerPage.putIfAbsent(page, () => []).add(line);
     // it is typed in at once

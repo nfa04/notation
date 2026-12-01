@@ -106,7 +106,7 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
             _infinite ? math.max(0.0, over.center.dy - layout.size.height / 2) : (over.center.dy - layout.size.height / 2).clamp(0.0, math.max(0.0, _heightOf(page) - layout.size.height)),
           );
 
-    final placed = placeLayout(layout, at, author: Authorship.current, layer: _placeLayer);
+    final placed = placeLayout(layout, at, author: _authorship.current, layer: _placeLayer);
     final boxes = placed.boxes, strokes = placed.strokes;
     for (final b in boxes) {
       _attachBox(b);

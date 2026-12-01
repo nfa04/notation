@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../ai/note_agent.dart';
+import '../models/authorship.dart';
 import '../automations/automation_service.dart' show NoteEditorHandle;
 import '../data/bookmark_repository.dart';
 import '../data/card_repository.dart';
@@ -114,6 +115,9 @@ class McpNotes {
   final CalendarAccess? calendar;
   final ReminderService? reminders;
 
+  /// Who is using this device, for what the agent adds to a note.
+  final Authorship authorship;
+
   McpNotes({
     required this.repository,
     required this.tasks,
@@ -125,7 +129,8 @@ class McpNotes {
     this.bookmarks,
     this.calendar,
     this.reminders,
-  });
+    Authorship? authorship,
+  }) : authorship = authorship ?? Authorship();
 
   // ---- arguments --------------------------------------------------------------------------------------------------------------
 
@@ -467,7 +472,7 @@ class McpNotes {
           throw McpToolError(e.message);
         }
         Future<String> go(NoteEditorHandle? open) =>
-            tool.run(open == null ? StoredNoteApi(repository, id, cards: cards, bookmarks: bookmarks) : _editable(open).agentApi, args);
+            tool.run(open == null ? StoredNoteApi(repository, id, cards: cards, bookmarks: bookmarks, authorship: authorship) : _editable(open).agentApi, args);
         if (changes) return _edit(id, what, go);
         await _usable(id);
         final open = editorOf?.call(id);

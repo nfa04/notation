@@ -83,9 +83,6 @@ void editAroundTags(TextCrdt c, Random r, Set<String> tags, String name) {
 }
 
 void main() {
-  final collectAfter = TextCrdt.collectAfter;
-  tearDown(() => TextCrdt.collectAfter = collectAfter);
-
   group('formatting at the same time', () {
     late TextCrdt a, b;
     setUp(() {
@@ -248,9 +245,8 @@ void main() {
   group('collecting what was deleted', () {
     /// A host and guests, all with the same text, many characters deleted.
     (TextCrdt, List<TextCrdt>) withTombstones({int guests = 2}) {
-      TextCrdt.collectAfter = 20;
-      final host = TextCrdt('host')..replace(0, 0, 'aaaa bbbb cccc dddd eeee ffff gggg hhhh');
-      final gs = [for (var i = 0; i < guests; i++) TextCrdt('g$i')..merge(wire(host.encode()))];
+      final host = TextCrdt('host', collectAfter: 20)..replace(0, 0, 'aaaa bbbb cccc dddd eeee ffff gggg hhhh');
+      final gs = [for (var i = 0; i < guests; i++) TextCrdt('g$i', collectAfter: 20)..merge(wire(host.encode()))];
       host.takeChanges();
       host.setSpans([const MarkSpan(0, 4, 'bold'), const MarkSpan(30, 34, 'italic')]);
       settle([host, ...gs]);
@@ -539,7 +535,9 @@ void main() {
       // the host can say again that it is settled, and collect
       host.replace(0, 3, '');
       settle([host, away, ...gs]);
-      TextCrdt.collectAfter = 1;
+      for (final c in [host, away, ...gs]) {
+        c.collectAfter = 1;
+      }
       expect(host.collect([for (final g in [away, ...gs]) g.report()]), isTrue);
       settle([host, away, ...gs]);
       expect(away.text, host.text);
@@ -573,10 +571,9 @@ void main() {
     /// A link that loses something is a link that dropped (what a data channel does): the guest is away until it comes back, and then
     /// both sides give each other all of their text. [loss]: how often a message is lost so; [twice]: doubled (as after a resume).
     void chaos(int seed, {int guests = 4, int rounds = 200, double loss = 0.02, double twice = 0.15, double awayChance = 0.02}) {
-      TextCrdt.collectAfter = 25;
       final r = Random(seed);
-      final host = TextCrdt('host')..replace(0, 0, 'a shared text to start from');
-      final gs = [for (var i = 0; i < guests; i++) TextCrdt('g$i')..merge(wire(host.encode()))];
+      final host = TextCrdt('host', collectAfter: 25)..replace(0, 0, 'a shared text to start from');
+      final gs = [for (var i = 0; i < guests; i++) TextCrdt('g$i', collectAfter: 25)..merge(wire(host.encode()))];
       host.takeChanges();
       final all = [host, ...gs];
       final tags = <String>{};
@@ -698,7 +695,9 @@ void main() {
         expectTagsOnce(c.text, tags, reason: 'seed $seed: ${c.site}');
       }
       // a last collection, now that everybody is there (whatever is left)
-      TextCrdt.collectAfter = 1;
+      for (final c in all) {
+        c.collectAfter = 1;
+      }
       if (host.worthCollecting) {
         expect(host.collect([for (final g in gs) g.report()]), isTrue, reason: 'seed $seed');
         settle(all);

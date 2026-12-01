@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/invite.dart';
 import 'package:notes/collab/session.dart';
 import 'package:notes/collab/transport.dart';
-import 'package:notes/collab/wet_ink.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import 'flaky_network.dart';
@@ -27,9 +26,18 @@ void main() {
   late CollabSession host;
   late List<Member> members;
   late Random random;
-  final staleBefore = WetBook.staleAfter, endedBefore = WetBook.endedFor;
+  var timings = const CollabTimings();
+
+  /// A new host on a new hub with [t] as the waits of the session (the guests that join after it get them too).
+  void startHost(CollabTimings t) {
+    timings = t;
+    hub = LoopbackHub();
+    invite = SessionInvite.create('ws://localhost:1', random: Random(9));
+    host = CollabSession.host(invite, SlowHost(hub.host, random), hostScreen.binding, name: 'Anna', userId: uidOf(0), timings: timings);
+  }
 
   setUp(() {
+    timings = const CollabTimings();
     dir = Directory.systemTemp.createTempSync('wetlive_');
     random = Random(7);
     hub = LoopbackHub();
@@ -40,8 +48,6 @@ void main() {
   });
 
   tearDown(() async {
-    WetBook.staleAfter = staleBefore;
-    WetBook.endedFor = endedBefore;
     for (final m in members) {
       m.link
         ..down = true
@@ -60,7 +66,7 @@ void main() {
     for (var i = 0; i < count; i++) {
       final m = Member('Guest$i', Link(hub, random), Screen(dir));
       final welcomed = Completer<Welcome>();
-      m.session = await CollabSession.join(invite, m.link, name: 'Guest$i', userId: uidOf(i + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage);
+      m.session = await CollabSession.join(invite, m.link, name: 'Guest$i', userId: uidOf(i + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage, timings: timings);
       await waitUntil(() => host.pending.length == 1, 'the request of guest $i');
       await host.approve(host.pending.single.id);
       final w = await welcomed.future.timeout(const Duration(seconds: 5));
@@ -201,7 +207,9 @@ void main() {
   });
 
   test('the person drawing goes away in the middle of a line: the others do not keep a half line on the screen', () async {
-    WetBook.staleAfter = const Duration(milliseconds: 400);
+    await host.end();
+    host.dispose();
+    startHost(const CollabTimings(wetStaleAfter: Duration(milliseconds: 400)));
     await joinAll(2);
     final drawer = members[0];
     await draw(drawer.screen, drawer.session, 'gone', steps: 10, lift: false);
@@ -218,7 +226,7 @@ void main() {
     final stroke = await draw(hostScreen, host, 'long', steps: 10, lift: false);
     final late = Member('Late', Link(hub, random), Screen(dir));
     final welcomed = Completer<Welcome>();
-    late.session = await CollabSession.join(invite, late.link, name: 'Late', userId: uidOf(9), onWelcome: welcomed.complete, imageSaver: late.screen.binding.saveImage);
+    late.session = await CollabSession.join(invite, late.link, name: 'Late', userId: uidOf(9), onWelcome: welcomed.complete, imageSaver: late.screen.binding.saveImage, timings: timings);
     await waitUntil(() => host.pending.length == 1, 'the late one asks');
     await host.approve(host.pending.single.id);
     final w = await welcomed.future.timeout(const Duration(seconds: 5));
@@ -235,8 +243,9 @@ void main() {
 
   for (final seed in [1, 2, 3]) {
     test('6 people draw for 25 rounds while links drop, die silently and come back: in the end every line is everywhere, once, and no wet ink is left (seed $seed)', () async {
-      WetBook.staleAfter = const Duration(milliseconds: 800);
-      WetBook.endedFor = const Duration(milliseconds: 600);
+      await host.end();
+      host.dispose();
+      startHost(const CollabTimings(wetStaleAfter: Duration(milliseconds: 800), wetEndedFor: Duration(milliseconds: 600)));
       final r = Random(seed);
       await joinAll(6);
       final all = <String, DrawingStroke>{};
