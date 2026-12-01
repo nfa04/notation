@@ -30,10 +30,11 @@ final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 
 
 String _hashOfFile(Uint8List zip, String name) => sha(ZipDecoder().decodeBytes(zip).files.firstWhere((f) => f.name == name).content as List<int>);
 
-Map<String, Object?> entryFor(String id, Uint8List zip, {String version = '1.0.0', List<String> permissions = const [], Uint8List? logo, String? mainSha}) => {
+Map<String, Object?> entryFor(String id, Uint8List zip, {String version = '1.0.0', List<String> permissions = const [], Uint8List? logo, String? mainSha, List<String> files = const []}) => {
       'id': id, 'name': 'Demo $id', 'version': version, 'author': 'A', 'summary': 'Does a thing.', 'description': 'Long text.', 'category': 'writing',
       'tags': ['x'], 'permissions': permissions, 'hosts': <String>[], 'updated': '2026-11-26', 'size': zip.length, 'sha256': sha(zip), 'logoSha256': sha(logo ?? png),
       'manifestSha256': _hashOfFile(zip, 'manifest.json'), 'mainSha256': mainSha ?? _hashOfFile(zip, 'main.js'),
+      'filesSha256': [for (final f in files) {'file': f, 'sha256': _hashOfFile(zip, f)}],
     };
 
 /// A fake store: signs every entry and the head like the PHP server's data does, answers pages like it (search, category, paging), serves
@@ -407,6 +408,44 @@ void main() {
       expect(s.byId('alpha'), isNull);
     });
 
+    // a module runs before main.js: a zip with one the store did not hash is code nobody reviewed
+    Uint8List moduleZip(String id) => zipOf({
+          'manifest.json': jsonEncode({'id': id, 'name': 'Demo', 'version': '1.0.0', 'permissions': <String>[], 'modules': ['lib/m.js'], 'tools': [{'id': 't', 'title': 'T'}]}),
+          'main.js': "notation.tool('t', (c) => c.text);",
+          'lib/m.js': 'var helper = 1;',
+        });
+
+    for (final listed in [false, true]) {
+      testWidgets(listed ? 'a module the store listed with its hash is installed' : 'a module the store did not list is not installed', (tester) async {
+        final z = moduleZip('alpha');
+        store.files['/v1/extensions/alpha/extension.zip'] = z;
+        await store.publish(sequence: 1, entries: [entryFor('alpha', z, files: listed ? ['lib/m.js'] : const [])]);
+        final s = service();
+        await open(tester, s, store.client());
+        await tester.tap(find.byKey(const ValueKey('store-install-alpha')));
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        if (listed) {
+          expect(find.byKey(const ValueKey('extension-review')), findsOneWidget);
+        } else {
+          expect(find.byKey(const ValueKey('extension-review')), findsNothing);
+          expect(find.textContaining('not the ones the store reviewed'), findsOneWidget);
+          expect(s.byId('alpha'), isNull);
+        }
+      });
+    }
+
+    test('a module whose text is not the listed one does not match the review', () {
+      final z = moduleZip('alpha');
+      final e = StoreEntry.fromJson(entryFor('alpha', z, files: ['lib/m.js']));
+      final p = service().inspectZip(z);
+      expect(ExtensionStoreClient.matchesReview(e, p.manifestText, p.script, p.files), isTrue);
+      expect(ExtensionStoreClient.matchesReview(e, p.manifestText, p.script, {'lib/m.js': 'stealNotes();'}), isFalse);
+      expect(ExtensionStoreClient.matchesReview(e, p.manifestText, p.script, const {}), isFalse);
+    });
+
     testWidgets('an unsigned entry shows an error and a retry, and lists nothing', (tester) async {
       await store.publish(sequence: 1, entries: [entryFor('alpha', manifestZip('alpha'))], tamper: true);
       await open(tester, service(), store.client());
@@ -462,7 +501,9 @@ void main() {
         final bytes = File('$dirName/packages/${e.id}/extension.zip').readAsBytesSync();
         expect(bytes.length, e.size);
         expect(sha(bytes), e.sha256);
-        final m = s.inspectZip(bytes).manifest;
+        final package = s.inspectZip(bytes);
+        final m = package.manifest;
+        expect(ExtensionStoreClient.matchesReview(e, package.manifestText, package.script, package.files), isTrue, reason: '${e.id}: the signed hashes are not those of the zip (sign again with bin/build.php)');
         expect(m.id, e.id);
         expect(m.version, e.version);
         expect({for (final p in m.permissions) p.id}, e.permissions.toSet());
