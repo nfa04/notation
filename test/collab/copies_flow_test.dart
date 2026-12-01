@@ -18,7 +18,6 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/history/note_history.dart';
-import 'package:notes/models/authorship.dart';
 import 'package:notes/models/brush_desc.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/data/note_data.dart';
@@ -148,11 +147,11 @@ void main() {
   });
 
   test('the name in the live settings is the name on what is added, and it goes with offline changes to the owner and with the owner\'s changes to the guest', () async {
-    expect(Authorship.name, 'Ben', reason: 'the last name set (the guest\'s)');
+    expect(guest.authorship.name, 'Ben');
     await host.setName('Anna');
-    expect(Authorship.name, 'Anna');
+    expect(host.authorship.name, 'Anna');
     await host.setName('');
-    expect(Authorship.name, isNull, reason: 'no name: no author');
+    expect(host.authorship.name, isNull, reason: 'no name: no author');
     await host.setName('Anna');
 
     await hostNotes.saveNote((await hostNotes.loadNote(noteId))!..strokes[0]![0].author = 'Anna');

@@ -10,7 +10,6 @@ import 'package:notes/collab/link_stats.dart';
 import 'package:notes/collab/secure_box.dart';
 import 'package:notes/collab/session.dart';
 import 'package:notes/collab/session_keys.dart';
-import 'package:notes/collab/succession.dart';
 import 'package:notes/collab/transport.dart';
 
 import 'flaky_network.dart';
@@ -25,21 +24,22 @@ void main() {
   late SessionInvite invite;
   late CollabSession host;
   late List<Member> members;
-  final saved = (every: CollabSession.heartbeatEvery, dead: CollabSession.heartbeatDeadAfter, hold: Succession.hold, retry: CollabSession.warmRetryAfter);
+  const timings = CollabTimings(
+    heartbeatEvery: Duration(milliseconds: 100),
+    heartbeatDeadAfter: Duration(milliseconds: 600),
+    warmRetryAfter: Duration(milliseconds: 200),
+    successionHold: Duration(milliseconds: 300),
+    linkTiming: LinkTiming.lenient,
+  );
   final closeLater = <Future<void> Function()>[];
 
   setUp(() {
-    LinkStats.timing = LinkTiming.lenient;
-    CollabSession.heartbeatEvery = const Duration(milliseconds: 100);
-    CollabSession.heartbeatDeadAfter = const Duration(milliseconds: 600);
-    CollabSession.warmRetryAfter = const Duration(milliseconds: 200);
-    Succession.hold = const Duration(milliseconds: 300);
     dir = Directory.systemTemp.createTempSync('succession_');
     random = Random(3);
     hub = LoopbackHub();
     net = LoopbackWarmNet();
     invite = SessionInvite.create('ws://localhost:1', random: Random(9));
-    host = CollabSession.host(invite, SlowHost(hub.host, random), Screen(dir).binding, name: 'Anna', userId: uidOf(0));
+    host = CollabSession.host(invite, SlowHost(hub.host, random), Screen(dir).binding, name: 'Anna', userId: uidOf(0), timings: timings);
     members = [];
   });
 
@@ -57,11 +57,6 @@ void main() {
     }
     await host.end();
     host.dispose();
-    LinkStats.timing = const LinkTiming();
-    CollabSession.heartbeatEvery = saved.every;
-    CollabSession.heartbeatDeadAfter = saved.dead;
-    CollabSession.warmRetryAfter = saved.retry;
-    Succession.hold = saved.hold;
     dir.deleteSync(recursive: true);
   });
 
@@ -69,7 +64,7 @@ void main() {
     final m = Member(name, Link(hub, random)..relayed = relayed, Screen(dir));
     final welcomed = Completer<Welcome>();
     m.session = await CollabSession.join(invite, m.link,
-        name: name, userId: uidOf(members.length + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage, warmNet: net, web: web, budget: budget);
+        name: name, userId: uidOf(members.length + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage, warmNet: net, web: web, budget: budget, timings: timings);
     await waitUntil(() => host.pending.length == 1, 'the request of $name');
     await host.approve(host.pending.single.id);
     await welcomed.future.timeout(const Duration(seconds: 5));

@@ -24,7 +24,9 @@ typedef Score = ({LinkBand band, bool relayed});
 /// - **What a device may say of itself:** only that it should not (a web page; low battery or a metered connection: `vetoed`).
 class Succession {
   /// How long the list keeps who is on it, and how long one on it must be poor to be taken off.
-  static Duration hold = const Duration(minutes: 10);
+  final Duration hold;
+
+  Succession({this.hold = const Duration(minutes: 10)});
 
   /// The list as it was chosen last.
   List<String> get current => List.unmodifiable(_current);

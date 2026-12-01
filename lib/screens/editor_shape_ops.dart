@@ -25,7 +25,7 @@ extension _EditorShapeOps on _FixedPageNoteEditorState {
           color: base.color,
           width: base.width,
           points: o,
-          author: Authorship.current,
+          author: _authorship.current,
           dash: base.dash,
           fill: hole(i, o) ? null : base.fill,
           gradient: hole(i, o) ? null : base.gradient,

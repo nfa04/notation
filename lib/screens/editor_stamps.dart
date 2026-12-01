@@ -85,7 +85,7 @@ extension _EditorStamps on _FixedPageNoteEditorState {
       (_infinite ? _visibleLeft + 80 : (_paperWidth - w) / 2).clamp(0.0, math.max(0.0, _paperWidth - w)),
       (scrolled + 80).clamp(0.0, math.max(0.0, _heightOf(page) - h)),
     );
-    final lines = stamp.placed(topLeft - box.topLeft * scale, scale: scale, author: Authorship.current, layer: _placeLayer);
+    final lines = stamp.placed(topLeft - box.topLeft * scale, scale: scale, author: _authorship.current, layer: _placeLayer);
     setState(() {
       _clearSelection();
       _strokesPerPage.putIfAbsent(page, () => []).addAll(lines);

@@ -16,8 +16,6 @@ void main() {
   List<RosterMember> roster(String sites, {String web = ''}) => [for (final s in sites.split('')) RosterMember(s, 'key-$s', web: web.contains(s))];
   Set<String> all(String sites) => sites.split('').toSet();
 
-  setUp(() => Succession.hold = const Duration(minutes: 10));
-
   group('the score: what the others measured', () {
     test('the median of those that know anything', () {
       expect(Succession.scoreOf(const [Observation(LinkBand.good), Observation(LinkBand.good), Observation(LinkBand.poor)]).band, LinkBand.good,

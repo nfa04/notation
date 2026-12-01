@@ -681,7 +681,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     if (!e._drawingLayer.editable) throw ExtensionError('The layer in use is hidden or locked: nothing can be drawn on it.');
     final drawn = parseDrawnStrokes(strokes, color: e._selectedPenColor, width: e._strokeWidth);
     for (final s in drawn) {
-      s.author = Authorship.current;
+      s.author = e._authorship.current;
     }
     if (drawn.isEmpty) return 0;
     e._agentEdit(() {

@@ -51,10 +51,8 @@ const expected = {
 
 void main() {
   setUpAll(AppDatabase.initFfi);
-  tearDown(() {
-    Authorship.set(null);
-    Authorship.setId(null);
-  });
+  late Authorship authorship;
+  setUp(() => authorship = Authorship());
 
   late Directory dir;
   late File picture;
@@ -227,10 +225,10 @@ void main() {
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      Authorship.set('  Noel ');
-      Authorship.setId('0123456789abcdef');
-      expect(Authorship.name, 'Noel');
-      expect(Authorship.current, '0123456789abcdef:Noel');
+      authorship.set('  Noel ');
+      authorship.setId('0123456789abcdef');
+      expect(authorship.name, 'Noel');
+      expect(authorship.current, '0123456789abcdef:Noel');
       late NoteRepository r;
       late String nid;
       await tester.runAsync(() async {
@@ -238,7 +236,7 @@ void main() {
         r = NoteRepository(d);
         nid = await r.createNote();
       });
-      await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(nid), noteId: nid, repository: r)));
+      await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(nid), noteId: nid, repository: r, authorship: authorship)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
 
@@ -264,7 +262,7 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      Authorship.set('Somebody else'); // (the name changing later does not change who made what)
+      authorship.set('Somebody else'); // (the name changing later does not change who made what)
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1500)));
       await tester.pump(const Duration(milliseconds: 1000));
       late NoteData saved;

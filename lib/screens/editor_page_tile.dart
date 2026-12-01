@@ -768,7 +768,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                           : _selectedPenColor,
                       width: _highlighter ? _highlighterWidth : _strokeWidth * brushWidth,
                       points: [event.localPosition],
-                      author: Authorship.current,
+                      author: _authorship.current,
                       dash: _shape == ShapeTool.freehand ? StrokeDash.solid : _shapeDash,
                       fill: _shape == ShapeTool.freehand ? null : _shapeFill,
                       gradient: _shape == ShapeTool.freehand ? null : _shapeGradient,

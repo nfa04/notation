@@ -775,7 +775,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
                     rect: rect,
                     color: isComment ? Colors.blueAccent.withValues(alpha: 0.3) : _highlightColor,
                     commentBox: commentBox,
-                    author: Authorship.current,
+                    author: _authorship.current,
                   ));
             }
           }
@@ -815,7 +815,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
                             ? Colors.blueAccent.withValues(alpha: 0.3)
                             : _highlightColor,
                         commentBox: commentBox,
-                    author: Authorship.current,
+                    author: _authorship.current,
                       ),
                     );
               }
@@ -838,7 +838,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
                           ? Colors.blueAccent.withValues(alpha: 0.3)
                           : _highlightColor,
                       commentBox: commentBox,
-                    author: Authorship.current,
+                    author: _authorship.current,
                     ),
                   );
             }

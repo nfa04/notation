@@ -110,7 +110,7 @@ extension _EditorExtensions on _FixedPageNoteEditorState {
     }
     final strokes = outcome.strokes;
     for (final s in strokes) {
-      s.author = Authorship.current;
+      s.author = _authorship.current;
     }
     if (strokes.isNotEmpty) {
       setState(() {

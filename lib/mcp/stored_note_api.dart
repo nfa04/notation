@@ -31,7 +31,12 @@ class StoredNoteApi extends ExtensionApi {
   final CardRepository? _cards;
   final BookmarkRepository? bookmarks;
 
-  StoredNoteApi(this.repository, this.noteId, {CardRepository? cards, this.bookmarks}) : _cards = cards;
+  /// Who is using this device, for what is added to the note; null: nobody in particular.
+  final Authorship authorship;
+
+  StoredNoteApi(this.repository, this.noteId, {CardRepository? cards, this.bookmarks, Authorship? authorship})
+      : _cards = cards,
+        authorship = authorship ?? Authorship();
 
   Future<NoteData> _load() async {
     final note = await repository.loadNote(noteId);
@@ -452,7 +457,7 @@ class StoredNoteApi extends ExtensionApi {
     final index = n.pageFormat.isInfinite && n.pdfPath == null ? 0 : _index(n, page);
     final drawn = parseDrawnStrokes(strokes, color: const Color(0xFF000000), width: 2);
     for (final s in drawn) {
-      s.author = Authorship.current;
+      s.author = authorship.current;
     }
     if (drawn.isEmpty) return 0;
     n.strokes.putIfAbsent(index, () => []).addAll(drawn);

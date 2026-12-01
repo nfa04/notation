@@ -31,8 +31,8 @@ extension _LiveSessions on DeviceSyncService {
     // goes where the room says, so that there is one session per note.
     for (final note in _shared) {
       final others = [for (final p in _peers.values) if (p.online && p.open.contains(note) && book.find(p.id) != null) p.id];
-      if (others.isEmpty) continue; // (alone with it: a session hosted here stays, for whoever opens the note next)
-      final host = ([me, ...others]..sort()).first;
+      final host = electHost(me, others);
+      if (host == null) continue; // (alone with it: a session hosted here stays, for whoever opens the note next)
       debugPrint('[live] $note: devices with it open: ${others.join(', ')}; host is ${host == me ? 'this device' : host}');
       if (host == me) {
         if (_joinedHost.containsKey(note)) await _leaveLive(note);

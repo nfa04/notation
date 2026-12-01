@@ -210,7 +210,7 @@ void main() {
       expect(end['x'], 1);
       there.take(end);
       expect(there.on(0), hasLength(1));
-      now = now.add(WetBook.endedFor + const Duration(milliseconds: 1));
+      now = now.add(const Duration(seconds: 3) + const Duration(milliseconds: 1));
       there.expire('b');
       expect(there.on(0), isEmpty);
     });
@@ -219,7 +219,7 @@ void main() {
       final here = book(), there = book();
       here.drawing('a', 0, line('s'));
       there.take(wire(WetLane().next(here, now: now)!));
-      now = now.add(WetBook.staleAfter - const Duration(seconds: 1));
+      now = now.add(const Duration(seconds: 5) - const Duration(seconds: 1));
       there.expire('b');
       expect(there.on(0), hasLength(1));
       now = now.add(const Duration(seconds: 2));
@@ -232,7 +232,7 @@ void main() {
       here.drawing('a', 0, line('s'));
       now = now.add(const Duration(seconds: 10));
       expect(here.expire('a'), isEmpty, reason: 'the pen may rest');
-      now = now.add(WetBook.abandonedAfter);
+      now = now.add(const Duration(seconds: 30));
       expect(here.expire('a'), ['s']);
       expect(here['s']!.ended, isTrue);
       expect(here.droppedOf('s'), isFalse);

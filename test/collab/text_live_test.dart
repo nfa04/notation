@@ -6,7 +6,6 @@ import 'dart:ui' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/invite.dart';
 import 'package:notes/collab/session.dart';
-import 'package:notes/collab/text_crdt.dart';
 import 'package:notes/collab/transport.dart';
 import 'package:notes/models/canvas_models.dart';
 
@@ -28,6 +27,7 @@ void main() {
   late SessionInvite invite;
   late Screen hostScreen;
   late CollabSession host;
+  var timings = const CollabTimings();
   late List<Member> members;
   late Random random;
 
@@ -35,7 +35,16 @@ void main() {
   final box = <String>{}, doc = <String>{};
   final typed = <String, int>{};
 
+  /// A new host on a new hub, with [with_] as the session's waits (what the guests that join after it are given too).
+  void startHost(CollabTimings with_) {
+    timings = with_;
+    hub = LoopbackHub();
+    invite = SessionInvite.create('ws://localhost:1', random: Random(9));
+    host = CollabSession.host(invite, SlowHost(hub.host, random), hostScreen.binding, name: 'Anna', userId: uidOf(0), timings: timings);
+  }
+
   setUp(() {
+    timings = const CollabTimings();
     dir = Directory.systemTemp.createTempSync('textlive_');
     random = Random(2026);
     hub = LoopbackHub();
@@ -50,10 +59,7 @@ void main() {
     typed.clear();
   });
 
-  final collectAfter = TextCrdt.collectAfter, collectEvery = CollabSession.collectEvery;
   tearDown(() async {
-    TextCrdt.collectAfter = collectAfter;
-    CollabSession.collectEvery = collectEvery;
     for (final m in members) {
       m.link
         ..down = true
@@ -73,7 +79,7 @@ void main() {
     for (var i = 0; i < count; i++) {
       final m = Member('Guest$i', Link(hub, random), Screen(dir));
       final welcomed = Completer<Welcome>();
-      m.session = await CollabSession.join(invite, m.link, name: 'Guest$i', userId: uidOf(i + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage);
+      m.session = await CollabSession.join(invite, m.link, name: 'Guest$i', userId: uidOf(i + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage, timings: timings);
       await waitUntil(() => host.pending.length == 1, 'the request of guest $i');
       await host.approve(host.pending.single.id);
       final w = await welcomed.future.timeout(const Duration(seconds: 5));
@@ -292,7 +298,7 @@ void main() {
     type(members[0].name, members[0].screen, members[0].session, random);
     final back = Member('Guest1', Link(hub, random), Screen(dir));
     final welcomed = Completer<Welcome>();
-    back.session = await CollabSession.join(invite, back.link, name: 'Guest1', userId: uidOf(2), onWelcome: welcomed.complete, imageSaver: back.screen.binding.saveImage);
+    back.session = await CollabSession.join(invite, back.link, name: 'Guest1', userId: uidOf(2), onWelcome: welcomed.complete, imageSaver: back.screen.binding.saveImage, timings: timings);
     await waitUntil(() => host.pending.length == 1, 'it asks again');
     await host.approve(host.pending.single.id);
     final w = await welcomed.future.timeout(const Duration(seconds: 5));
@@ -349,8 +355,9 @@ void main() {
   group('what was deleted is collected while people write', () {
     for (final seed in [11, 12, 13]) {
       test('6 people write and delete, links dropping and coming back (seed $seed)', () async {
-        TextCrdt.collectAfter = 12;
-        CollabSession.collectEvery = const Duration(milliseconds: 40);
+        await host.end();
+        host.dispose();
+        startHost(const CollabTimings(collectTextsAfter: 12, collectEvery: Duration(milliseconds: 40)));
         final r = Random(seed);
         await joinAll(5);
         var collected = 0;
@@ -379,8 +386,10 @@ void main() {
         await expectConverged('after 40 rounds (seed $seed)');
         expect(collected, greaterThan(0), reason: 'the host collected while they wrote');
         // and, once all is quiet, everything that is deleted is collected everywhere
-        TextCrdt.collectAfter = 1;
         final all = [host, for (final m in members) m.session];
+        for (final s in all) {
+          s.replica.collectAfter = 1;
+        }
         await waitUntil(() => all.every((s) => s.replica.deletedInTexts == 0),
             () => 'no deleted characters left: ${[for (final s in all) s.replica.deletedInTexts]}', timeout: const Duration(seconds: 20));
         await expectConverged('after the last collection');

@@ -44,7 +44,7 @@ class RtcChannel implements PeerChannel, RoutedChannel, WatchedChannel {
   /// that depends on the platform and can take half a minute or never come (a NAT that forgot the mapping, a device that was asleep);
   /// a question and its answer over the link itself is what says whether messages go through. A device that does not know the
   /// question (an older app) is never taken for dead: see [KeepAlive].
-  static Heartbeat? heartbeat = const Heartbeat();
+  final Heartbeat? heartbeat;
 
   /// The connections that are open now (see [dropAll]).
   static final Set<RtcChannel> _open = {};
@@ -58,7 +58,7 @@ class RtcChannel implements PeerChannel, RoutedChannel, WatchedChannel {
     }
   }
 
-  RtcChannel(this.pc, this.dc) {
+  RtcChannel(this.pc, this.dc, {this.heartbeat = const Heartbeat()}) {
     _open.add(this);
     dc.onMessage = (message) {
       if (!message.isBinary) return;

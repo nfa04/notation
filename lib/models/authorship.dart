@@ -5,27 +5,30 @@
 /// once the app has started: the id is made on first use and never changes, so two people who both call themselves
 /// "Ben" stay apart), or just the name for what was made before ids, or by an older version. [Author] reads and
 /// writes it.
+///
+/// One of these is made in `main()` and handed to the profile (which sets it), the live-session service and whatever adds things to a
+/// note; there is no global one.
 class Authorship {
-  static String? _name;
-  static String? _id;
+  String? _name;
+  String? _id;
 
   /// The name to show for the person using this device; null while there is none.
-  static String? get name => _name;
+  String? get name => _name;
 
   /// The id of the person using this device (set when the app starts); null in tests that do not have one.
-  static String? get id => _id;
+  String? get id => _id;
 
   /// What goes on what the person adds now: null if there is neither a name nor an id.
-  static String? get current => Author.encode(_name, _id);
+  String? get current => Author.encode(_name, _id);
 
   /// Sets the name (nothing for an empty one); the id stays.
-  static void set(String? value) {
+  void set(String? value) {
     final v = value?.trim();
     _name = v == null || v.isEmpty ? null : v;
   }
 
   /// Sets the id of the person (see [Author.isId]); null for none.
-  static void setId(String? value) => _id = value != null && Author.isId(value) ? value : null;
+  void setId(String? value) => _id = value != null && Author.isId(value) ? value : null;
 }
 
 /// An author as written with a thing: a name and, usually, the id of the person.

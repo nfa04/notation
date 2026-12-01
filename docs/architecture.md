@@ -26,7 +26,7 @@ tests replace with a fake.
   not in the form it expects instead of failing (`test/hostile_input_test.dart`).
 * **Services** hold the logic and the state that lives longer than a screen. They are `ChangeNotifier`s or plain
   classes, are made once in `main()` and handed down by constructor (`NotationApp` → `MainShellNavigation` → the
-  screens). There is no service locator and no global state besides `AppLanguage.instance`.
+  screens). There is no service locator and no global state besides `AppLanguage.instance` and two deliberate exceptions, `ErrorLog.instance` (the error hooks) and `UpdateCheck.instance` (a once-a-day check). In the live-session code (`lib/collab/`) nothing is static and mutable: who is using the device (`Authorship`) and the waits of a session (`CollabTimings`, which also carries the link and wet-ink times) are objects that `main()` and the services hand down, and tests pass their own.
 * **`screens/`** only shows state and calls services. `fixed_page_note_editor.dart` is a `State` too large for one file;
   it is split into `part` files (`editor_*.dart`) that are extensions on that state, one per feature.
 * **Pure code** (parsers, graph building, layout, the algebra checker, chunking, the Whisper mel spectrogram) takes data

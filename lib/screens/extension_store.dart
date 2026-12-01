@@ -153,7 +153,7 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
       final bytes = await widget.client.zip(e);
       final package = widget.service.inspectZip(bytes);
       final m = package.manifest;
-      if (!ExtensionStoreClient.matchesReview(e, package.manifestText, package.script)) {
+      if (!ExtensionStoreClient.matchesReview(e, package.manifestText, package.script, package.files)) {
         throw const StoreException('The files in the download are not the ones the store reviewed. Nothing was installed.');
       }
       // the catalogue is signed, but what is in the zip is what runs: it has to be what was promised

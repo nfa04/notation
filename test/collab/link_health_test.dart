@@ -20,27 +20,22 @@ void main() {
   late Screen hostScreen;
   late CollabSession host;
   late List<Member> members;
-  final savedEvery = CollabSession.heartbeatEvery, savedDead = CollabSession.heartbeatDeadAfter;
+  var timings = const CollabTimings(heartbeatEvery: Duration(milliseconds: 100), heartbeatDeadAfter: Duration(milliseconds: 500), linkTiming: LinkTiming.lenient);
 
   setUp(() {
     // (what is tested is what is done with the bands, not how fast this machine is: only losses, drops and relays decide here; the times
     // are tested in link_stats_test with a clock of their own)
-    LinkStats.timing = LinkTiming.lenient;
-    CollabSession.heartbeatEvery = const Duration(milliseconds: 100);
-    CollabSession.heartbeatDeadAfter = const Duration(milliseconds: 500);
+    timings = const CollabTimings(heartbeatEvery: Duration(milliseconds: 100), heartbeatDeadAfter: Duration(milliseconds: 500), linkTiming: LinkTiming.lenient);
     dir = Directory.systemTemp.createTempSync('health_');
     random = Random(7);
     hub = LoopbackHub();
     invite = SessionInvite.create('ws://localhost:1', random: Random(9));
     hostScreen = Screen(dir);
-    host = CollabSession.host(invite, SlowHost(hub.host, random), hostScreen.binding, name: 'Anna', userId: uidOf(0));
+    host = CollabSession.host(invite, SlowHost(hub.host, random), hostScreen.binding, name: 'Anna', userId: uidOf(0), timings: timings);
     members = [];
   });
 
   tearDown(() async {
-    LinkStats.timing = const LinkTiming();
-    CollabSession.heartbeatEvery = savedEvery;
-    CollabSession.heartbeatDeadAfter = savedDead;
     for (final m in members) {
       m.link
         ..down = true
@@ -58,7 +53,7 @@ void main() {
   Future<Member> join(String name, {bool relayed = false, bool watched = false}) async {
     final m = Member(name, Link(hub, random)..relayed = relayed..watched = watched, Screen(dir));
     final welcomed = Completer<Welcome>();
-    m.session = await CollabSession.join(invite, m.link, name: name, userId: uidOf(members.length + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage);
+    m.session = await CollabSession.join(invite, m.link, name: name, userId: uidOf(members.length + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage, timings: timings);
     await waitUntil(() => host.pending.length == 1, 'the request of $name');
     await host.approve(host.pending.single.id);
     final w = await welcomed.future.timeout(const Duration(seconds: 5));
@@ -180,7 +175,13 @@ void main() {
     });
 
     test('is given up when the link gives it up, not by the session', () async {
-      CollabSession.heartbeatDeadAfter = const Duration(hours: 1); // (the session would never give up: the link must)
+      // (the session would never give up: the link must; so the session of the test starts again with a long wait)
+      await host.end();
+      host.dispose();
+      timings = const CollabTimings(heartbeatEvery: Duration(milliseconds: 100), heartbeatDeadAfter: Duration(hours: 1), linkTiming: LinkTiming.lenient);
+      hub = LoopbackHub();
+      invite = SessionInvite.create('ws://localhost:1', random: Random(9));
+      host = CollabSession.host(invite, SlowHost(hub.host, random), hostScreen.binding, name: 'Anna', userId: uidOf(0), timings: timings);
       final ben = await join('Ben', watched: true);
       await waitUntil(() => hostSees(ben).samples >= 3, 'answers');
       ben.link.silent = true;

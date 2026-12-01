@@ -128,7 +128,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
         ),
         initialText: initialText,
         size: Size(width, 0),
-        author: Authorship.current,
+        author: _authorship.current,
         layer: _drawingLayer.id,
       );
       _attachBox(newBox);

@@ -120,7 +120,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
           math.min(scrolled + 40, math.max(0.0, _heightOf(page) - h)),
         ),
         size: Size(w, h),
-        author: Authorship.current,
+        author: _authorship.current,
         layer: _placeLayer,
       );
       setState(() {

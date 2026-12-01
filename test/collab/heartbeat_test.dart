@@ -31,19 +31,18 @@ void main() {
     late FakeRtcNet net;
     late WebRtcLinker laptop, tablet;
     late List<PeerChannel> atTablet;
-    final before = RtcChannel.heartbeat;
+    var heartbeat = const Heartbeat(every: Duration(milliseconds: 40), deadAfter: Duration(milliseconds: 250));
 
     setUp(() {
-      RtcChannel.heartbeat = const Heartbeat(every: Duration(milliseconds: 40), deadAfter: Duration(milliseconds: 250));
+      heartbeat = const Heartbeat(every: Duration(milliseconds: 40), deadAfter: Duration(milliseconds: 250));
       server = FakeServer();
       net = FakeRtcNet();
-      laptop = WebRtcLinker(FakeRoom(server, 'r'), 'aaaa', create: net.create);
-      tablet = WebRtcLinker(FakeRoom(server, 'r'), 'bbbb', create: net.create);
+      laptop = WebRtcLinker(FakeRoom(server, 'r'), 'aaaa', create: net.create, heartbeat: heartbeat);
+      tablet = WebRtcLinker(FakeRoom(server, 'r'), 'bbbb', create: net.create, heartbeat: heartbeat);
       atTablet = [];
       tablet.incoming.listen(atTablet.add);
     });
     tearDown(() async {
-      RtcChannel.heartbeat = before;
       await laptop.close();
       await tablet.close();
     });
@@ -70,7 +69,12 @@ void main() {
     });
 
     test('a link with the questions turned off says it does not watch itself', () async {
-      RtcChannel.heartbeat = null;
+      await laptop.close();
+      await tablet.close();
+      laptop = WebRtcLinker(FakeRoom(server, 'r'), 'aaaa', create: net.create, heartbeat: null);
+      tablet = WebRtcLinker(FakeRoom(server, 'r'), 'bbbb', create: net.create, heartbeat: null);
+      atTablet = [];
+      tablet.incoming.listen(atTablet.add);
       final (mine, _) = await linked();
       expect((mine as WatchedChannel).watching, isFalse);
     });

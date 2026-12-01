@@ -154,7 +154,21 @@ class Replica {
   final Map<String, TextCrdt> _texts = {};
 
   /// [clock] to carry on from another replica of the same device.
-  Replica(this.site, {int clock = 0}) : _clock = clock;
+  /// How many deleted characters a text has before they are worth collecting (see [TextCrdt.collectAfter]).
+  int get collectAfter => _collectAfter;
+  int _collectAfter;
+
+  /// Changes it for the texts that are here and the ones that come (tests: collect as soon as all are quiet).
+  set collectAfter(int value) {
+    _collectAfter = value;
+    for (final t in _texts.values) {
+      t.collectAfter = value;
+    }
+  }
+
+  Replica(this.site, {int clock = 0, int collectAfter = TextCrdt.defaultCollectAfter})
+      : _clock = clock,
+        _collectAfter = collectAfter;
 
   /// Strokes that are still being drawn here: not a change of the note yet (the others see them as wet ink, see `wet_ink.dart`), and
   /// left out of [localChanges] until the pen is lifted.
@@ -395,7 +409,7 @@ class Replica {
 
   /// The text of [key] with what the person here changed in [text] and its formatting [spans] taken into it.
   TextCrdt _synced(String key, String text, List<TextSpanAttribute> spans) {
-    final crdt = _texts[key] ??= TextCrdt(site);
+    final crdt = _texts[key] ??= TextCrdt(site, collectAfter: collectAfter);
     crdt.setText(text);
     final unknown = [for (final s in crdt.spans) if (!_knownKinds.contains(s.type)) s];
     crdt.setSpans([..._marksOf(spans), ...unknown]);
@@ -424,7 +438,7 @@ class Replica {
   }) {
     final TextCrdt crdt;
     if (fresh) {
-      crdt = _texts[key] = TextCrdt(site);
+      crdt = _texts[key] = TextCrdt(site, collectAfter: collectAfter);
     } else {
       crdt = _synced(key, localText, localSpans);
     }
@@ -432,8 +446,11 @@ class Replica {
     final places = fresh ? const <CharId>[] : crdt.placesAt([for (final o in selection) o.clamp(0, crdt.length)]);
     final tc = d['tc'];
     final unrelated = !fresh && tc is Map && tc['all'] == 1 && _unrelated.remove(key);
-    final r = unrelated ? crdt.adoptUnrelated(tc) : crdt.merge(tc);
-    if (r.lost > 0) debugLog?.call('[live] $key: ${r.lost} characters came after ones that were collected, and have no place');
+    if (unrelated) {
+      crdt.adoptUnrelated(tc);
+    } else {
+      crdt.merge(tc);
+    }
     final text = crdt.text;
     final spans = crdt.spans;
     final offsets = fresh ? [for (final o in selection) o.clamp(0, text.length)] : crdt.offsetsOf(places);
@@ -538,9 +555,6 @@ class Replica {
       ..clear()
       ..addAll(_texts.keys);
   }
-
-  /// Where things that should not happen, but can (a device that was away a long time), are told.
-  static void Function(String message)? debugLog;
 
   static Version? _versionOf(Object? json) {
     try {
@@ -707,7 +721,7 @@ class Replica {
       _texts.remove(key);
       _synced(key, text, spans); // (all of it new: it goes out as the text of a device that has none of it)
     } else {
-      _texts[key] = TextCrdt.shared(site, text, _marksOf(spans));
+      _texts[key] = TextCrdt.shared(site, text, _marksOf(spans), collectAfter);
     }
   }
 

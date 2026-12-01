@@ -11,10 +11,6 @@ class Store {
 }
 
 void main() {
-  tearDown(() {
-    Authorship.set(null);
-    Authorship.setId(null);
-  });
 
   group('the tools and the presets', () {
     test('every tool says what it is, and is in a group', () {
@@ -157,17 +153,17 @@ void main() {
       final p = UserProfile(store.read, store.write);
       await p.load();
       expect(p.name, 'Anna', reason: 'a name set before is carried over');
-      expect(Authorship.name, 'Anna');
-      expect(Authorship.current, '${p.id}:Anna');
+      expect(p.authorship.name, 'Anna');
+      expect(p.authorship.current, '${p.id}:Anna');
 
       await p.setName('  Ben  ');
       expect(store.values['collab_name'], 'Ben');
-      expect(Authorship.current, '${p.id}:Ben');
+      expect(p.authorship.current, '${p.id}:Ben');
 
       await p.setName('');
-      expect(Authorship.name, isNull);
-      expect(Authorship.current, '${p.id}:', reason: 'no name, but still who');
-      expect(Author.parse(Authorship.current)!.name, '');
+      expect(p.authorship.name, isNull);
+      expect(p.authorship.current, '${p.id}:', reason: 'no name, but still who');
+      expect(Author.parse(p.authorship.current)!.name, '');
     });
 
     test('the intro is done once, and can be asked for again', () async {

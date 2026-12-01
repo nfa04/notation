@@ -8,7 +8,6 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/features/feature.dart';
 import 'package:notes/features/toolbar_profiles.dart';
-import 'package:notes/models/authorship.dart';
 import 'package:notes/profile/user_profile.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/intro_screen.dart';
@@ -28,11 +27,6 @@ class Store {
 
 void main() {
   setUpAll(AppDatabase.initFfi);
-  tearDown(() {
-    Authorship.set(null);
-    Authorship.setId(null);
-  });
-
   late Store store;
   late UserProfile profile;
   late FeatureSettings features;
@@ -97,7 +91,7 @@ void main() {
       expect(profile.introDone, isTrue);
       expect(profile.name, 'Sokrates');
       expect(store.values['collab_name'], 'Sokrates');
-      expect(Authorship.current, '${profile.id}:Sokrates');
+      expect(profile.authorship.current, '${profile.id}:Sokrates');
       expect(features.on(Feature.solve), isTrue);
       expect(features.on(Feature.lookup), isFalse);
       expect(features.on(Feature.mathInk), isFalse);

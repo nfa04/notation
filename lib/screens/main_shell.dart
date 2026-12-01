@@ -1855,6 +1855,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   Widget _editor(String id) {
         return FixedPageNoteEditor(
           key: _editorKeys.putIfAbsent(id, () => GlobalKey()), // a different note gets a fresh editor
+          authorship: _app.collab?.authorship ?? _app.profile?.authorship,
           noteId: id,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
