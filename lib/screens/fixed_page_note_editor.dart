@@ -2434,7 +2434,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         leading: widget.onLeave != null && MediaQuery.sizeOf(context).width < 600
             ? IconButton(key: const ValueKey('editor-back'), tooltip: tr('Back'), icon: const BackButtonIcon(), onPressed: widget.onLeave)
             : null,
-        titleSpacing: phone ? null : 16,
+        // (not centred: a centred title only gets the room that is free on both sides, so the actions on the right would eat it twice)
+        centerTitle: phone ? false : null,
+        titleSpacing: phone ? 4 : 16,
         title: Row(children: [
          _titleBox(phone, titleWidth, TextField(
             controller: _titleController,
@@ -2442,7 +2444,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               _scheduleSave();
               setState(() {}); // the field grows with the title
             },
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
+            style: phone ? Theme.of(context).textTheme.titleLarge : const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
             // (a plain title, not a box: the theme's field border is switched off in every state)
             decoration: InputDecoration(
               hintText: tr('Note Title...'),

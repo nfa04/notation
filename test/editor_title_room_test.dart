@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
@@ -10,7 +13,15 @@ import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
-  setUpAll(AppDatabase.initFfi);
+  setUpAll(() async {
+    AppDatabase.initFfi();
+    // (Inter, as the app sets its text: the test font is far wider and hides how much room the title really has)
+    final loader = FontLoader('Inter');
+    for (final f in ['Light', 'Regular', 'Medium']) {
+      loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Inter-$f.ttf').readAsBytesSync())));
+    }
+    await loader.load();
+  });
 
   testWidgets('a phone keeps the room of the app bar for the title', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -31,25 +42,28 @@ void main() {
       await repo.settings.set('toolbar_profiles', encodeToolbarProfiles([a, b], 'a'));
       id = await repo.createNote(title: 'Lecture 4 — Eigenvalues');
     });
-    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, features: features, shortcuts: ShortcutService.inMemory(mac: false))));
+    await tester.pumpWidget(MaterialApp(theme: ThemeData(fontFamily: 'Inter'), home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, onLeave: () {}, repository: repo, features: features, shortcuts: ShortcutService.inMemory(mac: false))));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     final field = find.descendant(of: find.byType(AppBar), matching: find.byType(TextField));
     expect(find.byKey(const ValueKey('toolbar-more-menu')), findsOneWidget);
-    final width = tester.getSize(field).width;
+    final fieldRect = tester.getRect(field);
+    final back = tester.getRect(find.byKey(const ValueKey('editor-back')));
+    final undo = tester.getRect(find.byKey(const ValueKey('undo-any')));
     // ignore: avoid_print
-    print('TITLE WIDTH $width');
-    for (final k in ['editor-back', 'undo-any', 'redo-any', 'toolbar-profile-menu', 'customize-toolbar']) {
-      final f = find.byKey(ValueKey(k));
-      // ignore: avoid_print
-      if (f.evaluate().isNotEmpty) print('$k ${tester.getRect(f)}');
-    }
+    print('back $back field $fieldRect undo $undo');
+    // the title starts right after the back button, and the field ends where the first action begins
+    expect(fieldRect.left - back.right, lessThan(24));
+    // (the quiet save icon, 32 dp with its gap, sits between the field and the first action)
+    expect(undo.left - fieldRect.right, lessThan(40));
+    final editable = tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText)));
+    expect(editable.controller.text, 'Lecture 4 — Eigenvalues');
+    final painter = TextPainter(text: TextSpan(text: 'Lecture 4', style: editable.style), textDirection: TextDirection.ltr)..layout();
+    final visible = tester.getSize(find.descendant(of: field, matching: find.byType(EditableText))).width;
     // ignore: avoid_print
-    print('field ${tester.getRect(field)}');
-    expect(width, greaterThan(150), reason: 'room for "Lecture 4" at least');
-    final text = tester.widget<TextField>(field).controller!.text;
-    expect(text, 'Lecture 4 — Eigenvalues');
-    // (the test font is wide: 9 letters of it need 162 dp; before, with the profile's name and the arrange button, the title got 128)
+    print('"Lecture 4" ${painter.width} dp in a field of $visible dp');
+    expect(painter.width, lessThan(visible));
+    painter.dispose();
     // every button of the bar is in reach: the strip scrolls and the arrange button is in the app bar
     await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
     await tester.pumpAndSettle();
