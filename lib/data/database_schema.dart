@@ -720,7 +720,7 @@ const String _createNoteBranches = '''
 /// changes not yet uploaded, and `deleted_at` is a tombstone for a task that
 /// was deleted here but still has to be deleted on the server.
 const String _createTasks = '''
-  CREATE TABLE tasks (
+  CREATE TABLE IF NOT EXISTS tasks (
     id           TEXT PRIMARY KEY,
     title        TEXT NOT NULL,
     due_date     TEXT,
@@ -842,11 +842,12 @@ const String _createImagesV6 = '''
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // the task as it was at the last sync with the server, so a task changed on both sides can be merged field by field
-  65: ['ALTER TABLE tasks ADD COLUMN synced_copy TEXT'],
+  65: [_createTasks, 'ALTER TABLE tasks ADD COLUMN synced_copy TEXT'],
   // tasks and reminders an agent removed wait in a trash for 30 days (`tasks.deleted_at` is already what the calendar sync deletes)
-  64: ['ALTER TABLE tasks ADD COLUMN trashed_at INTEGER', 'ALTER TABLE reminders ADD COLUMN trashed_at INTEGER'],
+  // (each table is made first if a database somehow lacks it: then it has the new columns already)
+  64: [_createTasks, _createReminders, 'ALTER TABLE tasks ADD COLUMN trashed_at INTEGER', 'ALTER TABLE reminders ADD COLUMN trashed_at INTEGER'],
   // a locked note has its own random data key; the secret only wraps it (see NoteLockService). A lock without one is made again at its next opening
-  63: ['ALTER TABLE note_locks ADD COLUMN wrapped_key BLOB'],
+  63: [_createNoteLocks, 'ALTER TABLE note_locks ADD COLUMN wrapped_key BLOB'], // (made first if a database somehow lacks it: then it has the column already)
   62: [_reviewCardsBase],
   61: [_createReviewCards, ..._reviewCardsFsrs],
   // the people invited to an event of the app's own calendars
