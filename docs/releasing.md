@@ -12,17 +12,45 @@ creates a GitHub Release.
 
 ## Secrets (repository settings → Secrets and variables → Actions)
 
-Only needed to sign the Android APK of the release with your own key (without them the APK is signed with the debug key and
-cannot be updated over a store version). Make a key **once** and keep two copies of it somewhere safe; if it is lost, an app
-that is on Google Play or F-Droid-signed-by-you can never be updated:
+Every signing step of `.github/workflows/builds.yml` (which `release.yml` calls with `secrets: inherit`) runs only when its secrets
+exist; without them that platform is built unsigned, as before. Pinned actions: every `uses:` is a full commit SHA with the tag in a comment.
+
+| Secret | What it is, how to make it |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The upload keystore, `base64 -w0 ~/notation-upload.jks` (make it once, see below). The workflow writes `android/key.properties` and the keystore from these four. |
+| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` | The passwords typed for the keystore and the key. |
+| `ANDROID_KEY_ALIAS` | `upload`. |
+| `MACOS_CERTIFICATE_BASE64`, `MACOS_CERTIFICATE_PASSWORD` | A **Developer ID Application** certificate exported as `.p12` (`base64 -i cert.p12`) and its password. |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD` | The Apple ID, the 10-character team ID (membership page), an app-specific password from appleid.apple.com. They notarize the macOS app and disk image. |
+| `WINDOWS_CERT_PFX`, `WINDOWS_CERT_PASSWORD` | A code-signing certificate as `.pfx` (`base64 -w0 cert.pfx`) and its password. `signtool` signs `notation.exe` and the installer (SHA-256, timestamped). |
+| `IOS_DIST_CERT_P12`, `IOS_DIST_CERT_PASSWORD` | An **Apple Distribution** certificate (developer.apple.com → Certificates) exported as `.p12`, base64, and its password. |
+| `IOS_PROVISIONING_PROFILE` | An **App Store** provisioning profile for `io.github.nfa04.notation`, base64 (`base64 -i Notation.mobileprovision`). |
+| `IOS_TEAM_ID` | The team ID. With the three above, `flutter build ipa --dart-define=STORE_BUILD=true` makes a signed `notation-ios-appstore` artifact (not part of the GitHub Release). |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | Optional: an App Store Connect API key (App Store Connect → Users and Access → Keys): its ID, the issuer ID, and the `.p8` file as base64. With them the signed build is uploaded to TestFlight. |
+
+The App Store path and the Windows signing have not been run yet (no accounts): expect to fix details on the first run.
+
+Android key: make it **once** and keep two copies of it somewhere safe; if it is lost, an app that is on Google Play or F-Droid-signed-by-you
+can never be updated:
 
 ```
 keytool -genkey -v -keystore ~/notation-upload.jks -keyalg RSA -keysize 4096 -validity 10000 -alias upload
 base64 -w0 ~/notation-upload.jks      # -> ANDROID_KEYSTORE_BASE64
 ```
 
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`) and `ANDROID_KEY_PASSWORD` are what you typed. For a local
-signed build put `storeFile`, `storePassword`, `keyAlias`, `keyPassword` in `android/key.properties` (git-ignored).
+For a local signed build put `storeFile`, `storePassword`, `keyAlias`, `keyPassword` in `android/key.properties` (git-ignored). Without the
+secrets the APK is signed with the debug key and cannot be updated over a store version.
+
+## Store screenshots
+
+`integration_test/screenshots_test.dart` starts the app with a made-up demo library (no one's real notes) and writes PNGs of the
+dashboard, a note with ink, the calendar, flashcards, the graph and settings:
+
+```
+flutter test integration_test/screenshots_test.dart -d linux          # xvfb-run -a flutter test ... on a machine without a display
+```
+
+They land in `fastlane/metadata/android/en-US/images/phoneScreenshots/` (phone-sized) and `fastlane/metadata/desktop-screenshots/`.
 
 ## Website downloads
 
@@ -91,5 +119,6 @@ Until one of these is done, the F-Droid recipe will not build offline.
 
 Reuse the same metadata. Play needs an app bundle signed with the upload key (`flutter build appbundle`), the Data safety form
 (answers follow `docs/privacy.md`: no data collected by the developer; data you send to a service you chose goes to that service) and the
-privacy policy URL. The App Store additionally needs `ios/Runner/PrivacyInfo.xcprivacy` (not yet there: the plugins' use of the
-"required reason" APIs has to be audited first), an Apple Developer account and App Store Connect records.
+privacy policy URL. The App Store additionally needs an Apple Developer account and App Store Connect records. `ios/Runner/PrivacyInfo.xcprivacy` is there: no
+tracking, no collected data, and one "required reason" API of the app's own code (file timestamps, C617.1 and 3B52.1). The plugins' pods ship their
+own manifests; re-check the app's own use (`stat`, `lastModified`, any disk-space, boot-time or UserDefaults use) when code in `lib/` or `ios/Runner` changes.

@@ -46,6 +46,24 @@ on:
         required: false
       APPLE_APP_SPECIFIC_PASSWORD:
         required: false
+      WINDOWS_CERT_PFX:
+        required: false
+      WINDOWS_CERT_PASSWORD:
+        required: false
+      IOS_DIST_CERT_P12:
+        required: false
+      IOS_DIST_CERT_PASSWORD:
+        required: false
+      IOS_PROVISIONING_PROFILE:
+        required: false
+      IOS_TEAM_ID:
+        required: false
+      ASC_KEY_ID:
+        required: false
+      ASC_ISSUER_ID:
+        required: false
+      ASC_KEY_P8:
+        required: false
 
 # one run per branch. A newer push cancels the run before it on a pull request, but not on main: the Android build takes
 # a quarter of an hour, so a push during it would cancel it every time (the newer run then waits for the older to finish).
@@ -64,6 +82,15 @@ jobs:
     name: ${{ matrix.platform }}
     runs-on: macos-latest
     timeout-minutes: 45
+    # the secrets of the App Store build, here so that steps can ask `if: env.X != ''` (a step cannot read secrets in its own `if`)
+    env:
+      IOS_DIST_CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
+      IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      IOS_PROVISIONING_PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
     strategy:
       fail-fast: false # a broken iOS build should not hide the macOS result
       matrix:
@@ -97,6 +124,61 @@ jobs:
           mkdir Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qry notation-ios-unsigned.ipa Payload
+      # The App Store build: signed with the distribution certificate and profile of the secrets (docs/releasing.md), made with
+      # STORE_BUILD so it has no update check. Does nothing without them; the unsigned build above is what AltStore gets.
+      # It is its own artifact (not in notation-ios), so release.yml never attaches it to the GitHub release.
+      - name: Build the signed App Store .ipa
+        if: matrix.platform == 'ios' && env.IOS_DIST_CERT_P12 != '' && env.IOS_PROVISIONING_PROFILE != '' && env.IOS_TEAM_ID != ''
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/ios-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$IOS_DIST_CERT_P12" | base64 -d > "$RUNNER_TEMP/ios-dist.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/ios-dist.p12" -P "$IOS_DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # the profile: installed where Xcode looks, its name and UUID read out of it
+          echo "$IOS_PROVISIONING_PROFILE" | base64 -d > "$RUNNER_TEMP/profile.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")"
+          PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          # the project signs "Automatic"; for this build only, the xcconfig the Release configuration reads says "Manual" with these
+          printf '\nCODE_SIGN_STYLE=Manual\nDEVELOPMENT_TEAM=%s\nPROVISIONING_PROFILE_SPECIFIER=%s\nCODE_SIGN_IDENTITY=Apple Distribution\n' "$IOS_TEAM_ID" "$PROFILE_NAME" >> ios/Flutter/Release.xcconfig
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$IOS_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>io.github.nfa04.notation</key><string>$PROFILE_NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          flutter build ipa --release --dart-define=STORE_BUILD=true --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
+          cp build/ios/ipa/*.ipa notation-ios-appstore.ipa
+          git checkout ios/Flutter/Release.xcconfig
+      # Uploads it to App Store Connect (TestFlight) when an App Store Connect API key is there too.
+      - name: Upload the App Store build to TestFlight
+        if: matrix.platform == 'ios' && env.IOS_DIST_CERT_P12 != '' && env.ASC_KEY_ID != '' && env.ASC_ISSUER_ID != '' && env.ASC_KEY_P8 != ''
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$ASC_KEY_P8" | base64 -d > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+          xcrun altool --upload-app --type ios --file notation-ios-appstore.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.platform == 'ios' && github.event_name != 'pull_request' && env.IOS_DIST_CERT_P12 != '' && env.IOS_PROVISIONING_PROFILE != '' && env.IOS_TEAM_ID != ''
+        with:
+          name: notation-ios-appstore
+          path: notation-ios-appstore.ipa
+          if-no-files-found: error
+          retention-days: ${{ env.RETENTION_DAYS }}
+          compression-level: 0
       # Signs the app with a "Developer ID Application" certificate and has Apple notarize it, so that it opens with a double-click.
       # Does nothing without the five secrets of docs/releasing.md (then the app stays unsigned and users take the steps of docs/install.md).
       - name: Sign and notarize the macOS app
@@ -207,6 +289,9 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -216,6 +301,16 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
+      # Signs notation.exe (and later the installer) with the code-signing certificate of the secrets (docs/releasing.md); without them both stay unsigned.
+      - name: Install the Windows signing certificate
+        if: env.WINDOWS_CERT_PFX != ''
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\codesign.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          "SIGNTOOL=$($signtool.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & $signtool.FullName sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" build\windows\x64\runner\Release\notation.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # the installer (Start-menu entry, uninstaller, notation:// links, Visual C++ runtime if missing); the folder stays as the portable version
       - name: Build the installer
         shell: pwsh
@@ -226,6 +321,14 @@ jobs:
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutDir=$PWD\installer-out" "/DRedist=vc_redist.x64.exe" windows/installer/notation.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Sign the Windows installer
+        if: env.WINDOWS_CERT_PFX != ''
+        shell: pwsh
+        run: |
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" installer-out\Notation-windows-x64-setup.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:SIGNTOOL verify /pa installer-out\Notation-windows-x64-setup.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
