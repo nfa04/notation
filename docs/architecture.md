@@ -327,6 +327,33 @@ A note can hold more than one PDF, each kept as its own file (never merged). `No
   never saw the collection outside the resume flow, are dropped (logged as `lost`). An older app's simultaneous edits to one text are
   merged only against the text it was last given, so a very old base can mis-place them.
 
+## `CollabSession` and `DeviceSyncService` are hubs of small parts
+
+Both classes were over 1 700 lines of state that everything touched. Each is now a hub that keeps what several parts share and hands
+the rest to parts that own one thing each and talk to the hub through one abstract interface (no `part` files; a part has its own
+state, its own file and its own tests through the hub's public behaviour). The public API of both classes is unchanged: what moved is
+reached through one-line delegates. The test suites (`test/collab`, `test/devicesync`, with the crowd and race tests) are the net.
+
+* **`collab/session.dart`** (`SessionHub` in `session_hub.dart` is what the parts may ask): `Heartbeat` (the sealed question every few
+  seconds, the `LinkStats` of every link, the bands the host tells the guests), `RosterKeeper` (the signed roster, the members, who
+  signs, the key of the host a guest trusts), `SuccessionKeeper` (the host's choice of successors and the vetoes) and `WarmLinks` (a
+  guest's links to the successors), `PdfTransfer` (the PDF in the welcome, replaced, rearranged, re-ordered; `SharedPdf` and
+  `PdfLayoutChange` live here), `WetInkLanes` (the lines being drawn and their lanes), `PagePresence` (who has which page in view),
+  `ReadingsShare` (who reads handwriting and checks maths), `TextCollector` (collecting deleted text), `NoteHolder` (the screen's note or the
+  headless copy, and what comes in meanwhile), `HostDesk` (the host's door: join requests, admission, resume tokens) and `GuestLink` (a
+  guest's join, welcome and way back). `SessionPeer` (`session_peer.dart`) is one link; the enums and plain types are in
+  `session_types.dart` (re-exported by `session.dart`). The session itself keeps the state all share (state, participants, links,
+  replica), the ops that go out and come in, and the end.
+* **`devicesync/device_sync_service.dart`** (`SyncHub` in `sync_hub.dart`): `IdentityKeeper` (who this device is, the self-check),
+  `SecretRotation` (the new secret after a device was taken out, the visits to the old room), `TemporaryBrowser` (a browser that is here
+  for a while: leave guard, lazy notes, the temporary devices), `Pairing` (the offered link, the requests, the join, the browser's code;
+  `JoinRequest` lives here), `SyncRooms` (the room: opening and closing as the wishes say, "here"/"gone", who is online) and `SyncRun`
+  (when to sync: changes, heartbeat, "sync now", the looks; and one meeting from connection to outcome). The service keeps the
+  settings, the profile secret and server, the list of other devices, the live sessions (`device_sync_live.dart`, an older `part`) and the
+  end. Device trust (`device_trust.dart`), the incremental manifests (`sync_peers.dart`) and the blobs (`blob_exchange.dart`) are as they were.
+* Adding a state: put it in the part that owns the thing; if another part needs it, give the hub (or the owning part) a named member -
+  do not reach into a private field. Parts never import each other's privates; they go through `hub.<part>`.
+
 ## The block editor
 
 A long document cannot be written in one `TextField`: it lays out all of its text at each key (44 ms at 120 KB on a fast desktop with no

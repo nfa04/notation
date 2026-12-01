@@ -13,10 +13,10 @@ extension _LiveSessions on DeviceSyncService {
   }
 
   Future<void> _evaluateLive() async {
-    final l = live, me = _identity?.id;
+    final l = live, me = ids.identity?.id;
     if (_disposed || l == null || me == null) return;
     // a note that is closed here (or no longer offered) is not worked on live any more
-    for (final id in l.ownNotes.where((id) => !_shared.contains(id))) {
+    for (final id in l.ownNotes.where((id) => !rooms.shared.contains(id))) {
       unawaited(l.end(id));
     }
     for (final e in _hosts.entries.toList()) {
@@ -25,12 +25,12 @@ extension _LiveSessions on DeviceSyncService {
       }
     }
     _joinedHost.removeWhere((note, _) => !l.hasSession(note));
-    if (_room == null || !(_room?.connected ?? false)) return;
+    if (rooms.room == null || !(rooms.room?.connected ?? false)) return;
     // Of the devices that have a note open, the one with the lowest id hosts it, and the others join it. When that changes - the host
     // closed the note, or a device with a lower id opened it - a device that hosts or follows another one leaves that session and
     // goes where the room says, so that there is one session per note.
-    for (final note in _shared) {
-      final others = [for (final p in _peers.values) if (p.online && p.open.contains(note) && book.find(p.id) != null) p.id];
+    for (final note in rooms.shared) {
+      final others = [for (final p in peerStates.values) if (p.online && p.open.contains(note) && book.find(p.id) != null) p.id];
       final host = electHost(me, others);
       if (host == null) continue; // (alone with it: a session hosted here stays, for whoever opens the note next)
       debugPrint('[live] $note: devices with it open: ${others.join(', ')}; host is ${host == me ? 'this device' : host}');
@@ -55,7 +55,7 @@ extension _LiveSessions on DeviceSyncService {
     final l = live;
     if (l == null || _hosts.containsKey(note) || l.hasSession(note) || !_hostingStarting.add(note)) return;
     try {
-      final host = _OwnHost(SessionInvite.create(_server ?? ''));
+      final host = _OwnHost(SessionInvite.create(server ?? ''));
       final started = await l.host(note, host.invite, host.transport);
       if (!started) debugPrint('[live] could not start hosting $note (the editor is not ready, the note is locked, or a session exists already)');
       if (started) {
@@ -107,8 +107,8 @@ extension _LiveSessions on DeviceSyncService {
   }
 
   Future<LiveLink> _connectLive(String peer, String note) async {
-    final me = await _ensureIdentity();
-    final secret = _roomSecret, linker = _linker, room = _room;
+    final me = await ids.ensure();
+    final secret = rooms.secret, linker = rooms.linker, room = rooms.room;
     if (secret == null || linker == null || room == null || book.find(peer) == null) throw StateError(tr('The other device is not reachable now'));
     final channel = await linker.connect(peer);
     final session = SyncSession(
@@ -134,11 +134,11 @@ extension _LiveSessions on DeviceSyncService {
     try {
       final first = await _connectLive(hostId, note);
       final transport = _OwnJoin(first, () => _connectLive(hostId, note));
-      final ok = await l.join(note, SessionInvite(_server ?? '', first.secret), transport);
+      final ok = await l.join(note, SessionInvite(server ?? '', first.secret), transport);
       if (ok) {
         _joinedHost[note] = hostId;
         _liveWith[note] = {hostId};
-        _liveFailures.remove(note);
+        liveFailures.remove(note);
       } else {
         _liveFailed(note);
       }
@@ -152,9 +152,9 @@ extension _LiveSessions on DeviceSyncService {
 
   /// A try that did not work (the host may not be ready yet): again in a few seconds, a few times.
   void _liveFailed(String note) {
-    _room?.check(); // (the connection to the server may be the one that died, after a change of network)
-    _callRoll(); // (or the host did: its app was killed, and it has not been noticed yet)
-    final n = _liveFailures[note] = (_liveFailures[note] ?? 0) + 1;
+    rooms.room?.check(); // (the connection to the server may be the one that died, after a change of network)
+    rooms.callRoll(); // (or the host did: its app was killed, and it has not been noticed yet)
+    final n = liveFailures[note] = (liveFailures[note] ?? 0) + 1;
     if (n > 5 || _disposed) return;
     _liveRetry?.cancel();
     _liveRetry = Timer(Duration(seconds: 3 * n), () => unawaited(_evaluateLive()));
