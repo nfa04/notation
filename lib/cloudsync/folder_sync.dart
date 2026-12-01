@@ -289,7 +289,7 @@ class FolderSync {
       }
     }
     int newest(String id) =>
-        read[id]?.manifest.notes.fold<int>(
+        read[id]?.manifest.allNotes.fold<int>(
           0,
           (m, n) => n.deletedAt == null && n.version > m ? n.version : m,
         ) ??
@@ -541,7 +541,7 @@ class FolderSync {
         }
       }
     }
-    final notes = {for (final n in theirs.manifest.notes) n.id: n};
+    final notes = {for (final n in theirs.manifest.allNotes) n.id: n};
     // the newest first (what is in the trash last): somebody who just signed in can open and write in the latest notes while the
     // older ones are still coming in; the sort is stable, so notes of the same time keep their order
     final wantedNotes = [for (final e in plan.notes.entries) if (notes[e.key] != null) e]..sort((x, y) {
@@ -625,7 +625,7 @@ class FolderSync {
     final failed = <String>{};
     final nextPublished = <String, Map<String, Object?>>{};
     final toWrite = <SyncNote>[];
-    for (final n in manifest.notes) {
+    for (final n in manifest.allNotes) {
       final have = published['n:${n.id}'];
       if (have != null && have['v'] == n.version && have['f'] is String) {
         noteFiles[n.id] = have['f'] as String;
@@ -645,7 +645,7 @@ class FolderSync {
       final bytes = await library.noteBytes(n.id);
       if (bytes == null) return null; // locked or gone meanwhile
       var body = bytes;
-      if (encrypted && !plainOnly && bytes.length >= _splitMin) {
+      if (encrypted && !plainOnly && !n.locked && bytes.length >= _splitMin) {
         final split = await _splitApart(bytes);
         if (split != null) {
           final refs = <String, Map<String, Object?>>{};
@@ -811,6 +811,7 @@ class FolderSync {
       'name': deviceName,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
       'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+                      lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)
                           if (!failedGraphs.contains(g.uid)) g,

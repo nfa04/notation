@@ -18,6 +18,10 @@ class LockRepository {
   /// current with it.
   Future<void> Function(String noteId)? afterSave;
 
+  /// Asked by the sync before it reads the encrypted copy of an open note: writes the copy that is waiting for the end of its window
+  /// now, so that what is sent is as new as the version it is sent with (set by the lock service).
+  Future<void> Function(String noteId)? flushSealed;
+
   /// 0 not locked, 1 passcode, 2 encrypted; 0 for a note that is not there.
   Future<int> lockModeOf(String id) async {
     final rows = await _db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [id]);
@@ -54,6 +58,15 @@ class LockRepository {
   /// Writes only the encrypted copy of a note that is open (every save of it does), leaving the rest of its lock as it is.
   Future<void> putSealed(String id, Uint8List nonce, Uint8List data) =>
       _db.update('note_locks', {'nonce': nonce, 'data': data}, where: 'note_id = ?', whereArgs: [id]);
+
+  /// Counts a change of the lock itself (locking, a new secret, taking the lock off) as an edit of the note: its version moves on, so
+  /// that the sync takes the new state to the other devices as the newer one. Never goes back.
+  Future<void> touch(String id) async {
+    final rows = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch, was = rows.single['updated_at'] as int;
+    await _db.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [id]);
+  }
 
   /// Marks the note closed (its content is out of the database).
   Future<void> markClosed(String id) => _db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [id]);
