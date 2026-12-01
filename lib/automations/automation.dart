@@ -167,6 +167,7 @@ enum AutomationAction {
   titleNote('Give a note without a title one, from what it says'),
   makeFlashcards('Make flashcards from the note (the assistant writes them)'),
   reviewCardsTask('Add a task when flashcards are due for review'),
+  backupLibrary('Back up the whole library into a folder (a file with every note, once a day at most)'),
   extensionAction('Run an action of an extension');
 
   final String label;
@@ -208,12 +209,14 @@ enum AutomationAction {
         AutomationAction.makeFlashcards => event == AutomationEvent.noteClosed || event == AutomationEvent.noteStale,
         // it is about all the cards, not one note: once a day at most, when the app starts or a tick comes
         AutomationAction.reviewCardsTask => !event.hasNote,
+        // it is about the whole library, not one note: once a day at most, when the app starts
+        AutomationAction.backupLibrary => !event.hasNote,
         AutomationAction.extensionAction => true,
       };
 }
 
 /// What an input of an action's settings is, as the dialog shows it.
-enum FieldKind { text, multiline, folder, template, choice, directory }
+enum FieldKind { text, multiline, folder, template, choice, directory, secret }
 
 /// One setting of an action (the dialog makes the input from it; the value is kept in the rule's params under [key]).
 class ActionField {
@@ -272,6 +275,13 @@ extension AutomationActionFields on AutomationAction {
             const ActionField('dir', 'Save the pictures in this folder', FieldKind.directory, required: true),
             ActionField('preset', 'Size', FieldKind.choice, initial: 'screen', choices: {for (final p in ImagePreset.values) p.name: p.label}),
           ],
+        AutomationAction.backupLibrary => const [
+            ActionField('dir', 'Put the backups in this folder', FieldKind.directory, required: true),
+            ActionField('keep', 'How many backups to keep', FieldKind.text, initial: '5', help: 'The oldest are removed when there are more'),
+            ActionField('encrypt', 'Seal the backup with a passphrase', FieldKind.choice, initial: 'no', choices: {'no': 'No', 'yes': 'Yes'}),
+            ActionField('passphrase', 'Passphrase', FieldKind.secret,
+                when: ('encrypt', 'yes'), help: 'Kept in the keystore of this device, not in the rule. Without it a backup cannot be opened: write it down'),
+          ],
         _ => const [],
       };
 }
@@ -320,7 +330,8 @@ bool chainable(AutomationAction a) => switch (a) {
       AutomationAction.indexInk ||
       AutomationAction.convertHandwriting ||
       AutomationAction.extensionAction ||
-      AutomationAction.reviewCardsTask =>
+      AutomationAction.reviewCardsTask ||
+      AutomationAction.backupLibrary =>
         false,
       _ => true,
     };
@@ -335,6 +346,8 @@ bool chainable(AutomationAction a) => switch (a) {
 ///  - sortIntoFolder: `within` (only file into the subfolders of this folder; none = any folder),
 ///    `unfiledOnly` (`1`: leave notes that are in a folder alone) and `strictness` (a [SortStrictness] name);
 ///  - convertHandwriting: nothing;
+///  - backupLibrary: `dir`, the folder the backups go into (named by the time), `keep`, how many are kept (5), `encrypt` (`yes`: sealed with
+///    the passphrase kept in the keystore under this rule's id); at most one a day;
 ///  - extensionAction: `extension`, `<extension id>/<action id>`: what to run;
 ///  - indexInk: nothing; reads the handwriting of every note in the background and keeps the text for the search;
 ///  - prepareInk: `what`, `both`, `text` or `formulas`: what to read ahead of time while the note is open;

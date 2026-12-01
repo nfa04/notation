@@ -29,6 +29,9 @@ import '../cloudsync/cloud_sync_service.dart' show CloudProvider;
 import '../citations/source.dart';
 import '../data/card_repository.dart';
 import '../data/note_file_service.dart';
+import '../export/library_backup.dart';
+import '../data/app_secure_storage.dart' show appSecureStorage;
+import '../sync/caldav_service.dart' show KeystoreSecretStore, SecretStore;
 import '../data/note_repository.dart';
 import '../models/canvas_models.dart';
 import '../search/ink_indexer.dart';
@@ -368,6 +371,9 @@ class AutomationService extends ChangeNotifier {
   /// Makes the files of notes; null when there is no way to.
   final NoteFileService? _noteFiles;
 
+  /// Where the passphrase of the backups of a rule is kept: its own entry of the keystore (never in the rule, which is in the settings and syncs).
+  final SecretStore Function(String ruleId) _backupSecret;
+
   /// The assistant and the cards kept for review, for the automations that write or count flashcards; null where there are none.
   final AiService? _ai;
   final CardRepository? _cards;
@@ -408,7 +414,9 @@ class AutomationService extends ChangeNotifier {
     Future<List<UpcomingEvent>> Function(DateTime from, DateTime to)? upcomingEvents,
     List<CloudProvider> Function()? cloudAccounts,
     EventBus? bus,
+    SecretStore Function(String ruleId)? backupSecret,
   })  : bus = bus ?? EventBus(),
+        _backupSecret = backupSecret ?? ((id) => KeystoreSecretStore(appSecureStorage, 'backup_passphrase_$id')),
         _cloudAccounts = cloudAccounts,
         _upcoming = upcomingEvents,
         _ai = ai,
@@ -1178,6 +1186,35 @@ class AutomationService extends ChangeNotifier {
     return tr('Uploaded to {account}: {path}', {'account': provider.label, 'path': root.isEmpty ? name : '$root/$name'});
   }
 
+  /// Makes a backup of the whole library into the folder of the rule, once a day at most (the rule runs when the app starts).
+  Future<String> _backUpLibrary(Automation a) async {
+    final now = _now();
+    final day = '${now.year}-${now.month}-${now.day}';
+    final key = '${a.id}|backup|$day';
+    if (_fired.contains(key)) return tr('Today\'s backup is there already');
+    String? passphrase;
+    if (a.params['encrypt'] == 'yes') {
+      passphrase = await _backupSecret(a.id).read();
+      if (passphrase == null || passphrase.isEmpty) return tr('The passphrase of the backup is not kept on this device: open the rule and enter it again');
+    }
+    final keep = (int.tryParse(a.params['keep'] ?? '') ?? 5).clamp(1, 1000);
+    final summary = await LibraryBackup(_notes, _noteFiles!, now: _now).writeInto(a.params['dir']!.trim(), keep: keep, passphrase: passphrase);
+    _fired.add(key);
+    await _notes.settings.set(_firedKey, jsonEncode(_fired.toList()));
+    return tr('Backed up {n} notes as {path}', {'n': summary.notes, 'path': summary.path});
+  }
+
+  Future<void> _backUpInBackground(Automation a) async {
+    String result;
+    try {
+      result = await _backUpLibrary(a);
+    } catch (e) {
+      result = tr('Could not back up the library: {error}', {'error': e});
+    }
+    _record(a, result, title: tr('Library'));
+    notifyListeners();
+  }
+
   Future<void> _saveFileInBackground(Automation a, String noteId, String title, String dir, AutomationEvent? event) async {
     String result;
     try {
@@ -1651,6 +1688,13 @@ class AutomationService extends ChangeNotifier {
         return _background(a, noteId, event, () => _flashcardsOf(noteId, count), tr('Writing flashcards in the background...'), title: title);
       case AutomationAction.reviewCardsTask:
         return _cardsDueTask(a);
+      case AutomationAction.backupLibrary:
+        if (_noteFiles == null) return tr('Note files are not available here');
+        if ((a.params['dir'] ?? '').trim().isEmpty) return tr('No folder chosen for the backups');
+        if (Zone.current[_inlineKey] == true) return _backUpLibrary(a);
+        _deferred();
+        _fileQueue = _fileQueue.then((_) => _backUpInBackground(a)).then((_) {}, onError: (Object _) {});
+        return tr('Backing up the library in the background...');
       case AutomationAction.extensionAction:
         final svc = _extensions;
         if (svc == null) return tr('Extensions are not available here');
