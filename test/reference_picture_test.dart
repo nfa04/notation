@@ -8,6 +8,7 @@ import 'package:notes/images/picture_edit.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -29,7 +30,7 @@ void main() {
       note.images[0] = [ImageItem(id: 'p', path: file.path, position: const Offset(60, 100), size: const Size(200, 100))];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
@@ -80,7 +81,7 @@ void main() {
       note.images[0] = [ImageItem(id: 'p', path: file.path, position: const Offset(60, 100), size: const Size(200, 100))];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();

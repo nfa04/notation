@@ -12,6 +12,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -47,7 +48,7 @@ void main() {
 
     test('is kept in a file, with its name and lines, and taken out again', () async {
       final dir = await Directory.systemTemp.createTemp('stamplib');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final library = StampLibrary(() async => dir);
       expect(await library.load(), isEmpty);
       await library.add(Stamp.of('a', 'First', [line(const Offset(0, 0), const Offset(10, 10))]));
@@ -79,7 +80,7 @@ void main() {
       note.strokes[0] = [line(const Offset(100, 200), const Offset(200, 200)), line(const Offset(150, 150), const Offset(150, 250))];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     PathProviderPlatform.instance = _Paths(dir.path);
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

@@ -13,6 +13,7 @@ import 'package:notes/ink/math_decoder.dart';
 import 'package:notes/ink/math_service.dart';
 import 'package:notes/ink/texteller_decoder.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke pen(List<Offset> points, {String? id}) => DrawingStroke(id: id, color: const Color(0xFF000000), width: 3, points: points);
 
@@ -213,7 +214,7 @@ void main() {
       settings = {};
       downloads = [];
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     final ink = [zigzag(0, 0, 100, 30)];
 
@@ -435,7 +436,7 @@ void main() {
       expect(service.status, HandwritingStatus.installed);
       expect(downloads.length, 2);
       expect(downloads.every((u) => u.endsWith('/encoder.onnx') || u.endsWith('/decoder.onnx')), isTrue);
-      expect(Directory('${dir.path}/tt').listSync().map((f) => f.path.split('/').last).toList()..sort(), ['decoder.onnx', 'encoder.onnx']);
+      expect(Directory('${dir.path}/tt').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toList()..sort(), ['decoder.onnx', 'encoder.onnx']);
       expect(Directory('${dir.path}/p2t').existsSync(), isFalse);
     });
 
@@ -446,7 +447,7 @@ void main() {
       expect(service.status, HandwritingStatus.notInstalled);
       expect(service.error, allOf(contains('decoder.onnx'), contains('checksum')));
       // (the encoder was the published file and stays; the decoder is not kept, nor a half download)
-      expect(Directory('${dir.path}/tt').listSync().map((e) => e.path.split('/').last).toList(), ['encoder.onnx']);
+      expect(Directory('${dir.path}/tt').listSync().map((e) => e.path.split(RegExp(r'[/\\]')).last).toList(), ['encoder.onnx']);
       expect(await service.hasFilesOf(FormulaModel.texteller), isFalse);
     });
 
@@ -462,7 +463,7 @@ void main() {
       await service.install();
       expect(downloads, ['${MathService.hubTellerRepo}/encoder-gpu.onnx']); // (the decoder stayed)
       expect(service.installed, isTrue);
-      expect(Directory('${dir.path}/tt').listSync().map((f) => f.path.split('/').last).toList()..sort(), ['decoder.onnx', 'encoder-gpu.onnx', 'encoder.onnx']);
+      expect(Directory('${dir.path}/tt').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toList()..sort(), ['decoder.onnx', 'encoder-gpu.onnx', 'encoder.onnx']);
       // a new service starts with the choice, and reads with that file
       String? opened;
       final again = MathService(
@@ -526,7 +527,7 @@ void main() {
   group('readings of the one before are dropped when the model is switched', () {
     test('the background reader reads the formula again with the new model', () async {
       final dir = await Directory.systemTemp.createTemp('teller_pf_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       for (final f in ['tt/encoder.onnx', 'tt/decoder.onnx', 'p2t/encoder_model.onnx', 'p2t/decoder_model.onnx']) {
         File('${dir.path}/$f')
           ..createSync(recursive: true)

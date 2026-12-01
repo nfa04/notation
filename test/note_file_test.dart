@@ -204,7 +204,7 @@ void main() {
 
     List<String> filesIn(String dir) {
       final d = Directory('${support.path}/$dir');
-      return d.existsSync() ? ([for (final f in d.listSync()) f.path]..sort()) : [];
+      return d.existsSync() ? ([for (final f in d.listSync()) f.path.replaceAll('\\', '/')]..sort()) : [];
     }
 
     test('restoring a new version over an old one deletes the old picture and PDF files that the note no longer uses', () async {
@@ -222,7 +222,7 @@ void main() {
       expect(second.where(first.contains), isEmpty);
       final note = (await repo.loadNote(id))!;
       expect(File(note.images[1]!.single.path).existsSync(), isTrue);
-      expect(second, contains(note.images[1]!.single.path));
+      expect(second, contains(note.images[1]!.single.path.replaceAll('\\', '/')));
       expect(File(note.pdfPath!).existsSync(), isTrue);
     });
 
@@ -336,13 +336,13 @@ void main() {
       final id = await richNote();
       final path = await service.exportInto(id, kept.path);
       final name = NoteFileService.fileNameFor('Physics / Week 1', id);
-      expect(path, '${kept.path}/$name');
-      expect(decodeNoteFile(File(path!).readAsBytesSync()).note.title, 'Physics / Week 1');
+      expect(path!.replaceAll('\\', '/'), '${kept.path.replaceAll('\\', '/')}/$name');
+      expect(decodeNoteFile(File(path).readAsBytesSync()).note.title, 'Physics / Week 1');
 
       final n = (await repo.loadNote(id))!..title = 'Physics week one';
       await repo.saveNote(n);
       await service.exportInto(id, kept.path);
-      final names = [for (final f in kept.listSync().whereType<File>()) f.path.split('/').last];
+      final names = [for (final f in kept.listSync().whereType<File>()) f.path.split(RegExp(r'[/\\]')).last];
       expect(names, [NoteFileService.fileNameFor('Physics week one', id)]); // the old name is gone
       expect(await service.exportInto('nothing', kept.path), isNull);
     });

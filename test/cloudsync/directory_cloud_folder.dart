@@ -55,7 +55,7 @@ class DirectoryCloudFolder implements CloudFolder {
       for (final b in e.readAsBytesSync()) {
         h = (h * 31 + b) & 0x3fffffff;
       }
-      out[e.path.substring(root.path.length + 1)] = h * 1000003 + e.lengthSync();
+      out[e.path.substring(root.path.length + 1).replaceAll('\\', '/')] = h * 1000003 + e.lengthSync();
     }
     return out;
   }

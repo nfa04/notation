@@ -16,6 +16,7 @@ import 'package:notes/import/obsidian_import.dart';
 import 'package:notes/import/path_index.dart';
 import 'package:notes/markdown/document_images.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// What the importers do with input that is empty, damaged, hostile or just big (import_notes_test has the ordinary exports).
 Uint8List zipOf(Map<String, List<int>> files) {
@@ -102,14 +103,14 @@ void main() {
   group('a folder picked as a vault', () {
     test('its files are listed with / paths, hidden ones left out, links not followed', () async {
       final dir = await Directory.systemTemp.createTemp('vault_test');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       File('${dir.path}/a.md').writeAsStringSync('A');
       Directory('${dir.path}/sub/deeper').createSync(recursive: true);
       File('${dir.path}/sub/deeper/b.md').writeAsStringSync('B');
       Directory('${dir.path}/.obsidian').createSync();
       File('${dir.path}/.obsidian/x.json').writeAsStringSync('{}');
       final outside = await Directory.systemTemp.createTemp('vault_outside');
-      addTearDown(() => outside.delete(recursive: true));
+      addTearDown(() => deleteTree(outside));
       File('${outside.path}/secret.md').writeAsStringSync('secret');
       Link('${dir.path}/link').createSync(outside.path);
       final s = await sourceFromDirectory(dir);
@@ -119,7 +120,7 @@ void main() {
 
     test('an empty folder is an empty vault', () async {
       final dir = await Directory.systemTemp.createTemp('vault_empty');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       expect((await sourceFromDirectory(dir)).files, isEmpty);
     });
   });

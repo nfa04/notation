@@ -10,6 +10,7 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' show Pdfrx;
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   group('PageArrangement.fromJson', () {
@@ -61,7 +62,7 @@ void main() {
       path = '${dir.path}/a.pdf';
       await File(path).writeAsBytes(await doc.save());
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     Future<List<String>> texts(String file, int pages) async {
       final e = await PdfContentEditor.open(await File(file).readAsBytes(), modulePath: pdfium.absolute.path);
@@ -79,7 +80,7 @@ void main() {
 
     test('moves, deletes and adds pages, and writes the file it says', skip: skip, () async {
       final moved = await arrangePdfFile(path, [2, null, 0], fileName: 'b.pdf');
-      expect(moved.path, '${dir.path}/b.pdf');
+      expect(moved.path.replaceAll('\\', '/'), '${dir.path.replaceAll('\\', '/')}/b.pdf');
       expect(moved.pages, 3);
       expect(moved.blank.width, closeTo(595, 1));
       expect(moved.sha256, sha256.convert(await File(moved.path).readAsBytes()).toString());

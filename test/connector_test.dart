@@ -16,6 +16,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
+import 'support/temp_dir.dart';
 
 const left = Rect.fromLTWH(100, 100, 120, 40);
 const right = Rect.fromLTWH(400, 120, 120, 40);
@@ -236,7 +237,7 @@ void main() {
 
     test('the other devices of a shared note get it, and a change of only the link is sent', () {
       final dir = Directory.systemTemp.createTempSync('connector_');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(dir));
       final a = NoteData(id: 'n'), b = NoteData(id: 'n');
       final ra = Replica('a'), rb = Replica('b');
       a.strokes = sample().strokes;

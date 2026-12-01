@@ -13,6 +13,7 @@ import 'package:notes/models/stroke_label.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:xml/xml.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke line({String id = 'a', Color color = const Color(0xFFFF0000), double width = 4, String layer = baseLayerId, String brush = penBrushId, StrokeDash dash = StrokeDash.solid}) =>
     DrawingStroke(id: id, color: color, width: width, points: [for (var i = 0; i <= 5; i++) Offset(10.0 + i * 20, 50)], layer: layer, brush: brush, dash: dash);
@@ -115,7 +116,7 @@ void main() {
     databaseFactory = databaseFactoryFfi;
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('svgexport'));
-    tearDown(() => dir.deleteSync(recursive: true));
+    tearDown(() => deleteTreeSync(dir));
 
     testWidgets('the button saves the page: the paper, the lines as shapes, the layers as groups', (tester) async {
       tester.view.physicalSize = const Size(1600, 1000);

@@ -21,6 +21,7 @@ import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/label_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// Every letter is as wide as half its size: easy to count with.
 double half(String text, double size, bool bold) => text.characters.length * size / 2;
@@ -322,7 +323,7 @@ void main() {
   group('kept with the note', () {
     test('in the database, in a note file and with the others working on it', () async {
       final dir = await Directory.systemTemp.createTemp('label');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final files = NoteFileService(repo, supportDirectory: () async => dir);
       final id = await repo.createNote();
@@ -464,7 +465,7 @@ void main() {
         ];
       });
       final dir = Directory.systemTemp.createTempSync('labelexport');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(dir));
       final state = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;
       String? problem = 'not run';
       var done = false;

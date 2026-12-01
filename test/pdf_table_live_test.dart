@@ -15,6 +15,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -68,7 +69,7 @@ void main() {
       note.pdfs = table;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     Future<void> settle([int rounds = 20]) async {
       for (var i = 0; i < rounds; i++) {

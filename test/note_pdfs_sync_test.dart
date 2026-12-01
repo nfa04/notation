@@ -8,13 +8,14 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_pdfs.dart';
 import 'package:notes/data/note_repository.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   test('a note with many big PDFs travels as a note file between devices (how the devices and the cloud folder carry notes), and again after a change of order', () async {
     final root = await Directory.systemTemp.createTemp('pdf_sync_');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() => deleteTree(root));
     final here = Directory('${root.path}/here')..createSync();
     final there = Directory('${root.path}/there')..createSync();
     final notesHere = NoteRepository(await AppDatabase.open(path: '${here.path}/n.db'));

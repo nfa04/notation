@@ -10,6 +10,7 @@ import 'package:notes/screens/extension_settings.dart';
 import 'package:notes/screens/magic_extension_dialog.dart';
 
 import 'magic_fakes.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory dir;
@@ -21,7 +22,7 @@ void main() {
     settings = {};
     extensions = ExtensionService((k) async => settings[k], (k, v) async => settings[k] = v, directory: () async => Directory('${dir.path}/extensions'), engine: ({onConsole}) => ReadingEngine());
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(dir));
 
   final good = answer(
     manifest: json({

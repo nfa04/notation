@@ -9,6 +9,7 @@ import 'package:notes/models/page_format.dart';
 import 'package:notes/screens/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/margin_ruler.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -96,7 +97,7 @@ void main() {
       repo = NoteRepository(await AppDatabase.open(path: '${dir.path}/n.db'));
       id = await repo.createNote(title: 'Paper');
     });
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteTreeSync(dir));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
     Future<void> settle() async {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
@@ -152,7 +153,7 @@ void main() {
       repo = NoteRepository(await AppDatabase.open(path: '${dir.path}/n.db'));
       id = await repo.createNote(title: 'Rulers');
     });
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteTreeSync(dir));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
     Future<void> settle() async {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

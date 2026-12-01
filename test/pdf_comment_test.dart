@@ -13,6 +13,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -61,7 +62,7 @@ void main() {
       note.textBoxes[0] = [TextBoxWidgetModel(id: 'c1', position: const Offset(300, 60), initialText: 'Comment: check the ünïcode ✓')];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 600)));
     await tester.pump();

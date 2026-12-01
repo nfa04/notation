@@ -12,6 +12,7 @@ import 'package:notes/export/anki_import.dart';
 import 'package:notes/markdown/markdown_view.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -103,7 +104,7 @@ void main() {
   group('Anki', () {
     test('cloze cards go out as one cloze note with a card per part, and come back as cloze cards with their schedules', () async {
       final work = Directory.systemTemp.createTempSync('cloze_anki');
-      addTearDown(() => work.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(work));
       const text = r'Big O of binary search is {{c1::$O(\log n)$}}, of a scan {{c2::$O(n)$}}.';
       final learned = CardSchedule(interval: 12, ease: 2.3, reps: 3, due: now.add(const Duration(days: 5)));
       final bytes = await ankiPackage([

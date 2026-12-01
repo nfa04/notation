@@ -8,6 +8,7 @@ import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -19,7 +20,7 @@ void main() {
     await repo.text.saveInkReads(id, [(key: 'k2', ids: '', text: null, latex: r'\frac{1}{2}', place: (page: 1, top: 20.0, left: 5.0)), (key: 'k3', ids: 'a,b', text: 'hi', latex: null, place: null)]);
 
     final dir = await Directory.systemTemp.createTemp('ink_readings_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final files = NoteFileService(repo, supportDirectory: () async => dir);
     final bytes = (await files.exportBytes(id))!;
     final copy = await files.importBytes(bytes);
@@ -50,7 +51,7 @@ void main() {
     final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
     final id = await repo.createNote(title: 'Plain');
     final dir = await Directory.systemTemp.createTemp('ink_readings_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final files = NoteFileService(repo, supportDirectory: () async => dir);
     final bytes = (await files.exportBytes(id))!;
     expect(decodeNoteFile(bytes).ink.isEmpty, isTrue);
@@ -65,7 +66,7 @@ void main() {
     await repo.text.saveInkText(from, [InkText(key: 'shared', page: 0, text: 'tablet reading', bounds: const Rect.fromLTRB(0, 0, 1, 1))], {'shared'});
     await repo.text.saveInkReads(from, [(key: 'f1', ids: '', text: null, latex: 'a+b', place: null)]);
     final dir = await Directory.systemTemp.createTemp('ink_readings_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final files = NoteFileService(repo, supportDirectory: () async => dir);
     final bytes = (await files.exportBytes(from))!;
 

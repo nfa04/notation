@@ -14,6 +14,7 @@ import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/temp_dir.dart';
 
 class _Vault implements PassphraseVault {
   final Map<String, String> kept = {};
@@ -53,7 +54,7 @@ void main() {
     sealedNotes.clear();
     locks = service();
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<(String, String)> secretNote() async {
     final id = await repo.createNote(title: 'Diary');
@@ -362,7 +363,7 @@ void main() {
   group('the copy made before an upgrade', () {
     late Directory db;
     setUp(() async => db = await Directory.systemTemp.createTemp('lockcopy'));
-    tearDown(() => db.delete(recursive: true));
+    tearDown(() => deleteTree(db));
 
     test('holds no plain content of an open locked note, the database itself is not touched, and the copy goes after a week', () async {
       final path = '${db.path}/n.db';

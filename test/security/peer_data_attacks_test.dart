@@ -32,7 +32,7 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<List<String>> filesUnder(Directory d) async => [for (final e in await d.list(recursive: true).toList()) if (e is File) e.path];
+  Future<List<String>> filesUnder(Directory d) async => [for (final e in await d.list(recursive: true).toList()) if (e is File) e.path.replaceAll('\\', '/')];
 
   group('a folder picture from a peer', () {
     for (final ext in ['../../../escape', '/etc/cron.d/x', 'png/../../x', 'png\u0000.sh', 'a' * 200, '']) {
@@ -40,20 +40,20 @@ void main() {
         final folder = SyncFolder('f1', null, 'Uni', 0, 0, 1);
         await victim.library.applyFolder(folder, image: (ext: ext, bytes: Uint8List.fromList([1, 2, 3])));
         final written = await filesUnder(root);
-        final inside = victim.dir.path;
+        final inside = victim.dir.path.replaceAll('\\', '/');
         for (final path in written) {
           if (path.endsWith('.db') || path.contains('-journal') || path.contains('-wal') || path.contains('-shm')) continue;
           expect(path.startsWith('$inside/'), isTrue, reason: path);
         }
         // nothing outside the device's own folder, anywhere under the test root
-        expect(written.where((p) => !p.startsWith('${victim.dir.path}/')), isEmpty);
+        expect(written.where((p) => !p.startsWith('${victim.dir.path.replaceAll('\\', '/')}/')), isEmpty);
         expect(await File('${root.path}/escape').exists(), isFalse);
       });
     }
 
     test('with an id that climbs out of the folder is written inside it', () async {
       await victim.library.applyFolder(SyncFolder('../../../loot', null, 'x', 0, 0, 1), image: (ext: 'png', bytes: Uint8List.fromList([1])));
-      expect((await filesUnder(root)).where((p) => !p.startsWith('${victim.dir.path}/')), isEmpty);
+      expect((await filesUnder(root)).where((p) => !p.startsWith('${victim.dir.path.replaceAll('\\', '/')}/')), isEmpty);
     });
   });
 

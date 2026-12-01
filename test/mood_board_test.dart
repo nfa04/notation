@@ -12,6 +12,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -78,7 +79,7 @@ void main() {
       repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       id = await repo.createNote();
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     PathProviderPlatform.instance = _Paths(dir.path);
     FilePickerPlatform.instance = FakeFilePicker(pick: paths);
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));

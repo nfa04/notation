@@ -18,6 +18,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 const _reply = 'Q: Why do cells need a membrane?\nA: It keeps the inside apart from the outside and controls what passes.\nPage: 2\n\n'
     'Q: Compare the two kinds of transport.\nA: Passive needs no energy; active does.\n\n'
@@ -71,7 +72,7 @@ void main() {
     late Database db;
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('exam_sources_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       db = await AppDatabase.open(path: '${dir.path}/n.db');
       repo = NoteRepository(db);
       cards = CardRepository(db);
@@ -144,7 +145,7 @@ void main() {
     late String note;
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('paper_');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final doc = pw.Document();
       for (final t in ['Question 1', 'Question 2', 'Question 3']) {
         doc.addPage(pw.Page(build: (_) => pw.Center(child: pw.Text(t, style: const pw.TextStyle(fontSize: 40)))));

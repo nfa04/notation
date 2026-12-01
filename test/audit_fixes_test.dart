@@ -10,6 +10,7 @@ import 'package:notes/models/rich_text.dart';
 import 'package:notes/screens/image_item_widget.dart';
 import 'package:notes/widgets/bounded_image.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// The fixes of the review of 2026-11-16: each test fails on the code as it was before.
 void main() {
@@ -90,7 +91,7 @@ void main() {
   group('the database file', () {
     late Directory dir;
     setUp(() async => dir = await Directory.systemTemp.createTemp('audit_db_'));
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     test('a database made by a newer build is not opened (its version is left alone)', () async {
       final path = '${dir.path}/n.db';

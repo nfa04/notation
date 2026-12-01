@@ -11,6 +11,7 @@ import 'package:pdf/widgets.dart' as pw_widgets;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -41,7 +42,7 @@ void main() {
       note.pdfPageCount = 1;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
     // (a page is drawn through a RawImage, at the size of the paper: the normal picture has about as many pixels across as the screen

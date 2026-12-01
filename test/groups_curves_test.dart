@@ -16,6 +16,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 CurvedPath curve() => CurvedPath([
       PathNode(const Offset(100, 100))..pullOut(const Offset(160, 40)),
@@ -65,7 +66,7 @@ void main() {
   group('kept with the note', () {
     test('groups and curves are saved and come back, from the database and from a note file', () async {
       final dir = await Directory.systemTemp.createTemp('groupcurve');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final file = File('${dir.path}/p.png')..writeAsBytesSync(encodePicture(RgbaPicture.filled(4, 4, 1, 2, 3)));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final files = NoteFileService(repo, supportDirectory: () async => dir);

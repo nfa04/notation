@@ -13,6 +13,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'audio_ui_test.dart' show FakePlayer;
 import 'lecture_test.dart' show FakeMic;
+import 'support/temp_dir.dart';
 
 /// Following the sound as it plays: the lines written at that moment light up, and a tap on a line goes to its moment.
 void main() {
@@ -110,7 +111,7 @@ void main() {
         audio = AudioRepository(db, root: () async => dir);
         id = await repo.createNote();
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await tester.pumpWidget(MaterialApp(
         home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, audio: audio, soundPlayer: () => player, lectureMic: () => mic),
       ));

@@ -10,6 +10,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -38,7 +39,7 @@ void main() {
       note.textBoxes[0] = [TextBoxWidgetModel(id: 'b1', position: const Offset(100, 200), initialText: 'from Anna')];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteTreeSync(dir));
 
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, collab: service)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

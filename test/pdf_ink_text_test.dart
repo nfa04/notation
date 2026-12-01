@@ -17,6 +17,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, word;
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
 final _pdfium = pdfiumLibrary();
@@ -167,7 +168,7 @@ void main() {
       Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('ink_text_');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final lines = [const InkTextLine('hello there', Rect.fromLTWH(100, 100, 300, 30)), const InkTextLine('Grüße, ä ö ü ß', Rect.fromLTWH(100, 160, 200, 24))];
         final doc = pw.Document();
         doc.addPage(pw.Page(
@@ -209,7 +210,7 @@ void main() {
       Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('ink_text_');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final doc = pw.Document();
         doc.addPage(pw.Page(
           build: (_) => pw.Builder(builder: (context) {
@@ -246,7 +247,7 @@ void main() {
         await repo.saveNote(note);
         await more?.call(repo, id);
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
     }
 
     Future<String?> exported(WidgetTester tester, FakeReader? reader) async {

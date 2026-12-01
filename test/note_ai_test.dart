@@ -11,6 +11,7 @@ import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _Answering extends ChangeNotifier implements TextModelProvider {
   _Answering(this.answer);
@@ -117,7 +118,7 @@ void main() {
 
     // the file carries it
     final dir = await Directory.systemTemp.createTemp('note_ai_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final files = NoteFileService(repo, supportDirectory: () async => dir);
     final bytes = (await files.exportBytes(id))!;
     final copy = await files.importBytes(bytes);

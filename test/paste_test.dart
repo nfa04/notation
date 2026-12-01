@@ -13,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 // ignore: depend_on_referenced_packages
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -47,7 +48,7 @@ void main() {
       repo = NoteRepository(db);
       id = await repo.createNote();
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     clipboard = (image: null, files: const [], text: null);
     await tester.pumpWidget(MaterialApp(
       home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, readClipboard: () async => clipboard),

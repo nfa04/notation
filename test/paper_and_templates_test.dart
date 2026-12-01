@@ -15,6 +15,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/templates/templates.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -185,7 +186,7 @@ void main() {
         now: () => DateTime(2026, 3, 9),
       );
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     Future<dynamic> made(String id) async => (await repo.loadNote(
       await service.createFrom(service.builtIn.firstWhere((t) => t.id == id)),
@@ -347,7 +348,7 @@ void main() {
       'is upgraded in place, keeps its notes, and then takes any paper (the old check only allows three)',
       () async {
         final dir = await Directory.systemTemp.createTemp('oldpaper');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final path = p.join(dir.path, 'notes.db');
         // the database as version 42 made it: the notes table without a `paper` column
         final old = await databaseFactory.openDatabase(

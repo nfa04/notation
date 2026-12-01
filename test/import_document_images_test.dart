@@ -5,13 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   test('a note file never replaces a picture the device already has under that name', () async {
     final dir = await Directory.systemTemp.createTemp('doc_images_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final notes = NoteRepository(await AppDatabase.open(path: '${dir.path}/n.db'));
     final service = NoteFileService(notes, supportDirectory: () async => dir);
     final images = Directory('${dir.path}/images')..createSync();

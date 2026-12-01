@@ -322,7 +322,7 @@ void main() {
     /// Every file under [root] but the database and what the app itself keeps in the support folder.
     List<String> strays() => [
           for (final e in root.listSync(recursive: true))
-            if (e is File && !e.path.startsWith(support.path) && !e.path.contains('n.db')) e.path,
+            if (e is File && !e.path.replaceAll('\\', '/').startsWith(support.path.replaceAll('\\', '/')) && !e.path.contains('n.db')) e.path,
         ];
 
     test('a sound whose id climbs out of the folder is left out, and nothing is written outside', () async {

@@ -12,6 +12,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/picture_edit_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 /// White paper, 24 by 12, with a black square in the middle.
 Uint8List paperPng() {
@@ -208,7 +209,7 @@ void main() {
         await repo.saveNote(note);
       });
       PathProviderPlatform.instance = _Paths(dir.path);
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();

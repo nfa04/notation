@@ -17,6 +17,7 @@ import 'package:notes/speech/mic_recorder.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'audio_ui_test.dart' show FakePlayer;
+import 'support/temp_dir.dart';
 
 /// A microphone that has heard as much as the test says.
 class FakeMic extends ChangeNotifier implements MicRecorder {
@@ -123,7 +124,7 @@ void main() {
       await db.delete('notes');
       await db.insert('notes', {'id': 'n1', 'created_at': 1, 'updated_at': 1});
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     test('where each line was written, the later recording winning, and gone with the sound', () async {
       final first = await audio.add('n1', wav, createdAt: DateTime(2026, 3, 1));
@@ -166,7 +167,7 @@ void main() {
         audio = AudioRepository(db, root: () async => dir);
         id = await repo.createNote();
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await tester.pumpWidget(MaterialApp(
         home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, audio: audio, soundPlayer: () => player, lectureMic: () {
           micsMade++;

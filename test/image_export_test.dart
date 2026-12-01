@@ -22,6 +22,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/image_export_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke line({String id = 'l', Color color = const Color(0xFFFF0000), String? layer, double y = 200}) => DrawingStroke(
       id: id,
@@ -208,7 +209,7 @@ void main() {
 
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('imageexport'));
-    tearDown(() => dir.deleteSync(recursive: true));
+    tearDown(() => deleteTreeSync(dir));
 
     Future<String?> export(WidgetTester tester, String name, {ImagePreset preset = ImagePreset.web, bool all = false, bool seeThrough = false}) async {
       String? problem = 'not run';
@@ -243,7 +244,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 20));
       }
       expect(said, contains('Saved 2 pictures'));
-      final names = dir.listSync().map((f) => f.path.split('/').last).toList()..sort();
+      final names = dir.listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last).toList()..sort();
       expect(names, ['Heaps- part 1-1.png', 'Heaps- part 1-2.png']);
       expect(read(names.first).width, 1000);
     });

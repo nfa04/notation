@@ -14,6 +14,7 @@ import 'package:notes/extensions/magic_prompt.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'magic_fakes.dart';
+import '../support/temp_dir.dart';
 
 const checklist = "notation.tool('make-list', (ctx) => ctx.text.split('\\n').map((l) => '- [ ] ' + l).join('\\n'));";
 
@@ -29,7 +30,7 @@ void main() {
     settings = {};
     extensions = ExtensionService((k) async => settings[k], (k, v) async => settings[k] = v, directory: () async => Directory('${dir.path}/extensions'), engine: ({onConsole}) => ReadingEngine());
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   MagicExtension magic(List<String> answers, {int attempts = 3}) => MagicExtension(AiService(providers: [Scripted(answers)]), extensions, attempts: attempts);
   Map<String, Object?> tool({String id = 'checklist', List<String> permissions = const [], List<Map<String, String>> actions = const []}) => {

@@ -8,6 +8,7 @@ import 'package:notes/graph/graph_service.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import 'fact_writer_fake.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -30,7 +31,7 @@ Title | Tag | Sentence | keywords
 
   Future<(NoteRepository, String)> noteWith(List<String> lines) async {
     final dir = await Directory.systemTemp.createTemp('facts_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final repo = NoteRepository(await AppDatabase.open(path: '${dir.path}/n.db')); // (a database of its own: the in-memory one is shared)
     final id = await repo.createNote(title: 'Algorithms');
     final n = (await repo.loadNote(id))!;

@@ -7,6 +7,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/old_tables.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   final t0 = DateTime(2026, 3, 1, 20, 30);
@@ -141,11 +143,12 @@ void main() {
     late Directory dir;
     setUpAll(AppDatabase.initFfi);
     setUp(() async => dir = await Directory.systemTemp.createTemp('fsrs_db_'));
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     test('keep their schedule, and their next answer takes them over to FSRS and is logged', () async {
       final path = '${dir.path}/n.db';
       final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 61, onCreate: (d, _) async {
+        await createCommonOldTables(d);
         await d.execute('''
           CREATE TABLE review_cards (id TEXT PRIMARY KEY, source TEXT NOT NULL, front TEXT NOT NULL, back TEXT NOT NULL, page INTEGER,
             due INTEGER NOT NULL, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5, reps INTEGER NOT NULL DEFAULT 0,

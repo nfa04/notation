@@ -10,6 +10,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/devicesync/app_accounts.dart';
 import 'package:notes/devicesync/sync_accounts.dart';
 import 'package:notes/sync/caldav_service.dart';
+import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -42,7 +43,7 @@ void main() {
     final onedrive = OneDriveStorage(clientId: 'cid', settings: settings, store: _Secret());
     accounts = AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive, now: () => clock);
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<AccountBundle> bundle(String kind) async => (await accounts.export()).firstWhere((b) => b.kind == kind);
 

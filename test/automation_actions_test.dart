@@ -23,6 +23,7 @@ import 'package:notes/templates/templates.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
+import 'support/temp_dir.dart';
 
 class _Sink implements NotificationSink {
   @override
@@ -86,7 +87,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('actions');
     now = DateTime(2026, 3, 5, 10, 30);
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<String> noteWith(String text, {String title = 'Heaps'}) async {
     final id = await notes.createNote(title: title);

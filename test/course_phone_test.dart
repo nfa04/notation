@@ -12,6 +12,7 @@ import 'package:notes/review/mock_exam.dart';
 import 'package:notes/screens/course_header.dart';
 import 'package:notes/screens/folder_view.dart';
 import 'package:notes/sync/caldav_remote.dart';
+import 'support/temp_dir.dart';
 
 /// The course screens on a phone (400 logical pixels across, and a narrower 320): nothing overflows or hides its buttons.
 void main() {
@@ -28,7 +29,7 @@ void main() {
       late String folder;
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('course_phone_');
-        addTearDown(() => dir.delete(recursive: true));
+        addTearDown(() => deleteTree(dir));
         final db = await AppDatabase.open(path: '${dir.path}/n.db');
         repo = NoteRepository(db);
         cards = CardRepository(db);

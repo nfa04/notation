@@ -12,6 +12,7 @@ import 'package:notes/llm/model_memory.dart';
 import 'package:notes/llm/onnx_chat_provider.dart';
 import 'package:notes/screens/model_disk_use.dart';
 import 'package:path/path.dart' as p;
+import 'support/temp_dir.dart';
 
 class _Fake {
   final String name;
@@ -55,7 +56,7 @@ void main() {
       expect(await androidUsableRamMb(channel: channel), 1600);
 
       final root = await Directory.systemTemp.createTemp('chat');
-      addTearDown(() => root.delete(recursive: true));
+      addTearDown(() => deleteTree(root));
       final provider = OnnxChatProvider(ram: () => androidUsableRamMb(channel: channel), modelsRoot: () async => root);
       await provider.load();
       final big = ChatModelSpec.all.firstWhere((s) => s.minRamMb == 4000);
@@ -131,7 +132,7 @@ void main() {
 
     test('a service joined to it is let go on pressure', () async {
       final root = await Directory.systemTemp.createTemp('subject');
-      addTearDown(() => root.delete(recursive: true));
+      addTearDown(() => deleteTree(root));
       final s = SubjectService(model: (_) => _FakeSubject(), checksum: null, modelDirectory: () async => Directory(p.join(root.path, 'subject')), download: (url, path, progress) async => File(path).writeAsBytes([1]));
       await s.install();
       final co = ModelMemoryCoordinator(usable: () async => 100000);
@@ -150,7 +151,7 @@ void main() {
   group('the disk use in the settings', () {
     testWidgets('shows the total and Remove, after a yes, deletes the files', timeout: const Timeout(Duration(seconds: 40)), (tester) async {
       final root = (await tester.runAsync(() => Directory.systemTemp.createTemp('disk')))!;
-      addTearDown(() => root.delete(recursive: true));
+      addTearDown(() => deleteTree(root));
       final folder = Directory(p.join(root.path, 'subject'));
       final s = SubjectService(model: (_) => _FakeSubject(), checksum: null, modelDirectory: () async => folder, download: (url, path, progress) async {});
       await tester.runAsync(() async {

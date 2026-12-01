@@ -15,6 +15,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_file_picker.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -55,7 +56,7 @@ void main() {
       note.strokes[1] = [_stroke(), _stroke()];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     PathProviderPlatform.instance = _Paths(dir.path);
     FilePickerPlatform.instance = FakeFilePicker(pick: [pdf]);
 

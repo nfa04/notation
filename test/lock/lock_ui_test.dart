@@ -17,6 +17,7 @@ import 'package:notes/style/style_service.dart';
 import 'package:notes/sync/caldav_service.dart';
 import 'package:notes/sync/device_calendar_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/temp_dir.dart';
 
 class _NoDevice implements DeviceAuth {
   @override
@@ -63,7 +64,7 @@ void main() {
       await repo.saveNote(n);
       await locks.lockEncrypted(secret, 'open sesame');
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     await tester.pumpWidget(NotationApp(services: AppServices(
       repository: repo,
@@ -143,7 +144,7 @@ void main() {
       locks = NoteLockService(repo, NoteFileService(repo, supportDirectory: () async => dir), deviceAuth: _NoDevice(), vault: _Vault(), iterations: 1000);
       id = await repo.createNote(title: 'Plain at first');
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     Future<void> settle() async {
       for (var i = 0; i < 8; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));

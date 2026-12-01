@@ -13,6 +13,7 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 Future<Uint8List> _png() async {
   final recorder = ui.PictureRecorder();
@@ -46,7 +47,7 @@ void main() {
       fill?.call(note);
       await repo.saveNote(note);
     });
-    addTearDown(() => tester.runAsync(() => dir.delete(recursive: true)));
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, authorship: authorship)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();

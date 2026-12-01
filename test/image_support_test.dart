@@ -12,6 +12,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/image_item_widget.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 Future<Uint8List> _png() async {
   final recorder = ui.PictureRecorder();
@@ -62,7 +63,7 @@ void main() {
       note.images[0] = [ImageItem(id: 'p', path: imagePath, position: const Offset(50, 60), size: const Size(200, 100))];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     final out = '${dir.path}/out.pdf';
     FilePickerPlatform.instance = FakeFilePicker(savePath: out);
@@ -153,7 +154,7 @@ void main() {
       await repo.setFolderThemeImage(folder, banner);
       id = await repo.createNote(folderId: folder);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));

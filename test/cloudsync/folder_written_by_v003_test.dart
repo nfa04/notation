@@ -12,6 +12,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 
 import '../devicesync/harness.dart';
 import 'directory_cloud_folder.dart';
+import '../support/temp_dir.dart';
 
 /// `test/fixtures/cloud_folder_v003/{sealed,plain}`: what the last release (0.0.3) left in a cloud folder (one device, "Tablet", made
 /// with synthetic notes: a folder Uni/Maths, three notes, one deleted), with the key of its profile and its public key. The new version
@@ -21,7 +22,7 @@ void main() {
 
   late Directory root;
   setUp(() async => root = await Directory.systemTemp.createTemp('v003_folder_'));
-  tearDown(() async => root.delete(recursive: true));
+  tearDown(() async => deleteTree(root));
 
   void copy(Directory from, Directory to) {
     to.createSync(recursive: true);

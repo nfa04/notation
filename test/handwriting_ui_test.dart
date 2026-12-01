@@ -16,6 +16,7 @@ import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'close_editor.dart';
+import 'support/temp_dir.dart';
 
 HandwritingService fakeService(Directory dir, {bool installed = true, List<List<int>>? tokens}) {
   if (installed) {
@@ -42,7 +43,7 @@ void main() {
   testWidgets('settings show the model and let it be removed', (tester) async {
     late Directory dir;
     await tester.runAsync(() async => dir = await Directory.systemTemp.createTemp('hw_ui_'));
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final service = fakeService(dir);
     await tester.runAsync(service.load);
 
@@ -64,7 +65,7 @@ void main() {
   testWidgets('settings let the person choose how carefully GLM-OCR looks, down to the light mode', (tester) async {
     late Directory dir;
     await tester.runAsync(() async => dir = await Directory.systemTemp.createTemp('hw_ui_q_'));
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final service = fakeService(dir);
     await tester.runAsync(service.load);
     expect(service.quality, GlmQuality.standard);
@@ -107,7 +108,7 @@ void main() {
       ];
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final service = fakeService(dir);
     await tester.runAsync(service.load);
 
@@ -164,7 +165,7 @@ void main() {
       File('${dir.path}/m/encoder_model.onnx').writeAsBytesSync([1]);
       File('${dir.path}/m/decoder_model.onnx').writeAsBytesSync([1]);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final math = MathService(
       defaultModel: FormulaModel.pix2text,
       modelDirectory: () async => Directory('${dir.path}/m'),
@@ -221,7 +222,7 @@ void main() {
       File('${dir.path}/m/encoder_model.onnx').writeAsBytesSync([1]);
       File('${dir.path}/m/decoder_model.onnx').writeAsBytesSync([1]);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final math = MathService(
       defaultModel: FormulaModel.pix2text,
       modelDirectory: () async => Directory('${dir.path}/m'),
@@ -284,7 +285,7 @@ void main() {
       File('${dir.path}/m/encoder_model.onnx').writeAsBytesSync([1]);
       File('${dir.path}/m/decoder_model.onnx').writeAsBytesSync([1]);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final math = MathService(
       defaultModel: FormulaModel.pix2text,
       modelDirectory: () async => Directory('${dir.path}/m'),

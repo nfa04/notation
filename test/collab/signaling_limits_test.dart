@@ -23,6 +23,9 @@ void main() {
     final b = await WebSocket.connect('$base/live/${room(2)}');
     addTearDown(() => a.close());
     addTearDown(() => b.close());
+    for (var i = 0; i < 300 && server.roomCount < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10)); // (the client has its answer a moment before the server counts the room)
+    }
     expect(server.roomCount, 2);
     await expectLater(WebSocket.connect('$base/live/${room(3)}'), throwsA(isA<WebSocketException>()));
     // a room that exists can still be joined

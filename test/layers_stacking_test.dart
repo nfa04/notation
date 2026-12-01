@@ -11,6 +11,7 @@ import 'package:notes/models/layers.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 const sky = NoteLayer('sky', 'Sky');
 const sea = NoteLayer('sea', 'Sea');
@@ -91,7 +92,7 @@ void main() {
         note.images[0] = [ImageItem(id: 'psky', path: file.path, position: const Offset(450, 100), size: const Size(100, 100), layer: 'sky')];
         await repo.saveNote(note);
       });
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();

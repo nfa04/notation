@@ -11,6 +11,7 @@ import 'package:notes/events/event_bus.dart';
 import 'package:notes/export/library_backup.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -45,7 +46,7 @@ void main() {
     now = DateTime(2026, 3, 5, 10, 30);
     secrets.clear();
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<AutomationService> service() async {
     final s = AutomationService(notes, TaskRepository(db), now: () => now, noteFiles: files, backupSecret: (id) => secrets.putIfAbsent(id, _Secret.new));
@@ -53,7 +54,7 @@ void main() {
     return s;
   }
 
-  List<String> backups(String folder) => [for (final f in Directory(folder).listSync()) if (f.path.endsWith('.${LibraryBackup.fileExtension}')) f.path.split('/').last]..sort();
+  List<String> backups(String folder) => [for (final f in Directory(folder).listSync()) if (f.path.endsWith('.${LibraryBackup.fileExtension}')) f.path.split(RegExp(r'[/\\]')).last]..sort();
 
   test('it works after the app starts and not after a note event', () {
     expect(AutomationAction.backupLibrary.worksAfter(AutomationEvent.appStarted), isTrue);

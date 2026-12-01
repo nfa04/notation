@@ -8,6 +8,7 @@ import 'package:notes/ai/spaced_repetition.dart';
 import 'package:notes/export/anki_export.dart';
 import 'package:notes/export/anki_import.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -15,7 +16,7 @@ void main() {
   late Directory work;
 
   setUp(() => work = Directory.systemTemp.createTempSync('anki_import_test'));
-  tearDown(() => work.deleteSync(recursive: true));
+  tearDown(() => deleteTreeSync(work));
 
   Future<List<ImportedCard>> roundTrip(List<AnkiCard> cards) async {
     final bytes = await ankiPackage(cards, workDirectory: work, now: now);

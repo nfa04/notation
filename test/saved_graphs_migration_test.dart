@@ -4,16 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/knowledge_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/old_tables.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   test('the one graph per kind that the version before kept becomes a kept graph each (a tab), and the old table goes', () async {
     final dir = await Directory.systemTemp.createTemp('graphs_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final path = '${dir.path}/n.db';
     final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 50, onCreate: (db, _) async {
-      await db.execute('CREATE TABLE notes (id TEXT PRIMARY KEY)'); // (every database has it; later steps alter it)
+      await createCommonOldTables(db, savedGraphs: false); // (every database has them; later steps alter them)
       await db.execute('CREATE TABLE sync_tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, deleted_at INTEGER NOT NULL, PRIMARY KEY (kind, id))');
       await db.execute('CREATE TABLE graph_snapshots (mode TEXT PRIMARY KEY, built_at INTEGER NOT NULL, payload TEXT NOT NULL)');
       await db.insert('graph_snapshots', {'mode': 'facts', 'built_at': 1700000000000, 'payload': 'F'});
@@ -44,10 +46,10 @@ void main() {
 
   test('a database that the first build of version 51 made (graphs without ids) gets them, and keeps its graphs', () async {
     final dir = await Directory.systemTemp.createTemp('graphs_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final path = '${dir.path}/n.db';
     final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 51, onCreate: (db, _) async {
-      await db.execute('CREATE TABLE notes (id TEXT PRIMARY KEY)'); // (every database has it; later steps alter it)
+      await createCommonOldTables(db, savedGraphs: false); // (every database has them; later steps alter them)
       await db.execute('CREATE TABLE sync_tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, deleted_at INTEGER NOT NULL, PRIMARY KEY (kind, id))');
       await db.execute('CREATE TABLE saved_graphs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, mode TEXT NOT NULL, folder_id TEXT, built_at INTEGER NOT NULL, payload TEXT NOT NULL)');
       await db.insert('saved_graphs', {'name': 'Facts', 'mode': 'facts', 'built_at': 1700000000000, 'payload': 'F'});

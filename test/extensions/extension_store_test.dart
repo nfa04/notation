@@ -12,6 +12,7 @@ import 'package:notes/data/safe_zip.dart';
 import 'package:notes/extensions/extension_store.dart';
 import 'package:notes/extensions/store_defaults.dart';
 import 'package:notes/screens/extension_store.dart';
+import '../support/temp_dir.dart';
 
 String sha(List<int> b) => crypto.sha256.convert(b).toString();
 
@@ -327,7 +328,7 @@ void main() {
       dir = await Directory.systemTemp.createTemp('store');
       saved = {};
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     Future<void> open(WidgetTester tester, ExtensionService s, ExtensionStoreClient c) async {
       tester.view.physicalSize = const Size(1000, 2000);

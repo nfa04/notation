@@ -14,6 +14,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 /// "Translates" by a small dictionary, and leaves the marks as they are.
 class _Translator extends ChangeNotifier implements TextModelProvider {
@@ -225,7 +226,7 @@ void pdfTests() {
       note.pdfPageCount = 1;
       await repo.saveNote(note);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
 
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, ai: AiService(providers: [provider]))));
     Future<void> settle(bool Function() done) async {

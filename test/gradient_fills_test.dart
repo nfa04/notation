@@ -16,6 +16,7 @@ import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/shape_style_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/temp_dir.dart';
 
 const red = Color(0xFFFF0000), blue = Color(0xFF0000FF);
 
@@ -122,7 +123,7 @@ void main() {
   group('kept with the note', () {
     test('in the database, in a note file and with the others working on it', () async {
       final dir = await Directory.systemTemp.createTemp('gradient');
-      addTearDown(() => dir.delete(recursive: true));
+      addTearDown(() => deleteTree(dir));
       final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       final files = NoteFileService(repo, supportDirectory: () async => dir);
       final id = await repo.createNote();
@@ -245,7 +246,7 @@ void main() {
         n.strokes[0] = [square(gradient: const FillGradient(end: blue, angle: 0)), square(id: 'sq2', gradient: const FillGradient(end: blue, radial: true))];
       });
       final dir = Directory.systemTemp.createTempSync('gradientpdf');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(dir));
       final target = '${dir.path}/out.pdf';
       String? problem = 'not run';
       await tester.runAsync(() async {

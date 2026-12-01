@@ -15,6 +15,7 @@ import 'package:notes/models/canvas_models.dart';
 
 import 'fakes.dart';
 import 'harness.dart';
+import '../support/temp_dir.dart';
 
 DrawingStroke line(String id, double y, {int points = 6}) =>
     DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < points; i++) Offset(10.0 + i * 0.5, y + i % 7)]);
@@ -40,7 +41,7 @@ void main() {
 
   test('a note open on two paired devices: each sees what the other draws, also when the note is big', () async {
     final root = await Directory.systemTemp.createTemp('ownlive_');
-    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() => deleteTree(root));
     final server = FakeServer();
     final a = await Device.create('Laptop', root, profileId: 'aaaaaaaaaaaaaaaa');
     final b = await Device.create('Tablet', root, profileId: 'bbbbbbbbbbbbbbbb');
