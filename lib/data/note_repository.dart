@@ -81,8 +81,22 @@ class NoteRepository {
       (within ?? _db).update('notes', {'theme_image': path, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
 
   /// Sets the dates of a note (a note put back from a lock keeps the dates it had).
-  Future<void> setTimes(String id, {required DateTime created, required DateTime edited}) =>
-      _db.update('notes', {'created_at': created.millisecondsSinceEpoch, 'updated_at': edited.millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]);
+  ///
+  /// The dates are for showing: the sync's version of the note ([hlc]) is not an edit of the note and stays what it was (or becomes [hlc]).
+  Future<void> setTimes(String id, {required DateTime created, required DateTime edited, int? hlc}) => _db.transaction((txn) async {
+        final was = await txn.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
+        if (was.isEmpty) return;
+        await txn.update('notes', {'created_at': created.millisecondsSinceEpoch, 'updated_at': edited.millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]);
+        // (writing the date moved the version on, as a save does: it is put back, or set)
+        await txn.update('notes', {'hlc': hlc ?? (was.single['hlc'] == null ? null : wholeNumber(was.single['hlc']))}, where: 'id = ?', whereArgs: [id]);
+      });
+
+  /// The sync's version of a note (see `Hlc`), or null if there is no such note.
+  Future<int?> noteHlc(String id) async {
+    final rows = await _db.query('notes', columns: ['hlc', 'updated_at'], where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    return rows.single['hlc'] != null ? wholeNumber(rows.single['hlc']) : wholeNumber(rows.single['updated_at']) << 16;
+  }
 
   /// When a note was made and last edited, or null if there is no such note.
   Future<({DateTime created, DateTime edited})?> noteTimes(String id) async {

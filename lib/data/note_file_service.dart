@@ -202,8 +202,9 @@ class NoteFileService {
   Future<ImportResult> restoreInto(String noteId, Uint8List bytes) async {
     final parsed = decodeNoteFile(bytes);
     final times = await _notes.noteTimes(noteId);
+    final version = await _notes.noteHlc(noteId);
     final warnings = await _materialise(noteId, parsed);
-    if (times != null) await _notes.setTimes(noteId, created: times.created, edited: times.edited);
+    if (times != null) await _notes.setTimes(noteId, created: times.created, edited: times.edited, hlc: version);
     return ImportResult(noteId, parsed.note.title, warnings);
   }
 

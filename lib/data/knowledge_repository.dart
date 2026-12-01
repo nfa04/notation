@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../citations/citation_document.dart' show findCitations;
+import '../devicesync/hlc.dart';
 import 'note_data.dart';
 import '../util/whole_number.dart';
 
@@ -282,6 +283,7 @@ class KnowledgeRepository {
         'folder_id',
         'built_at',
         'updated_at',
+        'hlc',
       ],
       orderBy: 'id',
     );
@@ -294,6 +296,7 @@ class KnowledgeRepository {
           folderId: r['folder_id'] as String?,
           builtAt: DateTime.fromMillisecondsSinceEpoch(r['built_at'] as int),
           updatedAt: r['updated_at'] as int,
+          hlc: r['hlc'] == null ? null : wholeNumber(r['hlc']),
         ),
     ];
   }
@@ -373,6 +376,7 @@ class KnowledgeRepository {
       'folder_id': g.folderId,
       'built_at': g.builtAt.millisecondsSinceEpoch,
       'updated_at': g.updatedAt,
+      'hlc': g.hlc ?? Hlc.fromMs(g.updatedAt),
       'payload': payload,
     };
     // (the picture that is replaced is kept, unless it is the same one)
@@ -469,6 +473,9 @@ class SavedGraph {
 
   /// When it was last made, made again or renamed (milliseconds): the newer of two copies wins in the sync.
   final int updatedAt;
+
+  /// The version of it that the sync compares (a hybrid logical clock, see `Hlc`); null: [updatedAt] as one.
+  final int? hlc;
   const SavedGraph({
     required this.id,
     required this.uid,
@@ -477,6 +484,7 @@ class SavedGraph {
     required this.folderId,
     required this.builtAt,
     required this.updatedAt,
+    this.hlc,
   });
 
   SavedGraph named(String newName) => SavedGraph(
@@ -487,5 +495,6 @@ class SavedGraph {
     folderId: folderId,
     builtAt: builtAt,
     updatedAt: updatedAt,
+    hlc: hlc,
   );
 }

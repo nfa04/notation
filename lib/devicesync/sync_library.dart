@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -14,7 +15,10 @@ import '../data/note_repository.dart';
 import '../lock/lock_crypto.dart' show sameBytes;
 import '../data/safe_names.dart';
 import '../lock/note_lock_service.dart' show NoteLockService;
+import 'hlc.dart';
+import 'note_merge.dart';
 import 'sealed_lock.dart';
+import '../util/whole_number.dart';
 import '../data/settings_repository.dart';
 import '../graph/graph_model.dart' show KnowledgeGraph;
 import '../l10n/language.dart';
@@ -72,16 +76,25 @@ class SyncFolder {
   final int sortOrder;
   final int updatedAt;
 
-  const SyncFolder(this.id, this.parentId, this.name, this.color, this.sortOrder, this.updatedAt);
+  /// The version of the folder that the sync compares (a hybrid logical clock, see [Hlc]); a device that sends only the time is taken to have
+  /// the version of that time.
+  final int hlc;
 
-  Map<String, Object?> toJson() => {'id': id, 'parent': parentId, 'name': name, 'color': color, 'sort': sortOrder, 'at': updatedAt};
+  const SyncFolder(this.id, this.parentId, this.name, this.color, this.sortOrder, this.updatedAt, {int? hlc}) : hlc = hlc ?? (updatedAt << Hlc.counterBits);
 
-  static SyncFolder fromJson(Map j) => SyncFolder(j['id'] as String, j['parent'] as String?, j['name'] as String, j['color'] as int?, (j['sort'] as int?) ?? 0, j['at'] as int);
+  Map<String, Object?> toJson() => {'id': id, 'parent': parentId, 'name': name, 'color': color, 'sort': sortOrder, 'at': Hlc.ms(hlc), 'h': hlc};
+
+  static SyncFolder fromJson(Map j) => SyncFolder(j['id'] as String, j['parent'] as String?, j['name'] as String, j['color'] as int?, (j['sort'] as int?) ?? 0, j['at'] as int,
+      hlc: j['h'] is int ? j['h'] as int : null);
 
   bool sameAs(SyncFolder o) => parentId == o.parentId && name == o.name && color == o.color && sortOrder == o.sortOrder;
 }
 
 /// A note as the manifest tells of it: when its content was last edited ([version]) and where it is ([meta]: folder, star, trash).
+///
+/// Every version here is a hybrid logical clock value ([Hlc]). The manifest carries it as `h` (and the marks as `hb`, the ancestors as `ha`),
+/// and also, for devices of an older version that know only times, as `v`, `b` and `a` in milliseconds ([Hlc.ms]). A line without `h` comes
+/// from such a device: its times are taken as versions of that time ([Hlc.fromMs]) and [legacy] is set.
 class SyncNote {
   final String id;
   final int version;
@@ -101,9 +114,18 @@ class SyncNote {
   /// Whether the note is locked on the device that tells of it: what comes of it is its sealed lock ([SealedLock]), never its content.
   final bool locked;
 
-  const SyncNote(this.id, this.version, this.created, this.folderId, this.favorite, this.deletedAt, {this.marks = const {}, this.ancestors = const [], this.locked = false});
+  /// The line came from a device that sends no hybrid logical clock (an older version): its note is compared by time, as it always was, and is
+  /// never merged three ways.
+  final bool legacy;
 
-  SyncNote asLocked() => locked ? this : SyncNote(id, version, created, folderId, favorite, deletedAt, marks: marks, ancestors: ancestors, locked: true);
+  const SyncNote(this.id, this.version, this.created, this.folderId, this.favorite, this.deletedAt,
+      {this.marks = const {}, this.ancestors = const [], this.locked = false, this.legacy = false});
+
+  SyncNote asLocked() => locked ? this : SyncNote(id, version, created, folderId, favorite, deletedAt, marks: marks, ancestors: ancestors, locked: true, legacy: legacy);
+
+  /// The same line with only the marks of the devices [keep] says (a share tells its participants only).
+  SyncNote withMarksOf(bool Function(String peer) keep) => SyncNote(id, version, created, folderId, favorite, deletedAt,
+      marks: {for (final e in marks.entries) if (keep(e.key)) e.key: e.value}, ancestors: ancestors, locked: locked, legacy: legacy);
 
   /// A text that is the same when the note is in the same place (the trash time is left out: it is when, not whether).
   String get meta => '${folderId ?? ''}|${favorite ? 1 : 0}|${deletedAt == null ? 0 : 1}';
@@ -114,24 +136,37 @@ class SyncNote {
 
   Map<String, Object?> toJson() => {
         'id': id,
-        'v': version,
+        'v': Hlc.ms(version),
+        'h': version,
         'c': created,
         'f': folderId,
         'star': favorite,
         'del': deletedAt,
-        if (marks.isNotEmpty) 'b': {for (final e in marks.entries) e.key: [e.value.version, e.value.meta]},
-        if (ancestors.isNotEmpty) 'a': ancestors,
+        if (marks.isNotEmpty) ...{
+          'b': {for (final e in marks.entries) e.key: [Hlc.ms(e.value.version), e.value.meta]},
+          'hb': {for (final e in marks.entries) e.key: [e.value.version, e.value.meta]},
+        },
+        if (ancestors.isNotEmpty) ...{'a': [for (final v in ancestors) Hlc.ms(v)], 'ha': ancestors},
         if (locked) 'lock': 1,
       };
 
-  static SyncNote fromJson(Map j) => SyncNote(j['id'] as String, j['v'] as int, (j['c'] as int?) ?? 0, j['f'] as String?, j['star'] == true, j['del'] as int?,
-      marks: {
-        for (final e in (j['b'] is Map ? j['b'] as Map : const {}).entries)
+  static Map<String, ({int version, String meta})> _marksFrom(Object? json, int Function(int) toVersion) => {
+        for (final e in (json is Map ? json : const {}).entries)
           if (e.key is String && e.value is List && (e.value as List).length == 2 && (e.value as List)[0] is int && (e.value as List)[1] is String)
-            e.key as String: (version: (e.value as List)[0] as int, meta: (e.value as List)[1] as String),
-      },
-      ancestors: [for (final v in (j['a'] is List ? j['a'] as List : const [])) if (v is int) v],
-      locked: j['lock'] == 1);
+            e.key as String: (version: toVersion((e.value as List)[0] as int), meta: (e.value as List)[1] as String),
+      };
+
+  static List<int> _versionsFrom(Object? json, int Function(int) toVersion) => [for (final v in (json is List ? json : const [])) if (v is int) toVersion(v)];
+
+  static SyncNote fromJson(Map j) {
+    final modern = j['h'] is int;
+    int same(int v) => v;
+    return SyncNote(j['id'] as String, modern ? j['h'] as int : Hlc.fromMs(j['v'] as int), (j['c'] as int?) ?? 0, j['f'] as String?, j['star'] == true, j['del'] as int?,
+        marks: j['hb'] is Map ? _marksFrom(j['hb'], same) : _marksFrom(j['b'], Hlc.fromMs),
+        ancestors: j['ha'] is List ? _versionsFrom(j['ha'], same) : _versionsFrom(j['a'], Hlc.fromMs),
+        locked: j['lock'] == 1,
+        legacy: !modern);
+  }
 }
 
 /// A graph that was made on a device as the manifest tells of it (the picture is asked for when it is wanted). [uid] names it on every
@@ -141,14 +176,18 @@ class SyncGraph {
   final String? folderId;
   final int builtAt, at;
 
+  /// The version the sync compares (see [Hlc]); a device that sends only the time is taken to have the version of that time.
+  final int hlc;
+
   const SyncGraph(
     this.uid,
     this.name,
     this.mode,
     this.folderId,
     this.builtAt,
-    this.at,
-  );
+    this.at, {
+    int? hlc,
+  }) : hlc = hlc ?? (at << Hlc.counterBits);
 
   factory SyncGraph.of(SavedGraph g) => SyncGraph(
     g.uid,
@@ -157,6 +196,7 @@ class SyncGraph {
     g.folderId,
     g.builtAt.millisecondsSinceEpoch,
     g.updatedAt,
+    hlc: g.hlc,
   );
 
   Map<String, Object?> toJson() => {
@@ -165,7 +205,8 @@ class SyncGraph {
     'mode': mode,
     'f': folderId,
     'built': builtAt,
-    'at': at,
+    'at': Hlc.ms(hlc),
+    'h': hlc,
   };
 
   static SyncGraph fromJson(Map j) => SyncGraph(
@@ -175,6 +216,7 @@ class SyncGraph {
     j['f'] as String?,
     (j['built'] as int?) ?? (j['at'] as int),
     j['at'] as int,
+    hlc: j['h'] is int ? j['h'] as int : null,
   );
 
   bool sameAs(SyncGraph o) =>
@@ -191,17 +233,22 @@ class SyncGraph {
     folderId: folderId,
     builtAt: DateTime.fromMillisecondsSinceEpoch(builtAt),
     updatedAt: at,
+    hlc: hlc,
   );
 }
 
 class SyncSettingValue {
   final String key, value;
   final int at;
-  const SyncSettingValue(this.key, this.value, this.at);
 
-  Map<String, Object?> toJson() => {'k': key, 'v': value, 'at': at};
+  /// The version the sync compares (see [Hlc]); a device that sends only the time is taken to have the version of that time.
+  final int hlc;
+  const SyncSettingValue(this.key, this.value, this.at, {int? hlc}) : hlc = hlc ?? (at << Hlc.counterBits);
 
-  static SyncSettingValue fromJson(Map j) => SyncSettingValue(j['k'] as String, j['v'] as String, (j['at'] as int?) ?? 0);
+  Map<String, Object?> toJson() => {'k': key, 'v': value, 'at': Hlc.ms(hlc), 'h': hlc};
+
+  static SyncSettingValue fromJson(Map j) =>
+      SyncSettingValue(j['k'] as String, j['v'] as String, (j['at'] as int?) ?? 0, hlc: j['h'] is int ? j['h'] as int : null);
 }
 
 class SyncTomb {
@@ -385,18 +432,19 @@ class SyncLibrary {
   Future<SyncManifest> manifest() async {
     final folders = [
       for (final r in await _db.query('folders'))
-        SyncFolder(r['id'] as String, r['parent_id'] as String?, r['name'] as String, r['color'] as int?, r['sort_order'] as int, r['updated_at'] as int),
+        SyncFolder(r['id'] as String, r['parent_id'] as String?, r['name'] as String, r['color'] as int?, r['sort_order'] as int, wholeNumber(r['updated_at']),
+            hlc: r['hlc'] == null ? null : wholeNumber(r['hlc'])),
     ];
     final noteRows = await _db.query('notes',
-        columns: ['id', 'updated_at', 'created_at', 'folder_id', 'favorite', 'deleted_at'], where: 'lock_mode = 0');
+        columns: ['id', 'updated_at', 'hlc', 'created_at', 'folder_id', 'favorite', 'deleted_at'], where: 'lock_mode = 0');
     // (the locked notes whose lock can be sent: those with a data key and a current encrypted copy)
     final lockedRows = !carriesLocks
         ? const <Map<String, Object?>>[]
-        : await _db.rawQuery('SELECT n.id, n.updated_at, n.created_at, n.folder_id, n.favorite, n.deleted_at FROM notes n JOIN note_locks l ON l.note_id = n.id '
+        : await _db.rawQuery('SELECT n.id, n.updated_at, n.hlc, n.created_at, n.folder_id, n.favorite, n.deleted_at FROM notes n JOIN note_locks l ON l.note_id = n.id '
             'WHERE n.lock_mode != 0 AND l.wrapped_key IS NOT NULL AND l.data IS NOT NULL AND l.nonce IS NOT NULL');
     final marks = <String, Map<String, ({int version, String meta})>>{};
     for (final r in await _db.query('sync_marks', where: 'kind = ?', whereArgs: ['note'])) {
-      (marks[r['id'] as String] ??= {})[r['peer'] as String] = (version: r['version'] as int, meta: r['meta'] as String);
+      (marks[r['id'] as String] ??= {})[r['peer'] as String] = (version: wholeNumber(r['version']), meta: r['meta'] as String);
     }
     final lineage = await _lineage();
     final noteList = [for (final r in noteRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']])];
@@ -408,13 +456,13 @@ class SyncLibrary {
     final graphs = [
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
-    return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt)], tombs,
+    return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
       graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
   Future<SyncNote> _syncNote(Map<String, Object?> r, Map<String, ({int version, String meta})> marks, ({int cur, List<int> anc})? line, {bool locked = false}) async {
-    final id = r['id'] as String, version = r['updated_at'] as int;
+    final id = r['id'] as String, version = _versionOf(r);
     if (line == null || line.cur != version) {
       // changed here since the sync last looked (or never looked): the version it saw is what this one grew from
       line = (cur: version, anc: line == null ? const <int>[] : _bounded([line.cur, ...line.anc]));
@@ -423,6 +471,9 @@ class SyncLibrary {
     return SyncNote(id, version, r['created_at'] as int, r['folder_id'] as String?, r['favorite'] == 1, r['deleted_at'] as int?,
         marks: marks, ancestors: line.anc, locked: locked);
   }
+
+  /// The version of the note of row [r] (a row with `hlc` and `updated_at`): its hybrid logical clock, or its time as one when it has none.
+  static int _versionOf(Map<String, Object?> r) => r['hlc'] != null ? wholeNumber(r['hlc']) : Hlc.fromMs(wholeNumber(r['updated_at']));
 
   // ---- what each note grew from
 
@@ -433,12 +484,12 @@ class SyncLibrary {
   static List<int> _bounded(Iterable<int> versions) => (versions.toSet().toList()..sort((a, b) => b.compareTo(a))).take(maxAncestors).toList();
 
   Future<Map<String, ({int cur, List<int> anc})>> _lineage() async => {
-        for (final r in await _db.query('sync_lineage')) r['id'] as String: (cur: r['cur'] as int, anc: _decodeAnc(r['anc'])),
+        for (final r in await _db.query('sync_lineage')) r['id'] as String: (cur: Hlc.norm(wholeNumber(r['cur'])), anc: _decodeAnc(r['anc'])),
       };
 
   static List<int> _decodeAnc(Object? text) {
     try {
-      return [for (final v in jsonDecode(text as String) as List) if (v is int) v];
+      return [for (final v in jsonDecode(text as String) as List) if (v is int) Hlc.norm(v)];
     } catch (_) {
       return const [];
     }
@@ -449,21 +500,41 @@ class SyncLibrary {
 
   Future<({int cur, List<int> anc})?> _lineageOf(String id) async {
     final rows = await _db.query('sync_lineage', where: 'id = ?', whereArgs: [id]);
-    return rows.isEmpty ? null : (cur: rows.single['cur'] as int, anc: _decodeAnc(rows.single['anc']));
+    return rows.isEmpty ? null : (cur: Hlc.norm(wholeNumber(rows.single['cur'])), anc: _decodeAnc(rows.single['anc']));
   }
 
   // ---- what was agreed at the last sync with a device
 
   Future<({int version, String meta})?> mark(String peer, String id) async {
     final rows = await _db.query('sync_marks', where: 'peer = ? AND kind = ? AND id = ?', whereArgs: [peer, 'note', id]);
-    return rows.isEmpty ? null : (version: rows.single['version'] as int, meta: rows.single['meta'] as String);
+    return rows.isEmpty ? null : (version: wholeNumber(rows.single['version']), meta: rows.single['meta'] as String);
   }
 
-  Future<void> _setMark(String peer, SyncNote n) => _db.insert(
-        'sync_marks',
-        {'peer': peer, 'kind': 'note', 'id': n.id, 'version': n.version, 'meta': n.meta},
-        conflictAlgorithm: ConflictAlgorithm.replace
-      );
+  /// The base of the last agreement with [peer] about the note [id] (a note file without what is big, see [NoteMerge]), or null when there is
+  /// none (the first sync, a mark made by an older version, a base that was collected, a note that has none).
+  Future<Uint8List?> baseOf(String peer, String id) async {
+    final rows = await _db.rawQuery(
+        "SELECT b.body FROM sync_marks m JOIN sync_bases b ON b.sha = m.base WHERE m.peer = ? AND m.kind = 'note' AND m.id = ?", [peer, id]);
+    if (rows.isEmpty) return null;
+    final body = rows.single['body'];
+    return body is Uint8List ? body : (body is List<int> ? Uint8List.fromList(body) : null);
+  }
+
+  /// The base the sync kept when the note [id] passed through it as [version] (null: none).
+  Future<String?> _baseShaOf(String id, int version) async {
+    final rows = await _db.query('sync_digest', columns: ['base'], where: 'id = ? AND version = ?', whereArgs: [id, version]);
+    return rows.isEmpty ? null : rows.single['base'] as String?;
+  }
+
+  /// Writes the mark of [peer] for the note [n] (what was agreed: its version and place, and the base of it).
+  Future<void> _setMark(String peer, SyncNote n) async {
+    final before = await _db.query('sync_marks', columns: ['version', 'base'], where: 'peer = ? AND kind = ? AND id = ?', whereArgs: [peer, 'note', n.id]);
+    final was = before.isEmpty ? null : before.single;
+    final base = await _baseShaOf(n.id, n.version) ?? (was != null && wholeNumber(was['version']) == n.version ? was['base'] as String? : null);
+    await _db.insert('sync_marks', {'peer': peer, 'kind': 'note', 'id': n.id, 'version': n.version, 'meta': n.meta, 'base': base},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+    if (was != null && was['base'] != base) await _collectBases([was['base'] as String?]);
+  }
 
   /// After taking in what a device published (or meeting it): the notes that are now as that device has them count as agreed with
   /// it. The others - say, one changed here and not published yet - do not, so that a change by the other device on top
@@ -474,35 +545,65 @@ class SyncLibrary {
     // (only what differs from the mark that is there is written: a run that finds nothing new - most of them - writes nothing, instead of
     // one row for every note of the library)
     final batch = _db.batch();
+    final replaced = <String?>[];
     var any = false;
     for (final r in theirs.allNotes) {
       final l = mine[r.id];
       if (l == null || l.version != r.version || l.meta != r.meta) continue;
       final was = marked[l.id];
       if (was != null && was.version == l.version && was.meta == l.meta) continue;
-      batch.insert('sync_marks', {'peer': peer, 'kind': 'note', 'id': l.id, 'version': l.version, 'meta': l.meta}, conflictAlgorithm: ConflictAlgorithm.replace);
+      final base = await _baseShaOf(l.id, l.version) ?? (was != null && was.version == l.version ? was.base : null);
+      batch.insert('sync_marks', {'peer': peer, 'kind': 'note', 'id': l.id, 'version': l.version, 'meta': l.meta, 'base': base}, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (was != null && was.base != base) replaced.add(was.base);
       any = true;
     }
-    if (any) await batch.commit(noResult: true);
+    if (any) {
+      await batch.commit(noResult: true);
+      await _collectBases(replaced);
+    }
   }
 
   /// What was agreed with [peer] about each note, in one read (a plan asks for every note of the library, one by one it was a query each).
-  Future<Map<String, ({int version, String meta})>> _marksOf(String peer) async => {
+  Future<Map<String, ({int version, String meta, String? base})>> _marksOf(String peer) async => {
         for (final r in await _db.query('sync_marks', where: 'peer = ? AND kind = ?', whereArgs: [peer, 'note']))
-          r['id'] as String: (version: r['version'] as int, meta: r['meta'] as String),
+          r['id'] as String: (version: wholeNumber(r['version']), meta: r['meta'] as String, base: r['base'] as String?),
       };
 
   /// A note was worked on together with other devices (a live session) and they all have it as it is now: it counts as agreed with
-  /// [peers], so that the copies in a cloud folder that follow are taken for what they are and not for a change made on both sides.
+  /// [peers], and what it is now is the base of that agreement - so that the copies in a cloud folder that follow are taken for what they
+  /// are and not for a change made on both sides, and a change made on two devices after the session is merged from what the session ended on.
   Future<void> markNoteAgreed(String noteId, Iterable<String> peers) async {
     final now = await noteInfo(noteId);
     if (now == null) return;
+    // (the content as it is now is kept as the base: reading it sets it down against the version it has, see [noteBytes])
+    if (!now.locked) await noteBytes(noteId);
     for (final peer in peers) {
       await _setMark(peer, now);
     }
   }
 
-  Future<void> forgetMarks(String peer) => _db.delete('sync_marks', where: 'peer = ?', whereArgs: [peer]);
+  Future<void> forgetMarks(String peer) async {
+    final bases = [for (final r in await _db.query('sync_marks', columns: ['base'], where: 'peer = ? AND base IS NOT NULL', whereArgs: [peer])) r['base'] as String?];
+    await _db.delete('sync_marks', where: 'peer = ?', whereArgs: [peer]);
+    await _collectBases(bases);
+  }
+
+  /// Deletes the bases in [shas] that no mark and no remembered version points to (what is left of agreements that moved on).
+  Future<void> _collectBases(Iterable<String?> shas) async {
+    for (final sha in {...shas}) {
+      if (sha == null) continue;
+      await _db.delete('sync_bases',
+          where: 'sha = ? AND NOT EXISTS (SELECT 1 FROM sync_marks WHERE base = ?) AND NOT EXISTS (SELECT 1 FROM sync_digest WHERE base = ?)', whereArgs: [sha, sha, sha]);
+    }
+  }
+
+  /// Deletes every base nothing points to, and those of notes that are gone (a clean-up for the end of a sync).
+  Future<void> collectBases() async {
+    await _db.update('sync_marks', {'base': null}, where: "kind = 'note' AND base IS NOT NULL AND id NOT IN (SELECT id FROM notes)");
+    await _db.update('sync_digest', {'base': null}, where: 'base IS NOT NULL AND id NOT IN (SELECT id FROM notes)');
+    await _db.delete('sync_bases',
+        where: 'NOT EXISTS (SELECT 1 FROM sync_marks WHERE base = sha) AND NOT EXISTS (SELECT 1 FROM sync_digest WHERE base = sha)');
+  }
 
   // ---- notes that are only listed (a browser that is here for a while)
 
@@ -527,8 +628,9 @@ class SyncLibrary {
 
   // ---- working out what to take
 
-  /// What this device (id [me]) takes from a device (id [peer]) that offers [theirs]. When both changed the same thing the
-  /// device with the lower id is the one that wins, so that both come to the same result.
+  /// What this device (id [me]) takes from a device (id [peer]) that offers [theirs]. Versions are hybrid logical clocks ([Hlc]): the later
+  /// one wins, and only of two equal versions that differ the device with the lower id is the one that does, so that both come to the same
+  /// result.
   ///
   /// With [lazy] (a browser that is here for a while only, see `DeviceSyncService.temporary`) a note that is not here yet is only listed
   /// (title, place and times, no content - see [applyNote]), and its content is asked for when the person opens it ([request]).
@@ -549,14 +651,14 @@ class SyncLibrary {
     for (final t in theirs.tombs) {
       if (t.kind == 'note') {
         final n = myNotes[t.id];
-        if (n != null && n.version <= t.at && !_isBusy(t.id)) {
+        if (n != null && Hlc.ms(n.version) <= t.at && !_isBusy(t.id)) {
           plan.deleteNotes.add(t.id);
           plan.deletedAt['note:${t.id}'] = t.at;
         }
       } else if (t.kind == 'graph') {
         // a graph made again or renamed after it was removed elsewhere is kept (and comes back there)
         final g = myGraphs[t.id];
-        if (g != null && g.at <= t.at) {
+        if (g != null && Hlc.ms(g.hlc) <= t.at) {
           plan.deleteGraphs.add(t.id);
           plan.deletedAt['graph:${t.id}'] = t.at;
         }
@@ -564,7 +666,7 @@ class SyncLibrary {
         plan.deleteCards[t.id] = t.at;
       } else if (t.kind == 'folder') {
         final f = myFolders[t.id];
-        if (f != null && f.updatedAt <= t.at) {
+        if (f != null && Hlc.ms(f.hlc) <= t.at) {
           plan.deleteFolders.add(t.id);
           plan.deletedAt['folder:${t.id}'] = t.at;
         }
@@ -573,14 +675,19 @@ class SyncLibrary {
 
     for (final r in theirs.folders) {
       final tomb = myTombs['folder:${r.id}'];
-      if (tomb != null && tomb.at >= r.updatedAt) continue;
+      if (tomb != null && tomb.at >= Hlc.ms(r.hlc)) continue;
       final l = myFolders[r.id];
-      if (l == null || r.updatedAt > l.updatedAt || (r.updatedAt == l.updatedAt && !r.sameAs(l) && theirWin)) plan.folders.add(r.id);
+      if (l == null) {
+        plan.folders.add(r.id);
+        continue;
+      }
+      final c = Hlc.compare(r.hlc, l.hlc);
+      if (c > 0 || (c == 0 && !r.sameAs(l) && theirWin)) plan.folders.add(r.id);
     }
 
     for (final r in theirs.allNotes) {
       final tomb = myTombs['note:${r.id}'];
-      if (tomb != null && tomb.at >= r.version) continue;
+      if (tomb != null && tomb.at >= Hlc.ms(r.version)) continue;
       if (r.locked && (lazy || !carriesLocks)) continue; // (a browser that is here for a while does not take sealed notes)
       final l = myNotes[r.id];
       if (l == null) {
@@ -603,7 +710,7 @@ class SyncLibrary {
       final b = _newer(marked[r.id], r.marks[me]);
       // newer content is taken - unless what is here grew from it (a clock that is behind); and what grew from what is here is
       // taken even when its time says otherwise
-      var wantData = r.version != l.version && !l.knows(r.version) && (r.version > l.version || r.knows(l.version));
+      var wantData = r.version != l.version && !l.knows(r.version) && (Hlc.compare(r.version, l.version) > 0 || r.knows(l.version));
       // (a lock made by a build that did not move the version: at the same version the locked state wins, so the plain copy goes)
       // (and a lock is never undone by a plain edit it did not grow from: the other device takes the lock whatever the two times say, and
       // keeps its own edit as a plain copy)
@@ -619,12 +726,12 @@ class SyncLibrary {
 
     for (final r in theirs.graphs) {
       final tomb = myTombs['graph:${r.uid}'];
-      if (tomb != null && tomb.at >= r.at) continue;
+      if (tomb != null && tomb.at >= Hlc.ms(r.hlc)) continue;
       final l = myGraphs[r.uid];
-      // the newer is taken as a whole (a graph can be made again, so no copy of the older is kept)
-      if (l == null ||
-          r.at > l.at ||
-          (r.at == l.at && !r.sameAs(l) && theirWin)) {
+      // the newer is taken as a whole (a graph can be made again, so no copy of the older is kept); of two of the same version the device
+      // with the lower id wins, on both sides
+      final c = l == null ? 1 : Hlc.compare(r.hlc, l.hlc);
+      if (c > 0 || (c == 0 && !r.sameAs(l!) && theirWin)) {
         plan.graphs.add(r.uid);
       }
     }
@@ -639,16 +746,21 @@ class SyncLibrary {
 
     for (final r in theirs.settings) {
       final l = mySettings[r.key];
-      if (l == null || r.at > l.at || (r.at == l.at && r.value != l.value && theirWin)) plan.settings.add(r.key);
+      if (l == null) {
+        plan.settings.add(r.key);
+        continue;
+      }
+      final c = Hlc.compare(r.hlc, l.hlc);
+      if (c > 0 || (c == 0 && r.value != l.value && theirWin)) plan.settings.add(r.key);
     }
     return plan;
   }
 
   /// Of what this device agreed with another about a note, and what that one says it agreed with this one: the later.
-  static ({int version, String meta})? _newer(({int version, String meta})? mine, ({int version, String meta})? theirs) {
+  static ({int version, String meta})? _newer(({int version, String meta, String? base})? mine, ({int version, String meta})? theirs) {
     if (mine == null) return theirs;
-    if (theirs == null) return mine;
-    return theirs.version > mine.version ? theirs : mine;
+    if (theirs == null) return (version: mine.version, meta: mine.meta);
+    return Hlc.compare(theirs.version, mine.version) > 0 ? theirs : (version: mine.version, meta: mine.meta);
   }
 
   // ---- giving
@@ -674,13 +786,13 @@ class SyncLibrary {
   /// long as the library is big, for every note.
   Future<SyncNote?> noteInfo(String id) async {
     final rows = await _db.query('notes',
-        columns: ['id', 'updated_at', 'created_at', 'folder_id', 'favorite', 'deleted_at', 'lock_mode'], where: 'id = ?', whereArgs: [id]);
+        columns: ['id', 'updated_at', 'hlc', 'created_at', 'folder_id', 'favorite', 'deleted_at', 'lock_mode'], where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
     final locked = rows.single['lock_mode'] != 0;
     if (locked && (!carriesLocks || !SealedLock.sendable(await notes.locks.lockRow(id)))) return null;
     final marks = {
       for (final r in await _db.query('sync_marks', where: 'kind = ? AND id = ?', whereArgs: ['note', id]))
-        r['peer'] as String: (version: r['version'] as int, meta: r['meta'] as String),
+        r['peer'] as String: (version: wholeNumber(r['version']), meta: r['meta'] as String),
     };
     return _syncNote(rows.single, marks, await _lineageOf(id), locked: locked);
   }
@@ -694,11 +806,10 @@ class SyncLibrary {
       final lock = await notes.locks.lockRow(id);
       return SealedLock.sendable(lock) ? SealedLock.encode(lock!) : null;
     }
+    final before = await notes.noteHlc(id);
     final bytes = await files.exportBytes(id);
-    if (bytes != null) {
-      final rows = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [id]);
-      if (rows.isNotEmpty) await _rememberContent(id, rows.single['updated_at'] as int, bytes);
-    }
+    // (the content is set down against the version only when the note did not change while it was read)
+    if (bytes != null && before != null && before == await notes.noteHlc(id)) await _rememberContent(id, before, bytes);
     return bytes;
   }
 
@@ -706,12 +817,27 @@ class SyncLibrary {
   static const _digestsKept = 8;
 
   /// Keeps what the note [id] held at [version] as it passes through a sync, to tell later whether a newer time on it means a change.
+  ///
+  /// The note as it is then is kept as the base of an agreement on that version (see [NoteMerge]); only the newest version of a note keeps one.
   Future<void> _rememberContent(String id, int version, Uint8List bytes) async {
     final digest = noteContentDigest(bytes);
     if (digest == null) return;
-    await _db.insert('sync_digest', {'id': id, 'version': version, 'digest': digest}, conflictAlgorithm: ConflictAlgorithm.replace);
+    // (a version that has a base keeps it: the same note read again gives other bytes, and two bases of one version are one too many)
+    final was = await _db.query('sync_digest', columns: ['base'], where: 'id = ? AND version = ?', whereArgs: [id, version]);
+    String? sha = was.isEmpty ? null : was.single['base'] as String?;
+    if (sha == null) {
+      final body = NoteMerge.slim(bytes);
+      if (body != null) {
+        sha = sha256.convert(body).toString();
+        await _db.insert('sync_bases', {'sha': sha, 'body': body}, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    }
+    final older = [for (final r in await _db.query('sync_digest', columns: ['base'], where: 'id = ? AND base IS NOT NULL AND version != ?', whereArgs: [id, version])) r['base'] as String?];
+    await _db.insert('sync_digest', {'id': id, 'version': version, 'digest': digest, 'base': sha}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _db.update('sync_digest', {'base': null}, where: 'id = ? AND version != ?', whereArgs: [id, version]);
     await _db.delete('sync_digest',
         where: 'id = ? AND version NOT IN (SELECT version FROM sync_digest WHERE id = ? ORDER BY version DESC LIMIT $_digestsKept)', whereArgs: [id, id]);
+    await _collectBases(older);
   }
 
   /// Whether the note [id] holds here what it held at [agreed] (the version both devices had at the last sync): it was saved again
@@ -740,7 +866,7 @@ class SyncLibrary {
   Future<SyncSettingValue?> settingValue(String key) async {
     if (!syncedSetting(key)) return null;
     final v = (await settings.allWhere((k) => k == key))[key];
-    return v == null ? null : SyncSettingValue(key, v.value, v.changedAt);
+    return v == null ? null : SyncSettingValue(key, v.value, v.changedAt, hlc: v.hlc);
   }
 
   // ---- taking
@@ -767,7 +893,7 @@ class SyncLibrary {
     final exists = (await _db.query('folders', columns: ['id'], where: 'id = ?', whereArgs: [f.id])).isNotEmpty;
     // a parent that is not here (yet) leaves the folder at the top level
     final parentOk = f.parentId != null && (await _db.query('folders', columns: ['id'], where: 'id = ?', whereArgs: [f.parentId])).isNotEmpty;
-    final values = {'parent_id': parentOk ? f.parentId : null, 'name': f.name, 'color': f.color, 'sort_order': f.sortOrder, 'updated_at': f.updatedAt};
+    final values = {'parent_id': parentOk ? f.parentId : null, 'name': f.name, 'color': f.color, 'sort_order': f.sortOrder, 'updated_at': f.updatedAt, 'hlc': f.hlc};
     if (exists) {
       await _db.update('folders', values, where: 'id = ?', whereArgs: [f.id]);
     } else {
@@ -814,7 +940,7 @@ class SyncLibrary {
 
   Future<void> applySetting(SyncSettingValue s) async {
     if (!syncedSetting(s.key)) return;
-    await settings.setFromSync(s.key, s.value, s.at);
+    await settings.setFromSync(s.key, s.value, s.at, hlc: s.hlc);
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();
   }
@@ -837,8 +963,9 @@ class SyncLibrary {
       });
 
   Future<void> _applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, required bool lazy}) async {
-    final existing = await _db.query('notes', columns: ['id', 'title', 'updated_at', 'folder_id', 'lock_mode'], where: 'id = ?', whereArgs: [info.id]);
+    final existing = await _db.query('notes', columns: ['id', 'title', 'updated_at', 'hlc', 'folder_id', 'lock_mode'], where: 'id = ?', whereArgs: [info.id]);
     final lockedHere = existing.isNotEmpty && existing.single['lock_mode'] != 0;
+    final hereVersion = existing.isEmpty ? null : _versionOf(existing.single);
     if (!carriesLocks) {
       if (lockedHere || info.locked) return;
     } else {
@@ -848,7 +975,7 @@ class SyncLibrary {
         if (meta) await _applyPlace(info);
         return;
       }
-      if (lockedHere && !info.locked && existing.single['updated_at'] != 0 && !info.knows(existing.single['updated_at'] as int)) {
+      if (lockedHere && !info.locked && hereVersion != 0 && !info.knows(hereVersion!)) {
         // A plain version that does not grow from the lock (it was edited on a device that had not heard of the lock) never takes the lock
         // off: only a version made on a device that had the lock and took it off does (it knows the lock's version). The lock stays on
         // the note; the plain content is kept as a plain conflict copy, which is the person's to lock or delete.
@@ -873,13 +1000,16 @@ class SyncLibrary {
     if (data && bytes != null) {
       // what the note grows from now: what the other's grew from - and, unless it is a conflict, what this one grew from too
       var ancestors = info.ancestors;
+      // what is put in, and the version it has: the other's as it is, or - when the two were changed and could be merged - a version of its own
+      var content = bytes;
+      var version = info.version;
       if (existing.isEmpty) {
         // (version 0, one that can never be agreed on: a note whose content did not come in - the app was closed in between - is asked for again by the next sync; its real version is written last)
         await _db.insert('notes', {'id': info.id, 'title': '', 'created_at': info.created, 'updated_at': 0});
-      } else if (existing.single['updated_at'] == 0) {
+      } else if (hereVersion == 0) {
         // left empty by a take-over that did not finish (see above): nothing of it is worth keeping, and nothing here was changed
       } else {
-        final here = existing.single['updated_at'] as int;
+        final here = hereVersion!;
         final b = await mark(peer, info.id);
         // changed here since the two last agreed - unless the other's note grew from this one (it says it had it), or the two are the
         // same anyway (worked on together, and saved at different times)
@@ -888,7 +1018,22 @@ class SyncLibrary {
         if (changedHere && lockedHere) {
           await _keepLockedCopy(info.id, here, existing.single['folder_id'] as String?, line?.anc ?? const []);
         } else if (changedHere) {
-          await _keepCopy(info.id, here, existing.single['title'] as String, existing.single['folder_id'] as String?, line?.anc ?? const []);
+          // changed on both devices: put together from what each changed since they agreed (the base), where there is one; what both changed
+          // in different ways takes the other device's side, and what is here is kept as a copy then. Without a base the other's note
+          // replaces this one, which is kept as a copy.
+          final merge = info.legacy ? null : await _mergeWithBase(peer, info.id, bytes);
+          if (merge == null || merge.conflicts > 0) {
+            await _keepCopy(info.id, here, existing.single['title'] as String, existing.single['folder_id'] as String?, line?.anc ?? const []);
+          }
+          if (merge != null && !merge.isTheirs) {
+            // the result is a version of its own, later than both, that grew from both
+            content = merge.bytes;
+            version = Hlc.tick(Hlc.receive(here, info.version));
+            ancestors = _bounded([info.version, here, ...info.ancestors, ...?line?.anc]);
+          } else if (merge != null && merge.conflicts == 0) {
+            // nothing changed here that is not in the other's note: it is taken as it is, and grew from this one
+            ancestors = _bounded([...info.ancestors, here, ...?line?.anc]);
+          }
         } else {
           ancestors = _bounded([...info.ancestors, here, ...?line?.anc]);
         }
@@ -899,24 +1044,46 @@ class SyncLibrary {
         final lock = await notes.locks.lockRow(info.id);
         if (lock != null) await notes.locks.putLock(info.id, lock.copyWith(open: true));
       }
-      await files.restoreInto(info.id, bytes);
+      await files.restoreInto(info.id, content);
       if (lockedHere) {
         await notes.locks.removeLock(info.id);
         await onLockChanged?.call(info.id, locked: false);
       }
-      await _rememberContent(info.id, info.version, bytes);
+      await _rememberContent(info.id, version, content);
       // the version, the lineage and the clean-up come last and together: only a note whose content is all in counts as having this version
       await _db.transaction((txn) async {
-        await txn.update('notes',
-            {'created_at': info.created == 0 ? info.version : info.created, 'updated_at': info.version},
-            where: 'id = ?', whereArgs: [info.id]);
-        await txn.insert('sync_lineage', {'id': info.id, 'cur': info.version, 'anc': jsonEncode(ancestors)}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _writeVersion(txn, info.id, version, info.created);
+        await txn.insert('sync_lineage', {'id': info.id, 'cur': version, 'anc': jsonEncode(ancestors)}, conflictAlgorithm: ConflictAlgorithm.replace);
         await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', info.id]);
         await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [info.id]);
       });
       requested.remove(info.id);
     }
     if (meta || existing.isEmpty) await _applyPlace(info);
+  }
+
+  /// Puts the version [version] on the note [id] (and the time it shows, and when it was made if that was not known): the `hlc` is written
+  /// with the time, so that the row's own clock does not move it on (see the `notes_hlc_tick` trigger). A version the note has already is
+  /// not written again (writing the time would move it on).
+  Future<void> _writeVersion(DatabaseExecutor txn, String id, int version, int created) async {
+    final now = await txn.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
+    final same = now.isNotEmpty && now.single['hlc'] != null && wholeNumber(now.single['hlc']) == version;
+    await txn.update('notes', {'created_at': created == 0 ? Hlc.ms(version) : created, if (!same) ...{'updated_at': Hlc.ms(version), 'hlc': version}}, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// [theirs] (a note file of the other device) put together with the note here, from what both grew from: the base of the last agreement
+  /// with [peer]. Null when there is no base, or a merge is not possible (see [NoteMerge.merge]).
+  Future<NoteMergeResult?> _mergeWithBase(String peer, String id, Uint8List theirs) async {
+    try {
+      final base = await baseOf(peer, id);
+      if (base == null) return null;
+      final local = await files.exportBytes(id);
+      if (local == null) return null;
+      return NoteMerge.merge(base: base, local: local, theirs: theirs);
+    } catch (e, st) {
+      debugPrint('[sync] the note $id could not be merged: $e\n$st');
+      return null;
+    }
   }
 
   /// Takes in the sealed lock of a note ([bytes], see [SealedLock]) as the note's state here: the note is locked, its content out of the
@@ -928,7 +1095,7 @@ class SyncLibrary {
   Future<void> _applySealed(String peer, SyncNote info, Uint8List bytes, Map<String, Object?>? existing, {required bool meta}) async {
     final lock = SealedLock.decode(bytes);
     if (lock == null) return; // (not a lock this build can read: the note is asked for again)
-    final here = existing?['updated_at'] as int?;
+    final here = existing == null ? null : _versionOf(existing);
     final lockedHere = existing != null && existing['lock_mode'] != 0;
     var ancestors = info.ancestors;
     if (existing == null) {
@@ -962,7 +1129,7 @@ class SyncLibrary {
       await onLockChanged?.call(info.id, locked: true);
     }
     await _db.transaction((txn) async {
-      await txn.update('notes', {'created_at': info.created == 0 ? info.version : info.created, 'updated_at': info.version}, where: 'id = ?', whereArgs: [info.id]);
+      await _writeVersion(txn, info.id, info.version, info.created);
       await txn.insert('sync_lineage', {'id': info.id, 'cur': info.version, 'anc': jsonEncode(ancestors)}, conflictAlgorithm: ConflictAlgorithm.replace);
       await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', info.id]);
       await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [info.id]);
@@ -981,7 +1148,9 @@ class SyncLibrary {
     final title = ((await _db.query('notes', columns: ['title'], where: 'id = ?', whereArgs: [copy.noteId])).single['title'] as String?) ?? '';
     await _db.update('notes', {'title': '${title.isEmpty ? tr('Untitled') : title} (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
     await notes.setTimes(copy.noteId,
-        created: DateTime.fromMillisecondsSinceEpoch(info.created == 0 ? info.version : info.created), edited: DateTime.fromMillisecondsSinceEpoch(info.version));
+        created: DateTime.fromMillisecondsSinceEpoch(info.created == 0 ? Hlc.ms(info.version) : info.created),
+        edited: DateTime.fromMillisecondsSinceEpoch(Hlc.ms(info.version)),
+        hlc: info.version);
     await _setLineage(copy.noteId, (cur: info.version, anc: info.ancestors));
   }
 
@@ -997,8 +1166,9 @@ class SyncLibrary {
     await _db.insert('notes', {
       'id': copyId,
       'title': '',
-      'created_at': (times?.created ?? DateTime.fromMillisecondsSinceEpoch(version)).millisecondsSinceEpoch,
-      'updated_at': version,
+      'created_at': (times?.created ?? DateTime.fromMillisecondsSinceEpoch(Hlc.ms(version))).millisecondsSinceEpoch,
+      'updated_at': Hlc.ms(version),
+      'hlc': version,
       'folder_id': folderId,
     });
     await notes.locks.putLock(copyId, lock!.copyWith(open: false));
@@ -1019,14 +1189,16 @@ class SyncLibrary {
   /// `sync_stubs`. Its content never leaves this device ([noteBytes]), and comes when it is asked for ([request]).
   Future<void> _applyStub(SyncNote info, String? title, {required bool meta, required bool isNew}) async {
     if (isNew) {
-      await _db.insert('notes', {'id': info.id, 'title': title ?? '', 'created_at': info.created, 'updated_at': info.version});
+      await _db.insert('notes', {'id': info.id, 'title': title ?? '', 'created_at': info.created, 'updated_at': Hlc.ms(info.version), 'hlc': info.version});
       await _db.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', info.id]);
     } else if (title != null) {
       await _db.update('notes', {'title': title}, where: 'id = ?', whereArgs: [info.id]);
     }
     await _db.insert('sync_stubs', {'id': info.id}, conflictAlgorithm: ConflictAlgorithm.ignore);
     await notes.setTimes(info.id,
-        created: DateTime.fromMillisecondsSinceEpoch(info.created == 0 ? info.version : info.created), edited: DateTime.fromMillisecondsSinceEpoch(info.version));
+        created: DateTime.fromMillisecondsSinceEpoch(info.created == 0 ? Hlc.ms(info.version) : info.created),
+        edited: DateTime.fromMillisecondsSinceEpoch(Hlc.ms(info.version)),
+        hlc: info.version);
     await _setLineage(info.id, (cur: info.version, anc: info.ancestors));
     if (meta || isNew) await _applyPlace(info);
   }
@@ -1055,7 +1227,7 @@ class SyncLibrary {
     await _db.update('notes', {'title': '$name (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
     // its times are those of what it keeps: on every device that keeps it, it is the same note in the same version
     final times = await notes.noteTimes(id);
-    await notes.setTimes(copy.noteId, created: times?.created ?? DateTime.fromMillisecondsSinceEpoch(version), edited: DateTime.fromMillisecondsSinceEpoch(version));
+    await notes.setTimes(copy.noteId, created: times?.created ?? DateTime.fromMillisecondsSinceEpoch(Hlc.ms(version)), edited: DateTime.fromMillisecondsSinceEpoch(Hlc.ms(version)), hlc: version);
     await _setLineage(copy.noteId, (cur: version, anc: ancestors));
   }
 
