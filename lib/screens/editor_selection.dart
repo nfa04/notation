@@ -2,20 +2,16 @@ part of 'fixed_page_note_editor.dart';
 
 /// Selecting, lassoing, moving and deleting the things on a page, and the controls drawn over them.
 extension _EditorSelection on _FixedPageNoteEditorState {
-  bool get _hasSelection => _selection.isNotEmpty || _groupBoxes.isNotEmpty || _groupImages.isNotEmpty;
+  bool get _hasSelection => _sel.hasSelection;
 
   /// Lets go of everything the lasso or a tap had selected.
-  void _clearSelection() {
-    _selection = [];
-    _groupBoxes = [];
-    _groupImages = [];
-  }
+  void _clearSelection() => _sel.clear();
 
   /// Shift is held: a tap or a lasso adds to what is selected (a tap on something selected takes it out again) instead of replacing it.
   bool get _addingToSelection => HardwareKeyboard.instance.isShiftPressed;
 
   /// Everything of [a] and then what [b] has more, once each.
-  List<T> _union<T>(List<T> a, List<T> b) => [...a, for (final x in b) if (!a.contains(x)) x];
+  List<T> _union<T>(List<T> a, List<T> b) => SelectionController.union(a, b);
 
   /// Makes the text box and the picture that were picked on their own (with their own frame and tools) part of the group that is
   /// moved, resized and deleted together, so that more can join them. The group is on one page: one on another page is let go.
@@ -35,10 +31,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
   /// Call it inside setState.
   void _toggleInSelection(int page, {DrawingStroke? stroke, TextBoxWidgetModel? box, ImageItem? image}) {
     _gatherSelection(page);
-    List<T> flip<T>(List<T> list, T item) => list.contains(item) ? [for (final x in list) if (x != item) x] : [...list, item];
-    if (stroke != null) _selection = flip(_selection, stroke);
-    if (box != null) _groupBoxes = flip(_groupBoxes, box);
-    if (image != null) _groupImages = flip(_groupImages, image);
+    _sel.toggle(stroke: stroke, box: box, image: image);
   }
 
   /// The last of [items] (the top-most) that [test] accepts.
@@ -185,11 +178,13 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       target.dx.clamp(0.0, math.max(0.0, _paperWidth - size.width)),
       target.dy.clamp(0.0, math.max(0.0, _heightOf(hit.page) - 40)),
     );
-    setState(() {
+    var crossed = false; // (something went from one page to another: what the pages hold has changed)
+    void work() {
       final e = drag.element;
       if (e is TextBoxWidgetModel) {
         final from = _pageOfBox(e);
         if (from != null && from != hit.page) {
+          crossed = true;
           _textBoxesPerPage[from]!.remove(e);
           _textBoxesPerPage.putIfAbsent(hit.page, () => []).add(e);
         }
@@ -198,6 +193,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       } else if (e is ImageItem) {
         final from = _pageOfImage(e);
         if (from != null && from != hit.page) {
+          crossed = true;
           _imagesPerPage[from]!.remove(e);
           _imagesPerPage.putIfAbsent(hit.page, () => []).add(e);
         }
@@ -205,6 +201,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
         e.position += _alignMoved(hit.page, e.position & e.size, exclude: {e});
       } else if (e is List<DrawingStroke>) {
         if (_selectedStrokePage != hit.page) {
+          crossed = true;
           _strokesPerPage[_selectedStrokePage]?.removeWhere(e.contains);
           _strokesPerPage.putIfAbsent(hit.page, () => []).addAll(e);
           _textBoxesPerPage[_selectedStrokePage]?.removeWhere(_groupBoxes.contains);
@@ -221,7 +218,16 @@ extension _EditorSelection on _FixedPageNoteEditorState {
           _moveSelection(delta);
         }
       }
-    });
+    }
+
+    // (a drag on the page it was on builds only that page; one that leaves it, or comes from another, builds the pages and the editor)
+    final onSamePage = _sel.lastPage == hit.page;
+    work();
+    if (crossed) {
+      setState(() {});
+    } else {
+      _sel.changed(onSamePage ? hit.page : null);
+    }
   }
 
   /// Near the top or bottom edge the pages scroll on while something is held there.
@@ -268,106 +274,26 @@ extension _EditorSelection on _FixedPageNoteEditorState {
   void _startResize(Offset corner, Offset anchor, [int pointer = -1]) {
     _penPointer = pointer;
     if (!_hasSelection) return;
-    _resizeStart = (
-      strokes: List.of(_selection),
-      points: [for (final st in _selection) List.of(st.points)],
-      boxes: List.of(_groupBoxes),
-      boxGeometry: [for (final b in _groupBoxes) (b.position, b.size)],
-      images: List.of(_groupImages),
-      imageGeometry: [for (final m in _groupImages) (m.position, m.size)],
-      corner: corner,
-      anchor: anchor,
-      page: _selectedStrokePage,
-    );
-    _resizePulled = Offset.zero;
+    _sel.beginResize(corner, anchor);
     setState(() => _penDown = true); // the page does not scroll along with a finger that pulls the handle
   }
 
   /// The handle moved by [screenDelta]. The selection keeps its proportions (the drawing is only made bigger or smaller),
   /// unless [free] is set (Shift), which pulls the width and the height on their own.
   void _resizeBy(Offset screenDelta, {bool free = false}) {
-    final start = _resizeStart;
+    final start = _sel.resize;
     if (start == null) return;
-    _resizePulled += screenDelta / _pageScale;
-    final v = start.corner - start.anchor;
-    final to = start.corner + _resizePulled - start.anchor;
-    double clampScale(double s) => s.isFinite ? s.clamp(0.05, 20.0) : 1.0;
-    final double sx, sy;
-    if (free) {
-      sx = clampScale(v.dx.abs() < 1 ? 1 : to.dx / v.dx);
-      sy = clampScale(v.dy.abs() < 1 ? 1 : to.dy / v.dy);
-    } else {
-      // along the diagonal, so the shape stays what it is
-      final s = clampScale((to.dx * v.dx + to.dy * v.dy) / (v.dx * v.dx + v.dy * v.dy));
-      sx = sy = s;
-    }
-    Offset scaled(Offset p) => start.anchor + Offset((p.dx - start.anchor.dx) * sx, (p.dy - start.anchor.dy) * sy);
-    setState(() {
-      for (var i = 0; i < start.strokes.length; i++) {
-        final points = start.strokes[i].points;
-        for (var k = 0; k < points.length; k++) {
-          points[k] = scaled(start.points[i][k]);
-        }
-      }
-      for (var i = 0; i < start.boxes.length; i++) {
-        final (position, size) = start.boxGeometry[i];
-        start.boxes[i]
-          ..position = scaled(position)
-          ..size = Size(math.max(40.0, size.width * sx), size.height * sy);
-      }
-      for (var i = 0; i < start.images.length; i++) {
-        final (position, size) = start.imageGeometry[i];
-        start.images[i]
-          ..position = scaled(position)
-          ..size = Size(math.max(16.0, size.width * sx), math.max(16.0, size.height * sy));
-      }
-    });
+    _sel.resizeBy(screenDelta, _pageScale, free: free);
+    _sel.changed(start.page); // (the page the handle is on is built again, not the editor)
   }
 
   /// The handle was let go: one step to take back, and the note is saved.
   void _endResize() {
-    final start = _resizeStart;
-    _resizeStart = null;
-    if (start == null) return;
+    if (_sel.resize == null) return;
     setState(() => _penDown = false);
-    final endPoints = [for (final st in start.strokes) List.of(st.points)];
-    final endBoxes = [for (final b in start.boxes) (b.position, b.size)];
-    final endImages = [for (final m in start.images) (m.position, m.size)];
-    var changed = false;
-    for (var i = 0; i < endPoints.length && !changed; i++) {
-      for (var k = 0; k < endPoints[i].length && !changed; k++) {
-        changed = endPoints[i][k] != start.points[i][k];
-      }
-    }
-    for (var i = 0; i < endBoxes.length && !changed; i++) {
-      changed = endBoxes[i] != start.boxGeometry[i];
-    }
-    for (var i = 0; i < endImages.length && !changed; i++) {
-      changed = endImages[i] != start.imageGeometry[i];
-    }
-    if (!changed) return;
-    void place(List<List<Offset>> points, List<(Offset, Size)> boxes, List<(Offset, Size)> images) {
-      for (var i = 0; i < start.strokes.length; i++) {
-        start.strokes[i].points
-          ..clear()
-          ..addAll(points[i]);
-      }
-      for (var i = 0; i < start.boxes.length; i++) {
-        start.boxes[i]
-          ..position = boxes[i].$1
-          ..size = boxes[i].$2;
-      }
-      for (var i = 0; i < start.images.length; i++) {
-        start.images[i]
-          ..position = images[i].$1
-          ..size = images[i].$2;
-      }
-    }
-
-    _undoStack.push(UndoStep(
-      () => place(start.points, start.boxGeometry, start.imageGeometry),
-      () => place(endPoints, endBoxes, endImages),
-    ));
+    final step = _sel.endResize();
+    if (step == null) return;
+    _undoStack.push(step);
     _scheduleSave();
   }
 
@@ -418,22 +344,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     ];
   }
 
-  void _moveSelection(Offset delta) {
-    // (a connector goes with the items it is fixed to; on its own it stays between them)
-    final ids = {for (final b in _groupBoxes) b.id, for (final m in _groupImages) m.id, for (final s in _selection) s.id};
-    for (final st in _selection) {
-      if (st.link != null && !st.link!.items.every(ids.contains)) continue;
-      for (var i = 0; i < st.points.length; i++) {
-        st.points[i] += delta;
-      }
-    }
-    for (final b in _groupBoxes) {
-      b.position += delta;
-    }
-    for (final m in _groupImages) {
-      m.position += delta;
-    }
-  }
+  void _moveSelection(Offset delta) => _sel.moveBy(delta);
 
   /// Deletes what is selected: drawings, and the text boxes and pictures the lasso took.
   /// One step to take back.

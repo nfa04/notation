@@ -718,6 +718,9 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   /// Room above each page for its margin ruler: only while the document is written (screen pixels, the zoom does not change it).
   double get _rulerExtent => _mode == CanvasInteractionMode.document && !_infinite ? MarginRuler.height : 0.0;
 
+  /// The tile of page [index] ([data] is its PDF page, null for a blank one), built again on its own while something on it is moved.
+  Widget _scopedTile(int index, PdfPageData? data) => _SelectionScoped(index: index, controller: _sel, build: () => _buildPageTile(index, data));
+
   /// What is on page [index], at the size of the paper.
   Widget _pageContent(int index) {
     // (a page added to a PDF is a notebook page: there is nothing of the file on it to edit)
@@ -726,11 +729,11 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       // text editing: the pages stay visible but untouchable
       return index == 0 ? _buildDocumentEditorPage() : IgnorePointer(child: _buildPageTile(index, null));
     }
-    if (_isBlank || _nativePages.contains(index)) return _buildPageTile(index, null);
+    if (_isBlank || _nativePages.contains(index)) return _scopedTile(index, null);
     return FutureBuilder<PdfPageData>(
       future: _getOrLoadPage(index),
       builder: (context, snapshot) => snapshot.hasData
-          ? _buildPageTile(index, snapshot.data!)
+          ? _scopedTile(index, snapshot.data!)
           : SizedBox(
               width: _paperWidth,
               height: _heightOf(index),

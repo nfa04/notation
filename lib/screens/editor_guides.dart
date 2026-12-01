@@ -5,10 +5,10 @@ extension _EditorGuides on _FixedPageNoteEditorState {
   bool get _guidesOn => _on(Feature.guides);
 
   /// Whether anything is laid over the pages.
-  bool get _guidesShown => _guidesOn && (_guideOverlay != GuideOverlay.none || _vanishing.isNotEmpty || _aid != null);
+  bool get _guidesShown => _guidesOn && _sel.guidesShown;
 
   /// The vanishing points on a page of [size], in page units.
-  List<Offset> _vanishingOn(Size size) => [for (final v in _vanishing) Offset(v.dx * size.width, v.dy * size.height)];
+  List<Offset> _vanishingOn(Size size) => _sel.vanishingOn(size);
 
   /// What the line that begins at [start] on [page] is to follow, or null: the edges of the ruler or set square if it is on this page,
   /// and the directions of the perspective drawing.
@@ -65,7 +65,10 @@ extension _EditorGuides on _FixedPageNoteEditorState {
           height: 2 * radius,
           child: ElementDragDetector(
             key: key,
-            onDragUpdate: (d) => setState(() => onDrag(d)),
+            onDragUpdate: (d) {
+              onDrag(d);
+              _sel.changed(); // (the guides are on every page: the pages are built again, not the editor)
+            },
             child: Container(
               decoration: BoxDecoration(color: color.withValues(alpha: 0.14), shape: BoxShape.circle, border: Border.all(color: color.withValues(alpha: 0.8), width: 1.5)),
               child: Icon(icon, size: radius, color: color),
@@ -76,21 +79,16 @@ extension _EditorGuides on _FixedPageNoteEditorState {
     for (var i = 0; i < _vanishing.length; i++) {
       final at = Offset(_vanishing[i].dx * size.width, _vanishing[i].dy * size.height);
       out.add(handle(ValueKey('vanishing-$i'), at, Symbols.adjust, (d) {
-        final to = at + d;
-        final moved = [..._vanishing];
-        moved[i] = Offset((to.dx / size.width).clamp(0.0, 1.0), (to.dy / size.height).clamp(0.0, 1.0));
-        _vanishing = moved;
+        _sel.moveVanishing(i, at + d, size);
       }, radius: 14));
     }
     final aid = _aid;
     if (aid != null && aid.page == pageIndex) {
       out.add(handle(const ValueKey('aid-pivot'), aid.origin, Symbols.open_with, (d) {
-        final to = aid.origin + d;
-        _aid = aid.copyWith(origin: Offset(to.dx.clamp(0.0, size.width), to.dy.clamp(0.0, size.height)));
+        _sel.moveAid(aid.origin + d, size);
       }));
       out.add(handle(const ValueKey('aid-turn'), aid.handle, Symbols.rotate_right, (d) {
-        final to = aid.handle + d - aid.origin;
-        _aid = aid.copyWith(angle: math.atan2(to.dy, to.dx), length: to.distance);
+        _sel.turnAid(aid.handle + d);
       }));
     }
     return out;
