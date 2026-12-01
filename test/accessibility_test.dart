@@ -1,9 +1,24 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/app_services.dart';
+import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/card_repository.dart';
+import 'package:notes/features/feature.dart';
+import 'package:notes/screens/calendar_view.dart';
+import 'package:notes/screens/dashboard_view.dart';
+import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'package:notes/screens/folder_view.dart';
+import 'package:notes/screens/learning_hub.dart';
+import 'package:notes/screens/review_view.dart';
+import 'package:notes/screens/search_view.dart';
+import 'package:notes/screens/settings_screen.dart';
+import 'package:notes/screens/trash_view.dart';
+import 'package:notes/shortcuts/shortcut_service.dart';
+import 'package:notes/style/paper_look.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
@@ -158,5 +173,114 @@ void main() {
     final context = tester.element(find.byType(Scaffold).first);
     expect(MediaQuery.of(context).textScaler.scale(10), 20);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // The guidelines of flutter_test (tap target size, labelled tap targets, text contrast) on the main screens, at a desktop and a phone
+  // size, in the light and the dark theme. A guideline that a screen cannot meet for a reason that needs a design decision is left
+  // out for that screen only, in `excused`, with the reason.
+  group('the main screens meet the accessibility guidelines', () {
+    final sizes = <String, Size>{'desktop 1600x1000': const Size(1600, 1000), 'phone 360x720': const Size(360, 720)};
+    final guidelines = <String, AccessibilityGuideline>{
+      'tap target': androidTapTargetGuideline,
+      'labelled tap target': labeledTapTargetGuideline,
+      'text contrast': textContrastGuideline,
+    };
+
+    ThemeData themed(Brightness b) => paperLook(ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue, brightness: b)));
+
+    // What a screen cannot meet for a reason that needs a design decision, left out for that one kind of offender only: the screen, the
+    // guideline, a pattern for the offender's line (as `offenders` writes it), and why.
+    final excused = <({String screen, String guideline, RegExp offender, String why})>[
+      (
+        screen: 'calendar',
+        guideline: 'tap target',
+        offender: RegExp(r'^\[[A-Z][a-z]+, [A-Z][a-z]+ \d+, \d{4}'),
+        why: 'a day of the month grid is 49 x 37 dp on a phone: six rows of 48 dp would push the day list below it off the screen. '
+            'Recommendation: let the month shrink to a strip of weeks on a phone (the week view does) or scroll the grid.',
+      ),
+    ];
+
+    // The guidelines give one long block per offender (with the whole transform); this names each offender once, by what it says.
+    List<String> offenders(String screen, String guideline, String reason) {
+      final seen = <String>{};
+      for (final block in reason.split(RegExp(r'(?=SemanticsNode#)'))) {
+        if (!block.startsWith('SemanticsNode#')) continue;
+        final label = RegExp(r'(?:label|tooltip): "([^"]*)"').allMatches(block).map((m) => m.group(1)).join(' / ');
+        final rect = RegExp(r'Rect\.fromLTRB\(([^)]*)\)').firstMatch(block)?.group(1) ?? '';
+        final why = block.contains('):') ? block.substring(block.indexOf('):') + 2).trim().split('\n').first : '';
+        final line = '[${label.isEmpty ? 'no text' : label}] ($rect) $why';
+        if (excused.any((e) => e.screen == screen && e.guideline == guideline && e.offender.hasMatch(line))) continue;
+        seen.add(line.length > 220 ? line.substring(0, 220) : line);
+      }
+      return [...seen.take(8), if (seen.length > 8) '... and ${seen.length - 8} more'];
+    }
+
+    late NoteRepository notes;
+    late TaskRepository tasks;
+    late CardRepository cards;
+    late String noteId;
+
+    final screens = <String, Widget Function()>{
+      'dashboard': () => DashboardView(repository: notes, onOpenNote: (_) {}, onJoinSession: () {}),
+      'folder view': () => FolderView(repository: notes, onOpenNote: (_) {}),
+      'note editor': () => FixedPageNoteEditor(key: ValueKey(noteId), noteId: noteId, repository: notes, features: FeatureSettings((k) async => null, (k, v) async {}), shortcuts: ShortcutService.inMemory(mac: false)),
+      'calendar': () => CalendarView(repository: tasks),
+      'learning hub': () => LearningHub(repository: notes, cards: cards, clock: () => DateTime(2026, 6, 1, 8)),
+      'flashcard review': () => ReviewScreen(cards: cards, source: 'a11y', clock: () => DateTime(2026, 6, 1, 8)),
+      'settings': () => SettingsScreen(theme: AppTheme.inMemory(), repository: notes),
+      'search': () => SearchView(repository: notes, onOpen: (_, _, _) {}),
+      'trash': () => TrashView(repository: notes),
+    };
+
+    for (final screen in screens.keys) {
+      for (final size in sizes.entries) {
+        for (final brightness in Brightness.values) {
+          testWidgets('$screen, ${size.key}, ${brightness.name}', (tester) async {
+            final phone = size.value.width < 600;
+            debugDefaultTargetPlatformOverride = phone ? TargetPlatform.android : null;
+            addTearDown(() => debugDefaultTargetPlatformOverride = null); // (also reset before the checks at the end, which look at it)
+            tester.view.physicalSize = size.value;
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            await tester.runAsync(() async {
+              final db = await AppDatabase.open(path: inMemoryDatabasePath);
+              for (final t in ['settings', 'tasks', 'review_cards', 'review_log', 'notes']) {
+                await db.delete(t);
+              }
+              notes = NoteRepository(db);
+              tasks = TaskRepository(db);
+              cards = CardRepository(db, settings: SettingsRepository(db));
+              noteId = await notes.createNote(title: 'Lecture 3');
+              await notes.createNote(title: 'Shopping list');
+              final gone = await notes.createNote(title: 'Old note');
+              await notes.trashNote(gone);
+              await cards.addAll('a11y', const [Flashcard('What is a monad?', 'A burrito')], now: DateTime(2026, 6, 1, 8));
+              await cards.addAll(noteId, const [Flashcard('Q', 'A')], now: DateTime(2026, 6, 1, 8));
+            });
+            final semantics = tester.ensureSemantics();
+            final theme = themed(brightness);
+            await tester.pumpWidget(MaterialApp(theme: theme, darkTheme: theme, themeMode: brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light, home: screens[screen]!()));
+            for (var i = 0; i < 3; i++) {
+              await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+              await tester.pump();
+            }
+            await tester.pump(const Duration(seconds: 1));
+            final failures = <String>[];
+            for (final g in guidelines.entries) {
+              // 48 dp is a rule for fingers: with a mouse (the desktop size) the theme shrinks the targets on purpose
+              if (!phone && g.key == 'tap target') continue;
+              final r = await g.value.evaluate(tester);
+              if (r.passed) continue;
+              final found = offenders(screen, g.key, r.reason ?? '');
+              if (found.isNotEmpty) failures.add('${g.key}:\n  ${found.join('\n  ')}');
+            }
+            semantics.dispose();
+            debugDefaultTargetPlatformOverride = null;
+            await tester.pumpWidget(const SizedBox());
+            expect(failures, isEmpty);
+          });
+        }
+      }
+    }
   });
 }

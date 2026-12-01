@@ -355,7 +355,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
             tooltip: tr(_zoomLocked
                 ? 'Zoom is locked (tap to unlock)'
                 : 'Lock the zoom'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: compactForMouse(context),
             icon: Icon(
               _zoomLocked ? Symbols.lock : Symbols.lock_open,
               size: 18,
@@ -368,14 +368,14 @@ extension _EditorZoom on _FixedPageNoteEditorState {
             IconButton(
               key: const ValueKey('zoom-out'),
               tooltip: tr('Zoom out'),
-              visualDensity: VisualDensity.compact,
+              visualDensity: compactForMouse(context),
               icon: const Icon(Symbols.remove, size: 18),
               onPressed: _zoomLocked ? null : () => _setZoom(_zoom / 1.25, Offset(_viewportW / 2, _viewportH / 2)),
             ),
             IconButton(
               key: const ValueKey('zoom-in'),
               tooltip: tr('Zoom in'),
-              visualDensity: VisualDensity.compact,
+              visualDensity: compactForMouse(context),
               icon: const Icon(Symbols.add, size: 18),
               onPressed: _zoomLocked ? null : () => _setZoom(_zoom * 1.25, Offset(_viewportW / 2, _viewportH / 2)),
             ),
@@ -384,7 +384,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
             IconButton(
               key: const ValueKey('canvas-fit'),
               tooltip: tr('Show everything on the canvas'),
-              visualDensity: VisualDensity.compact,
+              visualDensity: compactForMouse(context),
               icon: const Icon(Symbols.fit_screen, size: 18),
               onPressed: _fitCanvas,
             ),
@@ -394,7 +394,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
               child: TextButton.icon(
                 key: const ValueKey('canvas-straighten'),
                 style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: compactForMouse(context),
                   minimumSize: const Size(0, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
@@ -409,7 +409,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
               child: TextButton(
                 key: const ValueKey('zoom-reset'),
                 style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: compactForMouse(context),
                   minimumSize: const Size(0, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),

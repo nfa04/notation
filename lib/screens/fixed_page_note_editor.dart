@@ -255,6 +255,7 @@ import 'table_editor.dart';
 import 'onnx_places.dart';
 import 'text_box_style_dialog.dart';
 import '../style/platform_dialog.dart';
+import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
@@ -2459,7 +2460,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               focusedBorder: InputBorder.none,
               disabledBorder: InputBorder.none,
               isDense: true,
-              contentPadding: EdgeInsets.zero,
+              // (a finger needs the 48 dp of the bar to land in)
+              contentPadding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 10.5 : 0),
             ),
           )),
          // (the tools follow the title directly and scroll sideways when they are too many)
