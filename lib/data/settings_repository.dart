@@ -24,14 +24,16 @@ class SettingsRepository {
     return rows.isEmpty ? null : rows.single['value'] as String;
   }
 
-  Future<void> set(String key, String value) async {
-    // (the sync's version of the value moves on from the one it had, see Hlc: the row is replaced, so a trigger cannot see the old one)
-    final was = await _db.query('settings', columns: ['hlc'], where: 'key = ?', whereArgs: [key]);
+  Future<void> set(String key, String value) {
+    // One statement, so the write is queued at once (a read asked for right after a set, without waiting for it, sees the new value).
+    // The sync's version of the value moves on from the one it had, as Hlc.tick does: the later of "the old one plus one" (the old one
+    // counted no further than a day ahead of this clock) and "this clock".
     final now = DateTime.now().millisecondsSinceEpoch;
-    await _db.insert(
-      'settings',
-      {'key': key, 'value': value, 'changed_at': now, 'hlc': Hlc.tick(was.isEmpty || was.single['hlc'] == null ? null : wholeNumber(was.single['hlc']), now: now)},
-      conflictAlgorithm: ConflictAlgorithm.replace,
+    return _db.rawInsert(
+      'INSERT INTO settings (key, value, changed_at, hlc) VALUES (?, ?, ?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET value = excluded.value, changed_at = excluded.changed_at, '
+      'hlc = max(min(COALESCE(settings.hlc, 0), ?) + 1, excluded.hlc)',
+      [key, value, now, Hlc.fromMs(now), Hlc.fromMs(now + Hlc.maxSkew.inMilliseconds) + Hlc.counterMax],
     );
   }
 

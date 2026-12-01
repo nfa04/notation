@@ -8,7 +8,7 @@ Future<void> createCommonOldTables(DatabaseExecutor d, {bool savedGraphs = true}
   await d.execute('CREATE TABLE notes (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL DEFAULT 0)');
   await d.execute('CREATE TABLE folders (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL DEFAULT 0)');
   await d.execute('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT, changed_at INTEGER NOT NULL DEFAULT 0)');
-  await d.execute('CREATE TABLE sync_marks (id TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0)');
-  await d.execute('CREATE TABLE sync_digest (id TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0)');
+  await d.execute('CREATE TABLE sync_marks (peer TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, meta TEXT NOT NULL DEFAULT \'\', PRIMARY KEY (peer, kind, id))');
+  await d.execute('CREATE TABLE sync_digest (id TEXT NOT NULL, version INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (id, version))');
   await d.execute('CREATE TABLE sync_lineage (id TEXT PRIMARY KEY, cur INTEGER NOT NULL DEFAULT 0)');
 }
