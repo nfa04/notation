@@ -4666,4 +4666,10 @@ const italianTexts = <String, String>{
   'Titles for tasks': 'Titoli delle attività',
   'Search by meaning': 'Ricerca per significato',
   'Handwriting (PaddleOCR-VL)': 'Scrittura a mano (PaddleOCR-VL)',
+  'Room for earlier versions': 'Spazio per le versioni precedenti',
+  'The most the earlier versions of all notes may take together. Over it, the oldest versions the app made are removed first (the newest of each note stays). The versions you saved are never removed.': 'Lo spazio massimo che le versioni precedenti di tutte le note possono occupare insieme. Oltre, vengono rimosse per prime le versioni più vecchie fatte dall\'app (la più recente di ogni nota resta). Le versioni che hai salvato non vengono mai rimosse.',
+  'No limit': 'Nessun limite',
+  'Earlier versions take {size} now.': 'Le versioni precedenti occupano ora {size}.',
+  'Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.': 'Le versioni salvate occupano {size}, più del limite di {limit}. Elimina quelle che non ti servono più.',
+  'Advanced: room for earlier versions': 'Avanzate: spazio per le versioni precedenti',
 };

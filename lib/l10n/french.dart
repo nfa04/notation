@@ -4666,4 +4666,10 @@ const frenchTexts = <String, String>{
   'Titles for tasks': 'Titres des tâches',
   'Search by meaning': 'Recherche par sens',
   'Handwriting (PaddleOCR-VL)': 'Écriture manuscrite (PaddleOCR-VL)',
+  'Room for earlier versions': 'Place pour les versions précédentes',
+  'The most the earlier versions of all notes may take together. Over it, the oldest versions the app made are removed first (the newest of each note stays). The versions you saved are never removed.': 'La place maximale que les versions précédentes de toutes les notes peuvent prendre ensemble. Au-delà, les plus anciennes versions faites par l\'app sont supprimées d\'abord (la plus récente de chaque note reste). Les versions que vous avez enregistrées ne sont jamais supprimées.',
+  'No limit': 'Aucune limite',
+  'Earlier versions take {size} now.': 'Les versions précédentes prennent {size} actuellement.',
+  'Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.': 'Les versions enregistrées prennent {size}, plus que la limite de {limit}. Supprimez celles dont vous n\'avez plus besoin.',
+  'Advanced: room for earlier versions': 'Avancé : place pour les versions précédentes',
 };

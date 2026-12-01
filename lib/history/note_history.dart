@@ -181,6 +181,56 @@ class NoteHistory extends ChangeNotifier {
   /// sweeps that remove blobs nothing names must leave these alone (the number is how many snapshots hold the checksum).
   final Map<String, int> _inFlight = {};
 
+  /// The bytes the files of the shared folder take (each file once); null until they were counted (a clean-up or a sweep counts them, a snapshot adds to it).
+  int? _blobBytes;
+
+  /// Saved versions alone take more than the limit: nothing the app made is left to remove.
+  bool _manualOverBudget = false;
+
+  /// The key of the setting: the room all versions of all notes may take, in megabytes (absent: [defaultBudgetMb], 'none': no limit).
+  static const budgetSetting = 'history_budget_mb';
+  static const defaultBudgetMb = 2048;
+
+  /// The choices the person has, in megabytes (null: no limit).
+  static const budgetChoices = <int?>[500, 1024, 2048, 5120, null];
+
+  /// The most the versions may take together, in bytes (null: no limit).
+  Future<int?> budgetBytes() async {
+    final raw = await _notes.settings.get(budgetSetting);
+    if (raw == 'none') return null;
+    return ((double.tryParse(raw ?? '') ?? defaultBudgetMb) * (1 << 20)).round();
+  }
+
+  /// Sets the limit in megabytes (null: none) and, if the versions are over it now, removes what the app made until they are not.
+  Future<void> setBudget(int? megabytes) async {
+    await _notes.settings.set(budgetSetting, megabytes == null ? 'none' : '$megabytes');
+    await _oneAtATime(_enforceBudget);
+    notifyListeners();
+  }
+
+  /// What the versions take now (the files of the versions and the shared pictures and PDFs), the limit, and whether the versions the
+  /// person saved alone are over it.
+  Future<({int total, int? budget, bool manualOverBudget})> usage() async {
+    final total = await _totalBytes();
+    return (total: total, budget: await budgetBytes(), manualOverBudget: _manualOverBudget);
+  }
+
+  Future<int> _zipBytes() async {
+    final rows = await _db.rawQuery('SELECT COALESCE(SUM(size), 0) AS n FROM note_versions');
+    return (rows.single['n'] as num).toInt();
+  }
+
+  Future<int> _totalBytes() async => await _zipBytes() + (_blobBytes ??= await _countBlobs());
+
+  Future<int> _countBlobs() async {
+    var n = 0;
+    final blobs = await _dir('blobs');
+    await for (final f in blobs.list()) {
+      if (f is File) n += await f.length();
+    }
+    return n;
+  }
+
   Future<T> _oneAtATime<T>(Future<T> Function() job) {
     final run = _turn.then((_) => job());
     _turn = run.then<void>((_) {}, onError: (Object _) {});
@@ -478,6 +528,7 @@ class NoteHistory extends ChangeNotifier {
       }
       held.clear();
       if (!manual) await _prune(noteId);
+      await _enforceBudget();
       notifyListeners();
       return NoteVersion._fromRow(row);
     } finally {
@@ -508,12 +559,14 @@ class NoteHistory extends ChangeNotifier {
     }
   }
 
-  static Future<void> _putBlob(Directory blobs, String sum, Uint8List? bytes) async {
+  Future<void> _putBlob(Directory blobs, String sum, Uint8List? bytes) async {
     final f = File(p.join(blobs.path, sum));
     if (bytes == null || f.existsSync()) return;
     final part = File('${f.path}.part');
     await part.writeAsBytes(bytes, flush: true);
     await part.rename(f.path);
+    final counted = _blobBytes;
+    if (counted != null) _blobBytes = counted + bytes.length;
   }
 
   /// The note as it was in [version], with its pictures and PDF (nothing is saved).
@@ -708,8 +761,64 @@ class NoteHistory extends ChangeNotifier {
     final rows = await _db.rawQuery('SELECT blobs FROM note_versions');
     final used = {for (final r in rows) ...((r['blobs'] as String? ?? '').split(',').where((s) => s.isNotEmpty))};
     final blobs = await _dir('blobs');
+    var left = 0;
     await for (final f in blobs.list()) {
-      if (f is File && !used.contains(p.basename(f.path)) && !_inFlight.containsKey(p.basename(f.path))) await _deleteFile(f.path);
+      if (f is! File) continue;
+      if (!used.contains(p.basename(f.path)) && !_inFlight.containsKey(p.basename(f.path))) {
+        await _deleteFile(f.path);
+      } else {
+        try {
+          left += await f.length();
+        } on FileSystemException {
+          // gone meanwhile
+        }
+      }
+    }
+    _blobBytes = left;
+  }
+
+  /// When the versions take more than the limit: removes the versions the app made, the oldest of all notes first, until they do not
+  /// (and the pictures and PDFs only they used). Never the newest version the app made of a note's branch, never one a branch began
+  /// from; the ones the person saved stay however much they take. Runs in the turn.
+  Future<void> _enforceBudget() async {
+    try {
+      final budget = await budgetBytes();
+      if (budget == null) {
+        _manualOverBudget = false;
+        return;
+      }
+      var total = await _totalBytes();
+      _manualOverBudget = false;
+      if (total <= budget) return;
+      final rows = await _db.query('note_versions', where: 'manual = 0', orderBy: 'created_at ASC');
+      final protected = <String>{
+        for (final r in await _db.query('note_branches', columns: ['base']))
+          if (r['base'] != null) r['base'] as String,
+      };
+      final newest = <String>{}; // (the newest automatic version of each branch of each note: the last row seen of it)
+      final seen = <String>{};
+      for (final r in rows.reversed) {
+        if (seen.add('${r['note_id']}\u0000${r['branch'] ?? mainBranch}')) newest.add(r['id'] as String);
+      }
+      final candidates = [for (final r in rows) if (!newest.contains(r['id']) && !protected.contains(r['id'])) NoteVersion._fromRow(r)];
+      var next = 0;
+      while (total > budget && next < candidates.length) {
+        // the versions' own files first, as far as they bring it under; then the pictures and PDFs nothing names any more are swept
+        var estimate = total;
+        while (estimate > budget && next < candidates.length) {
+          final v = candidates[next++];
+          await _db.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
+          await _deleteFile(v._file);
+          _digested.remove(v.id);
+          estimate -= v.size;
+        }
+        await _collect();
+        total = await _totalBytes();
+      }
+      // (what is left is the newest versions, the ones a branch needs, and the ones the person saved: the last are what the person can do something about)
+      _manualOverBudget = total > budget && (await _db.query('note_versions', columns: ['id'], where: 'manual = 1', limit: 1)).isNotEmpty;
+    } catch (e) {
+      debugPrint('[history] could not keep to the limit: $e');
     }
   }
 
@@ -736,6 +845,7 @@ class NoteHistory extends ChangeNotifier {
         }
       }
       await _collect();
+      await _enforceBudget();
     } catch (e) {
       debugPrint('[history] could not clean up: $e');
     }
