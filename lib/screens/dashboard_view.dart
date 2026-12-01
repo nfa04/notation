@@ -38,6 +38,7 @@ import 'capture_dialogs.dart';
 import '../review/weekly_review_service.dart';
 import 'weekly_review_dialog.dart';
 import '../data/card_repository.dart';
+import '../style/touch_size.dart';
 import 'note_file_actions.dart';
 import '../extensions/extension_service.dart' show ExtensionService;
 import 'import_from_apps.dart';
@@ -535,7 +536,7 @@ class _DashboardViewState extends State<DashboardView> {
           color: scheme.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: scheme.outlineVariant)),
           clipBehavior: Clip.antiAlias,
-          child: SizedBox(width: 44, height: 44, child: child),
+          child: SizedBox(width: touchMin(context, mouse: 44), height: touchMin(context, mouse: 44), child: child),
         );
     final pdf = small(IconButton(key: const ValueKey('new-from-pdf'), tooltip: tr('New note from a PDF'), onPressed: _fromPdf, icon: const Icon(Symbols.picture_as_pdf, size: 22)));
     final more = small(PopupMenuButton<String>(

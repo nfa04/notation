@@ -30,6 +30,7 @@ import '../reminders/reminder_service.dart';
 import 'reminders_screen.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
+import '../style/touch_size.dart';
 
 /// Month calendar on the left, tasks on the right.
 class CalendarView extends StatefulWidget {
@@ -603,7 +604,7 @@ class _CalendarViewState extends State<CalendarView> {
 
   Widget _modeSwitch() => SegmentedButton<bool>(
         showSelectedIcon: false,
-        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        style: ButtonStyle(visualDensity: compactForMouse(context), minimumSize: fingerFriendly(context) ? const WidgetStatePropertyAll(Size(0, kMinInteractiveDimension)) : null),
         segments: const [
           ButtonSegment(value: false, label: Text('Month')),
           ButtonSegment(value: true, label: Text('Week')),
@@ -712,17 +713,25 @@ class _CalendarViewState extends State<CalendarView> {
       ..sort((a, b) => a.allDay == b.allDay ? a.start.compareTo(b.start) : (a.allDay ? -1 : 1));
     final tasks = _on(day);
     final total = events.length + tasks.length;
+    void select() {
+      setState(() => _selected = day);
+      if (!inMonth) _goToMonth(day);
+    }
 
     return Padding(
       padding: EdgeInsets.zero,
-      child: _stylable(
+      // (one thing to focus and tap per day: the whole date first, as the number alone says little, then what is planned)
+      child: MergeSemantics(child: Semantics(
+        label: MaterialLocalizations.of(context).formatFullDate(day),
+        button: true,
+        selected: isSelected,
+        onTap: select,
+        child: _stylable(
         () => _styleDay(day),
         InkWell(
+          excludeFromSemantics: true,
           borderRadius: BorderRadius.circular(radius),
-          onTap: () {
-            setState(() => _selected = day);
-            if (!inMonth) _goToMonth(day);
-          },
+          onTap: select,
           child: AnimatedContainer(
             duration: Motion.of(context, Motion.fast),
             padding: EdgeInsets.all(_narrow ? 3 : 5),
@@ -739,7 +748,7 @@ class _CalendarViewState extends State<CalendarView> {
                         left: 0,
                         top: 0,
                         child: Text.verbatim('${day.day}',
-                            style: TextStyle(fontSize: 13, height: 1, fontWeight: isToday ? FontWeight.w500 : null, color: inMonth ? null : Colors.grey)),
+                            style: TextStyle(fontSize: 13, height: 1, fontWeight: isToday ? FontWeight.w500 : null, color: inMonth ? null : scheme.onSurfaceVariant)),
                       ),
                       if (look?.emoji != null) Positioned(right: 0, top: 0, child: Text.verbatim(look!.emoji!, style: const TextStyle(fontSize: 10, height: 1))),
                       Positioned(
@@ -783,7 +792,7 @@ class _CalendarViewState extends State<CalendarView> {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: isToday ? FontWeight.w500 : null,
-                              color: isToday ? scheme.surface : (inMonth ? null : Colors.grey),
+                              color: isToday ? scheme.surface : (inMonth ? null : scheme.onSurfaceVariant),
                             )),
                       ),
                       const Spacer(),
@@ -797,8 +806,8 @@ class _CalendarViewState extends State<CalendarView> {
               );
             }),
           ),
-        ),
-      ),
+        )),
+      )),
     );
   }
 

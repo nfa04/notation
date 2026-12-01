@@ -42,6 +42,7 @@ import '../data/tag_repository.dart';
 import '../tags/tag_names.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
+import '../style/touch_size.dart';
 import '../data/card_repository.dart';
 import '../review/course.dart';
 import '../review/mock_exam.dart';
@@ -276,7 +277,8 @@ class _FolderViewState extends State<FolderView> {
           CheckedPopupMenuItem<Object>(key: const ValueKey('folder-sort-starred'), value: 'starred', checked: _starredFirst, child: Text.verbatim(tr('Favourites first'))),
         ],
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+          // (a finger needs 48 dp: the row is 18 high)
+          padding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 15 : 4, horizontal: 8),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Symbols.sort, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
             const SizedBox(width: 4),

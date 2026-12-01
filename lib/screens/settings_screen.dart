@@ -72,6 +72,8 @@ import '../llm/llm_service.dart';
 import '../style/app_theme.dart';
 import 'phone_nav_settings.dart';
 import '../style/platform_look.dart';
+import '../style/touch_size.dart';
+import '../style/color_names.dart';
 import '../style/calendar_style.dart';
 
 part 'settings_live.dart';
@@ -166,7 +168,9 @@ class SettingsScreen extends StatelessWidget {
           ]),
           const SizedBox(height: 20),
           // what the accent looks like in use
-          Container(
+          ExcludeSemantics(
+            // (a picture of the accent in use: its buttons, switch and checkbox do nothing, so a screen reader skips them)
+            child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
@@ -180,7 +184,7 @@ class SettingsScreen extends StatelessWidget {
               Chip(label: const Text('Chip'), backgroundColor: Theme.of(context,).colorScheme.primaryContainer),
             ]
             ),
-          ),
+          )),
           const SizedBox(height: 12),
           AdvancedSection(children: [
           const SizedBox(height: 8),
@@ -451,22 +455,33 @@ class SettingsScreen extends StatelessWidget {
     final selected = color == theme.accent;
     return Tooltip(
       message: color == AppTheme.defaultAccent ? tr('Original blue') : '',
-      child: InkWell(
-        key: ValueKey('accent-${color.toARGB32()}'),
-        customBorder: const CircleBorder(),
-        onTap: () => theme.setAccent(color),
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-            border: Border.all(
-              color: selected ? Theme.of(context).colorScheme.onSurface : Colors.black26,
-              width: selected ? 3 : 1,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: colorName(color),
+        child: InkWell(
+          key: ValueKey('accent-${color.toARGB32()}'),
+          customBorder: const CircleBorder(),
+          excludeFromSemantics: true,
+          onTap: () => theme.setAccent(color),
+          // (the disc stays 34 dp; a finger gets the 48 dp around it)
+          child: Padding(
+            padding: EdgeInsets.all(fingerFriendly(context) ? 7 : 0),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color,
+                border: Border.all(
+                  color: selected ? Theme.of(context).colorScheme.onSurface : Colors.black26,
+                  width: selected ? 3 : 1,
+                ),
+              ),
+              child: selected ? const Icon(Symbols.check, size: 18, color: Colors.white) : null,
             ),
           ),
-          child: selected ? const Icon(Symbols.check, size: 18, color: Colors.white) : null,
         ),
       ),
     );

@@ -17,6 +17,7 @@ import '../ai/note_knowledge.dart';
 import '../search/search_query.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
+import '../style/touch_size.dart';
 
 /// Search across all notes: plain words or a regular expression, in titles, written documents, text boxes and the text of PDFs.
 /// Tapping a result opens the note at that place with the search still on in it.
@@ -379,7 +380,7 @@ class _SearchViewState extends State<SearchView> {
                 label: Text.verbatim(_placeGroupLabel(group.first)),
                 selected: group.every(f.places.contains),
                 showCheckmark: false,
-                visualDensity: VisualDensity.compact,
+                visualDensity: compactForMouse(context),
                 onSelected: (on) {
                   final next = {...f.places};
                   on ? next.addAll(group) : next.removeAll(group);
@@ -398,7 +399,7 @@ class _SearchViewState extends State<SearchView> {
                 label: Text.verbatim(tr(label)),
                 selected: f.kind == k,
                 showCheckmark: false,
-                visualDensity: VisualDensity.compact,
+                visualDensity: compactForMouse(context),
                 onSelected: (_) => _setFilter(f.copyWith(kind: k)),
               ),
           ]),
@@ -436,14 +437,14 @@ class _SearchViewState extends State<SearchView> {
                 InputChip(
                   key: ValueKey('search-tag-$t'),
                   label: Text.verbatim('#$t'),
-                  visualDensity: VisualDensity.compact,
+                  visualDensity: compactForMouse(context),
                   onDeleted: () => _setFilter(f.copyWith(tags: {...f.tags}..remove(t))),
                 ),
               ActionChip(
                 key: const ValueKey('search-tags-add'),
                 avatar: const Icon(Symbols.add, size: 16),
                 label: Text.verbatim(tr(f.tags.isEmpty ? 'Choose tags' : 'More')),
-                visualDensity: VisualDensity.compact,
+                visualDensity: compactForMouse(context),
                 onPressed: _pickTags,
               ),
             ]),
@@ -457,7 +458,7 @@ class _SearchViewState extends State<SearchView> {
               label: Text.verbatim(tr('Favourites')),
               selected: f.favoritesOnly,
               showCheckmark: false,
-              visualDensity: VisualDensity.compact,
+              visualDensity: compactForMouse(context),
               onSelected: (v) => _setFilter(f.copyWith(favoritesOnly: v)),
             ),
             if (!f.isDefault)
@@ -479,7 +480,7 @@ class _SearchViewState extends State<SearchView> {
           label: Text.verbatim(label),
           selected: on,
           showCheckmark: false,
-          visualDensity: VisualDensity.compact,
+          visualDensity: compactForMouse(context),
           onSelected: (v) {
             set(v);
             _changed();
@@ -573,7 +574,7 @@ class _SearchViewState extends State<SearchView> {
                 tooltip: tr('Find notes by what they say about it, not by the words you typed'),
                 selected: _meaning,
                 showCheckmark: false,
-                visualDensity: VisualDensity.compact,
+                visualDensity: compactForMouse(context),
                 onSelected: (v) {
                   setState(() {
                     _meaning = v;
@@ -589,7 +590,7 @@ class _SearchViewState extends State<SearchView> {
               label: Text.verbatim(_filter.activeCount == 0 ? tr('Filters') : tr('Filters ({n})', {'n': _filter.activeCount})),
               selected: _showFilters,
               showCheckmark: false,
-              visualDensity: VisualDensity.compact,
+              visualDensity: compactForMouse(context),
               onSelected: (v) => setState(() => _showFilters = v),
             ),
             if (_busy) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),

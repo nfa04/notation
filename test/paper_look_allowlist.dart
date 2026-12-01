@@ -109,7 +109,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
   'colors': {
     'lib/screens/assistant_panel.dart': 2,
     'lib/screens/calendar_customize_screen.dart': 3,
-    'lib/screens/calendar_view.dart': 4,
+    'lib/screens/calendar_view.dart': 2,
     'lib/screens/card_from_selection.dart': 2,
     'lib/screens/card_picture.dart': 2,
     'lib/screens/cloud_sign_in_ui.dart': 1,
