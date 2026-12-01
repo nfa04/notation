@@ -149,6 +149,25 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
     await _switchToolbarProfile(next.id);
   }
 
+  /// On a phone the profile choice and the arrange button share one "..." menu, so that the note's title keeps the room.
+  Widget _phoneToolbarMenu() {
+    final active = _toolbarProfiles.where((p) => p.id == _activeToolbarProfile).firstOrNull;
+    const arrange = ' arrange';
+    return PopupMenuButton<String>(
+      key: const ValueKey('toolbar-more-menu'),
+      tooltip: tr('Arrange the toolbars'),
+      icon: const Icon(Symbols.more_vert, size: 20),
+      onSelected: (v) => v == arrange ? _customizeToolbar() : _switchToolbarProfile(v),
+      itemBuilder: (context) => [
+        if (_toolbarProfiles.length > 1) ...[
+          for (final p in _toolbarProfiles) CheckedPopupMenuItem(key: ValueKey('toolbar-profile-${p.id}'), value: p.id, checked: p.id == active?.id, child: Text(p.name)),
+          const PopupMenuDivider(),
+        ],
+        PopupMenuItem(key: const ValueKey('customize-toolbar'), value: arrange, child: Text(tr('Arrange the toolbars'))),
+      ],
+    );
+  }
+
   /// The button that changes the profile, once there is more than one. It stays in the app bar, outside the buttons that scroll.
   Widget? _toolbarProfileMenu() {
     if (_toolbarProfiles.length < 2) return null;
