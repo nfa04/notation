@@ -300,6 +300,35 @@ void main() {
     }
   });
 
+  test('a device that is taken out and shows up only after all the others have the new secret is still told to forget the profile', () async {
+    final c = await Device.create('Phone', root, profileId: 'cccccccccccccccc');
+    final sc = serviceFor(c);
+    await sc.load();
+    try {
+      await pair();
+      await pairVia(sa, sc);
+      for (final s in [sa, sb]) {
+        await s.setAuto(true);
+      }
+      await until(() => sa.peers.where((p) => p.id == sb.deviceId).every((p) => p.online) && sb.peers.where((p) => p.id == sa.deviceId).every((p) => p.online), ms: 8000, reason: 'the two are not online');
+
+      // the phone is off (in no room) while it is taken out and while the tablet is given the new secret
+      await sa.removeDevice(sc.deviceId!);
+      await until(() => listEquals(sb.profileSecret!.bytes, sa.profileSecret!.bytes), ms: 25000, reason: 'the tablet was not given the new secret');
+      await until(() => sa.devicesWithoutNewSecret == 0, ms: 10000, reason: 'the laptop still waits to hand it over');
+      expect(sc.isSetUp, isTrue, reason: 'the phone cannot have heard of it yet');
+
+      // ... and only now does the phone come online: the old room is still visited for it
+      await sc.setAuto(true);
+      await until(() => !sc.isSetUp, ms: 30000, reason: 'the phone that came late was not told');
+      expect(sc.book.all, isEmpty);
+    } finally {
+      sc.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await c.db.close();
+    }
+  });
+
   test('a joiner who says the codes differ takes nothing over and the offering device is told no', () async {
     await a.note('Mine', 'x');
     final link = await sa.offerLink();

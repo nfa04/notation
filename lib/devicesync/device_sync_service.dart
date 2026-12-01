@@ -1005,6 +1005,12 @@ class DeviceSyncService extends ChangeNotifier {
   /// Some devices have not been given the new secret yet: this one has it and visits the room of the old one for them now and then.
   bool get _owingSecret => _previous != null && _rotation != null && !_rotation!.done;
 
+  /// The removed devices (taken out within the time the old secret is kept) that were not told yet.
+  Set<String> _toTell() {
+    final since = DateTime.now().millisecondsSinceEpoch - RotationState.keepFor.inMilliseconds;
+    return {for (final d in book.all) if (!d.active && (d.removedAt ?? 0) > since) d.id};
+  }
+
   /// How many devices have not been given the new secret yet (0: all have it).
   int get devicesWithoutNewSecret => _owingSecret ? _rotation!.owed.length : 0;
 
@@ -1017,6 +1023,7 @@ class DeviceSyncService extends ChangeNotifier {
     }
     // (devices that were taken out since are not owed anything)
     state.owed.removeWhere((id) => book.find(id) == null);
+    state.tell.removeWhere((id) => book.find(id) == null);
     _previous = SyncSecret(bytes);
     _rotation = state;
     if (state.done) {
@@ -1052,15 +1059,12 @@ class DeviceSyncService extends ChangeNotifier {
     syncDiag('rotate: $removed was taken out, a new secret is made; owed to ${owed.join(', ')}');
     await _keys.setProfileSecret(fresh.bytes);
     _secret = fresh;
-    if (owed.isEmpty) {
-      await _clearRotation();
-    } else {
-      await _keys.setPreviousSecret(old.bytes);
-      _previous = old;
-      _rotation = RotationState(owed, DateTime.now().millisecondsSinceEpoch);
-      await _saveRotation();
-      _scheduleGrace();
-    }
+    // (the removed device is told in the old room even when every device that stays has the new secret: it may show up much later)
+    await _keys.setPreviousSecret(old.bytes);
+    _previous = old;
+    _rotation = RotationState(owed, DateTime.now().millisecondsSinceEpoch, {removed});
+    await _saveRotation();
+    _scheduleGrace();
     await onSecretRotated?.call();
     await _applyPolicy();
   }
@@ -1076,7 +1080,7 @@ class DeviceSyncService extends ChangeNotifier {
     _secret = SyncSecret(bytes);
     // the devices that have it: this one and the one that gave it; the others may not
     final owed = {for (final d in book.active) if (d.id != _identity?.id && d.id != from) d.id};
-    _rotation = RotationState(owed, DateTime.now().millisecondsSinceEpoch);
+    _rotation = RotationState(owed, DateTime.now().millisecondsSinceEpoch, _toTell());
     await _saveRotation();
     if (!(_rotation?.done ?? true)) _scheduleGrace();
     unawaited(onSecretRotated?.call() ?? Future<void>.value());
@@ -1345,7 +1349,8 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
-  bool _canMeet(String peer) => book.find(peer) != null || _offering || _joinLink != null;
+  /// (a removed device that is still to be told is met too, whichever of the two has the lower id and so calls)
+  bool _canMeet(String peer) => book.find(peer) != null || _offering || _joinLink != null || (_graceVisit && (_rotation?.tell.contains(peer) ?? false));
 
   void _onRoom(Map<String, Object?> m) {
     final me = _identity?.id;
@@ -1460,6 +1465,9 @@ class DeviceSyncService extends ChangeNotifier {
         rotationDelivered: (who) async {
           _rotation?.owed.remove(who);
           await _saveRotation();
+        },
+        removedTold: (who) async {
+          if (_rotation?.tell.remove(who) ?? false) await _saveRotation();
         },
         onRotation: _takeRotation,
         syncsLibrary: _syncWanted,
