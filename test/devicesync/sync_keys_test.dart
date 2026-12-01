@@ -67,7 +67,9 @@ void main() {
     expect(book.find('d1'), isNull);
     await book.merge([PairedDevice(id: 'd1', name: 'One', publicKey: Uint8List.fromList(List.filled(32, 9)), addedAt: 99)]); // another key under the id
     expect(book.find('d1'), isNull);
-    await book.merge([PairedDevice(id: 'd1', name: 'One', publicKey: key, addedAt: 30)]); // put back later
+    await book.merge([PairedDevice(id: 'd1', name: 'One', publicKey: key, addedAt: 30)]); // put back later by a peer, with nobody's approval: not taken
+    expect(book.find('d1'), isNull);
+    await book.merge([PairedDevice(id: 'd1', name: 'One', publicKey: key, addedAt: 30)], trusted: true); // put back with the person's yes
     expect(book.find('d1'), isNotNull);
 
     final again = DeviceBook((k) async => store[k], (k, v) async => store[k] = v);

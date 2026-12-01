@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import '../collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/device_sync_service.dart';
+import '../devicesync/device_trust.dart' show pendingWindow;
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_diag.dart';
 import '../devicesync/sync_keys.dart';
@@ -194,6 +195,44 @@ class CloudSignIn extends ChangeNotifier {
   /// The devices that were signed in with the recovery key and are still part of the profile (id -> when this device saw them come).
   Map<String, int> get signedIn => {for (final e in _via.entries) if (_devices.book.find(e.key) != null) e.key: e.value};
 
+  /// The devices that signed in with the recovery key less than [pendingWindow] ago (as this device saw it) and that no device of the
+  /// profile has approved: they are shown with a way to revoke them (taking one out also gives the profile a new secret, which the
+  /// device does not get) or to confirm them. After the week they count as devices like any other.
+  Map<String, int> get pending {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return {
+      for (final e in _via.entries)
+        if (now - e.value < pendingWindow.inMilliseconds && (_devices.book.find(e.key)?.recovery ?? false) && _devices.book.find(e.key)?.approval == null) e.key: e.value,
+    };
+  }
+
+  /// A device of the profile says yes to the pending device [id].
+  Future<void> approve(String id) => _devices.approveDevice(id);
+
+  /// Takes the pending device [id] out of the profile (and makes a new secret, see `DeviceSyncService.removeDevice`).
+  Future<void> revoke(String id) async {
+    await _devices.removeDevice(id);
+    _via.remove(id);
+    await _settings.set(_kVia, jsonEncode(_via));
+    notifyListeners();
+  }
+
+  /// The profile has a new secret: the sign-in file in the folder holds the old one (and the recovery key is not kept anywhere to make
+  /// a new file), so signing in is turned off; the person turns it on again for a new recovery key. Called by the sync service.
+  Future<void> secretChanged() async {
+    if (!enabled) return;
+    final folder = _folder();
+    if (folder == null) {
+      // (no account here: the verifier stays, the other devices' files can not be taken away from this one; see [disable])
+      return;
+    }
+    try {
+      await disable();
+    } catch (e) {
+      syncDiag('sign-in: could not turn signing in off after the secret changed ($e)');
+    }
+  }
+
   Future<void> load() async {
     final v = await _settings.get(kVerifier);
     final before = _verifier;
@@ -326,7 +365,8 @@ class CloudSignIn extends ChangeNotifier {
       }
       _seen.add(name);
       // a device that is known stays as it is (a removal stays too), unless it signed in again after it was removed
-      final merged = await _devices.book.merge([e.device]);
+      // (nobody said yes on a device of the profile, the recovery key did: it comes in as pending, see [pending])
+      final merged = await _devices.book.merge([e.device.asRecovery()], trusted: true);
       syncDiag('admit: ${e.id} (${e.name}) key ${keyTag(e.publicKey)} from $name: ${merged ? 'added or updated' : 'nothing changed (already known, or another key is on the list)'}');
       if (!merged) continue;
       _via[e.id] = DateTime.now().millisecondsSinceEpoch;
@@ -357,13 +397,13 @@ class CloudSignIn extends ChangeNotifier {
     }
     final profile = await SignInFile.open(raw, key);
     syncDiag('sign-in: opened the sign-in file, profile ${profile.profileId}, server ${profile.server.isEmpty ? '(none)' : profile.server}');
-    final me = await _devices.joinWithSecret(profile.secret, profile.profileId, profile.profileName, server: profile.server);
+    final me = await _devices.joinWithSecret(profile.secret, profile.profileId, profile.profileName, server: profile.server, recovery: true);
     // the devices that were part of the profile when the key was made, and the ones that signed in since: each has an endorsement
     final self = _devices.book.find(me.id)!;
     await _writeEndorsement(folder, profile.secret, await Endorsement.make(key, self));
     final seeded = await _readEndorsed(folder, profile.secret, profile.verifier);
     syncDiag('sign-in: ${me.id} learned ${seeded.length} endorsed devices: ${seeded.map((d) => '${d.id}(${d.name},${keyTag(d.publicKey)})').join(' ')}');
-    await _devices.book.merge(seeded);
+    await _devices.book.merge(seeded, trusted: true);
     syncDiag('sign-in: the list is now ${_devices.book.describe()}');
     await _settings.set(kVerifier, base64.encode(profile.verifier));
     await load();

@@ -15,6 +15,7 @@ import 'sync_diag.dart';
 import 'sync_keys.dart';
 import 'sync_library.dart';
 import 'card_sync.dart';
+import 'device_trust.dart';
 
 /// How a meeting of two devices ended.
 enum SyncEnd {
@@ -51,7 +52,14 @@ class SyncOutcome {
   /// This device turned a sync of the libraries away, as it does not sync its notes now (nothing went wrong here).
   final bool declined;
 
-  const SyncOutcome(this.end, {this.problem, this.peerId, this.peerName, this.paired = false, this.removedSelf = false, this.changes = 0, this.live, this.declined = false});
+  /// The meeting handed over (or took) the new secret of the profile after a device was taken out; no libraries were synced.
+  final bool rotated;
+
+  /// How many deletions the other device asked for were not applied, because there were more than [bulkDeleteLimit] and the person did not
+  /// say yes (or there was nobody to ask).
+  final int heldDeletions;
+
+  const SyncOutcome(this.end, {this.problem, this.peerId, this.peerName, this.paired = false, this.removedSelf = false, this.changes = 0, this.live, this.declined = false, this.rotated = false, this.heldDeletions = 0});
 
   bool get ok => end == SyncEnd.done;
 }
@@ -148,6 +156,16 @@ class SyncSession {
   /// session it hosts on that note, or null if it hosts none.
   final Future<Uint8List?> Function(String noteId, String peerId)? liveSecretFor;
 
+  /// Asks whether [count] deletions that the device [from] made may be applied here (see [BulkDeleteGuard]); without it they are applied
+  /// as they come. Asked only above [bulkDeleteLimit], and after the rest of the meeting (the other device does not wait for the answer).
+  final Future<bool> Function(int count, String from)? confirmBulkDelete;
+
+  /// After a device was taken out: the new secret this device owes the device [peerId] (null: none), what to do when the other device has
+  /// it now, and what to do with the new secret another device gave this one (see [RotationState]).
+  final Uint8List? Function(String peerId)? rotationFor;
+  final Future<void> Function(String peerId)? rotationDelivered;
+  final Future<void> Function(Uint8List secret, String peerId)? onRotation;
+
   late final SecureBox _box = SecureBox(secret.messageKey);
   final List<Map<String, Object?>> _queue = [];
   Completer<void>? _waiting;
@@ -172,6 +190,10 @@ class SyncSession {
     this.accounts,
     this.syncsLibrary = true,
     this.lazyNotes = false,
+    this.confirmBulkDelete,
+    this.rotationFor,
+    this.rotationDelivered,
+    this.onRotation,
   });
 
   // ---- the line
@@ -331,6 +353,15 @@ class SyncSession {
         await _send({'t': 'declined'});
         return SyncOutcome(SyncEnd.refused, peerId: peerId, peerName: peerName, declined: true);
       }
+      if (known == null && offer == null && join == null) {
+        // a device that was taken out of the profile: it is told so over the line it proved itself on (its own list has this device on it,
+        // so it believes this one), and forgets the profile; nothing else is said
+        final gone = book.all.where((d) => !d.active && d.id == peerId && _same(d.publicKey, peerKey)).firstOrNull;
+        if (gone != null) {
+          await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()]});
+          throw _Stop(SyncEnd.refused, tr('The other device was removed from the profile'), peerId, peerName);
+        }
+      }
       if (known == null) {
         // a device that joins meets every device it finds; it compares a code only with one that made the link (an older device
         // does not say, and is asked as before)
@@ -360,25 +391,51 @@ class SyncSession {
 
       // 3. the libraries
       onProgress?.call(tr('Looking at what changed...'), null);
+      // (after a device was taken out: the one that has the new secret gives it instead of syncing, the other takes it; see [RotationState])
+      final owed = rotationFor?.call(peerId);
+      if (owed != null) {
+        await _next('manifest'); // (the other side sends one before it learns what this meeting is for)
+        await _send({'t': 'rotate', 'secret': base64.encode(owed)});
+        await _next('rotated');
+        await rotationDelivered?.call(peerId);
+        return SyncOutcome(SyncEnd.done, peerId: peerId, peerName: peerName, rotated: true);
+      }
       final mine = await library.manifest();
       final outgoing = await library.peers.outgoingFor(mine, peerId, canIncremental: devices['inc'] == 1 && library.sendsIncremental, theyGot: devices['got'] is int ? devices['got'] as int : null);
       await _send({'t': 'manifest', 'm': outgoing.manifest.toJson()});
+      await _wait(step);
+      if (_queue.first['t'] == 'rotate') {
+        final text = _queue.removeAt(0)['secret'];
+        final fresh = text is String ? base64.decode(text) : null;
+        if (fresh == null || fresh.length != SyncSecret.length || onRotation == null) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'), peerId, peerName);
+        await onRotation!(Uint8List.fromList(fresh), peerId);
+        await _send({'t': 'rotated'});
+        return SyncOutcome(SyncEnd.done, peerId: peerId, peerName: peerName, rotated: true);
+      }
       final theirs = SyncManifest.fromJson((await _next('manifest'))['m'] as Map);
       library.deferredIds.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);
-      for (final id in plan.deleteNotes) {
-        await library.deleteNote(id, at: plan.deletedAt['note:$id']);
-        changes++;
+      // (more than [bulkDeleteLimit] deletions at once: applied only after the person said yes, which is asked at the end)
+      final bulk = plan.deleteNotes.length + plan.deleteFolders.length + plan.deleteGraphs.length;
+      final deferDeletes = confirmBulkDelete != null && bulk > bulkDeleteLimit;
+      var held = 0;
+      Future<void> applyDeletes() async {
+        for (final id in plan.deleteNotes) {
+          await library.deleteNote(id, at: plan.deletedAt['note:$id']);
+          changes++;
+        }
+        for (final id in plan.deleteFolders) {
+          await library.deleteFolder(id, at: plan.deletedAt['folder:$id']);
+          changes++;
+        }
+        for (final id in plan.deleteGraphs) {
+          await library.deleteGraph(id, at: plan.deletedAt['graph:$id']!);
+          changes++;
+        }
       }
-      for (final id in plan.deleteFolders) {
-        await library.deleteFolder(id, at: plan.deletedAt['folder:$id']);
-        changes++;
-      }
-      for (final id in plan.deleteGraphs) {
-        await library.deleteGraph(id, at: plan.deletedAt['graph:$id']!);
-        changes++;
-      }
+
+      if (!deferDeletes) await applyDeletes();
       if (plan.deleteCards.isNotEmpty) changes += await library.cards.applyDeletions(plan.deleteCards);
       await _send({
         't': 'want',
@@ -494,7 +551,7 @@ class SyncSession {
         't': 'accounts',
         'list': [if (accounts != null) for (final b in await accounts!.export()) b.toJson()],
         if (theirWatermark != null && !lazyNotes)
-          'ack': {'w': theirWatermark, 'skip': [...plan.deferred, for (final id in library.deferredIds) ...['n:$id', 'l:$id']]},
+          'ack': {'w': theirWatermark, 'skip': [...plan.deferred, for (final id in library.deferredIds) ...['n:$id', 'l:$id'], if (deferDeletes) ...[for (final id in plan.deleteNotes) 't:note:$id', for (final id in plan.deleteFolders) 't:folder:$id', for (final id in plan.deleteGraphs) 't:graph:$id']]},
       });
       final theirAccounts = await _next('accounts');
       final ack = theirAccounts['ack'];
@@ -504,7 +561,15 @@ class SyncSession {
       if (accounts != null) {
         changes += await accounts!.apply([for (final j in (theirAccounts['list'] as List? ?? const [])) ?AccountBundle.fromJson(j)]);
       }
-      return SyncOutcome(SyncEnd.done, peerId: peerId, peerName: peerName, paired: paired, changes: changes);
+      if (deferDeletes) {
+        // (the other device is done and gone by now: the answer may take as long as the person needs)
+        if (await confirmBulkDelete!(bulk, peerName ?? peerId)) {
+          await applyDeletes();
+        } else {
+          held = bulk;
+        }
+      }
+      return SyncOutcome(SyncEnd.done, peerId: peerId, peerName: peerName, paired: paired, changes: changes, heldDeletions: held);
     } on _Stop catch (s) {
       debugPrint(
         'A sync meeting ended: ${s.end} ${s.problem}${s.peerId == null ? '' : ' (peer ${s.peerId}, ${s.peerName})'}',);
@@ -577,7 +642,8 @@ class SyncSession {
       final yes = await offer!.approve(peerName, code);
       await book.add(PairedDevice(id: identity.id, name: deviceName, publicKey: identity.publicKey, addedAt: _nowIfNew(identity.id))); // (this device is on its own list)
       if (yes) {
-        await book.add(PairedDevice(id: peerId, name: peerName, publicKey: peerKey, addedAt: DateTime.now().millisecondsSinceEpoch));
+        // (the yes is signed with this device's secret: the other devices take the new one in on that, see [DeviceApproval])
+        await book.add(await PairedDevice(id: peerId, name: peerName, publicKey: peerKey, addedAt: DateTime.now().millisecondsSinceEpoch).approvedWith(identity));
       }
       await _send({
         't': 'pair',
@@ -606,7 +672,7 @@ class SyncSession {
         received(server, secret);
       }
       await book.clear(); // the devices of an earlier profile are not part of this one
-      await book.merge([for (final j in (reply['devices'] as List? ?? const [])) ?PairedDevice.fromJson(j)]);
+      await book.merge([for (final j in (reply['devices'] as List? ?? const [])) ?PairedDevice.fromJson(j)], trusted: true); // (the list comes with the yes of the device that let this one in)
       await join!.adopt(p['id'] as String, (p['name'] as String?) ?? '');
       return true;
     }

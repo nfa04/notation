@@ -4681,4 +4681,12 @@ const spanishTexts = <String, String>{
   'Update to {version}': 'Actualizar a {version}',
   '(new websites: {hosts})': '(sitios nuevos: {hosts})',
   'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'El catálogo de la tienda está firmado con una clave que fue reemplazada. No se usó nada.',
+  'The files of {device} in the cloud folder are older than ones seen before, so they were not taken (the folder may have been put back to an earlier state). To accept them anyway, take {device} out of the profile and add it again.': 'Los archivos de {device} en la carpeta de la nube son más antiguos que otros ya vistos, por lo que no se tomaron (la carpeta puede haber vuelto a un estado anterior). Para aceptarlos de todos modos, quita {device} del perfil y añádelo de nuevo.',
+  'signed in with the recovery key, waiting for your approval (you can revoke it for a week)': 'iniciado con la clave de recuperación, esperando tu aprobación (revocable durante una semana)',
+  'Revoke': 'Revocar',
+  '{device} wants to delete {n} notes and folders here. Delete them?': '{device} quiere eliminar aquí {n} notas y carpetas. ¿Eliminarlas?',
+  'Delete them': 'Eliminarlas',
+  'Keep them': 'Conservarlas',
+  '{n} deletions from {device} were not applied, because there were many. Keep this screen open and press "Sync now" to be asked.': '{n} eliminaciones de {device} no se aplicaron porque eran muchas. Deja esta pantalla abierta y pulsa «Sincronizar ahora» para que se te pregunte.',
+  'A new secret was made for the profile when a device was taken out. {n} of your devices still have to be given it: open the app on them.': 'Al quitar un dispositivo se creó un nuevo secreto para el perfil. {n} de tus dispositivos aún tienen que recibirlo: abre la app en ellos.',
 };

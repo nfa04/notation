@@ -11,6 +11,7 @@ import '../data/note_file.dart';
 import '../util/apart.dart';
 import '../collab/secure_box.dart';
 import '../data/settings_repository.dart';
+import '../devicesync/device_trust.dart';
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';
 import '../l10n/language.dart';
@@ -139,6 +140,9 @@ class FolderSync {
   /// service: one after the other, a hundred notes take a hundred round trips; four at a time, a quarter of that.
   final int parallel;
 
+  /// Asks whether [count] deletions that the device [from] made may be applied (asked above [bulkDeleteLimit]); null: no question.
+  final Future<bool> Function(int count, String from)? confirmBulkDelete;
+
   FolderSync({
     required this.folder,
     required this.library,
@@ -154,6 +158,7 @@ class FolderSync {
     this.place = '',
     this.parallel = 4,
     this.devicesByNewest = true,
+    this.confirmBulkDelete,
   }) : assert(book != null || peers != null, 'who takes part?');
 
   /// Whether the device whose newest note is the newest is taken in first (the notes within a device always are).
@@ -406,10 +411,13 @@ class FolderSync {
         throw StateError(tr('The manifest of the device {dir} cannot be read (is it from another profile?).', {'dir': dir}));
       }
       if (json['v'] != formatVersion && json['v'] != blobFormatVersion) throw StateError(tr('The other device writes a newer kind of sync files: update the app.'));
+      final manifest = SyncManifest.fromJson(json['m'] as Map);
+      // (a manifest older than one seen before is refused: only for sealed files, which the profile's devices wrote; plain ones are not trusted anyway)
+      if (enc) await ManifestWatermarks(settings.get, settings.set, prefix: keyPrefix).check(id, _nameOf(id), manifest);
       return (
         dir: dir,
         sealed: enc,
-        manifest: SyncManifest.fromJson(json['m'] as Map),
+        manifest: manifest,
         notes: {for (final e in (json['notes'] as Map? ?? const {}).entries) e.key as String: e.value as String},
         graphs: {
           for (final e in (json['graphs'] as Map? ?? const {}).entries)
@@ -448,6 +456,8 @@ class FolderSync {
 
   String _titleOf(SyncNote n) => n.id;
 
+  String _nameOf(String id) => book?.all.where((d) => d.id == id).firstOrNull?.name ?? id;
+
   /// Takes in what [peer] published; null if it published nothing (yet).
   Future<int?> _pull(String peer, bool Function()? stop,
     _Theirs? theirs,) async {
@@ -457,6 +467,13 @@ class FolderSync {
     if (theirs.devices.isNotEmpty) await book?.merge(theirs.devices);
     final plan = await library.plan(peer, deviceId, theirs.manifest);
     var taken = 0;
+    final bulk = plan.deleteNotes.length + plan.deleteFolders.length + plan.deleteGraphs.length;
+    if (confirmBulkDelete != null && bulk > bulkDeleteLimit && !await confirmBulkDelete!(bulk, _nameOf(peer))) {
+      // (declined, or nobody to ask: nothing is deleted; the next run asks again)
+      plan.deleteNotes.clear();
+      plan.deleteFolders.clear();
+      plan.deleteGraphs.clear();
+    }
     for (final id in plan.deleteNotes) {
       await library.deleteNote(id, at: plan.deletedAt['note:$id']);
       taken++;
