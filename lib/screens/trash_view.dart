@@ -3,7 +3,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
 
-import '../data/debounced_changes.dart';
+import '../data/live_query.dart';
+import '../data/repo_changes.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
@@ -28,20 +29,18 @@ class _TrashViewState extends State<TrashView> {
   List<TrashedNote>? _notes;
 
   /// Loads again when a note is put in the trash, brought back or deleted elsewhere (an agent, a sync).
-  StreamSubscription<void>? _live;
+  late final LiveQuery<void> _live = LiveQuery<void>(query: _load, onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note}));
 
   @override
   void initState() {
     super.initState();
     _load();
-    _live = debouncedChanges([widget.repository.changes]).listen((_) {
-      if (mounted) _load();
-    });
+    _live.start(runNow: false);
   }
 
   @override
   void dispose() {
-    _live?.cancel();
+    _live.dispose();
     super.dispose();
   }
 

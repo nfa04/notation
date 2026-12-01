@@ -15,6 +15,7 @@ import '../data/lock_repository.dart';
 import '../data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/repo_changes.dart';
 import '../l10n/language.dart';
 import 'backup_seal.dart';
 import 'backup_zip.dart';
@@ -490,7 +491,8 @@ class LibraryBackup {
   // ---- restoring
 
   Future<RestoreSummary> restore(String path, {String? passphrase, RestoreMode mode = RestoreMode.empty, AiCancel? cancel, void Function(BackupProgress)? onProgress}) {
-    return _withOpened(path, passphrase, cancel, (archive, files) => _restoreFrom(files, mode, cancel, onProgress));
+    // (the restore writes tables directly: the lists on screen are told when it is over, also when it was stopped half way)
+    return _withOpened(path, passphrase, cancel, (archive, files) => _restoreFrom(files, mode, cancel, onProgress)).whenComplete(RepoChanges.shared.announceAll);
   }
 
   Iterable<Map<String, Object?>> _rowsOf(Map<String, ArchiveFile> files, String name) sync* {

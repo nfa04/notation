@@ -25,6 +25,7 @@ import 'note_activity.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
 import 'note_text_repository.dart';
+import 'repo_changes.dart';
 import 'settings_repository.dart';
 import 'template_repository.dart';
 import 'point_codec.dart';
@@ -266,6 +267,7 @@ class NoteRepository {
       'updated_at': now,
     });
     _createdNotes.add(id);
+    RepoChanges.shared.announce(RepoKind.note, [id]);
     return id;
   }
 
@@ -327,7 +329,7 @@ class NoteRepository {
       'created_at': now,
       'updated_at': now,
     });
-    _changed(id);
+    _changed(id, RepoKind.folder);
     return id;
   }
 
@@ -339,7 +341,7 @@ class NoteRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
-    _changed(id);
+    _changed(id, RepoKind.folder);
   }
 
   /// Takes the text box [id] of page [page] out of note [noteId] without touching the rest of it (what an automation put there). For a
@@ -366,7 +368,7 @@ class NoteRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
-    _changed(id);
+    _changed(id, RepoKind.folder);
   }
 
   /// Moves [id] under [parentId] (null = top level). Throws [ArgumentError]
@@ -383,7 +385,7 @@ class NoteRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
-    _changed(id);
+    _changed(id, RepoKind.folder);
   }
 
   /// Deletes the folder and its subfolders; the notes inside are kept and end
@@ -405,7 +407,8 @@ class NoteRepository {
         await _tombstone(txn, 'folder', g, deletedAt);
       }
     });
-    _changed(id);
+    _changed(id, RepoKind.folder);
+    RepoChanges.shared.announce(RepoKind.note); // (the notes in it moved up)
   }
 
   /// Remembers that a note or folder was deleted for good, so that the other devices of the profile delete it too. It says when: a
@@ -844,8 +847,9 @@ class NoteRepository {
   final StreamController<String> _savedNotes = StreamController<String>.broadcast();
   final StreamController<String> _changes = StreamController<String>.broadcast();
 
-  void _changed(String id) {
+  void _changed(String id, [RepoKind kind = RepoKind.note]) {
     if (!_changes.isClosed) _changes.add(id);
+    RepoChanges.shared.announce(kind, [id]);
   }
 
   /// The ids of notes and folders as something about them changes that the sync between the devices carries: a note saved (as in

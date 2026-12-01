@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'note_pdfs.dart';
+import 'repo_changes.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -66,6 +67,7 @@ class LockRepository {
     if (rows.isEmpty) return;
     final now = DateTime.now().millisecondsSinceEpoch, was = rows.single['updated_at'] as int;
     await _db.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [id]);
+    RepoChanges.shared.announce(RepoKind.note, [id]);
   }
 
   /// Marks the note closed (its content is out of the database).
@@ -101,12 +103,12 @@ class LockRepository {
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
-      });
+      }).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
 
   Future<void> removeLock(String id) => _db.transaction((txn) async {
         await txn.delete('note_locks', where: 'note_id = ?', whereArgs: [id]);
         await txn.update('notes', {'lock_mode': 0}, where: 'id = ?', whereArgs: [id]);
-      });
+      }).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
 
   /// Takes everything of a note out of the database (its pen strokes, text, pictures, PDF, title, what was read from it) and
   /// gives back the files that held pictures and the PDF, for the caller to delete. The note itself stays, empty.
@@ -145,6 +147,7 @@ class LockRepository {
     } catch (_) {
       // (not every platform has a log; the rows are zeroed in the file all the same)
     }
+    RepoChanges.shared.announce(RepoKind.note, [id]);
     return files;
   }
 

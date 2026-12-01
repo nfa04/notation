@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../tags/tag_names.dart';
+import 'repo_changes.dart';
 
 /// The tags of notes (table `note_tags`): free words a person files notes under, nested with `/` ("school/maths"). A note with
 /// a tag is also found under the tags it is nested in. Names are kept as [normalizeTag] makes them.
@@ -17,6 +18,7 @@ class TagRepository {
   Stream<void> get changes => _changes.stream;
   void _changed() {
     if (!_changes.isClosed) _changes.add(null);
+    RepoChanges.shared.announce(RepoKind.tag);
   }
 
   /// The tags of every note that has any (note id -> tags).

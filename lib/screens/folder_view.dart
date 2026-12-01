@@ -5,7 +5,8 @@ import '../citations/citation_service.dart';
 import '../citations/citation_style.dart';
 import 'dart:async';
 import 'dart:io';
-import '../data/debounced_changes.dart';
+import '../data/live_query.dart';
+import '../data/repo_changes.dart';
 import '../l10n/language.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -49,7 +50,6 @@ import 'course_header.dart';
 /// Folder tree on the left, the notes of the selected folder on the right.
 class FolderView extends StatefulWidget {
   /// Tells the page it was brought to the front again (it was kept, out of sight): it reads what changed meanwhile.
-  final Listenable? refresh;
 
   /// Set to true to show the favourites (taken once: the view puts it back to false).
   final ValueNotifier<bool>? showFavourites;
@@ -86,7 +86,7 @@ class FolderView extends StatefulWidget {
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.refresh, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
+  const FolderView({super.key, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -197,7 +197,7 @@ class _FolderViewState extends State<FolderView> {
   NoteRepository get _repo => widget.repository;
 
   /// Loads again when notes, folders or tags change under the list (an agent, a sync).
-  StreamSubscription<void>? _live;
+  late final LiveQuery<void> _live = LiveQuery<void>(query: _reload, onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note, RepoKind.folder, RepoKind.tag}));
 
   void _wantFavourites() {
     if (widget.showFavourites?.value != true) return;
@@ -211,19 +211,15 @@ class _FolderViewState extends State<FolderView> {
   @override
   void initState() {
     super.initState();
-    widget.refresh?.addListener(_reload);
     widget.showFavourites?.addListener(_wantFavourites);
     _wantFavourites();
     _reload().then((_) => _loadSort());
-    _live = debouncedChanges([_repo.changes, _repo.created, widget.tags?.changes,]).listen((_) {
-      if (mounted) _reload();
-    });
+    _live.start(runNow: false);
   }
 
   @override
   void dispose() {
-    _live?.cancel();
-    widget.refresh?.removeListener(_reload);
+    _live.dispose();
     widget.showFavourites?.removeListener(_wantFavourites);
     super.dispose();
   }

@@ -86,7 +86,8 @@ import '../widgets/notation_logo.dart';
 import '../widgets/notation_sidebar.dart';
 import 'folder_view.dart';
 import '../data/note_data.dart' show NoteSummary, isUntitled;
-import '../data/debounced_changes.dart';
+import '../data/live_query.dart';
+import '../data/repo_changes.dart';
 import 'bulk_note_actions.dart' show selectionBarsShowing;
 import 'fixed_page_note_editor.dart';
 import '../style/motion.dart';
@@ -324,12 +325,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
 
   /// Rung when a kept page (dashboard, folders, calendar) comes to the front again: what changed while it was away is read.
-  final _pageRefresh = _Refresh();
 
   /// The starred notes the bar shows under the places (the newest first), and the request to show them all in the folder view.
   List<NoteSummary> _sideFavourites = const [];
   final _showFavourites = ValueNotifier<bool>(false);
-  StreamSubscription<void>? _favouritesLive;
+  late final LiveQuery<void> _favouritesLive = LiveQuery<void>(query: _loadSideFavourites, onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note}));
 
   Future<void> _loadSideFavourites() async {
     final all = await _app.repository.listNotes();
@@ -568,7 +568,6 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         });
       }
       if (_kept.length > _keptMax) WidgetsBinding.instance.addPostFrameCallback((_) => _expireKept());
-      if (focused != null && focused != before && _alive.contains(focused) && const {0, 1, 2}.contains(_pageOf(focused))) WidgetsBinding.instance.addPostFrameCallback((_) => _pageRefresh.ring());
       // (sessions moved or deleted in the calendar app are seen as soon as the study plans come to the front)
       if (focused != null && focused != before && _pageOf(focused) == 10) unawaited(_app.planner?.refresh(lookAtCalendar: true));
       if (focused != null && _isGraph(focused)) _lastGraph = focused;
@@ -1101,7 +1100,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void dispose() {
     phoneNavItems.removeListener(_navChosen);
-    _favouritesLive?.cancel();
+    _favouritesLive.dispose();
     _showFavourites.dispose();
     _notesChat?.dispose();
     _notesDraft.dispose();
@@ -1120,7 +1119,6 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _app.extensions?.removeListener(_syncCommandKeys);
     _graphs.removeListener(_graphsChanged);
     _focusedPane.dispose();
-    _pageRefresh.dispose();
     _railSlide.dispose();
     super.dispose();
   }
@@ -1203,8 +1201,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       if (mounted) phoneNavItems.value = decodePhoneNav(v);
     });
     phoneNavItems.addListener(_navChosen);
-    _loadSideFavourites();
-    _favouritesLive = debouncedChanges([_app.repository.changes, _app.repository.created]).listen((_) => _loadSideFavourites());
+    _favouritesLive.start();
     unawaited(_restoreTabs());
     unawaited(_restoreSidebarOrder());
     _app.repository.settings.get(_railHiddenKey).then((v) {
@@ -1516,7 +1513,6 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           tags: _app.tags,
           reminders: _app.reminders,
           onOpenNote: (id) => _go(index: 3, note: id),
-          refresh: _pageRefresh,
           showFavourites: _showFavourites,
           // (courses go with learning: their cards, their exams and their grades)
           courses: _learnOn ? _app.courses : null,
@@ -1551,7 +1547,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           ),
           // (every question reads all the notes: reading one more by its id is not asked about)
           granted: const {ExtensionPermission.notesReadAll},
-          onChanged: _pageRefresh.ring,
+          onChanged: RepoChanges.shared.announceAll,
           loadChat: () => _app.repository.settings.get('assistant_chat:all'),
           saveChat: (json) => json == null ? _app.repository.settings.remove('assistant_chat:all') : _app.repository.settings.set('assistant_chat:all', json),
         )
@@ -1584,7 +1580,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           onOpen: _openFromSearch,
         );
       case 2:
-        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, refresh: _pageRefresh);
+        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style);
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
         return LearningHub(repository: _app.repository, planner: _studyOn ? _app.planner : null, cards: _cardsOn ? _app.cards : null, courses: _app.courses, onOpenNoteAt: (id, page) => _openAtPage(id, page));
@@ -1620,7 +1616,6 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           onJoinSession: _app.collab == null || !_f(Feature.live) ? null : _joinByLink,
           sync: _app.sync,
           onOpenNote: (id) => _go(index: 3, note: id),
-          refresh: _pageRefresh,
         );
     }
   }
@@ -1904,6 +1899,3 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   }
 }
 
-class _Refresh extends ChangeNotifier {
-  void ring() => notifyListeners();
-}
