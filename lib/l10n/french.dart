@@ -2000,6 +2000,7 @@ const frenchTexts = <String, String>{
   'The connection to the other device was lost': 'La connexion à l’autre appareil a été perdue',
   'The other device did not answer': 'L’autre appareil n’a pas répondu',
   'The other device did not follow the protocol': 'L’autre appareil n’a pas suivi le protocole',
+  'A file that came over does not match what the other device said it was; it was not taken.': 'Un fichier reçu ne correspond pas à ce que l’autre appareil avait annoncé ; il n’a pas été pris.',
   'The other device runs a different version of the sync': 'L’autre appareil utilise une autre version de la synchronisation',
   'The other device did not say who it is': 'L’autre appareil n’a pas dit qui il est',
   'The other devices have another key for this device than the one it signs with, so they refuse it. Sign out of the profile on this device and sign in again.': 'Les autres appareils ont une autre clé pour celui-ci que celle avec laquelle il signe, donc ils le refusent. Déconnectez-vous du profil sur cet appareil, puis reconnectez-vous.',

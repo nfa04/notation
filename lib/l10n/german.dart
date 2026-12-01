@@ -2027,6 +2027,7 @@ const germanTexts = <String, String>{
   'The connection to the other device was lost': 'Die Verbindung zum anderen Gerät ging verloren',
   'The other device did not answer': 'Das andere Gerät hat nicht geantwortet',
   'The other device did not follow the protocol': 'Das andere Gerät hat sich nicht ans Protokoll gehalten',
+  'A file that came over does not match what the other device said it was; it was not taken.': 'Eine Datei, die ankam, entspricht nicht dem, was das andere Gerät angegeben hat; sie wurde nicht übernommen.',
   'The other device runs a different version of the sync': 'Das andere Gerät nutzt eine andere Version der Synchronisierung',
   'The other device did not say who it is': 'Das andere Gerät hat nicht gesagt, wer es ist',
   'The other devices have another key for this device than the one it signs with, so they refuse it. Sign out of the profile on this device and sign in again.': 'Die anderen Geräte haben für dieses Gerät einen anderen Schlüssel als den, mit dem es signiert, und lehnen es deshalb ab. Melde dich auf diesem Gerät vom Profil ab und wieder an.',

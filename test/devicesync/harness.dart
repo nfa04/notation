@@ -74,7 +74,7 @@ class Device {
 
   Future<String> text(String id) async => (await repo.loadNote(id))!.documentText;
 
-  SyncSession session(PeerChannel channel, SyncSecret secret, String room, {PairingOffer? offer, PairingJoin? join, Duration step = const Duration(seconds: 5), String? liveNote, Future<Uint8List?> Function(String, String)? liveSecretFor, SyncedAccounts? accounts, bool lazyNotes = false, Future<bool> Function(int count, String from)? confirmBulkDelete, Uint8List? Function(String peerId)? rotationFor, Future<void> Function(String peerId)? rotationDelivered, Future<void> Function(Uint8List secret, String peerId)? onRotation}) => SyncSession(
+  SyncSession session(PeerChannel channel, SyncSecret secret, String room, {PairingOffer? offer, PairingJoin? join, Duration step = const Duration(seconds: 5), String? liveNote, Future<Uint8List?> Function(String, String)? liveSecretFor, SyncedAccounts? accounts, bool lazyNotes = false, bool splitFiles = true, Future<bool> Function(int count, String from)? confirmBulkDelete, Uint8List? Function(String peerId)? rotationFor, Future<void> Function(String peerId)? rotationDelivered, Future<void> Function(Uint8List secret, String peerId)? onRotation}) => SyncSession(
         channel: channel,
         secret: secret,
         roomName: room,
@@ -90,6 +90,7 @@ class Device {
         liveSecretFor: liveSecretFor,
         accounts: accounts,
         lazyNotes: lazyNotes,
+        splitFiles: splitFiles,
         confirmBulkDelete: confirmBulkDelete,
         rotationFor: rotationFor,
         rotationDelivered: rotationDelivered,
