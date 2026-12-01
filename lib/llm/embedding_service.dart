@@ -149,6 +149,12 @@ class EmbeddingService extends ModelFilesService implements TextEmbedder {
   Future<void> _queue = Future.value();
 
   @override
+  bool get loadedInMemory => _session != null;
+
+  @override
+  double get memoryFactor => 2;
+
+  @override
   Future<void> unload() async {
     _unloadTimer?.cancel();
     _tokenizer = null;
@@ -158,7 +164,7 @@ class EmbeddingService extends ModelFilesService implements TextEmbedder {
 
   @override
   Future<Float32List> embed(String text) {
-    final result = _queue.then((_) => _embed(text));
+    final result = _queue.then((_) => whileInUse(() => _embed(text)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
@@ -178,6 +184,7 @@ class EmbeddingService extends ModelFilesService implements TextEmbedder {
       final windows = (spec.unigram ? (_tokenizer as UnigramTokenizer).windows(text) : (_tokenizer as WordPieceTokenizer).windows(text));
       final total = Float32List(_width);
       final path = (await file('model.onnx')).path;
+      if (_session == null) await reserveMemory();
       for (final ids in windows) {
         final out = await _run(path, ids, spec.tokenTypes, _width);
         // the mean of the tokens is the vector of the window

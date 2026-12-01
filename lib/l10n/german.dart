@@ -4682,4 +4682,13 @@ const germanTexts = <String, String>{
   'Backed up {n} notes as {path}': '{n} Notizen gesichert als {path}',
   'Could not back up the library: {error}': 'Die Bibliothek konnte nicht gesichert werden: {error}',
   'Library': 'Bibliothek',
+  'Downloaded models': 'Heruntergeladene Modelle',
+  'Counting ...': 'Wird gezählt ...',
+  'The models on this device take {size} in all.': 'Die Modelle auf diesem Gerät belegen insgesamt {size}.',
+  '{n} GB': '{n} GB',
+  'Remove the files?': 'Dateien entfernen?',
+  'Assistant model': 'Assistenzmodell',
+  'Titles for tasks': 'Titel für Aufgaben',
+  'Search by meaning': 'Suche nach Bedeutung',
+  'Handwriting (PaddleOCR-VL)': 'Handschrift (PaddleOCR-VL)',
 };

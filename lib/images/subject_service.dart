@@ -80,10 +80,19 @@ class SubjectService extends ModelFilesService {
   /// What the model says of [picture]: null if the model is not installed.
   Future<SubjectMatte?> find(RgbaPicture picture) async {
     if (!installed) return null;
-    final model = _model ??= _open((await file(fileName)).path);
-    final answer = await model.run(subjectModelInput(picture));
-    return subjectMatteFrom(answer);
+    return whileInUse(() async {
+      if (_model == null) await reserveMemory();
+      final model = _model ??= _open((await file(fileName)).path);
+      final answer = await model.run(subjectModelInput(picture));
+      return subjectMatteFrom(answer);
+    });
   }
+
+  @override
+  bool get loadedInMemory => _model != null;
+
+  @override
+  double get memoryFactor => 4;
 
   @override
   Future<void> unload() async {

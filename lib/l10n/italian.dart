@@ -4657,4 +4657,13 @@ const italianTexts = <String, String>{
   'Backed up {n} notes as {path}': '{n} note salvate in {path}',
   'Could not back up the library: {error}': 'Non è stato possibile fare il backup della libreria: {error}',
   'Library': 'Libreria',
+  'Downloaded models': 'Modelli scaricati',
+  'Counting ...': 'Conteggio in corso ...',
+  'The models on this device take {size} in all.': 'I modelli su questo dispositivo occupano {size} in tutto.',
+  '{n} GB': '{n} GB',
+  'Remove the files?': 'Rimuovere i file?',
+  'Assistant model': 'Modello dell\'assistente',
+  'Titles for tasks': 'Titoli delle attività',
+  'Search by meaning': 'Ricerca per significato',
+  'Handwriting (PaddleOCR-VL)': 'Scrittura a mano (PaddleOCR-VL)',
 };

@@ -104,6 +104,17 @@ class OnnxChatProvider extends ModelFilesService implements TextModelProvider, S
     notifyListeners();
   }
 
+  /// All the sizes that are downloaded count, not only the one chosen.
+  @override
+  Future<int> diskBytes() async {
+    final root = await _modelsRoot();
+    var total = 0;
+    for (final s in specs) {
+      total += await ModelFilesService.directoryBytes(Directory(p.join(root.path, s.folder)));
+    }
+    return total;
+  }
+
   @override
   Future<void> remove() async {
     await super.remove();
@@ -183,6 +194,9 @@ class OnnxChatProvider extends ModelFilesService implements TextModelProvider, S
   Future<void> _queue = Future.value();
 
   @override
+  bool get loadedInMemory => _model != null;
+
+  @override
   Future<void> unload() async {
     _unloadTimer?.cancel();
     final model = _model;
@@ -214,7 +228,7 @@ class OnnxChatProvider extends ModelFilesService implements TextModelProvider, S
     void Function(String partial)? onPartial,
     AiCancel? cancel,
   }) {
-    final result = _queue.then((_) => _complete(prompt, maxTokens, onPartial, cancel));
+    final result = _queue.then((_) => whileInUse(() => _complete(prompt, maxTokens, onPartial, cancel)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
@@ -228,6 +242,7 @@ class OnnxChatProvider extends ModelFilesService implements TextModelProvider, S
     try {
       if (_loadedSpec != null && _loadedSpec!.id != spec.id) await unload(); // another model was chosen meanwhile
       final tokenizer = _tokenizer ??= QwenTokenizer.parse(await (await file('tokenizer.json')).readAsString());
+      if (_model == null) await reserveMemory();
       final model = _model ??= await _open((await file(spec.modelFile)).path, spec);
       _loadedSpec = spec;
       final parts = chat(prompt, thinking: spec.thinking);

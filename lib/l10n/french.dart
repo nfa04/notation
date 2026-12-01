@@ -4657,4 +4657,13 @@ const frenchTexts = <String, String>{
   'Backed up {n} notes as {path}': '{n} notes sauvegardées dans {path}',
   'Could not back up the library: {error}': 'La bibliothèque n\'a pas pu être sauvegardée : {error}',
   'Library': 'Bibliothèque',
+  'Downloaded models': 'Modèles téléchargés',
+  'Counting ...': 'Calcul en cours ...',
+  'The models on this device take {size} in all.': 'Les modèles sur cet appareil occupent {size} en tout.',
+  '{n} GB': '{n} Go',
+  'Remove the files?': 'Supprimer les fichiers ?',
+  'Assistant model': 'Modèle de l\'assistant',
+  'Titles for tasks': 'Titres des tâches',
+  'Search by meaning': 'Recherche par sens',
+  'Handwriting (PaddleOCR-VL)': 'Écriture manuscrite (PaddleOCR-VL)',
 };

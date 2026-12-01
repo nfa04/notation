@@ -346,6 +346,12 @@ class MathService extends ModelFilesService implements InkRecognizer {
   }
 
   @override
+  bool get loadedInMemory => _teller != null;
+
+  @override
+  double get memoryFactor => 1.5;
+
+  @override
   Future<void> unload() async {
     // (the formula reader of Pix2Text is opened for each formula and closed after it; TexTeller keeps its sessions for a while)
     final teller = _teller;
@@ -401,7 +407,8 @@ class MathService extends ModelFilesService implements InkRecognizer {
 
   Future<String> _recognizeWithTexTeller(List<DrawingStroke> ink, {double penScale = 1, bool again = true}) {
     // (one formula at a time: the model keeps its sessions between formulas)
-    final result = _turn.then((_) async {
+    final result = _turn.then((_) => whileInUse(() async {
+      if (_teller == null) await reserveMemory();
       final teller = _teller ??= await _openTeller((await file(_weights.file)).path, (await file('decoder.onnx')).path);
       final vocab = _tellerVocab ??= MathVocab.parse(await _loadTellerVocab());
       Future<TexTellerReading> look(double pen) async {
@@ -419,7 +426,7 @@ class MathService extends ModelFilesService implements InkRecognizer {
         }
       }
       return texTellerLatex(vocab, best.ids);
-    });
+    }));
     _turn = result.then<void>((_) {}, onError: (_) {});
     return result;
   }

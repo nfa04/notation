@@ -126,6 +126,9 @@ class GlmOnnxReader with WidgetsBindingObserver {
     }
   }
 
+  /// Whether any of the networks is open.
+  bool get isOpen => _vision != null || _language != null || _table != null;
+
   /// Lets go of the networks (after the reading going on now, if one is).
   Future<void> close() {
     final done = _turn.then((_) => _close());

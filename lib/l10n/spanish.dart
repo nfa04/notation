@@ -4657,4 +4657,13 @@ const spanishTexts = <String, String>{
   'Backed up {n} notes as {path}': '{n} notas guardadas en {path}',
   'Could not back up the library: {error}': 'No se pudo hacer la copia de la biblioteca: {error}',
   'Library': 'Biblioteca',
+  'Downloaded models': 'Modelos descargados',
+  'Counting ...': 'Calculando ...',
+  'The models on this device take {size} in all.': 'Los modelos de este dispositivo ocupan {size} en total.',
+  '{n} GB': '{n} GB',
+  'Remove the files?': '¿Quitar los archivos?',
+  'Assistant model': 'Modelo del asistente',
+  'Titles for tasks': 'Títulos de tareas',
+  'Search by meaning': 'Búsqueda por significado',
+  'Handwriting (PaddleOCR-VL)': 'Escritura a mano (PaddleOCR-VL)',
 };
