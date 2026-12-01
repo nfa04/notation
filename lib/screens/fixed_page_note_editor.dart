@@ -168,6 +168,7 @@ import '../models/canvas_view.dart';
 import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
+import 'selection_controller.dart';
 import '../models/region_fill.dart';
 import '../models/connector.dart';
 import '../images/picture_edit.dart';
@@ -1285,10 +1286,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The guides: an overlay (thirds...), the vanishing points of a perspective drawing (as parts of the page, so that they are the same on
   /// every page), a ruler or set square on one page, whether lines follow them, and what the line being drawn follows.
-  GuideOverlay _guideOverlay = GuideOverlay.none;
-  List<Offset> _vanishing = const [];
-  DrawingAid? _aid;
-  bool _snapToGuides = true;
   GuideSnapper? _snapper;
 
   /// The layers of the note, and the one new lines are drawn on (see `layers.dart`).
@@ -1296,14 +1293,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   String _activeLayer = baseLayerId;
 
   /// What a line is repeated as (see [Symmetry]) and the repeats of the line being drawn, which are lines of their own.
-  Symmetry _symmetry = Symmetry.off;
   List<DrawingStroke> _symmetryCopies = [];
   List<Offset Function(Offset)> _symmetryMaps = const [];
 
   /// Where the mirror or the centre of the turns is, as a part of the page's width and height (the middle to begin with); it is
   /// pulled by its handle on the page.
-  Offset _symmetryAt = const Offset(0.5, 0.5);
-  DateTime? _lastHandleTap;
 
   /// The line the pen for curves is making (null: none), the page it is on, what is being pulled at, where the pen was last and where
   /// it hovers.
@@ -1430,17 +1424,35 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _stylusDown = false;
 
   /// A drawing picked with a short tap: it can be dragged or deleted.
-  List<DrawingStroke> _selection = [];
-  int _selectedStrokePage = -1;
-
-  /// The lines shown while something is moved, where it lines up with another thing, and the page they are on.
-  List<AlignLine> _alignLines = const [];
-  int _alignPage = -1;
-
-  /// What else the lasso took in: text boxes and pictures. They are moved and
-  /// deleted together with the drawings, all on [_selectedStrokePage].
-  List<TextBoxWidgetModel> _groupBoxes = [];
-  List<ImageItem> _groupImages = [];
+  /// (the drawings, text boxes and pictures that are picked, the resize and free transform that are going on, the align lines, the
+  /// guides and the symmetry are in [_sel]; the names below read and write it)
+  final _sel = SelectionController();
+  List<DrawingStroke> get _selection => _sel.strokes;
+  set _selection(List<DrawingStroke> v) => _sel.strokes = v;
+  int get _selectedStrokePage => _sel.page;
+  set _selectedStrokePage(int v) => _sel.page = v;
+  List<AlignLine> get _alignLines => _sel.alignLines;
+  set _alignLines(List<AlignLine> v) => _sel.alignLines = v;
+  int get _alignPage => _sel.alignPage;
+  set _alignPage(int v) => _sel.alignPage = v;
+  List<TextBoxWidgetModel> get _groupBoxes => _sel.boxes;
+  set _groupBoxes(List<TextBoxWidgetModel> v) => _sel.boxes = v;
+  List<ImageItem> get _groupImages => _sel.images;
+  set _groupImages(List<ImageItem> v) => _sel.images = v;
+  TransformSession? get _xform => _sel.transform;
+  set _xform(TransformSession? v) => _sel.transform = v;
+  GuideOverlay get _guideOverlay => _sel.overlay;
+  set _guideOverlay(GuideOverlay v) => _sel.overlay = v;
+  List<Offset> get _vanishing => _sel.vanishing;
+  set _vanishing(List<Offset> v) => _sel.vanishing = v;
+  DrawingAid? get _aid => _sel.aid;
+  set _aid(DrawingAid? v) => _sel.aid = v;
+  bool get _snapToGuides => _sel.snapToGuides;
+  set _snapToGuides(bool v) => _sel.snapToGuides = v;
+  Symmetry get _symmetry => _sel.symmetry;
+  set _symmetry(Symmetry v) => _sel.symmetry = v;
+  Offset get _symmetryAt => _sel.symmetryAt;
+  set _symmetryAt(Offset v) => _sel.symmetryAt = v;
 
 
   /// The lasso tool: a shape drawn around drawings selects them.
@@ -1449,23 +1461,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   int _lassoPage = -1;
   bool _draggingStroke = false;
 
-  /// What the selection was like when a corner handle was taken (to scale from, and to take the resize back), and how far
-  /// the handle has been pulled since, in page units.
-  ({
-    List<DrawingStroke> strokes,
-    List<List<Offset>> points,
-    List<TextBoxWidgetModel> boxes,
-    List<(Offset, Size)> boxGeometry,
-    List<ImageItem> images,
-    List<(Offset, Size)> imageGeometry,
-    Offset corner,
-    Offset anchor,
-    int page,
-  })? _resizeStart;
-  Offset _resizePulled = Offset.zero;
-
-  /// The free transform that is going on (see `editor_free_transform.dart`); null when none is.
-  _TransformSession? _xform;
   Offset _downAt = Offset.zero;
   DateTime _downTime = DateTime.now();
   double _travel = 0;
@@ -2317,6 +2312,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _hover.dispose();
     _pickLoupe.dispose();
     _inkTick.dispose();
+    _sel.dispose();
     _viewTick.dispose();
     _marksTimer?.cancel();
     _spellTimer?.cancel();

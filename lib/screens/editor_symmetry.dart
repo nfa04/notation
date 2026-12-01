@@ -6,7 +6,7 @@ extension _EditorSymmetry on _FixedPageNoteEditorState {
   bool get _repeatsLines => _on(Feature.symmetry) && !_symmetry.isOff && _activeDrawTool == null && _shape != ShapeTool.connector && !_connecting;
 
   /// The centre of the symmetry on a page that is [pageHeight] high.
-  Offset _symmetryCentre(double pageHeight) => Offset(_symmetryAt.dx * _paperWidth, _symmetryAt.dy * pageHeight);
+  Offset _symmetryCentre(double pageHeight) => _sel.symmetryCentre(_paperWidth, pageHeight);
 
   /// The handle that moves the centre: a ring with a cross, over the page, dragged with the pen or a finger; a double tap brings the
   /// centre back to the middle.
@@ -21,19 +21,13 @@ extension _EditorSymmetry on _FixedPageNoteEditorState {
       height: 2 * half,
       child: ElementDragDetector(
         key: const ValueKey('symmetry-handle'),
-        onDragUpdate: (delta) => setState(() {
-          final to = c + delta;
-          _symmetryAt = Offset((to.dx / _paperWidth).clamp(0.0, 1.0), (to.dy / pageHeight).clamp(0.0, 1.0));
-        }),
+        onDragUpdate: (delta) {
+          _sel.moveSymmetry(c + delta, _paperWidth, pageHeight);
+          _sel.changed(); // (the centre is the same on every page: the pages are built again, not the editor)
+        },
+        // two taps close together bring the centre back to the middle
         onTap: () {
-          // two taps close together bring the centre back to the middle
-          final now = DateTime.now();
-          if (_lastHandleTap != null && now.difference(_lastHandleTap!) < const Duration(milliseconds: 400)) {
-            setState(() => _symmetryAt = const Offset(0.5, 0.5));
-            _lastHandleTap = null;
-          } else {
-            _lastHandleTap = now;
-          }
+          if (_sel.tapSymmetryHandle(DateTime.now())) _sel.changed();
         },
         child: Tooltip(
           message: tr('Drag to move the centre of the symmetry'),

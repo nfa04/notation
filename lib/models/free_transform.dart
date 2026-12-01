@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'canvas_models.dart';
+
 /// Free transform of drawings: the maths of distorting, perspective, skewing, rotating and warping a set of points. A transform is
 /// a [PointMap]; the editor applies it to the points of the selected lines.
 typedef PointMap = Offset Function(Offset p);
@@ -175,4 +177,56 @@ class WarpGrid {
     }
   }
   return (points: out, pressures: outPr);
+}
+
+/// How the selected drawings are being bent (see [TransformSession]).
+enum TransformKind { distort, perspective, skew, rotate, warp }
+
+/// One go at transforming the selected drawings, from the button until "done" or "cancel". Every change is made from the lines as
+/// they were when the kind was chosen ([base]); the whole go is one step to take back, to the lines as they were at [start].
+class TransformSession {
+  final int page;
+  final List<DrawingStroke> strokes;
+  final List<List<Offset>> startPoints;
+  final List<List<int>?> startPressures;
+  List<List<Offset>> basePoints;
+  List<List<int>?> basePressures;
+  Rect bounds;
+  List<Offset> quad;
+  WarpGrid? grid;
+  TransformKind kind = TransformKind.distort;
+
+  /// While a handle is held: what the quad / net was when it was taken, and how far it has been pulled (page units).
+  List<Offset>? dragQuad;
+  WarpGrid? dragGrid;
+  Offset pulled = Offset.zero;
+
+  TransformSession(this.page, this.strokes)
+      : startPoints = [for (final s in strokes) List.of(s.points)],
+        startPressures = [for (final s in strokes) s.pressures == null ? null : List.of(s.pressures!)],
+        basePoints = [for (final s in strokes) List.of(s.points)],
+        basePressures = [for (final s in strokes) s.pressures == null ? null : List.of(s.pressures!)],
+        bounds = Rect.zero,
+        quad = const [] {
+    _measure();
+  }
+
+  void _measure() {
+    var r = boundsOfPoints(basePoints.expand((p) => p));
+    if (r.width < 1) r = Rect.fromCenter(center: r.center, width: 1, height: r.height);
+    if (r.height < 1) r = Rect.fromCenter(center: r.center, width: r.width, height: 1);
+    bounds = r;
+    quad = quadOf(r);
+    grid = null;
+  }
+
+  /// Makes what the lines are now the start of the next kind of change.
+  void rebase() {
+    basePoints = [for (final s in strokes) List.of(s.points)];
+    basePressures = [for (final s in strokes) s.pressures == null ? null : List.of(s.pressures!)];
+    _measure();
+  }
+
+  /// The place of all that is moved, for the tools to sit above.
+  Rect get area => kind == TransformKind.warp && grid != null ? boundsOfPoints(grid!.points) : boundsOfPoints(quad);
 }

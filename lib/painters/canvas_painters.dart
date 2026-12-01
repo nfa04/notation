@@ -914,5 +914,5 @@ class LassoPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant LassoPainter old) => true;
+  bool shouldRepaint(covariant LassoPainter old) => old.color != color || old.points.length != points.length || !identical(old.points, points);
 }

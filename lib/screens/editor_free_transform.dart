@@ -1,57 +1,5 @@
 part of 'fixed_page_note_editor.dart';
 
-/// How the selected drawings are being bent (see [_TransformSession]).
-enum TransformKind { distort, perspective, skew, rotate, warp }
-
-/// One go at transforming the selected drawings, from the button until "done" or "cancel". Every change is made from the lines as
-/// they were when the kind was chosen ([base]); the whole go is one step to take back, to the lines as they were at [start].
-class _TransformSession {
-  final int page;
-  final List<DrawingStroke> strokes;
-  final List<List<Offset>> startPoints;
-  final List<List<int>?> startPressures;
-  List<List<Offset>> basePoints;
-  List<List<int>?> basePressures;
-  Rect bounds;
-  List<Offset> quad;
-  WarpGrid? grid;
-  TransformKind kind = TransformKind.distort;
-
-  /// While a handle is held: what the quad / net was when it was taken, and how far it has been pulled (page units).
-  List<Offset>? dragQuad;
-  WarpGrid? dragGrid;
-  Offset pulled = Offset.zero;
-
-  _TransformSession(this.page, this.strokes)
-      : startPoints = [for (final s in strokes) List.of(s.points)],
-        startPressures = [for (final s in strokes) s.pressures == null ? null : List.of(s.pressures!)],
-        basePoints = [for (final s in strokes) List.of(s.points)],
-        basePressures = [for (final s in strokes) s.pressures == null ? null : List.of(s.pressures!)],
-        bounds = Rect.zero,
-        quad = const [] {
-    _measure();
-  }
-
-  void _measure() {
-    var r = boundsOfPoints(basePoints.expand((p) => p));
-    if (r.width < 1) r = Rect.fromCenter(center: r.center, width: 1, height: r.height);
-    if (r.height < 1) r = Rect.fromCenter(center: r.center, width: r.width, height: 1);
-    bounds = r;
-    quad = quadOf(r);
-    grid = null;
-  }
-
-  /// Makes what the lines are now the start of the next kind of change.
-  void rebase() {
-    basePoints = [for (final s in strokes) List.of(s.points)];
-    basePressures = [for (final s in strokes) s.pressures == null ? null : List.of(s.pressures!)];
-    _measure();
-  }
-
-  /// The place of all that is moved, for the tools to sit above.
-  Rect get area => kind == TransformKind.warp && grid != null ? boundsOfPoints(grid!.points) : boundsOfPoints(quad);
-}
-
 extension _EditorFreeTransform on _FixedPageNoteEditorState {
   /// The drawings the transform works on: the selected lines (a connector follows what it joins, so it is left out; text boxes and
   /// pictures cannot be bent and stay where they are).
@@ -62,7 +10,7 @@ extension _EditorFreeTransform on _FixedPageNoteEditorState {
   void _beginTransform() {
     if (!_mayTransform) return;
     final page = _selectedStrokePage;
-    setState(() => _xform = _TransformSession(page, _transformable));
+    setState(() => _xform = TransformSession(page, _transformable));
   }
 
   void _setTransformKind(TransformKind kind) {
@@ -87,7 +35,7 @@ extension _EditorFreeTransform on _FixedPageNoteEditorState {
     });
   }
 
-  /// Puts the lines where the quad / net says, from [_TransformSession.basePoints].
+  /// Puts the lines where the quad / net says, from [TransformSession.basePoints].
   void _applyTransform() {
     final x = _xform;
     if (x == null) return;
@@ -126,7 +74,7 @@ extension _EditorFreeTransform on _FixedPageNoteEditorState {
     });
   }
 
-  void _restoreStart(_TransformSession x) {
+  void _restoreStart(TransformSession x) {
     for (var i = 0; i < x.strokes.length; i++) {
       x.strokes[i].points
         ..clear()
@@ -200,16 +148,15 @@ extension _EditorFreeTransform on _FixedPageNoteEditorState {
     final x = _xform;
     if (x == null || x.dragQuad == null) return;
     x.pulled += turnedBy(screenDelta, -_viewTurn) / _pageScale;
-    setState(() {
-      if (net != null && x.dragGrid != null) {
-        x.grid = net(x.dragGrid!, x.pulled);
-      } else if (quad != null) {
-        final next = quad(x.dragQuad!, x.pulled);
-        if (Homography.rectToQuad(x.bounds, next) == null) return; // (a shape that folds is not followed)
-        x.quad = next;
-      }
-      _applyTransform();
-    });
+    if (net != null && x.dragGrid != null) {
+      x.grid = net(x.dragGrid!, x.pulled);
+    } else if (quad != null) {
+      final next = quad(x.dragQuad!, x.pulled);
+      if (Homography.rectToQuad(x.bounds, next) == null) return; // (a shape that folds is not followed)
+      x.quad = next;
+    }
+    _applyTransform();
+    _sel.changed(x.page); // (the page it is on is built again, not the editor)
   }
 
   Widget _handleDot(Offset at, String key, {required void Function(Offset delta) onPull, bool square = false, Color? fill}) {
@@ -332,7 +279,7 @@ extension _EditorFreeTransform on _FixedPageNoteEditorState {
     return mid + normal * 36 * _uiScale;
   }
 
-  Offset? _rotateHandleAt(_TransformSession x) => x.kind == TransformKind.rotate ? _rotateHandleOf(x.quad) : null;
+  Offset? _rotateHandleAt(TransformSession x) => x.kind == TransformKind.rotate ? _rotateHandleOf(x.quad) : null;
 
   /// The buttons of the transform, over the frame: the kinds, start again, cancel and done.
   Widget _transformBar(int pageIndex) {

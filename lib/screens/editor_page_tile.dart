@@ -30,6 +30,60 @@ class _SharpPatch {
   void dispose() => image.dispose();
 }
 
+/// A page's tile that is built again when the selection controller says something on this page moved (a handle that is pulled, a thing
+/// that is dragged), and for a change of the guides or the symmetry (which are on every page). The editor is not built for it.
+class _SelectionScoped extends StatefulWidget {
+  final int index;
+  final SelectionController controller;
+  final Widget Function() build;
+  const _SelectionScoped({required this.index, required this.controller, required this.build});
+
+  @override
+  State<_SelectionScoped> createState() => _SelectionScopedState();
+}
+
+class _SelectionScopedState extends State<_SelectionScoped> {
+  /// The change of the controller this tile was last built for (or knew it need not be).
+  int _seen = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(_SelectionScoped old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    final c = widget.controller;
+    // a change on another page, and the only one since this was built: nothing here moved
+    if (_seen + 1 == c.version && c.lastPage != null && c.lastPage != widget.index) {
+      _seen = c.version;
+      return;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _seen = widget.controller.version;
+    return widget.build();
+  }
+}
+
 /// Tells the editor while a page is built (on screen or about to be): the work for a page that is shown is never dropped.
 class _BuiltPage extends StatefulWidget {
   final int index;
