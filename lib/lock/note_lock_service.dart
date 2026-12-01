@@ -174,6 +174,7 @@ class NoteLockService extends ChangeNotifier {
         deviceAuth = deviceAuth ?? LocalDeviceAuth(),
         vault = vault ?? const KeystoreVault() {
     repository.locks.afterSave = _refresh;
+    repository.locks.flushSealed = _flushOne;
   }
 
   /// To be run once when the app starts, before any note is opened: notes that were open when the app stopped have their content
@@ -201,6 +202,18 @@ class NoteLockService extends ChangeNotifier {
 
   /// Overwrites a file with zeros and deletes it. Flash storage gives no guarantee that the blocks overwritten are the ones that held
   /// the file (it remaps writes), so this only makes the content harder to get back, as `secure_delete` does for the database.
+  static Future<void> wipeFile(String path) => _wipe(path);
+
+  /// The sync replaced the lock of [noteId] (or took it off): what this device kept to open the old one is dropped.
+  Future<void> lockReplacedBySync(String noteId) async {
+    await vault.delete(noteId);
+    await _cleared(noteId);
+    _keys.remove(noteId);
+    _forgetRefresh(noteId);
+    repository.locks.unlocked.remove(noteId);
+    notifyListeners();
+  }
+
   static Future<void> _wipe(String path) async {
     try {
       final f = File(path);
@@ -259,6 +272,16 @@ class NoteLockService extends ChangeNotifier {
     if (wait <= Duration.zero) return _refreshNow(noteId);
     _refreshTimers[noteId] ??= Timer(wait, () => _refreshNow(noteId));
     return Future<void>.value();
+  }
+
+  /// Has the encrypted copy of [noteId] as current as its last save (for the sync, which sends the copy with the note's version).
+  Future<void> _flushOne(String noteId) async {
+    if (!_keys.containsKey(noteId)) return;
+    if (_refreshTimers.containsKey(noteId)) {
+      await _refreshNow(noteId);
+    } else {
+      await (_queuedRefresh[noteId] ?? Future<void>.value());
+    }
   }
 
   /// Writes what is waiting for the end of its window now, for every open note. [outOfSight] (the app left the screen) also lets later
@@ -355,6 +378,7 @@ class NoteLockService extends ChangeNotifier {
     if (bytes == null) throw StateError('There is no such note.');
     final (row, dataKey) = await _newLock(mode, secret, bytes, open: true);
     await repository.locks.putLock(noteId, row);
+    await repository.locks.touch(noteId); // (a new version: the other devices of the profile take the lock)
     if (allowDevice) await vault.write(noteId, _vaultValue(dataKey));
     _keys[noteId] = dataKey;
     // the note is open now: the person has just set the lock
@@ -541,6 +565,7 @@ class NoteLockService extends ChangeNotifier {
   Future<bool> removeLock(String noteId) async {
     if (!repository.locks.unlocked.contains(noteId)) return false;
     await repository.locks.removeLock(noteId);
+    await repository.locks.touch(noteId); // (newer than the locked version: the other devices take the plain note and drop their lock)
     await vault.delete(noteId);
     await _cleared(noteId);
     _keys.remove(noteId);
@@ -560,6 +585,7 @@ class NoteLockService extends ChangeNotifier {
         if (bytes == null) return false;
         final (row, dataKey) = await _newLock(lock.mode, newSecret, bytes, open: true);
         await repository.locks.putLock(noteId, row);
+        await repository.locks.touch(noteId); // (a new data key: the other devices take the new lock)
         _keys[noteId] = dataKey;
         _forgetRefresh(noteId);
         if (allowDevice) {

@@ -26,6 +26,10 @@ class ScopedSyncLibrary extends SyncLibrary {
   /// what the person has stays.
   bool rootDeleted = false;
 
+  /// Shares are plain files: a locked note is never put in one in any form, and a lock is never taken from one.
+  @override
+  bool get carriesLocks => false;
+
   // ignore: use_super_parameters
   ScopedSyncLibrary(SyncLibrary base, this.scope, {this.targetFolderId}) : super.sharing(base);
 

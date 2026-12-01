@@ -354,7 +354,15 @@ Future<void> _start() async {
   final sync = DeviceSyncService(
     settings: settings,
     keys: const KeystoreSyncKeys(),
-    library: SyncLibrary(db, repository, noteFiles, settings),
+    library: SyncLibrary(db, repository, noteFiles, settings)
+      ..onLockChanged = (id, {required locked}) async {
+        // a note that was locked on another device is out of this one's database now: what is kept beside it goes too
+        if (locked) {
+          await history.forgetNote(id);
+          await audio.removeAllFor(id);
+        }
+        await locks.lockReplacedBySync(id);
+      },
     profile: ProfileSync(profile),
     serverOf: () => collab.server,
     iceServers: () => ice.servers,

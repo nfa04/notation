@@ -11,7 +11,10 @@ import '../data/brush_library.dart';
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../lock/lock_crypto.dart' show sameBytes;
 import '../data/safe_names.dart';
+import '../lock/note_lock_service.dart' show NoteLockService;
+import 'sealed_lock.dart';
 import '../data/settings_repository.dart';
 import '../graph/graph_model.dart' show KnowledgeGraph;
 import '../l10n/language.dart';
@@ -95,7 +98,12 @@ class SyncNote {
   /// The versions this one grew from, newest first (as far as the device that tells of it knows; see `sync_lineage`).
   final List<int> ancestors;
 
-  const SyncNote(this.id, this.version, this.created, this.folderId, this.favorite, this.deletedAt, {this.marks = const {}, this.ancestors = const []});
+  /// Whether the note is locked on the device that tells of it: what comes of it is its sealed lock ([SealedLock]), never its content.
+  final bool locked;
+
+  const SyncNote(this.id, this.version, this.created, this.folderId, this.favorite, this.deletedAt, {this.marks = const {}, this.ancestors = const [], this.locked = false});
+
+  SyncNote asLocked() => locked ? this : SyncNote(id, version, created, folderId, favorite, deletedAt, marks: marks, ancestors: ancestors, locked: true);
 
   /// A text that is the same when the note is in the same place (the trash time is left out: it is when, not whether).
   String get meta => '${folderId ?? ''}|${favorite ? 1 : 0}|${deletedAt == null ? 0 : 1}';
@@ -113,6 +121,7 @@ class SyncNote {
         'del': deletedAt,
         if (marks.isNotEmpty) 'b': {for (final e in marks.entries) e.key: [e.value.version, e.value.meta]},
         if (ancestors.isNotEmpty) 'a': ancestors,
+        if (locked) 'lock': 1,
       };
 
   static SyncNote fromJson(Map j) => SyncNote(j['id'] as String, j['v'] as int, (j['c'] as int?) ?? 0, j['f'] as String?, j['star'] == true, j['del'] as int?,
@@ -121,7 +130,8 @@ class SyncNote {
           if (e.key is String && e.value is List && (e.value as List).length == 2 && (e.value as List)[0] is int && (e.value as List)[1] is String)
             e.key as String: (version: (e.value as List)[0] as int, meta: (e.value as List)[1] as String),
       },
-      ancestors: [for (final v in (j['a'] is List ? j['a'] as List : const [])) if (v is int) v]);
+      ancestors: [for (final v in (j['a'] is List ? j['a'] as List : const [])) if (v is int) v],
+      locked: j['lock'] == 1);
 }
 
 /// A graph that was made on a device as the manifest tells of it (the picture is asked for when it is wanted). [uid] names it on every
@@ -208,6 +218,11 @@ class SyncTomb {
 class SyncManifest {
   final List<SyncFolder> folders;
   final List<SyncNote> notes;
+
+  /// The notes that are locked on the device: a line each, as for [notes], but in a list of their own (key `locked`). A device of a
+  /// version before locks travelled does not know the key and so never sees these as notes: it neither asks for them nor takes their
+  /// absence from its own list for a deletion (deletions are [tombs] only).
+  final List<SyncNote> lockedNotes;
   final List<SyncSettingValue> settings;
   final List<SyncTomb> tombs;
 
@@ -220,14 +235,19 @@ class SyncManifest {
   final List<String>? cardPictures;
 
   const SyncManifest(this.folders, this.notes, this.settings, this.tombs, {
+    this.lockedNotes = const [],
     this.graphs = const [],
     this.cards,
     this.cardPictures,
   });
 
+  /// Every note the device tells of, locked or not.
+  List<SyncNote> get allNotes => lockedNotes.isEmpty ? notes : [...notes, ...lockedNotes];
+
   Map<String, Object?> toJson() => {
         'folders': [for (final f in folders) f.toJson()],
         'notes': [for (final n in notes) n.toJson()],
+        if (lockedNotes.isNotEmpty) 'locked': [for (final n in lockedNotes) n.toJson()],
         'settings': [for (final s in settings) s.toJson()],
         'tombs': [for (final t in tombs) t.toJson()],
     if (graphs.isNotEmpty) 'graphs': [for (final g in graphs) g.toJson()],
@@ -240,6 +260,7 @@ class SyncManifest {
         [for (final n in (j['notes'] as List? ?? const [])) SyncNote.fromJson(n as Map)],
         [for (final s in (j['settings'] as List? ?? const [])) SyncSettingValue.fromJson(s as Map)],
         [for (final t in (j['tombs'] as List? ?? const [])) SyncTomb.fromJson(t as Map)],
+        lockedNotes: [for (final n in (j['locked'] is List ? j['locked'] as List : const [])) if (n is Map) SyncNote.fromJson(n).asLocked()],
     graphs: [
       for (final g in (j['graphs'] as List? ?? const []))
         SyncGraph.fromJson(g as Map),
@@ -286,7 +307,8 @@ class _SyncState {
 /// The notes, folders and settings of this device, for syncing: what there is ([manifest]), what to take from another device
 /// ([plan]), and taking it in. Notes travel as note files (`.uninote`), so everything in a note goes with it.
 ///
-/// Notes that are locked are never part of it. A note, folder or setting is replaced by the newer one; when a note was changed on
+/// A locked note is part of it as its sealed lock only (see [SealedLock] and docs/profile-sync.md): the content never leaves a device in
+/// plain. A note, folder or setting is replaced by the newer one; when a note was changed on
 /// both devices since they last synced, the newer one wins and the older is kept as a copy next to it, so nothing is lost.
 class SyncLibrary {
   final Database _db;
@@ -296,6 +318,13 @@ class SyncLibrary {
 
   /// Notes that are open in an editor: they are not replaced under it (they are taken at the next sync).
   Set<String> Function() busy;
+
+  /// Told when the sync took a note's content out of the database because it was locked on another device (`locked`: true; the
+  /// history and sound it kept are to go), or took its lock off (false; what the keystore holds for it is to go).
+  Future<void> Function(String noteId, {required bool locked})? onLockChanged;
+
+  /// Whether this library carries locked notes. A share's library does not (shares are plain files): see `ScopedSyncLibrary`.
+  bool get carriesLocks => true;
 
   /// What the syncs are doing to notes right now. A library that sees only part of this one ([SyncLibrary.sharing]) shares it, so that
   /// the two never write the same note at once.
@@ -360,12 +389,18 @@ class SyncLibrary {
     ];
     final noteRows = await _db.query('notes',
         columns: ['id', 'updated_at', 'created_at', 'folder_id', 'favorite', 'deleted_at'], where: 'lock_mode = 0');
+    // (the locked notes whose lock can be sent: those with a data key and a current encrypted copy)
+    final lockedRows = !carriesLocks
+        ? const <Map<String, Object?>>[]
+        : await _db.rawQuery('SELECT n.id, n.updated_at, n.created_at, n.folder_id, n.favorite, n.deleted_at FROM notes n JOIN note_locks l ON l.note_id = n.id '
+            'WHERE n.lock_mode != 0 AND l.wrapped_key IS NOT NULL AND l.data IS NOT NULL AND l.nonce IS NOT NULL');
     final marks = <String, Map<String, ({int version, String meta})>>{};
     for (final r in await _db.query('sync_marks', where: 'kind = ?', whereArgs: ['note'])) {
       (marks[r['id'] as String] ??= {})[r['peer'] as String] = (version: r['version'] as int, meta: r['meta'] as String);
     }
     final lineage = await _lineage();
     final noteList = [for (final r in noteRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']])];
+    final lockedList = [for (final r in lockedRows) await _syncNote(r, marks[r['id']] ?? const {}, lineage[r['id']], locked: true)];
     final values = await settings.allWhere(syncedSetting);
     final tombs = [
       for (final r in await _db.query('sync_tombstones')) SyncTomb(r['kind'] as String, r['id'] as String, r['deleted_at'] as int),
@@ -373,12 +408,12 @@ class SyncLibrary {
     final graphs = [
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
-    return SyncManifest(folders, noteList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt)], tombs,
+    return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt)], tombs,
       graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
-  Future<SyncNote> _syncNote(Map<String, Object?> r, Map<String, ({int version, String meta})> marks, ({int cur, List<int> anc})? line) async {
+  Future<SyncNote> _syncNote(Map<String, Object?> r, Map<String, ({int version, String meta})> marks, ({int cur, List<int> anc})? line, {bool locked = false}) async {
     final id = r['id'] as String, version = r['updated_at'] as int;
     if (line == null || line.cur != version) {
       // changed here since the sync last looked (or never looked): the version it saw is what this one grew from
@@ -386,7 +421,7 @@ class SyncLibrary {
       await _setLineage(id, line);
     }
     return SyncNote(id, version, r['created_at'] as int, r['folder_id'] as String?, r['favorite'] == 1, r['deleted_at'] as int?,
-        marks: marks, ancestors: line.anc);
+        marks: marks, ancestors: line.anc, locked: locked);
   }
 
   // ---- what each note grew from
@@ -434,13 +469,13 @@ class SyncLibrary {
   /// it. The others - say, one changed here and not published yet - do not, so that a change by the other device on top
   /// of them is told from a change made here.
   Future<void> markAgreed(String peer, SyncManifest theirs) async {
-    final mine = {for (final n in (await manifest()).notes) n.id: n};
+    final mine = {for (final n in (await manifest()).allNotes) n.id: n};
     final marked = await _marksOf(peer);
     // (only what differs from the mark that is there is written: a run that finds nothing new - most of them - writes nothing, instead of
     // one row for every note of the library)
     final batch = _db.batch();
     var any = false;
-    for (final r in theirs.notes) {
+    for (final r in theirs.allNotes) {
       final l = mine[r.id];
       if (l == null || l.version != r.version || l.meta != r.meta) continue;
       final was = marked[l.id];
@@ -505,7 +540,7 @@ class SyncLibrary {
     final theirWin = peer.compareTo(me) < 0;
 
     final myTombs = {for (final t in mine.tombs) '${t.kind}:${t.id}': t};
-    final myNotes = {for (final n in mine.notes) n.id: n};
+    final myNotes = {for (final n in mine.allNotes) n.id: n};
     final myFolders = {for (final f in mine.folders) f.id: f};
     final mySettings = {for (final s in mine.settings) s.key: s};
     final myGraphs = {for (final g in mine.graphs) g.uid: g};
@@ -543,15 +578,19 @@ class SyncLibrary {
       if (l == null || r.updatedAt > l.updatedAt || (r.updatedAt == l.updatedAt && !r.sameAs(l) && theirWin)) plan.folders.add(r.id);
     }
 
-    for (final r in theirs.notes) {
+    for (final r in theirs.allNotes) {
       final tomb = myTombs['note:${r.id}'];
       if (tomb != null && tomb.at >= r.version) continue;
+      if (r.locked && (lazy || !carriesLocks)) continue; // (a browser that is here for a while does not take sealed notes)
       final l = myNotes[r.id];
       if (l == null) {
         plan.notes[r.id] = (data: !lazy, meta: true);
         continue;
       }
       if (_isBusy(r.id)) continue;
+      // A note that is open here (unlocked, its content in the database) is not replaced under the person: it is sealed when it is
+      // closed, and at the next sync the newer of the two sealed copies wins (the other is kept as a locked copy, see [_keepLockedCopy]).
+      if (l.locked && notes.locks.unlocked.contains(r.id)) continue;
       if (stubs.contains(r.id)) {
         // only listed here: its content comes when it was asked for; until then the list follows the other device (title, times, place)
         if (requested.contains(r.id)) {
@@ -564,7 +603,11 @@ class SyncLibrary {
       final b = _newer(marked[r.id], r.marks[me]);
       // newer content is taken - unless what is here grew from it (a clock that is behind); and what grew from what is here is
       // taken even when its time says otherwise
-      final wantData = r.version != l.version && !l.knows(r.version) && (r.version > l.version || r.knows(l.version));
+      var wantData = r.version != l.version && !l.knows(r.version) && (r.version > l.version || r.knows(l.version));
+      // (a lock made by a build that did not move the version: at the same version the locked state wins, so the plain copy goes)
+      // (and a lock is never undone by a plain edit it did not grow from: the other device takes the lock whatever the two times say, and
+      // keeps its own edit as a plain copy)
+      if (r.locked && !l.locked && (r.version == l.version || !l.knows(r.version))) wantData = true;
       var wantMeta = false;
       if (r.meta != l.meta) {
         final iChanged = b == null || b.meta != l.meta;
@@ -626,21 +669,31 @@ class SyncLibrary {
     return out;
   }
 
-  /// The line of the manifest for one note (null: there is none, or it is locked). Read on its own: a sync that sends many notes asks
-  /// for each, and making the whole manifest each time took as long as the library is big, for every note.
+  /// The line of the manifest for one note (null: there is none, or it is locked and has no lock that can be sent; a locked one is told
+  /// of with `locked` set). Read on its own: a sync that sends many notes asks for each, and making the whole manifest each time took as
+  /// long as the library is big, for every note.
   Future<SyncNote?> noteInfo(String id) async {
     final rows = await _db.query('notes',
-        columns: ['id', 'updated_at', 'created_at', 'folder_id', 'favorite', 'deleted_at'], where: 'id = ? AND lock_mode = 0', whereArgs: [id]);
+        columns: ['id', 'updated_at', 'created_at', 'folder_id', 'favorite', 'deleted_at', 'lock_mode'], where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
+    final locked = rows.single['lock_mode'] != 0;
+    if (locked && (!carriesLocks || !SealedLock.sendable(await notes.locks.lockRow(id)))) return null;
     final marks = {
       for (final r in await _db.query('sync_marks', where: 'kind = ? AND id = ?', whereArgs: ['note', id]))
         r['peer'] as String: (version: r['version'] as int, meta: r['meta'] as String),
     };
-    return _syncNote(rows.single, marks, await _lineageOf(id));
+    return _syncNote(rows.single, marks, await _lineageOf(id), locked: locked);
   }
 
   Future<Uint8List?> noteBytes(String id) async {
     if (await isStub(id)) return null; // (a note that is only listed here has no content to give)
+    if (await notes.locks.lockModeOf(id) != 0) {
+      // a locked note gives its sealed lock and nothing else (an open one first has its encrypted copy brought up to its last save)
+      if (!carriesLocks) return null;
+      if (notes.locks.unlocked.contains(id)) await notes.locks.flushSealed?.call(id);
+      final lock = await notes.locks.lockRow(id);
+      return SealedLock.sendable(lock) ? SealedLock.encode(lock!) : null;
+    }
     final bytes = await files.exportBytes(id);
     if (bytes != null) {
       final rows = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [id]);
@@ -785,7 +838,33 @@ class SyncLibrary {
 
   Future<void> _applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, required bool lazy}) async {
     final existing = await _db.query('notes', columns: ['id', 'title', 'updated_at', 'folder_id', 'lock_mode'], where: 'id = ?', whereArgs: [info.id]);
-    if (existing.isNotEmpty && existing.single['lock_mode'] != 0) return;
+    final lockedHere = existing.isNotEmpty && existing.single['lock_mode'] != 0;
+    if (!carriesLocks) {
+      if (lockedHere || info.locked) return;
+    } else {
+      // the note is open here: it is left alone (see [plan]); and a locked note takes only the place from a line without content
+      if (lockedHere && notes.locks.unlocked.contains(info.id)) return;
+      if (lockedHere && !(data && bytes != null)) {
+        if (meta) await _applyPlace(info);
+        return;
+      }
+      if (lockedHere && !info.locked && existing.single['updated_at'] != 0 && !info.knows(existing.single['updated_at'] as int)) {
+        // A plain version that does not grow from the lock (it was edited on a device that had not heard of the lock) never takes the lock
+        // off: only a version made on a device that had the lock and took it off does (it knows the lock's version). The lock stays on
+        // the note; the plain content is kept as a plain conflict copy, which is the person's to lock or delete.
+        await _keepPlainCopyOf(info, bytes!, existing.single['folder_id'] as String?);
+        if (meta) await _applyPlace(info);
+        return;
+      }
+      if (info.locked) {
+        if (data && bytes != null) {
+          await _applySealed(peer, info, bytes, existing.isEmpty ? null : existing.single, meta: meta);
+        } else if (existing.isNotEmpty && meta) {
+          await _applyPlace(info);
+        }
+        return;
+      }
+    }
     final stub = existing.isNotEmpty && await isStub(info.id);
     if (lazy && !data && bytes == null && (existing.isEmpty || stub)) {
       await _applyStub(info, title, meta: meta, isNew: existing.isEmpty);
@@ -804,15 +883,27 @@ class SyncLibrary {
         final b = await mark(peer, info.id);
         // changed here since the two last agreed - unless the other's note grew from this one (it says it had it), or the two are the
         // same anyway (worked on together, and saved at different times)
-        final changedHere = !stub && (b == null || here > b.version) && !info.knows(here) && !await _same(info.id, bytes) && !await _unchangedSince(info.id, b?.version);
+        final changedHere = !stub && (b == null || here > b.version) && !info.knows(here) && (lockedHere || (!await _same(info.id, bytes) && !await _unchangedSince(info.id, b?.version)));
         final line = await _lineageOf(info.id);
-        if (changedHere) {
+        if (changedHere && lockedHere) {
+          await _keepLockedCopy(info.id, here, existing.single['folder_id'] as String?, line?.anc ?? const []);
+        } else if (changedHere) {
           await _keepCopy(info.id, here, existing.single['title'] as String, existing.single['folder_id'] as String?, line?.anc ?? const []);
         } else {
           ancestors = _bounded([...info.ancestors, here, ...?line?.anc]);
         }
       }
+      if (lockedHere) {
+        // The lock was taken off on the other device. It is marked open first: if the app stops between the content coming in and the lock
+        // going, the next start takes the content out again (and the note asks for this version again), as with any open locked note.
+        final lock = await notes.locks.lockRow(info.id);
+        if (lock != null) await notes.locks.putLock(info.id, lock.copyWith(open: true));
+      }
       await files.restoreInto(info.id, bytes);
+      if (lockedHere) {
+        await notes.locks.removeLock(info.id);
+        await onLockChanged?.call(info.id, locked: false);
+      }
       await _rememberContent(info.id, info.version, bytes);
       // the version, the lineage and the clean-up come last and together: only a note whose content is all in counts as having this version
       await _db.transaction((txn) async {
@@ -826,6 +917,92 @@ class SyncLibrary {
       requested.remove(info.id);
     }
     if (meta || existing.isEmpty) await _applyPlace(info);
+  }
+
+  /// Takes in the sealed lock of a note ([bytes], see [SealedLock]) as the note's state here: the note is locked, its content out of the
+  /// database (`secure_delete`, the log folded in, the files of pictures and PDFs zeroed and deleted: [LockRepository.purgeContent]),
+  /// and only the encrypted copy is kept. Nothing is ever unlocked by the sync: opening it needs the secret on this device.
+  ///
+  /// A note changed here since the two last agreed is not lost: a locked one is kept as a locked copy, a plain one as a plain copy (its
+  /// content is not in the lock, so it cannot be put under it).
+  Future<void> _applySealed(String peer, SyncNote info, Uint8List bytes, Map<String, Object?>? existing, {required bool meta}) async {
+    final lock = SealedLock.decode(bytes);
+    if (lock == null) return; // (not a lock this build can read: the note is asked for again)
+    final here = existing?['updated_at'] as int?;
+    final lockedHere = existing != null && existing['lock_mode'] != 0;
+    var ancestors = info.ancestors;
+    if (existing == null) {
+      await _db.insert('notes', {'id': info.id, 'title': '', 'created_at': info.created, 'updated_at': 0});
+    } else if (here != 0) {
+      final b = await mark(peer, info.id);
+      final line = await _lineageOf(info.id);
+      var changedHere = (b == null || here! > b.version) && !info.knows(here!);
+      if (changedHere && lockedHere) {
+        final mine = await notes.locks.lockRow(info.id);
+        changedHere = !(mine?.data != null && sameBytes(mine!.data!, lock.data!));
+      } else if (changedHere) {
+        changedHere = !await _unchangedSince(info.id, b?.version);
+      }
+      if (changedHere && lockedHere) {
+        await _keepLockedCopy(info.id, here, existing['folder_id'] as String?, line?.anc ?? const []);
+      } else if (changedHere) {
+        await _keepCopy(info.id, here, existing['title'] as String, existing['folder_id'] as String?, line?.anc ?? const []);
+      } else {
+        ancestors = _bounded([...info.ancestors, here, ...?line?.anc]);
+      }
+    }
+    // Marked open until the content is gone: if the app stops in between, the next start takes it out (`purgeLeftOpen`), and the note,
+    // still at its old version, is asked for again.
+    await notes.locks.putLock(info.id, lock.copyWith(open: !lockedHere));
+    if (!lockedHere) {
+      for (final path in await notes.locks.purgeContent(info.id)) {
+        await NoteLockService.wipeFile(path);
+      }
+      await notes.locks.markClosed(info.id);
+      await onLockChanged?.call(info.id, locked: true);
+    }
+    await _db.transaction((txn) async {
+      await txn.update('notes', {'created_at': info.created == 0 ? info.version : info.created, 'updated_at': info.version}, where: 'id = ?', whereArgs: [info.id]);
+      await txn.insert('sync_lineage', {'id': info.id, 'cur': info.version, 'anc': jsonEncode(ancestors)}, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', info.id]);
+      await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [info.id]);
+    });
+    requested.remove(info.id);
+    if (meta || existing == null) await _applyPlace(info);
+  }
+
+  /// Keeps the incoming plain note [info] ([bytes]) as a plain note of its own, once, under the id [copyId] gives (the same on every
+  /// device, and the one the other device gives its own edit when it takes the lock), named as the other conflict copies are.
+  Future<void> _keepPlainCopyOf(SyncNote info, Uint8List bytes, String? folderId) async {
+    final copyId = SyncLibrary.copyId(info.id, info.version);
+    if ((await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [copyId])).isNotEmpty) return;
+    if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', copyId])).isNotEmpty) return;
+    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId);
+    final title = ((await _db.query('notes', columns: ['title'], where: 'id = ?', whereArgs: [copy.noteId])).single['title'] as String?) ?? '';
+    await _db.update('notes', {'title': '${title.isEmpty ? tr('Untitled') : title} (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
+    await notes.setTimes(copy.noteId,
+        created: DateTime.fromMillisecondsSinceEpoch(info.created == 0 ? info.version : info.created), edited: DateTime.fromMillisecondsSinceEpoch(info.version));
+    await _setLineage(copy.noteId, (cur: info.version, anc: info.ancestors));
+  }
+
+  /// Keeps the lock of the note [id] as it is here (its version [version]) as a locked note of its own, once - like [_keepCopy], with the
+  /// same id on every device. It opens with the same secret (it is the same lock) and has no title in the lists until it is opened.
+  Future<void> _keepLockedCopy(String id, int version, String? folderId, List<int> ancestors) async {
+    final copyId = SyncLibrary.copyId(id, version);
+    if ((await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [copyId])).isNotEmpty) return;
+    if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', copyId])).isNotEmpty) return;
+    final lock = await notes.locks.lockRow(id);
+    if (!SealedLock.sendable(lock)) return;
+    final times = await notes.noteTimes(id);
+    await _db.insert('notes', {
+      'id': copyId,
+      'title': '',
+      'created_at': (times?.created ?? DateTime.fromMillisecondsSinceEpoch(version)).millisecondsSinceEpoch,
+      'updated_at': version,
+      'folder_id': folderId,
+    });
+    await notes.locks.putLock(copyId, lock!.copyWith(open: false));
+    await _setLineage(copyId, (cur: version, anc: ancestors));
   }
 
   Future<void> _applyPlace(SyncNote info) async {
