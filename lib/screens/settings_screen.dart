@@ -22,6 +22,8 @@ import '../style/refresh_rate.dart' show refreshRateAdjustable;
 import '../llm/onnx_session.dart' show onnxAvailableAccelerators, onnxNeedsFixedShapes, onnxPlatformAccelerators;
 import '../style/stylus_settings.dart';
 import 'about_settings.dart';
+import 'model_disk_use.dart';
+import '../llm/model_files.dart' show ModelFilesService;
 import 'advanced_section.dart';
 import 'stylus_settings_card.dart';
 import 'accessibility_settings.dart';
@@ -293,6 +295,7 @@ class SettingsScreen extends StatelessWidget {
               ),
             if (embeddings != null) _EmbeddingSettings(service: embeddings!),
             if (speech != null) _SpeechSettings(service: speech!),
+            if (_downloadedModels().isNotEmpty) ModelDiskUse(models: _downloadedModels()),
             if (repository != null && onnxPlatformAccelerators().isNotEmpty)
               AdvancedSection(label: 'Advanced: speed and graphics card', children: [const SizedBox(height: 8),
             AccelerationSettings(
@@ -373,6 +376,19 @@ class SettingsScreen extends StatelessWidget {
           if (i > 0) const SizedBox(height: 28),
           sections[i],
         ],
+      ];
+
+  /// The models that are downloaded files (the sizes of the summary model count with the provider that has them).
+  List<({String name, ModelFilesService service})> _downloadedModels() => [
+        if (handwriting != null) (name: 'Handwriting', service: handwriting!.glm),
+        if (handwriting?.paddle != null) (name: 'Handwriting (PaddleOCR-VL)', service: handwriting!.paddle!),
+        if (math != null) (name: 'Formulas', service: math!),
+        if (ocr != null) (name: 'Text in pictures', service: ocr!),
+        if (subject != null) (name: 'Subjects in pictures', service: subject!),
+        for (final p in ai?.providers ?? const []) if (p is ModelFilesService) (name: 'Assistant model', service: p),
+        if (llm != null) (name: 'Titles for tasks', service: llm!),
+        if (embeddings != null) (name: 'Search by meaning', service: embeddings!),
+        if (speech != null) (name: 'Speech to text', service: speech!),
       ];
 
   @override

@@ -4577,4 +4577,13 @@ const spanishTexts = <String, String>{
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Desactivado: la app te pregunta antes de que un agente elimine una página, un cuadro de texto, una imagen, una carpeta, una tarea o un recordatorio, o sobrescriba una nota entera.',
   'Your other notes would be sent to {name}': 'Tus otras notas se enviarían a {name}',
   'Calendar: {name}': 'Calendario: {name}',
+  'Downloaded models': 'Modelos descargados',
+  'Counting ...': 'Calculando ...',
+  'The models on this device take {size} in all.': 'Los modelos de este dispositivo ocupan {size} en total.',
+  '{n} GB': '{n} GB',
+  'Remove the files?': '¿Quitar los archivos?',
+  'Assistant model': 'Modelo del asistente',
+  'Titles for tasks': 'Títulos de tareas',
+  'Search by meaning': 'Búsqueda por significado',
+  'Handwriting (PaddleOCR-VL)': 'Escritura a mano (PaddleOCR-VL)',
 };

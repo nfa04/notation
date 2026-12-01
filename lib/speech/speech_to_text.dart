@@ -323,6 +323,9 @@ class SpeechToText extends ModelFilesService {
   Future<void> _queue = Future.value();
 
   @override
+  bool get loadedInMemory => _engine != null;
+
+  @override
   Future<void> unload() async {
     _unloadTimer?.cancel();
     final e = _engine;
@@ -333,6 +336,7 @@ class SpeechToText extends ModelFilesService {
   Future<WhisperEngine> _open() async {
     final existing = _engine;
     if (existing != null) return existing;
+    await reserveMemory();
     final dir = await directory();
     final factory = _engineFactory;
     if (factory != null) return _engine = await factory(_spec, dir);
@@ -356,7 +360,7 @@ class SpeechToText extends ModelFilesService {
     void Function(double done)? progress,
     bool Function()? shouldStop,
   }) {
-    final result = _queue.then((_) => _transcribe(samples, language ?? this.language, onText, progress, shouldStop));
+    final result = _queue.then((_) => whileInUse(() => _transcribe(samples, language ?? this.language, onText, progress, shouldStop)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
@@ -400,7 +404,7 @@ class SpeechToText extends ModelFilesService {
     void Function(double done)? progress,
     bool Function()? shouldStop,
   }) {
-    final result = _queue.then((_) => _transcribeTimed(samples, language ?? this.language, onSegments, progress, shouldStop));
+    final result = _queue.then((_) => whileInUse(() => _transcribeTimed(samples, language ?? this.language, onSegments, progress, shouldStop)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
@@ -448,7 +452,7 @@ class SpeechToText extends ModelFilesService {
     void Function(double seconds)? progress,
     bool Function()? shouldStop,
   }) {
-    final result = _queue.then((_) => _transcribeStream(chunks, language ?? this.language, onSegments, progress, shouldStop));
+    final result = _queue.then((_) => whileInUse(() => _transcribeStream(chunks, language ?? this.language, onSegments, progress, shouldStop)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }

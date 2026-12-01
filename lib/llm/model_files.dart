@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart' show sha256;
 
 import '../web/web_files.dart';
 import 'download.dart';
+import 'model_memory.dart';
 import 'model_pins.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -62,6 +63,62 @@ abstract class ModelFilesService extends DownloadableModel {
   int get sizeMb => files.values.fold<int>(0, (sum, f) => sum + f.megabytes);
 
   bool get installed => _status == HandwritingStatus.installed;
+
+  // ---- memory (see [ModelMemoryCoordinator])
+
+  ModelMemoryCoordinator? _memory;
+  ModelHandle? _handle;
+  int _inUse = 0;
+
+  /// Whether the model is in memory now; a service that can load and let go of its model says so (the others are not counted).
+  bool get loadedInMemory => false;
+
+  /// How much memory the loaded model holds, as a multiple of the size of its files.
+  double get memoryFactor => 1.3;
+
+  /// Puts this model under the care of [coordinator] (null: it manages itself, as before); [name] is for the log.
+  void joinMemory(ModelMemoryCoordinator? coordinator, String name) {
+    final old = _handle;
+    if (old != null) _memory?.unregister(old);
+    _memory = coordinator;
+    _handle = coordinator == null
+        ? null
+        : ModelHandle(name: name, residentMb: () => (sizeMb * memoryFactor).round(), isLoaded: () => loadedInMemory, isIdle: () => _inUse == 0, unload: unload);
+    if (_handle != null) coordinator!.register(_handle!);
+  }
+
+  /// Makes room in memory before the model is loaded (the coordinator lets go of idle models that are in the way). Call it only when
+  /// the model is about to be opened, from inside [whileInUse].
+  Future<void> reserveMemory() async {
+    final h = _handle;
+    if (h != null) await _memory!.reserve(h, h.residentMb());
+  }
+
+  /// Runs [body] as a use of the model: while it runs the coordinator does not let the model go.
+  Future<T> whileInUse<T>(Future<T> Function() body) async {
+    _inUse++;
+    try {
+      return await body();
+    } finally {
+      _inUse--;
+    }
+  }
+
+  /// How much room the files of the model take on the device, in bytes.
+  Future<int> diskBytes() async {
+    final dir = await directory();
+    return directoryBytes(dir);
+  }
+
+  /// The size of everything under [dir].
+  static Future<int> directoryBytes(Directory dir) async {
+    if (!await dir.exists()) return 0;
+    var total = 0;
+    await for (final f in dir.list(recursive: true)) {
+      if (f is File) total += await f.length();
+    }
+    return total;
+  }
 
   /// The folder of the files; a service with several models can say another.
   Future<Directory> directory() => _modelDirectory();

@@ -4577,4 +4577,13 @@ const italianTexts = <String, String>{
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Disattivato: l’app te lo chiede prima che un agente elimini una pagina, una casella di testo, un’immagine, una cartella, un’attività o un promemoria, o sovrascriva un’intera nota.',
   'Your other notes would be sent to {name}': 'Le tue altre note verrebbero inviate a {name}',
   'Calendar: {name}': 'Calendario: {name}',
+  'Downloaded models': 'Modelli scaricati',
+  'Counting ...': 'Conteggio in corso ...',
+  'The models on this device take {size} in all.': 'I modelli su questo dispositivo occupano {size} in tutto.',
+  '{n} GB': '{n} GB',
+  'Remove the files?': 'Rimuovere i file?',
+  'Assistant model': 'Modello dell\'assistente',
+  'Titles for tasks': 'Titoli delle attività',
+  'Search by meaning': 'Ricerca per significato',
+  'Handwriting (PaddleOCR-VL)': 'Scrittura a mano (PaddleOCR-VL)',
 };

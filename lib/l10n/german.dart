@@ -4602,4 +4602,13 @@ const germanTexts = <String, String>{
   'Off: you are asked in the app before an agent deletes a page, text box, picture, folder, task or reminder, or overwrites a whole note.': 'Aus: Du wirst in der App gefragt, bevor ein Agent eine Seite, ein Textfeld, ein Bild, einen Ordner, eine Aufgabe oder eine Erinnerung löscht oder eine ganze Notiz überschreibt.',
   'Your other notes would be sent to {name}': 'Deine anderen Notizen würden an {name} gesendet',
   'Calendar: {name}': 'Kalender: {name}',
+  'Downloaded models': 'Heruntergeladene Modelle',
+  'Counting ...': 'Wird gezählt ...',
+  'The models on this device take {size} in all.': 'Die Modelle auf diesem Gerät belegen insgesamt {size}.',
+  '{n} GB': '{n} GB',
+  'Remove the files?': 'Dateien entfernen?',
+  'Assistant model': 'Assistenzmodell',
+  'Titles for tasks': 'Titel für Aufgaben',
+  'Search by meaning': 'Suche nach Bedeutung',
+  'Handwriting (PaddleOCR-VL)': 'Handschrift (PaddleOCR-VL)',
 };

@@ -197,6 +197,12 @@ class GlmOcrService extends ModelFilesService {
   GlmVocabulary? _vocabulary;
 
   @override
+  bool get loadedInMemory => _onnx.isOpen;
+
+  @override
+  double get memoryFactor => 1.1;
+
+  @override
   Future<void> unload() async {
     _vocabulary = null;
     await _onnx.close();
@@ -214,12 +220,15 @@ class GlmOcrService extends ModelFilesService {
     final coreMl = onnxCheckedForFp16(visionFile) && await onnxPinsSizes(visionFile);
     final pad = await padPicturesNow();
     final pictures = [for (final line in lines) await renderInkForGlmOcr(line, rows: quality.rows, pad: pad, padTo: coreMl ? glmCoreMlWidths : null)];
-    final tokens = await _read(
-      (await file(visionFile)).path,
-      (await file('text.onnx')).path,
-      (await file('embeddings.bin')).path,
-      pictures,
-    );
+    final tokens = await whileInUse(() async {
+      if (!_onnx.isOpen) await reserveMemory();
+      return _read(
+        (await file(visionFile)).path,
+        (await file('text.onnx')).path,
+        (await file('embeddings.bin')).path,
+        pictures,
+      );
+    });
     final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     return [
       for (final r in tokens)

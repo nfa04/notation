@@ -86,6 +86,7 @@ import 'llm/onnx_acceleration_setting.dart' show applyOnnxAcceleration, applyOnn
 import 'automations/note_sorter.dart';
 import 'llm/embedding_service.dart';
 import 'llm/llm_service.dart';
+import 'llm/model_memory.dart';
 import 'llm/onnx_chat_provider.dart';
 import 'style/app_theme.dart';
 import 'style/platform_look.dart';
@@ -295,6 +296,16 @@ Future<void> _start() async {
   final llm = LlmService();
   final embeddings = EmbeddingService(settings: settings);
   final summaryModel = OnnxChatProvider(settings: settings);
+  // the models that load and let go of themselves share one budget of memory (the others open per use and are not counted: the
+  // formula reader of Pix2Text, PaddleOCR and PaddleOCR-VL)
+  final memory = ModelMemoryCoordinator();
+  summaryModel.joinMemory(memory, 'chat model');
+  llm.joinMemory(memory, 'title model');
+  embeddings.joinMemory(memory, 'sentence model');
+  speech.joinMemory(memory, 'speech model');
+  math.joinMemory(memory, 'formula model');
+  handwriting.glm.joinMemory(memory, 'handwriting model');
+  subject.joinMemory(memory, 'subject model');
   final cloudModel = OpenAiProvider(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ai_openai_key'), secretFor: (id) => KeystoreSecretStore(appSecureStorage, 'ai_openai_key_$id'));
   final aiSwitch = AiSwitch(settings);
   // what each of these keeps (settings, model files, the keystore) is read at the same time: none of them needs another to start
@@ -528,6 +539,7 @@ Future<void> _start() async {
       automations: automations,
       llm: llm,
       embeddings: embeddings,
+      memory: memory,
       noteFiles: noteFiles,
       collab: collab,
       history: history,

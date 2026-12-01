@@ -34,6 +34,9 @@ class LlmService extends ModelFilesService {
   Future<void> _queue = Future.value();
 
   @override
+  bool get loadedInMemory => _model != null;
+
+  @override
   Future<void> unload() => _unloadNow();
 
   Future<void> _unloadNow() async {
@@ -74,7 +77,7 @@ class LlmService extends ModelFilesService {
   /// with something that is not about [text] (a small model sometimes invents).
   /// One request at a time; the model is freed a little after the last one.
   Future<String?> shortTitle(String text) {
-    final result = _queue.then((_) => _shortTitle(text));
+    final result = _queue.then((_) => whileInUse(() => _shortTitle(text)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
@@ -87,6 +90,7 @@ class LlmService extends ModelFilesService {
     _unload?.cancel();
     try {
       final tokenizer = _tokenizer ??= QwenTokenizer.parse(await (await file('tokenizer.json')).readAsString());
+      if (_model == null) await reserveMemory();
       final model = _model ??= await _open((await file('model_int8.onnx')).path);
       // the part before the question is cut at a special token, so the two
       // halves are tokenized exactly as the whole would be

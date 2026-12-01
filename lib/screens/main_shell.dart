@@ -1027,6 +1027,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// not when their time runs out. (Flutter empties its own cache of pictures by itself.) Their notes are saved as the editors close.
   @override
   void didHaveMemoryPressure() {
+    // (the models that are not in use are let go too; the handwriting and formula readers also hear it themselves)
+    unawaited(_app.memory?.onMemoryPressure());
     if (_kept.isEmpty || !mounted) return;
     setState(() {
       for (final id in _kept.keys) {

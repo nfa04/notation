@@ -1,5 +1,6 @@
 package io.github.nfa04.notation
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,8 +44,20 @@ class MainActivity : FlutterFragmentActivity() {
         // the battery and whether the network is paid by the amount, for a live session (lib/collab/device_budget.dart): a device that is
         // low or metered does not take over hosting
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notation/device").setMethodCallHandler { call, result ->
-            if (call.method == "budget") result.success(deviceBudget()) else result.notImplemented()
+            when (call.method) {
+                "budget" -> result.success(deviceBudget())
+                "memory" -> result.success(deviceMemory())
+                else -> result.notImplemented()
+            }
         }
+    }
+
+    // the memory of the device and the heap class the system gives the app, for the models that are offered (lib/ai/device_memory.dart)
+    private fun deviceMemory(): Map<String, Any?> {
+        val manager = getSystemService(ActivityManager::class.java)
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        return mapOf("totalMb" to (info.totalMem / (1024 * 1024)).toInt(), "largeClassMb" to manager.largeMemoryClass)
     }
 
     private fun deviceBudget(): Map<String, Any?> {

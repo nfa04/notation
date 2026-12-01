@@ -26,6 +26,7 @@ import 'ink/handwriting_service.dart';
 import 'ink/math_service.dart';
 import 'llm/embedding_service.dart';
 import 'llm/llm_service.dart';
+import 'llm/model_memory.dart';
 import 'mcp/mcp_service.dart';
 import 'lock/note_lock_service.dart';
 import 'profile/user_profile.dart';
@@ -62,6 +63,9 @@ class AppServices {
 
   /// Writes down what is said (Whisper); null: not offered.
   final SpeechToText? speech;
+
+  /// Keeps the models in memory within what the device can spare, and lets idle ones go when the system is short of memory; null in tests.
+  final ModelMemoryCoordinator? memory;
 
   /// Syncs the profile with the person's other devices; null: not offered.
   final DeviceSyncService? sync;
@@ -158,6 +162,7 @@ class AppServices {
     this.ics,
     this.mirror,
     this.speech,
+    this.memory,
     this.sync,
     this.handwriting,
     this.math,
