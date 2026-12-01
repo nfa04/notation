@@ -45,7 +45,7 @@ void main() {
     final log = ErrorLog(directory: () async => throw const FileSystemException('no'), memoryOnly: false);
     await log.record('x', null);
     await log.start();
-    await log.cleanExit();
+    log.cleanExit();
   });
 
   test('a clean exit removes the marker; no banner next time', () async {
@@ -53,7 +53,7 @@ void main() {
     await first.start();
     expect(File('${dir.path}/running.marker').existsSync(), isTrue);
     await first.record('an error', null);
-    await first.cleanExit();
+    first.cleanExit();
     expect(File('${dir.path}/running.marker').existsSync(), isFalse);
     final second = make();
     await second.start();

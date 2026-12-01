@@ -985,7 +985,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         await _editorOf(id)?.saveNow();
       }
       await _app.locks?.sealAll(); // (locked notes are put away; nothing of them stays open)
-      await ErrorLog.instance.cleanExit(); // (the window is being closed: the marker of this run goes)
+      ErrorLog.instance.cleanExit(); // (the window is being closed: the marker of this run goes)
     },
     hasCopies: () => _app.collab?.cloudShare?.markers.hasMarkers ?? false,
     putUpCopies: () async => await _app.collab?.cloudShare?.markers.retire(),
@@ -1072,7 +1072,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       _leftAt ??= DateTime.now();
       _lockTimer?.cancel();
       if (state == AppLifecycleState.detached) {
-        unawaited(ErrorLog.instance.cleanExit());
+        ErrorLog.instance.cleanExit();
         _lockAway();
       } else {
         _lockTimer = Timer(lockGrace, _lockAway);

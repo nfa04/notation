@@ -78,18 +78,25 @@ class ErrorLog {
             if (entries.isNotEmpty) pendingReport = _report(entries);
           }
           await marker.writeAsString(_clock().toUtc().toIso8601String(), flush: true);
+          _markerPath = marker.path;
         } catch (e) {
           debugPrint('The error log could not be started: $e');
         }
       });
 
-  /// The app is closed in the proper way: the marker goes. Never throws.
-  Future<void> cleanExit() => _serial(() async {
-        try {
-          final marker = await _marker;
-          if (marker != null && await marker.exists()) await marker.delete();
-        } catch (_) {}
-      });
+  /// Where this run's marker was written (known once [start] has written it).
+  String? _markerPath;
+
+  /// The app is closed in the proper way: the marker goes. Never throws. Done at once and without waiting (one small file): closing the
+  /// window must not wait on the queue of writes, and the process may end right after.
+  void cleanExit() {
+    final path = _markerPath;
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
 
   /// Forgets the report of the run before.
   void dismiss() => pendingReport = null;
