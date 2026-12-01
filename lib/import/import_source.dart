@@ -48,7 +48,10 @@ ImportSource sourceFromZip(Uint8List bytes, {required String name}) {
       if (path.isEmpty || path.split('/').contains('..') || isHiddenPath(path)) continue;
       if (depth < 2 && path.toLowerCase().endsWith('.zip')) {
         try {
-          collect(decodeZipLimited(f.content as List<int>), depth + 1);
+          final inner = decodeZipLimited(f.content as List<int>);
+          // (the zip reader gives an empty archive for bytes that are no zip at all: that is a file with a wrong name, not an empty zip)
+          if (inner.files.isEmpty) throw const FormatException('Not a zip.');
+          collect(inner, depth + 1);
           continue;
         } on ArchiveTooBigException {
           rethrow;
