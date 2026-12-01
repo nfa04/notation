@@ -33,6 +33,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/native_libs.dart';
 
 final _on = Platform.environment['PROFILE_PDF'] == '1';
 int _mb(int bytes) => bytes ~/ (1 << 20);
@@ -73,7 +74,7 @@ String _stats(List<int> micros) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final pdfium = File('build/native_assets/linux/libpdfium.so');
+  final pdfium = pdfiumLibrary();
   final skip = !_on || !pdfium.existsSync() ? 'set PROFILE_PDF=1 (and build the app once for PDFium)' : null;
 
   final dir = Directory('${Platform.environment['HOME']}/.cache/pdf-profile');

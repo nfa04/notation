@@ -21,6 +21,7 @@ import 'package:notes/models/page_background.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/image_export_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/native_libs.dart';
 
 DrawingStroke line({String id = 'l', Color color = const Color(0xFFFF0000), String? layer, double y = 200}) => DrawingStroke(
       id: id,
@@ -341,7 +342,7 @@ void main() {
     });
 
     // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-    final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+    final pdfium = pdfiumLibrary();
 
     testWidgets('the page of an imported PDF is the paper, with the marks and the drawing over it', skip: !pdfium.existsSync(), (tester) async {
       Pdfrx.pdfiumModulePath = pdfium.absolute.path;

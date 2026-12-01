@@ -1,0 +1,23 @@
+# The tests that run in a browser (flutter test --platform chrome <these files>), one path per line; read by the "web-tests" job of the CI workflow.
+# A file belongs here when nothing it imports, all the way down, needs dart:io, dart:ffi or a plugin with native code.
+# Mostly checks of pure logic (the maths check, the repeat rules, the CRDT of live texts, the spaced-repetition scheduler, graphs, diffs).
+test/algebra_test.dart
+test/calculus_test.dart
+test/checker_test.dart
+test/checker_discrete_test.dart
+test/checker_statistics_test.dart
+test/checker_units_test.dart
+test/truth_table_test.dart
+test/fsrs_test.dart
+test/grades_test.dart
+test/repeat_rule_test.dart
+test/line_diff_test.dart
+test/tree_test.dart
+test/graph_test.dart
+test/graph_diff_test.dart
+test/graph_layout_test.dart
+test/collab/text_crdt_test.dart
+test/collab/roster_test.dart
+test/collab/succession_test.dart
+test/citation_style_test.dart
+test/citation_export_test.dart

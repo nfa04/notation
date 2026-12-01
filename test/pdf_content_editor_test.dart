@@ -6,10 +6,11 @@ import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' show Pdfrx;
+import 'support/native_libs.dart';
 
 void main() {
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/native_assets/linux/libpdfium.so');
+  final pdfium = pdfiumLibrary();
   final skip = !pdfium.existsSync();
   setUpAll(() => Pdfrx.pdfiumModulePath = pdfium.absolute.path);
 

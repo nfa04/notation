@@ -19,6 +19,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'support/fake_file_picker.dart';
+import 'support/native_libs.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -33,7 +34,7 @@ DrawingStroke _stroke() => DrawingStroke(color: Colors.black, width: 3, points: 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   for (final importHere in [true, false]) {
     testWidgets(importHere ? 'a PDF imported into a note with written pages reaches the others in the session' : 'a PDF sent into a note with written pages comes after them', skip: !pdfium.existsSync(), timeout: const Timeout(Duration(minutes: 3)), (tester) async {

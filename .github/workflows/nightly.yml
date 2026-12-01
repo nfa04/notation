@@ -1,0 +1,107 @@
+name: Nightly
+
+# The integration tests that run real models through ONNX Runtime, in the real app on Linux (on a virtual screen), once a night and on request.
+# The models are the smallest files the tests accept (about 1.4 GB together), downloaded at the commit that lib/llm/model_pins_data.dart pins,
+# checked against the SHA-256 written there, and kept in a cache that changes only when the pins (or the download script) do.
+#
+# Not run here: glm_ocr_onnx_test and texteller_onnx_test (their files are made by scripts of tool/, and they read benchmark data -
+# handwriting pictures, MathWriting inks - that is not in the repository), and the 2B and larger Qwen models (llm_large_onnx_test: over 2 GB).
+# The rest of integration_test/ needs a tablet, a Mac with the Neural Engine, a Snapdragon or the maintainer's own data.
+on:
+  schedule:
+    - cron: '0 2 * * *' # every day at 02:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: 3.47.7 # keep in step with ci.yml
+
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # (not /tmp: that is memory on the runner, and these are gigabytes)
+      - name: Cache of the models
+        id: models-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: models-${{ hashFiles('lib/llm/model_pins_data.dart', 'tool/ci_fetch_models.py') }}
+      - name: Download the models (the ones that are not in the cache)
+        run: python3 tool/ci_fetch_models.py "$RUNNER_TEMP/models"
+      # saved here, before the tests, so that a failing test does not make the next night download it all again
+      - name: Save the models in the cache
+        if: steps.models-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/models
+          key: ${{ steps.models-cache.outputs.cache-primary-key }}
+      - name: Linux build tools, a screen, a voice
+        run: |
+          opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          sudo apt-get $opts update
+          sudo apt-get $opts install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev liblzma-dev xvfb dbus espeak-ng
+      - name: Speech for the Whisper test
+        run: python3 tool/ci_make_speech.py "$RUNNER_TEMP/models/whisper"
+      - run: flutter pub get
+      - run: flutter build linux --debug
+      # A private session bus with no services (see the top of integration_test/release_smoke_test.dart): without it the app hands over to a
+      # running copy of itself, and the notification plugin cannot start.
+      - name: Private session bus
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke/data"
+          cat > "$RUNNER_TEMP/bus.conf" <<EOF
+          <busconfig>
+            <type>session</type>
+            <listen>unix:path=$RUNNER_TEMP/bus.sock</listen>
+            <auth>EXTERNAL</auth>
+            <policy context="default">
+              <allow send_destination="*" eavesdrop="true"/>
+              <allow eavesdrop="true"/>
+              <allow own="*"/>
+            </policy>
+          </busconfig>
+          EOF
+          dbus-daemon --config-file="$RUNNER_TEMP/bus.conf" --fork
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$RUNNER_TEMP/bus.sock" >> "$GITHUB_ENV"
+      # One test at a time (a model takes gigabytes of memory). The flutter tool sometimes fails while deleting its own temp folder after
+      # the tests passed (exit 79, see native-priority.yml), so the result is read from what it printed. A failed test does not stop the
+      # others: the step fails at the end, naming them.
+      - name: Tests
+        run: |
+          models="$RUNNER_TEMP/models"
+          failed=""
+          run() {
+            name="$1"; shift
+            echo "::group::$name"
+            timeout 40m xvfb-run -a flutter test "integration_test/$name.dart" -d linux "$@" 2>&1 | tee "$RUNNER_TEMP/$name.log" || true
+            echo "::endgroup::"
+            if grep -q "All tests passed" "$RUNNER_TEMP/$name.log"; then echo "PASS $name"; else echo "FAIL $name"; failed="$failed $name"; fi
+          }
+          run llm_onnx_test --dart-define=MODEL_DIR="$models/llm"
+          run whisper_onnx_test --dart-define=MODEL_DIR="$models/whisper"
+          run qwen35_onnx_test --dart-define=MODEL_DIR="$models/qwen35"
+          run release_smoke_test
+          if [ -n "$failed" ]; then echo "failed:$failed"; exit 1; fi
+        env:
+          SMOKE_DIR: ${{ runner.temp }}/smoke/data
+          XDG_DATA_HOME: ${{ runner.temp }}/smoke/data
+          SMOKE_REPO: ${{ github.workspace }}
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-logs
+          path: ${{ runner.temp }}/*.log
+          retention-days: 5
+          if-no-files-found: ignore

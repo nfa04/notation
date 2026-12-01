@@ -16,9 +16,10 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, word;
+import 'support/native_libs.dart';
 
 // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-final _pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+final _pdfium = pdfiumLibrary();
 
 /// The handwriting of two lines: "hello" 94 wide at the top, a shorter word under it.
 List<DrawingStroke> _twoLines() => [...word('a', 100, 100, n: 5), ...word('b', 100, 140, n: 3)];

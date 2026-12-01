@@ -23,6 +23,7 @@ import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/native_libs.dart';
 
 class _Provider extends ChangeNotifier implements TextModelProvider, ContextSized {
   _Provider({this.answer = 'It is about entropy (p. 1).', this.chars = 3000});
@@ -600,7 +601,7 @@ void main() {
   });
 
   // needs PDFium, which only a built app bundles (see pdf_page_loader_test.dart)
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('the text of every page of an imported PDF reaches the assistant', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;

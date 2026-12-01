@@ -6,6 +6,7 @@ import 'package:notes/pdf/pdf_page_loader.dart';
 import 'package:pdf/pdf.dart' as pw;
 import 'package:pdf/widgets.dart' as pw_widgets;
 import 'package:pdfrx/pdfrx.dart';
+import 'support/native_libs.dart';
 
 void main() {
   test('lines are built from word fragments', () {
@@ -49,7 +50,7 @@ void main() {
 
   // needs PDFium, which only a built app bundles: run `flutter build linux
   // --debug` once, then this test finds the library in the build folder.
-  final pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
+  final pdfium = pdfiumLibrary();
 
   testWidgets('renders a real PDF with text positions', skip: !pdfium.existsSync(), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;
