@@ -18,9 +18,10 @@ List<Widget> permissionLines(BuildContext context, ExtensionManifest m, {Extensi
         child: Text.verbatim(
           '• ${tr(p.description)}'
           '${p == ExtensionPermission.network ? ' (${m.hosts.join(', ')})' : ''}'
+          '${p == ExtensionPermission.network && before != null && m.hosts.any((h) => !before.hosts.contains(h)) ? '  ${tr('(new websites: {hosts})', {'hosts': m.hosts.where((h) => !before.hosts.contains(h)).join(', ')})}' : ''}'
           '${p == ExtensionPermission.eventsEmit ? ' (${m.events.map((e) => e.title).join(', ')})' : ''}'
           '${before != null && !before.permissions.contains(p) ? '  ${tr('(new)')}' : ''}',
-          style: TextStyle(color: scheme.error),
+          style: TextStyle(color: scheme.error, fontWeight: before != null && !before.permissions.contains(p) ? FontWeight.w700 : null),
         ),
       ),
   ];

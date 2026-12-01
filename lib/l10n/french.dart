@@ -4672,4 +4672,12 @@ const frenchTexts = <String, String>{
   'Earlier versions take {size} now.': 'Les versions précédentes prennent {size} actuellement.',
   'Saved versions take {size}, more than the limit of {limit}. Delete some you no longer need.': 'Les versions enregistrées prennent {size}, plus que la limite de {limit}. Supprimez celles dont vous n\'avez plus besoin.',
   'Advanced: room for earlier versions': 'Avancé : place pour les versions précédentes',
+  'Updated {name} to {version}.': '{name} a été mis à jour vers {version}.',
+  'Update available (you have {version})': 'Mise à jour disponible (vous avez {version})',
+  'The store revoked {names}: switched off.': 'Le magasin a révoqué {names} : désactivé.',
+  'The store revoked this extension: it is switched off and cannot be switched on.': 'Le magasin a révoqué cette extension : elle est désactivée et ne peut pas être activée.',
+  'Update available: {version}': 'Mise à jour disponible : {version}',
+  'Update to {version}': 'Mettre à jour vers {version}',
+  '(new websites: {hosts})': '(nouveaux sites : {hosts})',
+  'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'Le catalogue du magasin est signé avec une clé qui a été remplacée. Rien n\'a été utilisé.',
 };

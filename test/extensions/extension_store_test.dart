@@ -64,7 +64,7 @@ class FakeStore {
   Future<String> _sign(String domain, String text, SimpleKeyPair k) async => base64.encode((await Ed25519().sign([...utf8.encode(domain), ...utf8.encode(text)], keyPair: k)).bytes);
 
   /// [entries] get `sequence` (unless they bring their own) and are signed one by one; [tamper] changes one byte of the first one after signing.
-  Future<void> publish({required int sequence, required List<Map<String, Object?>> entries, SimpleKeyPair? signWith, bool tamper = false, Map<String, Object?>? head}) async {
+  Future<void> publish({required int sequence, required List<Map<String, Object?>> entries, SimpleKeyPair? signWith, bool tamper = false, Map<String, Object?>? head, Map<String, Object?> headExtra = const {}}) async {
     final k = signWith ?? pair;
     _docs = [];
     for (final e in entries) {
@@ -75,7 +75,7 @@ class FakeStore {
     }
     // the head lists every entry's id and the hash of its signed text (what the real store's head does)
     final listed = {for (final d in _docs) (jsonDecode(d['doc'] as String) as Map)['id'] as String: crypto.sha256.convert(utf8.encode(d['doc'] as String)).toString()};
-    final h = jsonEncode(head ?? {'format': 2, 'sequence': sequence, 'generated': 'x', 'count': entries.length, 'entries': listed});
+    final h = jsonEncode(head ?? {'format': 2, 'sequence': sequence, 'generated': 'x', 'count': entries.length, 'entries': listed, ...headExtra});
     _head = h;
     _headSig = await _sign(ExtensionStoreClient.headDomain, h, k);
     if (tamper && entries.isEmpty) _headSig = base64.encode(List.filled(64, 1));

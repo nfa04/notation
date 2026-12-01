@@ -72,7 +72,8 @@ dependencies:
   timezone: ^0.11.2
   pasteboard: ^0.6.0
   share_plus: ^13.0.0
-  jsf: ^1.2.1
+  # exact on purpose: this is the JavaScript engine extensions run in (the sandbox), so a new version must be chosen and read, never picked up by a pub get
+  jsf: 1.2.1
   image_picker: ^1.2.4
   local_auth: ^3.0.2
   flutter_tts: ^4.2.5

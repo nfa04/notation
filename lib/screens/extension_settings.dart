@@ -16,6 +16,7 @@ import 'extension_review.dart';
 import 'extension_gallery_dialog.dart';
 import '../extensions/extension_gallery.dart';
 import 'dart:io' show Directory, Platform;
+import '../extensions/extension_store.dart';
 import 'extension_store.dart';
 import 'extension_store_source_settings.dart';
 import 'extension_setting_fields.dart';
@@ -173,6 +174,14 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
     );
   }
 
+  /// One tap: the same checked install as in the store (an update that asks for more is shown first).
+  Future<void> _update(ExtensionService service, StoreEntry entry) async {
+    final client = await ExtensionStoreClient.forSettings();
+    if (!mounted) return;
+    final done = await installFromStore(context, service, client, entry);
+    if (done != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(done)));
+  }
+
   Widget _card(BuildContext context, ExtensionService service, InstalledExtension e) {
     final m = e.manifest;
     return Card(
@@ -180,8 +189,14 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
       margin: const EdgeInsets.only(top: 8),
       child: ExpansionTile(
         title: Text.verbatim('${m.name}  ·  ${m.version}'),
-        subtitle: Text.verbatim([if (m.author.isNotEmpty) m.author, if (m.description.isNotEmpty) m.description].join(' · ')),
-        trailing: Switch.adaptive(key: ValueKey('extension-on-${m.id}'), value: e.enabled, onChanged: (v) => service.setEnabled(m.id, v)),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text.verbatim([if (m.author.isNotEmpty) m.author, if (m.description.isNotEmpty) m.description].join(' · ')),
+          if (service.isRevoked(m.id))
+            Text(tr('The store revoked this extension: it is switched off and cannot be switched on.'), key: ValueKey('extension-revoked-${m.id}'), style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600))
+          else if (service.availableUpdates[m.id] case final u?)
+            Text(tr('Update available: {version}', {'version': u.version}), key: ValueKey('extension-update-${m.id}'), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
+        ]),
+        trailing: Switch.adaptive(key: ValueKey('extension-on-${m.id}'), value: e.enabled, onChanged: service.isRevoked(m.id) ? null : (v) => service.setEnabled(m.id, v)),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -210,6 +225,11 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
           const SizedBox(height: 8),
           Text(tr('It asks to be allowed to:'), style: Theme.of(context).textTheme.labelLarge),
           if (m.permissions.isEmpty) Text(tr('Nothing: it only works on the text it is given.')),
+          if (service.availableUpdates[m.id] case final u?)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonal(key: ValueKey('extension-update-now-${m.id}'), onPressed: () => _update(service, u), child: Text(tr('Update to {version}', {'version': u.version}))),
+            ),
           for (final p in m.permissions)
             SwitchListTile.adaptive(
               key: ValueKey('extension-${m.id}-${p.id}'),

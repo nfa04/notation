@@ -26,25 +26,7 @@ const _categoryNames = {
   'other': 'Other',
 };
 
-/// Whether [offered] is a later version than [have]: numbers compared part by part (1.10.0 is after 1.9.0), a release after its
-/// pre-release (1.0.0 after 1.0.0-beta). A version that is not numbers counts as "different is newer".
-bool isNewerVersion(String offered, String have) {
-  if (offered == have) return false;
-  List<int>? parts(String v) {
-    final m = RegExp(r'^v?(\d+(?:\.\d+)*)(-.*)?$').firstMatch(v.trim());
-    return m == null ? null : [...m.group(1)!.split('.').map(int.parse), m.group(2) == null ? 1 : 0];
-  }
-  final a = parts(offered), b = parts(have);
-  if (a == null || b == null) return true;
-  final n = a.length > b.length ? a.length : b.length;
-  // the last number of each is "release or not"; compare the dotted numbers first, padded with zeros
-  final na = a.sublist(0, a.length - 1), nb = b.sublist(0, b.length - 1);
-  for (var i = 0; i < (na.length > nb.length ? na.length : nb.length); i++) {
-    final x = i < na.length ? na[i] : 0, y = i < nb.length ? nb[i] : 0;
-    if (x != y) return x > y;
-  }
-  return n > 0 && a.last > b.last;
-}
+bool isNewerVersion(String offered, String have) => ExtensionService.isNewerVersion(offered, have);
 
 /// Opens the store: what extensions there are, with what each says about itself, and a button to install one. Installing goes the
 /// way a file does (the same checks, the same dialog that shows what the extension asks to be allowed to do): the store only fetches the file.
@@ -52,6 +34,28 @@ Future<void> showExtensionStore(BuildContext context, ExtensionService service, 
   final use = client ?? await ExtensionStoreClient.forSettings();
   if (!context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ExtensionStorePage(service: service, client: use)));
+}
+
+/// Fetches the zip of [e], checks that it is the one listed and what the listing says it is, and installs it. A new extension, and an
+/// update that asks for more permissions or websites than the installed version, are shown to the person first (the new asks marked);
+/// an update that asks for nothing more goes in place and keeps the settings and data. Gives what to tell the person, or null when they
+/// said no.
+Future<String?> installFromStore(BuildContext context, ExtensionService service, ExtensionStoreClient client, StoreEntry e) async {
+  try {
+    final package = await service.fetchStorePackage(client, e);
+    final m = package.manifest;
+    if (!context.mounted) return null;
+    final before = service.byId(m.id)?.manifest;
+    if (ExtensionService.needsApproval(before, m) && !await confirmInstall(context, m, before: before)) return null;
+    await service.installStorePackage(package, client);
+    return before == null ? tr('Installed {name}. It is off until you switch it on in Settings → Extensions.', {'name': m.name}) : tr('Updated {name} to {version}.', {'name': m.name, 'version': m.version});
+  } on StoreException catch (x) {
+    return tr(x.message, x.args);
+  } on ManifestException catch (x) {
+    return tr('Could not install it: {error}', {'error': x.message});
+  } catch (x) {
+    return tr('Could not install it: {error}', {'error': x});
+  }
 }
 
 class ExtensionStorePage extends StatefulWidget {
@@ -107,6 +111,12 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
     try {
       final page = await widget.client.page(query: _query, category: _category, offset: more ? _entries.length : 0);
       if (!mounted || mine != _generation) return;
+      final off = await widget.service.applyRevocations(widget.client.base.host, page.revoked);
+      if (off.isNotEmpty) _say(tr('The store revoked {names}: switched off.', {'names': off.join(', ')}));
+      for (final e in page.entries) {
+        widget.service.noteUpdate(e, widget.client.base.host);
+      }
+      if (!mounted || mine != _generation) return;
       setState(() {
         if (!more) _entries.clear();
         final known = {for (final e in _entries) e.id};
@@ -145,32 +155,13 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(text), duration: const Duration(seconds: 8)));
   }
 
-  /// Fetches the zip, checks that it is the one listed and what the listing says it is, shows the person what it asks for, installs.
+  /// Installs or updates [e] (see [installFromStore]) and says how it went.
   Future<void> _install(StoreEntry e) async {
     if (_busy.contains(e.id)) return;
     setState(() => _busy.add(e.id));
     try {
-      final bytes = await widget.client.zip(e);
-      final package = widget.service.inspectZip(bytes);
-      final m = package.manifest;
-      if (!ExtensionStoreClient.matchesReview(e, package.manifestText, package.script, package.files)) {
-        throw const StoreException('The files in the download are not the ones the store reviewed. Nothing was installed.');
-      }
-      // the catalogue is signed, but what is in the zip is what runs: it has to be what was promised
-      final asked = {for (final p in m.permissions) p.id};
-      if (m.id != e.id || m.version != e.version || asked.length != e.permissions.length || !asked.containsAll(e.permissions)) {
-        throw StoreException(tr('The extension in the download is not the one the store listed (a different id, version or permissions). Nothing was installed.'));
-      }
-      if (!mounted) return;
-      if (!await confirmInstall(context, m, before: widget.service.byId(m.id)?.manifest)) return;
-      await widget.service.installZip(bytes);
-      _say(tr('Installed {name}. It is off until you switch it on in Settings → Extensions.', {'name': m.name}));
-    } on StoreException catch (x) {
-      _say(tr(x.message, x.args));
-    } on ManifestException catch (x) {
-      _say(tr('Could not install it: {error}', {'error': x.message}));
-    } catch (x) {
-      _say(tr('Could not install it: {error}', {'error': x}));
+      final done = await installFromStore(context, widget.service, widget.client, e);
+      if (done != null) _say(done);
     } finally {
       if (mounted) setState(() => _busy.remove(e.id));
     }
@@ -340,6 +331,8 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
                 Text.verbatim(e.summary),
                 const SizedBox(height: 4),
                 Text.verbatim(asks, style: TextStyle(color: e.permissions.isEmpty ? scheme.onSurfaceVariant : scheme.error, fontSize: 12)),
+                if (widget.service.byId(e.id) case final have? when isNewerVersion(e.version, have.manifest.version))
+                  Text(tr('Update available (you have {version})', {'version': have.manifest.version}), key: ValueKey('store-update-${e.id}'), style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600)),
               ]),
             ),
             const SizedBox(width: 8),

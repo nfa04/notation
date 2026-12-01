@@ -21,6 +21,7 @@ import 'style/refresh_rate.dart';
 import 'style/stylus_settings.dart';
 import 'lock/note_lock_service.dart';
 import 'extensions/extension_service.dart';
+import 'extensions/extension_store.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -346,6 +347,16 @@ Future<void> _start() async {
     _withKeystore('The AI provider in the cloud', cloudModel.load()),
     aiSwitch.load(),
   ]);
+  if (!kIsWeb) {
+    // the store's updates and revocations: a look a short while after start-up, then every few hours (the service only goes to the store once a day)
+    Future<void> lookInStore() async {
+      try {
+        await extensions.checkStoreUpdates(await ExtensionStoreClient.forSettings());
+      } catch (_) {}
+    }
+    Timer(const Duration(seconds: 45), () => unawaited(lookInStore()));
+    Timer.periodic(const Duration(hours: 6), (_) => unawaited(lookInStore()));
+  }
   final cards = CardRepository(db, settings: settings);
   final courses = CourseRepository(settings);
   await courses.load();
