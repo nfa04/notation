@@ -185,7 +185,8 @@ class ManifestWatermarks {
 /// the *previous* secret. The new secret reaches the others at their next meeting over the proven, sealed line (see
 /// `SyncSession`): each side is on the list of the other and neither is the removed one. Until all have it, the devices that have the
 /// new secret visit the room of the old one now and then, where those that do not are still to be found; they then hand it over. The
-/// removed device is told, in the same room, that it was removed and forgets the profile.
+/// removed device is told, in the same room, that it was removed and forgets the profile; the visits go on for it (the list [tell]) after
+/// all the others have the secret, until it was told or [keepFor] has passed.
 ///
 /// Kept in the settings under [settingKey]: who is still owed the secret, and since when. The secrets themselves are in the key store.
 class RotationState {
@@ -197,22 +198,26 @@ class RotationState {
   /// The devices that still have to be given the new secret.
   final Set<String> owed;
 
+  /// The removed devices that still have to be told (in the old room) that they were taken out. They may show up long after all the
+  /// others have the new secret, so the old room is visited for them too, until they were told or [keepFor] has passed.
+  final Set<String> tell;
+
   /// When the secret was changed (ms since the epoch).
   final int at;
 
-  RotationState(this.owed, this.at);
+  RotationState(this.owed, this.at, [Set<String>? tell]) : tell = tell ?? <String>{};
 
-  bool get done => owed.isEmpty;
+  bool get done => owed.isEmpty && tell.isEmpty;
 
   bool expired([int? now]) => (now ?? DateTime.now().millisecondsSinceEpoch) - at > keepFor.inMilliseconds;
 
-  String toText() => jsonEncode({'owed': owed.toList(), 'at': at});
+  String toText() => jsonEncode({'owed': owed.toList(), if (tell.isNotEmpty) 'tell': tell.toList(), 'at': at});
 
   static RotationState? parse(String? text) {
     if (text == null || text.isEmpty) return null;
     try {
       final j = jsonDecode(text) as Map;
-      return RotationState({for (final id in (j['owed'] as List)) id as String}, j['at'] as int);
+      return RotationState({for (final id in (j['owed'] as List)) id as String}, j['at'] as int, {for (final id in (j['tell'] as List? ?? const [])) id as String});
     } catch (_) {
       return null;
     }

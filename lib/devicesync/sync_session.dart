@@ -170,6 +170,9 @@ class SyncSession {
   /// it now, and what to do with the new secret another device gave this one (see [RotationState]).
   final Uint8List? Function(String peerId)? rotationFor;
   final Future<void> Function(String peerId)? rotationDelivered;
+
+  /// A device that was taken out was told so (it forgets the profile).
+  final Future<void> Function(String peerId)? removedTold;
   final Future<void> Function(Uint8List secret, String peerId)? onRotation;
 
   late final SecureBox _box = SecureBox(secret.messageKey);
@@ -200,6 +203,7 @@ class SyncSession {
     this.confirmBulkDelete,
     this.rotationFor,
     this.rotationDelivered,
+    this.removedTold,
     this.onRotation,
   });
 
@@ -366,6 +370,7 @@ class SyncSession {
         final gone = book.all.where((d) => !d.active && d.id == peerId && _same(d.publicKey, peerKey)).firstOrNull;
         if (gone != null) {
           await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()]});
+          await removedTold?.call(peerId);
           throw _Stop(SyncEnd.refused, tr('The other device was removed from the profile'), peerId, peerName);
         }
       }
