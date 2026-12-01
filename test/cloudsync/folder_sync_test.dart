@@ -60,6 +60,27 @@ void main() {
     return r;
   }
 
+  test('a run after the devices have synced, with nothing changed, writes nothing (no version moves on by being taken or agreed to)', () async {
+    final ids = [for (var i = 0; i < 4; i++) await a.note('Note $i', 'text $i')];
+    await run(a);
+    await run(b);
+    // the first rounds after the first meeting may still settle what both have agreed to; after that nothing changes any more
+    for (final d in [a, b, a, b]) {
+      await run(d);
+    }
+    for (final d in [a, b, a, b]) {
+      final before = cloud.writes;
+      final r = await run(d);
+      expect(r.put, 0, reason: '${d.name}: nothing changed');
+      expect(cloud.writes, before);
+    }
+    // and a change is still a change: one note file and the manifest
+    await a.edit(ids.first, 'changed');
+    final before = cloud.writes;
+    expect((await run(a)).put, 2);
+    expect(cloud.writes - before, 2);
+  });
+
   test('a big PDF is written once: a change to the note writes only the note, and the other device does not fetch the PDF again', () async {
     final pdf = File('${root.path}/big.pdf')..writeAsBytesSync(List.generate(600 * 1024, (i) => (i * 7919 + i ~/ 13) & 255));
     final id = await a.note('Paper', 'first');
