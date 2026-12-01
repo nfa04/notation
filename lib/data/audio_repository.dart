@@ -116,7 +116,7 @@ class AudioRepository {
     final dir = await Directory(p.join((await _root()).path, noteId)).create(recursive: true);
     final name = p.join(noteId, '$newId.wav');
     final file = File(p.join(dir.path, '$newId.wav'));
-    final existed = await file.exists();
+    final existed = id != null && await file.exists(); // (a new sound has a new id: only one a note file brings can replace a file)
     await file.writeAsBytes(wav, flush: true);
     final length = duration ?? readWavInfo(wav)?.duration ?? Duration.zero;
     final at = createdAt ?? DateTime.now();
