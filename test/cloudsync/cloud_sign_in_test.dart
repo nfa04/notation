@@ -309,6 +309,53 @@ void main() {
       expect(await a.text(fromTablet), 'written there');
     });
 
+    Future<String> tabletComes() async {
+      final key = await laptopTurnsItOn();
+      accountB.value = true;
+      await cb.signInWith(providerOf(cb), 'Notation Sync', key.text);
+      await cb.idle;
+      await ca.syncNow();
+      await ca.idle;
+      return sb.deviceId!;
+    }
+
+    test('a device that signed in with the key is pending for a week: the laptop shows it, and the person can revoke it, which also gives the profile a new secret', () async {
+      final tablet = await tabletComes();
+      expect(sa.book.find(tablet)!.recovery, isTrue);
+      expect(sa.book.find(tablet)!.approval, isNull);
+      expect(ca.signIn.pending.keys, [tablet]);
+      expect(sb.book.find(sb.deviceId!)!.recovery, isTrue, reason: 'the tablet knows it came in this way too');
+      final oldSecret = List<int>.of(sa.profileSecret!.bytes);
+
+      await ca.signIn.revoke(tablet);
+      expect(sa.book.find(tablet), isNull);
+      expect(ca.signIn.pending, isEmpty);
+      expect(sa.profileSecret!.bytes, isNot(oldSecret), reason: 'the secret the revoked device holds is no good any more');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await ca.signIn.load(); // (what the screen does when the setting changed)
+      expect(ca.signIn.enabled, isFalse, reason: 'the sign-in file held the old secret');
+    });
+
+    test('the laptop can confirm a pending device: it is not pending any more and its approval is signed', () async {
+      final tablet = await tabletComes();
+      await ca.signIn.approve(tablet);
+      expect(ca.signIn.pending, isEmpty);
+      final entry = sa.book.find(tablet)!;
+      expect(entry.approvedBy, sa.deviceId);
+      expect(entry.approval, isNotNull);
+      expect(sa.book.find(tablet)!.recovery, isTrue);
+    });
+
+    test('after the week it is a device like any other', () async {
+      final tablet = await tabletComes();
+      expect(ca.signIn.pending, isNotEmpty);
+      final eightDays = DateTime.now().subtract(const Duration(days: 8)).millisecondsSinceEpoch;
+      await a.settings.set('sync_signin_via', jsonEncode({tablet: eightDays}));
+      await ca.signIn.load();
+      expect(ca.signIn.pending, isEmpty);
+      expect(ca.signIn.signedIn.keys, contains(tablet));
+    });
+
     test('a wrong key changes nothing on the new device', () async {
       await laptopTurnsItOn();
       accountB.value = true;
@@ -356,10 +403,17 @@ void main() {
       await ca.idle;
       final tablet = sb.deviceId!;
       await sa.removeDevice(tablet);
+      // (taking a device out gives the profile a new secret, so the sign-in file with the old one is taken out of the folder: signing in
+      // is turned on again, with a new key)
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await ca.signIn.load();
+      expect(ca.signIn.enabled, isFalse);
+      await expectLater(cb.signInWith(providerOf(cb), 'Notation Sync', key.text), throwsA(isA<StateError>()));
+      final key2 = await ca.signIn.enable();
       await Future<void>.delayed(const Duration(milliseconds: 5));
       await sb.leave();
       await cb.signIn.load();
-      await cb.signInWith(providerOf(cb), 'Notation Sync', key.text);
+      await cb.signInWith(providerOf(cb), 'Notation Sync', key2.text);
       await cb.idle;
       await ca.syncNow();
       await ca.idle;
@@ -377,6 +431,7 @@ void main() {
       await ca.syncNow();
       await ca.idle;
       await sa.removeDevice(sb.deviceId!);
+      final key2 = await ca.signIn.enable(); // (the new secret took the old sign-in file out of the folder)
       await ca.syncNow(); // (the laptop publishes its list, with the removal in it)
       await ca.idle;
 
@@ -387,7 +442,7 @@ void main() {
       sc.cloud = cc;
       await sc.load();
       await cc.load();
-      await cc.signInWith(providerOf(cc), 'Notation Sync', key.text);
+      await cc.signInWith(providerOf(cc), 'Notation Sync', key2.text);
       await cc.idle;
       expect(sc.book.find(sa.deviceId!), isNotNull);
       expect(sc.book.find(sb.deviceId!), isNull);
@@ -414,7 +469,7 @@ void main() {
       final sc = serviceFor(c, () {});
       await sc.load();
       final me = await sc.joinWithSecret(sa.profileSecret!, 'aaaaaaaaaaaaaaaa', 'Laptop');
-      await sc.book.merge([sa.book.find(sa.deviceId!)!, sb.book.find(sb.deviceId!)!]);
+      await sc.book.merge([sa.book.find(sa.deviceId!)!, sb.book.find(sb.deviceId!)!], trusted: true); // (what the endorsements of the folder say)
       expect(sc.book.find(sb.deviceId!), isNotNull, reason: 'the endorsement of the tablet is still in the folder');
 
       final sync = FolderSync(

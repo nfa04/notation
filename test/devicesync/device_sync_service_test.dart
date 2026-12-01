@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
+import 'package:notes/collab/secure_box.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_link.dart';
@@ -47,6 +48,8 @@ void main() {
         checkEvery: const Duration(seconds: 30),
         checkFor: const Duration(milliseconds: 1200),
         rollCallWait: const Duration(milliseconds: 300),
+        graceEvery: const Duration(seconds: 4),
+        graceFor: const Duration(milliseconds: 1500),
       );
 
   Future<void> until(bool Function() ok, {int ms = 4000, String? reason}) async {
@@ -242,6 +245,59 @@ void main() {
     expect(sb.isSetUp, isFalse);
     expect(sb.peers, isEmpty);
     expect(sb.book.all, isEmpty);
+  });
+
+  test('taking a device out gives the profile a new secret: the device that stays is given it, the one that was taken out is told to forget and cannot read what is made from now on', () async {
+    final c = await Device.create('Phone', root, profileId: 'cccccccccccccccc');
+    final sc = serviceFor(c);
+    await sc.load();
+    try {
+      await pair();
+      await pairVia(sa, sc);
+      final old = SyncSecret(sa.profileSecret!.bytes);
+      expect(sb.profileSecret!.bytes, old.bytes);
+      expect(sc.profileSecret!.bytes, old.bytes);
+      for (final s in [sa, sb, sc]) {
+        await s.setAuto(true);
+      }
+      await until(() => sa.peers.every((p) => p.online) && sb.peers.every((p) => p.online) && sc.peers.every((p) => p.online), ms: 8000, reason: 'not all online');
+
+      await sa.removeDevice(sc.deviceId!);
+      expect(sa.profileSecret!.bytes, isNot(old.bytes));
+      expect(sa.devicesWithoutNewSecret, 1);
+      expect(sa.book.find(sc.deviceId!), isNull);
+      expect(sb.profileSecret!.bytes, old.bytes);
+
+      // the tablet is given the new secret in the old room, which the laptop visits for it
+      await until(() => listEquals(sb.profileSecret!.bytes, sa.profileSecret!.bytes), ms: 25000, reason: 'the tablet was not given the new secret');
+      await until(() => sa.devicesWithoutNewSecret == 0, ms: 10000, reason: 'the laptop still waits to hand it over');
+      expect(sb.book.find(sc.deviceId!), isNull, reason: 'the removal reached the tablet');
+
+      // the phone was told in the old room that it is not part of the profile any more
+      await until(() => !sc.isSetUp, ms: 25000, reason: 'the phone was not told');
+      expect(sc.book.all, isEmpty);
+
+      // the new secret is not the old one: nothing made with it can be read with the old
+      final sealed = await SecureBox(sa.profileSecret!.messageKey).seal(Uint8List.fromList([1, 2, 3]));
+      await expectLater(SecureBox(old.messageKey).open(sealed), throwsA(anything));
+      expect(sa.profileSecret!.cloudKey, isNot(old.cloudKey));
+
+      // and the two devices that stay meet in the new room and sync
+      final note = await a.note('After the removal', 'new');
+      var ok = false;
+      final end = DateTime.now().add(const Duration(seconds: 10));
+      while (!ok && DateTime.now().isBefore(end)) {
+        await sa.syncNow();
+        await sb.syncNow();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        ok = (await b.repo.listNotes()).any((n) => n.id == note);
+      }
+      expect(ok, isTrue, reason: 'the two devices did not meet in the new room');
+    } finally {
+      sc.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await c.db.close();
+    }
   });
 
   test('a joiner who says the codes differ takes nothing over and the offering device is told no', () async {

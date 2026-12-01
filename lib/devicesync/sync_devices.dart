@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../data/app_secure_storage.dart';
+import 'device_trust.dart';
 import 'sync_diag.dart';
+import 'sync_keys.dart' show DeviceIdentity;
 
 /// A device that is part of the profile: the other devices accept it because its public key is on their list, and it proves it
 /// owns the matching private key (its *device secret*) each time it connects.
@@ -21,11 +23,38 @@ class PairedDevice {
   /// When the device was given its [name] (0: when it was added): of two names for one device, the later one is its name.
   final int namedAt;
 
-  const PairedDevice({required this.id, required this.name, required this.publicKey, required this.addedAt, this.removedAt, this.namedAt = 0});
+  /// The device on the list that said yes to this one, and its signature (see [DeviceApproval]); null for a device that was added on
+  /// this device itself or before approvals existed.
+  final String? approvedBy;
+  final Uint8List? approval;
+
+  /// This device signed in with the recovery key (nobody said yes on a device of the profile); it is *pending* for a week, until a device
+  /// of the profile approves it (see `CloudSignIn.pending`).
+  final bool recovery;
+
+  const PairedDevice({required this.id, required this.name, required this.publicKey, required this.addedAt, this.removedAt, this.namedAt = 0, this.approvedBy, this.approval, this.recovery = false});
 
   bool get active => removedAt == null || addedAt > removedAt!;
 
-  PairedDevice removed(int at) => PairedDevice(id: id, name: name, publicKey: publicKey, addedAt: addedAt, removedAt: at, namedAt: namedAt);
+  PairedDevice _with({String? name, int? removedAt, int? namedAt, int? addedAt, String? approvedBy, Uint8List? approval, bool? recovery}) => PairedDevice(
+        id: id,
+        name: name ?? this.name,
+        publicKey: publicKey,
+        addedAt: addedAt ?? this.addedAt,
+        removedAt: removedAt ?? this.removedAt,
+        namedAt: namedAt ?? this.namedAt,
+        approvedBy: approvedBy ?? this.approvedBy,
+        approval: approval ?? this.approval,
+        recovery: recovery ?? this.recovery,
+      );
+
+  PairedDevice removed(int at) => _with(removedAt: at);
+
+  /// This device with [approver]'s approval on it.
+  Future<PairedDevice> approvedWith(DeviceIdentity approver) async => _with(approvedBy: approver.id, approval: await DeviceApproval.sign(approver, id, publicKey, addedAt));
+
+  /// The same device marked as one that signed in with the recovery key.
+  PairedDevice asRecovery() => _with(recovery: true);
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -34,6 +63,9 @@ class PairedDevice {
         'added': addedAt,
         if (removedAt != null) 'removed': removedAt,
         if (namedAt != 0) 'named': namedAt,
+        if (approvedBy != null && approval != null) 'by': approvedBy,
+        if (approvedBy != null && approval != null) 'ok': base64.encode(approval!),
+        if (recovery) 'rec': true,
       };
 
   static PairedDevice? fromJson(Object? j) {
@@ -43,7 +75,7 @@ class PairedDevice {
     try {
       final bytes = base64.decode(key);
       if (bytes.length != 32) return null;
-      return PairedDevice(id: id, name: name, publicKey: Uint8List.fromList(bytes), addedAt: added, removedAt: j['removed'] as int?, namedAt: j['named'] is int ? j['named'] as int : 0);
+      return PairedDevice(id: id, name: name, publicKey: Uint8List.fromList(bytes), addedAt: added, removedAt: j['removed'] as int?, namedAt: j['named'] is int ? j['named'] as int : 0, approvedBy: j['by'] is String && j['ok'] is String ? j['by'] as String : null, approval: j['by'] is String && j['ok'] is String ? Uint8List.fromList(base64.decode(j['ok'] as String)) : null, recovery: j['rec'] == true);
     } on FormatException {
       return null;
     }
@@ -122,7 +154,7 @@ class DeviceBook {
   Future<void> rename(String id, String name, int at) async {
     final d = _devices[id];
     if (d == null || d.name == name) return;
-    _devices[id] = PairedDevice(id: d.id, name: name, publicKey: d.publicKey, addedAt: d.addedAt, removedAt: d.removedAt, namedAt: at);
+    _devices[id] = d._with(name: name, namedAt: at);
     await _save();
   }
 
@@ -132,30 +164,55 @@ class DeviceBook {
     await _save();
   }
 
-  /// Takes in the list of another device of the profile: a device it knows of that this one does not is added, a removal that is
-  /// later than the addition is followed. Returns whether anything changed.
-  Future<bool> merge(Iterable<PairedDevice> theirs) async {
+  /// Whether the entry [t] carries the approval of a device that is on this list (see [DeviceApproval]).
+  Future<bool> _approved(PairedDevice t) async {
+    final by = t.approvedBy, sig = t.approval;
+    if (by == null || sig == null || by == t.id) return false;
+    final approver = find(by);
+    if (approver == null) return false;
+    return DeviceApproval.verify(approver.publicKey, t.id, t.publicKey, t.addedAt, sig);
+  }
+
+  /// Takes in the list of another device of the profile: a removal that is later than the addition is followed, and a device it knows
+  /// of that this one does not is added only when it carries the approval of a device that is on this list - a peer that lists a
+  /// device is not enough (see [DeviceApproval]). [trusted] is for a list that comes with the person's yes (the device that let this one
+  /// in, the devices a recovery key vouched for): there the entries are taken as they are. Returns whether anything changed.
+  Future<bool> merge(Iterable<PairedDevice> theirs, {bool trusted = false}) async {
     var changed = false;
     for (final t in theirs) {
       final mine = _devices[t.id];
       if (mine == null) {
+        if (!trusted && t.active && !await _approved(t)) {
+          syncDiag('book merge: NOT adding ${t.id} (${t.name}) key ${keyTag(t.publicKey)}: no approval of a device on this list');
+          continue;
+        }
         syncDiag(
           'book merge: new ${t.id} (${t.name}) key ${keyTag(t.publicKey)}',
         );
         _devices[t.id] = t;
         changed = true;
       } else if (mine.publicKey.length == t.publicKey.length && _same(mine.publicKey, t.publicKey)) {
-        final newer = t.addedAt > mine.addedAt || (t.removedAt ?? 0) > (mine.removedAt ?? 0) || t.namedAt > mine.namedAt;
+        // (a device that is put back - it was removed and added again, later - is a new addition like any other)
+        final readded = t.addedAt > mine.addedAt && (trusted || !t.active || await _approved(t));
+        if (t.addedAt > mine.addedAt && !readded) syncDiag('book merge: NOT taking the later addition of ${t.id} (${t.name}): no approval of a device on this list');
+        final newer = readded || (t.removedAt ?? 0) > (mine.removedAt ?? 0) || t.namedAt > mine.namedAt;
         if (newer) {
           final renamed = t.namedAt > mine.namedAt;
           _devices[t.id] = PairedDevice(
             id: t.id,
             name: renamed ? t.name : mine.name,
             publicKey: t.publicKey,
-            addedAt: t.addedAt > mine.addedAt ? t.addedAt : mine.addedAt,
+            addedAt: readded ? t.addedAt : mine.addedAt,
             removedAt: (t.removedAt ?? 0) > (mine.removedAt ?? 0) ? t.removedAt : mine.removedAt,
             namedAt: renamed ? t.namedAt : mine.namedAt,
+            approvedBy: readded ? t.approvedBy : mine.approvedBy,
+            approval: readded ? t.approval : mine.approval,
+            recovery: readded ? t.recovery : mine.recovery,
           );
+          changed = true;
+        } else if (mine.approval == null && t.approval != null && t.addedAt == mine.addedAt && await _approved(t)) {
+          // (the approval of a device that is on the list already: a recovery device that a device of the profile confirmed)
+          _devices[t.id] = mine._with(approvedBy: t.approvedBy, approval: t.approval);
           changed = true;
         }
       } else {
@@ -167,6 +224,16 @@ class DeviceBook {
     }
     if (changed) await _save();
     return changed;
+  }
+
+  /// Puts the approval of [approver] on the device [id] that is on the list (a device that signed in with the recovery key, which a device of
+  /// the profile confirms): the other devices take the approval at their next merge.
+  Future<bool> approve(String id, DeviceIdentity approver) async {
+    final d = find(id);
+    if (d == null || id == approver.id) return false;
+    _devices[id] = await d.approvedWith(approver);
+    await _save();
+    return true;
   }
 
   static bool _same(Uint8List a, Uint8List b) {
@@ -183,6 +250,11 @@ class DeviceBook {
 abstract class SyncKeyStore {
   Future<Uint8List?> profileSecret();
   Future<void> setProfileSecret(Uint8List? value);
+
+  /// The secret the profile had before a device was taken out (see [RotationState]): kept until the devices that were not told of the
+  /// new one are, to find them in the old room.
+  Future<Uint8List?> previousSecret();
+  Future<void> setPreviousSecret(Uint8List? value);
   Future<Uint8List?> deviceSeed();
   Future<void> setDeviceSeed(Uint8List? value);
 
@@ -229,6 +301,12 @@ class KeystoreSyncKeys implements SyncKeyStore {
   Future<void> setProfileSecret(Uint8List? value) => _put('sync_profile_secret', value);
 
   @override
+  Future<Uint8List?> previousSecret() => _get('sync_profile_secret_previous');
+
+  @override
+  Future<void> setPreviousSecret(Uint8List? value) => _put('sync_profile_secret_previous', value);
+
+  @override
   Future<Uint8List?> deviceSeed() => _get('sync_device_seed');
 
   @override
@@ -261,7 +339,13 @@ class KeystoreSyncKeys implements SyncKeyStore {
 
 /// For tests: the same in memory.
 class MemorySyncKeys implements SyncKeyStore {
-  Uint8List? _secret, _seed;
+  Uint8List? _secret, _seed, _previous;
+
+  @override
+  Future<Uint8List?> previousSecret() async => _previous;
+
+  @override
+  Future<void> setPreviousSecret(Uint8List? value) async => _previous = value;
 
   @override
   Future<Uint8List?> profileSecret() async => _secret;

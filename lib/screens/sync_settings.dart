@@ -304,13 +304,32 @@ Future<void> showAddDeviceDialog(BuildContext context, DeviceSyncService service
 }
 
 /// The other devices of the profile with their state, and the progress of a sync that runs: in the settings and in the phone's menu.
-class SyncPeers extends StatelessWidget {
+class SyncPeers extends StatefulWidget {
   final DeviceSyncService service;
 
   const SyncPeers({super.key, required this.service});
 
   @override
+  State<SyncPeers> createState() => _SyncPeersState();
+}
+
+class _SyncPeersState extends State<SyncPeers> {
+  // (while this is on screen the person can be asked about big deletions from another device, see BulkDeleteGuard)
+  @override
+  void initState() {
+    super.initState();
+    widget.service.bulkDelete.attach();
+  }
+
+  @override
+  void dispose() {
+    widget.service.bulkDelete.detach();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final service = widget.service;
     final s = service;
     final scheme = Theme.of(context).colorScheme;
     final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
@@ -329,19 +348,69 @@ class SyncPeers extends StatelessWidget {
                   title: Text.verbatim(p.name),
                   subtitle: Text.verbatim([
                     if (p.temporary) tr('temporary'),
-                    if (s.cloud?.signIn.signedIn.containsKey(p.id) ?? false)
+                    if (s.cloud?.signIn.pending.containsKey(p.id) ?? false)
+                      tr('signed in with the recovery key, waiting for your approval (you can revoke it for a week)')
+                    else if (s.cloud?.signIn.signedIn.containsKey(p.id) ?? false)
                       tr('signed in with the recovery key'),
                     if (p.syncing) tr('Syncing...') else if (p.online) tr('Online') else if (s.connected) tr('Not online') else tr('Online status not known'),
                     if (p.lastSync != null) tr('synced {when}', {'when': agoText(p.lastSync!)}),
                     if (p.problem != null) p.problem!,
                   ].join(' - ')),
-                  trailing: IconButton(
-                    key: ValueKey('sync-remove-${p.id}'),
-                    tooltip: tr('Take this device out of the profile'),
-                    icon: const Icon(Symbols.link_off, size: 20),
-                    onPressed: () => s.removeDevice(p.id),
-                  ),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (s.cloud?.signIn.pending.containsKey(p.id) ?? false) ...[
+                      TextButton(
+                        key: ValueKey('sync-approve-${p.id}'),
+                        onPressed: () => s.cloud!.signIn.approve(p.id),
+                        child: const Text('Keep'),
+                      ),
+                      TextButton(
+                        key: ValueKey('sync-revoke-${p.id}'),
+                        onPressed: () => s.cloud!.signIn.revoke(p.id),
+                        child: const Text('Revoke'),
+                      ),
+                    ],
+                    IconButton(
+                      key: ValueKey('sync-remove-${p.id}'),
+                      tooltip: tr('Take this device out of the profile'),
+                      icon: const Icon(Symbols.link_off, size: 20),
+                      onPressed: () => s.removeDevice(p.id),
+                    ),
+                  ]),
                 ),
+            for (final r in s.bulkDelete.requests)
+              Card(
+                key: ValueKey('sync-bulk-delete'),
+                margin: const EdgeInsets.only(top: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text.verbatim(tr('{device} wants to delete {n} notes and folders here. Delete them?', {'device': r.from, 'n': r.count})),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      FilledButton(key: const ValueKey('sync-bulk-yes'), onPressed: () => s.bulkDelete.answer(r, true), child: const Text('Delete them')),
+                      OutlinedButton(key: const ValueKey('sync-bulk-no'), onPressed: () => s.bulkDelete.answer(r, false), child: const Text('Keep them')),
+                    ]),
+                  ]),
+                ),
+              ),
+            if (s.bulkDelete.held case final held? when s.bulkDelete.requests.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text.verbatim(
+                  tr('{n} deletions from {device} were not applied, because there were many. Keep this screen open and press "Sync now" to be asked.', {'n': held.count, 'device': held.from}),
+                  key: const ValueKey('sync-bulk-held'),
+                  style: TextStyle(color: scheme.error, fontSize: 13),
+                ),
+              ),
+            if (s.devicesWithoutNewSecret > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text.verbatim(
+                  tr('A new secret was made for the profile when a device was taken out. {n} of your devices still have to be given it: open the app on them.', {'n': s.devicesWithoutNewSecret}),
+                  key: const ValueKey('sync-rotation-owed'),
+                  style: muted,
+                ),
+              ),
             if (!s.connected && s.peers.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),

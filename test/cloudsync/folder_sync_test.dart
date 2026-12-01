@@ -8,6 +8,8 @@ import 'package:notes/cloudsync/cloud_folder.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/collab/secure_box.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/devicesync/device_trust.dart';
+import 'package:notes/devicesync/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/devicesync/sync_keys.dart';
@@ -143,7 +145,7 @@ void main() {
     final c = await Device.create('Phone', root, profileId: 'aaaaaaaaaaaaaaaa');
     PairedDevice entry(Device d) => PairedDevice(id: d.identity.id, name: d.name, publicKey: d.identity.publicKey, addedAt: 2);
     // the phone was let in by the laptop: only the laptop (and the phone) know it, and the phone knows the laptop and the tablet
-    await a.book.add(entry(c));
+    await a.book.add(await entry(c).approvedWith(a.identity)); // (the laptop's yes is signed: that is what the others take the phone in on)
     for (final d in [a, b, c]) {
       await c.book.add(entry(d));
     }
@@ -153,6 +155,72 @@ void main() {
     await run(b); // reads the manifests of the laptop and the phone
     expect(b.book.find(c.identity.id)?.name, 'Phone');
     await c.db.close();
+  });
+
+  test('a manifest older than one seen before is refused with a warning, and nothing of it is taken', () async {
+    await a.note('One', 'x');
+    await run(a);
+    await run(b); // (b has seen what a has now)
+    // b once saw a manifest of a from five hours later (a restored backup, or a service that serves an old copy, now)
+    final later = DateTime.now().millisecondsSinceEpoch + 5 * 3600 * 1000;
+    await ManifestWatermarks(b.settings.get, b.settings.set).check(a.identity.id, 'Laptop', SyncManifest(const [], [SyncNote('later', Hlc.fromMs(later), 1, null, false, null)], const [], const []));
+    await a.note('Two', 'y');
+    await run(a);
+    final r = await syncOf(b).run();
+    expect(r.problems, hasLength(1));
+    expect(r.problems.single, contains('older'));
+    expect(r.problems.single, contains('Laptop'));
+    expect(await b.repo.listNotes(), hasLength(1), reason: 'the second note was not taken from the old manifest');
+  });
+
+  test('a manifest that is newer than the one seen before is taken, and so is the same one again', () async {
+    await a.note('One', 'x');
+    await run(a);
+    await run(b);
+    await run(b);
+    await a.note('Two', 'y');
+    await run(a);
+    await run(b);
+    expect(await b.repo.listNotes(), hasLength(2));
+  });
+
+  test('more than fifty deletions from another device are asked about first; with no answer (no screen) nothing is deleted', () async {
+    final ids = [for (var i = 0; i < bulkDeleteLimit + 1; i++) await a.note('Note $i', 't$i')];
+    await run(a);
+    await run(b);
+    expect(await b.repo.listNotes(), hasLength(ids.length));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    for (final id in ids) {
+      await a.repo.deleteNote(id);
+    }
+    await run(a);
+    final asked = <int>[];
+    FolderSync withAnswer(bool Function(int) yes) => FolderSync(
+          folder: cloud,
+          library: b.library,
+          book: b.book,
+          settings: b.settings,
+          deviceId: b.identity.id,
+          deviceName: b.name,
+          key: secret.cloudKey,
+          encrypted: true,
+          confirmBulkDelete: (n, from) async {
+            asked.add(n);
+            expect(from, 'Laptop');
+            return yes(n);
+          },
+        );
+    await withAnswer((_) => false).run();
+    expect(asked, [bulkDeleteLimit + 1]);
+    expect(await b.repo.listNotes(), hasLength(ids.length), reason: 'declined: nothing is deleted');
+    // the guard with no screen attached says no without asking anybody
+    final guard = BulkDeleteGuard();
+    final r = await FolderSync(folder: cloud, library: b.library, book: b.book, settings: b.settings, deviceId: b.identity.id, deviceName: b.name, key: secret.cloudKey, encrypted: true, confirmBulkDelete: guard.allow).run();
+    expect(r.problems, isEmpty);
+    expect(await b.repo.listNotes(), hasLength(ids.length));
+    expect(guard.held?.count, bulkDeleteLimit + 1);
+    await withAnswer((_) => true).run();
+    expect(await b.repo.listNotes(), isEmpty);
   });
 
   test('encrypted: a file in the folder that is not sealed with the key of the profile is not taken, whatever it says', () async {

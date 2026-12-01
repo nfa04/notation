@@ -17,6 +17,7 @@ import '../collab/webrtc_transport.dart' show defaultIceServers;
 import 'peer_linker.dart';
 import 'sync_accounts.dart';
 import 'sync_devices.dart';
+import 'device_trust.dart';
 import 'sync_keys.dart';
 import 'sync_diag.dart';
 import 'sync_library.dart';
@@ -148,6 +149,19 @@ class DeviceSyncService extends ChangeNotifier {
 
   final Duration heartbeat, offlineAfter, resync, changeDelay, offerFor, joinFor, manualFor, checkEvery, checkFor, rollCallWait;
 
+  /// After a device was taken out: how often a device that has the new secret visits the room of the old one for the devices that do not
+  /// (see [RotationState]), and for how long.
+  final Duration graceEvery, graceFor;
+
+  /// Asks the person before more than [bulkDeleteLimit] deletions from another device are applied; the sync settings attach to it.
+  late final BulkDeleteGuard bulkDelete = BulkDeleteGuard()..onChange = () {
+      if (!_disposed) notifyListeners();
+    };
+
+  /// Told when the secret of the profile was changed on this device (taking a device out, or being given the new one): what was made with
+  /// the old one - the sign-in file of a cloud folder - is not good any more.
+  Future<void> Function()? onSecretRotated;
+
   DeviceSyncService({
     required SettingsRepository settings,
     required SyncKeyStore keys,
@@ -171,6 +185,8 @@ class DeviceSyncService extends ChangeNotifier {
     this.checkFor = const Duration(seconds: 60),
     this.rollCallWait = const Duration(seconds: 5),
     this.temporaryLife = const Duration(hours: 1),
+    this.graceEvery = const Duration(minutes: 10),
+    this.graceFor = const Duration(minutes: 2),
   })  : _settings = settings,
         _keys = keys,
         _library = library,
@@ -284,6 +300,7 @@ class DeviceSyncService extends ChangeNotifier {
       // forgotten times are only shown as never
     }
     await book.load();
+    await _loadRotation();
     _diagSelf('start');
     syncDiag(
       'start: profile ${_secret == null ? 'none' : _profile.id}, server ${_server ?? serverOf() ?? 'none'}, name $_deviceName, web=$kIsWeb',
@@ -455,6 +472,7 @@ class DeviceSyncService extends ChangeNotifier {
     String profileId,
     String profileName, {
     String server = '',
+    bool recovery = false,
   }) async {
     if (_secret != null) {
       throw StateError(
@@ -480,6 +498,7 @@ class DeviceSyncService extends ChangeNotifier {
         name: _deviceName,
         publicKey: me.publicKey,
         addedAt: DateTime.now().millisecondsSinceEpoch,
+        recovery: recovery,
       ),
     );
     _diagSelf('joinWithSecret');
@@ -829,7 +848,7 @@ class DeviceSyncService extends ChangeNotifier {
       } else if (now - _tempDevices[id]! > temporaryLife.inMilliseconds) {
         _tempDevices.remove(id);
         changed = true;
-        if (!_disposed) await removeDevice(id);
+        if (!_disposed) await removeDevice(id, rotate: false);
       }
     }
     if (changed && !_disposed) await _saveTemp();
@@ -954,11 +973,138 @@ class DeviceSyncService extends ChangeNotifier {
     _syncOnlinePeers(force: true);
   }
 
-  Future<void> removeDevice(String id) async {
+  /// Takes the device [id] out of the profile. With [rotate] (the default) the profile gets a new secret too, which the other devices are
+  /// given at their next meeting over their proven, sealed lines; the removed device still has the old one, with which it can no longer
+  /// read what is made from now on, and is told to forget the profile when it shows up in the old room. (A browser that was only here
+  /// for a while goes without: [expireTemporaryDevices].)
+  Future<void> removeDevice(String id, {bool rotate = true}) async {
     await book.remove(id, DateTime.now().millisecondsSinceEpoch);
     _peers.remove(id);
     await _library.forgetMarks(id);
+    if (rotate && _secret != null && id != _identity?.id) await _rotateSecret(id);
     notifyListeners();
+  }
+
+  /// A device of the profile says yes to the device [id] that signed in with the recovery key: it is not pending any more, and the other
+  /// devices take the approval at their next meeting.
+  Future<void> approveDevice(String id) async {
+    final me = await _ensureIdentity();
+    if (await book.approve(id, me)) {
+      onSettingsChanged?.call();
+      notifyListeners();
+    }
+  }
+
+  // ---- a new secret when a device is taken out (see [RotationState])
+
+  SyncSecret? _previous;
+  RotationState? _rotation;
+  bool _graceVisit = false;
+  Timer? _graceTimer, _graceEnd;
+
+  /// Some devices have not been given the new secret yet: this one has it and visits the room of the old one for them now and then.
+  bool get _owingSecret => _previous != null && _rotation != null && !_rotation!.done;
+
+  /// How many devices have not been given the new secret yet (0: all have it).
+  int get devicesWithoutNewSecret => _owingSecret ? _rotation!.owed.length : 0;
+
+  Future<void> _loadRotation() async {
+    final state = RotationState.parse(await _settings.get(RotationState.settingKey));
+    final bytes = await _keys.previousSecret();
+    if (state == null || bytes == null || bytes.length != SyncSecret.length || state.expired() || _secret == null) {
+      if (state != null || bytes != null) await _clearRotation();
+      return;
+    }
+    // (devices that were taken out since are not owed anything)
+    state.owed.removeWhere((id) => book.find(id) == null);
+    _previous = SyncSecret(bytes);
+    _rotation = state;
+    if (state.done) {
+      await _clearRotation();
+      return;
+    }
+    _scheduleGrace();
+  }
+
+  Future<void> _saveRotation() async {
+    final r = _rotation;
+    if (r == null || r.done) return _clearRotation();
+    await _settings.set(RotationState.settingKey, r.toText());
+  }
+
+  Future<void> _clearRotation({bool apply = true}) async {
+    _previous = null;
+    _rotation = null;
+    _graceVisit = false;
+    _graceTimer?.cancel();
+    _graceTimer = null;
+    _graceEnd?.cancel();
+    await _keys.setPreviousSecret(null);
+    await _settings.remove(RotationState.settingKey);
+    if (apply && !_disposed) unawaited(_applyPolicy());
+  }
+
+  /// Makes a new secret (the old one is kept as the previous one) after the device [removed] was taken out.
+  Future<void> _rotateSecret(String removed) async {
+    final old = _secret!;
+    final owed = {for (final d in book.active) if (d.id != _identity?.id) d.id};
+    final fresh = SyncSecret.create();
+    syncDiag('rotate: $removed was taken out, a new secret is made; owed to ${owed.join(', ')}');
+    await _keys.setProfileSecret(fresh.bytes);
+    _secret = fresh;
+    if (owed.isEmpty) {
+      await _clearRotation();
+    } else {
+      await _keys.setPreviousSecret(old.bytes);
+      _previous = old;
+      _rotation = RotationState(owed, DateTime.now().millisecondsSinceEpoch);
+      await _saveRotation();
+      _scheduleGrace();
+    }
+    await onSecretRotated?.call();
+    await _applyPolicy();
+  }
+
+  /// Another device of the profile gave this one the new secret (see `SyncSession`).
+  Future<void> _takeRotation(Uint8List bytes, String from) async {
+    final old = _secret;
+    if (old == null || listEquals(old.bytes, bytes)) return; // (a device that has it already visits the old room too)
+    syncDiag('rotate: $from gave this device the new secret');
+    await _keys.setPreviousSecret(old.bytes);
+    await _keys.setProfileSecret(bytes);
+    _previous = old;
+    _secret = SyncSecret(bytes);
+    // the devices that have it: this one and the one that gave it; the others may not
+    final owed = {for (final d in book.active) if (d.id != _identity?.id && d.id != from) d.id};
+    _rotation = RotationState(owed, DateTime.now().millisecondsSinceEpoch);
+    await _saveRotation();
+    if (!(_rotation?.done ?? true)) _scheduleGrace();
+    unawaited(onSecretRotated?.call() ?? Future<void>.value());
+  }
+
+  void _scheduleGrace() {
+    _graceTimer ??= Timer.periodic(graceEvery, (_) => _graceVisitNow());
+    _graceVisitNow();
+  }
+
+  /// Goes into the room of the previous secret for [graceFor]: the devices that were not told of the new secret are there.
+  void _graceVisitNow() {
+    if (_disposed) return;
+    if (_rotation?.expired() ?? false) {
+      unawaited(_clearRotation());
+      return;
+    }
+    if (!_owingSecret) return;
+    _graceVisit = true;
+    _graceEnd?.cancel();
+    _graceEnd = Timer(graceFor, () {
+      _graceVisit = false;
+      if (!_disposed) unawaited(_applyPolicy());
+    });
+    // (in the room of the old secret the devices that were not told say they are here; one that is there already is met now)
+    unawaited(_applyPolicy().then((_) {
+      if (!_disposed && _graceVisit) _syncOnlinePeers(force: true);
+    }));
   }
 
   /// This device leaves the profile: the secret and the list of devices are forgotten here (the notes stay).
@@ -970,6 +1116,7 @@ class DeviceSyncService extends ChangeNotifier {
     await _closeRoom();
     syncDiag('leave: ${_identity?.id} leaves the profile');
     await _keys.setProfileSecret(null);
+    await _clearRotation(apply: false);
     await book.clear();
     // (what the others have of this device - its key under its id - is not trusted again by a device that comes back as the same one:
     // it comes back as a new one, which is also the way out of an id whose key got out of step)
@@ -1007,11 +1154,11 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// The secret of the room this device should be in: the one of the link it joins with, of the browser's code it answers, or of
   /// the profile.
-  SyncSecret? get _wantedSecret => _joinLink?.secret ?? _answer?.secret ?? _secret;
+  SyncSecret? get _wantedSecret => _joinLink?.secret ?? _answer?.secret ?? (_graceVisit && _previous != null ? _previous : _secret);
 
   /// Whether the library is synced with the devices in the room now (a device that is only there for a note that is open is not:
   /// with the automatic sync off, the person did not ask for it).
-  bool get _syncWanted => _auto || _offering || _manualUntil != null || _checkUntil != null || _joinLink != null;
+  bool get _syncWanted => _auto || _offering || _manualUntil != null || _checkUntil != null || _joinLink != null || _graceVisit;
 
   /// The notes that are offered to be worked on live: those that are open, unless the person switched that off.
   Set<String> get _shared => _liveTogether && _live != null && _answer == null ? _openNotes : const {};
@@ -1308,6 +1455,13 @@ class DeviceSyncService extends ChangeNotifier {
               )
             : null,
         liveSecretFor: _liveSecretFor,
+        confirmBulkDelete: bulkDelete.allow,
+        rotationFor: (who) => _owingSecret && identical(secret, _previous) && _rotation!.owed.contains(who) ? _secret!.bytes : null,
+        rotationDelivered: (who) async {
+          _rotation?.owed.remove(who);
+          await _saveRotation();
+        },
+        onRotation: _takeRotation,
         syncsLibrary: _syncWanted,
         lazyNotes: lazyNotes,
         accounts: accounts,
@@ -1391,6 +1545,12 @@ class DeviceSyncService extends ChangeNotifier {
     if (outcome.removedSelf) {
       await leave();
       _problem = outcome.problem;
+      return;
+    }
+    if (outcome.rotated) {
+      // (the new secret was given or taken; no libraries were synced): on to the room it names
+      notifyListeners();
+      await _applyPolicy();
       return;
     }
     if (outcome.ok) {
@@ -1585,6 +1745,8 @@ class DeviceSyncService extends ChangeNotifier {
     _connectTimedOut?.cancel();
     _tempTimer?.cancel();
     _manualTimer?.cancel();
+    _graceTimer?.cancel();
+    _graceEnd?.cancel();
     _checkTimer?.cancel();
     _checkWindow?.cancel();
     _liveRetry?.cancel();

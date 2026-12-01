@@ -81,6 +81,7 @@ class CloudSyncService extends ChangeNotifier {
       p.changes.addListener(notifyListeners);
     }
     _devices.addListener(_devicesChanged);
+    _devices.onSecretRotated = () => signIn.secretChanged();
     _changesSub = changes?.listen((id) {
       if (!_devices.library.isApplying(id)) _localChanged();
     });
@@ -349,6 +350,7 @@ class CloudSyncService extends ChangeNotifier {
         key: secret.cloudKey,
         encrypted: _encrypted,
         place: '${p.id}/$folderName',
+        confirmBulkDelete: _devices.bulkDelete.allow,
       );
 
   /// The run under way (null when there is none).
