@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 67;
+const int schemaVersion = 68;
 
 const List<String> createStatements = [
   _createFolders,
@@ -162,6 +162,8 @@ const List<String> createStatements = [
   _createSyncBaseIndexes,
   ..._createHlcTriggers,
   _createSyncLineage,
+  _createSyncPeers,
+  _createSyncTold,
   _createSyncDigest,
   _createSyncDigestBaseIndex,
   _createSyncStubs,
@@ -531,6 +533,31 @@ const String _createSyncLineage = '''
     id  TEXT PRIMARY KEY,
     cur INTEGER NOT NULL,
     anc TEXT NOT NULL DEFAULT '[]'
+  )
+''';
+
+/// The devices (and cloud folder readers) this device syncs with, for pruning what the sync keeps (tombstones, lineage) and for sending only
+/// what changed: `seen_at` is when this device last met it (ms), `full_at` when it was last sent a full manifest that it acknowledged,
+/// `acked_hlc` the watermark (a hybrid logical clock) of the last manifest of this device it acknowledged, `got_hlc` the watermark of the
+/// last manifest of its own that this device took in (it says so at the next meeting, so a restored or emptied database is noticed).
+const String _createSyncPeers = '''
+  CREATE TABLE IF NOT EXISTS sync_peers (
+    peer      TEXT PRIMARY KEY,
+    seen_at   INTEGER NOT NULL DEFAULT 0,
+    full_at   INTEGER NOT NULL DEFAULT 0,
+    acked_hlc INTEGER NOT NULL DEFAULT 0,
+    got_hlc   INTEGER NOT NULL DEFAULT 0
+  )
+''';
+
+/// What each peer was told of, and acknowledged: a line of the manifest by its key (`n:<note>`, `t:<kind>:<id>`...) and a short digest of
+/// it. An incremental manifest holds the lines whose digest here differs; a tombstone every peer has a row for is no longer needed.
+const String _createSyncTold = '''
+  CREATE TABLE IF NOT EXISTS sync_told (
+    peer TEXT NOT NULL,
+    key  TEXT NOT NULL,
+    sig  TEXT NOT NULL,
+    PRIMARY KEY (peer, key)
   )
 ''';
 
@@ -915,6 +942,14 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // what the sync knows of the devices it meets: when, and what each acknowledged (incremental manifests, pruning of tombstones and lineage).
+  // The peers it has marks with are known already (their meeting time is unknown: now), so nothing is pruned for want of a row.
+  67: [
+    _createSyncMarks,
+    _createSyncPeers,
+    _createSyncTold,
+    "INSERT OR IGNORE INTO sync_peers (peer, seen_at) SELECT DISTINCT peer, CAST(strftime('%s', 'now') AS INTEGER) * 1000 FROM sync_marks",
+  ],
   // The sync's version of a note, folder, graph and setting is a hybrid logical clock (`hlc`, see Hlc), made from the old time: the time
   // times 2048. A mark keeps the base of the last agreement (sync_bases) for merging three ways.
   66: [

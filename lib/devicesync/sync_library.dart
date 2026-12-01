@@ -18,6 +18,7 @@ import '../lock/note_lock_service.dart' show NoteLockService;
 import 'hlc.dart';
 import 'note_merge.dart';
 import 'sealed_lock.dart';
+import 'sync_peers.dart';
 import '../util/whole_number.dart';
 import '../data/settings_repository.dart';
 import '../graph/graph_model.dart' show KnowledgeGraph;
@@ -281,11 +282,19 @@ class SyncManifest {
   final Map<String, String>? cards;
   final List<String>? cardPictures;
 
+  /// An incremental manifest holds only the lines the device it is sent to has not acknowledged (never the decks of cards, which are
+  /// whole): what it does not list is unchanged, never gone (a deletion is a tombstone, as ever). [watermark] is the clock the receiver
+  /// repeats when it has taken the manifest in. A manifest from a device of an older version has neither.
+  final bool incremental;
+  final int? watermark;
+
   const SyncManifest(this.folders, this.notes, this.settings, this.tombs, {
     this.lockedNotes = const [],
     this.graphs = const [],
     this.cards,
     this.cardPictures,
+    this.incremental = false,
+    this.watermark,
   });
 
   /// Every note the device tells of, locked or not.
@@ -300,6 +309,8 @@ class SyncManifest {
     if (graphs.isNotEmpty) 'graphs': [for (final g in graphs) g.toJson()],
         'cards': ?cards,
         'cardPics': ?cardPictures,
+        if (incremental) 'inc': 1,
+        if (watermark != null && watermark != 0) 'w': watermark,
       };
 
   static SyncManifest fromJson(Map j) => SyncManifest(
@@ -314,6 +325,8 @@ class SyncManifest {
     ],
         cards: j['cards'] is Map ? {for (final e in (j['cards'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         cardPictures: j['cardPics'] is List ? [for (final id in j['cardPics'] as List) if (id is String) id] : null,
+        incremental: j['inc'] == 1,
+        watermark: j['w'] is int ? j['w'] as int : null,
       );
 }
 
@@ -337,6 +350,10 @@ class SyncPlan {
   /// Decks of flashcards to ask for (by source), and cards the other device deleted (id -> when).
   final List<String> cardDecks = [];
   final Map<String, int> deleteCards = {};
+
+  /// Lines (by the keys of `SyncPeers.sigsOf`) of the other device's manifest that were left alone because the note was open or being
+  /// written here: they are not acknowledged, so that they are sent again.
+  final Set<String> deferred = {};
 
   bool get isEmpty => notes.isEmpty && folders.isEmpty && settings.isEmpty && deleteNotes.isEmpty && deleteFolders.isEmpty &&
       graphs.isEmpty &&
@@ -428,6 +445,15 @@ class SyncLibrary {
     final r = double.tryParse(await settings.get(CardRepository.retentionKey) ?? '');
     return Fsrs(retention: (r ?? 0.9).clamp(CardRepository.minRetention, CardRepository.maxRetention).toDouble());
   });
+
+  /// What is known of the devices this one syncs with, and what each acknowledged (see [SyncPeers]).
+  late final SyncPeers peers = SyncPeers(_db);
+
+  /// Notes that were not written when a sync took them (open in an editor, or being written): the meeting does not acknowledge their lines.
+  final Set<String> deferredIds = {};
+
+  /// Whether a manifest may be sent to a peer with only what changed (a share's library says no: it is small and its scope moves).
+  bool get sendsIncremental => true;
 
   Future<SyncManifest> manifest() async {
     final folders = [
@@ -540,6 +566,7 @@ class SyncLibrary {
   /// it. The others - say, one changed here and not published yet - do not, so that a change by the other device on top
   /// of them is told from a change made here.
   Future<void> markAgreed(String peer, SyncManifest theirs) async {
+    await peers.touch(peer);
     final mine = {for (final n in (await manifest()).allNotes) n.id: n};
     final marked = await _marksOf(peer);
     // (only what differs from the mark that is there is written: a run that finds nothing new - most of them - writes nothing, instead of
@@ -582,7 +609,23 @@ class SyncLibrary {
     }
   }
 
+  DateTime? _lastPruned;
+
+  /// Clears out what the sync keeps and no longer needs (see [SyncPeers.prune]): devices not met for 180 days are forgotten (with their
+  /// marks and what was told them: they get a full resync when they come back), then the tombstones and lineage every known device has
+  /// acknowledged, or that are older than that. [others] are the other devices of the profile. At most once an hour unless [force].
+  Future<void> pruneSyncData(Iterable<String> others, {bool force = false, int? now}) async {
+    final last = _lastPruned;
+    if (!force && last != null && DateTime.now().difference(last) < const Duration(hours: 1)) return;
+    _lastPruned = DateTime.now();
+    for (final peer in await peers.silent(now: now)) {
+      await forgetMarks(peer);
+    }
+    await peers.prune(others: others, now: now);
+  }
+
   Future<void> forgetMarks(String peer) async {
+    await peers.forget(peer);
     final bases = [for (final r in await _db.query('sync_marks', columns: ['base'], where: 'peer = ? AND base IS NOT NULL', whereArgs: [peer])) r['base'] as String?];
     await _db.delete('sync_marks', where: 'peer = ?', whereArgs: [peer]);
     await _collectBases(bases);
@@ -651,6 +694,7 @@ class SyncLibrary {
     for (final t in theirs.tombs) {
       if (t.kind == 'note') {
         final n = myNotes[t.id];
+        if (n != null && Hlc.ms(n.version) <= t.at && _isBusy(t.id)) plan.deferred.add('t:note:${t.id}');
         if (n != null && Hlc.ms(n.version) <= t.at && !_isBusy(t.id)) {
           plan.deleteNotes.add(t.id);
           plan.deletedAt['note:${t.id}'] = t.at;
@@ -694,6 +738,7 @@ class SyncLibrary {
         plan.notes[r.id] = (data: !lazy, meta: true);
         continue;
       }
+      if (_isBusy(r.id) || (l.locked && notes.locks.unlocked.contains(r.id))) plan.deferred.add('${r.locked ? 'l' : 'n'}:${r.id}');
       if (_isBusy(r.id)) continue;
       // A note that is open here (unlocked, its content in the database) is not replaced under the person: it is sealed when it is
       // closed, and at the next sync the newer of the two sealed copies wins (the other is kept as a locked copy, see [_keepLockedCopy]).
@@ -950,7 +995,10 @@ class SyncLibrary {
   ///
   /// With [lazy], a note without content ([data] false) that is not here, or is only listed here, is kept as a stub with [title]: see [plan].
   Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false}) => _oneAtATime(info.id, () async {
-        if (_isBusy(info.id)) return;
+        if (_isBusy(info.id)) {
+          deferredIds.add(info.id);
+          return;
+        }
         _st.applying.add(info.id);
         try {
           await _applyNote(peer, info, bytes, data: data, meta: meta, title: title, lazy: lazy);
@@ -970,7 +1018,10 @@ class SyncLibrary {
       if (lockedHere || info.locked) return;
     } else {
       // the note is open here: it is left alone (see [plan]); and a locked note takes only the place from a line without content
-      if (lockedHere && notes.locks.unlocked.contains(info.id)) return;
+      if (lockedHere && notes.locks.unlocked.contains(info.id)) {
+        deferredIds.add(info.id);
+        return;
+      }
       if (lockedHere && !(data && bytes != null)) {
         if (meta) await _applyPlace(info);
         return;

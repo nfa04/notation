@@ -321,6 +321,14 @@ class FolderSync {
         problems.add('$e'.replaceFirst('Bad state: ', ''));
       }
     }
+    // (what the sync keeps and no longer needs; a reader of the folder never acknowledges, so its tombstones are kept for 180 days)
+    if (book != null && publish) {
+      try {
+        await library.pruneSyncData([for (final d in book!.active) if (d.id != deviceId) d.id]);
+      } catch (e) {
+        _trace('pruning', e, StackTrace.current);
+      }
+    }
     problems.addAll(_problems);
     return FolderSyncResult(taken, put, devices, problems);
   }
