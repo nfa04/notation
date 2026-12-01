@@ -102,9 +102,11 @@ void main() {
         await a.db.transaction((txn) async {
           final batch = txn.batch();
           for (final id in noteIds) {
-            final v = (await txn.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [id])).single['updated_at'] as int;
-            batch.insert('sync_lineage', {'id': id, 'cur': v, 'anc': jsonEncode([for (var k = 1; k <= 30; k++) v - k * 3600000])});
-            batch.insert('sync_marks', {'peer': b.identity.id, 'kind': 'note', 'id': id, 'version': v, 'meta': '${noteFolder[id] ?? ''}|0|0'});
+            final row = (await txn.query('notes', columns: ['updated_at', 'hlc'], where: 'id = ?', whereArgs: [id])).single;
+            final v = row['updated_at'] as int;
+            final h = row['hlc'] as int; // (versions are hybrid logical clocks: what the other device agreed to is in that form)
+            batch.insert('sync_lineage', {'id': id, 'cur': h, 'anc': jsonEncode([for (var k = 1; k <= 30; k++) v - k * 3600000])});
+            batch.insert('sync_marks', {'peer': b.identity.id, 'kind': 'note', 'id': id, 'version': h, 'meta': '${noteFolder[id] ?? ''}|0|0'});
           }
           await batch.commit(noResult: true);
         });
@@ -143,6 +145,11 @@ void main() {
         final placed = {for (final x in await b.db.query('notes', columns: ['id', 'folder_id'])) x['id'] as String: x['folder_id'] as String?};
         expect(placed, noteFolder);
 
+        // (a library that was synced for a while carries the ancestors of its notes; once the other device has agreed they are forgotten, which
+        // changes the manifest once: that settles in one more round of runs, then nothing changes any more)
+        for (final d in [a, b, a, b]) {
+          await syncOf(d).run();
+        }
         // idle runs ask for one file (the manifest of the other device), whatever the size
         for (final d in [a, b]) {
           cloud.calls = 0;
