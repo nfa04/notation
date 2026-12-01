@@ -117,6 +117,7 @@ import 'mcp/mcp_notes.dart';
 import 'mcp/mcp_service.dart';
 import 'mcp/mcp_support.dart';
 import 'data/file_gc.dart';
+import 'data/content_store.dart';
 import 'devicesync/blob_exchange.dart' show BlobStore;
 import 'profile/user_profile.dart';
 import 'features/feature.dart';
@@ -228,6 +229,7 @@ Future<void> _start() async {
   if (kIsWeb) await pdfrxFlutterInitialize();
   AppDatabase.initFfi();
   final db = await AppDatabase.open();
+  if (!kIsWeb) await ContentStore.install(db); // (big blobs live in files named by their SHA-256; the web keeps them in SQLite)
   if (kIsWeb) await keepWebFiles(db); // (puts back the PDFs and pictures that were kept in the browser)
   final tasks = TaskRepository(db);
   final settings = SettingsRepository(db);

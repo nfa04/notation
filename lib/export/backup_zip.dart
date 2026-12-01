@@ -57,6 +57,22 @@ class StreamingZipWriter {
       }
     }
     final crc = getCrc32(bytes);
+    await _writeEntry(nameBytes, method, crc, data.length, bytes.length, data);
+  }
+
+  /// Adds the file [file] as a stored entry, read in pieces (twice: the first time for its CRC, which the entry's header has to say
+  /// before the bytes), so that it is never whole in memory.
+  Future<void> addFile(String name, File file) async {
+    final size = await file.length();
+    if (size >= 0xFFFFFFFF) throw const FileSystemException('A file in the backup is 4 GB or more.');
+    var crc = 0;
+    await for (final chunk in file.openRead()) {
+      crc = getCrc32(chunk, crc);
+    }
+    await _writeEntry(utf8.encode(name), 0, crc, size, size, null, file: file);
+  }
+
+  Future<void> _writeEntry(List<int> nameBytes, int method, int crc, int packed, int size, Uint8List? data, {File? file}) async {
     final dos = _dos(_stamp);
     final header = ByteData(30 + nameBytes.length);
     header
@@ -67,15 +83,25 @@ class StreamingZipWriter {
       ..setUint16(10, dos.$1, Endian.little)
       ..setUint16(12, dos.$2, Endian.little)
       ..setUint32(14, crc, Endian.little)
-      ..setUint32(18, data.length, Endian.little)
-      ..setUint32(22, bytes.length, Endian.little)
+      ..setUint32(18, packed, Endian.little)
+      ..setUint32(22, size, Endian.little)
       ..setUint16(26, nameBytes.length, Endian.little)
       ..setUint16(28, 0, Endian.little);
     header.buffer.asUint8List().setAll(30, nameBytes);
-    _entries.add(_Entry(nameBytes, method, dos, crc, data.length, bytes.length, _offset));
+    _entries.add(_Entry(nameBytes, method, dos, crc, packed, size, _offset));
     await _out.write(header.buffer.asUint8List());
-    await _out.write(data);
-    _offset += header.lengthInBytes + data.length;
+    var written = 0;
+    if (data != null) {
+      await _out.write(data);
+      written = data.length;
+    } else {
+      await for (final chunk in file!.openRead()) {
+        await _out.write(chunk is Uint8List ? chunk : Uint8List.fromList(chunk));
+        written += chunk.length;
+      }
+      if (written != size) throw FileSystemException('The file changed while it was written into the backup.', file.path);
+    }
+    _offset += header.lengthInBytes + written;
   }
 
   /// Writes the directory at the end; the zip is complete after this.

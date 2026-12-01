@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'note_pdfs.dart';
+import 'content_store.dart';
 import 'repo_changes.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -10,7 +11,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class LockRepository {
   final Database _db;
 
-  LockRepository(this._db);
+  final ContentStore? _store;
+
+  /// [store] holds the encrypted copies of notes as files (see [ContentStore]); it defaults to the app's, and without one they stay in
+  /// the database.
+  LockRepository(this._db, {ContentStore? store}) : _store = store;
+
+  ContentStore? get _blobs => _store ?? ContentStore.shared;
 
   /// The notes whose content may be read now: unlocked in this run of the app. (Exporting and sharing check it.)
   final Set<String> unlocked = {};
@@ -43,7 +50,7 @@ class LockRepository {
       iterations: r['iterations'] as int,
       verifier: r['verifier'] == null ? null : Uint8List.fromList(r['verifier'] as List<int>),
       nonce: r['nonce'] == null ? null : Uint8List.fromList(r['nonce'] as List<int>),
-      data: r['data'] == null ? null : Uint8List.fromList(r['data'] as List<int>),
+      data: r['data_sha'] == null ? (r['data'] == null ? null : Uint8List.fromList(r['data'] as List<int>)) : await BlobColumn.lockData.unpack(_blobs, r),
       open: (r['open'] as int) == 1,
       wrappedKey: r['wrapped_key'] == null ? null : Uint8List.fromList(r['wrapped_key'] as List<int>),
     );
@@ -52,13 +59,23 @@ class LockRepository {
   /// The notes that are marked open, with whether their encrypted copy can be trusted to be current (it has a data key: every save
   /// of an open note writes it again). After the app stopped, none of them is really open.
   Future<List<({String id, bool current})>> openRows() async {
-    final rows = await _db.query('note_locks', columns: ['note_id', 'wrapped_key', 'data'], where: 'open = 1');
-    return [for (final r in rows) (id: r['note_id'] as String, current: r['wrapped_key'] != null && r['data'] != null)];
+    final rows = await _db.query('note_locks', columns: ['note_id', 'wrapped_key', 'data', 'data_sha'], where: 'open = 1');
+    return [for (final r in rows) (id: r['note_id'] as String, current: r['wrapped_key'] != null && (r['data'] != null || r['data_sha'] != null))];
   }
 
   /// Writes only the encrypted copy of a note that is open (every save of it does), leaving the rest of its lock as it is.
-  Future<void> putSealed(String id, Uint8List nonce, Uint8List data) =>
-      _db.update('note_locks', {'nonce': nonce, 'data': data}, where: 'note_id = ?', whereArgs: [id]);
+  Future<void> putSealed(String id, Uint8List nonce, Uint8List data) {
+    // (without a store the bytes stay in the row, and nothing else is looked at: no extra step on the way)
+    if (_blobs == null) return _db.update('note_locks', {'nonce': nonce, 'data': data, 'data_sha': null}, where: 'note_id = ?', whereArgs: [id]);
+    return _putSealedInStore(id, nonce, data);
+  }
+
+  Future<void> _putSealedInStore(String id, Uint8List nonce, Uint8List data) async {
+    final was = await BlobColumn.lockData.shaOf(_db, id);
+    // (the file is whole before the row points to it)
+    await _db.update('note_locks', {'nonce': nonce, ...await BlobColumn.lockData.pack(_blobs, data)}, where: 'note_id = ?', whereArgs: [id]);
+    await BlobColumn.release(_db, _blobs, was);
+  }
 
   /// Counts a change of the lock itself (locking, a new secret, taking the lock off) as an edit of the note: its version moves on, so
   /// that the sync takes the new state to the other devices as the newer one. Never goes back.
@@ -86,7 +103,19 @@ class LockRepository {
   }
 
   /// Keeps the lock of a note (and its mode, which the lists look at).
-  Future<void> putLock(String id, LockRow lock) => _db.transaction((txn) async {
+  Future<void> putLock(String id, LockRow lock) {
+    if (_blobs == null) return _writeLock(id, lock, {'data': lock.data, 'data_sha': null}).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
+    return _putLockInStore(id, lock);
+  }
+
+  Future<void> _putLockInStore(String id, LockRow lock) async {
+    final was = await BlobColumn.lockData.shaOf(_db, id);
+    await _writeLock(id, lock, await BlobColumn.lockData.pack(_blobs, lock.data));
+    await BlobColumn.release(_db, _blobs, was);
+    RepoChanges.shared.announce(RepoKind.note, [id]);
+  }
+
+  Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) => _db.transaction((txn) async {
         await txn.insert(
           'note_locks',
           {
@@ -96,19 +125,31 @@ class LockRepository {
             'iterations': lock.iterations,
             'verifier': lock.verifier,
             'nonce': lock.nonce,
-            'data': lock.data,
+            ...blob,
             'open': lock.open ? 1 : 0,
             'wrapped_key': lock.wrappedKey,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
-      }).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
+      });
 
-  Future<void> removeLock(String id) => _db.transaction((txn) async {
+  Future<void> removeLock(String id) {
+    if (_blobs == null) return _dropLock(id).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
+    return _removeLockInStore(id);
+  }
+
+  Future<void> _removeLockInStore(String id) async {
+    final was = await BlobColumn.lockData.shaOf(_db, id);
+    await _dropLock(id);
+    await BlobColumn.release(_db, _blobs, was);
+    RepoChanges.shared.announce(RepoKind.note, [id]);
+  }
+
+  Future<void> _dropLock(String id) => _db.transaction((txn) async {
         await txn.delete('note_locks', where: 'note_id = ?', whereArgs: [id]);
         await txn.update('notes', {'lock_mode': 0}, where: 'id = ?', whereArgs: [id]);
-      }).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
+      });
 
   /// Takes everything of a note out of the database (its pen strokes, text, pictures, PDF, title, what was read from it) and
   /// gives back the files that held pictures and the PDF, for the caller to delete. The note itself stays, empty.

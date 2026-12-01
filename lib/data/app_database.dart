@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'database_factory_io.dart' if (dart.library.js_interop) 'database_factory_web.dart';
 import 'database_schema.dart';
 import 'lock_repository.dart';
+import 'migration_runner.dart';
 
 /// Opens (and creates / migrates) the notes database.
 class AppDatabase {
@@ -45,12 +46,8 @@ class AppDatabase {
         onUpgrade: (db, from, to) async {
           for (var v = from; v < to; v++) {
             for (final sql in migrations[v] ?? const <String>[]) {
-              try {
-                await db.execute(sql);
-              } on DatabaseException catch (e) {
-                // a column added by an earlier step of the same upgrade (or by a build that did not number it right) is there already
-                if (!e.toString().contains('duplicate column name')) rethrow;
-              }
+              // (a column that is there already is skipped after looking at the table; any other error fails the upgrade)
+              await runMigrationStatement(db, sql);
             }
           }
         },

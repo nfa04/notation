@@ -9,6 +9,7 @@ import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
+import '../data/content_store.dart';
 
 /// [base] with the answers of [log] given in their order: where a card stands after them.
 CardSchedule replaySchedule(CardSchedule base, Iterable<(int at, Recall recall)> log, Fsrs fsrs) {
@@ -126,13 +127,14 @@ class CardSync {
     final rows = await _db.query('card_pictures', where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
     final r = rows.single;
-    return (png: r['png'] as Uint8List, width: r['width'] as int, height: r['height'] as int);
+    return (png: (await BlobColumn.cardPicture.unpack(ContentStore.shared, r))!, width: r['width'] as int, height: r['height'] as int);
   }
 
   /// Takes a picture from another device: only when its bytes are the ones its name says (what comes from elsewhere is not trusted).
   Future<bool> applyPicture(String id, Uint8List png, int width, int height) async {
     if (sha1.convert(png).toString() != id || width <= 0 || height <= 0 || width > 20000 || height > 20000) return false;
-    await _db.insert('card_pictures', {'id': id, 'png': png, 'width': width, 'height': height}, conflictAlgorithm: ConflictAlgorithm.ignore);
+    await _db.insert('card_pictures', {'id': id, ...await BlobColumn.cardPicture.pack(ContentStore.shared, png), 'width': width, 'height': height},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
     return true;
   }
 

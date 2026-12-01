@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../cloudsync/cloud_folder.dart';
+import '../export/backup_zip.dart';
 import '../models/image_item.dart';
 import 'audio_repository.dart';
 import 'brush_library.dart';
@@ -61,9 +62,16 @@ class NoteFileService {
     return e.isEmpty || e.length > 5 ? fallback : e;
   }
 
-  Future<Uint8List?> _read(String? path) async {
+  Future<Uint8List?> _read(String? path, [Map<Uint8List, String>? lazy]) async {
     if (path == null) return null;
     try {
+      if (lazy != null) {
+        // (streaming: the file is read when it is written into the archive; what stands for it until then is an empty list, found by identity)
+        if (!await File(path).exists()) return null;
+        final stand = Uint8List(0);
+        lazy[stand] = path;
+        return stand;
+      }
       return await File(path).readAsBytes();
     } on FileSystemException {
       return null; // gone: the file is made without it
@@ -75,6 +83,29 @@ class NoteFileService {
 
   /// The note file of [noteId] as bytes; null if there is no such note.
   Future<Uint8List?> exportBytes(String noteId, {bool locked = false}) async {
+    final entries = await _entriesOf(noteId, locked: locked);
+    if (entries == null) return null;
+    // packing is the slow part: away from the screen
+    return runApart(() => zipNoteFile(entries));
+  }
+
+  /// Like [exportBytes], but the archive goes to [sink] entry by entry and the PDFs, pictures and the theme image are read from their
+  /// files one at a time as they are written: they are never all in memory. The entries are the same ones [exportBytes] packs (the bytes
+  /// of the archive differ only in the packer's own details). Returns false if there is no such note (or it is locked and not open).
+  Future<bool> exportToSink(String noteId, ZipSink sink, {bool locked = false}) async {
+    final lazy = Map<Uint8List, String>.identity();
+    final entries = await _entriesOf(noteId, locked: locked, lazy: lazy);
+    if (entries == null) return false;
+    final zip = StreamingZipWriter(sink);
+    for (final (name, bytes, compress) in entries) {
+      final path = lazy[bytes];
+      await zip.add(name, path == null ? bytes : await File(path).readAsBytes(), deflate: compress);
+    }
+    await zip.finish();
+    return true;
+  }
+
+  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy}) async {
     // a locked note is not written out (until it is unlocked): there is nothing in it to write, or it is not for others
     if (!locked && !await _notes.locks.isReadable(noteId)) return null;
     final note = await _notes.loadNote(noteId);
@@ -84,7 +115,7 @@ class NoteFileService {
     final extensions = <String, String>{};
     for (final list in note.images.values) {
       for (final ImageItem m in list) {
-        final bytes = await _read(m.path);
+        final bytes = await _read(m.path, lazy);
         if (bytes != null) {
           images[m.id] = bytes;
           extensions[m.id] = _extensionOf(m.path);
@@ -96,7 +127,7 @@ class NoteFileService {
     for (final m in RegExp(r'!\[[^\]\n]*\]\((image:[^)\s]+)\)').allMatches(note.documentText)) {
       final target = m.group(1)!;
       if (documentImages.containsKey(target)) continue;
-      final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))));
+      final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))), lazy);
       if (bytes != null) documentImages[target] = bytes;
     }
     final parts = NoteFileParts(
@@ -104,11 +135,11 @@ class NoteFileService {
       documentImages: documentImages,
       createdAt: times?.created,
       updatedAt: times?.edited,
-      pdf: await _read(note.pdfPath),
+      pdf: await _read(note.pdfPath, lazy),
       morePdfs: [
-        for (final f in note.pdfs?.files.skip(1) ?? const <NotePdf>[]) (await _read(f.path)) ?? Uint8List(0),
+        for (final f in note.pdfs?.files.skip(1) ?? const <NotePdf>[]) (await _read(f.path, lazy)) ?? Uint8List(0),
       ],
-      themeImage: await _read(note.themeImage),
+      themeImage: await _read(note.themeImage, lazy),
       themeExtension: _extensionOf(note.themeImage ?? ''),
       images: images,
       imageExtensions: extensions,
@@ -116,9 +147,7 @@ class NoteFileService {
       ink: InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
       audio: await _audioParts(noteId),
     );
-    final entries = noteFileEntries(parts);
-    // packing is the slow part: away from the screen
-    return runApart(() => zipNoteFile(entries));
+    return noteFileEntries(parts);
   }
 
   Future<List<AudioPart>> _audioParts(String noteId) async {
@@ -174,18 +203,28 @@ class NoteFileService {
 
   /// Writes the note file of [noteId] to [path] (all of it or nothing). Returns false if there is no such note.
   Future<bool> exportTo(String noteId, String path) async {
-    final bytes = await exportBytes(noteId);
-    if (bytes == null) return false;
-    await _writeAtomically(path, bytes);
-    return true;
-  }
-
-  static Future<void> _writeAtomically(String path, Uint8List bytes) async {
     final temp = File('$path.part');
     await temp.parent.create(recursive: true);
-    await temp.writeAsBytes(bytes, flush: true);
-    await temp.rename(path);
+    final out = temp.openWrite();
+    try {
+      final ok = await exportToSink(noteId, FileZipSink(out));
+      await out.flush();
+      await out.close();
+      if (!ok) {
+        await temp.delete();
+        return false;
+      }
+      await temp.rename(path);
+      return true;
+    } catch (_) {
+      try {
+        await out.close();
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
+
 
   // ---- opening a file
 

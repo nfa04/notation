@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../ai/text_provider.dart' show AiCancel;
 import '../app_version.dart';
+import '../data/content_store.dart';
 import '../data/lock_repository.dart';
 import '../data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
@@ -304,13 +305,21 @@ class LibraryBackup {
         }
       } else {
         try {
-          final bytes = await _files.exportBytes(id);
-          if (bytes == null) {
-            warnings.add('${r['title']}: the note could not be read, it was left out');
-          } else {
-            // (a note file is a zip already: deflating it again costs time and gains nothing)
-            await put(entry, bytes, deflate: false);
-            written = true;
+          // the note file is written to a file of its own first (its PDFs and pictures are read one at a time) and copied into the backup
+          // in pieces: a big note is never whole in memory. (It is a zip already: deflating it again costs time and gains nothing.)
+          final temp = File('$path.note.part');
+          try {
+            if (!await _files.exportTo(id, temp.path)) {
+              warnings.add('${r['title']}: the note could not be read, it was left out');
+            } else {
+              await zip.addFile(entry, temp);
+              onEntryWritten?.call(entry, await temp.length());
+              written = true;
+            }
+          } finally {
+            try {
+              if (await temp.exists()) await temp.delete();
+            } catch (_) {}
           }
         } catch (e) {
           warnings.add('${r['title']}: $e');
@@ -391,9 +400,12 @@ class LibraryBackup {
       for (final r in rows) {
         last = r['_rid'] as int;
         if (t.name == 'settings' && isSecretSetting(r['key'] as String)) continue;
+        // (a blob that lives in the content store goes into the backup as its bytes, in the column it used to be in)
+        final blob = BlobColumn.forTable(t.name);
+        final bytes = blob == null ? null : await blob.unpack(ContentStore.shared, r);
         final line = jsonEncode({
           for (final e in r.entries)
-            if (e.key != '_rid' && !t.skip.contains(e.key)) e.key: _encodeValue(e.value),
+            if (e.key != '_rid' && !t.skip.contains(e.key) && e.key != blob?.sha) e.key: _encodeValue(blob != null && e.key == blob.data ? bytes : e.value),
         });
         buffer.writeln(line);
         size += line.length + 1;
@@ -682,8 +694,11 @@ class LibraryBackup {
     var n = 0;
     for (final raw in rows) {
       if (t.name == 'settings' && isSecretSetting('${raw['key']}')) continue;
-      final row = {for (final e in raw.entries) if (columns.contains(e.key) && !t.skip.contains(e.key)) e.key: e.value};
+      final row = {for (final e in raw.entries) if (columns.contains(e.key) && !t.skip.contains(e.key) && e.key != BlobColumn.forTable(t.name)?.sha) e.key: e.value};
       if (t.key.any((k) => row[k] == null)) continue;
+      // (a blob is put where the app keeps them now: in the content store, with its name in the row)
+      final blob = BlobColumn.forTable(t.name);
+      if (blob != null && row[blob.data] is Uint8List && columns.contains(blob.sha)) row.addAll(await blob.pack(ContentStore.shared, row[blob.data] as Uint8List));
       final where = t.key.map((k) => '$k = ?').join(' AND ');
       final args = [for (final k in t.key) row[k]];
       final timeColumns = [for (final c in t.time) if (columns.contains(c)) c];
