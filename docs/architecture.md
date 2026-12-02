@@ -91,6 +91,7 @@ workflow runs it and warns (never fails) when the first frame is later than 4 s.
 | `lock/` | Locking notes with a passcode or encryption |
 | `history/` | Versions of a note and the difference between two |
 | `automations/` | Rules that run when a note is made, changed or closed |
+| `export/markdown_mirror.dart` | The one-way Markdown copy of the notes in a folder (action `mirrorMarkdown` in `automations/actions_files.dart`, manifest `.notation-mirror.json`) |
 | `extensions/` | User scripts that run sandboxed in an isolate (see `extensions.md`) |
 | `reminders/` | Reminders: the recurrence model, the service (timer, tasks' due dates, hand-over to the system), the notification sink |
 | `capture/` | Quick notes, clipped web pages (article extraction), what other apps share, the `notation://capture` and `clip` links |

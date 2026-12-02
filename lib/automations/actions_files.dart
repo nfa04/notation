@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'dart:io';
+
 import '../export/library_backup.dart';
+import '../export/markdown_mirror.dart';
 import '../l10n/language.dart';
+import '../export/note_export_service.dart' show NoteExportService;
 import 'actions_export.dart';
 import 'automation.dart';
 import 'automation_hub.dart';
@@ -34,6 +38,38 @@ class FileActions {
     _hub.log.deferred();
     _hub.work.files = _hub.work.files.then((_) => _backUpInBackground(a)).then((_) {}, onError: (Object _) {});
     return tr('Backing up the library in the background...');
+  }
+
+  final _mirrorWaiting = <String>{};
+
+  /// "Keep a Markdown copy": the whole copy is brought up to date, one note at a time in the background. A run that is waiting for its
+  /// turn already is not queued twice. [verify]: every note is written out again and compared (the tick does that).
+  Future<String> mirrorMarkdown(Automation a, {bool verify = false}) async {
+    final exporter = _hub.exporter;
+    if (exporter == null) return tr('Exporting is not available here');
+    if ((a.params['dir'] ?? '').trim().isEmpty) return tr('No folder chosen for the Markdown copy');
+    if (_hub.log.inline) return _mirror(a, exporter, verify);
+    if (!_mirrorWaiting.add(a.id)) return tr('The Markdown copy is waiting for its turn');
+    _hub.log.deferred();
+    _hub.work.files = _hub.work.files.then((_) async {
+      _mirrorWaiting.remove(a.id);
+      String result;
+      try {
+        result = await _mirror(a, exporter, verify);
+      } catch (e) {
+        result = tr('Could not update the Markdown copy: {error}', {'error': e});
+      }
+      _hub.log.record(a, result, title: tr('Library'));
+      await _hub.markRan(a.id, result);
+    }).then((_) {}, onError: (Object _) {});
+    return tr('Updating the Markdown copy in the background...');
+  }
+
+  Future<String> _mirror(Automation a, NoteExportService exporter, bool verify) async {
+    final folder = (a.params['folder'] ?? '').trim();
+    final r = await MarkdownMirror(_hub.notes, exporter).run(Directory(a.params['dir']!.trim()), folderId: folder.isEmpty ? null : folder, verify: verify);
+    final text = tr('Markdown copy: {written} written, {removed} removed, {unchanged} unchanged', {'written': r.written, 'removed': r.removed, 'unchanged': r.unchanged});
+    return r.failed.isEmpty ? text : '$text; ${tr('could not write: {what}', {'what': r.failed.join(', ')})}';
   }
 
   /// Writes the note file into [dir] (of this device, or of the cloud account the rule names); says what came of it.

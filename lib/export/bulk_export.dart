@@ -71,6 +71,30 @@ class BulkExporter {
     return out;
   }
 
+  /// Every note of the library: the ones outside any folder at the top, the others in the folder tree (as [BulkItem.dirs]); with
+  /// [within] only the notes of that folder and below it, with the tree starting at that folder (its own name is not a directory).
+  Future<List<BulkItem>> itemsOfLibrary({String? within}) async {
+    if (within != null) {
+      final items = await itemsOfFolder(within);
+      return [for (final i in items) BulkItem(i.id, i.title, i.dirs.sublist(1))];
+    }
+    final folders = await repository.listFolders();
+    final notes = await repository.listNotes();
+    final known = {for (final f in folders) f.id};
+    final out = <BulkItem>[
+      for (final n in notes)
+        if (n.folderId == null || !known.contains(n.folderId)) BulkItem(n.id, n.title),
+    ];
+    final taken = <String>{};
+    for (final root in folders.where((f) => f.parentId == null || !known.contains(f.parentId))) {
+      final name = _unique(fileNameOf(root.name, 'Folder'), taken);
+      for (final i in await itemsOfFolder(root.id)) {
+        out.add(BulkItem(i.id, i.title, [name, ...i.dirs.skip(1)]));
+      }
+    }
+    return out;
+  }
+
   /// The notes [ids], all at the top of the destination.
   Future<List<BulkItem>> itemsOfNotes(List<String> ids) async {
     final out = <BulkItem>[];

@@ -655,6 +655,16 @@ class NoteRepository {
     return paths;
   }
 
+  /// The PDF files of note [id] (name as imported, path of the stored copy), in the order of the note.
+  Future<List<({String name, String path})>> pdfFilesOf(String id) async {
+    final row = (await _db.query('notes', columns: ['pdf_name', 'pdf_path', 'pdf_files'], where: 'id = ?', whereArgs: [id])).firstOrNull;
+    if (row == null) return const [];
+    final files = NotePdfs.fromJsonText(row['pdf_files'] as String?)?.files;
+    if (files != null && files.isNotEmpty) return [for (final f in files) (name: f.name, path: f.path)];
+    final path = row['pdf_path'] as String?;
+    return path == null ? const [] : [(name: (row['pdf_name'] as String?) ?? 'document.pdf', path: path)];
+  }
+
   /// Whether any note row points to the file [path] (a picture or PDF file is never deleted while one does).
   Future<bool> fileInUse(String path) async {
     if ((await _db.query('notes', columns: ['id'], where: 'pdf_path = ? OR theme_image = ?', whereArgs: [path, path], limit: 1)).isNotEmpty) return true;

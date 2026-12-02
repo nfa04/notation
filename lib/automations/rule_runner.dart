@@ -187,6 +187,8 @@ class RuleRunner {
         return _hub.calendarActions.cardsDueTask(a);
       case AutomationAction.backupLibrary:
         return _hub.fileActions.backupLibrary(a);
+      case AutomationAction.mirrorMarkdown:
+        return _hub.fileActions.mirrorMarkdown(a, verify: data['verify'] == true);
       case AutomationAction.extensionAction:
         return _hub.extensionActions.runAction(a, noteId, title, event, data);
       case AutomationAction.saveNoteFile:
