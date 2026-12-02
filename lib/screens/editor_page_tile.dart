@@ -1170,9 +1170,13 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               builder: (context, h, _) => h == null || h.page != pageIndex || _mode != CanvasInteractionMode.draw
                   ? const SizedBox.shrink()
                   : IgnorePointer(
-                      child: CustomPaint(
-                        painter: _HoverRing(h.at, h.radius, h.erasing ? Colors.grey.shade700 : _selectedPenColor),
-                        size: Size(_paperWidth, pageHeight),
+                      // (the colour is the pen's: it listens, so that a colour that is picked is seen without a build of the editor)
+                      child: ListenableBuilder(
+                        listenable: _tools,
+                        builder: (context, _) => CustomPaint(
+                          painter: _HoverRing(h.at, h.radius, h.erasing ? Colors.grey.shade700 : _selectedPenColor),
+                          size: Size(_paperWidth, pageHeight),
+                        ),
                       ),
                     ),
             ),

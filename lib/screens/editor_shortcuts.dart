@@ -192,18 +192,17 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
   /// Chooses what the pen does: draws (no argument), erases, selects with the lasso or highlights. The drawing mode is gone to if needed.
   void _chooseTool({bool erase = false, bool lasso = false, bool highlighter = false}) {
     if (_mode != CanvasInteractionMode.draw) _selectMode(CanvasInteractionMode.draw);
-    setState(() {
-      _picking = false;
-      _bucket = false;
-      _erasing = erase;
-      _lassoing = lasso;
-      _highlighter = highlighter;
-      _brush = penBrushId;
-      _chosenDrawTool = null;
-      if (!lasso) _lassoPath = null;
-      if (erase || lasso || highlighter) return;
-      _shape = ShapeTool.freehand;
-    });
+    // (the editor is built only if what goes with the tools has something to change: a shape or a tool of an extension that is let go...)
+    if (_picking || _bucket || _chosenDrawTool != null || (!lasso && _lassoPath != null) || (!(erase || lasso || highlighter) && _shape != ShapeTool.freehand)) {
+      setState(() {
+        _picking = false;
+        _bucket = false;
+        _chosenDrawTool = null;
+        if (!lasso) _lassoPath = null;
+        if (!(erase || lasso || highlighter)) _shape = ShapeTool.freehand;
+      });
+    }
+    _tools.choose(erase: erase, lasso: lasso, highlighter: highlighter);
   }
 
   /// Chooses what a drag with the pen draws, like the shape button does.
@@ -225,11 +224,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
   /// Chooses the [index]th color of the drawing bar for the pen (while drawing).
   bool _chooseColor(int index) {
     if (_mode != CanvasInteractionMode.draw || index < 0 || index >= drawColors.length) return false;
-    setState(() {
-      _selectedPenColor = drawColors[index];
-      _erasing = false;
-      _lassoing = false;
-    });
+    _tools.useColor(drawColors[index]);
     return true;
   }
 
@@ -243,12 +238,6 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       if ((widths[i] - now).abs() < (widths[at] - now).abs()) at = i;
     }
     final to = widths[(at + by).clamp(0, widths.length - 1)];
-    setState(() {
-      if (_highlighter) {
-        _highlighterWidth = to;
-      } else {
-        _strokeWidth = to;
-      }
-    });
+    _tools.widthInUse = to;
   }
 }

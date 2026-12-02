@@ -56,13 +56,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
                   onChanged: (v) {
                     final width = double.parse(v.toStringAsFixed(1));
                     setLocal(() {});
-                    setState(() {
-                      if (_highlighter) {
-                        _highlighterWidth = width;
-                      } else {
-                        _strokeWidth = width;
-                      }
-                    });
+                    _tools.widthInUse = width;
                   },
                 ),
               ),
@@ -71,6 +65,17 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         },
       ),
     );
+  }
+
+  /// What goes with picking another tool for the pen: the eyedropper and the bucket are put down and the lasso's path is let go. The
+  /// editor is built only if one of them was on (picking a tool is nothing the whole editor has to be built again for).
+  void _leaveSpecialTools({bool picking = true, bool bucket = true, bool clearLassoPath = true}) {
+    if (!((picking && _picking) || (bucket && _bucket) || (clearLassoPath && _lassoPath != null))) return;
+    setState(() {
+      if (picking) _picking = false;
+      if (bucket) _bucket = false;
+      if (clearLassoPath) _lassoPath = null;
+    });
   }
 
   Future<void> _loadCustomColors() async {
@@ -118,6 +123,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
   Future<void> _addCustomColor() async {
     final choice = await pickColorsOnWheel(context, _selectedPenColor);
     if (choice == null || !mounted) return;
+    _tools.useColor(choice.use);
     setState(() {
       for (final c in choice.keep) {
         if (c.toARGB32() != choice.use.toARGB32() && [...drawColors, ..._customColors].any((x) => x.toARGB32() == c.toARGB32())) continue;
@@ -125,9 +131,6 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _customColors.add(c);
         if (_customColors.length > _maxCustomColors) _customColors.removeAt(0);
       }
-      _selectedPenColor = choice.use;
-      _erasing = false;
-      _lassoing = false;
     });
     await widget.repository.settings.setPenColors(_customColors);
   }
@@ -195,7 +198,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       panels: panelItems.isEmpty
           ? null
           : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: panelItems),
-      first: draw ? _beside(_buildDrawToolBar()) : null,
+      first: draw ? _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => _buildDrawToolBar())) : null,
       second: _documentBarAtSide ? _beside(SteadyBar(child: _documentSideBar())) : null,
     );
   }
@@ -227,9 +230,11 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       ),
     );
     if (style == null || !mounted) return;
-    setState(() {
+    _tools.batch(() {
       _selectedPenColor = style.color;
       _strokeWidth = style.width;
+    });
+    setState(() {
       _shapeDash = style.dash;
       _shapeFill = style.fill;
       _shapeGradient = style.gradient;
@@ -266,14 +271,8 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           if (made == null || !mounted || Brushes.byId(made) == null) return;
           id = made;
         }
-        setState(() {
-          _brush = id;
-          _highlighter = false;
-          _erasing = false;
-          _lassoing = false;
-          _bucket = false;
-          _lassoPath = null;
-        });
+        _leaveSpecialTools(picking: false);
+        _tools.useBrush(id);
       },
       itemBuilder: (context) => [
         for (final b in _availableBrushes)
@@ -434,6 +433,13 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           : tr('Drawing tool: {tool}', {'tool': active.tool.title}),
       position: PopupMenuPosition.under,
       onSelected: (i) => setState(() {
+        if (i >= 0) {
+          _tools.batch(() {
+            _highlighter = false;
+            _erasing = false;
+            _lassoing = false;
+          });
+        }
         if (i < 0) {
           _chosenDrawTool = null;
           _shape = ShapeTool.freehand;
@@ -447,9 +453,6 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           DrawPreview.rect => ShapeTool.rectangle,
           DrawPreview.ellipse => ShapeTool.ellipse,
         };
-        _highlighter = false;
-        _erasing = false;
-        _lassoing = false;
         _bucket = false;
         _lassoPath = null;
       }),
@@ -512,10 +515,9 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       position: PopupMenuPosition.under,
       initialValue: _shape,
       onSelected: (tool) => setState(() {
+        _tools.stopErasingAndSelecting();
         _shape = tool;
         _chosenDrawTool = null;
-        _erasing = false;
-        _lassoing = false;
         _bucket = false;
         _lassoPath = null;
       }),
@@ -564,14 +566,10 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             selectedIcon: const Icon(Symbols.border_color, size: 20, fill: 1),
             icon: const Icon(Symbols.border_color, size: 20),
             tooltip: tr('Highlighter (see-through, in the chosen color)'),
-            onPressed: () => setState(() {
-              _highlighter = !_highlighter;
-              _picking = false;
-              _bucket = false;
-              _brush = penBrushId;
-              _erasing = false;
-              _lassoing = false;
-            }),
+            onPressed: () {
+              _leaveSpecialTools(clearLassoPath: false);
+              _tools.toggleHighlighter();
+            },
           ),
         ),
       if ((widget.extensions?.drawTools ?? const []).isNotEmpty)
@@ -608,14 +606,10 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           selectedIcon: const Icon(Symbols.auto_fix_normal, size: 20, fill: 1),
           icon: const Icon(Symbols.auto_fix_normal, size: 20),
           tooltip: tr('Eraser (drawings only)'),
-          onPressed: () => setState(() {
-            _erasing = !_erasing;
-            _picking = false;
-            _bucket = false;
-            _lassoing = false;
-            _highlighter = false;
-            _brush = penBrushId;
-          }),
+          onPressed: () {
+            _leaveSpecialTools(clearLassoPath: false);
+            _tools.toggleEraser();
+          },
         ),
       ),
       const SizedBox(height: 8),
@@ -631,15 +625,10 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             tooltip: tr(
               'Lasso: draw around drawings, text boxes and pictures to select them',
             ),
-            onPressed: () => setState(() {
-              _lassoing = !_lassoing;
-              _picking = false;
-              _bucket = false;
-              _erasing = false;
-              _highlighter = false;
-              _brush = penBrushId;
-              if (!_lassoing) _lassoPath = null;
-            }),
+            onPressed: () {
+              _leaveSpecialTools(clearLassoPath: _lassoing);
+              _tools.toggleLasso();
+            },
           ),
         ),
       const SizedBox(height: 8),
@@ -653,12 +642,10 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
                 ? () =>
                       _removeCustomColor(color) // only added colours can go
                 : null,
-            onTap: () => setState(() {
-              _selectedPenColor = color;
-              _picking = false;
-              _erasing = false;
-              _lassoing = false;
-            }),
+            onTap: () {
+              _leaveSpecialTools(bucket: false, clearLassoPath: false);
+              _tools.useColor(color);
+            },
             child: Semantics(
               button: true,
               selected:
@@ -752,13 +739,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
               const Icon(Symbols.arrow_drop_down, size: 16),
             ],
           ),
-          onSelected: (newWidth) => setState(() {
-            if (_highlighter) {
-              _highlighterWidth = newWidth;
-            } else {
-              _strokeWidth = newWidth;
-            }
-          }),
+          onSelected: (newWidth) => _tools.widthInUse = newWidth,
           itemBuilder: (context) => [
             if (_highlighter)
               for (final (width, label) in _highlighterWidthOptions)

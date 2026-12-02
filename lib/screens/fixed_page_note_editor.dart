@@ -169,6 +169,7 @@ import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
 import 'selection_controller.dart';
+import 'tool_controller.dart';
 import '../models/region_fill.dart';
 import '../models/connector.dart';
 import '../images/picture_edit.dart';
@@ -1256,7 +1257,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Counts the times the pages were forgotten, to tell a page that was read before from one read for the PDF as it is.
   int _pagesEpoch = 0;
 
-  Color _selectedPenColor = Colors.black;
+  /// The pen's colour, widths, brush and what it does (draws, highlights, erases, selects) are in [_tools]; the names below read and write it.
+  final _tools = ToolController();
+  Color get _selectedPenColor => _tools.penColor;
+  set _selectedPenColor(Color v) => _tools.penColor = v;
 
   /// Colours the user added with the wheel (saved with the app settings).
   List<Color> _customColors = [];
@@ -1311,14 +1315,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// shown), or null.
   DrawingStroke? _penEditing;
 
-  double _strokeWidth = 3.0;
+  double get _strokeWidth => _tools.strokeWidth;
+  set _strokeWidth(double v) => _tools.strokeWidth = v;
 
   /// Highlighter: a wide, see-through pen in the chosen colour.
-  bool _highlighter = false;
-  double _highlighterWidth = 18;
+  bool get _highlighter => _tools.highlighter;
+  set _highlighter(bool v) => _tools.highlighter = v;
+  double get _highlighterWidth => _tools.highlighterWidth;
 
   /// The brush the pen draws with, by [Brush.id]: the pen, the roller, or one from an extension.
-  String _brush = penBrushId;
+  String get _brush => _tools.brush;
+  set _brush(String v) => _tools.brush = v;
 
   /// The drawing tool of an extension that is chosen: a drag with the pen is handed to it, which draws in its place.
   ({InstalledExtension extension, ExtensionDrawTool tool})? _chosenDrawTool;
@@ -1333,6 +1340,26 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     return null;
   }
 
+  /// What the editor's own build shows of the tools (the pen tool for curves, connectors, the bucket and the drawing tool of an extension
+  /// depend on whether the pen erases or selects; the line of the curve and the loupe are in the pen's colour). The draw bar and the ring
+  /// at the pen listen to [_tools] themselves; the editor is built only when this changes.
+  Object? _toolsLook() => (
+    _connecting,
+    _penToolOn,
+    _bucketOn,
+    _activeDrawTool?.tool.id,
+    _penPath != null || _picking ? (_tools.penColor.toARGB32(), _tools.strokeWidth) : null,
+  );
+  Object? _toolsSeen;
+
+  void _toolsChanged() {
+    if (!mounted) return;
+    final look = _toolsLook();
+    if (look == _toolsSeen) return;
+    _toolsSeen = look;
+    setState(() {});
+  }
+
   /// The brushes or the drawing tools there are changed (an extension was switched on or off, or given leave).
   void _onBrushesChanged() {
     if (!mounted) return;
@@ -1342,7 +1369,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// Eraser instead of pen: removes the strokes it touches, nothing else.
-  bool _erasing = false;
+  bool get _erasing => _tools.erasing;
+  set _erasing(bool v) => _tools.erasing = v;
 
   /// The eyedropper is on (see `editor_eyedropper.dart`): the pointer that picks, where it is, the picture of the area it reads
   /// (and its taking, while under way), and the ring that shows the colour.
@@ -1456,7 +1484,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
 
   /// The lasso tool: a shape drawn around drawings selects them.
-  bool _lassoing = false;
+  bool get _lassoing => _tools.lassoing;
+  set _lassoing(bool v) => _tools.lassoing = v;
   List<Offset>? _lassoPath;
   int _lassoPage = -1;
   bool _draggingStroke = false;
@@ -1715,6 +1744,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_announceView);
     _pageScroll.addListener(_lookForSheets);
     Brushes.changes.addListener(_onBrushesChanged);
+    _toolsSeen = _toolsLook();
+    _tools.addListener(_toolsChanged);
     widget.extensions?.addListener(_onBrushesChanged);
     widget.repository.settings.get('translate_to').then((v) {
       if (mounted && v != null && translateLanguages.containsKey(v)) setState(() => _translateTo = v);
@@ -2313,6 +2344,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pickLoupe.dispose();
     _inkTick.dispose();
     _sel.dispose();
+    _tools.removeListener(_toolsChanged);
+    _tools.dispose();
     _viewTick.dispose();
     _marksTimer?.cancel();
     _spellTimer?.cancel();
@@ -2402,6 +2435,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    _toolsSeen = _toolsLook();
     if (!_loaded) {
       return Scaffold(
         body: Center(

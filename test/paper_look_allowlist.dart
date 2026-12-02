@@ -133,7 +133,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/editor_pen_tool.dart': 1,
     'lib/screens/editor_selection.dart': 1,
     'lib/screens/editor_text_boxes.dart': 2,
-    'lib/screens/fixed_page_note_editor.dart': 1,
     'lib/screens/folder_view.dart': 2,
     'lib/screens/graph_study.dart': 1,
     'lib/screens/history_panel.dart': 3,
