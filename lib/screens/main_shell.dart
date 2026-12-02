@@ -1611,6 +1611,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case 0:
       default:
         return DashboardView(
+          exporter: _app.exporter,
           tags: _app.tags,
           automations: _app.automations,
           planner: _f(Feature.calendar) ? _app.planner : null,

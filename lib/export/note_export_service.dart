@@ -53,7 +53,10 @@ class BulkExportResult {
   final int skippedLocked;
   final List<String> failed;
   final bool cancelled;
-  const BulkExportResult({required this.written, required this.skippedLocked, required this.failed, required this.cancelled});
+
+  /// The titles of the locked notes that were left out.
+  final List<String> lockedTitles;
+  const BulkExportResult({required this.written, required this.skippedLocked, required this.failed, required this.cancelled, this.lockedTitles = const []});
 
   /// What to tell the person.
   String get message {

@@ -4711,4 +4711,10 @@ const italianTexts = <String, String>{
   'Choose': 'Scegli',
   'Move to trash': 'Sposta nel cestino',
   '"{name}" moved to {folder}': '«{name}» spostata in {folder}',
+  'Export as one PDF...': 'Esporta come un unico PDF...',
+  'Export as note files (.uninote)...': 'Esporta come file di nota (.uninote)...',
+  'Export folder...': 'Esporta la cartella...',
+  'Locked notes (left out)': 'Note bloccate (escluse)',
+  'Could not be exported': 'Non è stato possibile esportarle',
+  'The note could not be saved as a file': 'Non è stato possibile salvare la nota come file',
 };

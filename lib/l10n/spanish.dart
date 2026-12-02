@@ -4711,4 +4711,10 @@ const spanishTexts = <String, String>{
   'Choose': 'Elegir',
   'Move to trash': 'Mover a la papelera',
   '"{name}" moved to {folder}': '«{name}» movida a {folder}',
+  'Export as one PDF...': 'Exportar como un solo PDF...',
+  'Export as note files (.uninote)...': 'Exportar como archivos de nota (.uninote)...',
+  'Export folder...': 'Exportar la carpeta...',
+  'Locked notes (left out)': 'Notas bloqueadas (omitidas)',
+  'Could not be exported': 'No se pudieron exportar',
+  'The note could not be saved as a file': 'No se pudo guardar la nota como archivo',
 };

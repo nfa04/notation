@@ -512,6 +512,8 @@ or all of them together. Both go through `AiService.generate` with a form that i
 provider works; a model that has to be downloaded first is offered for download in the dialog, as for summaries. The text model cannot see the
 page, so there is no sketch clean-up by the assistant; nothing of the note is sent to it, only what is typed in the dialog.
 
+**Export a folder or several notes.** The menu of a folder (*Export folder...*) and the selection bar of the dashboard and the folder view (*Export*) write many notes at once, without opening them: one PDF, one Markdown file or one note file (`.uninote`) each, or all as one PDF, into a folder you pick. A folder keeps its subfolders as folders, titles that are the same get " (2)", locked notes are skipped and listed, and a note that fails is listed at the end while the rest go on. A progress window with Cancel stays open, and one note is made at a time. The logic is in `lib/export/bulk_export.dart` (`BulkExporter`), on top of `NoteExportService` and `NoteFileService.exportBytes`.
+
 **Export as pictures.** The picture button in the note bar (the *Export as pictures* tool in Settings → Tools; it works on an infinite canvas
 too) saves the pages as PNG pictures in a size chosen from presets: *Web* (1000 pixels across), *Screen* (1600), *Print* (300 dots per inch at
 the size of the paper, so an A4 sheet is 2480 across) and three fixed sizes that put the page in the middle on white, or on nothing:

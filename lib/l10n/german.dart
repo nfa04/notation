@@ -4736,4 +4736,10 @@ const germanTexts = <String, String>{
   'Choose': 'Wählen',
   'Move to trash': 'In den Papierkorb',
   '"{name}" moved to {folder}': '„{name}“ nach {folder} verschoben',
+  'Export as one PDF...': 'Als ein PDF exportieren...',
+  'Export as note files (.uninote)...': 'Als Notizdateien (.uninote) exportieren...',
+  'Export folder...': 'Ordner exportieren...',
+  'Locked notes (left out)': 'Gesperrte Notizen (ausgelassen)',
+  'Could not be exported': 'Konnten nicht exportiert werden',
+  'The note could not be saved as a file': 'Die Notiz konnte nicht als Datei gespeichert werden',
 };

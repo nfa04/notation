@@ -7,7 +7,8 @@ import 'dart:async' show unawaited;
 import 'dart:io' show Directory;
 
 import '../data/note_repository.dart';
-import '../export/note_export_service.dart';
+import '../export/bulk_export.dart';
+import '../export/note_export_service.dart' show BulkExportResult;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'folder_picker.dart';
@@ -33,15 +34,53 @@ Future<bool> moveNotesTo(BuildContext context, NoteRepository repository, List<S
   return true;
 }
 
-/// Asks for a folder and exports [ids] into it, one file each (`pdf` or `markdown`), with a progress window that can be cancelled. Locked
-/// notes are skipped; what was done (and what was skipped) is told when it is over. Returns what the export came to; null when the person
-/// chose no folder.
-Future<BulkExportResult?> exportNotesTo(BuildContext context, NoteExportService exporter, List<String> ids, String format, {String? folder}) async {
+/// What the export menus offer: the value each gives, and its words.
+const exportKinds = <(String, String)>[
+  ('pdf', 'Export as PDF...'),
+  ('pdf-one', 'Export as one PDF...'),
+  ('markdown', 'Export as Markdown...'),
+  ('uninote', 'Export as note files (.uninote)...'),
+];
+
+/// The format and whether it is one combined PDF, for a choice of [exportKinds].
+(BulkFormat, bool) exportKindOf(String kind) => switch (kind) {
+  'pdf-one' => (BulkFormat.pdf, true),
+  'markdown' => (BulkFormat.markdown, false),
+  'uninote' => (BulkFormat.uninote, false),
+  _ => (BulkFormat.pdf, false),
+};
+
+/// Asks which kind of export (the choices of [exportKinds]); null when the person gives up.
+Future<String?> pickExportKind(BuildContext context, {bool files = true}) => showDialog<String>(
+  context: context,
+  builder: (context) => SimpleDialog(
+    title: Text(tr('Export')),
+    children: [
+      for (final (kind, label) in exportKinds)
+        if (files || kind != 'uninote') SimpleDialogOption(key: ValueKey('export-kind-$kind'), onPressed: () => Navigator.pop(context, kind), child: Text(tr(label))),
+    ],
+  ),
+);
+
+/// Asks for a folder and exports the notes [items] (made when the folder is chosen) into it, one file each or one PDF, with a progress
+/// window that can be cancelled. Locked notes are skipped; what was done, what was skipped and what failed is told when it is over.
+/// Returns what the export came to; null when the person chose no folder.
+Future<BulkExportResult?> exportNotesTo(
+  BuildContext context,
+  BulkExporter exporter,
+  Future<List<BulkItem>> Function() items,
+  String kind, {
+  String? folder,
+  String combinedName = 'Notes',
+}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final navigator = Navigator.of(context, rootNavigator: true);
   final dir = folder ?? await FilePicker.getDirectoryPath(dialogTitle: tr('Export notes'));
   if (dir == null || !context.mounted) return null;
-  final progress = ValueNotifier<(int, int)>((0, ids.length));
+  final (format, combined) = exportKindOf(kind);
+  final list = await items();
+  if (!context.mounted) return null;
+  final progress = ValueNotifier<(int, int)>((0, list.length));
   var cancelled = false;
   var shown = true;
   unawaited(showDialog<void>(
@@ -62,16 +101,42 @@ Future<BulkExportResult?> exportNotesTo(BuildContext context, NoteExportService 
   ).whenComplete(() => shown = false));
   BulkExportResult? result;
   try {
-    result = await exporter.exportMany(ids, format, Directory(dir), progress: (done, total) => progress.value = (done, total), cancelled: () => cancelled);
+    result = await exporter.run(list, format, Directory(dir), combined: combined, combinedName: combinedName, progress: (done, total) => progress.value = (done, total), cancelled: () => cancelled);
   } finally {
     if (shown && navigator.mounted) navigator.pop();
     progress.dispose();
   }
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text.verbatim(result.message)));
+  if (result.lockedTitles.isNotEmpty || result.failed.isNotEmpty) {
+    if (context.mounted) await _showReport(context, result);
+  } else {
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text.verbatim(result.message)));
+  }
   return result;
 }
+
+Future<void> _showReport(BuildContext context, BulkExportResult result) => showDialog<void>(
+  context: context,
+  builder: (context) => PlatformAlertDialog(
+    title: Text(tr('Export notes')),
+    scrollable: true,
+    content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text.verbatim(result.message),
+      if (result.lockedTitles.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text(tr('Locked notes (left out)')),
+        for (final t in result.lockedTitles) Text.verbatim('- $t'),
+      ],
+      if (result.failed.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text(tr('Could not be exported')),
+        for (final t in result.failed) Text.verbatim('- $t'),
+      ],
+    ]),
+    actions: [TextButton(key: const ValueKey('export-report-close'), onPressed: () => Navigator.pop(context), child: Text(tr('Close')))],
+  ),
+);
 
 /// Moves notes to the trash at once and says so, with an Undo that brings them back: the trash keeps them for 30 days, so there is
 /// nothing to ask first. [onRestored] runs when they are brought back (for a list to read again).
@@ -115,8 +180,11 @@ class SelectionBar extends StatefulWidget implements PreferredSizeWidget {
   final ValueChanged<bool> onFavorite;
   final bool allFavorite;
 
-  /// Exports the selected notes as files (told `pdf` or `markdown`); null: not offered.
+  /// Exports the selected notes as files (told one of the [exportKinds]); null: not offered.
   final ValueChanged<String>? onExport;
+
+  /// Whether the note file (`.uninote`) is among the export choices.
+  final bool exportFiles;
 
   const SelectionBar({
     super.key,
@@ -129,6 +197,7 @@ class SelectionBar extends StatefulWidget implements PreferredSizeWidget {
     required this.onFavorite,
     required this.allFavorite,
     this.onExport,
+    this.exportFiles = true,
   });
 
   @override
@@ -178,8 +247,8 @@ class _SelectionBarState extends State<SelectionBar> {
             icon: const Icon(Symbols.ios_share),
             onSelected: widget.onExport,
             itemBuilder: (context) => [
-              PopupMenuItem(key: const ValueKey('selection-export-pdf'), value: 'pdf', child: Text(tr('Export as PDF...'))),
-              PopupMenuItem(key: const ValueKey('selection-export-markdown'), value: 'markdown', child: Text(tr('Export as Markdown...'))),
+              for (final (kind, label) in exportKinds)
+                if (widget.exportFiles || kind != 'uninote') PopupMenuItem(key: ValueKey('selection-export-$kind'), value: kind, child: Text(tr(label))),
             ],
           ),
         IconButton(

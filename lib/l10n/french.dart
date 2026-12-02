@@ -4711,4 +4711,10 @@ const frenchTexts = <String, String>{
   'Choose': 'Choisir',
   'Move to trash': 'Mettre à la corbeille',
   '"{name}" moved to {folder}': '« {name} » déplacée vers {folder}',
+  'Export as one PDF...': 'Exporter en un seul PDF...',
+  'Export as note files (.uninote)...': 'Exporter en fichiers de note (.uninote)...',
+  'Export folder...': 'Exporter le dossier...',
+  'Locked notes (left out)': 'Notes verrouillées (ignorées)',
+  'Could not be exported': 'N\'ont pas pu être exportées',
+  'The note could not be saved as a file': 'La note n\'a pas pu être enregistrée comme fichier',
 };

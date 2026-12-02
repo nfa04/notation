@@ -26,6 +26,7 @@ import '../data/note_sort.dart';
 import '../collab/collab_service.dart';
 import '../collab/shared_notes.dart';
 import 'bulk_note_actions.dart';
+import '../export/bulk_export.dart';
 import '../export/note_export_service.dart';
 import 'folder_picker.dart';
 import 'share_people.dart';
@@ -196,10 +197,21 @@ class _FolderViewState extends State<FolderView> {
 
   Future<void> _exportSelected(String format) async {
     final ids = _selectedHere;
-    final exporter = widget.exporter;
+    final exporter = _bulk;
     if (ids.isEmpty || exporter == null) return;
-    final done = await exportNotesTo(context, exporter, ids, format);
+    final done = await exportNotesTo(context, exporter, () => exporter.itemsOfNotes(ids), format);
     if (done != null && !done.cancelled) _endSelecting();
+  }
+
+  BulkExporter? get _bulk => widget.exporter == null ? null : BulkExporter(_repo, widget.exporter!, files: widget.noteFiles);
+
+  /// Exports the notes of [f] and of the folders below it, as files in a folder of the person's choice (one subfolder for each folder here).
+  Future<void> _exportFolder(FolderEntry f) async {
+    final exporter = _bulk;
+    if (exporter == null) return;
+    final kind = await pickExportKind(context, files: widget.noteFiles != null);
+    if (kind == null || !mounted) return;
+    await exportNotesTo(context, exporter, () => exporter.itemsOfFolder(f.id), kind, combinedName: f.name);
   }
 
   Future<void> _starSelected(bool value) async {
@@ -679,6 +691,7 @@ class _FolderViewState extends State<FolderView> {
               onDelete: _trashSelected,
               onFavorite: _starSelected,
               onExport: widget.exporter == null ? null : _exportSelected,
+              exportFiles: widget.noteFiles != null,
               allFavorite: selectedHere.isNotEmpty && _visibleNotes.where((n) => _selected.contains(n.id)).every((n) => n.favorite),
             )
           : AppBar(
@@ -877,6 +890,7 @@ class _FolderViewState extends State<FolderView> {
                 child: const Text('New subfolder'),
               ),
               if (widget.noteFiles != null) PopupMenuItem(value: () => _openNoteFile(f.id), child: const Text('Open a note file here...')),
+              if (widget.exporter != null) PopupMenuItem(key: ValueKey('export-folder-${f.id}'), value: () => _exportFolder(f), child: const Text('Export folder...')),
               if (widget.collab?.nativeShares != null)
                 PopupMenuItem(value: () => showShareFolder(context, widget.collab!.nativeShares!, folderId: f.id, name: f.name), child: const Text('Share with people...')),
               if (CitationScope.maybeOf(context) case final citations? when citations.enabled())

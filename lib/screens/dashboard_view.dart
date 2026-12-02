@@ -29,6 +29,8 @@ import '../collab/shared_notes.dart';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
 import 'bulk_note_actions.dart';
+import '../export/bulk_export.dart';
+import '../export/note_export_service.dart' show NoteExportService;
 import 'learning_hub.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
 import 'reminders_screen.dart';
@@ -62,6 +64,9 @@ class DashboardView extends StatefulWidget {
   final NoteRepository repository;
   final ValueChanged<String> onOpenNote;
   final NoteFileService? noteFiles;
+
+  /// Makes the export of selected notes; null: not offered.
+  final NoteExportService? exporter;
 
   /// Opens the list of commands of the extensions (shown when an extension that is on has one); null: not here.
   final VoidCallback? onCommands;
@@ -120,7 +125,7 @@ class DashboardView extends StatefulWidget {
   /// The tags notes can have (the tags of imported notes are set through it); null: none are set.
   final TagRepository? tags;
 
-  const DashboardView({super.key, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning, this.onOpenFolders});
+  const DashboardView({super.key, this.exporter, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning, this.onOpenFolders});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -192,6 +197,15 @@ class _DashboardViewState extends State<DashboardView> {
     if (ids.isEmpty) return;
     if (await trashNotes(context, widget.repository, ids, onRestored: _reload)) _endSelecting();
     _reload();
+  }
+
+  Future<void> _exportSelected(String kind) async {
+    final ids = _selectedIds;
+    final exporter = widget.exporter;
+    if (ids.isEmpty || exporter == null) return;
+    final bulk = BulkExporter(widget.repository, exporter, files: widget.noteFiles);
+    final done = await exportNotesTo(context, bulk, () => bulk.itemsOfNotes(ids), kind);
+    if (done != null && !done.cancelled && mounted) _endSelecting();
   }
 
   Future<void> _starSelected(bool value) async {
@@ -466,6 +480,8 @@ class _DashboardViewState extends State<DashboardView> {
               onMove: _moveSelected,
               onDelete: _trashSelected,
               onFavorite: _starSelected,
+              onExport: widget.exporter == null ? null : _exportSelected,
+              exportFiles: widget.noteFiles != null,
               allFavorite: selectedIds.isNotEmpty && _shown.where((n) => _selected.contains(n.id)).every((n) => n.favorite),
             )
           : AppBar(
