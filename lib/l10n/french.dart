@@ -4743,4 +4743,9 @@ const frenchTexts = <String, String>{
   'Choose another folder...': 'Choisir un autre dossier...',
   'Stop keeping a copy': 'Ne plus garder de copie',
   'Choose a folder...': 'Choisir un dossier...',
+  'Note not found': 'Note introuvable',
+  'Part of the note not found': 'Partie de la note introuvable',
+  'Shown inside itself': 'Intégrée dans elle-même',
+  'Too many levels': 'Trop de niveaux',
+  'Copy link to block': 'Copier le lien du bloc',
 };

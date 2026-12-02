@@ -210,17 +210,27 @@ extension _BlockGestures on BlockEditorState {
   void _showMenu({Offset? at}) {
     final s = _c.selection;
     final picked = s.isValid && !s.isCollapsed;
-    List<ContextMenuButtonItem> items() => EditableText.getEditableButtonItems(
-          clipboardStatus: ClipboardStatus.pasteable,
-          onCopy: picked ? () => _copy(cut: false) : null,
-          onCut: picked && _editable ? () => _copy(cut: true) : null,
-          onPaste: _editable && _canPaste ? () => _paste() : null,
-          onSelectAll: _c.text.isEmpty ? null : _selectAllFromMenu,
-          onLookUp: null,
-          onSearchWeb: null,
-          onShare: null,
-          onLiveTextInput: null,
-        );
+    List<ContextMenuButtonItem> items() => [
+          ...EditableText.getEditableButtonItems(
+            clipboardStatus: ClipboardStatus.pasteable,
+            onCopy: picked ? () => _copy(cut: false) : null,
+            onCut: picked && _editable ? () => _copy(cut: true) : null,
+            onPaste: _editable && _canPaste ? () => _paste() : null,
+            onSelectAll: _c.text.isEmpty ? null : _selectAllFromMenu,
+            onLookUp: null,
+            onSearchWeb: null,
+            onShare: null,
+            onLiveTextInput: null,
+          ),
+          if (_editable && s.isValid && embedResolverOf(context, listen: false)?.activeNote != null)
+            ContextMenuButtonItem(
+              label: tr('Copy link to block'),
+              onPressed: () {
+                _hideMenu();
+                copyBlockLink();
+              },
+            ),
+        ];
     unawaited(Clipboard.hasStrings().then((has) {
       if (!mounted || has == _canPaste) return;
       _canPaste = has;
@@ -241,6 +251,19 @@ extension _BlockGestures on BlockEditorState {
         );
       },
     );
+  }
+
+  /// Copies `[Title](note:ID#^id)`, a link to the block with the caret (by the note's id: it still works when the note is renamed); the block gets the anchor ` ^id` at its end when it has none.
+  Future<void> copyBlockLink() async {
+    final note = embedResolverOf(context, listen: false)?.activeNote;
+    final sel = _c.selection;
+    if (note == null || !sel.isValid) return;
+    final made = withAnchorAt(_c.text, sel.start);
+    if (made == null) return;
+    if (made.text != _c.text) {
+      _c.value = _c.value.copyWith(text: made.text, selection: sel);
+    }
+    await Clipboard.setData(ClipboardData(text: '[${note.title.trim().isEmpty ? tr('Untitled') : note.title.trim().replaceAll('[', '(').replaceAll(']', ')')}](note:${note.id}#^${made.id})'));
   }
 
   // (on a touch screen what can be done with all of it comes up again: there may be no keys)

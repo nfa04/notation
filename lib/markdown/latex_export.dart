@@ -169,7 +169,7 @@ LatexDocument documentLatex(
             t = '\\colorbox[HTML]{${_hexColor(s.highlightColor ?? 0xFFFFF176)}}{$t}';
             usesColor = true;
           }
-          if (r.link != null && !r.link!.startsWith('note:')) {
+          if (r.link != null && !r.link!.startsWith('note:') && !r.link!.startsWith('wiki:')) {
             t = '\\href{${r.link!.replaceAll('\\', '').replaceAll('%', r'\%').replaceAll('#', r'\#')}}{$t}';
           }
           b.write(t);

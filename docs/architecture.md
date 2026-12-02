@@ -463,3 +463,8 @@ the ink cannot be changed), "Add to dictionary" and "Ignore". A changed block ha
 
 A language that is on for the spell check but whose dictionary files are missing (a failed download, settings brought from another
 folder of the app) is downloaded again at the start (`SpellService.load`): it does not quietly check nothing.
+
+## Embeds and block links
+
+`lib/markdown/note_embeds.dart` holds the pure parts (`![[Note#Heading]]` / `^id` parsing, section and block extraction, the loop and depth rule) and the resolver (`EmbedResolver`, one per app in `AppServices.embeds`, found through `AppScope` or an `EmbedScope`); `note_embed_view.dart` is the live view (a `LiveQuery` on the repository changes), drawn by `LiveMarkdownController` for a paragraph that is only an embed. `[[...]]` links parse to runs with the target `wiki:Note#fragment`; `note:<id>#^id` is the stored form of a link to a block.
+Opening a note at a place goes through `NavigationRequests`: `OpenNoteRequest(noteId, fragment: '^id' | 'Heading')`, then `showFragment` once the shell has focused the note; the block editor of the active note scrolls there (an editor that is open at once, one that is loading when it has the text).

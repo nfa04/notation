@@ -11,6 +11,10 @@ import 'package:flutter/services.dart';
 import '../l10n/language.dart' show tr;
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_parser.dart';
+import '../app_services.dart' show AppScope;
+import '../markdown/note_embed_view.dart' show embedResolverOf;
+import '../markdown/note_embeds.dart';
+import '../navigation_requests.dart';
 import '../models/rich_text.dart';
 import 'block_column.dart';
 import 'document_lines.dart';
@@ -158,10 +162,12 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     _c.addListener(_changed);
     widget.focusNode.addListener(_focusChanged);
     WidgetsBinding.instance.addObserver(this);
+    _fragmentAsks = _navigation?.fragmentRequests.listen((_) => _jumpPending());
     TextInput.registerScribbleElement(_scribble.elementIdentifier, _scribble);
     _caretWas = (_c.text, _c.selection);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _jumpPending();
       _laidOutAt = _position != null && _position!.hasPixels ? _position!.pixels : null;
       _lookAround();
       _measureSoon();
@@ -219,6 +225,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _fragmentAsks?.cancel();
     _c.removeListener(_changed);
     widget.focusNode.removeListener(_focusChanged);
     _position?.removeListener(_scrolled);
@@ -250,7 +257,26 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
 
   double _keyboard = 0;
 
+  /// A note was opened from a link to one of its blocks or headings (see `NavigationRequests.showFragment`): the editor of that note
+  /// goes there when it has the place in its text.
+  void _jumpPending() {
+    final nav = _navigation;
+    if (nav == null || !nav.hasFragments || !mounted) return;
+    final id = nav.activeNote()?.id;
+    final fragment = id == null ? null : nav.fragmentFor(id);
+    if (fragment == null) return;
+    final at = offsetOfFragment(_c.text, fragment);
+    if (at == null) return;
+    nav.fragmentDone(id!);
+    goTo(at);
+  }
+
+  NavigationRequests? get _navigation => context.getInheritedWidgetOfExactType<AppScope>()?.services.navigation;
+
+  StreamSubscription<String>? _fragmentAsks;
+
   void _changed() {
+    _jumpPending();
     _nearGood = false;
     final old = _lines.blocks;
     final change = _lines.update(parsedText(_c));
@@ -1276,7 +1302,10 @@ class _BlockItemState extends State<_BlockItem> {
   int get _start => _editor._lines.blocks[_line.index].start;
 
   late final LiveMarkdownActions _actions = LiveMarkdownActions(
-    onLink: (target) => _editor._c.onLink?.call(target),
+    onLink: (target) async {
+      if (await followNoteLink(embedResolverOf(_editor.context, listen: false), target)) return;
+      _editor._c.onLink?.call(target);
+    },
     onCitation: (run) => _editor._c.onCitation?.call(run.shifted(_start)),
     onToggleTask: (box) => _editor._c.toggleTask(box + _start),
     onHeading: _editor.goTo,

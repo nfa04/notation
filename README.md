@@ -1051,6 +1051,18 @@ their pages when pages are added, moved or deleted (and come back with Undo). **
 the words around the link and the page, and the notes that only write this note's title without a link. Locked notes, and notes in the
 trash, are not read. `lib/outline/`, `lib/data/bookmark_repository.dart`, `lib/data/link_repository.dart`.
 
+## Embedding notes and linking to blocks
+
+In the written document, a line that is only `![[Note]]` shows a live, read-only view of that note (`![[Note#Heading]]`: the section under
+that heading, up to the next heading as high or higher; `![[Note#^id]]`: one block). It follows the source note when that changes, a tap opens
+the source, a note that is not there shows a quiet "Note not found", and a note is never shown inside itself (A embeds B embeds A stops at the
+second A) or more than three levels deep. A note of fixed pages is shown as a card with its title and the picture of its first page. A block
+is a paragraph or list item that ends with an anchor ` ^abc123` (shown faint); *Copy link to block* in the text menu gives the block an
+anchor when it has none and copies `[Title](note:ID#^abc123)` (by id, so it still works after a rename, and the title stays visible), which jumps to the block when tapped, also in a note that is already open (`[[Note#^abc123]]`, `[[Note]]`, `[[Note#Heading]]` and
+`[[Note|text]]` are links too). The Obsidian import keeps embeds, anchors and block links. Embeds and these links count as backlinks.
+Markdown export keeps the `![[...]]` text; the PDF, Word and HTML exports write it as it is, they do not put the embedded text inline.
+`lib/markdown/note_embeds.dart`, `lib/markdown/note_embed_view.dart`, `lib/data/link_repository.dart`.
+
 ## Tags
 
 *Tags...* in the menu of a note gives it tags (`school/maths` nests; `#`, capitals and spaces are cleaned up). The folder list has a *Tags*

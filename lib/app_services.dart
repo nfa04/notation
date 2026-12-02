@@ -40,7 +40,9 @@ import 'style/app_theme.dart';
 import 'export/note_export_service.dart';
 import 'style/style_service.dart';
 import 'package:flutter/widgets.dart';
+import 'markdown/note_embeds.dart';
 import 'navigation_requests.dart';
+import 'previews/note_preview.dart';
 import 'review/study_material_reader.dart';
 import 'review/study_generate.dart';
 import 'review/study_topics.dart';
@@ -340,6 +342,18 @@ class AppServices {
         );
 
   NoteRepository get repository => coreServices.repository;
+
+  /// What the embeds (`![[Note]]`) and `[[links]]` of the written document ask: finding a note, opening one at a place in it, the picture
+  /// of its first page, the note being written in. One for the app; made when first asked.
+  late final EmbedResolver embeds = () {
+    final previews = NotePreviews(repository, context: navigation.context);
+    return EmbedResolver(
+      lookup: links?.embedTarget,
+      open: (id, fragment) => navigation.publish(OpenNoteRequest(id, fragment: fragment)),
+      preview: (id, changed) => previews.of(id, changed),
+      active: navigation.activeNote,
+    );
+  }();
   TaskRepository get tasks => coreServices.tasks;
   NoteFileService? get noteFiles => coreServices.noteFiles;
   NoteHistory? get history => coreServices.history;

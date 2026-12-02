@@ -4743,4 +4743,9 @@ const italianTexts = <String, String>{
   'Choose another folder...': 'Scegli un\'altra cartella...',
   'Stop keeping a copy': 'Non tenere più la copia',
   'Choose a folder...': 'Scegli una cartella...',
+  'Note not found': 'Nota non trovata',
+  'Part of the note not found': 'Parte della nota non trovata',
+  'Shown inside itself': 'Incorporata in se stessa',
+  'Too many levels': 'Troppi livelli',
+  'Copy link to block': 'Copia il link al blocco',
 };

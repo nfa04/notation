@@ -4768,4 +4768,9 @@ const germanTexts = <String, String>{
   'Choose another folder...': 'Anderen Ordner wählen...',
   'Stop keeping a copy': 'Keine Kopie mehr halten',
   'Choose a folder...': 'Ordner wählen...',
+  'Note not found': 'Notiz nicht gefunden',
+  'Part of the note not found': 'Teil der Notiz nicht gefunden',
+  'Shown inside itself': 'In sich selbst eingebettet',
+  'Too many levels': 'Zu viele Ebenen',
+  'Copy link to block': 'Link zum Block kopieren',
 };

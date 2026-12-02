@@ -4743,4 +4743,9 @@ const spanishTexts = <String, String>{
   'Choose another folder...': 'Elegir otra carpeta...',
   'Stop keeping a copy': 'Dejar de mantener la copia',
   'Choose a folder...': 'Elegir una carpeta...',
+  'Note not found': 'Nota no encontrada',
+  'Part of the note not found': 'Parte de la nota no encontrada',
+  'Shown inside itself': 'Incrustada en sí misma',
+  'Too many levels': 'Demasiados niveles',
+  'Copy link to block': 'Copiar el enlace al bloque',
 };

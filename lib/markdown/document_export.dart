@@ -220,7 +220,7 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
           if (s.superscript) t = '<sup>$t</sup>';
           if (s.subscript) t = '<sub>$t</sub>';
           if (css.isNotEmpty) t = '<span style="${_attr(css.join(';'))}">$t</span>';
-          if (r.link != null && !r.link!.startsWith('note:')) t = '<a href="${_attr(r.link!)}">$t</a>';
+          if (r.link != null && !r.link!.startsWith('note:') && !r.link!.startsWith('wiki:')) t = '<a href="${_attr(r.link!)}">$t</a>';
           if (r.commented) t = '<mark>$t</mark>';
           if (r.inserted) t = '<ins>$t</ins>';
           if (r.deleted) t = '<del>$t</del>';

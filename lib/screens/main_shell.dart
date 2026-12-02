@@ -454,8 +454,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void _onRequest(NavigationRequest request) {
     if (!mounted) return;
     switch (request) {
-      case OpenNoteRequest(:final noteId):
-        _go(index: 3, note: noteId);
+      case OpenNoteRequest(:final noteId, :final fragment):
+        _go(index: 3, note: noteId).then((_) {
+          // (a note that is open already is focused and its editor scrolls; one that opens now takes it when it has its text)
+          if (fragment != null && mounted) _app.navigation.showFragment(noteId, fragment);
+        });
       case ReminderTappedRequest(:final kind, :final refId):
         _reminderTapped(kind, refId);
     }
@@ -1173,7 +1176,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     super.initState();
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests
-    _app.navigation.attachShell(owner: this, editorOf: _editorOf, heldNotes: () => _heldNotes, context: () => mounted ? context : null);
+    _app.navigation.attachShell(owner: this, editorOf: _editorOf, heldNotes: () => _heldNotes, context: () => mounted ? context : null, activeNote: () {
+      final id = _activeNoteId;
+      return id == null ? null : (id: id, title: _liveTitle(id) ?? _titles[id] ?? '');
+    });
     _requests = _app.navigation.requests.listen(_onRequest);
     if (kIsWeb) {
       _app.sync?.addListener(_markSignedIn);
