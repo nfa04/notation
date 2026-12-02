@@ -242,7 +242,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final ai = widget.ai;
     if (ai == null) return;
     if (_roomForSidePanel) {
-      _toggleSidePanel(_generatedOpen, () => _generatedOpen = true);
+      _toggleSidePanel(SidePanel.generated);
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -281,7 +281,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final chat = _assistant;
     if (chat == null) return;
     if (_roomForSidePanel) {
-      _toggleSidePanel(_assistantOpen, () => _assistantOpen = true);
+      _toggleSidePanel(SidePanel.assistant);
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(

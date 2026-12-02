@@ -148,7 +148,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     // position) when the tools come and go
     final draw = _mode == CanvasInteractionMode.draw;
     final wide = MediaQuery.of(context).size.width >= _sidePanelFrom;
-    final panelItems = <Widget>[
+    List<Widget> panelItems() => <Widget>[
       if (_lookup != null && wide)
         ..._sidePanel(
           'lookup',
@@ -162,7 +162,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onAddText: _addWebText,
             language: _translateTo,
             onLanguage: _setTranslateTo,
-            onClose: () => setState(() => _lookup = null),
+            onClose: () => _panels.close(SidePanel.lookup),
           ),
         ),
       if (_assistantOpen && _assistant != null && wide)
@@ -172,7 +172,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             key: const ValueKey('assistant-panel'),
             ai: widget.ai!,
             chat: _assistant!,
-            onClose: () => setState(() => _assistantOpen = false),
+            onClose: () => _panels.close(SidePanel.assistant),
             onJumpToPage: _jumpToPage,
             onShowPassage: _showPassage,
             onAddToNote: _addGenerated,
@@ -180,14 +180,14 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onMake: (kind) => _openNoteAi(kind),
           ),
         ),
-      if (_historyOpen && widget.history != null && wide) ..._sidePanel('history', _historyPanel(onClose: () => setState(() => _historyOpen = false))),
-      if (_generatedOpen && widget.ai != null && wide) ..._sidePanel('generated', _generatedPanel(onClose: () => setState(() => _generatedOpen = false))),
-      if (_layersOpen && wide) ..._sidePanel('layers', _layersPanel(onClose: () => setState(() => _layersOpen = false))),
-      if (_outlineOpen && wide) ..._sidePanel('outline', _outlinePanel(onClose: () => setState(() => _outlineOpen = false))),
+      if (_historyOpen && widget.history != null && wide) ..._sidePanel('history', _historyPanel(onClose: () => _panels.close(SidePanel.history))),
+      if (_generatedOpen && widget.ai != null && wide) ..._sidePanel('generated', _generatedPanel(onClose: () => _panels.close(SidePanel.generated))),
+      if (_layersOpen && wide) ..._sidePanel('layers', _layersPanel(onClose: () => _panels.close(SidePanel.layers))),
+      if (_outlineOpen && wide) ..._sidePanel('outline', _outlinePanel(onClose: () => _panels.close(SidePanel.outline))),
       if (_findOpen && wide) ..._sidePanel('find', _findPanel()),
       if (_pictureEditing != null && wide) ..._sidePanel('picture-edit', _pictureEditPanel()),
-      if (_stampsOpen && wide) ..._sidePanel('stamps', _stampsPanel(onClose: () => setState(() => _stampsOpen = false))),
-      if (_audioOpen && widget.audio != null && wide) ..._sidePanel('audio', _audioPanel(onClose: () => setState(() => _audioOpen = false))),
+      if (_stampsOpen && wide) ..._sidePanel('stamps', _stampsPanel(onClose: () => _panels.close(SidePanel.stamps))),
+      if (_audioOpen && widget.audio != null && wide) ..._sidePanel('audio', _audioPanel(onClose: () => _panels.close(SidePanel.audio))),
     ];
     // (the bars slide in and out, so that the page does not jump aside)
     return PageWithSideBars(
@@ -195,9 +195,9 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       pagesDrop: _rulerExtent,
       pagesScale: () => _pageScale,
       // (the panels fill the height, whatever they hold)
-      panels: panelItems.isEmpty
+      panels: panelItems().isEmpty
           ? null
-          : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: panelItems),
+          : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: panelItems()),
       first: draw ? _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => _buildDrawToolBar())) : null,
       second: _documentBarAtSide ? _beside(SteadyBar(child: _documentSideBar())) : null,
     );

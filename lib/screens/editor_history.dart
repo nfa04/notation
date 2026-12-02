@@ -5,7 +5,7 @@ extension _EditorHistory on _FixedPageNoteEditorState {
   /// The history beside the note on a wide screen (resizable, like the web pages), else as a page over it.
   void _openHistory() {
     if (_roomForSidePanel) {
-      _toggleSidePanel(_historyOpen, () => _historyOpen = true);
+      _toggleSidePanel(SidePanel.history);
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(

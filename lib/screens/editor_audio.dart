@@ -46,7 +46,7 @@ extension _EditorAudio on _FixedPageNoteEditorState {
     final audio = widget.audio;
     if (audio == null) return;
     if (_roomForSidePanel) {
-      _toggleSidePanel(_audioOpen, () => _audioOpen = true);
+      _toggleSidePanel(SidePanel.audio);
       return;
     }
     final reader = widget.readAloud;

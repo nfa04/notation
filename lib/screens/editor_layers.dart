@@ -126,7 +126,7 @@ extension _EditorLayers on _FixedPageNoteEditorState {
   /// The layers beside the note on a wide screen (the button opens and shuts them), else in a dialog.
   Future<void> _openLayers({bool toggle = false}) async {
     if (_roomForSidePanel) {
-      if (toggle || !_layersOpen) _toggleSidePanel(_layersOpen, () => _layersOpen = true);
+      if (toggle || !_layersOpen) _toggleSidePanel(SidePanel.layers);
       return;
     }
     await showDialog<void>(

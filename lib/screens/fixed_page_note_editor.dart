@@ -169,6 +169,7 @@ import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
 import 'selection_controller.dart';
+import 'panel_controller.dart';
 import 'tool_controller.dart';
 import '../models/region_fill.dart';
 import '../models/connector.dart';
@@ -347,7 +348,7 @@ bool _rectMostlyInside(Rect rect, List<Offset> shape) {
 }
 
 /// Wide windows get a panel beside the note, narrow ones a page over it.
-const _sidePanelFrom = 900.0;
+const _sidePanelFrom = PanelController.sidePanelFrom;
 
 const double _eraserRadius = 10.0;
 const double _minZoom = 0.5, _maxZoom = 5.0;
@@ -1360,6 +1361,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     setState(() {});
   }
 
+  Object? _panelsSeen;
+
+  /// A panel was opened or shut: the buttons that show it and the page area are built again. Dragging a panel's width is not this: the
+  /// row that holds the panels listens to [_panels] for that.
+  void _panelsChanged() {
+    if (!mounted) return;
+    final look = _panels.look;
+    if (look == _panelsSeen) return;
+    _panelsSeen = look;
+    setState(() {});
+  }
+
   /// The brushes or the drawing tools there are changed (an extension was switched on or off, or given leave).
   void _onBrushesChanged() {
     if (!mounted) return;
@@ -1536,8 +1549,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _choicesLoaded = false;
 
   /// The word(s) being looked up in the side panel, if any.
-  ({String term, LookupSource source, Uri? address})? _lookup;
-  double _lookupWidth = 420;
+  ({String term, LookupSource source, Uri? address})? get _lookup => _panels.lookup;
 
   /// The language "Translate" goes to: the saved choice, else the device's.
   String _translateTo = translateLanguages.containsKey(ui.PlatformDispatcher.instance.locale.languageCode)
@@ -1746,6 +1758,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     Brushes.changes.addListener(_onBrushesChanged);
     _toolsSeen = _toolsLook();
     _tools.addListener(_toolsChanged);
+    _panelsSeen = _panels.look;
+    _panels.addListener(_panelsChanged);
     widget.extensions?.addListener(_onBrushesChanged);
     widget.repository.settings.get('translate_to').then((v) {
       if (mounted && v != null && translateLanguages.containsKey(v)) setState(() => _translateTo = v);
@@ -1804,25 +1818,23 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// Whether the assistant was left acting on notes instead of answering (kept in the settings).
   bool _agentMode = false;
-  bool _assistantOpen = false;
-
-  /// The history of the note is open beside it.
-  bool _historyOpen = false;
-
-  /// The layers, the outline and the sounds of the note are open beside it (see [_EditorSidePanels]).
-  bool _layersOpen = false;
-  bool _outlineOpen = false;
-  bool _audioOpen = false;
+  /// Which panel stands beside the pages, and how wide (see [_EditorSidePanels]); the names below read it.
+  final _panels = PanelController();
+  bool get _assistantOpen => _panels.assistantOpen;
+  bool get _historyOpen => _panels.historyOpen;
+  bool get _layersOpen => _panels.layersOpen;
+  bool get _outlineOpen => _panels.outlineOpen;
+  bool get _audioOpen => _panels.audioOpen;
 
   /// The stamp library is open beside the note; [_stampsTick] counts up when a stamp was added.
-  bool _stampsOpen = false;
+  bool get _stampsOpen => _panels.stampsOpen;
 
   /// The picture being edited in the panel beside the note, and what waits for the answer.
   ({Uint8List bytes, Completer<PictureEditResult?> done})? _pictureEditing;
   final _stampsTick = ValueNotifier<int>(0);
 
   /// What the AI made of the note is open beside it; [_generatedTick] counts up when that changed.
-  bool _generatedOpen = false;
+  bool get _generatedOpen => _panels.generatedOpen;
   final _generatedTick = ValueNotifier<int>(0);
 
   @override
@@ -1848,8 +1860,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (widget.ai == null && _assistant != null) {
       final gone = _assistant!;
       _assistant = null;
-      _assistantOpen = false;
-      _generatedOpen = false;
+      _panels.close(SidePanel.assistant);
+      _panels.close(SidePanel.generated);
       gone.stop();
       // the panel that shows it is still in this frame
       WidgetsBinding.instance.addPostFrameCallback((_) => gone.dispose());
@@ -1907,7 +1919,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final ValueNotifier<int> _undoTick = ValueNotifier(0);
 
   // finding words in the note (editor_find.dart)
-  bool _findOpen = false;
+  bool get _findOpen => _panels.findOpen;
+  set _findOpen(bool v) => _panels.findOpen = v;
   SearchQuery _findQuery = const SearchQuery('');
   List<_FindMatch> _found = const [];
   int _foundAt = -1;
@@ -2344,6 +2357,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pickLoupe.dispose();
     _inkTick.dispose();
     _sel.dispose();
+    _panels.removeListener(_panelsChanged);
+    _panels.dispose();
     _tools.removeListener(_toolsChanged);
     _tools.dispose();
     _viewTick.dispose();

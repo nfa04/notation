@@ -89,7 +89,7 @@ extension _EditorOutline on _FixedPageNoteEditorState {
   /// The outline beside the note on a wide screen (the button opens and shuts it), else in a sheet over it.
   Future<void> _openOutline() async {
     if (_roomForSidePanel) {
-      _toggleSidePanel(_outlineOpen, () => _outlineOpen = true);
+      _toggleSidePanel(SidePanel.outline);
       return;
     }
     final contents = await _outlineEntries();

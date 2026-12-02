@@ -202,7 +202,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
       _closeFindForPanel();
       setState(() {
         _closeSidePanels();
-        _lookup = (term: term.trim(), source: source, address: address);
+        _panels.showLookup((term: term.trim(), source: source, address: address));
       });
       return;
     }
