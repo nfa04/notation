@@ -7,6 +7,7 @@ import 'capture_dialogs.dart';
 import 'weekly_review_dialog.dart';
 import '../app_services.dart';
 import '../navigation_requests.dart';
+import '../home_widgets/widget_data.dart';
 import '../ai/extension_agent_tools.dart';
 import '../extensions/extension_templates.dart';
 import '../markdown/extension_block.dart';
@@ -450,6 +451,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   bool _navigating = false;
 
   StreamSubscription<NavigationRequest>? _requests;
+  WidgetData? _widgetData;
 
   /// A service asked for something to be shown (see NavigationRequests).
   void _onRequest(NavigationRequest request) {
@@ -462,6 +464,17 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         });
       case ReminderTappedRequest(:final kind, :final refId):
         _reminderTapped(kind, refId);
+      case LaunchActionRequest(:final kind):
+        switch (kind) {
+          case LaunchActionKind.newNote:
+            _app.repository.createNote().then((id) {
+              if (mounted) _go(index: 3, note: id);
+            });
+          case LaunchActionKind.search:
+            _go(index: 6);
+          case LaunchActionKind.task:
+            _go(index: 2);
+        }
     }
   }
 
@@ -871,6 +884,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       });
       return;
     }
+    // a home-screen widget, the quick-settings tile or a shortcut
+    final launch = parseLaunchAction(uri);
+    if (launch != null) {
+      _app.navigation.publish(launch);
+      return;
+    }
     // a share given by a person at the cloud service (the link that came with the invitation)
     if (uri.scheme == 'notation' && uri.host == 'share') {
       _addShareLink(uri.toString());
@@ -1152,6 +1171,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _keptTimer?.cancel();
     _app.navigation.detachShell(this);
     _requests?.cancel();
+    _widgetData?.dispose();
     if (kIsWeb) _app.sync?.removeListener(_markSignedIn);
     WidgetsBinding.instance.removeObserver(this);
     _app.collab?.removeListener(_collabChanged);
@@ -1182,6 +1202,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       return id == null ? null : (id: id, title: _liveTitle(id) ?? _titles[id] ?? '');
     });
     _requests = _app.navigation.requests.listen(_onRequest);
+    _widgetData = WidgetData(_app.tasks)..start(); // (the home-screen widgets: phones only)
     if (kIsWeb) {
       _app.sync?.addListener(_markSignedIn);
       _markSignedIn();

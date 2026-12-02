@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shortcut_quick_note">Schnelle Notiz</string>
+    <string name="shortcut_new_note">Neue Notiz</string>
+    <string name="shortcut_search">Suchen</string>
+    <string name="tile_new_note">Neue Notiz</string>
+    <string name="widget_new_note">Neue Notiz</string>
+    <string name="widget_quick_capture">Schnell erfassen</string>
+    <string name="widget_today">Heutige Aufgaben</string>
+    <string name="widget_no_tasks">Heute ist nichts fällig</string>
+    <string name="widget_buttons_description">Neue Notiz und schnelles Erfassen</string>
+    <string name="widget_actions_description">Neue Notiz, schnelles Erfassen und heutige Aufgaben</string>
 </resources>

@@ -1179,6 +1179,7 @@ The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`) has the card
 
 Quick notes and clipped pages land in an *Inbox* folder, to be sorted later.
 
+* **Home-screen widgets and quick capture** (phones): on Android a 2x1 widget (New note, Quick capture), a 4x2 widget with today's open to-dos, a *New note* quick-settings tile, and the icon shortcuts New note, Quick note and Search; on iOS small and medium widgets (`ios/NotationWidgets`, added to Xcode by hand, see `docs/ios-widget.md`). Taps open `notation://widget/...` links (`lib/navigation_requests.dart`); `lib/home_widgets/widget_data.dart` hands the to-dos to the platform.
 * **Quick note** (the bolt on the dashboard, or the *Quick note* shortcut on the Android icon) and **Keep a web page** (the globe: the article
   of a page, without menus and ads, with its source).
 * **Web clipper**: a bookmark in a browser with the bookmarklet shown under *Keep a web page* → *From your browser* sends the page and the text

@@ -1,6 +1,7 @@
 import Flutter
 import Network
 import UIKit
+import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -18,7 +19,24 @@ import UIKit
       UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
     }
     answerDeviceBudget()
+    shareTasksWithWidgets()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // today's to-dos for the home-screen widgets (lib/home_widgets/widget_data.dart): kept in the defaults of the App Group, which the widget
+  // extension (ios/NotationWidgets) reads; the widgets are asked to draw again
+  private func shareTasksWithWidgets() {
+    guard let registrar = self.registrar(forPlugin: "NotationWidgets") else { return }
+    let channel = FlutterMethodChannel(name: "notation/widgets", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "publish", let args = call.arguments as? [String: Any], let json = args["json"] as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      UserDefaults(suiteName: "group.io.github.nfa04.notation")?.set(json, forKey: "widget_tasks")
+      if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+      result(nil)
+    }
   }
 
   // the battery and the network, for a live session (lib/collab/device_budget.dart): a device that is low or metered does not take over

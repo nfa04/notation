@@ -41,6 +41,15 @@ class MainActivity : FlutterFragmentActivity() {
                 result.notImplemented()
             }
         }
+        // today's to-dos for the home-screen widgets (lib/home_widgets/widget_data.dart)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notation/widgets").setMethodCallHandler { call, result ->
+            if (call.method == "publish") {
+                WidgetStore.save(applicationContext, call.argument<String>("json") ?: "{}")
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         // the battery and whether the network is paid by the amount, for a live session (lib/collab/device_budget.dart): a device that is
         // low or metered does not take over hosting
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notation/device").setMethodCallHandler { call, result ->

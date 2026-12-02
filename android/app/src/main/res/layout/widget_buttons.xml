@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the small widget: the two buttons -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:padding="8dp"
+    android:background="@drawable/widget_background">
+    <LinearLayout
+        android:id="@+id/btn_new"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:background="@drawable/widget_button"
+        android:contentDescription="@string/widget_new_note">
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_widget_new" android:importantForAccessibility="no"/>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_new_note"
+            android:textColor="@color/widget_ink"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-light"
+            android:maxLines="1"
+            android:ellipsize="end"/>
+    </LinearLayout>
+    <Space android:layout_width="8dp" android:layout_height="match_parent"/>
+    <LinearLayout
+        android:id="@+id/btn_capture"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:background="@drawable/widget_button"
+        android:contentDescription="@string/widget_quick_capture">
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/ic_widget_capture" android:importantForAccessibility="no"/>
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="@string/widget_quick_capture"
+            android:textColor="@color/widget_ink"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-light"
+            android:maxLines="1"
+            android:ellipsize="end"/>
+    </LinearLayout>
+</LinearLayout>
