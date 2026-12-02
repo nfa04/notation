@@ -131,7 +131,7 @@ void main() {
         ]).cards(RegionCard(picture: id, width: 40, height: 20, note: 'n1', page: 0)),
         const Flashcard('Plain', 'card'),
       ], now: now);
-      final anki = [for (final c in await cards.all()) await ankiCardOf(c, deck: 'Biology', cards: cards)];
+      final anki = [for (final c in await cards.all()) await ankiCardOf(c, deck: 'Biology', cards: cards, occlusionNotes: false)];
       expect(anki.first.frontPicture, isNotNull);
       expect(anki.first.backPicture, isNotNull);
       expect(anki.first.frontPicture, isNot(anki.first.backPicture), reason: 'the cover is filled on the question, outlined on the answer');

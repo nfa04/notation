@@ -26,9 +26,9 @@ Future<void> exportCardsToAnki(BuildContext context, CardRepository cards, {Note
     }
     final names = <String, String>{};
     for (final id in {for (final c in all) c.source}) {
-      final info = id == CardRepository.graphSource || id.startsWith(ankiSourcePrefix) || repository == null ? null : await repository.noteInfo(id);
+      final info = id == CardRepository.graphSource || id == CardRepository.pictureSource || id.startsWith(ankiSourcePrefix) || repository == null ? null : await repository.noteInfo(id);
       final title = info?.title.trim() ?? '';
-      names[id] = id.startsWith(ankiSourcePrefix) ? id.substring(ankiSourcePrefix.length) : id == CardRepository.graphSource ? tr('Facts of all notes') : (title.isEmpty ? tr('Untitled') : title);
+      names[id] = id.startsWith(ankiSourcePrefix) ? id.substring(ankiSourcePrefix.length) : id == CardRepository.graphSource ? tr('Facts of all notes') : id == CardRepository.pictureSource ? tr('Pictures') : (title.isEmpty ? tr('Untitled') : title);
     }
     final bytes = await ankiPackage([for (final c in all) await ankiCardOf(c, deck: names[c.source]!, cards: cards)], workDirectory: await getTemporaryDirectory());
     final path = await saveWithDialog(dialogTitle: tr('Export to Anki'), fileName: 'Notation cards.apkg', extension: 'apkg', bytes: bytes);
@@ -40,12 +40,19 @@ Future<void> exportCardsToAnki(BuildContext context, CardRepository cards, {Note
 }
 
 /// [review] as a card for Anki; a card of a part of a page takes its picture along, with its covers drawn on (Anki has none).
-Future<AnkiCard> ankiCardOf(ReviewCard review, {required String deck, required CardRepository cards}) async {
+///
+/// A card of covers over a picture is two pictures with the covers drawn on, which every Anki shows. With [occlusionNotes] it goes into an
+/// Anki "Image Occlusion" note instead (Anki 23.10 or later draws the covers); that note type was written from Anki's source and has not
+/// been opened in a real Anki yet, so it is not the default until it has.
+Future<AnkiCard> ankiCardOf(ReviewCard review, {required String deck, required CardRepository cards, bool occlusionNotes = false}) async {
   final card = AnkiCard.of(review, deck: deck);
   final region = RegionCard.of(review.card);
   if (region == null) return card;
   final png = await cards.picture(region.picture);
   if (png == null) return card;
+  if (occlusionNotes && !region.reverse && region.ask >= 0 && region.ask < region.masks.length && !RegionCard.isEmptyMask(region.masks[region.ask])) {
+    return card.withRegion(region.toMedia(), png).withOcclusion(AnkiOcclusion(image: png, pictureId: region.picture, masks: region.masks, hideAll: region.hideAll, ask: region.ask));
+  }
   return card
       .withPictures(
         front: region.reverse ? null : await pictureWithCovers(png, region, front: true),

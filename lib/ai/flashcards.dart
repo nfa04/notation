@@ -274,6 +274,9 @@ class RegionCard {
   /// The picture is the answer to a typed question instead of the question.
   final bool reverse;
 
+  /// How often the covers were edited (see `CardRepository.saveOcclusion`): of two versions of a card on two devices the higher one wins.
+  final int rev;
+
   const RegionCard({
     required this.picture,
     required this.width,
@@ -285,7 +288,15 @@ class RegionCard {
     this.ask = -1,
     this.hideAll = false,
     this.reverse = false,
+    this.rev = 0,
   });
+
+  /// A cover that is not there any more: the slot stays so that the covers after it keep their numbers (and so their cards and history).
+  static bool isEmptyMask(List<double> r) => r.length < 4 || r[2] <= 0 || r[3] <= 0;
+
+  /// This card with other covers (and whether the others stay on), keeping the rest.
+  RegionCard withCovers(List<List<double>> masks, {required bool hideAll, int? rev, int ask = -1}) =>
+      RegionCard(picture: picture, width: width, height: height, note: note, page: page, area: area, masks: masks, ask: ask, hideAll: hideAll, reverse: reverse, rev: rev ?? this.rev);
 
   static RegionCard? of(Flashcard card) {
     final m = card.media;
@@ -302,6 +313,7 @@ class RegionCard {
       ask: (m['ask'] as num?)?.toInt() ?? -1,
       hideAll: m['hideAll'] == true,
       reverse: m['reverse'] == true,
+      rev: (m['rev'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -316,6 +328,7 @@ class RegionCard {
         'ask': ask,
         if (hideAll) 'hideAll': true,
         if (reverse) 'reverse': true,
+        if (rev > 0) 'rev': rev,
       };
 
   /// The card: [question] and [answer] are the texts with the picture (either may be empty).
@@ -326,13 +339,14 @@ class RegionCard {
   /// on both when [hideAll], else not drawn. The answer is (rect, asked, filled).
   List<(List<double>, bool, bool)> coversOn({required bool front}) => [
         for (final (i, r) in masks.indexed)
-          if (i == ask) (r, true, front) else if (hideAll) (r, false, true),
+          if (isEmptyMask(r)) ...const <(List<double>, bool, bool)>[] else if (i == ask) (r, true, front) else if (hideAll) (r, false, true),
       ];
 
   /// One card for each cover (none without covers).
   /// [labels] are what is under each cover (typed, optional): the answer of its card, as text.
   static List<Flashcard> coverCards(RegionCard base, {List<String> labels = const []}) => [
         for (var i = 0; i < base.masks.length; i++)
+          if (!isEmptyMask(base.masks[i]))
           RegionCard(
             picture: base.picture,
             width: base.width,
@@ -343,6 +357,7 @@ class RegionCard {
             masks: base.masks,
             ask: i,
             hideAll: base.hideAll,
+            rev: base.rev,
           ).card(answer: i < labels.length ? labels[i].trim() : ''),
       ];
 }
