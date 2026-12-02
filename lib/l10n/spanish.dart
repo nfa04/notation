@@ -4786,4 +4786,5 @@ const spanishTexts = <String, String>{
   'New view of this folder': 'Nueva vista de esta carpeta',
   'Add property...': 'Añadir una propiedad...',
   'Add property to this note': 'Añadir una propiedad a esta nota',
+  'YYYY-MM-DD': 'AAAA-MM-DD',
 };

@@ -4811,4 +4811,5 @@ const germanTexts = <String, String>{
   'New view of this folder': 'Neue Ansicht dieses Ordners',
   'Add property...': 'Eigenschaft hinzufügen...',
   'Add property to this note': 'Eigenschaft zu dieser Notiz hinzufügen',
+  'YYYY-MM-DD': 'JJJJ-MM-TT',
 };

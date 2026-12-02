@@ -4786,4 +4786,5 @@ const italianTexts = <String, String>{
   'New view of this folder': 'Nuova vista di questa cartella',
   'Add property...': 'Aggiungi una proprietà...',
   'Add property to this note': 'Aggiungi una proprietà a questa nota',
+  'YYYY-MM-DD': 'AAAA-MM-GG',
 };
