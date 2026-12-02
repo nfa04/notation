@@ -45,7 +45,7 @@ extension _EditorStamps on _FixedPageNoteEditorState {
   /// Opens the library; the stamp that is chosen is put on the page on screen.
   Future<void> _openStamps() async {
     if (_stampsOpen) {
-      _toggleSidePanel(true, () {});
+      _toggleSidePanel(SidePanel.stamps);
       return;
     }
     if (!_drawingLayer.editable) {
@@ -53,7 +53,7 @@ extension _EditorStamps on _FixedPageNoteEditorState {
       return;
     }
     if (_roomForSidePanel) {
-      _toggleSidePanel(_stampsOpen, () => _stampsOpen = true);
+      _toggleSidePanel(SidePanel.stamps);
       return;
     }
     final stamp = await showDialog<Stamp>(context: context, builder: (_) => StampsDialog(library: _stamps));
