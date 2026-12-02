@@ -2,6 +2,7 @@ import '../citations/citation_document.dart';
 import '../models/rich_text.dart';
 import 'code_highlight.dart';
 import 'markdown_table.dart';
+import 'note_embeds.dart';
 import 'table_formulas.dart';
 
 /// A small Markdown subset shared by the on-screen text boxes, the written document and the PDF
@@ -859,7 +860,7 @@ void _inline(String line, int start, int end, int base, List<MdRun> out, List<Md
     }
 
     // a picture: `![what it shows](where it is)`, `![what it shows|300](where it is)` for one 300 wide
-    if (c == '!' && i + 1 < end && line[i + 1] == '[') {
+    if (c == '!' && i + 1 < end && line[i + 1] == '[' && !line.startsWith('![[', i)) {
       final mid = line.indexOf('](', i + 2);
       final close = mid < 0 ? -1 : line.indexOf(')', mid + 2);
       if (mid >= i + 2 && close > mid + 2 && close < end) {
@@ -892,6 +893,26 @@ void _inline(String line, int start, int end, int base, List<MdRun> out, List<Md
         i = hit.$1;
         bufStart = i;
         continue;
+      }
+    }
+
+    // a link as Obsidian writes it: `[[Note]]`, `[[Note#Heading]]`, `[[Note#^id]]`, `[[Note|text]]` (an embed, `![[...]]`, is a block of its own)
+    if (c == '[' && line.startsWith('[[', i) && (i == 0 || line[i - 1] != '!')) {
+      final close = line.indexOf(']]', i + 2);
+      if (close > i + 2 && close <= end - 2 && !line.substring(i + 2, close).contains('[')) {
+        final inside = line.substring(i + 2, close);
+        final ref = EmbedRef.parse(inside);
+        if (ref != null) {
+          final bar = inside.indexOf('|');
+          final shownFrom = i + 2 + (bar >= 0 && ref.alias != null ? bar + 1 : 0);
+          final shown = line.substring(shownFrom, close);
+          flush(close + 2);
+          markup.add(MdMarkup(MdMarkupKind.link, base + i, base + close + 2, base + shownFrom, base + close));
+          out.add(MdRun(shown, base + shownFrom, bold: bold, italic: italic, strike: strike, highlight: highlight, link: 'wiki:${ref.inside.split('|').first}'));
+          i = close + 2;
+          bufStart = i;
+          continue;
+        }
       }
     }
 

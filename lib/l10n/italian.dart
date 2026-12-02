@@ -4725,4 +4725,9 @@ const italianTexts = <String, String>{
   'Nothing matches': 'Nessuna corrispondenza',
   'Go to a note': 'Vai a una nota',
   'Search notes, commands and settings': 'Cerca note, comandi e impostazioni',
+  'Note not found': 'Nota non trovata',
+  'Part of the note not found': 'Parte della nota non trovata',
+  'Shown inside itself': 'Incorporata in se stessa',
+  'Too many levels': 'Troppi livelli',
+  'Copy link to block': 'Copia il link al blocco',
 };

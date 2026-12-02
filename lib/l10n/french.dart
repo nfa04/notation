@@ -4725,4 +4725,9 @@ const frenchTexts = <String, String>{
   'Nothing matches': 'Rien ne correspond',
   'Go to a note': 'Aller à une note',
   'Search notes, commands and settings': 'Chercher dans les notes, les commandes et les réglages',
+  'Note not found': 'Note introuvable',
+  'Part of the note not found': 'Partie de la note introuvable',
+  'Shown inside itself': 'Intégrée dans elle-même',
+  'Too many levels': 'Trop de niveaux',
+  'Copy link to block': 'Copier le lien du bloc',
 };

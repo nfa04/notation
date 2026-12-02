@@ -4725,4 +4725,9 @@ const spanishTexts = <String, String>{
   'Nothing matches': 'Nada coincide',
   'Go to a note': 'Ir a una nota',
   'Search notes, commands and settings': 'Buscar notas, comandos y ajustes',
+  'Note not found': 'Nota no encontrada',
+  'Part of the note not found': 'Parte de la nota no encontrada',
+  'Shown inside itself': 'Incrustada en sí misma',
+  'Too many levels': 'Demasiados niveles',
+  'Copy link to block': 'Copiar el enlace al bloque',
 };

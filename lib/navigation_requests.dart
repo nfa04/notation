@@ -11,11 +11,12 @@ sealed class NavigationRequest {
   const NavigationRequest();
 }
 
-/// Open a note (in a tab).
+/// Open a note (in a tab), at [fragment] when there is one: `^id` for a block of its written document, else the words of a heading.
 class OpenNoteRequest extends NavigationRequest {
   final String noteId;
+  final String? fragment;
 
-  const OpenNoteRequest(this.noteId);
+  const OpenNoteRequest(this.noteId, {this.fragment});
 }
 
 /// The person tapped the notification of a reminder; the shell decides what that opens (a note, the calendar, a study session, the review).
@@ -64,6 +65,35 @@ class NavigationRequests {
     });
   }
 
+  // ---- going to a place in a note
+
+  final Map<String, String> _fragments = {};
+  late final StreamController<String> _fragmentController = StreamController<String>.broadcast();
+
+  /// The ids of the notes that were asked to be shown at a place (see [showFragment]); editors listen and look at [fragmentFor].
+  Stream<String> get fragmentRequests => _fragmentController.stream;
+
+  /// The place (`^id` or a heading) that note [noteId] was asked to be shown at and has not been yet, or null.
+  String? fragmentFor(String noteId) => _fragments[noteId];
+
+  /// Whether any note waits to be shown at a place.
+  bool get hasFragments => _fragments.isNotEmpty;
+
+  /// The editor of [noteId] went there (or the place is not in the note).
+  void fragmentDone(String noteId) => _fragments.remove(noteId);
+
+  /// Asks the editor of note [noteId] to scroll to [fragment]: an editor that is open does so at once, one that is still loading when
+  /// it has the text. Call it once the note is on screen.
+  void showFragment(String noteId, String fragment) {
+    _fragments[noteId] = fragment;
+    if (!_fragmentController.isClosed) _fragmentController.add(noteId);
+  }
+
+  ({String id, String title})? Function()? _activeNote;
+
+  /// The note the person is writing in (the one that has the keyboard), or null.
+  ({String id, String title})? activeNote() => _activeNote?.call();
+
   NoteEditorHandle? Function(String id)? _editorOf;
   Set<String> Function()? _heldNotes;
   BuildContext? Function()? _context;
@@ -73,8 +103,9 @@ class NavigationRequests {
   bool get hasShell => _shell != null;
 
   /// The shell tells what it can answer while it is mounted. [owner] is the shell itself (to know whose answers to take back).
-  void attachShell({required Object owner, required NoteEditorHandle? Function(String id) editorOf, required Set<String> Function() heldNotes, required BuildContext? Function() context}) {
+  void attachShell({required Object owner, required NoteEditorHandle? Function(String id) editorOf, required Set<String> Function() heldNotes, required BuildContext? Function() context, ({String id, String title})? Function()? activeNote}) {
     _shell = owner;
+    _activeNote = activeNote;
     _editorOf = editorOf;
     _heldNotes = heldNotes;
     _context = context;
@@ -87,6 +118,7 @@ class NavigationRequests {
     _editorOf = null;
     _heldNotes = null;
     _context = null;
+    _activeNote = null;
   }
 
   /// The editor that has note [id] open now, if there is one.
@@ -100,5 +132,6 @@ class NavigationRequests {
 
   void dispose() {
     _controller.close();
+    _fragmentController.close();
   }
 }

@@ -1,5 +1,7 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../markdown/note_embeds.dart';
+
 /// Where another note refers to a note.
 class Backlink {
   final String noteId;
@@ -17,11 +19,17 @@ class Backlink {
   const Backlink({required this.noteId, required this.title, required this.page, required this.snippet, required this.linked});
 }
 
-/// A link to a note as the editor writes it (see `noteLink`): `[label](note:id)`.
-RegExp noteLinkPattern(String id) => RegExp(r'\[([^\]]*)\]\(note:' + RegExp.escape(id) + r'\)');
+/// A link to a note as the editor writes it (see `noteLink`): `[label](note:id)`, or to a place in it, `[label](note:id#^block)`.
+RegExp noteLinkPattern(String id) => RegExp(r'\[([^\]]*)\]\(note:' + RegExp.escape(id) + r'(?:#[^)\s]*)?\)');
+
+/// `[[Title]]`, `[[Title#Heading]]`, `[[Title#^id]]` and the embeds `![[...]]` of the note [id] with the title [title] (or `note:<id>`).
+RegExp wikiLinkPattern(String id, String title) {
+  final names = [RegExp.escape('note:$id'), if (title.trim().isNotEmpty) RegExp.escape(title.trim())].join('|');
+  return RegExp(r'!?\[\[\s*(?:' + names + r')\s*(?:[#|][^\]\n]*)?\]\]', caseSensitive: false);
+}
 
 /// The ids of the notes [text] links to.
-Set<String> linkedNoteIds(String text) => {for (final m in RegExp(r'\]\(note:([^)\s]+)\)').allMatches(text)) m.group(1)!};
+Set<String> linkedNoteIds(String text) => {for (final m in RegExp(r'\]\(note:([^)\s#]+)(?:#[^)\s]*)?\)').allMatches(text)) m.group(1)!};
 
 /// A few words around the first place in [text] that [match] finds, with links shown as their label.
 String snippetAround(String text, Match match, {int radius = 48}) {
@@ -47,14 +55,17 @@ class LinkRepository {
   /// The places that link to [noteId], the note most recently changed first.
   Future<List<Backlink>> linksTo(String noteId) async {
     final pattern = noteLinkPattern(noteId);
-    final like = '%](note:${_escape(noteId)})%';
+    final like = '%](note:${_escape(noteId)})%', likeAt = '%](note:${_escape(noteId)}#%';
+    final titleRows = await _db.query('notes', columns: ['title'], where: 'id = ?', whereArgs: [noteId]);
+    final title = titleRows.isEmpty ? '' : titleRows.single['title'] as String;
+    final wiki = wikiLinkPattern(noteId, title);
     final out = <Backlink>[];
     final boxes = await _db.rawQuery('''
       SELECT t.note_id AS id, n.title AS title, t.page_index AS page, t.text AS text
       FROM text_boxes t JOIN notes n ON n.id = t.note_id
-      WHERE t.text LIKE ? ESCAPE '\\' AND n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ?
+      WHERE (t.text LIKE ? ESCAPE '\\' OR t.text LIKE ? ESCAPE '\\') AND n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ?
       ORDER BY n.updated_at DESC, t.page_index, t.seq
-    ''', [like, noteId]);
+    ''', [like, likeAt, noteId]);
     for (final r in boxes) {
       final m = pattern.firstMatch(r['text'] as String);
       if (m == null) continue;
@@ -62,11 +73,13 @@ class LinkRepository {
     }
     final docs = await _db.rawQuery('''
       SELECT id, title, document_text AS text FROM notes
-      WHERE document_text LIKE ? ESCAPE '\\' AND deleted_at IS NULL AND lock_mode = 0 AND id != ?
+      WHERE (document_text LIKE ? ESCAPE '\\' OR document_text LIKE ? ESCAPE '\\' OR (document_text LIKE '%[[%' AND (document_text LIKE ? ESCAPE '\\' OR document_text LIKE ? ESCAPE '\\')))
+        AND deleted_at IS NULL AND lock_mode = 0 AND id != ?
       ORDER BY updated_at DESC
-    ''', [like, noteId]);
+    ''', [like, likeAt, '%[[note:${_escape(noteId)}%', '%[[%${_escape(title.trim())}%', noteId]);
     for (final r in docs) {
-      final m = pattern.firstMatch(r['text'] as String);
+      // (an embed `![[Note]]` or a link `[[Note#^id]]` of the written document is a link too)
+      final m = pattern.firstMatch(r['text'] as String) ?? wiki.firstMatch(r['text'] as String);
       if (m == null) continue;
       out.add(Backlink(noteId: r['id'] as String, title: r['title'] as String, page: null, snippet: snippetAround(r['text'] as String, m), linked: true));
     }
@@ -105,5 +118,20 @@ class LinkRepository {
       out.add(Backlink(noteId: id, title: r['title'] as String, page: r['page'] as int?, snippet: snippetAround(text, m), linked: false));
     }
     return out;
+  }
+
+  /// The note an embed or a `[[link]]` points at: [target] is its title (without case; the one changed last when several have it) or
+  /// `note:<id>`. Null when there is none, it is in the trash or it is locked (its text is not read).
+  Future<EmbedNote?> embedTarget(String target) async {
+    final wanted = target.trim();
+    if (wanted.isEmpty) return null;
+    final byId = wanted.startsWith('note:');
+    final rows = await _db.rawQuery(
+      'SELECT id, title, document_text, updated_at FROM notes WHERE ${byId ? 'id = ?' : 'LOWER(title) = LOWER(?)'} AND deleted_at IS NULL AND lock_mode = 0 ORDER BY updated_at DESC LIMIT 1',
+      [byId ? wanted.substring(5) : wanted],
+    );
+    if (rows.isEmpty) return null;
+    final r = rows.single;
+    return EmbedNote(id: r['id'] as String, title: r['title'] as String, text: r['document_text'] as String, updatedAt: DateTime.fromMillisecondsSinceEpoch((r['updated_at'] as num).toInt()));
   }
 }

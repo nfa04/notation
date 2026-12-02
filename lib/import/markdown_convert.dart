@@ -69,7 +69,6 @@ final _codeSpan = RegExp(r'`[^`]*`');
 final _wikiLink = RegExp(r'(!?)\[\[([^\[\]\n]+?)\]\]');
 final _markdownLink = RegExp(r'(!?)\[([^\]]*)\]\((<[^>]*>|[^()\s]*)(?:\s+"[^"]*")?\)');
 final _callout = RegExp(r'^(\s*(?:>\s*)+)\[!([\w-]+)\][+-]?\s*(.*)$');
-final _blockId = RegExp(r'\s\^[\w-]+\s*$');
 final _inlineTag = RegExp(r'(?:^|(?<=\s))#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)', unicode: true);
 final _scheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*:');
 
@@ -119,7 +118,6 @@ String convertMarkdown(String text, ConvertEnv env, {required bool wiki}) {
         final title = c.group(3)!.trim().isEmpty ? kind[0].toUpperCase() + kind.substring(1) : c.group(3)!.trim();
         line = '${c.group(1)}**$title**';
       }
-      line = line.replaceFirst(_blockId, '');
     }
     out.add(_inlineLine(line, env, wiki));
   }
@@ -211,9 +209,18 @@ String _wikiTarget(bool embed, String inside, ConvertEnv env) {
       return alias.isNotEmpty ? alias : _nameOf(file);
     }
     env.missing.add(target);
+    // an embed is kept as it is written: it shows "Note not found" until the note is there
+    if (embed) return '![[$target${heading == null || heading.isEmpty ? '' : '#$heading'}]]';
     return alias.isNotEmpty ? alias : (heading == null || heading.isEmpty || heading.startsWith('^') ? target : '$target > $heading');
   }
   env.links++;
+  final fragment = heading != null && heading.isNotEmpty ? heading : null;
+  // `![[Note]]`, `![[Note#Heading]]`, `![[Note#^id]]` stay embeds (the title is how the editor finds the note)
+  if (embed) return '![[${page.title.replaceAll(RegExp(r'[\[\]|#]'), ' ').trim()}${fragment == null ? '' : '#$fragment'}]]';
+  // `[[Note#^id]]` is a link to that block of the note
+  if (fragment != null && fragment.startsWith('^') && fragment.length > 1 && !fragment.contains(RegExp(r'[\s)]'))) {
+    return '[${(alias.isNotEmpty ? alias : '${page.title} > block').replaceAll('[', '(').replaceAll(']', ')')}](note:${page.id}#$fragment)';
+  }
   final shownHeading = heading != null && heading.isNotEmpty && !heading.startsWith('^') ? heading : null;
   return noteLink(page.id, alias.isNotEmpty ? alias : (shownHeading == null ? page.title : '${page.title} > $shownHeading'));
 }

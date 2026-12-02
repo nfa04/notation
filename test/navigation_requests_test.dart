@@ -87,6 +87,14 @@ void main() {
     expect(services.navigation.hasShell, isTrue);
     expect(services.navigation.queued, isEmpty);
     expect(find.text('Tapped note'), findsWidgets);
+    // a request with a place in the note: the shell shows the note and tells its editor where to go
+    services.navigation.publish(const OpenNoteRequest('tapped', fragment: '^abc'));
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(services.navigation.fragmentFor('tapped'), '^abc');
+    expect(services.navigation.activeNote()?.id, 'tapped');
     // the shell goes: what it answered goes with it
     await tester.pumpWidget(const SizedBox());
     expect(services.navigation.hasShell, isFalse);

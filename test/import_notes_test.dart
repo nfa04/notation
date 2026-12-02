@@ -10,6 +10,7 @@ import 'package:notes/data/tag_repository.dart';
 import 'package:notes/import/goodnotes_import.dart';
 import 'package:notes/import/import_source.dart';
 import 'package:notes/import/importer.dart';
+import 'package:notes/markdown/note_embeds.dart';
 import 'package:notes/import/markdown_convert.dart';
 import 'package:notes/import/notion_import.dart';
 import 'package:notes/import/obsidian_import.dart';
@@ -84,7 +85,16 @@ void main() {
           'See [Graphs](note:id-g) and [the graphs](note:id-g) or [Graphs > Trees](note:id-g).');
       expect(convert('Missing [[Nowhere]] and [[Nowhere|text]] and [[#Heading]].'), 'Missing Nowhere and text and Heading.');
       expect(convert('The slides: [[slides.pdf]]'), 'The slides: [slides](note:id-s)');
-      expect(convert('Embedded: ![[Graphs]]'), 'Embedded: ![Graphs](note:id-g)'.replaceFirst('![', '['));
+      expect(convert('Embedded: ![[Graphs]] and ![[Graphs#^k1]] and [[Graphs#^k1]]'), 'Embedded: ![[Graphs]] and ![[Graphs#^k1]] and [Graphs > block](note:id-g#^k1)');
+    });
+
+    test('embeds, block anchors and block links survive the import and read back as embeds', () {
+      final out = convert('Intro ^top\n\n![[Graphs#Trees]]\n![[Graphs#^k1]]\n![[Missing note]]');
+      expect(out, 'Intro ^top\n\n![[Graphs#Trees]]\n![[Graphs#^k1]]\n![[Missing note]]');
+      final lines = out.split('\n');
+      expect(embedOfLine(lines[2]), const EmbedRef('Graphs', heading: 'Trees'));
+      expect(embedOfLine(lines[3]), const EmbedRef('Graphs', block: 'k1'));
+      expect(anchorOf(lines[0]), 'top');
     });
 
     test('links inside code are left alone, a note named with a dot is still a note', () {
@@ -101,9 +111,9 @@ void main() {
       expect(env.missing, contains('nope.png'));
     });
 
-    test('callouts, comments, block ids, tabs and formulas over several lines', () {
+    test('callouts, comments, block ids (kept), tabs and formulas over several lines', () {
       final out = convert('> [!warning] Careful\n> text\n\n> [!note]-\n> more\n%%secret%% shown ^abc\ntext %%multi\nline%% end\n- a\n\t- b\n\$\$\na + b\n\$\$');
-      expect(out, '> **Careful**\n> text\n\n> **Note**\n> more\n shown\ntext  end\n- a\n  - b\n\$\$a + b\$\$');
+      expect(out, '> **Careful**\n> text\n\n> **Note**\n> more\n shown ^abc\ntext  end\n- a\n  - b\n\$\$a + b\$\$');
     });
 
     test('tags in the text are collected, a heading is not a tag', () {

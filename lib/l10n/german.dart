@@ -4750,4 +4750,9 @@ const germanTexts = <String, String>{
   'Nothing matches': 'Nichts passt',
   'Go to a note': 'Zu einer Notiz gehen',
   'Search notes, commands and settings': 'Notizen, Befehle und Einstellungen durchsuchen',
+  'Note not found': 'Notiz nicht gefunden',
+  'Part of the note not found': 'Teil der Notiz nicht gefunden',
+  'Shown inside itself': 'In sich selbst eingebettet',
+  'Too many levels': 'Zu viele Ebenen',
+  'Copy link to block': 'Link zum Block kopieren',
 };

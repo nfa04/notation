@@ -23,6 +23,8 @@ import 'remote_image.dart';
 import 'grammar.dart';
 import 'markdown_parser.dart';
 import 'markdown_view.dart';
+import 'note_embed_view.dart';
+import 'note_embeds.dart';
 
 /// The written document as it looks while it is written (what you see is what you get): the Markdown is applied in place and
 /// its marks are hidden, except around the caret - the `#` of the heading the caret is on, the stars of the bold word it is in.
@@ -235,7 +237,7 @@ class _LiveBuilder {
 
   // (the widgets are named by which one of their kind they are, not by where they are in the text: a name that changed with each key
   // pressed before them would make each of them anew)
-  int _tables = 0, _tasks = 0, _captions = 0, _paragraphs = 0, _comments = 0;
+  int _tables = 0, _tasks = 0, _captions = 0, _paragraphs = 0, _comments = 0, _embeds = 0;
 
   late final Map<(String, double, Color), Widget> _tablesBefore = _tablesOf[source.owner] ?? const {};
   final Map<(String, double, Color), Widget> _tablesNow = {};
@@ -450,6 +452,14 @@ class _LiveBuilder {
         if (!touched && c != null && c.cited.isNotEmpty) {
           fold(b.tokenEnd, b.end, SizedBox(width: _fullWidth, child: ReferenceList(text: facts.text, fontSize: fontSize, textColor: textColor)));
         }
+      case MdBlockType.paragraph when !touched && b.end - b.tokenEnd > 5 && text.startsWith('![[', b.tokenEnd) && embedOfLine(text.substring(b.tokenEnd, b.end)) != null:
+        // `![[Note]]` on a line of its own: what it points at, read-only and live (the caret in the line shows what is written)
+        final embed = embedOfLine(text.substring(b.tokenEnd, b.end))!;
+        fold(b.tokenEnd, b.end, SizedBox(
+          key: ValueKey('live-embed-${embed.inside}-${_embeds++}'),
+          width: _fullWidth,
+          child: NoteEmbedView(embed: embed, fontSize: fontSize, textColor: textColor),
+        ), alignment: PlaceholderAlignment.top);
       default:
         _textBlock(b, touched);
     }
@@ -650,6 +660,15 @@ class _LiveBuilder {
         break;
     }
     _inline(b);
+    // the anchor ` ^id` at the end of a block is for the machine: shown faint
+    if (b.end > b.contentStart + 2 && text.codeUnitAt(b.end - 1) != 0x5d) {
+      final a = anchorStart(text, b.contentStart, b.end);
+      if (a >= 0) {
+        for (var i = a; i < b.end && i < n; i++) {
+          chars[i].faint = true;
+        }
+      }
+    }
     if (!b.format.isPlain) _layout(b, touched);
   }
 
