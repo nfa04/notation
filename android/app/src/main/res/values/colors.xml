@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the home-screen widgets: ink on paper, as in the app -->
+<resources>
+    <color name="widget_bg">#FBFAF7</color>
+    <color name="widget_ink">#1C1B19</color>
+    <color name="widget_ink_soft">#6B6862</color>
+    <color name="widget_line">#E3E0D8</color>
+</resources>

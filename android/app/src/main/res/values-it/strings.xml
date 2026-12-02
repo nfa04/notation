@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_quick_note">Nota rapida</string>
+    <string name="shortcut_new_note">Nuova nota</string>
+    <string name="shortcut_search">Cerca</string>
+    <string name="tile_new_note">Nuova nota</string>
+    <string name="widget_new_note">Nuova nota</string>
+    <string name="widget_quick_capture">Acquisizione rapida</string>
+    <string name="widget_today">Attività di oggi</string>
+    <string name="widget_no_tasks">Niente in scadenza oggi</string>
+    <string name="widget_buttons_description">Nuova nota e acquisizione rapida</string>
+    <string name="widget_actions_description">Nuova nota, acquisizione rapida e attività di oggi</string>
+</resources>

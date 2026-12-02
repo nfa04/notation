@@ -27,6 +27,36 @@ class ReminderTappedRequest extends NavigationRequest {
   const ReminderTappedRequest(this.kind, this.refId);
 }
 
+/// What a home-screen widget, the quick-settings tile or an app shortcut asked for: a new note, the search, or a to-do (see `parseLaunchAction`).
+enum LaunchActionKind { newNote, search, task }
+
+class LaunchActionRequest extends NavigationRequest {
+  final LaunchActionKind kind;
+
+  /// The to-do, for [LaunchActionKind.task].
+  final String? id;
+
+  const LaunchActionRequest(this.kind, {this.id});
+}
+
+/// What a `notation://widget/<new|search|task?id=...>` link asks for, or null when it is not one. (The quick capture of the widgets is
+/// the existing `notation://capture` link.)
+LaunchActionRequest? parseLaunchAction(Uri uri) {
+  if (uri.scheme != 'notation' || uri.host != 'widget') return null;
+  final what = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
+  switch (what) {
+    case 'new':
+      return const LaunchActionRequest(LaunchActionKind.newNote);
+    case 'search':
+      return const LaunchActionRequest(LaunchActionKind.search);
+    case 'task':
+      final id = uri.queryParameters['id'];
+      return LaunchActionRequest(LaunchActionKind.task, id: id == null || id.isEmpty ? null : id);
+    default:
+      return null;
+  }
+}
+
 /// Where services publish what they want shown, and what the shell can be asked while it is on screen.
 ///
 /// * Requests: [publish] hands a request to the shell's listener ([requests]). While there is no listener (the app is starting,
