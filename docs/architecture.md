@@ -351,6 +351,17 @@ reached through one-line delegates. The test suites (`test/collab`, `test/device
   (when to sync: changes, heartbeat, "sync now", the looks; and one meeting from connection to outcome). The service keeps the
   settings, the profile secret and server, the list of other devices, the live sessions (`device_sync_live.dart`, an older `part`) and the
   end. Device trust (`device_trust.dart`), the incremental manifests (`sync_peers.dart`) and the blobs (`blob_exchange.dart`) are as they were.
+* **`automations/automation_service.dart`** (`AutomationHub` in `automation_hub.dart`): the service (1 790 lines before) keeps the rules, what was
+  acted on (`fired`, `seen`), what it was given and the public API. `RunLog` (`run_log.dart`: the run log, the zone that notes the steps for
+  Take back, and the undo; `RunRecord` and `UndoStep` live here), `BackgroundWork` (the queues of ink, assistant, files, sorting and PDFs),
+  `AutomationTriggers` (`automation_triggers.dart`: an event on the bus, the minute and the day, the scans for dates and to-do lines;
+  `ScanReport`), `RuleRunner` (`rule_runner.dart`: which rules are for a note, chains, and the one table that hands an action to its group;
+  the labels and fields of the actions stay in `automation.dart`, which the screens and the assistant read) and `RuleTools` (writing rules,
+  the preview). One file for each group of actions: `actions_notes.dart` (text boxes, daily note, template, title, citation),
+  `actions_organise.dart` (tag, star, folder, sorting, the questions on the dashboard), `actions_ai.dart` (summary, outline, translation,
+  flashcards), `actions_calendar.dart` (tasks, reminders, meeting notes), `actions_ink.dart` (reading handwriting), `actions_export.dart`
+  (PDF and pictures, cloud accounts), `actions_files.dart` (note file, library backup) and `actions_extension.dart` (an extension's action
+  and its reactions). The public API of `AutomationService` is unchanged.
 * Adding a state: put it in the part that owns the thing; if another part needs it, give the hub (or the owning part) a named member -
   do not reach into a private field. Parts never import each other's privates; they go through `hub.<part>`.
 
