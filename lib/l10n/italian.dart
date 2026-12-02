@@ -4711,4 +4711,12 @@ const italianTexts = <String, String>{
   'Choose': 'Scegli',
   'Move to trash': 'Sposta nel cestino',
   '"{name}" moved to {folder}': '«{name}» spostata in {folder}',
+  'Command palette: notes, commands and settings': 'Tavolozza dei comandi: note, comandi e impostazioni',
+  'Quick switcher: go to a note': 'Selettore rapido: vai a una nota',
+  'Command': 'Comando',
+  'Setting': 'Impostazione',
+  'Everything': 'Tutto',
+  'Nothing matches': 'Nessuna corrispondenza',
+  'Go to a note': 'Vai a una nota',
+  'Search notes, commands and settings': 'Cerca note, comandi e impostazioni',
 };

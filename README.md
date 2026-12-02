@@ -461,6 +461,10 @@ app (`libjsf.so` on Linux); under `flutter test` it is not there, so the tests t
 
 ## Finding things, favourites and templates
 
+- **Command palette and quick switcher** (Ctrl/Cmd+K, and Ctrl/Cmd+P for notes only; on a phone: *Search notes, commands and settings* at the
+  bottom of the menu): one box that finds notes (the one opened last first), the commands the keyboard shortcuts do, the commands of your
+  extensions and the pages of the settings. Arrows move, Enter runs, Esc closes. Both keys are listed in *Settings → Keyboard* and can be
+  rebound like the others (`app.palette`, `app.quickSwitcher`). Code: `lib/screens/command_palette.dart`.
 - **Search** (the magnifier in the menu on the left, or Ctrl+F inside a note): plain words or a regular expression, with match
   case and whole words. Across all notes it looks in titles, written documents, text boxes and the text of PDFs (read once, in
   the background, when the search is opened: `PdfIndexer`); inside a note it marks the places and steps between them. Patterns run

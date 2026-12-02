@@ -4736,4 +4736,12 @@ const germanTexts = <String, String>{
   'Choose': 'Wählen',
   'Move to trash': 'In den Papierkorb',
   '"{name}" moved to {folder}': '„{name}“ nach {folder} verschoben',
+  'Command palette: notes, commands and settings': 'Befehlspalette: Notizen, Befehle und Einstellungen',
+  'Quick switcher: go to a note': 'Schnellwechsler: zu einer Notiz gehen',
+  'Command': 'Befehl',
+  'Setting': 'Einstellung',
+  'Everything': 'Alles',
+  'Nothing matches': 'Nichts passt',
+  'Go to a note': 'Zu einer Notiz gehen',
+  'Search notes, commands and settings': 'Notizen, Befehle und Einstellungen durchsuchen',
 };

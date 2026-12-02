@@ -4711,4 +4711,12 @@ const frenchTexts = <String, String>{
   'Choose': 'Choisir',
   'Move to trash': 'Mettre à la corbeille',
   '"{name}" moved to {folder}': '« {name} » déplacée vers {folder}',
+  'Command palette: notes, commands and settings': 'Palette de commandes : notes, commandes et réglages',
+  'Quick switcher: go to a note': 'Sélecteur rapide : aller à une note',
+  'Command': 'Commande',
+  'Setting': 'Réglage',
+  'Everything': 'Tout',
+  'Nothing matches': 'Rien ne correspond',
+  'Go to a note': 'Aller à une note',
+  'Search notes, commands and settings': 'Chercher dans les notes, les commandes et les réglages',
 };

@@ -178,6 +178,20 @@ class SettingsScreen extends StatelessWidget {
         history: s.history,
       );
 
+  /// The tabs of the settings by their label (what the command palette offers to go to).
+  static const tabLabels = <({String label, IconData icon})>[
+    (label: 'General', icon: Symbols.tune),
+    (label: 'Tools and writing', icon: Symbols.build),
+    (label: 'Keyboard', icon: Symbols.keyboard),
+    (label: 'AI and models', icon: Symbols.auto_awesome),
+    (label: 'Extensions', icon: Symbols.extension),
+    (label: 'Sync and sharing', icon: Symbols.group),
+    (label: 'Data', icon: Symbols.database),
+  ];
+
+  /// A tab somebody asked to be shown (by its label); the screen turns to it, whether it is already on screen or built a moment later.
+  static final jumpTo = ValueNotifier<String?>(null);
+
   /// The sections of the settings, by category: each is a tab (a category with nothing in it is left out).
   List<({String label, IconData icon, List<Widget> sections})> _categories(BuildContext context) {
     Widget title(String text) => Text(text, style: PaperSection.style(context));
@@ -473,9 +487,12 @@ class SettingsScreen extends StatelessWidget {
                       tabs: [for (final c in categories) Tab(key: ValueKey('settings-tab-${c.label}'), text: tr(c.label))],
                     ),
             ),
-            body: TabBarView(
-              key: const ValueKey('settings-tabs'),
-              children: [for (final c in categories) page(c.sections)],
+            body: _TabJump(
+              labels: [for (final c in categories) c.label],
+              child: TabBarView(
+                key: const ValueKey('settings-tabs'),
+                children: [for (final c in categories) page(c.sections)],
+              ),
             ),
           ),
         );
@@ -1175,4 +1192,40 @@ class _TellerPlanState extends State<_TellerPlan> {
       },
     );
   }
+}
+
+/// Turns the tabs of the settings to the one that [SettingsScreen.jumpTo] names.
+class _TabJump extends StatefulWidget {
+  final List<String> labels;
+  final Widget child;
+  const _TabJump({required this.labels, required this.child});
+
+  @override
+  State<_TabJump> createState() => _TabJumpState();
+}
+
+class _TabJumpState extends State<_TabJump> {
+  @override
+  void initState() {
+    super.initState();
+    SettingsScreen.jumpTo.addListener(_jump);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jump());
+  }
+
+  @override
+  void dispose() {
+    SettingsScreen.jumpTo.removeListener(_jump);
+    super.dispose();
+  }
+
+  void _jump() {
+    final wanted = SettingsScreen.jumpTo.value;
+    if (wanted == null || !mounted) return;
+    final at = widget.labels.indexOf(wanted);
+    SettingsScreen.jumpTo.value = null;
+    if (at >= 0) DefaultTabController.of(context).animateTo(at);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

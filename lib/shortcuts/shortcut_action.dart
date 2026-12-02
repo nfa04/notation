@@ -63,6 +63,8 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
     ShortcutAction('go.assistant', 'Assistant', nav, [cmd(LogicalKeyboardKey.digit7)]),
     ShortcutAction('go.search', 'Search all notes', nav, [cmd(LogicalKeyboardKey.keyF, shift: true)]),
     ShortcutAction('go.settings', 'Settings', nav, [cmd(LogicalKeyboardKey.comma)]),
+    ShortcutAction('app.palette', 'Command palette: notes, commands and settings', nav, [cmd(LogicalKeyboardKey.keyK)]),
+    ShortcutAction('app.quickSwitcher', 'Quick switcher: go to a note', nav, [cmd(LogicalKeyboardKey.keyP)]),
     ShortcutAction('app.sidebar', 'Show or hide the left bar', nav, [cmd(LogicalKeyboardKey.keyL, shift: true)]),
 
     ShortcutAction('note.save', 'Save the note now', note, [cmd(LogicalKeyboardKey.keyS)]),

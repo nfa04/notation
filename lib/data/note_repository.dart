@@ -195,6 +195,12 @@ class NoteRepository {
     ];
   }
 
+  /// The ids of the notes, the one opened (or else edited) last first (what a quick switcher offers before anything is typed).
+  Future<List<String>> recentlyOpenedIds({int limit = 200}) async {
+    final rows = await _db.rawQuery('SELECT id FROM notes WHERE deleted_at IS NULL ORDER BY COALESCE(last_opened_at, updated_at, created_at) DESC LIMIT ?', [limit]);
+    return [for (final r in rows) r['id'] as String];
+  }
+
   /// Notes that the user opened now. Not an edit: `updated_at` stays.
   Future<void> markOpened(String id, {DateTime? at}) => _db.update(
         'notes',

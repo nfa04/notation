@@ -4711,4 +4711,12 @@ const spanishTexts = <String, String>{
   'Choose': 'Elegir',
   'Move to trash': 'Mover a la papelera',
   '"{name}" moved to {folder}': '«{name}» movida a {folder}',
+  'Command palette: notes, commands and settings': 'Paleta de comandos: notas, comandos y ajustes',
+  'Quick switcher: go to a note': 'Selector rápido: ir a una nota',
+  'Command': 'Comando',
+  'Setting': 'Ajuste',
+  'Everything': 'Todo',
+  'Nothing matches': 'Nada coincide',
+  'Go to a note': 'Ir a una nota',
+  'Search notes, commands and settings': 'Buscar notas, comandos y ajustes',
 };
