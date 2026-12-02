@@ -4717,4 +4717,12 @@ const frenchTexts = <String, String>{
   'Locked notes (left out)': 'Notes verrouillées (ignorées)',
   'Could not be exported': 'N\'ont pas pu être exportées',
   'The note could not be saved as a file': 'La note n\'a pas pu être enregistrée comme fichier',
+  'Command palette: notes, commands and settings': 'Palette de commandes : notes, commandes et réglages',
+  'Quick switcher: go to a note': 'Sélecteur rapide : aller à une note',
+  'Command': 'Commande',
+  'Setting': 'Réglage',
+  'Everything': 'Tout',
+  'Nothing matches': 'Rien ne correspond',
+  'Go to a note': 'Aller à une note',
+  'Search notes, commands and settings': 'Chercher dans les notes, les commandes et les réglages',
 };

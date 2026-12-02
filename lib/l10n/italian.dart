@@ -4717,4 +4717,12 @@ const italianTexts = <String, String>{
   'Locked notes (left out)': 'Note bloccate (escluse)',
   'Could not be exported': 'Non è stato possibile esportarle',
   'The note could not be saved as a file': 'Non è stato possibile salvare la nota come file',
+  'Command palette: notes, commands and settings': 'Tavolozza dei comandi: note, comandi e impostazioni',
+  'Quick switcher: go to a note': 'Selettore rapido: vai a una nota',
+  'Command': 'Comando',
+  'Setting': 'Impostazione',
+  'Everything': 'Tutto',
+  'Nothing matches': 'Nessuna corrispondenza',
+  'Go to a note': 'Vai a una nota',
+  'Search notes, commands and settings': 'Cerca note, comandi e impostazioni',
 };

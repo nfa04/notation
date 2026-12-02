@@ -500,7 +500,7 @@ The name gets the extension of the exporter; the file is at most 50 MB.
 
 A command needs no selected text. Manifest: `commands` (`{ id, title, where }`; `where` is any of `noteMenu`, `dashboard`, `palette`). It shows in
 the note's extensions menu, on the dashboard (*Commands of your extensions*) and in the command list, and every command is also an action of
-*Settings → Keyboard shortcuts* (`ext.<extension id>/<command id>`) that can be bound to a key.
+*Settings → Keyboard shortcuts* (`ext.<extension id>/<command id>`) that can be bound to a key. The command palette (Ctrl/Cmd+K) lists them too.
 
 ```js
 notation.command('today', async (ctx) => {   // ctx: { noteId, selection, text } (those that exist)

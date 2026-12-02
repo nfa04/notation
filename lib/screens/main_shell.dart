@@ -45,6 +45,7 @@ import '../nativeshare/native_share_provider.dart' show ShareNaming;
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
 import 'settings_screen.dart';
+import 'command_palette.dart';
 import 'search_view.dart';
 import 'note_picker_dialog.dart';
 import 'workspace_tabs.dart';
@@ -1287,8 +1288,66 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     await showExtensionCommands(context, service: service, apiFor: _commandApi, place: CommandPlace.dashboard);
   }
 
+  /// The command palette (or, with [notesOnly], the quick switcher): the notes (the one opened last first), what the keys do, the commands
+  /// of the extensions and the pages of the settings; see command_palette.dart.
+  Future<void> _openPalette({bool notesOnly = false}) async {
+    final ids = await _app.repository.recentlyOpenedIds();
+    final notes = {for (final n in await _app.repository.listNotes()) n.id: n};
+    if (!mounted) return;
+    final entries = <PaletteEntry>[
+      for (final id in ids)
+        if (notes[id] case final n?)
+          PaletteEntry(id: 'note.$id', kind: PaletteKind.note, title: n.shownTitle, icon: n.isPdf ? Symbols.picture_as_pdf : null, run: () => _go(index: 3, note: id)),
+      for (final a in _shortcuts.actions)
+        if (_inPalette(a))
+          PaletteEntry(
+            id: 'cmd.${a.id}',
+            kind: PaletteKind.command,
+            title: tr(a.label),
+            subtitle: tr(a.group.label),
+            keys: _shortcuts.bindingsOf(a.id).firstOrNull?.label() ?? '',
+            run: () => _shortcuts.perform(a.id),
+          ),
+      for (final c in _app.extensions?.commands() ?? const [])
+        PaletteEntry(
+          id: 'ext.${c.extension.id}/${c.command.id}',
+          kind: PaletteKind.command,
+          title: '${c.extension.manifest.name}: ${c.command.title}',
+          subtitle: tr('Extensions'),
+          icon: Symbols.extension,
+          run: () => runExtensionCommand(context, _app.extensions!, c, _commandApi(c)),
+        ),
+      for (final t in SettingsScreen.tabLabels)
+        PaletteEntry(
+          id: 'setting.${t.label}',
+          kind: PaletteKind.setting,
+          title: tr(t.label),
+          subtitle: tr('Settings'),
+          icon: t.icon,
+          run: () {
+            SettingsScreen.jumpTo.value = t.label;
+            return _go(index: 5);
+          },
+        ),
+    ];
+    await showCommandPalette(context, entries: entries, notesOnly: notesOnly);
+  }
+
+  /// Whether the action [a] is something the palette can do now (the keys of a note only while a note is open; the palette itself never).
+  bool _inPalette(ShortcutAction a) {
+    if (a.id.startsWith('ext.') || a.id == 'app.palette' || a.id == 'app.quickSwitcher') return false;
+    final place = navigationActions[a.id];
+    if (place != null) return place == 3 ? _activeNoteId != null || _lastNote != null : _navItems.contains(place);
+    if (a.id == 'app.sidebar') return MediaQuery.sizeOf(context).width >= 600;
+    return _activeNoteId != null;
+  }
+
   bool _onShortcut(String id) {
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (id == 'app.palette' || id == 'app.quickSwitcher') {
+      unawaited(_openPalette(notesOnly: id == 'app.quickSwitcher'));
+      return true;
+    }
     if (id.startsWith('ext.')) {
       final service = _app.extensions;
       final entry = service?.commands().where((c) => 'ext.${c.extension.id}/${c.command.id}' == id).firstOrNull;
@@ -1435,6 +1494,15 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             Navigator.pop(context);
             _go(index: i);
           },
+          footer: ListTile(
+            key: const ValueKey('phone-palette'),
+            leading: const Icon(Symbols.search),
+            title: const Text('Search notes, commands and settings'),
+            onTap: () {
+              Navigator.pop(context);
+              unawaited(_openPalette());
+            },
+          ),
           header: AccountPanel(
             profile: _app.profile,
             sync: _app.sync,

@@ -4717,4 +4717,12 @@ const spanishTexts = <String, String>{
   'Locked notes (left out)': 'Notas bloqueadas (omitidas)',
   'Could not be exported': 'No se pudieron exportar',
   'The note could not be saved as a file': 'No se pudo guardar la nota como archivo',
+  'Command palette: notes, commands and settings': 'Paleta de comandos: notas, comandos y ajustes',
+  'Quick switcher: go to a note': 'Selector rápido: ir a una nota',
+  'Command': 'Comando',
+  'Setting': 'Ajuste',
+  'Everything': 'Todo',
+  'Nothing matches': 'Nada coincide',
+  'Go to a note': 'Ir a una nota',
+  'Search notes, commands and settings': 'Buscar notas, comandos y ajustes',
 };

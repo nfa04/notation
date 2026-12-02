@@ -202,6 +202,9 @@ class ShortcutService extends ChangeNotifier {
     return dispatch(ids);
   }
 
+  /// Does the action [id] now, as if its key was pressed (the command palette runs commands this way); false when nobody can.
+  bool perform(String id) => dispatch([id]);
+
   /// Asks the handlers, newest first, to do each of [ids] until one does.
   @visibleForTesting
   bool dispatch(List<String> ids) {

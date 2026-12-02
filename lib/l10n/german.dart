@@ -4742,4 +4742,12 @@ const germanTexts = <String, String>{
   'Locked notes (left out)': 'Gesperrte Notizen (ausgelassen)',
   'Could not be exported': 'Konnten nicht exportiert werden',
   'The note could not be saved as a file': 'Die Notiz konnte nicht als Datei gespeichert werden',
+  'Command palette: notes, commands and settings': 'Befehlspalette: Notizen, Befehle und Einstellungen',
+  'Quick switcher: go to a note': 'Schnellwechsler: zu einer Notiz gehen',
+  'Command': 'Befehl',
+  'Setting': 'Einstellung',
+  'Everything': 'Alles',
+  'Nothing matches': 'Nichts passt',
+  'Go to a note': 'Zu einer Notiz gehen',
+  'Search notes, commands and settings': 'Notizen, Befehle und Einstellungen durchsuchen',
 };
