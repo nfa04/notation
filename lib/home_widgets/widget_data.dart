@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -41,7 +42,10 @@ class WidgetData {
   })  : changes = changes ?? RepoChanges.shared.stream,
         now = now ?? DateTime.now,
         send = send ?? _platformSend,
-        supported = supported ?? (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS));
+        supported = supported ?? _onPhone();
+
+  // (the system the app runs on, not the look it is drawn with: a phone layout on a desktop, as in the tests, has no home screen)
+  static bool _onPhone() => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   static Future<void> _platformSend(String json) async {
     try {

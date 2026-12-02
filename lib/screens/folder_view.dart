@@ -332,10 +332,12 @@ class _FolderViewState extends State<FolderView> {
       if (!_isTagScope && _scope != _all && _scope != _unfiled && _scope != _shared && _scope != _favorites && _scope != _trash && !folders.any((f) => f.id == _scope)) _scope = _all;
       if (_isTagScope && !noteTags.values.any((t) => t.any((x) => tagIsUnder(x, _scope.substring(_tagPrefix.length))))) _scope = _all;
     });
-    // (the saved views come after the first picture: they are not what the page waits for)
-    unawaited(ViewRepository(_repo.settings).all().then((v) {
-      if (mounted) setState(() => _savedViews = v);
-    }, onError: (Object _) {}));
+    // (the saved views come after the first picture: they are not what the page waits for; awaited, so that what is read next (the sort)
+    // does not wait on the database behind it)
+    try {
+      final views = await ViewRepository(_repo.settings).all();
+      if (mounted) setState(() => _savedViews = views);
+    } catch (_) {}
   }
 
   /// Runs a change, reloads and reports failures instead of failing silently.

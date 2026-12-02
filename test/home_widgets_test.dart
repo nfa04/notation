@@ -111,8 +111,12 @@ void main() {
         debugDefaultTargetPlatformOverride = p;
         expect(WidgetData(_FakeTasks()).supported, isFalse, reason: '$p');
       }
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      expect(WidgetData(_FakeTasks()).supported, isTrue);
+      // (the look of a phone on a desktop, as the phone-layout tests draw it, is no phone: it has no home screen, and reading the tasks there
+      // kept the database busy past the end of those tests)
+      for (final p in [TargetPlatform.android, TargetPlatform.iOS]) {
+        debugDefaultTargetPlatformOverride = p;
+        expect(WidgetData(_FakeTasks()).supported, isFalse, reason: '$p look on a desktop');
+      }
       debugDefaultTargetPlatformOverride = null;
     });
   });
