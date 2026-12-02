@@ -183,8 +183,13 @@ void main() {
       await tester.pump();
     }
     await wait(tester, () => find.byKey(const ValueKey('exam-score')).evaluate().isNotEmpty);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    final left = (await tester.runAsync(() => cards.all(source: note)))!;
+    // (removing a card that was right also lets go of its picture in the content store, so this waits for the count rather than a set time)
+    var left = (await tester.runAsync(() => cards.all(source: note)))!;
+    for (var i = 0; i < 50 && left.length > 1; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+      left = (await tester.runAsync(() => cards.all(source: note)))!;
+    }
     expect(left.length, 1, reason: 'only the page that was missed stays as a card');
     expect(RegionCard.of(left.single.card)!.page, 2);
     expect(left.single.schedule.lastReview, isNotNull, reason: 'it was answered again');
