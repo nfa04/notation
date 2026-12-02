@@ -38,6 +38,7 @@ import 'shortcuts/shortcut_service.dart';
 import 'style/accessibility.dart';
 import 'style/app_theme.dart';
 import 'export/note_export_service.dart';
+import 'export/note_publisher.dart';
 import 'style/style_service.dart';
 import 'package:flutter/widgets.dart';
 import 'navigation_requests.dart';
@@ -83,6 +84,9 @@ class CoreServices {
   /// Exports a note from what is stored, with no editor; null in tests that do not need it.
   final NoteExportService? exporter;
 
+  /// Publishes a note as a web page (a folder, or the person's own Nextcloud); null: not offered.
+  final NotePublisher? publisher;
+
   /// Who the person is; null: nobody asked.
   final UserProfile? profile;
 
@@ -107,6 +111,7 @@ class CoreServices {
     this.locks,
     this.automations,
     this.exporter,
+    this.publisher,
     this.profile,
     this.features,
     required this.style,
@@ -294,6 +299,7 @@ class AppServices {
     NoteLockService? locks,
     AutomationService? automations,
     NoteExportService? exporter,
+    NotePublisher? publisher,
     UserProfile? profile,
     FeatureSettings? features,
     required StyleService style,
@@ -330,7 +336,7 @@ class AppServices {
     ExtensionService? extensions,
     NavigationRequests? navigation,
   }) : this.grouped(
-          coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, profile: profile, features: features, style: style, citations: citations),
+          coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations),
           aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
           studyServices: StudyServices(cards: cards, planner: planner, courses: courses, papers: papers, review: review),
@@ -351,6 +357,7 @@ class AppServices {
   NoteLockService? get locks => coreServices.locks;
   AutomationService? get automations => coreServices.automations;
   NoteExportService? get exporter => coreServices.exporter;
+  NotePublisher? get publisher => coreServices.publisher;
   UserProfile? get profile => coreServices.profile;
   FeatureSettings? get features => coreServices.features;
   StyleService get style => coreServices.style;

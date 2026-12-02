@@ -28,6 +28,8 @@ import '../collab/shared_notes.dart';
 import 'bulk_note_actions.dart';
 import '../export/bulk_export.dart';
 import '../export/note_export_service.dart';
+import '../export/note_publisher.dart' show NotePublisher;
+import 'publish_dialog.dart';
 import 'folder_picker.dart';
 import 'share_people.dart';
 import 'note_file_actions.dart';
@@ -94,7 +96,10 @@ class FolderView extends StatefulWidget {
   /// Exports notes as files, for the selection's Export button; null: not offered.
   final NoteExportService? exporter;
 
-  const FolderView({super.key, this.exporter, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
+  /// Publishes a note as a web page; null: the menu does not offer it.
+  final NotePublisher? publisher;
+
+  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -1255,6 +1260,8 @@ class _FolderViewState extends State<FolderView> {
                         ),
                       if (widget.noteFiles != null && !n.locked)
                         PopupMenuItem(value: () => saveNoteAsFile(context, widget.noteFiles!, n.id, n.title), child: const Text('Save as a file...')),
+                      if (widget.publisher != null && !n.locked)
+                        PopupMenuItem(key: ValueKey('publish-menu-${n.id}'), value: () => showPublishDialog(context, widget.publisher!, n.id, n.title), child: const Text('Publish...')),
                       PopupMenuItem(value: () => _deleteNote(n), child: Text(_narrow ? 'Move to trash' : 'Delete')),
                     ],
                   ),

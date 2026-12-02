@@ -1584,6 +1584,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case 1:
         return FolderView(
           exporter: _app.exporter,
+          publisher: _app.publisher,
           collab: _app.collab,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
@@ -1680,6 +1681,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       default:
         return DashboardView(
           exporter: _app.exporter,
+          publisher: _app.publisher,
           tags: _app.tags,
           automations: _app.automations,
           planner: _f(Feature.calendar) ? _app.planner : null,
