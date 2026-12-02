@@ -53,6 +53,7 @@ import '../templates/templates.dart';
 import 'shared_badge.dart';
 import 'share_people.dart';
 import '../widgets/paper.dart';
+import '../widgets/note_properties_strip.dart';
 import '../widgets/update_notice.dart';
 
 /// The first screen: recent and starred notes, tasks, and the buttons that make a note (blank, from a PDF, a template,
@@ -358,6 +359,7 @@ class _DashboardViewState extends State<DashboardView> {
         PopupMenuItem(value: 'star', child: Text(note.favorite ? 'Remove from favourites' : 'Add to favourites')),
         if (widget.reminders != null) const PopupMenuItem(value: 'remind', child: Text('Remind me...')),
         const PopupMenuItem(value: 'select', child: Text('Select')),
+        if (!note.locked) const PopupMenuItem(value: 'property', child: Text('Add property...')),
         if (!note.locked) const PopupMenuItem(value: 'transcript', child: Text('Add a transcript...')),
         if (widget.noteFiles != null && !note.locked) const PopupMenuItem(value: 'file', child: Text('Save as a file...')),
         PopupMenuItem(value: 'delete', child: Text(MediaQuery.sizeOf(context).width < 600 ? 'Move to trash' : 'Delete')),
@@ -368,6 +370,7 @@ class _DashboardViewState extends State<DashboardView> {
     if (choice == 'star') await _toggleFavorite(note);
     if (choice == 'remind' && mounted) await showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: note.id, title: note.shownTitle);
     if (choice == 'select') _toggleSelected(note.id);
+    if (choice == 'property' && mounted) await editNoteProperty(context, widget.repository, note.id);
     if (choice == 'transcript' && mounted) {
       await showTranscriptImport(context, repository: widget.repository, onOpenNote: widget.onOpenNote, sources: widget.extensions?.transcriptChoices ?? const [], speech: widget.speech, addToNoteId: note.id);
     }

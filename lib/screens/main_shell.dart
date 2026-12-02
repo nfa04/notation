@@ -49,6 +49,7 @@ import 'command_palette.dart';
 import 'search_view.dart';
 import 'note_picker_dialog.dart';
 import 'workspace_tabs.dart';
+import '../widgets/note_properties_strip.dart';
 import '../speech/read_aloud.dart';
 import 'graph_view.dart';
 import '../graph/graph_service.dart';
@@ -1304,6 +1305,14 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       for (final id in ids)
         if (notes[id] case final n?)
           PaletteEntry(id: 'note.$id', kind: PaletteKind.note, title: n.shownTitle, icon: n.isPdf ? Symbols.picture_as_pdf : null, run: () => _go(index: 3, note: id)),
+      if (_activeNoteId case final id?)
+        PaletteEntry(
+          id: 'cmd.property.add',
+          kind: PaletteKind.command,
+          title: tr('Add property to this note'),
+          icon: Symbols.add,
+          run: () => editNoteProperty(context, _app.repository, id), // (the note's strip follows the change and shows up)
+        ),
       for (final a in _shortcuts.actions)
         if (_inPalette(a))
           PaletteEntry(
@@ -1916,6 +1925,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             valueListenable: _focusedPane,
             builder: (context, focused, _) => Container(height: 3, color: _visible.length > 1 && focused == key ? Theme.of(context).colorScheme.primary : Colors.transparent),
           ),
+          // the properties of the note: a row of chips above it (the same for a written note and for a page note)
+          if (_isNote(key)) NotePropertiesStrip(key: ValueKey('properties-$key'), noteId: key, repository: _app.repository),
           // the note lays itself out for the room it has, not for the whole window
           Expanded(
             child: LayoutBuilder(

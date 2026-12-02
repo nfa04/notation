@@ -146,6 +146,7 @@ class NoteFileService {
       ai: await _notes.ai.of(noteId),
       ink: InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
       audio: await _audioParts(noteId),
+      properties: await _notes.properties.forNote(noteId, includeRemoved: true),
     );
     return noteFileEntries(parts);
   }
@@ -441,6 +442,7 @@ class NoteFileService {
       final oldFiles = await _notes.filesOf(id);
       late void Function() saved;
       var readingsLost = false;
+      var propertiesChanged = false;
       await _notes.inTransaction((txn) async {
         saved = await _notes.saveNoteIn(txn, copy);
         for (final a in staged) {
@@ -457,12 +459,14 @@ class NoteFileService {
             readingsLost = true;
           }
         }
+        if (parsed.properties.isNotEmpty) propertiesChanged = await _notes.properties.mergeInTxn(txn, id, parsed.properties);
         if (themePath != null) await _notes.setNoteThemeImage(id, themePath, txn);
         await beforeRestoreCommit?.call();
       });
       if (readingsLost) warnings.add(tr('The readings of the handwriting in the file were left out'));
       // committed: now the screens are told, and the old files that nothing points to any more are deleted
       saved();
+      if (propertiesChanged) _notes.properties.announceMerged(id);
       for (final a in staged) {
         sounds!.announce(a, fromFile: true);
       }

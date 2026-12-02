@@ -21,6 +21,7 @@ import '../models/rich_text.dart';
 import 'knowledge_repository.dart';
 import 'lock_repository.dart';
 import 'note_ai_repository.dart';
+import 'property_repository.dart';
 import 'note_activity.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
@@ -55,6 +56,9 @@ class NoteRepository {
   /// What the AI made of a note.
   final NoteAiRepository ai;
 
+  /// The typed properties of notes (they travel inside the note's file).
+  final PropertyRepository properties;
+
   NoteRepository(Database db)
       : _db = db,
         settings = SettingsRepository(db),
@@ -62,7 +66,8 @@ class NoteRepository {
         templates = TemplateRepository(db),
         text = NoteTextRepository(db),
         knowledge = KnowledgeRepository(db),
-        ai = NoteAiRepository(db) {
+        ai = NoteAiRepository(db),
+        properties = PropertyRepository(db) {
     knowledge.onChange = _changed;
   }
 
