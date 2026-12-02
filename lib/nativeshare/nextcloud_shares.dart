@@ -166,6 +166,34 @@ class NextcloudShares extends NativeShareProvider {
     _data(r);
   }
 
+  /// A public read-only link to the file or folder at [place] (a published note): its share id and the address people open.
+  Future<({String id, String url})> publicLink(String place) async {
+    final data = _data(await _call('POST', '/shares', form: {'path': _absolute(place), 'shareType': 3, 'permissions': 1}));
+    final id = data is Map ? data['id'] : null;
+    final token = data is Map ? data['token'] : null;
+    if (id == null || token is! String || token.isEmpty) throw NativeShareException(tr('The Nextcloud did not make a public link. Is link sharing turned on for it?'));
+    final given = data is Map ? data['url'] : null;
+    return (id: '$id', url: given is String && given.isNotEmpty ? given : '${(await _storage.account()).root}/s/$token');
+  }
+
+  /// Whether the public link [id] is still there (it may have been taken down on the server).
+  Future<bool> linkExists(String id) async {
+    final r = await _call('GET', '/shares/$id');
+    if (r.statusCode == 404) return false;
+    try {
+      return _data(r) != null;
+    } on NativeShareException {
+      return false; // (the server says no such share in its own words)
+    }
+  }
+
+  /// Takes the public link [id] down (nothing happens when it is gone already).
+  Future<void> removeLink(String id) async {
+    final r = await _call('DELETE', '/shares/$id');
+    if (r.statusCode == 404) return;
+    _data(r);
+  }
+
   @override
   Future<void> removeFolder(String place) => folderAt(place).delete('');
 

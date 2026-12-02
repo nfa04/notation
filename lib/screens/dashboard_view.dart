@@ -31,6 +31,8 @@ import '../data/repo_changes.dart';
 import 'bulk_note_actions.dart';
 import '../export/bulk_export.dart';
 import '../export/note_export_service.dart' show NoteExportService;
+import '../export/note_publisher.dart' show NotePublisher;
+import 'publish_dialog.dart';
 import 'learning_hub.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
 import 'reminders_screen.dart';
@@ -68,6 +70,9 @@ class DashboardView extends StatefulWidget {
 
   /// Makes the export of selected notes; null: not offered.
   final NoteExportService? exporter;
+
+  /// Publishes a note as a web page; null: the menu does not offer it.
+  final NotePublisher? publisher;
 
   /// Opens the list of commands of the extensions (shown when an extension that is on has one); null: not here.
   final VoidCallback? onCommands;
@@ -126,7 +131,7 @@ class DashboardView extends StatefulWidget {
   /// The tags notes can have (the tags of imported notes are set through it); null: none are set.
   final TagRepository? tags;
 
-  const DashboardView({super.key, this.exporter, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning, this.onOpenFolders});
+  const DashboardView({super.key, this.exporter, this.publisher, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning, this.onOpenFolders});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -362,6 +367,7 @@ class _DashboardViewState extends State<DashboardView> {
         if (!note.locked) const PopupMenuItem(value: 'property', child: Text('Add property...')),
         if (!note.locked) const PopupMenuItem(value: 'transcript', child: Text('Add a transcript...')),
         if (widget.noteFiles != null && !note.locked) const PopupMenuItem(value: 'file', child: Text('Save as a file...')),
+        if (widget.publisher != null && !note.locked) const PopupMenuItem(value: 'publish', child: Text('Publish...')),
         PopupMenuItem(value: 'delete', child: Text(MediaQuery.sizeOf(context).width < 600 ? 'Move to trash' : 'Delete')),
       ];
 
@@ -376,6 +382,7 @@ class _DashboardViewState extends State<DashboardView> {
     }
     if (choice == 'template' && mounted) await saveNoteAsTemplate(context, widget.templates!, note.id, note.title);
     if (choice == 'file' && mounted) await saveNoteAsFile(context, widget.noteFiles!, note.id, note.title);
+    if (choice == 'publish' && mounted) await showPublishDialog(context, widget.publisher!, note.id, note.title);
     if (choice == 'delete') await _deleteNote(note);
   }
 

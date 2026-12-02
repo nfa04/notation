@@ -86,6 +86,8 @@ If you add an external AI provider (an OpenAI-compatible address such as OpenAI,
 * Your API key is stored in the system keystore on your device and is sent only to the address you entered.
 * You can remove the provider in settings at any time; this stops further sending but cannot recall what was already sent.
 
+Publishing a note as a web page (*Publish...*) is your choice for each note: the page is saved where you pick, or uploaded to your own Nextcloud with a public link. It goes only to your own account and nowhere else, there is no server of the author in between, and anyone who has the link can read that page until you choose *Unpublish*.
+
 The same goes for every other service in this policy that you connect yourself (Dropbox, OneDrive, Nextcloud, S3, and so on): the author is not involved and cannot change their policies.
 
 ## Permissions

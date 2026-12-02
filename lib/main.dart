@@ -123,6 +123,7 @@ import 'devicesync/blob_exchange.dart' show BlobStore;
 import 'profile/user_profile.dart';
 import 'features/feature.dart';
 import 'export/note_export_service.dart';
+import 'export/note_publisher.dart';
 import 'screens/intro_screen.dart';
 import 'screens/intro_look.dart';
 import 'screens/intro_models.dart';
@@ -640,6 +641,7 @@ Future<void> _start() async {
       aiSwitch: aiSwitch,
       automations: automations,
       exporter: exporter,
+      publisher: NotePublisher(exporter, settings, cloud: nextcloud),
       llm: llm,
       embeddings: embeddings,
       memory: memory,
