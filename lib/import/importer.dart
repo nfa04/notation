@@ -7,6 +7,8 @@ import 'package:path/path.dart' as p;
 import '../data/note_repository.dart';
 import '../data/pdf_note.dart';
 import '../data/tag_repository.dart';
+import '../devicesync/hlc.dart';
+import '../properties/note_property.dart';
 import '../markdown/document_images.dart';
 import 'import_source.dart';
 import 'markdown_convert.dart';
@@ -199,6 +201,7 @@ Future<ImportReport> importNotes({
       final env = ConvertEnv(pages: pageIndex, files: filesIndex, from: page.file.path, pictures: pictureList);
       final String text;
       var pageTags = <String>{};
+      var pageProperties = const <NoteProperty>[];
       if (page.kind == 'csv') {
         final stem = page.file.path.substring(0, page.file.path.length - 4).replaceFirst(RegExp(r'_all$'), '');
         text = notionTable(page.text, title: page.title, rows: byFolder[stem] ?? const {});
@@ -206,12 +209,15 @@ Future<ImportReport> importNotes({
       } else if (notion) {
         final dir = page.file.directory;
         final row = dir.isNotEmpty && (paths.contains('$dir.csv') || paths.contains('${dir}_all.csv'));
-        text = convertNotionPage(page.text, env, title: page.title, databaseRow: row).text;
+        final converted = convertNotionPage(page.text, env, title: page.title, databaseRow: row);
+        text = converted.text;
+        pageProperties = converted.properties;
         report.notes++;
       } else {
         final converted = convertObsidianPage(page.text, env, title: page.title);
         text = converted.text;
         pageTags = converted.tags;
+        pageProperties = converted.properties;
         report.notes++;
       }
       report.links += env.links;
@@ -224,6 +230,7 @@ Future<ImportReport> importNotes({
       note.documentText = withPictures;
       await repository.saveNote(note);
       if (tags != null && pageTags.isNotEmpty) await tags.setTags(page.id, pageTags);
+      if (pageProperties.isNotEmpty) await _keepProperties(repository, page.id, pageProperties);
       report.firstNoteId ??= page.id;
     } catch (e) {
       report.failed.add('${page.file.path}: $e');
@@ -309,4 +316,10 @@ Future<ImportReport> importPdfs({
     await temp.delete(recursive: true).catchError((Object _) => temp);
   }
   return report;
+}
+
+/// The typed properties a page came with, written under the new note (what was written later than the import is not overwritten).
+Future<void> _keepProperties(NoteRepository repository, String noteId, List<NoteProperty> properties) async {
+  final at = Hlc.tick(null);
+  await repository.properties.mergeIn(noteId, [for (final p in properties) p.copyWith(hlc: at)]);
 }

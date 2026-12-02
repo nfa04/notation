@@ -1,7 +1,7 @@
 import 'dart:async';
 
 /// What a [RepoChange] is about.
-enum RepoKind { note, folder, task, event, card, tag, reminder, bookmark, audio, graph, setting }
+enum RepoKind { note, folder, task, event, card, tag, reminder, bookmark, audio, graph, setting, property }
 
 /// Something was written to the library: a [kind] of thing and the [ids] of what changed (empty: not known, or too many to list).
 class RepoChange {

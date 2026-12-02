@@ -1050,6 +1050,24 @@ part with the tags nested as deep as they go; choosing one shows the notes with 
 renames a tag (with the tags under it; a name that exists already merges the two) or takes it off every note. `lib/tags/`,
 `lib/data/tag_repository.dart`. (Tags are kept on the device; they are not in the `.uninote` file.)
 
+## Properties and views
+
+A row of chips above every open note holds its **properties**: typed `key: value` pairs like the frontmatter of a text note. Types: text, number,
+date, checkbox, select, multi-select and link to a note. *Add a property* asks for a name (the names already used elsewhere are offered, and
+choosing one takes its type), the type and the value (a select offers the values used before). A chip opens the property to change or remove it.
+They are kept in the table `note_properties` (schema step 70; the value is always TEXT, a number too, so no integer size matters in a browser)
+and travel inside the note's `.uninote` file (`manifest.json`, `properties`), so the device sync, the cloud folder, a single-note export and the
+library backup carry them. Every property has its own version (`Hlc`): two devices that changed different properties of one note keep both, the
+newest version of one key wins, and a removal is kept as a mark so that it travels (`lib/devicesync/note_merge.dart`, `mergeProperties`).
+`lib/properties/`, `lib/data/property_repository.dart`, `lib/widgets/note_properties_strip.dart`.
+
+A **view** shows notes as a table (the title and chosen property columns, a click on a heading sorts) or as a kanban (columns are the values of a
+select property; dragging a card to another column sets the property, to *No value* removes it). A view filters by folder (with the folders in
+it), tag and conditions on properties (is, contains, is before, is after, is set, is not set), and is saved under the name given (a setting
+`view:<id>` holding JSON, so views sync between the devices of a profile and are in the library backup). They are listed under the folders in
+the folder list (*Views*), and *New view of this folder* in a folder's menu makes one. `lib/properties/note_view.dart`, `lib/screens/note_view_screen.dart`.
+The Obsidian importer turns the frontmatter of a page, and the Notion importer the columns of a database row, into properties.
+
 ## Spaced repetition
 
 *Keep for review* on flashcards (the assistant's, and those made in the graph) puts the cards in a store with a schedule. The schedule is FSRS: it keeps

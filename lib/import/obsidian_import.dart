@@ -1,3 +1,4 @@
+import '../properties/note_property.dart';
 import 'markdown_convert.dart';
 
 /// What was read from one page.
@@ -5,7 +6,10 @@ class ConvertedPage {
   /// The text of the written document, pictures still as [pictureMark]s.
   final String text;
   final Set<String> tags;
-  const ConvertedPage(this.text, this.tags);
+
+  /// The properties of the page (a note's frontmatter, a database row's columns) as typed properties of the note.
+  final List<NoteProperty> properties;
+  const ConvertedPage(this.text, this.tags, [this.properties = const []]);
 }
 
 /// The properties at the top of an Obsidian note (between two lines of `---`), each with its values, and the text under them.
@@ -79,5 +83,22 @@ ConvertedPage convertObsidianPage(String text, ConvertEnv env, {required String 
     // the note has its own heading: the properties go under the whole text, where they cannot push it away
     out.write('\n\n---\n\n${props.join('\n')}');
   }
-  return ConvertedPage('${out.toString().trimRight()}\n', env.tags);
+  final typed = <NoteProperty>[
+    for (final e in split.properties.entries)
+      if (!_tagKeys.contains(e.key.toLowerCase()) && !_quietKeys.contains(e.key.toLowerCase()) && e.value.isNotEmpty)
+        ?propertyFromLoose(e.key, e.value),
+  ];
+  return ConvertedPage('${out.toString().trimRight()}\n', env.tags, typed);
+}
+
+/// A property made from what a text note or an imported database says of [key]: several values make a multi-select, one value is typed by
+/// what it looks like (a day, a number, true/false, else text). Null when the key or the value is none.
+NoteProperty? propertyFromLoose(String key, List<String> values) {
+  final k = normalizePropertyKey(key);
+  if (k == null) return null;
+  final list = [for (final v in values) if (v.trim().isNotEmpty) v.trim()];
+  if (list.isEmpty) return null;
+  final type = guessPropertyType(list.first, isList: list.length > 1);
+  final value = cleanPropertyValue(type, type == PropertyType.multiSelect ? encodePropertyList(list) : list.first);
+  return value == null ? null : NoteProperty(k, type, value);
 }

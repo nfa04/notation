@@ -171,6 +171,35 @@ void main() {
       await end(tester);
     });
 
+    testWidgets('a note without properties has no strip; "Add property to this note" adds one and the strip appears', (tester) async {
+      await start(tester);
+      await _ctrl(tester, LogicalKeyboardKey.keyK);
+      await tester.enterText(find.byKey(const ValueKey('palette-field')), 'phys');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      for (var i = 0; i < 60 && find.byType(FixedPageNoteEditor).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await _settle(tester);
+      expect(find.byType(FixedPageNoteEditor), findsOneWidget);
+      expect(find.byKey(const ValueKey('properties-strip')), findsNothing);
+      expect(find.byKey(const ValueKey('property-add')), findsNothing);
+      await _ctrl(tester, LogicalKeyboardKey.keyK);
+      await tester.enterText(find.byKey(const ValueKey('palette-field')), 'add property');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('palette-row-cmd.property.add')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('property-key')), 'Status');
+      await tester.enterText(find.byKey(const ValueKey('property-value')), 'todo');
+      await tester.tap(find.byKey(const ValueKey('property-save')));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('properties-strip')), findsOneWidget);
+      expect(find.byKey(const ValueKey('property-chip-Status')), findsOneWidget);
+      await end(tester);
+    });
+
     testWidgets('the arrows move, and Esc closes it without doing anything', (tester) async {
       await start(tester);
       await _ctrl(tester, LogicalKeyboardKey.keyK);

@@ -1,6 +1,7 @@
 import '../markdown/mention.dart';
 import 'markdown_convert.dart';
-import 'obsidian_import.dart' show ConvertedPage;
+import '../properties/note_property.dart';
+import 'obsidian_import.dart' show ConvertedPage, propertyFromLoose;
 
 /// A name of Notion's export without its ending and without the 32 digits it adds to tell two pages of one name apart:
 /// "Week 3 3f2a9c0e5b7d4e1f8a6b2c4d6e8f0a1b.md" is "Week 3".
@@ -21,14 +22,15 @@ ConvertedPage convertNotionPage(String text, ConvertEnv env, {required String ti
   t = t.replaceAll('</details>', '');
   t = t.replaceAll(RegExp(r'</?(?:u|mark|span|div|center)(?:\s[^>]*)?>'), '');
   t = t.split('\n').map((l) => l.replaceAll(RegExp(r'<br\s*/?>'), l.trimLeft().startsWith('|') ? ' ' : '\n')).join('\n');
-  if (databaseRow) t = _propertyList(t);
+  final typed = <NoteProperty>[];
+  if (databaseRow) t = _propertyList(t, typed);
   var body = convertMarkdown(t, env, wiki: false).trim();
   if (!RegExp(r'^#\s').hasMatch(body)) body = '# $title\n\n$body';
-  return ConvertedPage('${body.trimRight()}\n', const {});
+  return ConvertedPage('${body.trimRight()}\n', const {}, typed);
 }
 
 /// The lines `Key: value` that follow the title of a row of a database, as a list.
-String _propertyList(String text) {
+String _propertyList(String text, List<NoteProperty> typed) {
   final lines = text.split('\n');
   final first = lines.indexWhere((l) => l.trim().isNotEmpty);
   if (first < 0 || !lines[first].startsWith('# ')) return text;
@@ -43,6 +45,7 @@ String _propertyList(String text) {
     final m = line.firstMatch(lines[i]);
     if (m == null) break;
     out.add('- **${m.group(1)!.trim()}:** ${m.group(2)!.trim()}');
+    if (propertyFromLoose(m.group(1)!, [m.group(2)!]) case final p?) typed.add(p);
     found++;
     i++;
   }

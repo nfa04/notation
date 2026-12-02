@@ -10,6 +10,7 @@ import '../collab/text_diff.dart';
 import '../data/note_file.dart';
 import '../data/safe_zip.dart';
 import '../models/canvas_models.dart';
+import '../properties/note_property.dart';
 
 /// What came of merging a note three ways: the note file to put in, and how many things were changed on both devices in different ways (and
 /// went the way of the other device's, the newer: the caller keeps what was here as a copy).
@@ -158,7 +159,10 @@ class NoteMerge {
       ...merged,
     ];
     trace?.call('merge: onLocal $onLocal, from other ${fromOther.toList()}, put together ${[for (final o in merged) o.id]}, conflicts $conflicts');
-    if (ops.isEmpty) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
+    // the properties go key by key, the newer version of each wins (what both devices set for the same key is not a conflict)
+    final properties = mergeProperties(onLocal ? l.properties : t.properties, onLocal ? t.properties : l.properties);
+    final propertiesChanged = !_sameProperties(properties, start.properties);
+    if (ops.isEmpty && !propertiesChanged) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
     final raw = Replica('merge');
     for (final op in ops) {
       raw.apply(start.note, op,
@@ -196,8 +200,15 @@ class NoteMerge {
       ai: start.ai,
       ink: start.ink,
       audio: start.audio,
+      properties: properties,
     );
     return NoteMergeResult(runEncode(parts), conflicts);
+  }
+
+  static bool _sameProperties(List<NoteProperty> a, List<NoteProperty> b) {
+    if (a.length != b.length) return false;
+    final byKey = {for (final p in b) p.key: p};
+    return a.every((p) => byKey[p.key] == p);
   }
 
   @visibleForTesting

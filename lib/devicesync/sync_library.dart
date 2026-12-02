@@ -65,6 +65,7 @@ bool syncedSetting(String key) =>
     key.startsWith('mock_exam:') ||
     // designed brushes (see BrushLibrary)
     key.startsWith('brush:') ||
+    key.startsWith('view:') ||
     key.startsWith('stylus_') ||
     // the library of sources and the citation styles (see CitationRepository)
     key.startsWith('cite:') ||

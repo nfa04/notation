@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 69;
+const int schemaVersion = 70;
 
 const List<String> createStatements = [
   _createFolders,
@@ -181,6 +181,8 @@ const List<String> createStatements = [
   _createNoteAudio,
   _createAudioMarks,
   _indexNoteAudio,
+  _createNoteProperties,
+  _indexNoteProperties,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -242,6 +244,22 @@ const String _createNoteTags = '''
   )
   ''';
 const String _indexNoteTags = 'CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tag)';
+
+/// The typed properties of notes (see `PropertyRepository`): one row per note and key. [value] is TEXT whatever the type (a number is kept as
+/// text, so that no size of integer matters in a browser); [hlc] is the sync's version of the one property, so that two devices merge key by
+/// key; [removed] is 1 for a property that was taken away (kept so that the removal travels).
+const String _createNoteProperties = '''
+  CREATE TABLE IF NOT EXISTS note_properties (
+    note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    key     TEXT NOT NULL,
+    type    TEXT NOT NULL,
+    value   TEXT NOT NULL DEFAULT '',
+    hlc     INTEGER NOT NULL,
+    removed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (note_id, key)
+  )
+  ''';
+const String _indexNoteProperties = 'CREATE INDEX IF NOT EXISTS idx_note_properties_key ON note_properties(key)';
 
 /// Pages of a note the person marked (see `BookmarkRepository`). [page_index] is zero-based; [label] is empty when the page has no name.
 const String _createPageBookmarks = '''
@@ -948,6 +966,8 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // typed properties of notes (the saved views are settings: `view:<id>`). (made if absent: a database that somehow lacks the notes table still gets it)
+  69: [_createNoteProperties, _indexNoteProperties],
   // big blobs move to files named by their SHA-256 (see ContentStore); the rows move later, one by one, when the app has started (BlobKeeper),
   // not in this upgrade. (each table is made first if a database somehow lacks it: then it has the column already)
   68: [

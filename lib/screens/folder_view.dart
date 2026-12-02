@@ -37,6 +37,10 @@ import 'shared_badge.dart';
 import 'sync_now_button.dart';
 import '../devicesync/device_sync_service.dart';
 import 'trash_view.dart';
+import 'note_view_screen.dart';
+import '../widgets/note_properties_strip.dart';
+import '../properties/note_view.dart';
+import '../properties/view_repository.dart';
 import 'tag_dialogs.dart';
 import 'reminders_screen.dart';
 import '../reminders/reminder.dart';
@@ -154,6 +158,7 @@ class _FolderViewState extends State<FolderView> {
 
   /// The tags of the notes (note id -> tags) and the tree they make.
   Map<String, Set<String>> _noteTags = {};
+  List<NoteViewDef> _savedViews = const [];
   List<TagNode> _tagTree = const [];
 
   /// How the notes are put in order, and whether starred ones come first (kept on this device).
@@ -322,6 +327,10 @@ class _FolderViewState extends State<FolderView> {
       if (!_isTagScope && _scope != _all && _scope != _unfiled && _scope != _shared && _scope != _favorites && _scope != _trash && !folders.any((f) => f.id == _scope)) _scope = _all;
       if (_isTagScope && !noteTags.values.any((t) => t.any((x) => tagIsUnder(x, _scope.substring(_tagPrefix.length))))) _scope = _all;
     });
+    // (the saved views come after the first picture: they are not what the page waits for)
+    unawaited(ViewRepository(_repo.settings).all().then((v) {
+      if (mounted) setState(() => _savedViews = v);
+    }, onError: (Object _) {}));
   }
 
   /// Runs a change, reloads and reports failures instead of failing silently.
@@ -759,6 +768,7 @@ class _FolderViewState extends State<FolderView> {
     }
 
     add(null, 0);
+    rows.addAll(_viewRows());
     if (widget.tags != null) rows.addAll(_tagRows());
     if (_folders.isEmpty) {
       rows.add(
@@ -769,6 +779,40 @@ class _FolderViewState extends State<FolderView> {
       );
     }
     return ListView(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8), children: rows);
+  }
+
+  /// A saved view opens as a screen of its own.
+  Future<void> _openView(NoteViewDef v) async {
+    _closeDrawer();
+    await openNoteView(context, _repo, v, onOpenNote: widget.onOpenNote, tags: widget.tags);
+    if (mounted) await _reload();
+  }
+
+  /// "New view of this folder": a table of the folder's notes, saved, and opened.
+  Future<void> _newViewOf(FolderEntry f) async {
+    final v = ViewRepository.blank(f.name, folderId: f.id);
+    await ViewRepository(_repo.settings).save(v);
+    await _openView(v);
+  }
+
+  /// The Views part of the tree: the saved views of notes, under the folders.
+  List<Widget> _viewRows() {
+    if (_savedViews.isEmpty) return const [];
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      const Divider(height: 16),
+      Padding(padding: const EdgeInsets.only(left: 16, top: 4, bottom: 4), child: Text('Views', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
+      for (final v in _savedViews)
+        ListTile(
+          key: ValueKey('view-row-${v.id}'),
+          dense: true,
+          contentPadding: const EdgeInsets.only(left: 16, right: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          leading: Icon(v.kind == ViewKind.kanban ? Symbols.view_kanban : Symbols.table, size: 18),
+          title: Text.verbatim(v.name, overflow: TextOverflow.ellipsis),
+          onTap: () => _openView(v),
+        ),
+    ];
   }
 
   /// The Tags part of the tree: a heading with the manage button, then the tags nested as deep as they go (a tag with tags under it
@@ -898,6 +942,7 @@ class _FolderViewState extends State<FolderView> {
               if (widget.courses != null)
                 PopupMenuItem(value: () => _course(f), child: Text(widget.courses!.of(f.id) == null ? 'Make this a course' : 'Course details...')),
               if (widget.courses?.of(f.id) != null) PopupMenuItem(value: () => widget.courses!.remove(f.id), child: const Text('No longer a course')),
+              PopupMenuItem(key: ValueKey('view-of-folder-${f.id}'), value: () => _newViewOf(f), child: const Text('New view of this folder')),
               PopupMenuItem(value: () => _renameFolder(f), child: const Text('Rename')),
               PopupMenuItem(value: () => _moveFolder(f), child: const Text('Move to...')),
               PopupMenuItem(value: () => _pickThemeImage(f), child: Text(f.themeImage == null ? 'Set theme image...' : 'Change theme image...')),
@@ -1002,6 +1047,7 @@ class _FolderViewState extends State<FolderView> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             item(Symbols.create_new_folder, tr('New subfolder'), () => _newFolder(parentId: f.id)),
             if (widget.courses != null) item(Symbols.school, tr(widget.courses!.of(f.id) == null ? 'Make this a course' : 'Course details...'), () => _course(f)),
+            item(Symbols.table, tr('New view of this folder'), () => _newViewOf(f)),
             item(Symbols.edit, tr('Rename'), () => _renameFolder(f)),
             item(Symbols.drive_file_move, tr('Move to...'), () => _moveFolder(f)),
             item(Symbols.delete_outline, tr('Delete'), () => _deleteFolder(f)),
@@ -1235,6 +1281,7 @@ class _FolderViewState extends State<FolderView> {
                       PopupMenuItem(value: () => widget.onOpenNote(n.id), child: const Text('Open')),
                       PopupMenuItem(value: () => _toggleFavorite(n), child: Text(n.favorite ? 'Remove from favourites' : 'Add to favourites')),
                       PopupMenuItem(value: () => _toggleSelected(n.id), child: const Text('Select')),
+                      if (!n.locked) PopupMenuItem(key: ValueKey('property-menu-${n.id}'), value: () => editNoteProperty(context, _repo, n.id), child: const Text('Add property...')),
                       PopupMenuItem(value: () => _moveNote(n), child: const Text('Move to...')),
                       if (widget.reminders != null)
                         PopupMenuItem(

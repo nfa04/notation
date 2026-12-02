@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
 import '../models/canvas_models.dart';
+import '../properties/note_property.dart';
 import '../models/connector.dart';
 import '../models/image_item.dart';
 import '../models/page_background.dart';
@@ -110,6 +111,9 @@ class NoteFileParts {
   /// The sounds kept with the note.
   final List<AudioPart> audio;
 
+  /// The typed properties of the note (the ones taken away too: the removal travels).
+  final List<NoteProperty> properties;
+
   const NoteFileParts(
     this.note, {
     this.createdAt,
@@ -124,6 +128,7 @@ class NoteFileParts {
     this.ai = const [],
     this.ink = InkReadingParts.none,
     this.audio = const [],
+    this.properties = const [],
   });
 }
 
@@ -169,11 +174,15 @@ class ParsedNoteFile {
   /// The designed brushes the file came with (`brushes/*.strokedesc`).
   final List<BrushDesc> brushes;
 
+  /// The typed properties the file came with.
+  final List<NoteProperty> properties;
+
   ParsedNoteFile(this.note,
       {this.ai = const [],
       this.ink = InkReadingParts.none,
       this.audio = const [],
       this.brushes = const [],
+      this.properties = const [],
       this.createdAt,
       this.updatedAt,
       this.pdf,
@@ -644,6 +653,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
             'createdAt': a.createdAt.millisecondsSinceEpoch,
           },
       ],
+    if (parts.properties.isNotEmpty) 'properties': [for (final p in ([...parts.properties]..sort((a, b) => a.key.compareTo(b.key)))) p.toJson()],
     if (!parts.ink.isEmpty)
       'ink': {
         'texts': [
@@ -1063,6 +1073,9 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     ink: ink,
     audio: audio,
     brushes: brushes,
+    properties: [
+      for (final j in _listOf(m['properties']).take(maxPropertiesPerNote * 2)) ?NoteProperty.fromJson(j),
+    ],
     createdAt: time(info['createdAt']),
     updatedAt: time(info['updatedAt']),
     pdf: pdfBytes,

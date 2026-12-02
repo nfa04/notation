@@ -106,6 +106,17 @@ Every write to the library is announced after it is committed, on one hub: `Repo
 
 A screen that shows a list does not listen to the repositories or wait for a signal from the shell. It holds a `LiveQuery` (`lib/data/live_query.dart`): `start()` runs the query, and a change that its `relevant` filter accepts runs it again after a debounce (150 ms by default), so a sync that writes 500 notes gives one run. It never runs two queries at once (a change during a run gives one more run after it), and after `dispose()` it neither runs nor delivers. The dashboard, the folder view, the trash, the sidebar favourites and the calendar's task list work this way. Tests: `test/data/live_query_test.dart`, `test/data/repo_changes_test.dart`.
 
+## Properties and views of notes
+
+`note_properties` (schema step 70, `lib/data/property_repository.dart`, reached as `NoteRepository.properties`) keeps typed `key: value` pairs per note;
+the value is TEXT whatever the type (numbers as typed, dates as `YYYY-MM-DD`, a multi-select as a JSON list, a link as a note id), `hlc` is the version of
+that one property and `removed` marks a property taken away (kept so the removal syncs). A change also moves the note's `updated_at`, so the sync sees the
+note as newer. The properties are part of the note file (`manifest.json` > `properties`, `NoteFileParts.properties`): `NoteFileService` writes them and,
+on restore, takes them in per key, newest version wins (`PropertyRepository.mergeInTxn`), and `NoteMerge.merge` merges them per key in a three-way merge
+(so a property changed on one device is never lost to an edit of the text on another). The backup carries them inside each note's file. Saved views are
+settings `view:<id>` (`ViewRepository`, listed in `syncedSetting`). The filter and sort of a view are pure (`runView` in `lib/properties/note_view.dart`).
+The strip above a note is added by `main_shell.dart` around the editor (not inside the editors), so written notes and page notes have it alike.
+
 ## Conventions
 
 * **Words.** Text shown to people is written in English in the code. `l10n/text.dart` exports a `Text` that looks a
