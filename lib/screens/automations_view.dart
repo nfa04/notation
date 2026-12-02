@@ -169,6 +169,7 @@ class AutomationsView extends StatelessWidget {
             AutomationAction.meetingNote ||
             AutomationAction.setReminder ||
             AutomationAction.backupLibrary ||
+            AutomationAction.mirrorMarkdown ||
             AutomationAction.exportImages =>
               [
                 for (final f in a.action.fields)
@@ -401,6 +402,7 @@ class _AutomationDialogState extends State<AutomationDialog> {
         AutomationAction.createNoteFromTemplate ||
         AutomationAction.meetingNote ||
         AutomationAction.setReminder ||
+        AutomationAction.mirrorMarkdown ||
         AutomationAction.exportImages =>
           _action.fields.every((f) => !f.required || !_shown(f) || _value(f).trim().isNotEmpty),
         // (an empty passphrase of a rule that has one already keeps it)
@@ -450,6 +452,7 @@ class _AutomationDialogState extends State<AutomationDialog> {
           AutomationAction.meetingNote ||
           AutomationAction.setReminder ||
           AutomationAction.backupLibrary ||
+          AutomationAction.mirrorMarkdown ||
           AutomationAction.exportImages =>
             {
               for (final f in _action.fields)

@@ -83,6 +83,14 @@ newer version and the older one is kept as a copy; other rows are added, and the
 library into a folder" (when the app starts, once a day at most) keeps the last N backups; its passphrase is kept in the keystore of the
 device, not in the rule. Android's own Auto Backup stays off: the database is not copied by the system.
 
+**A Markdown copy for people who worry about lock-in.** Settings, Data, "Keep a Markdown copy in a folder" (it makes the automation
+"Keep a Markdown copy of the notes in a folder", which can also be set up by hand, for all notes or one folder and below) keeps a
+folder of plain `.md` files in step with your notes, one way (notes to folder; nothing is read back). The folder tree follows
+your folders, pictures and PDFs go to `attachments/<note>/` with relative links, handwriting appears as the text the reader made of
+it. A manifest (`.notation-mirror.json`) lists what the app wrote, so a run writes only changed notes, renames files when a title or
+folder changed, and removes files of deleted, trashed or locked notes; a file the app did not write is never changed or removed.
+It runs when you leave a note and every few hours, one note at a time in the background.
+
 ## Live collaboration
 
 Several people can work on one note at the same time. Start a session from the group button in a

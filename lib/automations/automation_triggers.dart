@@ -40,6 +40,7 @@ class AutomationTriggers {
   Future<void> onEvent(AppEvent e) async {
     if (e.type == tickEvent.id) {
       await checkStale();
+      await checkMirrors();
       return;
     }
     if (e.type == minuteEvent.id) {
@@ -188,6 +189,15 @@ class AutomationTriggers {
 
   /// Runs the "not opened for a while" automations on the notes that are due,
   /// once for each time a note went stale. Returns how many notes were acted on.
+  /// Every few hours the Markdown copies are checked against the notes again (a note's handwriting may have been read since it was
+  /// closed, which is no edit of the note).
+  Future<void> checkMirrors() async {
+    for (final a in _hub.rules.where((a) => a.enabled && a.action == AutomationAction.mirrorMarkdown).toList()) {
+      final (said, steps, later) = await _hub.log.recorded(() => _hub.runner.performRule(a, title: '', data: const {'verify': true}));
+      if (!later) _hub.log.record(a, said, steps: steps);
+    }
+  }
+
   Future<int> checkStale() async {
     var total = 0;
     var changed = false;

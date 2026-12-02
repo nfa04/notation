@@ -297,6 +297,13 @@ class NoteExportService {
   /// are in it as the app read them. [document] is the written document if it is not the one that was saved; [name] is what the file is
   /// called inside a ZIP; [allowLocked] is for an editor that has the note open (it was unlocked to be opened).
   Future<({Uint8List bytes, String extension, int handwriting})> exportMarkdown(String noteId, {String? document, String? name, bool allowLocked = false}) async {
+    final (title, made) = await markdownOf(noteId, document: document, allowLocked: allowLocked);
+    final packed = made.pack(name ?? fileNameOf(title, 'Document'));
+    return (bytes: packed.bytes, extension: packed.extension, handwriting: made.handwriting);
+  }
+
+  /// The Markdown of the note before it is packed (its text and the pictures it points at as `images/...`), with the note's title.
+  Future<(String, NoteMarkdown)> markdownOf(String noteId, {String? document, bool allowLocked = false}) async {
     if (!allowLocked && await repository.locks.lockModeOf(noteId) != 0) throw ExportException(tr('This note is locked'));
     final note = await repository.loadNote(noteId);
     if (note == null) throw ExportException(tr('The note does not exist'));
@@ -315,8 +322,7 @@ class NoteExportService {
         },
         document: document,
       );
-      final packed = made.pack(name ?? fileNameOf(note.title, 'Document'));
-      return (bytes: packed.bytes, extension: packed.extension, handwriting: made.handwriting);
+      return (note.title, made);
     } finally {
       for (final boxes in note.textBoxes.values) {
         for (final b in boxes) {

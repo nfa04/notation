@@ -168,6 +168,7 @@ enum AutomationAction {
   makeFlashcards('Make flashcards from the note (the assistant writes them)'),
   reviewCardsTask('Add a task when flashcards are due for review'),
   backupLibrary('Back up the whole library into a folder (a file with every note, once a day at most)'),
+  mirrorMarkdown('Keep a Markdown copy of the notes in a folder (one way, for people who want their words outside the app)'),
   extensionAction('Run an action of an extension');
 
   final String label;
@@ -210,6 +211,8 @@ enum AutomationAction {
         AutomationAction.reviewCardsTask => !event.hasNote,
         // it is about the whole library, not one note: once a day at most, when the app starts
         AutomationAction.backupLibrary => !event.hasNote,
+        // it is about the whole library (what changed, was renamed or was deleted), whichever event wakes it
+        AutomationAction.mirrorMarkdown => true,
         AutomationAction.extensionAction => true,
       };
 }
@@ -281,6 +284,11 @@ extension AutomationActionFields on AutomationAction {
             ActionField('passphrase', 'Passphrase', FieldKind.secret,
                 when: ('encrypt', 'yes'), help: 'Kept in the keystore of this device, not in the rule. Without it a backup cannot be opened: write it down'),
           ],
+        AutomationAction.mirrorMarkdown => const [
+            ActionField('dir', 'Keep the Markdown files in this folder', FieldKind.directory,
+                required: true, help: 'One way: the notes are written here, nothing is read back. Only files the app wrote are ever changed or removed; pictures and PDFs go into a folder "attachments"'),
+            ActionField('folder', 'Only the notes of this folder (and the folders in it)', FieldKind.folder, help: 'Leave empty for every note. Locked notes are never written'),
+          ],
         _ => const [],
       };
 }
@@ -330,7 +338,8 @@ bool chainable(AutomationAction a) => switch (a) {
       AutomationAction.convertHandwriting ||
       AutomationAction.extensionAction ||
       AutomationAction.reviewCardsTask ||
-      AutomationAction.backupLibrary =>
+      AutomationAction.backupLibrary ||
+      AutomationAction.mirrorMarkdown =>
         false,
       _ => true,
     };
@@ -347,6 +356,9 @@ bool chainable(AutomationAction a) => switch (a) {
 ///  - convertHandwriting: nothing;
 ///  - backupLibrary: `dir`, the folder the backups go into (named by the time), `keep`, how many are kept (5), `encrypt` (`yes`: sealed with
 ///    the passphrase kept in the keystore under this rule's id); at most one a day;
+///  - mirrorMarkdown: `dir`, the folder the `.md` files go into (with a manifest `.notation-mirror.json`), `folder`, only the notes of that
+///    folder and below it (none = all); it brings the whole copy up to date (new and changed notes written, renamed or moved ones renamed,
+///    deleted, trashed and locked ones removed), runs when the event comes and every few hours besides;
 ///  - extensionAction: `extension`, `<extension id>/<action id>`: what to run;
 ///  - indexInk: nothing; reads the handwriting of every note in the background and keeps the text for the search;
 ///  - prepareInk: `what`, `both`, `text` or `formulas`: what to read ahead of time while the note is open;

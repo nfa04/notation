@@ -63,6 +63,7 @@ import '../devicesync/device_sync_service.dart';
 import 'spell_settings.dart';
 import 'extension_settings.dart';
 import '../automations/automation_service.dart';
+import 'markdown_mirror_settings.dart';
 import '../extensions/extension_service.dart';
 import '../spelling/spell_service.dart';
 import '../citations/citation_library_screen.dart';
@@ -435,6 +436,7 @@ class SettingsScreen extends StatelessWidget {
         icon: Symbols.database,
         sections: [
           if (!kIsWeb && repository != null && noteFiles != null) LibraryBackupSettings(backup: LibraryBackup(repository!, noteFiles!)),
+          if (!kIsWeb && automations != null && automations!.exporter != null) MarkdownMirrorSettings(service: automations!),
         ],
       ),
     ].where((c) => c.sections.isNotEmpty).toList();
