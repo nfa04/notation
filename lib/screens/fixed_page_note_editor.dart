@@ -169,6 +169,7 @@ import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
 import 'selection_controller.dart';
+import 'page_view_controller.dart';
 import 'panel_controller.dart';
 import 'tool_controller.dart';
 import '../models/region_fill.dart';
@@ -351,7 +352,6 @@ bool _rectMostlyInside(Rect rect, List<Offset> shape) {
 const _sidePanelFrom = PanelController.sidePanelFrom;
 
 const double _eraserRadius = 10.0;
-const double _minZoom = 0.5, _maxZoom = 5.0;
 
 /// Pages read ahead of the scrolling (and a couple behind): the list itself
 /// only builds what is nearly on screen, which is too late on a slow PDF.
@@ -1582,9 +1582,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<int, GlobalKey> _tileKeys = {};
 
   /// Zoom of the pages, 1 = as wide as fits (at most [_paperWidth] wide).
-  double _zoom = 1.0;
-  bool _zoomLocked = false;
-  bool _pinching = false;
+  final _view = PageViewController();
+  double get _zoom => _view.zoom;
+  set _zoom(double v) => _view.zoom = v;
+  bool get _zoomLocked => _view.zoomLocked;
+  set _zoomLocked(bool v) => _view.zoomLocked = v;
+  bool get _pinching => _view.pinching;
+  set _pinching(bool v) => _view.pinching = v;
 
   /// Two fingers are down (in any mode): they scroll and zoom, and draw or drag nothing, until every finger is up.
   bool _touchGesture = false;
@@ -1593,7 +1597,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   double get _fitWidth {
     final room = _commentRoom;
-    return math.min(_paperWidth, _viewportW - room.left - room.right);
+    return PageViewController.fitWidth(paperWidth: _paperWidth, viewportWidth: _viewportW, roomLeft: room.left, roomRight: room.right);
   }
 
   /// Room kept free beside the pages for the bubbles of comments: on both sides in a wide window (the pages stay in the
@@ -1604,7 +1608,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// Screen pixels per page unit. On an infinite canvas a zoom of 1 shows 800 units across, as wide as a page would be.
-  double get _pageScale => _infinite ? math.min(basePageWidth, _viewportW) / basePageWidth * _zoom : _fitWidth / _paperWidth * _zoom;
+  double get _pageScale => PageViewController.pageScale(
+      infinite: _infinite, zoom: _zoom, paperWidth: _paperWidth, fitWidth: _infinite ? 0.0 : _fitWidth, viewportWidth: _viewportW, basePageWidth: basePageWidth);
 
   /// How many pixels of the screen a unit of a page is. Null on an infinite canvas, whose lines are never made into pixels.
   double? get _inkPixelScale => _infinite ? null : _pageScale * MediaQuery.devicePixelRatioOf(context);
@@ -1682,16 +1687,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Page that is mostly on screen, and how far down it the screen starts.
   (int, double) _visiblePage() {
     if (_infinite) return (0, _viewCorner.dy);
-    final offset = _pageScroll.hasClients ? _pageScroll.offset : 0.0;
-    var top = _bannerExtent;
-    for (var i = 0; i < _pageCount; i++) {
-      final h = _shownPageHeight(i) * _pageScale;
-      if (top + _rulerExtent + h > offset + 100 || i == _pageCount - 1) {
-        return (i, math.max(0.0, (offset - top - _rulerExtent) / _pageScale));
-      }
-      top += _rulerExtent + h + 24 * _pageScale; // the ruler above the page, and the gap between pages
-    }
-    return (0, 0);
+    return PageViewController.visiblePage(
+      offset: _pageScroll.hasClients ? _pageScroll.offset : 0.0,
+      scale: _pageScale,
+      pageCount: _pageCount,
+      shownHeight: _shownPageHeight,
+      bannerExtent: _bannerExtent,
+      rulerExtent: _rulerExtent,
+    );
   }
 
   /// Where the window on an infinite canvas is: the point of the surface at the top left of the area, in page units, and
@@ -2351,6 +2354,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.removeListener(_announceView);
     _pageScroll.removeListener(_lookForSheets);
     _pageScroll.dispose();
+    _view.dispose();
     _hScroll.dispose();
     _findDebounce?.cancel();
     _hover.dispose();

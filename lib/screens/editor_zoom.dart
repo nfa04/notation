@@ -86,13 +86,14 @@ extension _EditorZoom on _FixedPageNoteEditorState {
 
   /// Zooms to [target], keeping the point [focal] (in the page area) where it is.
   void _setZoom(double target, Offset focal) {
-    target = _infinite ? target.clamp(_minCanvasZoom, _maxCanvasZoom) : target.clamp(_minZoom, _maxZoom);
+    target = PageViewController.clampZoom(target, infinite: _infinite);
     if ((target - _zoom).abs() < 1e-4) return;
     if (_infinite) return _zoomCanvas(target, focal);
     final oldScale = _pageScale, oldMiddle = _pagesLeft + _paperWidth * oldScale / 2;
     final v = _pageScroll.hasClients ? _pageScroll.offset : 0.0, h = _hScroll.hasClients ? _hScroll.offset : 0.0;
     final (page, y) = _placeInPages(v + focal.dy);
-    setState(() => _zoom = target);
+    // (not the editor: the page list and the zoom buttons listen to the view, and they are all that the zoom changes)
+    _zoom = target;
     _scheduleHiRes();
     if (_pageScroll.hasClients) _pageScroll.zoomPosition.moveWithZoom((_pageTop(page) + _rulerExtent + y * _pageScale - focal.dy).clamp(0.0, _scrollReach()));
     if (_hScroll.hasClients) {
@@ -155,7 +156,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
     _pinchStartDistance = math.max(1.0, (a - b).distance);
     _pinchStartZoom = _zoom;
     _pinchLastMid = (a + b) / 2;
-    setState(() => _pinching = true);
+    _pinching = true;
   }
 
   /// A line that a finger had just begun when a second one came down was the start of a scroll, not of a drawing: it is taken back.
@@ -210,7 +211,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
     if (_touches.length <= 2) _twoTapAt = null;
     _touches.remove(e.pointer);
     if (_touches.isEmpty) _touchGesture = false;
-    if (_pinching && _touches.length < 2) setState(() => _pinching = false);
+    if (_pinching && _touches.length < 2) _pinching = false;
   }
 
   void _onPageSignal(PointerSignalEvent e) {
@@ -341,7 +342,9 @@ extension _EditorZoom on _FixedPageNoteEditorState {
   }
 
   /// Top left of the pages: lock the zoom, or go back to the normal size.
-  Widget _buildZoomControls() {
+  Widget _buildZoomControls() => ListenableBuilder(listenable: _view, builder: (context, _) => _zoomControls());
+
+  Widget _zoomControls() {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       elevation: 0,
@@ -361,7 +364,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
               size: 18,
               color: _zoomLocked ? scheme.primary : null,
             ),
-            onPressed: () => setState(() => _zoomLocked = !_zoomLocked),
+            onPressed: () => _zoomLocked = !_zoomLocked,
           ),
           // (for a mouse with no Ctrl and wheel to hand, or no pinch)
           if (_infinite) ...[

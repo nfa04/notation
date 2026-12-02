@@ -312,20 +312,15 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
   /// The first and the last page that are at least partly on the screen.
   (int, int) _screenPages() {
     if (_infinite || !_pageScroll.hasClients || _pageCount == 0) return (0, 0);
-    final scale = _pageScale;
-    final from = _pageScroll.offset, to = from + _pageScroll.position.viewportDimension;
-    var top = _bannerExtent;
-    var first = -1, last = -1;
-    for (var i = 0; i < _pageCount; i++) {
-      final extent = _pageExtent(i, scale);
-      if (top >= to) break;
-      if (top + extent > from) {
-        if (first < 0) first = i;
-        last = i;
-      }
-      top += extent;
-    }
-    return first < 0 ? (0, 0) : (first, last);
+    return PageViewController.screenPages(
+      offset: _pageScroll.offset,
+      viewport: _pageScroll.position.viewportDimension,
+      scale: _pageScale,
+      pageCount: _pageCount,
+      shownHeight: _shownPageHeight,
+      bannerExtent: _bannerExtent,
+      rulerExtent: _rulerExtent,
+    );
   }
 
   /// A page started or stopped being shown somewhere ([_BuiltPage]).

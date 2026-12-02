@@ -566,7 +566,10 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           },
         ),
         // (like the list below, it stands still while a line is being drawn: a finger that writes must not move the page sideways)
-        child: ValueListenableBuilder<bool>(
+        // (the zoom builds this and what is in it, not the editor)
+        child: ListenableBuilder(
+        listenable: _view,
+        builder: (context, _) => ValueListenableBuilder<bool>(
         valueListenable: _penDownNote,
         builder: (context, penDown, content) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -627,6 +630,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
             },
           ),
         ),
+      ),
       ),
       ),
     );
