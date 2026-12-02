@@ -161,8 +161,15 @@ Future<List<ImportedCard>> _cardsOf(Database db, DateTime now, {Uint8List? Funct
     if (own != null && mediaOf != null) {
       final png = mediaOf(own.original);
       if (png != null) {
+        // (a card of an Image Occlusion note: the note holds the covers, the card says which one it asks for)
+        final io = _isOcclusion(note['data']);
         out.add(ImportedCard(
-            deck: decks['${c['did']}'] ?? 'Default', front: own.question, back: own.answer, schedule: _scheduleOf(c, created, now), regionMedia: own.media, picture: png));
+            deck: decks['${c['did']}'] ?? 'Default',
+            front: own.question,
+            back: io ? (_occlusionLabel(note['data'], ord) ?? own.answer) : own.answer,
+            schedule: _scheduleOf(c, created, now),
+            regionMedia: io ? {...own.media, 'ask': ord} : own.media,
+            picture: png));
         continue;
       }
     }
@@ -188,6 +195,22 @@ Future<List<ImportedCard>> _cardsOf(Database db, DateTime now, {Uint8List? Funct
         deck: deckName, front: front, back: back, schedule: _scheduleOf(c, created, now), clozeText: clozeText, clozeExtra: extra, cloze: clozeText == null ? null : ord + 1));
   }
   return out;
+}
+
+bool _isOcclusion(Object? data) {
+  try {
+    return data is String && data.startsWith('{') && (jsonDecode(data) as Map)['io'] == true;
+  } on FormatException {
+    return false;
+  }
+}
+
+String? _occlusionLabel(Object? data, int ask) {
+  try {
+    return ((jsonDecode(data as String) as Map)['labels'] as Map?)?['$ask'] as String?;
+  } on FormatException {
+    return null;
+  }
 }
 
 ({Map<String, Object?> media, String original, String question, String answer})? _ownRegion(Object? data) {

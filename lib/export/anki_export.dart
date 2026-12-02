@@ -40,6 +40,10 @@ class AnkiCard {
   final Map<String, Object?>? regionMedia;
   final Uint8List? original;
 
+  /// For a card of covers over a picture that Anki can show itself: the covers of the picture, which one this card asks for. The card
+  /// then goes into an Anki "Image Occlusion" note (one note for the picture, a card for each cover) instead of two pre-covered pictures.
+  final AnkiOcclusion? occlusion;
+
   const AnkiCard(
       {required this.id,
       required this.deck,
@@ -51,15 +55,20 @@ class AnkiCard {
       this.frontPicture,
       this.backPicture,
       this.regionMedia,
-      this.original});
+      this.original,
+      this.occlusion});
+
+  /// This card as one of the covers of [occlusion].
+  AnkiCard withOcclusion(AnkiOcclusion occlusion) => AnkiCard(
+      id: id, deck: deck, front: front, back: back, source: source, schedule: schedule, cloze: cloze, frontPicture: frontPicture, backPicture: backPicture, regionMedia: regionMedia, original: original, occlusion: occlusion);
 
   /// This card with pictures.
   AnkiCard withPictures({Uint8List? front, Uint8List? back}) => AnkiCard(
-      id: id, deck: deck, front: this.front, back: this.back, source: source, schedule: schedule, cloze: cloze, frontPicture: front, backPicture: back, regionMedia: regionMedia, original: original);
+      id: id, deck: deck, front: this.front, back: this.back, source: source, schedule: schedule, cloze: cloze, frontPicture: front, backPicture: back, regionMedia: regionMedia, original: original, occlusion: occlusion);
 
   /// This card with what it takes to make it again here.
   AnkiCard withRegion(Map<String, Object?> media, Uint8List original) => AnkiCard(
-      id: id, deck: deck, front: front, back: back, source: source, schedule: schedule, cloze: cloze, frontPicture: frontPicture, backPicture: backPicture, regionMedia: media, original: original);
+      id: id, deck: deck, front: front, back: back, source: source, schedule: schedule, cloze: cloze, frontPicture: frontPicture, backPicture: backPicture, regionMedia: media, original: original, occlusion: occlusion);
 
   /// [review] with the deck named [deck] and a [source] line (the page is one-based there).
   factory AnkiCard.of(ReviewCard review, {required String deck}) => AnkiCard(
@@ -73,9 +82,36 @@ class AnkiCard {
       );
 }
 
+/// The covers of a picture for Anki's Image Occlusion note type: the picture as it was taken, the covers (left, top, width, height as
+/// parts of it; an empty one is left out), whether all are covered while one is asked, and the cover this card asks for (zero-based).
+class AnkiOcclusion {
+  final Uint8List image;
+  final String pictureId;
+  final List<List<double>> masks;
+  final bool hideAll;
+  final int ask;
+
+  const AnkiOcclusion({required this.image, required this.pictureId, required this.masks, required this.hideAll, required this.ask});
+}
+
+/// The Occlusion field of an Image Occlusion note: a cloze number for each cover (the number of its place in the list), the shape
+/// with its part of the picture as Anki writes it (`left=.1:top=.2:width=.3:height=.1`; `oi=1` keeps the other covers on).
+String ankiOcclusionText(List<List<double>> masks, {required bool hideAll}) {
+  String n(double v) {
+    final t = v.clamp(0.0, 1.0).toStringAsFixed(4);
+    return t.startsWith('0.') ? t.substring(1) : t;
+  }
+
+  return [
+    for (final (i, m) in masks.indexed)
+      if (!RegionCard.isEmptyMask(m)) '{{c${i + 1}::image-occlusion:rect:left=${n(m[0])}:top=${n(m[1])}:width=${n(m[2])}:height=${n(m[3])}${hideAll ? ':oi=1' : ''}}}',
+  ].join('<br>');
+}
+
 /// The ids of the note types (front and back; cloze): always the same, so that Anki keeps one type each however often a package is imported.
 const _modelId = 1730000000001;
 const _clozeModelId = 1730000000002;
+const _occlusionModelId = 1730000000003;
 const _rootDeckDefault = 'Notation';
 
 String _html(String s) => const HtmlEscape(HtmlEscapeMode.element).convert(s).replaceAll('\n', '<br>');
@@ -183,6 +219,45 @@ Map<String, Object?> _clozeModel(int deckId, int now) => {
       'type': 1,
     };
 
+/// The Image Occlusion note type as Anki 23.10 and later make it (a cloze type with these five fields; the picture and the covers are
+/// drawn by Anki's own script in the card): an Anki before that shows the picture with no covers.
+Map<String, Object?> _occlusionModel(int deckId, int now) {
+  const picture = '{{#Header}}<div>{{Header}}</div>{{/Header}}\n'
+      '<div style="display: none">{{cloze:Occlusion}}</div>\n'
+      '<div id="err"></div>\n'
+      '<div id="image-occlusion-container">\n    {{Image}}\n    <canvas id="image-occlusion-canvas"></canvas>\n</div>\n'
+      '<script>\ntry {\n    anki.imageOcclusion.setup();\n} catch (exc) {\n'
+      '    document.getElementById("err").innerHTML = `Error loading image occlusion. Is your Anki version up to date?<br><br>\${exc}`;\n}\n</script>\n';
+  return {
+    ..._model(deckId, now),
+    'css': '$_css\n#image-occlusion-canvas {\n    --inactive-shape-color: #ffeba2;\n    --active-shape-color: #ff8e8e;\n    --inactive-shape-border: 1px #ff8e8e;\n'
+        '    --active-shape-border: 1px #ff8e8e;\n    --highlight-shape-color: #ff8e8e00;\n    --highlight-shape-border: 1px #ff8e8e;\n}\n'
+        '#image-occlusion-container {\n    position: relative;\n    width: 100%;\n}\n#image-occlusion-container img {\n    width: 100%;\n    height: 100%;\n}\n'
+        '#image-occlusion-container canvas {\n    position: absolute;\n    top: 0;\n    left: 0;\n    width: 100%;\n    height: 100%;\n}',
+    'flds': [
+      for (final (i, name) in const ['Occlusion', 'Image', 'Header', 'Back Extra', 'Comments'].indexed)
+        {'font': 'Arial', 'media': <Object?>[], 'name': name, 'ord': i, 'rtl': false, 'size': 20, 'sticky': false},
+    ],
+    'id': _occlusionModelId,
+    'name': 'Notation: Image Occlusion',
+    'req': [
+      [0, 'any', [0]],
+    ],
+    'tmpls': [
+      {
+        'afmt': '$picture<div><button id="toggle">Toggle Masks</button></div>\n{{#Back Extra}}<div>{{Back Extra}}</div>{{/Back Extra}}\n{{#Comments}}<div>{{Comments}}</div>{{/Comments}}',
+        'bafmt': '',
+        'bqfmt': '',
+        'did': null,
+        'name': 'Image Occlusion',
+        'ord': 0,
+        'qfmt': picture,
+      },
+    ],
+    'type': 1,
+  };
+}
+
 Map<String, Object?> _deck(int id, String name, int now) => {
       'collapsed': false,
       'conf': 1,
@@ -275,6 +350,7 @@ Future<Uint8List> ankiPackage(List<AnkiCard> cards, {required Directory workDire
           'models': jsonEncode({
             '$_modelId': _model(deckIds.values.firstOrNull ?? 1, nowSeconds),
             '$_clozeModelId': _clozeModel(deckIds.values.firstOrNull ?? 1, nowSeconds),
+            '$_occlusionModelId': _occlusionModel(deckIds.values.firstOrNull ?? 1, nowSeconds),
           }),
           'decks': jsonEncode(decks),
           'dconf': jsonEncode(_deckConfiguration),
@@ -284,6 +360,13 @@ Future<Uint8List> ankiPackage(List<AnkiCard> cards, {required Directory workDire
         var position = 0;
         // the cards of one cloze text share a note
         final clozeNotes = <(String, String), int>{};
+        // the cards of one picture's covers share a note (the labels under the covers go into its Comments)
+        final occlusionNotes = <(String, String, bool), int>{};
+        final occlusionLabels = <(String, String, bool), Map<int, String>>{};
+        for (final c in cards) {
+          final o = c.occlusion;
+          if (o != null && c.back.trim().isNotEmpty) (occlusionLabels[(c.deck, o.pictureId, o.hideAll)] ??= {})[o.ask] = c.back.trim();
+        }
         // (a picture is a file of the package, named by its bytes, and shown by an img tag in the field)
         String withPicture(Uint8List? png, String field) {
           if (png == null) return field;
@@ -299,6 +382,57 @@ Future<Uint8List> ankiPackage(List<AnkiCard> cards, {required Directory workDire
           return name;
         }
         for (final c in cards) {
+          final o = c.occlusion;
+          if (o != null) {
+            final key = (c.deck, o.pictureId, o.hideAll);
+            var noteId = occlusionNotes[key];
+            if (noteId == null) {
+              noteId = occlusionNotes[key] = next++;
+              final labels = occlusionLabels[key] ?? const {};
+              final occlusion = ankiOcclusionText(o.masks, hideAll: o.hideAll);
+              final image = withPicture(o.image, '');
+              await txn.insert('notes', {
+                'id': noteId,
+                'guid': sha1.convert(utf8.encode('occlusion\n${c.deck}\n${o.pictureId}\n${o.hideAll}')).toString().substring(0, 20),
+                'mid': _occlusionModelId,
+                'mod': nowSeconds,
+                'usn': -1,
+                'tags': ' ${_tag(c.deck)} ',
+                'flds': [occlusion, image, '', '', [for (final e in (labels.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))) '${e.key + 1}: ${ankiField(e.value)}'].join('<br>')].join('\x1f'),
+                'sfld': occlusion,
+                'csum': _checksum(occlusion),
+                'flags': 0,
+                'data': c.regionMedia == null
+                    ? ''
+                    : jsonEncode({'notation': 1, 'io': true, 'media': c.regionMedia, 'original': originalOf(c.original), 'question': '', 'answer': '', 'labels': {for (final e in labels.entries) '${e.key}': e.value}}),
+              });
+            }
+            final cardId = next++;
+            final s = c.schedule;
+            final learned = s.reps > 0 || s.lapses > 0;
+            final dueDay = s.due == null ? today : ((s.due!.millisecondsSinceEpoch ~/ 1000 - created) / 86400).floor();
+            await txn.insert('cards', {
+              'id': cardId,
+              'nid': noteId,
+              'did': deckIds[c.deck]!,
+              'ord': o.ask,
+              'mod': nowSeconds,
+              'usn': -1,
+              'type': learned ? 2 : 0,
+              'queue': learned ? 2 : 0,
+              'due': learned ? (dueDay < 0 ? 0 : dueDay) : ++position,
+              'ivl': learned ? (s.interval < 1 ? 1 : s.interval.round()) : 0,
+              'factor': learned ? (s.ease * 1000).round() : 0,
+              'reps': s.reps,
+              'lapses': s.lapses,
+              'left': 0,
+              'odue': 0,
+              'odid': 0,
+              'flags': 0,
+              'data': '',
+            });
+            continue;
+          }
           final front = withPicture(c.frontPicture, ankiField(c.front)), back = withPicture(c.backPicture, ankiField(c.back)), source = _html(c.source);
           final shared = c.cloze == null ? null : clozeNotes[(c.deck, c.front)];
           final noteId = shared ?? next++, cardId = next++;

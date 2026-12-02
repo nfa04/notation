@@ -36,6 +36,9 @@ class CardRepository {
   /// The source of cards made from the facts of all notes.
   static const graphSource = 'graph';
 
+  /// The source of cards made from a picture that is no part of a note (see `OcclusionEditor`).
+  static const pictureSource = 'pictures';
+
   final Database _db;
 
   /// Where the retention the person chose is kept (synced to their other devices); null: always the default.
@@ -294,6 +297,54 @@ class CardRepository {
         _pictures.remove(id);
       }
     }
+  }
+
+  /// The cards of [source] that cover parts of [picture], by the cover each asks for (the picture cards with no cover are left out).
+  Future<Map<int, ReviewCard>> occlusionCards(String source, String picture) async {
+    final out = <int, ReviewCard>{};
+    for (final c in await all(source: source)) {
+      final r = RegionCard.of(c.card);
+      if (r != null && r.picture == picture && r.ask >= 0 && !r.reverse) out[r.ask] = c;
+    }
+    return out;
+  }
+
+  /// Makes, updates and removes the cards of the covers [base] holds ([RegionCard.masks], empty slots for covers that were taken away)
+  /// on its picture, for [source]. A cover keeps its card (and the card its history) as long as it keeps its place in the list; the card
+  /// of a cover that is gone is removed. [labels] are what is under each cover, the answers. The answer is how many cards were
+  /// (added, updated, removed).
+  Future<({int added, int updated, int removed})> saveOcclusion(String source, RegionCard base, {List<String> labels = const [], DateTime? now}) async {
+    final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final existing = await occlusionCards(source, base.picture);
+    final rev = existing.values.fold<int>(0, (m, c) => RegionCard.of(c.card)!.rev > m ? RegionCard.of(c.card)!.rev : m) + 1;
+    var added = 0, updated = 0;
+    final gone = <String>[];
+    await _db.transaction((txn) async {
+      for (final i in existing.keys) {
+        if (i >= base.masks.length || RegionCard.isEmptyMask(base.masks[i])) gone.add(existing[i]!.id);
+      }
+      for (final (i, m) in base.masks.indexed) {
+        if (RegionCard.isEmptyMask(m)) continue;
+        final card = base.withCovers(base.masks, hideAll: base.hideAll, rev: rev, ask: i).card(answer: i < labels.length ? labels[i].trim() : '');
+        final row = _row(source, card);
+        if (existing.containsKey(i)) {
+          final n = await txn.update('review_cards', {for (final k in ['front', 'back', 'page', 'kind', 'media']) k: row[k]}, where: 'id = ?', whereArgs: [row['id']]);
+          if (n > 0) updated++;
+        } else {
+          await txn.insert('review_cards', {...row, 'due': at, 'created_at': at}, conflictAlgorithm: ConflictAlgorithm.ignore);
+          await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['card', row['id']]);
+          added++;
+        }
+      }
+      for (final id in gone) {
+        await txn.delete('review_cards', where: 'id = ?', whereArgs: [id]);
+        await txn.delete('review_log', where: 'card_id = ?', whereArgs: [id]);
+        await txn.insert('sync_tombstones', {'kind': 'card', 'id': id, 'deleted_at': at}, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+    if (gone.isNotEmpty) await _prunePictures();
+    _changed();
+    return (added: added, updated: updated, removed: gone.length);
   }
 
   /// Tells the other devices that these cards were deleted (see `CardSync`).

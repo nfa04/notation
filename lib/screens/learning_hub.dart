@@ -11,6 +11,7 @@ import '../review/course.dart';
 import '../review/grades.dart';
 import '../review/study_planner.dart';
 import 'course_header.dart';
+import 'occlusion_editor.dart';
 import 'review_export.dart';
 import 'review_view.dart';
 import 'study_plan_detail.dart';
@@ -20,6 +21,7 @@ import 'study_session_screen.dart';
 /// The name of a source of cards as a person reads it: the note's title, "Facts of the graph", or the Anki deck.
 String cardSourceName(String source, Map<String, String> titles) {
   if (source == CardRepository.graphSource) return tr('Facts of the graph');
+  if (source == CardRepository.pictureSource) return tr('Pictures');
   if (source.startsWith(ankiSourcePrefix)) return tr('Anki: {deck}', {'deck': source.substring(ankiSourcePrefix.length)});
   return titles[source] ?? tr('A deleted note');
 }
@@ -76,7 +78,7 @@ class _LearningHubState extends State<LearningHub> {
     final cards = widget.cards;
     if (cards == null) return;
     final counts = await cards.sourceCounts();
-    final titles = counts.keys.any((s) => s != CardRepository.graphSource && !s.startsWith(ankiSourcePrefix))
+    final titles = counts.keys.any((s) => s != CardRepository.graphSource && s != CardRepository.pictureSource && !s.startsWith(ankiSourcePrefix))
         ? {for (final n in await widget.repository.listNotes()) n.id: n.shownTitle}
         : const <String, String>{};
     final decks = <_Deck>[
@@ -137,6 +139,14 @@ class _LearningHubState extends State<LearningHub> {
                 label: const Text('Import from Anki'),
                 onPressed: () async {
                   if (await importCardsFromAnki(context, widget.cards!) != null) _load();
+                },
+              ),
+              TextButton.icon(
+                key: const ValueKey('hub-new-occlusion'),
+                icon: const Icon(Symbols.select),
+                label: const Text('New occlusion card from picture...'),
+                onPressed: () async {
+                  if (await newOcclusionFromPicture(context, widget.cards!) != null) _load();
                 },
               ),
               if (_decks?.isNotEmpty ?? false)
@@ -271,7 +281,7 @@ class _LearningHubState extends State<LearningHub> {
         ListTile(
           key: ValueKey('deck-${d.source}'),
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: Icon(d.source == CardRepository.graphSource ? Symbols.hub : (d.source.startsWith(ankiSourcePrefix) ? Symbols.file_download : Symbols.description)),
+          leading: Icon(d.source == CardRepository.graphSource ? Symbols.hub : (d.source == CardRepository.pictureSource ? Symbols.image : d.source.startsWith(ankiSourcePrefix) ? Symbols.file_download : Symbols.description)),
           title: Text.verbatim(d.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text.verbatim('${trCount(d.count, '{n} card', '{n} cards')} · ${d.due == 0 ? tr('none due') : tr('{n} due', {'n': d.due})}',
               style: TextStyle(color: d.due > 0 ? scheme.primary : scheme.onSurfaceVariant)),

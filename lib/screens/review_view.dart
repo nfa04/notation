@@ -10,6 +10,7 @@ import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../review/study_planner.dart';
 import 'card_picture.dart';
+import 'occlusion_editor.dart';
 import 'review_export.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -128,6 +129,17 @@ class _ReviewScreenState extends State<ReviewScreen> {
       appBar: AppBar(
         title: const Text('Review cards'),
         actions: [
+          if (queue != null && queue.isNotEmpty && RegionCard.of(queue.first.card) != null)
+            IconButton(
+              key: const ValueKey('edit-occlusion'),
+              tooltip: tr('Add boxes...'),
+              icon: const Icon(Symbols.select),
+              onPressed: () async {
+                final c = queue.first;
+                final edited = await openOcclusionEditor(context, widget.cards, source: c.source, existing: RegionCard.of(c.card));
+                if (edited != null && mounted) _load();
+              },
+            ),
           IconButton(
             key: const ValueKey('import-anki'),
             tooltip: tr('Import from Anki'),

@@ -160,6 +160,13 @@ class CardSync {
 
   static String _canon(Object? o) => jsonEncode(o);
 
+  static int _rev(Object? media) => media is String ? (_decode(media)?['rev'] as num?)?.toInt() ?? 0 : 0;
+
+  static bool _theirsFirst(Map<String, Object?> theirs, Map<String, Object?> mine) {
+    final a = _rev(theirs['m']), b = _rev(mine['m']);
+    return a != b ? a > b : _canon(theirs).compareTo(_canon(mine)) < 0;
+  }
+
   /// Merges a deck of [source] that came from another device into the one here; the answer is how many cards changed. What is sent is
   /// not trusted: a card that is not of the deck's shape is left out.
   Future<int> applyDeck(String source, List<Object?> theirs) async {
@@ -185,7 +192,8 @@ class CardSync {
         final media = t['m'] is String ? t['m'] as String : null;
         final theirContent = <String, Object?>{'f': front, 'b': back, 'k': kind, 'm': media, 'p': t['p'] is int ? t['p'] : null, 'c': created};
         final myContent = here == null ? null : <String, Object?>{'f': here['f'], 'b': here['b'], 'k': here['k'], 'm': here['m'], 'p': here['p'], 'c': here['c']};
-        final content = myContent == null || _canon(theirContent).compareTo(_canon(myContent)) < 0 ? theirContent : myContent;
+        // (a card whose covers were edited carries a higher `rev`: that version wins on both devices)
+        final content = myContent == null || _theirsFirst(theirContent, myContent) ? theirContent : myContent;
         final start = here == null || _canon(base).compareTo(_canon(here['base'])) < 0 ? base : here['base'] as Map;
         if (here != null && union.length == myLog.length && identical(content, myContent) && identical(start, here['base'])) continue;
         final s = replaySchedule(CardSchedule.fromJson(start), [for (final (at, r) in union) (at, Recall.values[r - 1])], fsrs);
