@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/semantics.dart';
 
 import '../ai/text_provider.dart';
 import '../export/file_dialogs.dart';
@@ -161,11 +162,18 @@ class _GraphViewState extends State<GraphView> {
     _seenFinished = widget.service.finished;
     _seenMade = widget.service.lastMade;
     widget.service.addListener(_changed);
+    SemanticsBinding.instance.addSemanticsEnabledListener(_semanticsChanged);
     _load();
+  }
+
+  /// A screen reader was switched on or off: the nodes are items of its list only while one is on.
+  void _semanticsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    SemanticsBinding.instance.removeSemanticsEnabledListener(_semanticsChanged);
     widget.service.removeListener(_changed);
     _search.dispose();
     _controller.dispose();
@@ -1236,10 +1244,23 @@ _graphMenu(g),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapUp: (d) => setState(() => _selected = _hit(g, d.localPosition + Offset(minX, minY))),
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  size: size,
-                  painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, added: _activeCompare == null ? null : {..._activeCompare!.diff.added}, changed: _activeCompare == null ? null : {..._activeCompare!.diff.changed}),
+              // (the nodes are the items of a list for a screen reader: see [_nodeItems])
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                role: SemanticsRole.list,
+                label: trCount(_through(g).count(g), 'Graph, {n} node', 'Graph, {n} nodes'),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: size,
+                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, added: _activeCompare == null ? null : {..._activeCompare!.diff.added}, changed: _activeCompare == null ? null : {..._activeCompare!.diff.changed}),
+                      ),
+                    ),
+                    ..._nodeItems(g, Offset(minX, minY)),
+                  ],
                 ),
               ),
             ),
@@ -1247,6 +1268,38 @@ _graphMenu(g),
         );
       },
     );
+  }
+
+  /// The most nodes a screen reader is told of (the biggest first): a graph of thousands would make a list nobody can use.
+  static const _readableNodes = 400;
+
+  /// The nodes as the items of a list for a screen reader, each over its place on the picture: its label and how many links it has;
+  /// a tap by the reader is a tap on the node.
+  List<Widget> _nodeItems(KnowledgeGraph g, Offset origin) {
+    if (!SemanticsBinding.instance.semanticsEnabled) return const []; // (nothing to build when no screen reader is on)
+    final f = _through(g);
+    final links = List<int>.filled(g.nodes.length, 0);
+    for (final e in f.edges) {
+      links[e.a]++;
+      links[e.b]++;
+    }
+    final shown = [for (var i = 0; i < g.nodes.length; i++) if (f.shows(i)) i]..sort((a, b) => g.nodes[b].size.compareTo(g.nodes[a].size));
+    return [
+      for (final i in shown.take(_readableNodes))
+        Positioned.fromRect(
+          key: ValueKey('graph-node-${g.nodes[i].id}'),
+          rect: Rect.fromCircle(center: Offset(g.nodes[i].x, g.nodes[i].y) - origin, radius: 5.0 * g.nodes[i].size + 8),
+          child: Semantics(
+            role: SemanticsRole.listItem,
+            container: true,
+            button: true,
+            selected: _selected == i,
+            label: '${g.nodes[i].label}, ${trCount(links[i], '{n} link', '{n} links')}',
+            onTap: () => setState(() => _selected = i),
+            child: const SizedBox.expand(),
+          ),
+        ),
+    ];
   }
 
   int? _hit(KnowledgeGraph g, Offset p) {

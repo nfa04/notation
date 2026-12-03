@@ -29,6 +29,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph, RenderRepaintBoundary, ScrollCacheExtent;
 import '../pdf/pdf_content_editor.dart';
@@ -335,6 +336,7 @@ part 'editor_onion_skin.dart';
 part 'editor_free_transform.dart';
 part 'editor_ora_export.dart';
 part 'editor_board.dart';
+part 'editor_semantics.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.

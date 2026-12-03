@@ -868,7 +868,7 @@ class _FolderViewState extends State<FolderView> {
               : InkWell(
                   key: ValueKey('tag-toggle-${n.tag}'),
                   onTap: () => setState(() => open ? _expanded.remove('$_tagPrefix${n.tag}') : _expanded.add('$_tagPrefix${n.tag}')),
-                  child: Icon(open ? Symbols.expand_more : Symbols.chevron_right, size: 18),
+                  child: Tooltip(message: tr(open ? 'Collapse' : 'Expand'), child: Icon(open ? Symbols.expand_more : Symbols.chevron_right, size: 18)),
                 ),
           title: Text.verbatim(tagLeaf(n.tag), overflow: TextOverflow.ellipsis),
           trailing: Text('${n.notes}', style: const TextStyle(fontSize: 12)),
@@ -926,7 +926,7 @@ class _FolderViewState extends State<FolderView> {
                 ? InkWell(
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => setState(() => expanded ? _expanded.remove(f.id) : _expanded.add(f.id)),
-                    child: Icon(expanded ? Symbols.expand_more : Symbols.chevron_right, size: 22),
+                    child: Tooltip(message: tr(expanded ? 'Collapse' : 'Expand'), child: Icon(expanded ? Symbols.expand_more : Symbols.chevron_right, size: 22)),
                   )
                 : const SizedBox(width: 22),
             Icon(expanded ? Symbols.folder_open : Symbols.folder, size: 20),

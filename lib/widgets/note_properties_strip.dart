@@ -219,7 +219,7 @@ class _PropertyDialogState extends State<_PropertyDialog> {
         return TextField(
           key: const ValueKey('property-value'),
           controller: _value,
-          decoration: InputDecoration(labelText: tr('Value'), hintText: tr('YYYY-MM-DD'), suffixIcon: IconButton(icon: const Icon(Symbols.calendar_month), onPressed: _pickDate)),
+          decoration: InputDecoration(labelText: tr('Value'), hintText: tr('YYYY-MM-DD'), suffixIcon: IconButton(tooltip: tr('Pick a date'), icon: const Icon(Symbols.calendar_month), onPressed: _pickDate)),
         );
       case PropertyType.select:
       case PropertyType.multiSelect:

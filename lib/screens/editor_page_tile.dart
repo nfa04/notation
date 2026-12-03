@@ -1228,6 +1228,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: Colors.black.withValues(alpha: 0.10)))),
             ),
           ),
+          _pageSemanticsLayer(pageIndex, pageHeight), // (what a screen reader says of the page)
         ],
       ),
     );
