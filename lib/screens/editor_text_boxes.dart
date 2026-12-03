@@ -23,14 +23,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
   /// Touch and pen are not counted: they keep the double tap and the long press.
   bool _tripleClick(PointerDownEvent e) {
     if (e.kind != PointerDeviceKind.mouse || (e.buttons & kPrimaryMouseButton) == 0) return false;
-    final now = DateTime.now();
-    final near = (e.localPosition - _lastClickAt).distance < 8;
-    _clicks = near && now.difference(_lastClickTime) < const Duration(milliseconds: 500) ? _clicks + 1 : 1;
-    _lastClickTime = now;
-    _lastClickAt = e.localPosition;
-    if (_clicks < 3) return false;
-    _clicks = 0;
-    return true;
+    return _boxes.click(e.localPosition, DateTime.now());
   }
 
   // ---- pasting (the keys that ask for it are in editor_shortcuts.dart)
@@ -151,12 +144,14 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
     final shown = _laidOutHeight(box) ?? box.size.height;
     final height = (_resizeFrom ?? shown) + delta.dy;
     _resizeFrom = height;
-    setState(() {
-      box.size = Size(
-        (box.size.width + delta.dx).clamp(_minBoxWidth, math.max(_minBoxWidth, _paperWidth - box.position.dx)),
-        math.max(0.0, height),
-      );
-    });
+    // (no build of the editor: the boxes listen to the controller and the lines that join boxes are painted again)
+    box.size = Size(
+      (box.size.width + delta.dx).clamp(_minBoxWidth, math.max(_minBoxWidth, _paperWidth - box.position.dx)),
+      math.max(0.0, height),
+    );
+    _boxes.resized();
+    _inkTick.value++;
+    _scheduleSave();
   }
 
   Widget _buildFloatingTextBox(TextBoxWidgetModel box) {
@@ -210,7 +205,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                   onDragUpdate: (delta) => _resizeBox(box, delta),
                   onDragEnd: () {
                     _resizeFrom = null;
-                    _scheduleSave();
+                    setState(() {}); // (what else shows the box's size is built once, at the end)
                   },
                   child: MouseRegion(
                     cursor: SystemMouseCursors.resizeDownRight,
@@ -238,8 +233,9 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
 
   Widget _floatingTextBoxBody(TextBoxWidgetModel box, bool isSelected) {
     if (isSelected) box.controller.useSpelling(widget.spell); // (the lines under misspelled words show while it is edited)
-    return Builder(
-      builder: (context) {
+    return ListenableBuilder(
+      listenable: _boxes,
+      builder: (context, _) {
         return Container(
           key: _boxKeys.putIfAbsent(box.id, () => GlobalKey()),
           width: box.size.width,

@@ -16,7 +16,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
     _live?.wantMathCheck(want); // (a guest: the host reads by lines for it)
     _startInk().then((_) {
       if (!mounted) return;
-      setState(() => _marks = want ? _currentMarks() : const []);
+      _inkShows(() => _marks = want ? _currentMarks() : const []);
     });
   }
 
@@ -43,7 +43,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
   void _refreshMarks() {
     final marks = _currentMarks();
     if (marks.length == _marks.length && !marks.asMap().entries.any((e) => e.value.key != _marks[e.key].key || !identical(e.value.check, _marks[e.key].check) || e.value.doubtful != _marks[e.key].doubtful || e.value.latex != _marks[e.key].latex || e.value.rect != _marks[e.key].rect)) return;
-    if (mounted) setState(() => _marks = marks);
+    if (mounted) _inkShows(() => _marks = marks);
   }
 
   /// The marks of one page, beside the lines they are about.

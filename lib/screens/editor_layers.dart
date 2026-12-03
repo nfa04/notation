@@ -138,20 +138,32 @@ extension _EditorLayers on _FixedPageNoteEditorState {
   /// How many drawings, boxes and pictures are selected.
   int get _selectedCount => _selection.length + _groupBoxes.length + _groupImages.length + (_activeSelectedBox != null ? 1 : 0) + (_selectedImage != null ? 1 : 0);
 
-  void _setLayers(LayerStack layers, String active) => setState(() {
-        _layers = layers;
-        _activeLayer = active;
-        _dropClosedFromSelection();
-      });
+  void _setLayers(LayerStack layers, String active) {
+    final before = _lay.look;
+    _layers = layers;
+    _activeLayer = active;
+    // only opacities moved (a slider is dragged): the panel and the pages show it, the editor's own build has nothing new to show
+    // (the pages of a written document and a presentation are not pages that listen, so they take a build)
+    if (_lay.look == before && _mode != CanvasInteractionMode.document && !_presenting) {
+      _lay.changed();
+      _scheduleSave();
+      return;
+    }
+    setState(_dropClosedFromSelection);
+    _lay.changed();
+  }
 
-  Widget _layersPanel({required VoidCallback onClose}) => LayersPanel(
-        key: const ValueKey('layers-panel'),
-        layers: _layers,
-        active: _drawingLayer.id,
-        selectedCount: _selectedCount,
-        onChanged: _setLayers,
-        onMoveSelection: _moveSelectionToLayer,
-        onClose: onClose,
+  Widget _layersPanel({required VoidCallback onClose}) => ListenableBuilder(
+        listenable: _lay,
+        builder: (context, _) => LayersPanel(
+          key: const ValueKey('layers-panel'),
+          layers: _layers,
+          active: _drawingLayer.id,
+          selectedCount: _selectedCount,
+          onChanged: _setLayers,
+          onMoveSelection: _moveSelectionToLayer,
+          onClose: onClose,
+        ),
       );
 
   /// Puts what is selected (drawings, text boxes, pictures) on the layer [id], as one step to take back.

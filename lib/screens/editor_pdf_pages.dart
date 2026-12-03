@@ -67,7 +67,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
             // what is on the page, laid out as on the page and scaled down with it
             FittedBox(
               fit: BoxFit.fill,
-              child: SizedBox(width: basePageWidth, height: h, child: _previewContent(index, h)),
+              child: SizedBox(width: basePageWidth, height: h, child: ListenableBuilder(listenable: _lay, builder: (_, _) => _previewContent(index, h))),
             ),
           ]),
         ),

@@ -640,7 +640,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   /// is written, the rulers for its margins are with every page: across above it, down along its side.
   Widget _pageItem(int index) {
     final ruler = _rulerExtent;
-    final page = _presenceFrame(
+    final page = _presenceFramed(
       index,
       SizedBox(
         key: ValueKey('page-$index'),
@@ -723,7 +723,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   double get _rulerExtent => _mode == CanvasInteractionMode.document && !_infinite ? MarginRuler.height : 0.0;
 
   /// The tile of page [index] ([data] is its PDF page, null for a blank one), built again on its own while something on it is moved.
-  Widget _scopedTile(int index, PdfPageData? data) => _SelectionScoped(index: index, controller: _sel, build: () => _buildPageTile(index, data));
+  Widget _scopedTile(int index, PdfPageData? data) => _SelectionScoped(index: index, controller: _sel, also: _tileExtras, build: () => _buildPageTile(index, data));
 
   /// What is on page [index], at the size of the paper.
   Widget _pageContent(int index) {

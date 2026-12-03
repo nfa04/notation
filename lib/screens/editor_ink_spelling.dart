@@ -27,7 +27,7 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
       _inkSpellByBlock.clear();
     }
     final same = next.length == _inkSpelling.length && !next.asMap().entries.any((e) => e.value.key != _inkSpelling[e.key].key || e.value.word != _inkSpelling[e.key].word || e.value.correct != _inkSpelling[e.key].correct || e.value.unsure != _inkSpelling[e.key].unsure || e.value.rect != _inkSpelling[e.key].rect);
-    if (!same) setState(() => _inkSpelling = next);
+    if (!same) _inkShows(() => _inkSpelling = next);
   }
 
   /// Soon after the writing changed (a changed block has no reading until it is read again, and its underlines go).

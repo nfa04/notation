@@ -144,6 +144,9 @@ extension _EditorCollab on _FixedPageNoteEditorState {
     final reads = _inkReadsHere();
     final was = _inkWasReadingHere;
     final now = (reads, _reader.checksForOthers, _live?.hostReadsMaths ?? false);
+    // (the editor itself is built again when who reads changes, or the session ended; for who is here, who is on which page and the
+    // state of the link only what shows them is: the page frames, the dots by the scrollbar, the button)
+    final rebuild = now != was || s?.state == SessionState.ended;
     if (now != was) {
       _inkWasReadingHere = now;
       _tellLiveAboutMaths();
@@ -156,7 +159,8 @@ extension _EditorCollab on _FixedPageNoteEditorState {
       // (reading by lines, with the formula reader, or not: for the check here or for the others)
       if (now.$2 != was.$2 || now.$3 != was.$3) unawaited(_startInk());
     }
-    setState(() {});
+    if (rebuild) setState(() {});
+    _collab.changed();
     // someone new does not know the page yet (every message is sealed, so they are not sent for nothing)
     final people = s?.participants.length ?? 0;
     if (people != _announcedPeople) {
@@ -246,6 +250,9 @@ extension _EditorCollab on _FixedPageNoteEditorState {
       frames: frames, everyone: session?.participants ?? const [], bottomGap: 24 * _pageScale, child: page);
   }
 
+  /// [page] framed as [_presenceFrame] does, built again when the session says something changed and not the editor.
+  Widget _presenceFramed(int index, Widget page) => ListenableBuilder(listenable: _collab, builder: (context, _) => _presenceFrame(index, page));
+
   /// Dots beside the page scrollbar: who is on which of its stops (each sheet of the written document is one, see [_scrollStops]).
   List<({int page, Color color, String label})> _presenceMarkers() {
     final session = _live;
@@ -258,7 +265,9 @@ extension _EditorCollab on _FixedPageNoteEditorState {
   }
 
   /// The button for it in the top bar: shows how many are in the session.
-  Widget _liveButton() {
+  Widget _liveButton() => ListenableBuilder(listenable: _collab, builder: (context, _) => _liveButtonNow());
+
+  Widget _liveButtonNow() {
     final live = _live != null && _live!.state != SessionState.ended;
     final count = live ? _live!.participants.length : 0;
     return IconButton(

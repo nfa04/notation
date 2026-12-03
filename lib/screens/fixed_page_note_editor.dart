@@ -168,7 +168,12 @@ import '../models/canvas_view.dart';
 import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
+import 'audio_controller.dart';
+import 'collab_editor_controller.dart';
+import 'ink_reader_controller.dart';
+import 'layer_controller.dart';
 import 'selection_controller.dart';
+import 'text_box_controller.dart';
 import 'page_view_controller.dart';
 import 'panel_controller.dart';
 import 'tool_controller.dart';
@@ -678,25 +683,31 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// Who reads what as it was last seen (to see when that changes: a host that left, a guest that was left by its host, a guest that
   /// switched its maths check on, a host that can or cannot read formulas).
-  (bool, bool, bool) _inkWasReadingHere = (true, false, false);
+  (bool, bool, bool) get _inkWasReadingHere => _collab.readingHere;
+  set _inkWasReadingHere((bool, bool, bool) v) => _collab.readingHere = v;
 
-  /// The lines of maths that were checked, and who checks.
-  final _marker = MathMarker();
-  List<MathMark> _marks = const [];
+  /// What is shown of the handwriting reader's work: the marks of the maths check, the underlines of misspelled words and the timers
+  /// and flags that bring them up to date (see [InkReaderController]).
+  final _inkView = InkReaderController();
+  MathMarker get _marker => _inkView.marker;
+  List<MathMark> get _marks => _inkView.marks;
+  set _marks(List<MathMark> v) => _inkView.marks = v;
+  List<InkMisspelling> get _inkSpelling => _inkView.spelling;
+  set _inkSpelling(List<InkMisspelling> v) => _inkView.spelling = v;
+  Timer? get _spellTimer => _inkView.spellTimer;
+  set _spellTimer(Timer? v) => _inkView.spellTimer = v;
+  Map<String, List<InkMisspelling>> get _inkSpellByBlock => _inkView.spellByBlock;
+  bool get _inkRefreshDue => _inkView.refreshDue;
+  set _inkRefreshDue(bool v) => _inkView.refreshDue = v;
+  bool get _inkChipHidden => _inkView.chipHidden;
+  set _inkChipHidden(bool v) => _inkView.chipHidden = v;
+  Timer? get _marksTimer => _inkView.marksTimer;
+  set _marksTimer(Timer? v) => _inkView.marksTimer = v;
+  int get _inkSeen => _inkView.seen;
+  set _inkSeen(int v) => _inkView.seen = v;
 
-  /// The words of the handwriting that are not spelled right, and the timer that works them out again soon after a change.
-  List<InkMisspelling> _inkSpelling = const [];
-  Timer? _spellTimer;
-
-  /// The misspellings of each block of writing that has been read (by its page, key and text): a reading that arrives checks only
-  /// its own block, not the whole note again. Cleared when the dictionaries change.
-  final Map<String, List<InkMisspelling>> _inkSpellByBlock = {};
-
-  /// Whether the refresh after readings arrived is due at the next frame (see [_inkProgressed]).
-  bool _inkRefreshDue = false;
-
-  /// Whether the person hid the chip that says the writing is being read.
-  bool _inkChipHidden = false;
+  /// What the page tiles listen to besides the selection: the layers and what is shown of the readings.
+  late final Listenable _tileExtras = Listenable.merge([_lay, _inkView]);
 
   /// The dictionaries changed (a word added, a language on or off): every block is checked again. A method of the state, not of an
   /// extension, so that it is the same listener when it is taken off again.
@@ -1294,8 +1305,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   GuideSnapper? _snapper;
 
   /// The layers of the note, and the one new lines are drawn on (see `layers.dart`).
-  LayerStack _layers = LayerStack.plain;
-  String _activeLayer = baseLayerId;
+  final _lay = LayerController();
+  LayerStack get _layers => _lay.stack;
+  set _layers(LayerStack v) => _lay.stack = v;
+  String get _activeLayer => _lay.active;
+  set _activeLayer(String v) => _lay.active = v;
 
   /// What a line is repeated as (see [Symmetry]) and the repeats of the line being drawn, which are lines of their own.
   List<DrawingStroke> _symmetryCopies = [];
@@ -1399,8 +1413,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   FillGap _fillGap = FillGap.medium;
 
   /// The onion skin (see `editor_onion_skin.dart`): how many earlier pages show through, and whether the next one does.
-  int _onionBack = 0;
-  bool _onionNext = false;
+  int get _onionBack => _lay.onionBack;
+  set _onionBack(int v) => _lay.onionBack = v;
+  bool get _onionNext => _lay.onionNext;
+  set _onionNext(bool v) => _lay.onionNext = v;
 
   /// The pages (or the canvas) as they are shown, without the tools over them: what the eyedropper reads.
   final GlobalKey _surfaceKey = GlobalKey();
@@ -1425,7 +1441,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   ({DrawingStroke stroke, bool start, StrokeLink link, List<Offset> points})? _endGrab;
 
   /// When a box was last grown from the side of another one (see [_growBoxFrom]).
-  DateTime? _grewBoxAt;
+  DateTime? get _grewBoxAt => _boxes.grewAt;
+  set _grewBoxAt(DateTime? v) => _boxes.grewAt = v;
   Offset _shapeStart = Offset.zero;
 
   /// A pen/mouse is on the page: the list must not scroll under it. Set without a setState when the pen goes down and lifts (a build of
@@ -1565,11 +1582,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// built (a page full of writing, or of the words of a PDF, would make every move slow).
   final _inkTick = ValueNotifier<int>(0);
 
-  /// The marks of the maths check are looked at again a moment after a change, not at every one.
-  Timer? _marksTimer;
-
   final Map<int, List<TextBoxWidgetModel>> _textBoxesPerPage = {};
-  TextBoxWidgetModel? _activeSelectedBox;
+  final _boxes = TextBoxController();
+  TextBoxWidgetModel? get _activeSelectedBox => _boxes.active;
+  set _activeSelectedBox(TextBoxWidgetModel? v) => _boxes.active = v;
 
   final Map<int, List<PdfHighlight>> _highlightsPerPage = {};
   final Map<int, List<ImageItem>> _imagesPerPage = {};
@@ -1640,7 +1656,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<int, Offset> _touches = {};
   double _pinchStartDistance = 1, _pinchStartZoom = 1;
   double _panZoomStartZoom = 1;
-  DateTime _boxMadeAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime get _boxMadeAt => _boxes.madeAt;
+  set _boxMadeAt(DateTime v) => _boxes.madeAt = v;
   bool _zoomLaidOutSoon = false;
 
   Offset _areaDownAt = Offset.zero;
@@ -1741,12 +1758,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// How many saves failed one after the other (0: the last one went through).
   int _saveFailures = 0;
-  CollabSession? _live;
-  int _announcedPeople = 0; // how many were in the session when the page was last told
-  int? _announcedPage; // the page last told to the others in a live session
-  int _announcedSheet =
-      0; // and which sheet of it (the written document can be shown as several)
-  SessionState? _lastLiveState;
+  /// The live session this note takes part in, and what was last told to the others (see [CollabEditorController]).
+  final _collab = CollabEditorController();
+  CollabSession? get _live => _collab.session;
+  set _live(CollabSession? v) => _collab.session = v;
+  int get _announcedPeople => _collab.announcedPeople;
+  set _announcedPeople(int v) => _collab.announcedPeople = v;
+  int? get _announcedPage => _collab.announcedPage;
+  set _announcedPage(int? v) => _collab.announcedPage = v;
+  int get _announcedSheet => _collab.announcedSheet;
+  set _announcedSheet(int v) => _collab.announcedSheet = v;
+  SessionState? get _lastLiveState => _collab.lastState;
+  set _lastLiveState(SessionState? v) => _collab.lastState = v;
   /// The extensions whose brushes the note has lines of and that were told about already (once for each, as long as the editor is open).
   final _toldAboutExtensions = <String>{};
   EditorHooks? _hooks;
@@ -1882,21 +1905,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _recordingMeta = false;
   bool _favorite = false;
 
-  /// Plays the sounds of the note (made when first needed).
-  SoundPlayer? _soundPlayer;
-
-  /// The recording that goes on while the note is written (the lecture button), and where each element was written in the recordings
-  /// that were made (by the element's id).
-  LectureRecorder? _lecture;
-  Map<String, SoundPoint> _soundMarks = const {};
-  final Map<int, int> _lectureCounts = {};
-
-  /// Following the sound that plays: which recording it is (null: not one with marks, or not known yet), its marks in order, the
-  /// elements lit at this moment and the page they are on.
-  String? _followPath, _followAudioId;
-  SoundTimeline? _followTimeline;
-  final ValueNotifier<Set<String>> _followIds = ValueNotifier(const {});
-  int? _followPage;
+  /// The sounds of the note: the player (made when first needed), the recording that goes on while the note is written (the lecture
+  /// button), where each element was written in the recordings and the lines lit at this moment of the sound that plays.
+  late final _audio = AudioController(makePlayer: () => widget.soundPlayer?.call() ?? SoundPlayer(), recordingOf: _recordingOfFile, onLit: _litChanged);
+  SoundPlayer? get _soundPlayer => _audio.player;
+  LectureRecorder? get _lecture => _audio.lecture;
+  set _lecture(LectureRecorder? v) => _audio.lecture = v;
+  Map<String, SoundPoint> get _soundMarks => _audio.marks;
+  Map<int, int> get _lectureCounts => _audio.lectureCounts;
+  ValueNotifier<Set<String>> get _followIds => _audio.lit;
+  int? get _followPage => _audio.followedPage;
+  set _followPage(int? v) => _audio.followedPage = v;
 
   /// Other notes that have facts about what was written last (see [EchoIndex]), and the text that is looked through.
   List<Echo> _echoes = const [];
@@ -2150,8 +2169,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _live?.localChanged(); // what changed goes to the others, a moment later
   }
 
-  int _inkSeen = 0;
-
   /// Tells the reader only when the writing is not what it was: every setState comes here, and one that restarts the reader's idle wait
   /// for a tool switch or a selection would keep it from ever starting (a repeating setState used to starve it).
   void _inkMaybeChanged() {
@@ -2328,8 +2345,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void dispose() {
     _mouseMenu.remove();
     _pdfContentTimer?.cancel();
-    _soundPlayer?.dispose();
-    _followIds.dispose();
+    _audio.dispose();
+    _collab.dispose();
+    _inkView.dispose();
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
@@ -2361,6 +2379,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pickLoupe.dispose();
     _inkTick.dispose();
     _sel.dispose();
+    _boxes.dispose();
+    _lay.dispose();
     _panels.removeListener(_panelsChanged);
     _panels.dispose();
     _tools.removeListener(_toolsChanged);
@@ -2442,11 +2462,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool get _desktop =>
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS);
 
-  int _clicks = 0;
-  DateTime _lastClickTime = DateTime.fromMillisecondsSinceEpoch(0);
-  Offset _lastClickAt = Offset.zero;
-
-  String? _lastClipboardProblem;
+  String? get _lastClipboardProblem => _boxes.lastClipboardProblem;
+  set _lastClipboardProblem(String? v) => _boxes.lastClipboardProblem = v;
 
   void _setLoadingPdf(bool v) => setState(() => _isLoadingPdf = v);
 
@@ -2547,7 +2564,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                     bottom: 0,
                     width: 40,
                     child: AnimatedBuilder(
-                      animation: _textChanges,
+                      animation: Listenable.merge([_textChanges, _collab]),
                       builder: (context, _) => PageScrollbar(
                         controller: _pageScroll,
                         pageCount: _scrollStops,
@@ -2591,10 +2608,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
 
   /// The shape of each text box as it is drawn, to export it as big as it is here.
-  final Map<String, GlobalKey> _boxKeys = {};
+  Map<String, GlobalKey> get _boxKeys => _boxes.keys;
 
   /// Where a pull on the corner handle of [box] started: its height then.
-  double? _resizeFrom;
+  double? get _resizeFrom => _boxes.resizeFrom;
+  set _resizeFrom(double? v) => _boxes.resizeFrom = v;
 
 
 }

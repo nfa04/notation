@@ -5,14 +5,7 @@ final _noPlayer = ValueNotifier<int>(0);
 
 /// The sounds kept with the note, and reading the note into a sound file.
 extension _EditorAudio on _FixedPageNoteEditorState {
-  SoundPlayer get _sounds {
-    var player = _soundPlayer;
-    if (player == null) {
-      player = _soundPlayer = widget.soundPlayer?.call() ?? SoundPlayer();
-      player.addListener(_onSoundTick);
-    }
-    return player;
-  }
+  SoundPlayer get _sounds => _audio.sounds;
 
   Widget _audioButton() => ListenableBuilder(
         listenable: _soundPlayer ?? _noPlayer,
