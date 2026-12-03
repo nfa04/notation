@@ -213,7 +213,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
     return [
       const SizedBox(height: 8),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(
           key: ValueKey('math-check-look-again-$i'),
           icon: const Icon(Symbols.visibility),

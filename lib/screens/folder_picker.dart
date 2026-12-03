@@ -16,7 +16,7 @@ Future<(String?,)?> pickFolder(
 }) {
   Widget tile(String? id, String name, int depth) => ListTile(
         dense: true,
-        contentPadding: EdgeInsets.only(left: 16.0 + depth * 20, right: 16),
+        contentPadding: EdgeInsetsDirectional.only(start: 16.0 + depth * 20, end: 16),
         leading: Icon(id == null ? Symbols.home : Symbols.folder, size: 20),
         title: Text.verbatim(id == null ? tr(name) : name),
         selected: id == current,

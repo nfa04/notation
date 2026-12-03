@@ -250,7 +250,7 @@ class _SyncSettingsState extends State<SyncSettings> {
             ],
             const SizedBox(height: 8),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: s.temporary || kIsWeb
                   ? FilledButton.tonal(key: const ValueKey('sync-sign-out'), onPressed: _signOut, child: const Text('Sign out and forget everything here'))
                   : TextButton(key: const ValueKey('sync-leave'), onPressed: _leave, child: const Text('Leave this profile')),

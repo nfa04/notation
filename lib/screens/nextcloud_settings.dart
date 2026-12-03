@@ -259,7 +259,7 @@ class _NextcloudSettingsState extends State<NextcloudSettings> {
               )
             else
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: FilledButton.icon(
                   key: const ValueKey('nextcloud-browser-login'),
                   onPressed: _busy ? null : _browserLogin,

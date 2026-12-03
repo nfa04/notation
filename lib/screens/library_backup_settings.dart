@@ -186,7 +186,7 @@ class _LibraryBackupSettingsState extends State<LibraryBackupSettings> {
         ),
       const SizedBox(height: 12),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: FilledButton.icon(
           key: const ValueKey('backup-now'),
           onPressed: busy ? null : _backUp,
@@ -200,7 +200,7 @@ class _LibraryBackupSettingsState extends State<LibraryBackupSettings> {
       Text('Choose a backup file. Nothing is changed until you have looked at what is in it and said yes.', style: muted),
       const SizedBox(height: 12),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: OutlinedButton.icon(
           key: const ValueKey('restore-choose'),
           onPressed: busy ? null : _choose,
@@ -275,7 +275,7 @@ class _LibraryBackupSettingsState extends State<LibraryBackupSettings> {
           )
         else
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: FilledButton(key: const ValueKey('restore-start'), onPressed: busy ? null : () => setState(() => _step = _Step.confirm), child: const Text('Restore...')),
           ),
       ],

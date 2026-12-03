@@ -408,7 +408,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
             ),
           if ((_zoom - 1).abs() > 0.01)
             Padding(
-              padding: const EdgeInsets.only(right: 4),
+              padding: const EdgeInsetsDirectional.only(end: 4),
               child: TextButton(
                 key: const ValueKey('zoom-reset'),
                 style: TextButton.styleFrom(

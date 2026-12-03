@@ -360,7 +360,7 @@ class _SearchViewState extends State<SearchView> {
         padding: const EdgeInsets.only(top: 6),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           SizedBox(width: 84, child: Text.verbatim(label, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
-          Expanded(child: Align(alignment: Alignment.centerLeft, child: child)),
+          Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: child)),
         ]),
       );
 

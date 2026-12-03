@@ -99,7 +99,7 @@ class _RuleWriterState extends State<_RuleWriter> {
             onPressed: _writing || _request.text.trim().isEmpty ? null : _write,
             child: Text(tr('Write the rule')),
           ),
-          if (_writing) const Padding(padding: EdgeInsets.only(left: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
+          if (_writing) const Padding(padding: EdgeInsetsDirectional.only(start: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
           const Spacer(),
           TextButton(key: const ValueKey('rule-close'), onPressed: () => Navigator.pop(context), child: Text(tr('Close'))),
         ]),
@@ -142,7 +142,7 @@ class _RuleWriterState extends State<_RuleWriter> {
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: Text(trCount(drafts.rejected.length, '{n} line was left out', '{n} lines were left out')),
-                  children: [for (final r in drafts.rejected) Align(alignment: Alignment.centerLeft, child: Text.verbatim(r, style: const TextStyle(fontSize: 12)))],
+                  children: [for (final r in drafts.rejected) Align(alignment: AlignmentDirectional.centerStart, child: Text.verbatim(r, style: const TextStyle(fontSize: 12)))],
                 ),
             ]),
           ),

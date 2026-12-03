@@ -610,7 +610,7 @@ class _NoteFilesSettings extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
             key: const ValueKey('note-files-open'),
             onPressed: () async {
@@ -1180,7 +1180,7 @@ class _TellerPlanState extends State<_TellerPlan> {
           const SizedBox(height: 8),
           Row(children: [
             OutlinedButton(key: const ValueKey('math-precompile'), onPressed: _working ? null : _make, child: Text(_working ? tr('Preparing…') : tr('Precompile the formula plan'))),
-            if (_working) const Padding(padding: EdgeInsets.only(left: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+            if (_working) const Padding(padding: EdgeInsetsDirectional.only(start: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
           ]),
           const SizedBox(height: 8),
           Text(

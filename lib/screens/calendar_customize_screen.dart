@@ -189,7 +189,7 @@ class CalendarCustomizeScreen extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6),
         child: Row(children: [
           for (final c in palette)
-            Container(width: 16, height: 16, margin: const EdgeInsets.only(right: 4), decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+            Container(width: 16, height: 16, margin: const EdgeInsetsDirectional.only(end: 4), decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
         ]),
       );
 

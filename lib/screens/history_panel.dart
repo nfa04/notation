@@ -324,7 +324,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final viewing = _viewing, active = _active;
     return Padding(
       key: const ValueKey('branch-bar'),
-      padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 0),
       child: Row(children: [
         Icon(Symbols.account_tree, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
         const SizedBox(width: 8),
@@ -758,7 +758,7 @@ class _VersionViewState extends State<_VersionView> {
                       final from = blame.lineOrigin[i];
                       final color = blameColor(from, total);
                       return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Container(width: 4, height: 18, margin: const EdgeInsets.only(right: 8), color: color),
+                        Container(width: 4, height: 18, margin: const EdgeInsetsDirectional.only(end: 8), color: color),
                         Expanded(child: Text.verbatim(blame.lines[i].isEmpty ? ' ' : blame.lines[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
                         if (from >= 0 && from < total)
                           Text.verbatim(_when(context, blame.versions[from].at), style: TextStyle(fontSize: 11, color: Theme.of(context,).colorScheme.onSurfaceVariant)),

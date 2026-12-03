@@ -440,7 +440,7 @@ class _BrushDesignerState extends State<BrushDesigner> {
                 tilePadding: EdgeInsets.zero,
                 dense: true,
                 title: Text(tr('Brushes that came with notes ({n})', {'n': fromNotes.length})),
-                children: [Align(alignment: Alignment.centerLeft, child: Wrap(spacing: 6, runSpacing: 4, children: [for (final b in fromNotes) _chip(b)]))],
+                children: [Align(alignment: AlignmentDirectional.centerStart, child: Wrap(spacing: 6, runSpacing: 4, children: [for (final b in fromNotes) _chip(b)]))],
               ),
             const Divider(),
             TextField(

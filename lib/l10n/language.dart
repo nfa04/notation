@@ -41,7 +41,7 @@ class AppLanguage extends ChangeNotifier {
   /// The languages the app comes in, by code, with their name in their own language.
   static Map<String, String> get names => {'en': 'English', for (final l in languageEntries) if (l.texts.isNotEmpty) l.code: l.name};
 
-  static List<Locale> get supportedLocales => [for (final code in names.keys) Locale(code)];
+  static List<Locale> get supportedLocales => [for (final code in names.keys) Locale(code), if (pseudoRtl) const Locale('ar')];
 
   final SettingsRepository? _settings;
 
@@ -62,7 +62,11 @@ class AppLanguage extends ChangeNotifier {
     return names.containsKey(device) ? device : 'en';
   }
 
-  Locale get locale => Locale(code);
+  /// Test-only: a right-to-left pseudo language (the text stays as it is, the layout goes right to left).
+  @visibleForTesting
+  static bool pseudoRtl = false;
+
+  Locale get locale => Locale(pseudoRtl ? 'ar' : code);
 
   Future<void> load() async {
     final saved = await _settings?.get(_key);

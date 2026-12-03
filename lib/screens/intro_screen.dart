@@ -197,7 +197,7 @@ class _IntroScreenState extends State<IntroScreen> {
                         duration: Motion.of(context, Motion.medium),
                         curve: Motion.curveIn,
                         height: 4,
-                        margin: const EdgeInsets.only(right: 6),
+                        margin: const EdgeInsetsDirectional.only(end: 6),
                         decoration: BoxDecoration(color: i <= _step ? scheme.primary : scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(2)),
                       ),
                     ),
@@ -481,7 +481,7 @@ class _IntroScreenState extends State<IntroScreen> {
         color: _ai ? scheme.surfaceContainerLow : scheme.errorContainer,
         borderRadius: BorderRadius.circular(8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SwitchListTile.adaptive(
               key: const ValueKey('intro-ai'),

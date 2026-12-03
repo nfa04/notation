@@ -633,7 +633,7 @@ class _DashboardViewState extends State<DashboardView> {
         key: const ValueKey('new-note'),
         onTap: _createNote,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 20, 14),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 20, 14),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Symbols.add, color: on),
             const SizedBox(width: 8),
@@ -725,8 +725,8 @@ class _DashboardViewState extends State<DashboardView> {
                   NotePreviewImage(previews: widget.previews, noteId: note.id, changed: note.updatedAt, locked: note.locked, opacity: note.themeImage != null ? 0.75 : 0.95, borderRadius: corners),
                 // the star on the page's corner: a target of 44 pixels, which the title line has no room for
                 if (!_selecting)
-                  Positioned(
-                    right: 0,
+                  PositionedDirectional(
+                    end: 0,
                     top: 0,
                     child: IconButton(
                       key: ValueKey('star-${note.id}'),
@@ -737,8 +737,8 @@ class _DashboardViewState extends State<DashboardView> {
                       onPressed: () => _toggleFavorite(note),
                     ),
                   ),
-                Positioned(
-                  right: 8,
+                PositionedDirectional(
+                  end: 8,
                   bottom: 6,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     SharedBadge(

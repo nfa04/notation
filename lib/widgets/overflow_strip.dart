@@ -62,6 +62,8 @@ class _OverflowStripState extends State<OverflowStrip> {
 
   Widget _arrow(BuildContext context, {required bool left}) {
     final ground = Theme.of(context).scaffoldBackgroundColor;
+    // (the arrows are physical: right-to-left, the scroll starts at the right edge, so the start side is the one that is on the right)
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final fade = LinearGradient(begin: left ? Alignment.centerLeft : Alignment.centerRight, end: left ? Alignment.centerRight : Alignment.centerLeft, colors: [ground, ground.withValues(alpha: 0)], stops: const [0.55, 1]);
     return Positioned(
       left: left ? 0 : null,
@@ -76,8 +78,8 @@ class _OverflowStripState extends State<OverflowStrip> {
             key: ValueKey(left ? 'strip-less' : 'strip-more'),
             tooltip: tr(left ? 'More tools to the left' : 'More tools to the right'),
             visualDensity: VisualDensity.compact,
-            icon: Icon(left ? Symbols.chevron_left : Symbols.chevron_right, size: 22),
-            onPressed: () => _go(left ? -1 : 1),
+            icon: Icon(left ? Symbols.chevron_left : Symbols.chevron_right, size: 22, textDirection: TextDirection.ltr),
+            onPressed: () => _go(left != rtl ? -1 : 1),
           ),
         ),
       ),
@@ -105,8 +107,8 @@ class _OverflowStripState extends State<OverflowStrip> {
               child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: widget.center ? MainAxisAlignment.center : MainAxisAlignment.start, children: widget.children),
             ),
           ),
-          if (_less) _arrow(context, left: true),
-          if (_more) _arrow(context, left: false),
+          if (_less) _arrow(context, left: Directionality.of(context) == TextDirection.ltr),
+          if (_more) _arrow(context, left: Directionality.of(context) == TextDirection.rtl),
         ]),
       ),
     );

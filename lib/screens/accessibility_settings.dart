@@ -80,7 +80,7 @@ class AccessibilitySettingsCard extends StatelessWidget {
         ),
         if (settings.changed)
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TextButton(
               key: const ValueKey('a11y-reset'),
               onPressed: () {

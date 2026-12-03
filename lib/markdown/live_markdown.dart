@@ -611,7 +611,7 @@ class _LiveBuilder {
                 behavior: HitTestBehavior.opaque,
                 onTap: toggle == null ? null : () => toggle(box),
                 child: Padding(
-                  padding: EdgeInsets.only(right: fontSize * 0.15),
+                  padding: EdgeInsetsDirectional.only(end: fontSize * 0.15),
                   child: Icon(b.checked ? Symbols.check_box : Symbols.check_box_outline_blank, size: fontSize * 1.15, color: textColor.withValues(alpha: b.checked ? 0.6 : 0.8)),
                 ),
               ),
@@ -646,7 +646,7 @@ class _LiveBuilder {
             child: Container(
               width: 3,
               height: fontSize * 1.3,
-              margin: EdgeInsets.only(right: fontSize * 0.4),
+              margin: EdgeInsetsDirectional.only(end: fontSize * 0.4),
               color: textColor.withValues(alpha: 0.3),
             ),
           ),
@@ -782,12 +782,12 @@ class _LiveBuilder {
         SizedBox(
           width: _fullWidth,
           child: Padding(
-            padding: EdgeInsets.only(left: indent),
+            padding: EdgeInsetsDirectional.only(start: indent),
             child: RichText(
               key: ValueKey('live-paragraph-${_paragraphs++}'),
               strutStyle: StrutStyle.disabled,
               textScaler: MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling,
-              textAlign: switch (f.align) { 'center' => TextAlign.center, 'right' => TextAlign.right, 'justify' => TextAlign.justify, _ => TextAlign.left },
+              textAlign: switch (f.align) { 'center' => TextAlign.center, 'right' => TextAlign.right, 'justify' => TextAlign.justify, _ => TextAlign.start },
               text: TextSpan(style: base.copyWith(height: chars[b.start].lineHeight), children: inner),
             ),
           ),
@@ -839,7 +839,7 @@ class _LiveBuilder {
         key: ValueKey('toc-$at'),
         onTap: go == null ? null : () => go(at),
         child: Padding(
-          padding: EdgeInsets.only(left: depth * fontSize * 1.5),
+          padding: EdgeInsetsDirectional.only(start: depth * fontSize * 1.5),
           child: Text.verbatim(title, style: base.copyWith(fontWeight: bold ? FontWeight.w600 : null)),
         ),
       ),

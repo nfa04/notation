@@ -205,7 +205,7 @@ class _NoteViewScreenState extends State<NoteViewScreen> {
               final inColumn = [for (final r in _rows) if (kanbanColumnOf(r, key) == value) r];
               return Container(
                 width: 244,
-                margin: const EdgeInsets.only(right: Paper.gapM),
+                margin: const EdgeInsetsDirectional.only(end: Paper.gapM),
                 padding: const EdgeInsets.all(Paper.gapM),
                 decoration: BoxDecoration(
                   border: Border.all(color: candidate.isNotEmpty ? scheme.primary : scheme.outlineVariant),

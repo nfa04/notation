@@ -439,7 +439,7 @@ class _CopyShareState extends State<_CopyShare> {
             key: const ValueKey('copy-unavailable'), style: TextStyle(color: scheme.onSurfaceVariant))
       else if (_link == null)
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
             key: const ValueKey('copy-make'),
             onPressed: _working ? null : _make,

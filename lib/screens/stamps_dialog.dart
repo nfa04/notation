@@ -41,7 +41,7 @@ class StampsPanel extends StatelessWidget {
       color: Theme.of(context).colorScheme.surface,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
           child: Row(children: [
             Expanded(child: Text(tr('Stamps'), style: Theme.of(context).textTheme.titleMedium)),
             IconButton(key: const ValueKey('stamps-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: onClose),
@@ -127,8 +127,8 @@ class _StampsGridState extends State<StampsGrid> {
                               child: CustomPaint(painter: StampPainter(s)),
                             ),
                           ),
-                          Positioned(
-                            right: 0,
+                          PositionedDirectional(
+                            end: 0,
                             top: 0,
                             child: IconButton(
                               key: ValueKey('stamp-delete-${s.id}'),

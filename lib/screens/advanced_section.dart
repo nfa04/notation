@@ -22,7 +22,7 @@ class _AdvancedSectionState extends State<AdvancedSection> {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
             key: ValueKey('advanced-${widget.label}'),
             onPressed: () => setState(() => _open = !_open),

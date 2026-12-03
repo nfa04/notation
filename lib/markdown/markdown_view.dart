@@ -181,7 +181,7 @@ class MarkdownBlocksView extends StatelessWidget {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text('Contents', style: base.copyWith(fontSize: fontSize * headingScale(2), fontWeight: FontWeight.bold)),
         for (final (level, title, _) in entries)
-          Padding(padding: EdgeInsets.only(left: (level - top) * fontSize * 1.5), child: Text.verbatim(title, style: base)),
+          Padding(padding: EdgeInsetsDirectional.only(start: (level - top) * fontSize * 1.5), child: Text.verbatim(title, style: base)),
       ]);
     }
     if (b.type == MdBlockType.caption) {
@@ -228,7 +228,7 @@ class MarkdownBlocksView extends StatelessWidget {
       MdBlockType.quote => Container(width: 3, height: fontSize * 1.3, color: textColor.withValues(alpha: 0.3)),
       _ => null,
     };
-    final indent = EdgeInsets.only(left: b.format.indent * fontSize * 2 + b.depth * fontSize * 1.5);
+    final indent = EdgeInsetsDirectional.only(start: b.format.indent * fontSize * 2 + b.depth * fontSize * 1.5);
     Widget body;
     if (marker == null) {
       // an empty line still takes up a line of height
@@ -237,12 +237,12 @@ class MarkdownBlocksView extends StatelessWidget {
       body = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: fontSize * 1.6, child: Align(alignment: Alignment.centerLeft, child: marker)),
+          SizedBox(width: fontSize * 1.6, child: Align(alignment: AlignmentDirectional.centerStart, child: marker)),
           Expanded(child: text),
         ],
       );
     }
-    return indent.left == 0 ? body : Padding(padding: indent, child: body);
+    return indent.start == 0 ? body : Padding(padding: indent, child: body);
   }
 
   Widget _picture(MdRun run) {

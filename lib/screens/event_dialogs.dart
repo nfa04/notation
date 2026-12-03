@@ -159,7 +159,7 @@ Future<bool> newEventDialog(
         Widget section(IconData icon, Widget child) => Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 12, right: 12), child: Icon(icon, size: 20, color: scheme.onSurfaceVariant)),
+                Padding(padding: const EdgeInsetsDirectional.only(top: 12, end: 12), child: Icon(icon, size: 20, color: scheme.onSurfaceVariant)),
                 Expanded(child: child),
               ]),
             );

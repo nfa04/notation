@@ -180,7 +180,7 @@ class _ManageTagsDialogState extends State<_ManageTagsDialog> {
           ListTile(
             key: ValueKey('manage-tag-${n.tag}'),
             dense: true,
-            contentPadding: EdgeInsets.only(left: 8.0 + 20 * n.depth, right: 0),
+            contentPadding: EdgeInsetsDirectional.only(start: 8.0 + 20 * n.depth, end: 0),
             title: Text.verbatim('#${tagLeaf(n.tag)}'),
             subtitle: n.depth == 0 ? null : Text.verbatim(n.tag, style: const TextStyle(fontSize: 11)),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [

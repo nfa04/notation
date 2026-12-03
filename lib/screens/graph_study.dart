@@ -81,7 +81,7 @@ class GraphStudy extends StatelessWidget {
       initialIndex: initial.index,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 8, 0),
           child: Row(children: [
             Expanded(
               child: Text.verbatim(tr('Study: {topic}', {'topic': title}), style: Theme.of(context).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -194,7 +194,7 @@ class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin
       ]),
       if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text.verbatim(_error!, key: const ValueKey('study-error'), style: TextStyle(color: scheme.error))),
       const SizedBox(height: 14),
-      Align(alignment: Alignment.centerLeft, child: FilledButton.icon(key: const ValueKey('study-cards-make'), onPressed: _make, icon: const Icon(Symbols.auto_awesome, size: 18), label: const Text('Make flashcards'))),
+      Align(alignment: AlignmentDirectional.centerStart, child: FilledButton.icon(key: const ValueKey('study-cards-make'), onPressed: _make, icon: const Icon(Symbols.auto_awesome, size: 18), label: const Text('Make flashcards'))),
     ]);
   }
 }
@@ -333,7 +333,7 @@ class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
         ]),
         if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text.verbatim(_error!, key: const ValueKey('study-error'), style: TextStyle(color: scheme.error))),
         const SizedBox(height: 14),
-        Align(alignment: Alignment.centerLeft, child: FilledButton.icon(key: const ValueKey('quiz-make'), onPressed: _make, icon: const Icon(Symbols.quiz, size: 18), label: const Text('Make a quiz'))),
+        Align(alignment: AlignmentDirectional.centerStart, child: FilledButton.icon(key: const ValueKey('quiz-make'), onPressed: _make, icon: const Icon(Symbols.quiz, size: 18), label: const Text('Make a quiz'))),
       ]);
     }
     final q = quiz.current;
@@ -363,7 +363,7 @@ class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
         const SizedBox(height: 10),
         if (g == null)
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: FilledButton(key: const ValueKey('quiz-send'), onPressed: _grading ? null : _submit, child: _grading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2,)) : const Text('Check my answer')),
           )
         else ...[
@@ -376,7 +376,7 @@ class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
           const SizedBox(height: 8),
           Text.verbatim('${tr('Expected answer')}: ${q.expected}', key: const ValueKey('quiz-expected'), style: TextStyle(color: scheme.onSurfaceVariant)),
           const SizedBox(height: 10),
-          Align(alignment: Alignment.centerLeft, child: FilledButton(key: const ValueKey('quiz-next'), onPressed: _next, child: const Text('Next question'))),
+          Align(alignment: AlignmentDirectional.centerStart, child: FilledButton(key: const ValueKey('quiz-next'), onPressed: _next, child: const Text('Next question'))),
         ],
       ],
       if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text.verbatim(_error!, key: const ValueKey('study-error'), style: TextStyle(color: scheme.error))),

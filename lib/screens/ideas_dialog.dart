@@ -132,7 +132,7 @@ class _IdeasDialogState extends State<IdeasDialog> {
         width: 460,
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Align(alignment: Alignment.centerLeft, child: OpenAiModelSwitcher(ai: widget.ai)),
+            Align(alignment: AlignmentDirectional.centerStart, child: OpenAiModelSwitcher(ai: widget.ai)),
             if (_stage == _Stage.download) ...[
               Text('${provider.label}: ${provider.description}'),
               const SizedBox(height: 12),

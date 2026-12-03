@@ -87,7 +87,7 @@ class _NotePropertiesStripState extends State<NotePropertiesStrip> {
         children: [
           for (final p in _props)
             Padding(
-              padding: const EdgeInsets.only(right: Paper.gapS),
+              padding: const EdgeInsetsDirectional.only(end: Paper.gapS),
               child: InkWell(
                 key: ValueKey('property-chip-${p.key}'),
                 borderRadius: BorderRadius.circular(Paper.radius),

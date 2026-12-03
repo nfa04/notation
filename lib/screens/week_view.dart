@@ -121,9 +121,9 @@ class _WeekViewState extends State<WeekView> {
                   width: labelWidth,
                   child: Stack(children: [
                     for (var h = 1; h < 24; h++)
-                      Positioned(
+                      PositionedDirectional(
                         top: h * hourHeight - 7,
-                        right: 6,
+                        end: 6,
                         child: Text.verbatim('${h.toString().padLeft(2, '0')}:00',
                             style: TextStyle(fontSize: 10, color: Theme.of(context,).colorScheme.onSurfaceVariant)),
                       ),
@@ -150,7 +150,7 @@ class _WeekViewState extends State<WeekView> {
           padding: const EdgeInsets.symmetric(vertical: 6),
           decoration: BoxDecoration(
             color: isSelected ? scheme.primaryContainer : look?.color?.withValues(alpha: 0.3),
-            border: Border(left: BorderSide(color: scheme.outlineVariant)),
+            border: BorderDirectional(start: BorderSide(color: scheme.outlineVariant)),
           ),
           child: Column(children: [
             Text.verbatim(weekdayName(day.weekday), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -183,7 +183,7 @@ class _WeekViewState extends State<WeekView> {
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: day == widget.selected ? scheme.primaryContainer.withValues(alpha: 0.35) : look?.color?.withValues(alpha: 0.15),
-        border: Border(left: BorderSide(color: scheme.outlineVariant)),
+        border: BorderDirectional(start: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final e in events)
@@ -267,7 +267,7 @@ class _WeekViewState extends State<WeekView> {
             color: day == widget.selected
                 ? scheme.primaryContainer.withValues(alpha: 0.2)
                 : widget.style.dayStyle(day)?.color?.withValues(alpha: 0.12),
-            border: Border(left: BorderSide(color: scheme.outlineVariant)),
+            border: BorderDirectional(start: BorderSide(color: scheme.outlineVariant)),
           ),
           child: Stack(clipBehavior: Clip.hardEdge, children: [
             Positioned.fill(child: CustomPaint(painter: _HourLines(Colors.grey.withValues(alpha: 0.2)))),
@@ -311,7 +311,7 @@ class _WeekViewState extends State<WeekView> {
     final tall = p.endMinute - p.startMinute >= 45;
     return StyledBox(
       style: st,
-      padding: const EdgeInsets.fromLTRB(5, 2, 3, 2),
+      padding: const EdgeInsetsDirectional.fromSTEB(5, 2, 3, 2),
       child: ClipRect(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text.verbatim(st.label(p.event.title),

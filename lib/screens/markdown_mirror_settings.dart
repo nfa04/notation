@@ -69,7 +69,7 @@ class MarkdownMirrorSettings extends StatelessWidget {
             ]),
           ] else
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: FilledButton.icon(key: const ValueKey('mirror-on'), onPressed: _choose, icon: const Icon(Symbols.folder_copy, size: 18), label: const Text('Choose a folder...')),
             ),
           const SizedBox(height: Paper.gapS),

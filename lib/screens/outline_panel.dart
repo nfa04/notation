@@ -111,7 +111,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
       length: tabs.length,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
           child: Row(children: [
             Expanded(child: Text('Outline', style: Theme.of(context).textTheme.titleMedium)),
             if (widget.reload != null) IconButton(key: const ValueKey('outline-refresh'), tooltip: tr('Read the headings again'), icon: const Icon(Symbols.refresh), onPressed: _refresh),
@@ -157,7 +157,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
         ListTile(
           key: ValueKey('outline-entry-$i'),
           dense: true,
-          contentPadding: EdgeInsets.only(left: 16.0 + 18 * (entries[i].level - 1), right: 16),
+          contentPadding: EdgeInsetsDirectional.only(start: 16.0 + 18 * (entries[i].level - 1), end: 16),
           title: Text.verbatim(entries[i].title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: entries[i].level == 1 ? FontWeight.w600 : FontWeight.normal)),
           trailing: Text.verbatim('${entries[i].page + 1}', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
           onTap: () {
@@ -180,7 +180,7 @@ class _OutlinePanelState extends State<OutlinePanel> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: FilledButton.tonalIcon(
                 key: const ValueKey('bookmark-this-page'),
                 icon: Icon(marked ? Symbols.bookmark_remove : Symbols.bookmark_add, size: 18),

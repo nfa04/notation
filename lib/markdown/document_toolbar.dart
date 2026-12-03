@@ -300,7 +300,7 @@ class DocumentToolbar extends StatelessWidget {
           onSelected: onSelected,
           itemBuilder: (_) => items,
           child: Padding(
-            padding: line ? const EdgeInsets.fromLTRB(6, 6, 0, 6) : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            padding: line ? const EdgeInsetsDirectional.fromSTEB(6, 6, 0, 6) : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
             child: Row(mainAxisSize: line ? MainAxisSize.max : MainAxisSize.min, children: [line ? Expanded(child: label) : label, Icon(Symbols.arrow_drop_down, size: line ? 16 : 18)]),
           ),
         );
@@ -489,7 +489,7 @@ class DocumentToolbar extends StatelessWidget {
               (TableAction.sortDescending, Symbols.arrow_downward, 'Sort by this column, highest first'),
               (TableAction.totals, Symbols.functions, 'Add a row of totals'),
             ])
-              PopupMenuItem(key: ValueKey('doc-table-${action.name}'), value: action, child: _item(icon, label)),
+              PopupMenuItem(key: ValueKey('doc-table-${action.name}'), value: action, child: _item(icon, label, physical: action == TableAction.columnLeft || action == TableAction.columnRight)),
           ],
         ),
       if (onCite != null) button(Symbols.format_quote, 'Cite a source', onCite, key: const ValueKey('cite-in-text')),
@@ -573,8 +573,9 @@ class DocumentToolbar extends StatelessWidget {
     );
   }
 
-  static Widget _item(IconData icon, String label) =>
-      Row(children: [Icon(icon, size: 18), const SizedBox(width: 12), Flexible(child: Text(label, overflow: TextOverflow.ellipsis))]);
+  /// [physical]: the icon means left or right in the document, so it does not mirror.
+  static Widget _item(IconData icon, String label, {bool physical = false}) =>
+      Row(children: [Icon(icon, size: 18, textDirection: physical ? TextDirection.ltr : null),const SizedBox(width: 12), Flexible(child: Text(label, overflow: TextOverflow.ellipsis))]);
 
   Future<void> _insert(BuildContext context, String what) async {
     switch (what) {

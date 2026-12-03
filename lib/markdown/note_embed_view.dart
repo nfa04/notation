@@ -148,8 +148,8 @@ class _NoteEmbedViewState extends State<NoteEmbedView> {
         onTap: _open,
         child: Container(
           margin: EdgeInsets.symmetric(vertical: fontSize * 0.3),
-          padding: EdgeInsets.only(left: fontSize * 0.7),
-          decoration: BoxDecoration(border: Border(left: BorderSide(color: color.withValues(alpha: 0.3), width: 2))),
+          padding: EdgeInsetsDirectional.only(start: fontSize * 0.7),
+          decoration: BoxDecoration(border: BorderDirectional(start: BorderSide(color: color.withValues(alpha: 0.3), width: 2))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             for (final s in splitEmbeds(shown!))
               if (s.embed != null)

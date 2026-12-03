@@ -181,7 +181,7 @@ class _LearningHubState extends State<LearningHub> {
                   onOpenNoteAt: widget.onOpenNoteAt,
                   onView: () => setState(() => _open = p.id)),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton.icon(
                 key: const ValueKey('new-study-plan'),
                 onPressed: () => newStudyPlan(context, planner, widget.repository, clock: widget.clock),
@@ -240,7 +240,7 @@ class _LearningHubState extends State<LearningHub> {
         for (final scale in {for (final c in byTerm[term]!) c.scale})
           if (creditAverage(scale, [for (final c in byTerm[term]!) if (c.scale == scale) (credits: c.credits, grade: c.grades.average)]) case final avg?)
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8),
               child: Text.verbatim(tr('Average by credits: {g}', {'g': gradeText(scale, avg)}), key: ValueKey('hub-term-average-$term-${scale.name}'), style: TextStyle(color: scheme.primary)),
             ),
       ],

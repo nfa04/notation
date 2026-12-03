@@ -50,9 +50,9 @@ extension _EditorImages on _FixedPageNoteEditorState {
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
             ),
           ),
-          Positioned(
+          PositionedDirectional(
             top: 6,
-            right: 6,
+            end: 6,
             child: Row(
               children: [
                 IconButton.filledTonal(

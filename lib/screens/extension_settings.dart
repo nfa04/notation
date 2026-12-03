@@ -218,8 +218,8 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
               tilePadding: EdgeInsets.zero,
               title: Text.verbatim('${tr('Console')} (${service.consoleOf(m.id).length})'),
               children: [
-                Align(alignment: Alignment.centerLeft, child: SelectableText(service.consoleOf(m.id).join('\n'), style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
-                Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => service.clearConsole(m.id), child: const Text('Clear'))),
+                Align(alignment: AlignmentDirectional.centerStart, child: SelectableText(service.consoleOf(m.id).join('\n'), style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
+                Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(onPressed: () => service.clearConsole(m.id), child: const Text('Clear'))),
               ],
             ),
           const SizedBox(height: 8),
@@ -227,7 +227,7 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
           if (m.permissions.isEmpty) Text(tr('Nothing: it only works on the text it is given.')),
           if (service.availableUpdates[m.id] case final u?)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: FilledButton.tonal(key: ValueKey('extension-update-now-${m.id}'), onPressed: () => _update(service, u), child: Text(tr('Update to {version}', {'version': u.version}))),
             ),
           for (final p in m.permissions)
@@ -247,7 +247,7 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
               onChanged: (v) => service.setGranted(m.id, p, v),
             ),
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: TextButton.icon(key: ValueKey('extension-remove-${m.id}'), onPressed: () => service.remove(m.id), icon: const Icon(Symbols.delete_outline, size: 18), label: const Text('Remove')),
           ),
         ],
@@ -283,7 +283,7 @@ class _WriteDialogState extends State<_WriteDialog> {
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(key: const ValueKey('extension-docs'), onPressed: () => showExtensionDocs(context), icon: const Icon(Symbols.menu_book, size: 18), label: const Text('Read the documentation')),
               ),
               const Text('The manifest says what it is called, what it adds and what it asks to be allowed to do (JSON):'),

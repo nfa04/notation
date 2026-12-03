@@ -490,7 +490,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
             for (final e in pairs) ...[
               const Divider(height: 24),
               side(e.a),
-              Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Symbols.compare_arrows, size: 18, color: Theme.of(context).colorScheme.error)),
+              Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: Icon(Symbols.compare_arrows, size: 18, color: Theme.of(context).colorScheme.error)),
               side(e.b),
             ],
           ]),
@@ -636,7 +636,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     return Container(
       key: const ValueKey('graph-compare-banner'),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      padding: const EdgeInsets.only(left: 12),
+      padding: const EdgeInsetsDirectional.only(start: 12),
       decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(8)),
       child: Row(children: [
         Icon(Symbols.compare_arrows, size: 18, color: scheme.onSecondaryContainer),
@@ -870,7 +870,7 @@ PopupMenuButton<String>(
         children: [
           for (final g in saved)
             Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsetsDirectional.only(end: 6),
               child: Semantics(
                 selected: g.id == _id,
                 button: true,
@@ -890,9 +890,9 @@ PopupMenuButton<String>(
                     customBorder: const StadiumBorder(),
                     onTap: () => _selectTab(g.id),
                     child: Padding(
-                      padding: EdgeInsets.only(
-                        left: 12,
-                        right: g.id == _id ? 2 : 12,
+                      padding: EdgeInsetsDirectional.only(
+                        start: 12,
+                        end: g.id == _id ? 2 : 12,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1020,7 +1020,7 @@ _graphMenu(g),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   // (a row that wraps: the buttons do not fit side by side on a phone, or with big text)
                   child: Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Wrap(
                       spacing: 12,
                       runSpacing: 8,
@@ -1061,7 +1061,7 @@ _graphMenu(g),
                     builder: (context, _) => Padding(
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                       child: Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: Text.verbatim(
                           widget.service.canWrite ? tr('Facts are written by: {model}', {'model': widget.service.writerName}) : tr('No AI model is ready to write the facts.'),
                           key: const ValueKey('graph-writer'),
@@ -1190,7 +1190,7 @@ _graphMenu(g),
                     return Container(
                       key: ValueKey(now ? 'graph-lexical-stale' : 'graph-lexical'),
                       margin: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                      padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 4, 4),
                       decoration: BoxDecoration(color: scheme.tertiaryContainer, borderRadius: BorderRadius.circular(8)),
                       child: Row(children: [
                         Icon(Symbols.info, size: 16, color: scheme.onTertiaryContainer),
@@ -1377,7 +1377,7 @@ _graphMenu(g),
           ),
           if (n.tag != null)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Chip(label: Text.verbatim(n.tag!), visualDensity: VisualDensity.compact),
             ),
           if (n.detail.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(n.detail)),

@@ -72,7 +72,7 @@ class _FlashcardViewState extends State<FlashcardView> {
       ],
       const SizedBox(height: 16),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: FilledButton.icon(
           key: const ValueKey('flashcards-make'),
           icon: const Icon(Symbols.auto_awesome, size: 18),

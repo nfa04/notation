@@ -329,7 +329,7 @@ class _AiSwitchCard extends StatelessWidget {
           margin: EdgeInsets.zero,
           color: on ? null : Theme.of(context).colorScheme.errorContainer,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SwitchListTile.adaptive(
                 key: const ValueKey('ai-switch'),
@@ -340,7 +340,7 @@ class _AiSwitchCard extends StatelessWidget {
                 onChanged: aiSwitch.setEnabled,
               ),
               Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsetsDirectional.only(end: 8),
                 child: Text(
                   'Turn this off and every AI feature goes away at once: the assistant, summaries and questions about '
                   'highlighted text, smart task titles, reading handwriting and formulas. Nothing is run, and nothing is '
