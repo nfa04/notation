@@ -208,6 +208,7 @@ class LockRepository {
           'pdf_page_count': null,
           'pdf_files': null,
           'native_pages': '[]',
+          'form_values': null,
       };
       cleared.removeWhere((k, _) => !columns.contains(k));
       await txn.update('notes', cleared, where: 'id = ?', whereArgs: [id]);

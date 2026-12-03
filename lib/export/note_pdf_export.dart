@@ -20,6 +20,7 @@ import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../painters/canvas_painters.dart';
+import '../pdf/pdf_forms.dart';
 import '../pdf/pdf_links.dart';
 import '../pdf/pdf_page_loader.dart' show loadPdfLinks;
 import '../pdf/pdf_pages.dart';
@@ -555,6 +556,52 @@ Future<List<PdfLinkAnnotation>> linksToRestore(ExportScene scene, Uint8List comb
   }
 }
 
+/// What the export does with the note's form: values to give its fields (by name; the fields stay fillable unless [flatten]), and values to
+/// write into pages as plain content ([marks]: the pages of a note with several PDFs lost the fields of every file but the first when
+/// they were put together, so what was filled into those is written into the pages, and the form is made part of them).
+Future<({Map<String, List<String>> values, bool flatten, List<PdfFormMark> marks})> formsToWrite(ExportScene scene, Uint8List combined) async {
+  const nothing = (values: <String, List<String>>{}, flatten: false, marks: <PdfFormMark>[]);
+  final source = scene.forms;
+  if (source == null || source.files.isEmpty || (scene.formValues.isEmpty && !scene.flattenForms)) return nothing;
+  final all = await source.all();
+  if (scene.pdfTable == null) {
+    return (
+      values: {
+        for (final f in all)
+          if (f.file == 0 && scene.formValues.containsKey(f.key)) f.field.name: scene.formValues[f.key]!,
+      },
+      flatten: scene.flattenForms,
+      marks: const <PdfFormMark>[],
+    );
+  }
+  final layout = scene.pdfTable!.layout;
+  final inCombined = {for (final f in readFormFields(combined)) f.name};
+  final values = <String, List<String>>{};
+  final marks = <PdfFormMark>[];
+  for (final f in all) {
+    final given = scene.formValues[f.key];
+    if (f.file == 0 && inCombined.contains(f.field.name)) {
+      if (given != null) values[f.field.name] = given;
+      continue;
+    }
+    final value = given ?? (f.field.kind == PdfFormKind.checkbox || f.field.kind == PdfFormKind.radio ? [f.field.value.isEmpty ? 'Off' : f.field.value.first] : f.field.value);
+    if (value.isEmpty || (value.length == 1 && value.first.isEmpty)) continue;
+    for (final w in f.field.widgets) {
+      final text = switch (f.field.kind) {
+        PdfFormKind.text => f.field.password ? '*' * value.first.length : value.first,
+        PdfFormKind.choice => shownText(value, f.field),
+        _ => '',
+      };
+      final checked = value.first != 'Off' && (f.field.kind == PdfFormKind.radio ? w.onValue == value.first : true);
+      for (var i = 0; i < layout.length; i++) {
+        if (layout[i].isBlank || layout[i].file != f.file || layout[i].page != w.page) continue;
+        marks.add(PdfFormMark(page: i, rect: w.rect, kind: f.field.kind, text: text, checked: checked, multiline: f.field.multiline, fontSize: f.field.fontSize));
+      }
+    }
+  }
+  return (values: values, flatten: true, marks: marks);
+}
+
 /// The note as the bytes of a PDF: an imported PDF with the note's drawing, text and comments merged onto it, a notebook as white pages
 /// with what is on them, a PDF that cannot be merged onto as pictures of its pages with it drawn on. [run] has the text under the
 /// handwriting and is told when the pages are laid out. Fails with a [PdfExportException] (or whatever went wrong) in words.
@@ -578,13 +625,16 @@ Future<Uint8List> renderNotePdf(ExportScene scene, PdfExportRun run) async {
     final original = scene.pdfTable != null ? await combinePdfFiles(scene.pdfTable!) : Uint8List.fromList(await File(scene.pdfPath!).readAsBytes());
     // (a PDF of one file keeps its links as they are; where pages of several files were put together, those of the other files lost theirs)
     final links = scene.pdfTable != null ? await linksToRestore(scene, original) : const <PdfLinkAnnotation>[];
+    final forms = await formsToWrite(scene, original);
+    final formsChange = forms.values.isNotEmpty || forms.flatten || forms.marks.isNotEmpty;
     run.laidOut?.call();
 
     // 2. the handwriting, then merge onto the original
     await run.readInk();
-    return targets.isEmpty && comments.isEmpty && links.isEmpty
+    return targets.isEmpty && comments.isEmpty && links.isEmpty && !formsChange
         ? original
-        : mergeOverlay(original, targets.isEmpty ? null : await overlay.save(), targetPages: targets, comments: comments, links: links);
+        : mergeOverlay(original, targets.isEmpty ? null : await overlay.save(),
+            targetPages: targets, comments: comments, links: links, formValues: forms.values, flattenForms: forms.flatten, formMarks: forms.marks);
   } on UnsupportedPdfException catch (e) {
     // encrypted / damaged: use the rasterising export instead (the pages are drawn as pictures)
     if (!scene.alive()) throw PdfExportException('the note was closed');

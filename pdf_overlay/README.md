@@ -50,6 +50,15 @@ the page as displayed, from its top left; rotation, crop boxes and offsets are
 handled) with the note as its `/Contents` and a pop-up, so any viewer lists them
 and shows the note. `overlay` may be null when there is only comments to add.
 
+## Forms
+
+`readFormFields(bytes)` lists the fields of the AcroForm (text, checkbox, radio group, choice) with their value, options, flags and
+where each widget is (points of the page as displayed). `mergeOverlay(original, null, formValues: {name: [value, ...]})` sets values
+by the field's full name (text; the name of the "on" state or `Off` for a checkbox or radio group; the chosen values of a choice) and
+writes appearances in Helvetica so that every viewer shows them (`NeedAppearances` is set when a text needs more than Latin-1).
+`flattenForms: true` draws every widget's appearance into its page (below the overlay), removes the widgets and the AcroForm.
+`formMarks: [PdfFormMark(...)]` writes a value into a page as plain content where the PDF has no widget for the field.
+
 ## Limitations to know about
 
 * The overlay is drawn by the page, so it cannot be told apart from the page's

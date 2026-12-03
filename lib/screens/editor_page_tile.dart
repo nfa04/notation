@@ -743,6 +743,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               for (final m in _imagesPerPage[pageIndex] ?? const <ImageItem>[])
                 _imageWidget(pageIndex, m, controls: true),
 
+            // the form fields of the PDF page: what was filled in is shown in every mode, and fields are filled in by a tap where the hand and not the pen is at work
+            if (page != null && _pdfDocument != null)
+              PdfFormLayer(controller: _forms, pageIndex: pageIndex, width: _paperWidth, height: pageHeight, interactive: _mode == CanvasInteractionMode.selectText, canTap: () => !_penDown),
+
             // the links of the PDF page: a box where the mouse is over one, and a tap follows it (only here, where the hand and not the pen is at work)
             if (_mode == CanvasInteractionMode.selectText && page != null)
               PdfLinkLayer(controller: _pdfLinks, pageIndex: pageIndex, width: _paperWidth, height: pageHeight, canFollow: () => !_penDown),

@@ -4844,4 +4844,7 @@ const germanTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive hat die Anmeldung nicht akzeptiert. Melde dich in den Einstellungen erneut an.',
   'Your Google Drive is full.': 'Dein Google Drive ist voll.',
   'Google Drive answered with an error ({code}).': 'Google Drive hat mit einem Fehler geantwortet ({code}).',
+  'Options for the PDF export': 'Optionen für den PDF-Export',
+  'Flatten form fields': 'Formularfelder abflachen',
+  'Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.': 'Macht das Ausgefüllte zu einem Teil der Seiten, sodass die Felder nicht mehr geändert werden können. Aus: Die Felder bleiben ausfüllbar. Bei einer Notiz aus mehreren PDFs wird das Ausgefüllte immer in die Seiten geschrieben.',
 };

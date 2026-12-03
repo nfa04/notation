@@ -28,6 +28,9 @@ extension _PdfExport on _FixedPageNoteEditorState {
         pdfTable: _pdfTable,
         pdfPath: _pdfFilePath,
         pdfName: _importedPdfName,
+        forms: _forms.source,
+        formValues: _forms.values,
+        flattenForms: _forms.flatten.value,
         sensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, // (as the pages on the screen have it)
         pageHeight: _heightOf,
         shownHeightOf: _shownHeight,
@@ -37,6 +40,33 @@ extension _PdfExport on _FixedPageNoteEditorState {
         host: () => mounted ? context : null,
         noHostMessage: 'the note was closed',
         alive: () => mounted,
+      );
+
+  /// The menu beside the PDF export button for a note whose PDFs have form fields: leave them fillable (the default) or flatten them.
+  Widget _pdfFormExportOptions() => ValueListenableBuilder<bool>(
+        valueListenable: _forms.hasFields,
+        builder: (context, has, _) => !has
+            ? const SizedBox.shrink()
+            : ValueListenableBuilder<bool>(
+                valueListenable: _forms.flatten,
+                builder: (context, flat, _) => PopupMenuButton<bool>(
+                  key: const ValueKey('export-pdf-options'),
+                  tooltip: tr('Options for the PDF export'),
+                  icon: const Icon(Symbols.tune, size: 20),
+                  onSelected: (_) => _forms.flatten.value = !flat,
+                  itemBuilder: (context) => [
+                    CheckedPopupMenuItem<bool>(
+                      key: const ValueKey('export-pdf-flatten'),
+                      value: true,
+                      checked: flat,
+                      child: Tooltip(
+                        message: tr('Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.'),
+                        child: Text(tr('Flatten form fields')),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
       );
 
   /// The text boxes that hold a comment some highlights belong to.

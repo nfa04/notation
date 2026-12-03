@@ -480,6 +480,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         icon: const Icon(Symbols.picture_as_pdf, size: 20),
         onPressed: !_isLoadingPdf ? _exportPdf : null,
       ),
+      // (a PDF with form fields: whether they are made part of the pages)
+      if (_on(Feature.pdf) && !_infinite) _pdfFormExportOptions(),
       ],
     };
     final shown = <Widget>[];

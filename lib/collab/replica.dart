@@ -55,8 +55,9 @@ class Version implements Comparable<Version> {
 }
 
 /// What a change is about. [note] is the note's own settings: `title`, `setup` (the look of its
-/// pages) and `doc` (the written document).
-enum ElementKind { stroke, box, image, mark, note }
+/// pages) and `doc` (the written document). [field] is what was filled into one form field of an imported PDF (the id is the field's key,
+/// see `pdf_forms.dart`).
+enum ElementKind { stroke, box, image, mark, note, field }
 
 /// One change: element [id] of [kind] now has [data] (or is gone, if [deleted]), as of [version].
 /// Every change replaces the element as a whole, and the later one wins ([Version]).
@@ -305,6 +306,9 @@ class Replica {
       };
   static int _markPrint(PdfHighlight h, int page) => Object.hash(page, h.rect, h.color, h.commentBox);
 
+  static Map<String, Object?> _fieldData(List<String> values) => {'v': values};
+  static int _fieldPrint(List<String> values) => Object.hashAll(values);
+
   static Map<String, Object?> _noteData(NoteData n, String field) => switch (field) {
         'title' => {'title': n.title},
         'setup' => {
@@ -376,6 +380,7 @@ class Replica {
         add(ElementKind.mark, h.id, _markData(h, page));
       }
     });
+    note.formValues.forEach((key, values) => add(ElementKind.field, key, _fieldData(values)));
     for (final f in noteFields) {
       add(ElementKind.note, f, _noteData(note, f));
     }
@@ -863,6 +868,7 @@ class Replica {
         check(ElementKind.mark, h.id, _markPrint(h, page), () => _markData(h, page));
       }
     });
+    note.formValues.forEach((key, values) => check(ElementKind.field, key, _fieldPrint(values), () => _fieldData(values)));
     for (final f in noteFields) {
       if (f == 'doc' && mergesTexts) {
         check(ElementKind.note, f, _notePrint(note, f), () => _noteData(note, f), crdt: _synced(_docKey, note.documentText, note.documentSpans));
@@ -957,6 +963,7 @@ class Replica {
         add(ElementKind.mark, h.id, () => _markData(h, page));
       }
     });
+    note.formValues.forEach((key, values) => add(ElementKind.field, key, () => _fieldData(values)));
     for (final f in noteFields) {
       add(ElementKind.note, f, () => _noteData(note, f), spans: f == 'doc' ? note.documentSpans : null);
     }
@@ -1197,6 +1204,14 @@ class Replica {
         } else {
           fingerprint = known?.fingerprint ?? 0; // a mark never changes once made
         }
+      case ElementKind.field:
+        if (op.deleted) {
+          note.formValues.remove(op.id);
+          break;
+        }
+        final values = [for (final v in (d['v'] is List ? d['v'] as List : const [])) if (v is String) v];
+        note.formValues[op.id] = values;
+        fingerprint = _fieldPrint(values);
       case ElementKind.note:
         var field = d;
         if (op.id == 'doc') {

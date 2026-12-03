@@ -4819,4 +4819,7 @@ const frenchTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive n’a pas accepté la connexion. Reconnectez-vous dans les réglages.',
   'Your Google Drive is full.': 'Votre Google Drive est plein.',
   'Google Drive answered with an error ({code}).': 'Google Drive a répondu par une erreur ({code}).',
+  'Options for the PDF export': 'Options de l’export PDF',
+  'Flatten form fields': 'Aplatir les champs de formulaire',
+  'Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.': 'Intègre ce qui a été saisi aux pages, de sorte que les champs ne peuvent plus être modifiés. Désactivé : les champs restent modifiables. Dans une note composée de plusieurs PDF, ce qui a été saisi est toujours écrit dans les pages.',
 };

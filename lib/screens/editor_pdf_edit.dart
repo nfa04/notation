@@ -307,6 +307,7 @@ extension _PdfEdit on _FixedPageNoteEditorState {
       _totalPages = doc.pages.length;
       _applyPageSizes(doc);
     });
+    _forms.useSource(PdfFormSource.forNote(table: _pdfTable, path: _pdfFilePath));
     // (not while the old picture may still be drawn this frame)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final image in stale) {

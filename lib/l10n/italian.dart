@@ -4819,4 +4819,7 @@ const italianTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive non ha accettato l’accesso. Accedi di nuovo nelle impostazioni.',
   'Your Google Drive is full.': 'Il tuo Google Drive è pieno.',
   'Google Drive answered with an error ({code}).': 'Google Drive ha risposto con un errore ({code}).',
+  'Options for the PDF export': 'Opzioni per l’esportazione in PDF',
+  'Flatten form fields': 'Appiattisci i campi del modulo',
+  'Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.': 'Rende ciò che è stato compilato parte delle pagine, così i campi non si possono più modificare. Disattivato: i campi restano compilabili. In una nota composta da più PDF ciò che è stato compilato viene sempre scritto nelle pagine.',
 };
