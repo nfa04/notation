@@ -232,7 +232,10 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
   }
 
   Widget _floatingTextBoxBody(TextBoxWidgetModel box, bool isSelected) {
-    if (isSelected) box.controller.useSpelling(widget.spell); // (the lines under misspelled words show while it is edited)
+    if (isSelected) {
+      box.controller.useSpelling(widget.spell); // (the lines under misspelled words show while it is edited)
+      box.controller.layoutWidth = LiveMarkdownView.textWidth(box.size.width - 16); // (what a table in the text is laid out to)
+    }
     return ListenableBuilder(
       listenable: _boxes,
       builder: (context, _) {
@@ -283,7 +286,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                     ),
                   ],
                 ),
-              // selected = editing the raw Markdown, otherwise show it rendered
+              // selected = editing, otherwise reading: the one live renderer draws the Markdown in both (the marks show only around the caret)
               if (isSelected && isTableText(box.controller.text))
                 TableEditor(source: box.controller, fontSize: box.fontSize, textColor: box.style.textColor)
               else if (isSelected)
@@ -298,11 +301,8 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                   contextMenuBuilder: (context, state) => _calculateMenu(_MenuOn.field(state), box.controller),
                   selectionControls: selectionControlsAtZoom(() => _pageScale),
                   onTap: () => setState(() => _activeSelectedBox = box),
-                  style: TextStyle(
-                    fontSize: box.fontSize,
-                    height: 1.4,
-                    color: box.style.textColor,
-                  ),
+                  // (the style the read view has, so that a box does not change as it is picked up)
+                  style: documentTextStyle(box.fontSize, color: box.style.textColor),
                   cursorColor: box.style.textColor,
                   decoration: InputDecoration(
                     hintText: tr('Type text...'),

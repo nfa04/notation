@@ -44,7 +44,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, collab: service)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
-    expect(find.text('from Anna'), findsOneWidget);
+    expect(find.text('from Anna', findRichText: true), findsOneWidget);
 
     // no server yet: the panel asks for one
     await tester.ensureVisible(find.byKey(const ValueKey('live-button')));
@@ -103,8 +103,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Ben was here'), findsOneWidget);
-    expect(find.text('from Anna'), findsNothing);
+    expect(find.text('Ben was here', findRichText: true), findsOneWidget);
+    expect(find.text('from Anna', findRichText: true), findsNothing);
 
     // and it was saved on Anna's side too
     await tester.pump(const Duration(seconds: 1));
@@ -152,7 +152,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey('${id}2'), noteId: id, repository: repo, collab: service)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
     await tester.pumpAndSettle();
-    expect(find.text('Ben, while Anna was away'), findsOneWidget);
+    expect(find.text('Ben, while Anna was away', findRichText: true), findsOneWidget);
     expect(service.sessionFor(id)!.hasScreen, isTrue);
 
     // ending the session from the panel

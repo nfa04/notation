@@ -34,8 +34,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('code-block')), findsOneWidget);
-    expect(find.byKey(const ValueKey('code-block-1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('code-block-2')), findsOneWidget);
+    // (the live renderer draws a block of code as fixed-width spans of the text)
+    final all = tester.widgetList<RichText>(find.byType(RichText)).map((r) => r.text.toPlainText()).join('\n');
+    for (final code in ['var a = 1;', 'b', 'c = 3']) {
+      expect(all, contains(code));
+    }
   });
 }

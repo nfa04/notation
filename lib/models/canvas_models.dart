@@ -2,6 +2,7 @@ import 'dart:collection' show ListBase;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../markdown/live_markdown.dart' show LiveMarkdownController;
 import 'bezier.dart';
 import 'brush.dart';
 import 'connector.dart';
@@ -678,7 +679,7 @@ class TextBoxWidgetModel {
 
   String _text;
   final List<TextSpanAttribute> _attributes = [];
-  RichInlineTextController? _controller;
+  LiveMarkdownController? _controller;
   FocusNode? _focusNode;
 
   TextBoxWidgetModel({
@@ -708,7 +709,9 @@ class TextBoxWidgetModel {
   List<TextSpanAttribute> get attributes => _controller?.attributes ?? _attributes;
 
   /// What edits the box's text; made the first time it is asked for, with the text and formatting there are.
-  RichInlineTextController get controller => _controller ??= RichInlineTextController()
+  ///
+  /// It is a [LiveMarkdownController]: the Markdown is drawn as it is typed (the marks show around the caret, the text stays Markdown).
+  LiveMarkdownController get controller => _controller ??= (LiveMarkdownController()..revealing = true)
     ..text = _text
     ..attributes.addAll(_attributes);
 

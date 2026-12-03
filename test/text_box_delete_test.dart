@@ -58,7 +58,7 @@ void main() {
     expect(find.byKey(const ValueKey('delete-text-box')), findsNothing);
     final texts = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text).toList();
     expect(texts.where((t) => t == 'first box'), isEmpty);
-    expect(find.textContaining('second box'), findsOneWidget); // the other one stays
+    expect(find.textContaining('second box', findRichText: true), findsOneWidget); // the other one stays
 
     // saved
     await tester.pump(const Duration(seconds: 1)); // the autosave timer

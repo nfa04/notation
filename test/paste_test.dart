@@ -86,7 +86,7 @@ void main() {
     clipboard = (image: null, files: const [], text: 'Pasted while drawing');
     await paste(tester);
     expect(find.text('Pasted while drawing'), findsOneWidget);
-    expect(find.textContaining('Copied from a web page'), findsOneWidget); // the first box is still there
+    expect(find.textContaining('Copied from a web page', findRichText: true), findsOneWidget); // the first box is still there
 
     await tester.tapAt(tester.getTopLeft(find.byKey(const ValueKey('page-0'))) + const Offset(600, 800));
     await tester.pump(const Duration(milliseconds: 400));

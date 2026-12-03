@@ -518,7 +518,7 @@ class _LiveBuilder {
     final lines = '\n'.allMatches(source).length;
     // (the same widget as the last time for a table that did not change, so that what is typed elsewhere leaves it alone)
     final look = (source, fontSize, textColor);
-    final table = _tablesNow[look] = _tablesBefore[look] ?? MarkdownView(controller: RichInlineTextController()..text = source, fontSize: fontSize, textColor: textColor);
+    final table = _tablesNow[look] = _tablesBefore[look] ?? MarkdownBlocksView(controller: RichInlineTextController()..text = source, fontSize: fontSize, textColor: textColor);
     // the lines of the table after the first are hidden, but a line keeps a height even then: the table hangs over them
     final lift = lines * _hiddenLineHeight();
     fold(
@@ -1571,6 +1571,12 @@ class LiveMarkdownView extends StatelessWidget {
   final LiveMarkdownActions actions;
   final bool references;
 
+  /// The colour of the text.
+  final Color textColor;
+
+  /// The pieces are drawn as [Text] (what [MarkdownView] does) instead of [RichText].
+  final bool asText;
+
   /// Only these pieces of the document, made by [liveMarkdownPieces], beginning with piece number [first]; null: all of it. For the
   /// sheets of a long document, each of which shows a part of it.
   final List<TextSpan>? pieces;
@@ -1582,7 +1588,7 @@ class LiveMarkdownView extends StatelessWidget {
   /// Comes to show all of the document in turns, and says so here; null: at once.
   final LivePieces? inTurn;
 
-  const LiveMarkdownView({super.key, required this.controller, required this.fontSize, this.actions = const LiveMarkdownActions(), this.references = true, this.pieces, this.first = 0, this.ended = true, this.inTurn});
+  const LiveMarkdownView({super.key, required this.controller, required this.fontSize, this.actions = const LiveMarkdownActions(), this.references = true, this.textColor = Colors.black87, this.asText = false, this.pieces, this.first = 0, this.ended = true, this.inTurn});
 
   /// How wide the text of a view [width] wide is laid out: as while it is written, with room for the caret at the end of a line.
   static double textWidth(double width) => width - liveCaretRoom;
@@ -1592,7 +1598,7 @@ class LiveMarkdownView extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final width = textWidth(box.maxWidth.isFinite ? box.maxWidth : 600);
       if (inTurn != null) return _PiecesInTurn(view: this, into: inTurn!, width: width);
-      final shown = pieces ?? liveMarkdownPieces(context, controller, documentTextStyle(fontSize), width: width, actions: actions);
+      final shown = pieces ?? liveMarkdownPieces(context, controller, documentTextStyle(fontSize, color: textColor), width: width, actions: actions);
       return _column(context, shown, width, first: first, ended: ended);
     });
   }
@@ -1606,9 +1612,14 @@ class LiveMarkdownView extends StatelessWidget {
         for (var i = 0; i < shown.length; i++)
           SizedBox(
             width: width,
-            child: _ExactHeight(child: RichText(key: LivePieceKey(first + i), strutStyle: StrutStyle.disabled, textScaler: scaler, text: shown[i])),
+            child: _ExactHeight(
+              child: asText
+                  // (a Text, so that what only reads - a text box, an answer - is found as text; it takes nothing from the theme's text style)
+                  ? Text.rich(shown[i], key: LivePieceKey(first + i), style: const TextStyle(inherit: false), strutStyle: StrutStyle.disabled, textScaler: scaler)
+                  : RichText(key: LivePieceKey(first + i), strutStyle: StrutStyle.disabled, textScaler: scaler, text: shown[i]),
+            ),
           ),
-        if (references && ended) ReferenceList(text: controller.text, fontSize: fontSize, appended: true),
+        if (references && ended) ReferenceList(text: controller.text, fontSize: fontSize, textColor: textColor, appended: true),
       ],
     );
   }
@@ -1687,7 +1698,7 @@ class _PiecesInTurnState extends State<_PiecesInTurn> {
   /// From the first piece again, over those there are.
   void _begin() {
     final v = widget.view;
-    _rest = liveMarkdownPiecesInTurn(context, v.controller, documentTextStyle(v.fontSize), width: widget.width, actions: v.actions).iterator;
+    _rest = liveMarkdownPiecesInTurn(context, v.controller, documentTextStyle(v.fontSize, color: v.textColor), width: widget.width, actions: v.actions).iterator;
     _made = 0;
     _into.working = true;
     _stepSoon();
@@ -1783,11 +1794,18 @@ class _ExactHeight extends SingleChildRenderObjectWidget {
 class RenderExactHeight extends RenderProxyBox {
   @override
   void performLayout() {
-    final text = child! as RenderParagraph;
-    text.layout(constraints, parentUsesSize: true);
+    // (the paragraph itself, or the one a Text puts it in: a mouse region for its cursor, a selection)
+    child!.layout(constraints, parentUsesSize: true);
+    RenderObject? at = child;
+    while (at != null && at is! RenderParagraph) {
+      RenderObject? inner;
+      at.visitChildren((c) => inner = c);
+      at = inner;
+    }
+    final text = at! as RenderParagraph;
     final end = text.text.toPlainText(includeSemanticsLabels: false).length;
     final last = end == 0 ? const <TextBox>[] : text.getBoxesForSelection(TextSelection(baseOffset: end - 1, extentOffset: end), boxHeightStyle: BoxHeightStyle.max);
-    size = constraints.constrain(Size(text.size.width, last.isEmpty ? text.size.height : last.last.bottom));
+    size = constraints.constrain(Size(child!.size.width, last.isEmpty ? child!.size.height : last.last.bottom));
   }
 }
 
