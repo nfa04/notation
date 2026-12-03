@@ -4870,4 +4870,13 @@ const frenchTexts = <String, String>{
   'Select the next object on the page': 'Sélectionner l’objet suivant de la page',
   'Select the previous object on the page': 'Sélectionner l’objet précédent de la page',
   'Let go of the selection': 'Désélectionner',
+  'Zoom writing box: write in a magnified strip at the bottom, and the writing lands on the page': 'Zone d’écriture agrandie : écrire dans une bande agrandie en bas, l’écriture arrive sur la page',
+  'Zoom writing box': 'Zone d’écriture agrandie',
+  'Move the writing box left': 'Déplacer la zone d’écriture vers la gauche',
+  'Move the writing box right': 'Déplacer la zone d’écriture vers la droite',
+  'Start of the next line': 'Début de la ligne suivante',
+  'Magnify less': 'Agrandir moins',
+  'Magnify more': 'Agrandir plus',
+  'Close the zoom writing box': 'Fermer la zone d’écriture agrandie',
+  'Drag to move the writing box': 'Glisser pour déplacer la zone d’écriture',
 };

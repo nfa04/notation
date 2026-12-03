@@ -179,6 +179,8 @@ import 'audio_controller.dart';
 import 'collab_editor_controller.dart';
 import 'ink_reader_controller.dart';
 import 'layer_controller.dart';
+import 'zoom_box_controller.dart';
+import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
 import 'selection_controller.dart';
 import 'text_box_controller.dart';
 import 'page_view_controller.dart';
@@ -337,6 +339,7 @@ part 'editor_groups.dart';
 part 'editor_eyedropper.dart';
 part 'editor_fill_bucket.dart';
 part 'editor_onion_skin.dart';
+part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
 part 'editor_ora_export.dart';
 part 'editor_board.dart';
@@ -1599,6 +1602,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// built (a page full of writing, or of the words of a PDF, would make every move slow).
   final _inkTick = ValueNotifier<int>(0);
 
+  /// The zoom writing box (see `editor_zoom_box.dart`): where its target is on the pages,.
+  final _zoomBox = ZoomBoxController();
+
   final Map<int, List<TextBoxWidgetModel>> _textBoxesPerPage = {};
   final _boxes = TextBoxController();
   TextBoxWidgetModel? get _activeSelectedBox => _boxes.active;
@@ -2417,6 +2423,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _hover.dispose();
     _pickLoupe.dispose();
     _inkTick.dispose();
+    _zoomBox.dispose();
     _sel.dispose();
     _boxes.dispose();
     _lay.dispose();
@@ -2618,6 +2625,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 ],
               ),
             ),
+            _zoomBoxStrip(),
           ],
         ),
       ),

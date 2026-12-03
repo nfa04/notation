@@ -4895,4 +4895,13 @@ const germanTexts = <String, String>{
   'Select the next object on the page': 'Nächstes Objekt auf der Seite auswählen',
   'Select the previous object on the page': 'Vorheriges Objekt auf der Seite auswählen',
   'Let go of the selection': 'Auswahl aufheben',
+  'Zoom writing box: write in a magnified strip at the bottom, and the writing lands on the page': 'Zoom-Schreibfeld: In einem vergrößerten Streifen unten schreiben; die Schrift landet auf der Seite',
+  'Zoom writing box': 'Zoom-Schreibfeld',
+  'Move the writing box left': 'Schreibfeld nach links schieben',
+  'Move the writing box right': 'Schreibfeld nach rechts schieben',
+  'Start of the next line': 'Anfang der nächsten Zeile',
+  'Magnify less': 'Weniger vergrößern',
+  'Magnify more': 'Stärker vergrößern',
+  'Close the zoom writing box': 'Zoom-Schreibfeld schließen',
+  'Drag to move the writing box': 'Ziehen, um das Schreibfeld zu verschieben',
 };

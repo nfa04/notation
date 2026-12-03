@@ -780,6 +780,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         ),
       ),
       if (_on(Feature.flipbook) && !_infinite) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _onionButton())),
+      if (!_infinite) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _zoomBoxButton())),
       if (_on(Feature.guides)) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _guidesButton())),
       if (_on(Feature.stabiliser)) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _stabiliserButton())),
       if (_on(Feature.symmetry)) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _symmetryButton())),
