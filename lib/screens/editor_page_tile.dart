@@ -35,8 +35,12 @@ class _SharpPatch {
 class _SelectionScoped extends StatefulWidget {
   final int index;
   final SelectionController controller;
+
+  /// What else a page shows: the layers' opacities and the like, and the marks and underlines of what was read of the writing; the
+  /// page is built again when these change.
+  final Listenable also;
   final Widget Function() build;
-  const _SelectionScoped({required this.index, required this.controller, required this.build});
+  const _SelectionScoped({required this.index, required this.controller, required this.also, required this.build});
 
   @override
   State<_SelectionScoped> createState() => _SelectionScopedState();
@@ -50,6 +54,11 @@ class _SelectionScopedState extends State<_SelectionScoped> {
   void initState() {
     super.initState();
     widget.controller.addListener(_changed);
+    widget.also.addListener(_layersChanged);
+  }
+
+  void _layersChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -59,11 +68,16 @@ class _SelectionScopedState extends State<_SelectionScoped> {
       old.controller.removeListener(_changed);
       widget.controller.addListener(_changed);
     }
+    if (old.also != widget.also) {
+      old.also.removeListener(_layersChanged);
+      widget.also.addListener(_layersChanged);
+    }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_changed);
+    widget.also.removeListener(_layersChanged);
     super.dispose();
   }
 

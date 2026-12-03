@@ -35,55 +35,22 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     if (audio == null) return;
     final marks = await audio.marksOf(widget.noteId);
     if (!mounted) return;
-    _followTimeline = null; // (made again from these marks)
-    setState(() => _soundMarks = marks);
-    _updateFollow();
+    setState(() => _audio.marks = marks); // (the lit lines are worked out again from them)
   }
 
-  /// The sound being played changes or moves on: the lines written at this moment of it are lit.
-  void _onSoundTick() {
-    final player = _soundPlayer;
-    if (player == null) return;
-    final path = player.path;
-    if (path != _followPath) {
-      // another sound (or none): which recording is it?
-      _followPath = path;
-      _followAudioId = null;
-      _followTimeline = null;
-      _followPage = null;
-      _followIds.value = const {};
-      if (path != null) unawaited(_findFollowedRecording(path));
-      return;
-    }
-    _updateFollow();
-  }
-
-  Future<void> _findFollowedRecording(String path) async {
+  /// Which recording the file [path] is (null: not one of this note's).
+  Future<String?> _recordingOfFile(String path) async {
     final audio = widget.audio;
-    if (audio == null) return;
-    String? found;
+    if (audio == null) return null;
     for (final a in await audio.list(widget.noteId)) {
-      if ((await audio.fileOf(a))?.path == path) {
-        found = a.id;
-        break;
-      }
+      if ((await audio.fileOf(a))?.path == path) return a.id;
     }
-    if (!mounted || _followPath != path) return; // (it has changed since)
-    _followAudioId = found;
-    _updateFollow();
+    return null;
   }
 
-  void _updateFollow() {
-    final player = _soundPlayer, audioId = _followAudioId;
-    Set<String> ids = const {};
-    if (player != null && player.path != null && audioId != null && _soundMarks.isNotEmpty) {
-      final timeline = _followTimeline ??= SoundTimeline(audioId, _soundMarks);
-      ids = timeline.idsAt(player.position);
-    }
-    if (setEquals(ids, _followIds.value)) return;
-    _followIds.value = ids;
-    // when the lit lines are on another page than before, that page is brought into view (not while they stay on one: a person who
-    // scrolls away meanwhile is left where they are)
+  /// Other lines are lit: when they are on another page than before, that page is brought into view (not while they stay on one: a
+  /// person who scrolls away meanwhile is left where they are).
+  void _litChanged(Set<String> ids) {
     final page = _pageOfElements(ids);
     if (page != null && page != _followPage) {
       _followPage = page;
@@ -122,9 +89,9 @@ extension _EditorLecture on _FixedPageNoteEditorState {
 
   /// A tap on a line that was written during the recording that plays: the sound goes to that moment (and goes on if it was paused).
   Future<void> _jumpSoundTo(String elementId) async {
-    final player = _soundPlayer, audioId = _followAudioId;
-    if (player == null || player.path == null || audioId == null || !player.canSeek) return;
-    final to = (_followTimeline ??= SoundTimeline(audioId, _soundMarks)).startFor(elementId);
+    final player = _soundPlayer, timeline = _audio.timeline;
+    if (player == null || player.path == null || timeline == null || !player.canSeek) return;
+    final to = timeline.startFor(elementId);
     if (to == null) return;
     await player.seek(to);
     if (player.paused) await player.resume();

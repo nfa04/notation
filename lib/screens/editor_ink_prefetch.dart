@@ -24,16 +24,19 @@ extension _EditorInkPrefetch on _FixedPageNoteEditorState {
 
   /// [icon] of a conversion button, with a green dot when what is selected has been read already (the result is
   /// there at once).
-  Widget _readyDot(IconData icon, {required bool math}) {
-    final ready = _ink?.isReady(_selection, math: math) ?? false;
-    return Badge(
-      key: ValueKey('ink-ready-${math ? 'math' : 'text'}-$ready'),
-      isLabelVisible: ready,
-      smallSize: 8,
-      backgroundColor: Colors.green,
-      child: Icon(icon),
-    );
-  }
+  Widget _readyDot(IconData icon, {required bool math}) => ListenableBuilder(
+        listenable: _inkView,
+        builder: (context, _) {
+          final ready = _ink?.isReady(_selection, math: math) ?? false;
+          return Badge(
+            key: ValueKey('ink-ready-${math ? 'math' : 'text'}-$ready'),
+            isLabelVisible: ready,
+            smallSize: 8,
+            backgroundColor: Colors.green,
+            child: Icon(icon),
+          );
+        },
+      );
 
   /// Readings arrived: the marks, the underlines and the buttons are brought up to date once, at the next frame, however many
   /// arrived before it.
@@ -49,8 +52,20 @@ extension _EditorInkPrefetch on _FixedPageNoteEditorState {
         _currentMarks(); // (the lines that look wrong are read again here, for the guests that check: see [_currentMarks])
       }
       _refreshInkSpelling();
-      setState(() {}); // (the buttons over a selection show whether it is ready)
+      _inkShows(() {}); // (the buttons over a selection show whether it is ready)
     });
+  }
+
+  /// Makes [change] to what is shown of the readings (marks, underlines) and shows it: the page tiles and the buttons over a selection
+  /// listen and are built, the editor is not (the pages of a written document and a presentation do not listen, so they take a build).
+  void _inkShows(VoidCallback change) {
+    change();
+    if (!mounted) return;
+    if (_mode == CanvasInteractionMode.document || _presenting) {
+      setState(() {});
+    } else {
+      _inkView.changed();
+    }
   }
 
   /// Says that the writing is being read and how many blocks are left; disappears when there are none. A tap on the cross hides it
