@@ -49,6 +49,7 @@ extension _EditorExtensions on _FixedPageNoteEditorState {
         handwriting: await text.inkTexts(widget.noteId),
         formulas: await text.inkFormulas(widget.noteId),
         document: _hasDocument ? _documentController.text : null,
+        cardTitles: await cardTitlesOf(note, widget.repository),
       );
       final tags = await (widget.tags?.tagsOf(widget.noteId) ?? Future.value(const <String>[]));
       if (!mounted) return;

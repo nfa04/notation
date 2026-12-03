@@ -4819,4 +4819,10 @@ const italianTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive non ha accettato l’accesso. Accedi di nuovo nelle impostazioni.',
   'Your Google Drive is full.': 'Il tuo Google Drive è pieno.',
   'Google Drive answered with an error ({code}).': 'Google Drive ha risposto con un errore ({code}).',
+  'Board': 'Lavagna',
+  'New board': 'Nuova lavagna',
+  'Add a note card': 'Aggiungi una scheda nota',
+  'Note deleted': 'Nota eliminata',
+  'Remove the card': 'Rimuovi la scheda',
+  'An infinite canvas for note cards and the lines between them: lay out how your notes belong together': 'Una superficie infinita per schede di note e le linee tra di esse: mostra come le tue note sono collegate',
 };

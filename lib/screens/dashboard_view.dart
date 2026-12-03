@@ -54,6 +54,7 @@ import 'template_picker.dart';
 import '../templates/templates.dart';
 import 'shared_badge.dart';
 import 'share_people.dart';
+import 'board_new.dart';
 import '../widgets/paper.dart';
 import '../widgets/note_properties_strip.dart';
 import '../widgets/update_notice.dart';
@@ -301,6 +302,10 @@ class _DashboardViewState extends State<DashboardView> {
     widget.onOpenNote(id);
   }
 
+  Future<void> _createBoard() async {
+    widget.onOpenNote(await createBoard(widget.repository));
+  }
+
   /// A note around a PDF that is picked (annotating it is what the app is for).
   Future<void> _fromPdf() async {
     try {
@@ -438,6 +443,7 @@ class _DashboardViewState extends State<DashboardView> {
           widget: RemindersButton(service: widget.reminders!),
         ),
       if (widget.speech != null) (key: 'record-meeting', icon: Symbols.mic_none, label: tr('Record a meeting'), onTap: _meeting, widget: null),
+      (key: 'new-board', icon: Symbols.dashboard, label: tr('New board'), onTap: _createBoard, widget: null),
       if (widget.templates != null) (key: 'new-from-template', icon: Symbols.dashboard_customize, label: tr('New note from a template'), onTap: _fromTemplate, widget: null),
       if (widget.onJoinSession != null)
         (key: 'join-session', icon: Symbols.group_add, label: tr('Join a live session or open a shared note (paste a link)'), onTap: widget.onJoinSession!, widget: null),
@@ -477,7 +483,7 @@ class _DashboardViewState extends State<DashboardView> {
       ),
     ];
     // (what makes a note is in the menu of the "New Note" button; the title bar keeps what is about the notes you have)
-    const makers = {'quick-note', 'clip-page', 'record-meeting', 'new-from-template', 'open-note-file', 'new-from-pdf', 'new-from-transcript', 'import-from-apps'};
+    const makers = {'new-board', 'quick-note', 'clip-page', 'record-meeting', 'new-from-template', 'open-note-file', 'new-from-pdf', 'new-from-transcript', 'import-from-apps'};
     final makes = [for (final t in tools) if (makers.contains(t.key)) t];
     final about = [for (final t in tools) if (!makers.contains(t.key)) t];
     return Scaffold(

@@ -34,6 +34,7 @@ import 'folder_picker.dart';
 import 'share_people.dart';
 import 'note_file_actions.dart';
 import 'template_picker.dart';
+import 'board_new.dart';
 import '../templates/templates.dart';
 import 'shared_badge.dart';
 import 'sync_now_button.dart';
@@ -652,6 +653,11 @@ class _FolderViewState extends State<FolderView> {
     if (id != null) widget.onOpenNote(id);
   }
 
+  Future<void> _newBoard() async {
+    final id = await createBoard(_repo, folderId: _inRealFolder ? _scope : null);
+    widget.onOpenNote(id);
+  }
+
   Future<void> _newNote() async {
     final id = await _repo.createNote(folderId: _inRealFolder ? _scope : null);
     widget.onOpenNote(id);
@@ -720,6 +726,12 @@ class _FolderViewState extends State<FolderView> {
                   tooltip: tr('Select notes'),
                   icon: const Icon(Symbols.checklist_rtl),
                   onPressed: () => setState(() => _selecting = true),
+                ),
+                IconButton(
+                  key: const ValueKey('new-board'),
+                  tooltip: tr('New board'),
+                  icon: const Icon(Symbols.dashboard),
+                  onPressed: _newBoard,
                 ),
                 if (widget.templates != null)
                   IconButton(

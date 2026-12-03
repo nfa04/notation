@@ -8,6 +8,8 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_view.dart';
+import '../models/note_card.dart';
+import '../screens/board_card.dart';
 import '../models/canvas_models.dart';
 import '../models/canvas_view.dart';
 import '../models/image_item.dart';
@@ -34,6 +36,18 @@ Rect boundsOfPoints(List<Offset> points) {
     b = math.max(b, p.dy);
   }
   return Rect.fromLTRB(l, t, r, b);
+}
+
+/// What a text box is drawn as: the text, or on a board a note card (see `note_card.dart`) with the title of its note as it is now.
+Widget boxBody(ExportScene scene, TextBoxWidgetModel box) {
+  final id = scene.cards == null ? null : noteCardId(box.controller.text);
+  if (id == null) return MarkdownView(controller: box.controller, fontSize: box.fontSize, textColor: box.style.textColor);
+  return BoardCardView(info: scene.cards!.infoOf(id), width: box.size.width - 16, minHeight: math.max(0, box.size.height - 16));
+}
+
+/// Reads what the cards among [boxes] show, before they are drawn.
+Future<void> ensureCards(ExportScene scene, Iterable<TextBoxWidgetModel> boxes) async {
+  await scene.cards?.ensure([for (final b in boxes) ?noteCardId(b.controller.text)]);
 }
 
 /// The name that stands for the paper (with the page of a PDF, the written document and the highlights) among the layers of an export.
@@ -88,6 +102,7 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
       // (for a part of the page, the whole page as sharp as the part is)
       paperPage = await renderPageImage(scene.pdf!.pages[i], area == null ? plan.page.width.round() : math.min(4000, (whole.width * plan.scale).round()));
     }
+    await ensureCards(scene, boxes);
     if (!scene.alive()) throw StateError('the note was closed');
     // the written document and the text boxes: drawn the way the editor draws them (formulas, lists, code), as pictures
     final widgets = <Widget>[
@@ -106,7 +121,7 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
             borderRadius: BorderRadius.circular(box.style.radius),
             border: box.style.borderWidth > 0 ? Border.all(color: box.style.borderColor, width: box.style.borderWidth) : null,
           ),
-          child: MarkdownView(controller: box.controller, fontSize: box.fontSize, textColor: box.style.textColor),
+          child: boxBody(scene, box),
         ),
     ];
     final taken = widgets.isEmpty ? const <WidgetPicture?>[] : await pictureWidgets(scene.context(), widgets, pixelRatio: plan.scale);
@@ -247,6 +262,7 @@ Future<String> svgPage(ExportScene scene, int i, {required bool seeThrough}) asy
       if (b.controller.text.trim().isNotEmpty && scene.layers.byId(b.layer).visible && !scene.inGutterOf(b)) b,
   ];
   final document = scene.isDocumentPage(i);
+  await ensureCards(scene, boxes);
   if (!scene.alive()) throw StateError('the note was closed');
   final widgets = [
       if (document)
@@ -264,7 +280,7 @@ Future<String> svgPage(ExportScene scene, int i, {required bool seeThrough}) asy
             borderRadius: BorderRadius.circular(box.style.radius),
             border: box.style.borderWidth > 0 ? Border.all(color: box.style.borderColor, width: box.style.borderWidth) : null,
           ),
-          child: MarkdownView(controller: box.controller, fontSize: box.fontSize, textColor: box.style.textColor),
+          child: boxBody(scene, box),
         ),
   ];
   final taken = widgets.isEmpty ? const <WidgetPicture?>[] : await pictureWidgets(scene.context(), widgets, pixelRatio: 2);
