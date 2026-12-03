@@ -96,7 +96,8 @@ void main() {
   testWidgets('without a handler the citation is plain text', (tester) async {
     final c = RichInlineTextController()..text = 'Claim [@smith2020].';
     await tester.pumpWidget(app([c]));
-    expect(find.byKey(const ValueKey('citation-6')), findsNothing);
+    // (shown as the citation, not tappable)
+    expect(tester.widget<GestureDetector>(find.byKey(const ValueKey('citation-6'))).onTap, isNull);
     expect(find.textContaining('(Smith, 2020)', findRichText: true), findsOneWidget);
   });
 
@@ -105,8 +106,8 @@ void main() {
     final b = RichInlineTextController()..text = 'Then [@smith2020] and [@doe2019].\n[bibliography]';
     // a note's boxes in order: what the first box cites comes first
     await tester.pumpWidget(app([a, b], whole: () => '${a.text}\n${b.text}', style: 'ieee'));
-    expect(find.textContaining('First [1].', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Then [2] and [1].', findRichText: true), findsOneWidget);
+    expect(find.text('[1]', findRichText: true), findsNWidgets(2)); // (First [1]. Then [2] and [1].)
+    expect(find.text('[2]', findRichText: true), findsOneWidget);
     // the line puts the list where it stands, in the order of first use
     expect(find.textContaining('References', findRichText: true), findsOneWidget);
     expect(find.textContaining('[1] J. Doe', findRichText: true), findsOneWidget);
@@ -122,7 +123,7 @@ void main() {
   testWidgets('with no source cited the line stays as written', (tester) async {
     final c = RichInlineTextController()..text = '[bibliography]';
     await tester.pumpWidget(app([c]));
-    expect(find.text('[bibliography]'), findsOneWidget);
+    expect(find.text('[bibliography]', findRichText: true), findsOneWidget);
   });
 
   testWidgets('the sheet opens with what the citation cites and returns the changed one', (tester) async {

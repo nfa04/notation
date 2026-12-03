@@ -30,13 +30,14 @@ void main() {
   testWidgets('a block of code is shown in colour', (tester) async {
     final c = RichInlineTextController()..text = '```js\nconst a = 1; // one\n```';
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: MarkdownView(controller: c, fontSize: 16))));
-    expect(find.byKey(const ValueKey('code-block')), findsOneWidget);
-    final rich = tester.widget<RichText>(find.descendant(of: find.byKey(const ValueKey('code-block')), matching: find.byType(RichText)));
+    // (the live renderer draws code as spans of the paragraph: fixed-width, on a tint, in the colours of its tokens)
+    final rich = tester.widget<RichText>(find.byType(RichText).first);
     final colours = <Color?>{};
     rich.text.visitChildren((s) {
       if (s is TextSpan && s.style?.color != null) colours.add(s.style!.color);
       return true;
     });
+    expect(rich.text.toPlainText(), contains('const a = 1;'));
     expect(colours.length, greaterThanOrEqualTo(2)); // keyword, number, comment...
   });
 

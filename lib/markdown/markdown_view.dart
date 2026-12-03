@@ -13,6 +13,7 @@ import 'extension_block.dart';
 import 'document_images.dart';
 import '../widgets/bounded_image.dart';
 import 'remote_image.dart';
+import 'live_markdown.dart';
 
 /// How a piece of text formatted by [s] is drawn (over the style of its block), the text being [fontSize] large.
 TextStyle segmentStyle(MdSegment s, double fontSize) => TextStyle(
@@ -54,7 +55,7 @@ class ReferenceList extends StatelessWidget {
     final cites = CitationStyleScope.documentFor(context, text);
     if (cites == null || cites.cited.isEmpty) return const SizedBox.shrink();
     if (appended && text.split('\n').any(bibliographyMarker.hasMatch)) return const SizedBox.shrink();
-    final view = MarkdownView(controller: RichInlineTextController(), fontSize: fontSize, textColor: textColor);
+    final view = MarkdownBlocksView(controller: RichInlineTextController(), fontSize: fontSize, textColor: textColor);
     final base = TextStyle(fontSize: fontSize, height: 1.4, color: textColor);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,7 +68,8 @@ class ReferenceList extends StatelessWidget {
   }
 }
 
-/// Read-only rendering of a text box's Markdown.
+/// Read-only rendering of Markdown: the live renderer ([LiveMarkdownView]) with nothing to edit, so that a text is drawn exactly as
+/// it is while it is written (a text box being edited, the written document); links and citations can be tapped when asked for.
 class MarkdownView extends StatelessWidget {
   final RichInlineTextController controller;
   final double fontSize;
@@ -86,6 +88,30 @@ class MarkdownView extends StatelessWidget {
   final ValueChanged<MdRun>? onCitation;
 
   const MarkdownView(
+      {super.key, required this.controller, required this.fontSize, this.onLink, this.textColor = Colors.black87, this.bibliography = false, this.onCitation});
+
+  @override
+  Widget build(BuildContext context) => LiveMarkdownView(
+        controller: controller,
+        fontSize: fontSize,
+        textColor: textColor,
+        asText: true,
+        references: bibliography,
+        actions: LiveMarkdownActions(onLink: onLink, onCitation: onCitation),
+      );
+}
+
+/// The blocks of a Markdown text drawn one under the other, as widgets: what a table's cells and the list of sources are drawn with
+/// (the live renderer puts a table in as a widget of its own). Everything else is drawn by [LiveMarkdownView].
+class MarkdownBlocksView extends StatelessWidget {
+  final RichInlineTextController controller;
+  final double fontSize;
+  final ValueChanged<String>? onLink;
+  final Color textColor;
+  final bool bibliography;
+  final ValueChanged<MdRun>? onCitation;
+
+  const MarkdownBlocksView(
       {super.key, required this.controller, required this.fontSize, this.onLink, this.textColor = Colors.black87, this.bibliography = false, this.onCitation});
 
   @override

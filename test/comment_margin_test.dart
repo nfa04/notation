@@ -60,8 +60,8 @@ void main() {
     expect(find.text('Comment: the first remark'), findsOneWidget);
     expect(find.descendant(of: first, matching: find.text('Comment: the first remark')), findsOneWidget);
     // an ordinary box stays where it is
-    expect(find.textContaining('an ordinary box'), findsOneWidget);
-    final plain = tester.getRect(find.textContaining('an ordinary box'));
+    expect(find.textContaining('an ordinary box', findRichText: true), findsOneWidget);
+    final plain = tester.getRect(find.textContaining('an ordinary box', findRichText: true));
     expect(plain.right, lessThan(page.right));
   });
 
@@ -100,7 +100,7 @@ void main() {
   testWidgets('on a phone there is no room beside the page: the comment stays a box on it', (tester) async {
     await open(tester, const Size(400, 1000));
     expect(find.byKey(const ValueKey('comment-card-c1')), findsNothing);
-    expect(find.textContaining('the first remark'), findsOneWidget); // still shown: on the page
+    expect(find.textContaining('the first remark', findRichText: true), findsOneWidget); // still shown: on the page
   });
 
   testWidgets('a window of ordinary width shrinks the page to make room for the bubbles', (tester) async {

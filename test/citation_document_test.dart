@@ -133,7 +133,7 @@ void main() {
 
       await tester.runAsync(() => service.setStyle(citationStyleById('ieee')));
       await tester.pump();
-      expect(find.textContaining('Claim [1, p. 4].', findRichText: true), findsOneWidget);
+      expect(find.text('[1, p. 4]', findRichText: true), findsOneWidget);
     });
 
     testWidgets('without citations on, the text stays as written', (tester) async {
@@ -195,7 +195,7 @@ void expansionTests() {
           child: CitationStyleScope(style: citationStyleById('ieee'), child: Scaffold(body: MarkdownView(controller: controller, fontSize: 16))),
         ),
       ));
-      expect(find.textContaining('See [1].', findRichText: true), findsOneWidget);
+      expect(find.text('[1]', findRichText: true), findsOneWidget);
     });
   });
 
