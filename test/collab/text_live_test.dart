@@ -9,6 +9,7 @@ import 'package:notes/collab/session.dart';
 import 'package:notes/collab/transport.dart';
 import 'package:notes/models/canvas_models.dart';
 
+import '../support/temp_dir.dart';
 import 'flaky_network.dart';
 
 /// People writing in the same text box and in the same document at the same time, over links that drop, die without a sound, come back
@@ -69,7 +70,7 @@ void main() {
     }
     await host.end();
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<void> settled() => waitUntil(() => members.every((m) => m.session.state == SessionState.live) && host.participants.length == members.length + 1,

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'support/fake_file_picker.dart';
+import 'support/temp_dir.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,7 +107,7 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       }
       final pdf = String.fromCharCodes(await tester.runAsync(() => File(out).readAsBytes()) as List<int>);
-      await tester.runAsync(() => dir.delete(recursive: true));
+      await tester.runAsync(() => deleteTree(dir));
       return pdf;
     }
 

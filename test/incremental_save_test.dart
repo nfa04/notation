@@ -9,6 +9,8 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/pdf_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 DrawingStroke line(double y, {Color color = Colors.black, int points = 10}) =>
     DrawingStroke(color: color, width: 3, points: [for (var i = 0; i < points; i++) Offset(10.0 + i * 5, y + i)]);
 
@@ -28,7 +30,7 @@ void main() {
   });
   tearDown(() async {
     await db.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   Future<List<int>> rows() async => [for (final r in await db.query('strokes', columns: ['id'], where: 'note_id = ?', whereArgs: [id], orderBy: 'id')) r['id'] as int];

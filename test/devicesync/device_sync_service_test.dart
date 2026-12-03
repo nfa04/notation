@@ -12,6 +12,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_link.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
+import '../support/temp_dir.dart';
 import 'fakes.dart';
 import 'harness.dart';
 
@@ -78,7 +79,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   /// Adds the tablet to the profile of the laptop, the way the person does.

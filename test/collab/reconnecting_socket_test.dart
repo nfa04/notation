@@ -98,7 +98,10 @@ void main() {
       return s;
     }
 
-    Future<void> until(bool Function() ok, {int ms = 3000}) async {
+    // (on Windows a connection to a port nobody listens on is refused only after about two seconds, so a server that comes back is
+    // found much later than elsewhere)
+    Future<void> until(bool Function() ok, {int? ms}) async {
+      ms ??= Platform.isWindows ? 20000 : 3000;
       final end = DateTime.now().add(Duration(milliseconds: ms));
       while (!ok() && DateTime.now().isBefore(end)) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -214,9 +217,12 @@ void main() {
     test('a server that closes the connection during the handshake refuses the device, and a silent one times out', () async {
       final s = socketFor(server.port, handshake: true);
       final refused = s.connect();
+      // (the answer is looked at from the start: the refusal can come before anything else here has finished, and an error that nobody
+      // is listening to yet fails the test)
+      final refusal = expectLater(refused, throwsA(predicate((e) => '$e'.contains('refused'))));
       await until(() => server.sockets.isNotEmpty);
       await (await server.one()).close();
-      await expectLater(refused, throwsA(predicate((e) => '$e'.contains('refused'))));
+      await refusal;
 
       final silent = socketFor(server.port, handshake: true);
       await expectLater(silent.connect(timeout: const Duration(milliseconds: 200)), throwsA(isA<TimeoutException>()));

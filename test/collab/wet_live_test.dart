@@ -10,6 +10,7 @@ import 'package:notes/collab/session.dart';
 import 'package:notes/collab/transport.dart';
 import 'package:notes/models/canvas_models.dart';
 
+import '../support/temp_dir.dart';
 import 'flaky_network.dart';
 
 /// Lines that others see while they are being drawn ("wet ink"), over links that are slow, drop and come back.
@@ -57,7 +58,7 @@ void main() {
     }
     await host.end();
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<void> settled() => waitUntil(() => members.every((m) => m.session.state == SessionState.live) && host.participants.length == members.length + 1, 'everybody is in the session');

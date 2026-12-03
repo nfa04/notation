@@ -10,6 +10,7 @@ import 'package:notes/nativeshare/share_model.dart';
 import 'package:notes/nativeshare/shared_folder_sync.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'fake_share_provider.dart';
 
 class _Unsupported extends FakeShareProvider {
@@ -55,7 +56,7 @@ void main() {
     bob.dispose();
     await aliceDev.db.close();
     await bobDev.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   const bobP = SharePerson('bob', 'Bob');

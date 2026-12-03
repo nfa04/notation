@@ -15,6 +15,8 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/dashboard_view.dart';
 import 'package:notes/screens/folder_view.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -79,7 +81,7 @@ void main() {
     });
     tearDown(() {
       collab.dispose();
-      dir.deleteSync(recursive: true);
+      deleteTreeSync(dir);
     });
 
     testWidgets('the dashboard marks shared notes with a group symbol, and says which kind', (tester) async {

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/temp_dir.dart';
 import 'fake_nextcloud.dart';
 import 'package:notes/collab/cloud_share.dart';
 import 'package:notes/collab/live_marker.dart';
@@ -16,7 +17,6 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart';
-import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -81,7 +81,7 @@ void main() {
     });
     tearDown(() async {
       await nextcloud.stop();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     Future<void> connect({String? url}) =>

@@ -15,6 +15,7 @@ import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 void main() {
@@ -40,7 +41,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   FolderSync syncOf(Device d, {bool encrypted = true, MemoryCloudFolder? folder}) => FolderSync(

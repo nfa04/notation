@@ -16,6 +16,7 @@ import 'package:notes/nativeshare/share_model.dart';
 import 'package:notes/sync/caldav_service.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 
 /// The same flows as `nextcloud_shares_test.dart`, against a real Nextcloud. Skipped unless it is given one:
 ///
@@ -87,7 +88,7 @@ void main() {
     bob.dispose();
     await aliceDev.db.close();
     await bobDev.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   const bobP = SharePerson('bob', 'Bob');

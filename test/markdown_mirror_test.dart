@@ -19,7 +19,7 @@ import 'support/temp_dir.dart';
 
 List<String> _names(Directory d) => [
       for (final e in d.listSync(recursive: true))
-        if (e is File) e.path.substring(d.path.length + 1)
+        if (e is File) e.path.substring(d.path.length + 1).replaceAll(r'\', '/')
     ]..sort();
 
 void main() {

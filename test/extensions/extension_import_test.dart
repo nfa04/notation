@@ -10,6 +10,8 @@ import 'package:notes/import/extension_import.dart';
 import 'package:notes/markdown/document_images.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/temp_dir.dart';
+
 final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]);
 
 void main() {
@@ -30,7 +32,7 @@ void main() {
   });
   tearDown(() {
     DocumentImages.dir = null;
-    images.deleteSync(recursive: true);
+    deleteTreeSync(images);
   });
 
   test('notes land in folders with links, pictures and tags', () async {

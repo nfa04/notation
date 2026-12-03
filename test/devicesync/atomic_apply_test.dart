@@ -6,6 +6,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/devicesync/sync_library.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// A note file service whose restore breaks, as an app that is closed in the middle of taking a note over.
@@ -36,7 +37,7 @@ void main() {
     for (final d in [x, b]) {
       await d.db.close();
     }
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   test('a new note whose content did not come in is fetched again by the next sync, and ends with all of it', () async {

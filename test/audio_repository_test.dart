@@ -7,6 +7,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -24,7 +26,7 @@ void main() {
   });
   tearDown(() async {
     await db.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   test('a sound is kept as a file and a row, with its length read from the file', () async {

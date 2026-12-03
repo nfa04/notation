@@ -9,6 +9,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/capture_dialogs.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 const _page = '<html><head><title>Plants</title></head><body><article><p>Plants take in carbon dioxide through tiny pores called stomata, and give out oxygen while they do it.</p></article></body></html>';
 
 void main() {
@@ -37,7 +39,7 @@ void main() {
     });
     addTearDown(() => tester.runAsync(() async {
           await db.close();
-          await dir.delete(recursive: true);
+          await deleteTree(dir);
         }));
     result = null;
     asked = false;

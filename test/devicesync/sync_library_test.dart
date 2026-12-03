@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// The library as the syncs see it: what it says of a note, and taking notes in when two syncs bring them at once.
@@ -22,7 +23,7 @@ void main() {
     for (final d in [x, b, c]) {
       await d.db.close();
     }
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   /// [to] takes in the note [id] as [from] has it, with the version it has there.

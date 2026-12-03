@@ -11,6 +11,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// A link that remembers what is sent over it (as the other device opens it).
@@ -71,7 +72,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Uint8List pdfBytes(int seed, int length) => Uint8List.fromList(List.generate(length, (i) => (i * 7919 + i ~/ 13 + seed * 31) & 255));

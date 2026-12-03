@@ -12,6 +12,7 @@ import 'package:notes/screens/sync_settings.dart';
 
 import '../devicesync/fakes.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 /// Signing in with the cloud folder as the person sees it: the switch in the sync settings, the key that is shown once, and the dialog
@@ -80,7 +81,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await a.db.close();
       await b.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
   }
 
@@ -175,8 +176,11 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('signin-key')), key.text.toLowerCase());
     await tester.pump();
     await tap(tester, 'signin-go');
-    for (var i = 0; i < 20 && !sb.isSetUp; i++) {
+    // (real time, as long as it takes: a busy runner needs seconds; the dialog closes only after the sign-in is through, and a
+    // progress indicator that still turns keeps pumpAndSettle from ever settling)
+    for (var i = 0; i < 100 && !(sb.isSetUp && signedIn); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 50));
     }
     await tester.pumpAndSettle();
     expect(sb.isSetUp, isTrue);

@@ -20,6 +20,8 @@ import 'package:notes/sync/device_calendar_service.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 /// On a phone the folders are in sight without a click, a note is picked up with a long press and dropped on one, and a note can be thrown
 /// away from the list; the menu has a place for extensions; a favourite's star is filled and yellow.
 void main() {
@@ -151,7 +153,7 @@ void main() {
     late TaskRepository tasks;
     late SettingsRepository settings;
     final dir = Directory.systemTemp.createTempSync('ext_nav');
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteTreeSync(dir));
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
       notes = NoteRepository(db);

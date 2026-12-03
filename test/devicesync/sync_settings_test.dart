@@ -13,6 +13,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_link.dart';
 import 'package:notes/screens/sync_settings.dart';
 
+import '../support/temp_dir.dart';
 import 'fakes.dart';
 import 'harness.dart';
 
@@ -44,7 +45,7 @@ void main() {
     addTearDown(() async {
       service.dispose();
       await a.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SyncSettings(service: service)))));
@@ -120,7 +121,7 @@ void main() {
     addTearDown(() async {
       service.dispose();
       await a.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     await tester.pumpWidget(MaterialApp(home: IntroScreen(profile: profile, features: features, sync: service)));
@@ -165,7 +166,7 @@ void main() {
     addTearDown(() async {
       service.dispose();
       await a.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     late BuildContext context;

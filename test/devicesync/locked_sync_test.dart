@@ -20,6 +20,7 @@ import 'package:notes/nativeshare/shared_folder_sync.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
 import '../nativeshare/fake_share_provider.dart';
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 class _Vault implements PassphraseVault {
@@ -65,7 +66,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<void> meet() async {

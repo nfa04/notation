@@ -25,6 +25,7 @@ import 'package:notes/models/rich_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'cloudsync/memory_cloud_folder.dart';
+import 'support/temp_dir.dart';
 
 DrawingStroke line(double y, {Color color = Colors.black, int points = 5}) =>
     DrawingStroke(color: color, width: 2.5, points: [for (var i = 0; i < points; i++) Offset(10.0 + i * 5, y + i)]);
@@ -182,7 +183,7 @@ void main() {
     });
     tearDown(() async {
       await db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     Future<String> richNote() async {

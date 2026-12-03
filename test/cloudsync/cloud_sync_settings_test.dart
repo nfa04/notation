@@ -13,6 +13,7 @@ import 'package:notes/screens/sync_settings.dart';
 
 import '../devicesync/fakes.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 /// The settings of the sync, as the person sees them: which switches there are depending on how the devices are kept in sync.
@@ -69,7 +70,7 @@ void main() {
       service.dispose();
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await a.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
   }
 

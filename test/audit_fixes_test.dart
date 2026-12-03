@@ -28,7 +28,7 @@ void main() {
     });
     tearDown(() async {
       await db.close();
-      await dir.delete(recursive: true);
+      await deleteTree(dir);
     });
 
     Future<int> editedAt(String id) async => (await repo.noteTimes(id))!.edited.millisecondsSinceEpoch;

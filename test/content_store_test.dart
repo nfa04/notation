@@ -70,6 +70,7 @@ void main() {
       final path = '${root.path}/old.db';
       final old = await databaseFactory.openDatabase(path,
           options: OpenDatabaseOptions(version: 68, onCreate: (db, _) async {
+            await db.execute('CREATE TABLE notes (id TEXT PRIMARY KEY)'); // (a database always has it: the step to version 71 adds a column to it)
             await db.execute('CREATE TABLE note_locks (note_id TEXT PRIMARY KEY, mode INTEGER NOT NULL, salt BLOB NOT NULL, iterations INTEGER NOT NULL, verifier BLOB, nonce BLOB, data BLOB, open INTEGER NOT NULL DEFAULT 0, wrapped_key BLOB)');
             await db.execute('CREATE TABLE templates (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL, data BLOB NOT NULL)');
             await db.execute('INSERT INTO templates (id, name, created_at, data) VALUES (?, ?, 1, ?)', ['t', 'T', _bytes(10)]);
@@ -92,7 +93,7 @@ void main() {
       final data = _bytes(5000);
       final sha = await store.put(data);
       expect(sha, ContentStore.hashOf(data));
-      expect(store.fileOf(sha).path, endsWith('/${sha.substring(0, 2)}/$sha'));
+      expect(store.fileOf(sha).path.replaceAll(r'\', '/'), endsWith('/${sha.substring(0, 2)}/$sha'));
       expect(await store.get(sha), data);
       expect(await store.get(ContentStore.hashOf(_bytes(3))), isNull);
       // a write that stopped halfway leaves a .part that nobody reads

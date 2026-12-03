@@ -13,6 +13,8 @@ import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/sync/caldav_service.dart';
 
+import '../support/temp_dir.dart';
+
 class _Secret implements SecretStore {
   String? value;
   @override
@@ -166,7 +168,7 @@ void main() {
     });
     tearDown(() async {
       share.markers.dispose();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     test('the marker always carries the invite to a room to meet in, so that a session can be built when someone knocks', () async {

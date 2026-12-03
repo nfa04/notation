@@ -270,7 +270,7 @@ void main() {
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('glm_ocr_sum');
         addTearDown(() async {
-          if (await dir.exists()) await dir.delete(recursive: true);
+          if (await dir.exists()) await deleteTree(dir);
         });
         final glm = GlmOcrService(
           modelDirectory: () async => dir,
@@ -294,7 +294,7 @@ void main() {
       final dir = await Directory.systemTemp.createTemp('glm_ocr_cpu');
       addTearDown(() async {
         onnxAccelerationEnabled = true;
-        if (await dir.exists()) await dir.delete(recursive: true);
+        if (await dir.exists()) await deleteTree(dir);
       });
       final fetched = <String>[];
       final glm = GlmOcrService(

@@ -24,6 +24,8 @@ import 'package:notes/models/pdf_models.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 /// Files and messages of other people name things (a sound, a picture) and say how big they are. None of that may decide where on
 /// the disk something is written, or how much memory is taken.
 void main() {
@@ -153,7 +155,7 @@ void main() {
     });
     tearDown(() async {
       await db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     Uint8List pack(Object? manifestJson, {Uint8List? strokes}) {
@@ -298,7 +300,7 @@ void main() {
     });
     tearDown(() async {
       await db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     /// A real file of a note with one sound and one picture, then [change] applied to its manifest and entries.

@@ -15,6 +15,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/models/pdf_models.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 void main() {
@@ -41,7 +42,7 @@ void main() {
     for (final d in [a, b]) {
       await d.db.close();
     }
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<void> run(Device d) async {

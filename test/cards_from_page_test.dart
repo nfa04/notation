@@ -148,8 +148,8 @@ void main() {
       final fields = [for (final n in await col.query('notes')) n['flds'] as String];
       expect(fields.first, startsWith('<img src="${media['0']}">'));
       await col.close();
-      out.deleteSync(recursive: true);
-      work.deleteSync(recursive: true);
+      deleteTreeSync(out);
+      deleteTreeSync(work);
       await db.close();
     });
   });
@@ -194,7 +194,7 @@ void main() {
       expect(back.any((c) => c.card.front == 'Plain' && c.card.kind == CardKind.basic), isTrue);
       // again: nothing new
       expect(await keepImportedCards(into, read), 0);
-      work.deleteSync(recursive: true);
+      deleteTreeSync(work);
       await mine.close();
       await yours.close();
     });

@@ -13,6 +13,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_library.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 void main() {
@@ -39,7 +40,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<void> meet() async {

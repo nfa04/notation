@@ -465,7 +465,7 @@ class NoteRepository {
     final rows = keep == null
         ? await _db.query('notes', columns: ['id'], where: 'deleted_at IS NOT NULL')
         : await _db.query('notes',
-            columns: ['id'], where: 'deleted_at IS NOT NULL AND deleted_at < ?', whereArgs: [DateTime.now().subtract(keep).millisecondsSinceEpoch]);
+            columns: ['id'], where: 'deleted_at IS NOT NULL AND deleted_at <= ?', whereArgs: [DateTime.now().subtract(keep).millisecondsSinceEpoch]);
     for (final r in rows) {
       await deleteNote(r['id'] as String);
     }

@@ -17,6 +17,8 @@ import 'package:notes/sync/caldav_service.dart';
 import 'package:notes/sync/device_calendar_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 void main() {
   testWidgets('closing the tab of a note exports it as a PDF', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
@@ -47,7 +49,7 @@ void main() {
     });
     addTearDown(() async {
       service.dispose();
-      await dir.delete(recursive: true);
+      await deleteTree(dir);
     });
     await tester.pumpWidget(MaterialApp(
       home: MainShellNavigation(services: AppServices(

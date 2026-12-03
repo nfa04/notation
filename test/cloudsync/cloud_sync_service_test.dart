@@ -11,6 +11,7 @@ import 'package:notes/devicesync/sync_link.dart';
 
 import '../devicesync/fakes.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 /// The sync through a cloud folder as the person uses it: switching it on and off, moving it, and how it gets along with the
@@ -110,7 +111,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   /// Both devices sync through the folder, and each has run once.

@@ -7,6 +7,7 @@ import 'package:notes/collab/invite.dart';
 import 'package:notes/collab/session.dart';
 import 'package:notes/collab/transport.dart';
 
+import '../support/temp_dir.dart';
 import 'flaky_network.dart';
 
 /// Many people in one live session (4 to 10), with links that drop, die silently, come back, and are slow now and then.
@@ -45,7 +46,7 @@ void main() {
     }
     await host.end();
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<void> settledMembers() => waitUntil(() => members.every((m) => m.session.state == SessionState.live) && host.participants.length == members.length + 1,

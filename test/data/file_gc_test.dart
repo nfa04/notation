@@ -7,6 +7,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/devicesync/blob_exchange.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -31,7 +33,7 @@ void main() {
   });
   tearDown(() async {
     if (db.isOpen) await db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   test('an old file that no row refers to is deleted; one that a row refers to, in any column, is kept', () async {

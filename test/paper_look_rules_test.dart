@@ -42,7 +42,7 @@ Map<String, Map<String, int>> _count() {
       for (final l in lines) {
         n += r.value.pattern.allMatches(_code(l)).length;
       }
-      if (n > 0) out[r.key]![f.path] = n;
+      if (n > 0) out[r.key]![f.path.replaceAll(r'\', '/')] = n;
     }
   }
   return out;

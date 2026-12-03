@@ -13,6 +13,7 @@ import 'package:notes/sync/caldav_service.dart';
 
 import '../collab/fake_google_drive.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -48,7 +49,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<CloudFolder> folderOfNewDevice() async {

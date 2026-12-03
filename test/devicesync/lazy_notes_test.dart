@@ -6,6 +6,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// A temporary browser lists the notes of the profile and takes the content of one only when it is asked for.
@@ -32,7 +33,7 @@ void main() {
   tearDown(() async {
     await phone.db.close();
     await browser.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<void> meet({bool lazy = true}) async {

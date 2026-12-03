@@ -18,6 +18,7 @@ import 'package:notes/devicesync/sync_library.dart';
 
 import '../devicesync/fakes.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 /// Signing in with the cloud folder and a recovery key (see CloudSignIn): the formats, and the flow of two devices that never meet.
@@ -246,7 +247,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await a.db.close();
       await b.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     Future<RecoveryKey> laptopTurnsItOn() async {

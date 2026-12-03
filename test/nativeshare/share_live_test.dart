@@ -20,6 +20,7 @@ import 'package:notes/nativeshare/share_model.dart';
 
 import '../devicesync/fakes.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'fake_share_provider.dart';
 
 DrawingStroke line(String id, double y, {int points = 6}) =>
@@ -119,7 +120,7 @@ void main() {
       s.collab.dispose();
       await s.device.db.close();
     }
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   const bobP = SharePerson('bob', 'Bob');

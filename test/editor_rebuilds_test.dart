@@ -166,7 +166,7 @@ void main() {
     });
     addTearDown(() => tester.runAsync(() async {
           await db.close();
-          await dir.delete(recursive: true);
+          await deleteTree(dir);
         }));
     final player = _Player();
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: notes, audio: audio, soundPlayer: () => player)));

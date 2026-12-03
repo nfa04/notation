@@ -20,6 +20,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -64,7 +65,7 @@ void main() {
     });
     addTearDown(() async {
       service.dispose();
-      await dir.delete(recursive: true);
+      await deleteTree(dir);
     });
     await tester.pumpWidget(MaterialApp(
       home: MainShellNavigation(services: AppServices(

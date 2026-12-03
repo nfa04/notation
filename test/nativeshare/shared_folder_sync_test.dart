@@ -11,6 +11,7 @@ import 'package:notes/nativeshare/share_model.dart';
 import 'package:notes/nativeshare/shared_folder_sync.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'fake_share_provider.dart';
 
 void main() {
@@ -29,7 +30,7 @@ void main() {
   tearDown(() async {
     await alice.db.close();
     await bob.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   const place = 'Notation Shares/Physics (Notation 3fa9c1)';

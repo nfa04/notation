@@ -218,7 +218,7 @@ void main() {
     });
     tearDown(() {
       DocumentImages.dir = null;
-      images.deleteSync(recursive: true);
+      deleteTreeSync(images);
     });
 
     test('an empty source imports nothing, says nothing failed and does not make a folder it has no use for', () async {

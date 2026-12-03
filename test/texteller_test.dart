@@ -483,7 +483,7 @@ void main() {
       expect(again.weights, TellerWeights.gpu);
       expect(again.installed, isTrue);
       await again.recognize([zigzag(0, 0, 300, 120)]);
-      expect(opened, endsWith('/encoder-gpu.onnx'));
+      expect(opened?.replaceAll(r'\', '/'), endsWith('/encoder-gpu.onnx'));
     });
 
     test('with an accelerator that runs 16 bits well, nobody having chosen, the 16-bit encoder is the default', () async {

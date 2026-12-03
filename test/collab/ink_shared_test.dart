@@ -12,6 +12,7 @@ import 'package:notes/ink/note_ink_reader.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import '../ink_prefetch_test.dart' show FakeReader, until, word;
+import '../support/temp_dir.dart';
 import 'session_test.dart' show settle;
 
 /// One device: a note, a reader of its handwriting, and the binding that gives the reader what the host read.
@@ -79,7 +80,7 @@ void main() {
       s.dispose();
     }
     toClose.clear();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Device device({bool maths = false}) {

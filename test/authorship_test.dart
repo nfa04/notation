@@ -22,6 +22,8 @@ import 'package:notes/models/pdf_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 DrawingStroke line(String id, double y, {String? author}) =>
     DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)], author: author);
 
@@ -70,7 +72,7 @@ void main() {
   });
   tearDown(() async {
     await db.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   group('in the database', () {

@@ -18,6 +18,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart';
 
+import '../support/temp_dir.dart';
 import 'fake_nextcloud.dart';
 
 class _Secret implements SecretStore {
@@ -82,7 +83,7 @@ void main() {
   tearDown(() async {
     host.dispose();
     await nextcloud.stop();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   /// What a guest does: opens the link (a note of their own), edits it, and sends what changed.

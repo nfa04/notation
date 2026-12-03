@@ -15,6 +15,8 @@ import 'package:notes/llm/llm_service.dart';
 import 'package:notes/llm/qwen_tokenizer.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 /// A tiny tokenizer.json: the letters of "hello world" and one merge, plus Qwen's special tokens.
 String tinyTokenizer() {
   const letters = ['h', 'e', 'l', 'o', 'Ġ', 'w', 'r', 'd', 'H', 'i'];
@@ -138,7 +140,7 @@ void main() {
       downloaded = {};
     });
     tearDown(() async {
-      if (dir.existsSync()) await dir.delete(recursive: true);
+      if (dir.existsSync()) await deleteTree(dir);
     });
 
     test('it is not installed until both files are there', () async {

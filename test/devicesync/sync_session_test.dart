@@ -14,6 +14,7 @@ import 'package:notes/devicesync/sync_accounts.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_session.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// The cloud accounts of a device in memory: the newer of each wins.
@@ -55,7 +56,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   /// Meets [x] and [y] over a direct connection; [x] is the one that offered a link when [offering] is set.

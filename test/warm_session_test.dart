@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/llm/accelerator_plans.dart';
 import 'package:notes/llm/warm_session.dart';
 
+import 'support/temp_dir.dart';
+
 /// An answer in the tests: only what it stands for is looked at.
 class _Shape implements OrtValue {
   final String what;
@@ -233,7 +235,7 @@ void main() {
     AcceleratorPlans.folderForTests = Directory('${dir.path}/plans');
     addTearDown(() {
       AcceleratorPlans.folderForTests = null;
-      dir.deleteSync(recursive: true);
+      deleteTreeSync(dir);
     });
     final model = File('${dir.path}/vision-gpu.onnx')..writeAsStringSync('one');
     expect(await AcceleratorPlans.sizes(model.path), isEmpty);

@@ -10,6 +10,8 @@ import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 /// A database as the last release (v0.0.3, schema version 57) made it, with small synthetic data (see below), is opened by this build
 /// the way the app opens it, and must come out as a database of this build: the same schema as a new one, nothing lost, and cards
 /// the scheduler of this build can use.
@@ -76,7 +78,7 @@ void main() {
   });
   tearDownAll(() async {
     await db.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   test('the fixture itself is what the last release made (it has the tables the later steps change)', () async {

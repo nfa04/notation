@@ -12,6 +12,7 @@ import 'package:notes/collab/session.dart';
 import 'package:notes/collab/session_keys.dart';
 import 'package:notes/collab/transport.dart';
 
+import '../support/temp_dir.dart';
 import 'flaky_network.dart';
 
 /// Who the host names to take over, from what everybody measured, and the links the guests keep to those it named. With questions every
@@ -37,7 +38,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('succession_');
     random = Random(3);
     hub = LoopbackHub();
-    net = LoopbackWarmNet();
+    net = _RelayNet();
     invite = SessionInvite.create('ws://localhost:1', random: Random(9));
     host = CollabSession.host(invite, SlowHost(hub.host, random), Screen(dir).binding, name: 'Anna', userId: uidOf(0), timings: timings);
     members = [];
@@ -57,7 +58,7 @@ void main() {
     }
     await host.end();
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<Member> join(String name, {bool relayed = false, bool web = false, ValueNotifier<String?>? budget}) async {
@@ -65,6 +66,7 @@ void main() {
     final welcomed = Completer<Welcome>();
     m.session = await CollabSession.join(invite, m.link,
         name: name, userId: uidOf(members.length + 1), onWelcome: welcomed.complete, imageSaver: m.screen.binding.saveImage, warmNet: net, web: web, budget: budget, timings: timings);
+    if (relayed) (net as _RelayNet).relayed.add(m.session.site);
     await waitUntil(() => host.pending.length == 1, 'the request of $name');
     await host.approve(host.pending.single.id);
     await welcomed.future.timeout(const Duration(seconds: 5));
@@ -239,4 +241,36 @@ class _Liar {
   Future<void> send(Map<String, Object?> m) async => channel.send(await box.seal(Uint8List.fromList(utf8.encode(jsonEncode(m)))));
 
   Future<void> close() => channel.close();
+}
+
+
+/// A warm net whose links to the devices in [relayed] go through a relay, as the guests' links to a device behind a relay do in life
+/// (the in-memory links cannot say what they go over). Without it the other guests measure the relayed device as a direct one, and
+/// the host's judgement (the median of the host's and the guests' observations) depends on how soon they have measured.
+class _RelayNet extends LoopbackWarmNet {
+  final Set<String> relayed = {};
+
+  @override
+  Future<PeerChannel> reach(String site) async {
+    final c = await super.reach(site);
+    return relayed.contains(site) ? _RoutedPipe(c) : c;
+  }
+}
+
+class _RoutedPipe implements PeerChannel, RoutedChannel {
+  final PeerChannel inner;
+  _RoutedPipe(this.inner);
+
+  @override
+  Future<LinkRoute> route() async => LinkRoute.relayed;
+  @override
+  Stream<Uint8List> get messages => inner.messages;
+  @override
+  Future<void> send(Uint8List message) => inner.send(message);
+  @override
+  Future<String> binding() => inner.binding();
+  @override
+  Future<void> get closed => inner.closed;
+  @override
+  Future<void> close() => inner.close();
 }

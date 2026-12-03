@@ -13,6 +13,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 
 import 'cloudsync/memory_cloud_folder.dart';
 import 'devicesync/harness.dart';
+import 'support/temp_dir.dart';
 
 /// How the storage and the cloud-folder sync behave with a big library, in the shapes libraries really take: every note in the top
 /// level, every note in one folder, very many small folders, and a chain of folders one in the other.
@@ -59,7 +60,7 @@ void main() {
         addTearDown(() async {
           await a.db.close();
           await b.db.close();
-          await root.delete(recursive: true);
+          await deleteTree(root);
         });
         for (final d in [a, b]) {
           for (final o in [a, b]) {

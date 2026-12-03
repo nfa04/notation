@@ -27,7 +27,7 @@ Future<int> _pageCount(String path) async {
   }
 }
 
-List<String> _names(Directory d) => [for (final e in d.listSync(recursive: true)) if (e is File) e.path.substring(d.path.length + 1)]..sort();
+List<String> _names(Directory d) => [for (final e in d.listSync(recursive: true)) if (e is File) e.path.substring(d.path.length + 1).replaceAll(r'\', '/')]..sort();
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -53,7 +53,7 @@ void main() {
     bulk = BulkExporter(repo, service, files: files);
     if (_pdfium.existsSync()) Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<String> notebook(String title, String text, {String? folder}) async {
     final id = await repo.createNote(title: title, folderId: folder);

@@ -24,6 +24,7 @@ import 'package:notes/data/note_data.dart';
 import 'package:notes/sync/caldav_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/temp_dir.dart';
 import 'fake_nextcloud.dart';
 
 class _Secret implements SecretStore {
@@ -117,7 +118,7 @@ void main() {
     host.dispose();
     guest.dispose();
     await nextcloud.stop();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<(CopyInvite, String)> guestGetsCopy() async {
