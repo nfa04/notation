@@ -70,7 +70,7 @@ Only when you use the feature in question. Each of these receives at least your 
 | Example extensions | When you open the list of example extensions, it and the extensions you choose are downloaded from **GitHub** (`raw.githubusercontent.com`). GitHub receives your IP address. |
 | Extensions you install | An extension can only reach the websites you allow when you install it (the permission screen names them). Those websites receive what the extension sends them and your IP address. |
 | Checking for a new version (off unless you switch it on) | Once a day the app asks **GitHub** (`api.github.com`) for the newest release. GitHub receives your IP address. Builds from an app store and the web version do not have this. |
-| Cloud sync and sharing (Dropbox, OneDrive, Nextcloud, S3, CalDAV) | Your notes go to the storage account **you** sign in to, encrypted or not as you configure it. Sharing a note with a person who uses the same service puts it in a folder you share there, **not** encrypted: that service can read it. Access tokens are kept in the system keystore, and device sync copies them to your other devices over the encrypted connection between them (never through the signalling server). The author never sees them. |
+| Cloud sync and sharing (Dropbox, OneDrive, Google Drive, Nextcloud, S3, CalDAV) | Your notes go to the storage account **you** sign in to, encrypted or not as you configure it. For Google Drive the app asks for one permission only (`drive.file`): it sees just the files it made itself, in a folder "Notation" of your Drive, never the rest of your Drive. Sharing a note with a person who uses the same service puts it in a folder you share there, **not** encrypted: that service can read it. Access tokens are kept in the system keystore, and device sync copies them to your other devices over the encrypted connection between them (never through the signalling server). The author never sees them. |
 | Citation lookup | The DOI, ISBN or title you look up goes to Crossref, Open Library or doi.org. |
 | Look-up panel | Opens Google Translate, DuckDuckGo, Wikipedia or a thesaurus with the word you chose, inside the app (Android, iOS, macOS) or in your browser. Those sites may set their own cookies there. |
 
@@ -88,7 +88,7 @@ If you add an external AI provider (an OpenAI-compatible address such as OpenAI,
 
 Publishing a note as a web page (*Publish...*) is your choice for each note: the page is saved where you pick, or uploaded to your own Nextcloud with a public link. It goes only to your own account and nowhere else, there is no server of the author in between, and anyone who has the link can read that page until you choose *Unpublish*.
 
-The same goes for every other service in this policy that you connect yourself (Dropbox, OneDrive, Nextcloud, S3, and so on): the author is not involved and cannot change their policies.
+The same goes for every other service in this policy that you connect yourself (Dropbox, OneDrive, Google Drive, Nextcloud, S3, and so on): the author is not involved and cannot change their policies.
 
 ## Permissions
 

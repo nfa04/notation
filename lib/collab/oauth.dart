@@ -19,11 +19,14 @@ class PkceOAuth {
   String clientId;
 
   /// Where the service sends the person back to: has to be registered with the service.
-  final String redirectUri;
+  String redirectUri;
   List<String> scopes;
 
   /// More for the sign-in address (`token_access_type=offline` for Dropbox).
   final Map<String, String> extraParams;
+
+  /// More for every request to the token address (Google asks a Desktop app client for its "secret", which is none).
+  Map<String, String> tokenParams;
 
   /// Where the tokens (and a sign-in that is under way) are kept.
   final SecretStore _store;
@@ -38,6 +41,7 @@ class PkceOAuth {
     required this.scopes,
     required SecretStore store,
     this.extraParams = const {},
+    this.tokenParams = const {},
     Dio? dio,
     DateTime Function()? now,
   })  : _store = store,
@@ -79,7 +83,7 @@ class PkceOAuth {
   Future<Uri> begin() async {
     final verifier = _random(64);
     final state = _random(24);
-    _state = {..._state, 'pending': {'verifier': verifier, 'state': state}};
+    _state = {..._state, 'pending': {'verifier': verifier, 'state': state, 'redirect': redirectUri}};
     await _save();
     final challenge = base64Url.encode(sha256.convert(utf8.encode(verifier)).bytes).replaceAll('=', '');
     final base = Uri.parse(authorizeUrl);
@@ -102,7 +106,7 @@ class PkceOAuth {
   Dio get _client => _dio ?? (_made ??= Dio(BaseOptions(connectTimeout: const Duration(seconds: 20), receiveTimeout: const Duration(seconds: 30), validateStatus: (s) => s != null && s < 500)));
 
   Future<Map<String, Object?>> _token(Map<String, String> form) async {
-    final r = await _client.post<dynamic>(tokenUrl, data: form, options: Options(contentType: Headers.formUrlEncodedContentType, headers: {'Accept': 'application/json'}));
+    final r = await _client.post<dynamic>(tokenUrl, data: {...form, ...tokenParams}, options: Options(contentType: Headers.formUrlEncodedContentType, headers: {'Accept': 'application/json'}));
     final body = r.data is Map ? (r.data as Map).cast<String, Object?>() : <String, Object?>{};
     if (r.statusCode != 200 || body['access_token'] is! String) {
       final why = body['error_description'] ?? body['error'] ?? r.statusCode;
@@ -147,7 +151,7 @@ class PkceOAuth {
       'grant_type': 'authorization_code',
       'code': code,
       'client_id': clientId,
-      'redirect_uri': redirectUri,
+      'redirect_uri': pending['redirect'] is String ? pending['redirect'] : redirectUri,
       'code_verifier': pending['verifier'] as String,
     });
     _take(body);
@@ -166,6 +170,13 @@ class PkceOAuth {
     _take(body);
     await _save();
     return _state['access'] as String;
+  }
+
+  /// The service did not accept the access token (it was revoked or ran out early): the next [accessToken] asks for a new one.
+  Future<void> expireAccess() async {
+    if (_state['refresh'] is! String) return;
+    _state = {..._state, 'expires': 0};
+    await _save();
   }
 
   Future<void> disconnect() async {
@@ -204,6 +215,10 @@ abstract class OAuthShareStorage extends ShareStorage {
 
   /// Whether there is an app registration to sign in with.
   bool get configured => oauth.clientId.isNotEmpty;
+
+  /// What is kept of the registration the person entered, and handed to the other devices (the client id; a service that needs more
+  /// than that to sign in adds it).
+  String get clientIdEntry => oauth.clientId;
 
   /// Whether the registration is one the person entered.
   bool get customClientId => oauth.clientId.isNotEmpty && oauth.clientId != defaultClientId;

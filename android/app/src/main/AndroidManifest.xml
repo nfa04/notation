@@ -65,6 +65,13 @@
                 <data android:scheme="notation" android:host="clip"/>
                 <data android:scheme="notation" android:host="capture"/>
             </intent-filter>
+            <!-- the return from signing in to Google Drive (Google reserves this scheme for the app's Android client) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="${googleDriveRedirectScheme}" android:path="/oauth2redirect"/>
+            </intent-filter>
             <!-- "Share" from other apps: text and web addresses, pictures and PDFs. MainActivity turns what is shared into a
                  notation://capture link, which the app asks about before it keeps anything. -->
             <intent-filter>

@@ -59,6 +59,7 @@ import 'collab/live_marker.dart';
 import 'collab/nextcloud_storage.dart';
 import 'collab/share_storage.dart';
 import 'collab/oauth.dart';
+import 'collab/google_drive_storage.dart';
 import 'collab/onedrive_storage.dart';
 import 'collab/s3_storage.dart';
 import 'data/note_file_service.dart';
@@ -327,7 +328,9 @@ Future<void> _start() async {
   // or one the person enters in the settings
   final dropbox = DropboxStorage(appKey: dropboxAppKey, fullAccess: dropboxFullAccess, settings: settings);
   final onedrive = OneDriveStorage(clientId: oneDriveClientId, settings: settings);
-  final oauthStorages = <OAuthShareStorage>[dropbox, onedrive];
+  final googleRegistration = googleDriveRegistration();
+  final googledrive = GoogleDriveStorage(clientId: googleRegistration.id, clientSecret: googleRegistration.secret, settings: settings);
+  final oauthStorages = <OAuthShareStorage>[dropbox, onedrive, googledrive];
   // the relay for connections that cannot be made directly (a mobile network, say); per device, the password in the keystore
   final ice = IceSettings(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ice_relay'));
   final llm = LlmService();
@@ -379,7 +382,7 @@ Future<void> _start() async {
     serverOf: () => collab.server,
     iceServers: () => ice.servers,
     changes: repository.changes,
-    accounts: AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive),
+    accounts: AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive, googledrive: googledrive),
     onSettingsChanged: () {
       // what a sync changed is read again where it is held in memory
       profile.load();

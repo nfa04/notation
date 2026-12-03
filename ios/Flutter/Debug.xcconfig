@@ -1,1 +1,3 @@
 #include "Generated.xcconfig"
+// the scheme Google returns to after signing in to Google Drive (see docs/google-drive-setup.md); the default matches nothing
+GOOGLE_DRIVE_REDIRECT_SCHEME=notation.googledrive.unset

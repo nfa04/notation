@@ -67,6 +67,14 @@
 				<string>notation</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Google sign-in return</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(GOOGLE_DRIVE_REDIRECT_SCHEME)</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

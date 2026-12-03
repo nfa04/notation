@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../collab/dropbox_storage.dart';
+import '../collab/google_drive_storage.dart';
 import '../collab/onedrive_storage.dart';
 import '../collab/oauth.dart';
 import '../collab/s3_storage.dart';
@@ -20,16 +21,17 @@ class AppAccounts implements SyncedAccounts {
   final S3Storage s3;
   final DropboxStorage dropbox;
   final OneDriveStorage onedrive;
+  final GoogleDriveStorage? googledrive;
   final DateTime Function() _now;
 
-  AppAccounts({required this.settings, required this.caldav, required this.s3, required this.dropbox, required this.onedrive, DateTime Function()? now})
+  AppAccounts({required this.settings, required this.caldav, required this.s3, required this.dropbox, required this.onedrive, this.googledrive, DateTime Function()? now})
       : _now = now ?? DateTime.now {
-    for (final n in <Listenable>[caldav, s3, dropbox, onedrive]) {
+    for (final n in <Listenable>[caldav, s3, dropbox, onedrive, ?googledrive]) {
       n.addListener(() => unawaited(_changed()));
     }
   }
 
-  static const kinds = ['nextcloud', 's3', 'dropbox', 'onedrive'];
+  static const kinds = ['nextcloud', 's3', 'dropbox', 'onedrive', 'googledrive'];
 
   bool _applying = false;
 
@@ -56,6 +58,9 @@ class AppAccounts implements SyncedAccounts {
         return _readOAuth(dropbox);
       case 'onedrive':
         return _readOAuth(onedrive);
+      case 'googledrive':
+        final g = googledrive;
+        return g == null ? null : _readOAuth(g);
     }
     return null;
   }
@@ -63,7 +68,7 @@ class AppAccounts implements SyncedAccounts {
   Map<String, String>? _readOAuth(OAuthShareStorage storage) {
     final refresh = storage.oauth.refreshToken;
     if (refresh == null) return null;
-    return {'refresh': refresh, if (storage.customClientId) 'client': storage.oauth.clientId};
+    return {'refresh': refresh, if (storage.customClientId) 'client': storage.clientIdEntry};
   }
 
   // ---- when it changed
@@ -142,6 +147,9 @@ class AppAccounts implements SyncedAccounts {
         await _takeOAuth(dropbox, d);
       case 'onedrive':
         await _takeOAuth(onedrive, d);
+      case 'googledrive':
+        final g = googledrive;
+        if (g != null) await _takeOAuth(g, d);
     }
   }
 

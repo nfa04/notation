@@ -2228,7 +2228,7 @@ const germanTexts = <String, String>{
   'Sync through a cloud folder': 'Über einen Cloud-Ordner synchronisieren',
   'For devices that are not online at the same time: each puts what changed in a folder on your cloud storage and takes in what the others put there, without the signalling server. Two things still need it: handing the cloud accounts to your other devices (when two of them sync directly; or connect the account on each device yourself), and working on one note on two devices at the same time.':
       'Für Geräte, die nicht gleichzeitig online sind: jedes legt Änderungen in einem Ordner auf deinem Cloud-Speicher ab und übernimmt, was die anderen dort ablegen, ohne den Signalisierungsserver. Zwei Dinge brauchen ihn trotzdem: die Cloud-Konten an deine anderen Geräte weitergeben (wenn zwei von ihnen direkt synchronisieren; oder du verbindest das Konto auf jedem Gerät selbst), und an einer Notiz auf zwei Geräten gleichzeitig arbeiten.',
-  'No cloud account is connected on this device. Connect one (Nextcloud in the settings under Sync and sharing, or S3, Dropbox or OneDrive under sharing), or sync directly with the device that has one.': 'Auf diesem Gerät ist kein Cloud-Konto verbunden. Verbinde eins (Nextcloud in den Einstellungen unter Sync und Teilen, oder S3, Dropbox oder OneDrive unter Teilen) oder synchronisiere direkt mit dem Gerät, das eins hat.',
+  'No cloud account is connected on this device. Connect one (Nextcloud in the settings under Sync and sharing, or S3, Dropbox, OneDrive or Google Drive under sharing), or sync directly with the device that has one.': 'Auf diesem Gerät ist kein Cloud-Konto verbunden. Verbinde eins (Nextcloud in den Einstellungen unter Sync und Teilen, oder S3, Dropbox, OneDrive oder Google Drive unter Teilen) oder synchronisiere direkt mit dem Gerät, das eins hat.',
   'Service': 'Dienst',
   'not connected': 'nicht verbunden',
   'Folder name': 'Name des Ordners',
@@ -4838,4 +4838,10 @@ const germanTexts = <String, String>{
   'What is under each box? (optional: it is the answer on the back)': 'Was ist unter jedem Feld? (optional: es ist die Antwort auf der Rückseite)',
   'Add boxes...': 'Felder hinzufügen...',
   'New occlusion card from picture...': 'Neue Abdeckkarte aus einem Bild...',
+  'You are signed in. You can close this tab and go back to Notation.': 'Du bist angemeldet. Du kannst diesen Tab schließen und zu Notation zurückgehen.',
+  'OAuth client ID': 'OAuth-Client-ID',
+  'Google Drive is not set up in this build. To use it, create an OAuth client in the Google Cloud Console (project with the Drive API on, scope drive.file; type "Desktop app" on a computer, "Android" or "iOS" on a phone) and enter its client ID here; for a "Desktop app" client, add its secret after the ID, separated by a space.': 'Google Drive ist in dieser Version nicht eingerichtet. Um es zu nutzen, lege in der Google Cloud Console einen OAuth-Client an (Projekt mit eingeschalteter Drive-API, Bereich drive.file; Typ „Desktop-App“ auf einem Computer, „Android“ oder „iOS“ auf einem Handy) und gib hier seine Client-ID ein; bei einem „Desktop-App“-Client folgt nach der ID, durch ein Leerzeichen getrennt, sein Secret.',
+  'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive hat die Anmeldung nicht akzeptiert. Melde dich in den Einstellungen erneut an.',
+  'Your Google Drive is full.': 'Dein Google Drive ist voll.',
+  'Google Drive answered with an error ({code}).': 'Google Drive hat mit einem Fehler geantwortet ({code}).',
 };

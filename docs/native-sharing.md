@@ -254,3 +254,5 @@ for the cloud sync; and opening a note looks for a newer copy of it in its share
 * **ownCloud and older Nextcloud versions** are untried.
 * **Unsealed by design.** An option to also seal a share with a key sent in the invitation (so that the service could not read it) is not
   built.
+
+**Google Drive** is not offered for sharing with people: with the one permission the app asks for (`drive.file`) it cannot see a folder that somebody else shared with the person, and the permission that could (`drive`) is restricted and needs Google's verification and a yearly security assessment. Sync and sealed copies on Google Drive work; see [google-drive-setup.md](google-drive-setup.md).

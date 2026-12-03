@@ -142,10 +142,11 @@ public address, and optionally `handles`/`fetch` for links that need the service
 | S3-compatible (R2, B2, Wasabi, MinIO, S3) | Settings → Sharing copies | 7 days | own SigV4 signing, signed link; no app registration |
 | Dropbox | sign-in in the browser | 30 days (the app deletes its copies) | needs `dropboxAppKey` in `collab/defaults.dart` |
 | OneDrive (personal) | sign-in in the browser | 30 days (the app deletes its copies) | needs `oneDriveClientId`; work/school accounts often forbid anonymous links |
+| Google Drive | sign-in in the browser | 30 days (the app deletes its copies) | needs the `googleDrive...ClientId` values in `collab/defaults.dart`; the permission is `drive.file` only (the app sees just its own files); steps in [docs/google-drive-setup.md](docs/google-drive-setup.md) |
 
-Dropbox and OneDrive are always listed in the settings but need an app registration: the build's (the steps and the
+Dropbox, OneDrive and Google Drive are always listed in the settings but need an app registration: the build's (the steps and the
 redirect `notation://oauth/<service>` are in `collab/defaults.dart`) or one the person enters in the settings; the sign-in is OAuth with PKCE, no secret in the app.
-Copies on S3, Dropbox and OneDrive are deleted from the service the next time something is shared after they are
+Copies on S3, Dropbox, OneDrive and Google Drive are deleted from the service the next time something is shared after they are
 past their time. Another service is one more class (`store` and `replace`, plus `handles`/`fetch` if its links are not plain
 downloads) and one more entry in the list in `main.dart`.
 
@@ -208,7 +209,7 @@ it works, what is and is not shared, and the server side: [docs/profile-sync.md]
 With the automatic sync on, a note that is open on two of your devices at once is worked on **live**: the two copies follow each
 other as you draw and type, like a shared session but with no link and no asking (the devices have proved who they are).
 
-Devices that are never online together can sync through a **cloud folder** (Nextcloud, S3, Dropbox or OneDrive): *Settings → Sync
+Devices that are never online together can sync through a **cloud folder** (Nextcloud, S3, Dropbox, OneDrive or Google Drive): *Settings → Sync
 profile → Sync through a cloud folder*. The files are encrypted or plain, as you choose, and the cloud accounts themselves are handed
 to your other devices when two of them sync directly. Working on a note live goes through the signalling server either way (what the
 devices tell each other there is encrypted); when nobody else is left in a session, the host puts the changed note up.

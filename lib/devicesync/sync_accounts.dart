@@ -16,7 +16,7 @@ class AccountBundle {
   }
 }
 
-/// The cloud accounts of the app (Nextcloud, S3, Dropbox, OneDrive), for handing them from one device of the person to another.
+/// The cloud accounts of the app (Nextcloud, S3, Dropbox, OneDrive, Google Drive), for handing them from one device of the person to another.
 /// They go over the proven, sealed line of a sync only, and never into the files of the cloud folder.
 abstract class SyncedAccounts {
   /// The accounts here, each with the time it last changed (0 when it never was set up).

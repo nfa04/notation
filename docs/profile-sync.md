@@ -186,10 +186,10 @@ A sync over a direct connection can be cut at any point. What keeps it consisten
 
 ## Cloud accounts
 
-The cloud accounts of the app (Nextcloud, S3, Dropbox, OneDrive) are handed from one device to the other at the end of a direct sync
+The cloud accounts of the app (Nextcloud, S3, Dropbox, OneDrive, Google Drive) are handed from one device to the other at the end of a direct sync
 (`SyncedAccounts`, `AppAccounts`): the newer change of each account wins, and removing an account removes it on the other devices. They
 travel only over the proven, sealed line between two devices of the profile - never through the signalling server and never into a cloud
-folder. For Dropbox and OneDrive the refresh token goes (and the app registration if you entered your own); each device asks for its own
+folder. For Dropbox, OneDrive and Google Drive the refresh token goes (and the app registration if you entered your own); each device asks for its own
 short-lived token. Microsoft may replace a refresh token each time it is used; if two devices fall out of step, sign in again on one.
 Dropbox now also asks for the permission to read files and list the folder: sign in again once after the update.
 
@@ -219,8 +219,8 @@ name, encrypted or not - are settings of the profile and reach the other devices
   other devices follow when they read it. What was published somewhere else does not count as published in the new place: it all goes up
   again. Switching the sync off is announced the same way. A device that gets the sync switched on (or moved) by another device makes a
   run soon after, and so does the app after it starts.
-* **Services**: Nextcloud (WebDAV), S3-compatible storage, Dropbox, OneDrive (`CloudFolder`; each is an implementation in its
-  storage's file). The Dropbox and OneDrive ones are tested against stand-ins of their APIs, not the real services. Dropbox's headers carry
+* **Services**: Nextcloud (WebDAV), S3-compatible storage, Dropbox, OneDrive, Google Drive (`CloudFolder`; each is an implementation in its
+  storage's file). The Dropbox, OneDrive and Google Drive ones are tested against stand-ins of their APIs, not the real services. Dropbox's headers carry
   the path as ASCII escapes, so a folder called "Notizen für Uni" works.
 
 ## Signing in with the cloud folder (opt-in)

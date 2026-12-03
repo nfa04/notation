@@ -1,3 +1,7 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 /// The signalling server that live sessions use unless the person chooses their own
 /// (Settings → Live collaboration). Put the address of your deployed server here, with `wss://`:
 /// for the Cloudflare Worker (github.com/nfa04/note-signaling-cf-worker) that is
@@ -23,3 +27,28 @@ const bool dropboxFullAccess = false;
 /// "Mobile and desktop" redirect URI `notation://oauth/onedrive`, and the delegated permissions Files.ReadWrite.AppFolder
 /// and offline_access. Empty means OneDrive is not offered.
 const String oneDriveClientId = '';
+
+/// The app registrations at Google (Cloud Console, APIs & Services, Credentials) for Google Drive, one per kind of device, as Google wants
+/// a different OAuth client type for each. All empty means Google Drive is listed as "not set up in this build" (the person can enter a
+/// client of their own). The steps, the scope (`drive.file` only) and where each value goes are in docs/google-drive-setup.md.
+///
+/// * Linux, Windows and macOS: client type "Desktop app" (the return is a short-lived loopback address `http://127.0.0.1:<port>`).
+///   Google hands such a client a "secret" that its token address asks for; it is not a secret that protects anything (the app ships
+///   with it), which is why it is allowed to be here.
+/// * Android: client type "Android" (package name + SHA-1 of the signing key); no secret.
+/// * iOS: client type "iOS" (bundle id); no secret.
+///
+/// The browser version is not offered Google Drive (Google needs an https return address of a page of the app's own for it).
+const String googleDriveDesktopClientId = '';
+const String googleDriveDesktopClientSecret = '';
+const String googleDriveAndroidClientId = '';
+const String googleDriveIosClientId = '';
+
+/// The registration of this build for the kind of device that runs it: the client id (empty when none) and the secret (empty when the
+/// client type has none).
+({String id, String secret}) googleDriveRegistration() {
+  if (kIsWeb) return (id: '', secret: '');
+  if (Platform.isAndroid) return (id: googleDriveAndroidClientId, secret: '');
+  if (Platform.isIOS) return (id: googleDriveIosClientId, secret: '');
+  return (id: googleDriveDesktopClientId, secret: googleDriveDesktopClientSecret);
+}

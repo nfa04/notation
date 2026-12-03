@@ -34,6 +34,9 @@ configure<ApplicationExtension> {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // the scheme Google returns to after signing in to Google Drive: com.googleusercontent.apps.<client id without the .apps... part>
+        // (gradle property googleDriveRedirectScheme, see docs/google-drive-setup.md); the default matches nothing
+        manifestPlaceholders["googleDriveRedirectScheme"] = (project.findProperty("googleDriveRedirectScheme") as String?) ?: "notation.googledrive.unset"
     }
 
     packaging {
