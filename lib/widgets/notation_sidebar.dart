@@ -121,7 +121,7 @@ class NotationSidebar extends StatelessWidget {
       color: groundOf(context),
       child: SizedBox(
         width: roomy ? null : (wide ? 232 : 60),
-        child: SafeArea(
+        child: _underKeyboard(context, SafeArea(
           right: false,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: wide ? 10 : 8, vertical: 12),
@@ -144,9 +144,21 @@ class NotationSidebar extends StatelessWidget {
               ],
             ]),
           ),
-        ),
+        )),
       ),
     );
+  }
+
+  /// [child] at the height it has without the keyboard: the keyboard covers the bar's lower rows for a moment and does not squeeze it
+  /// (a phone held sideways has little more than the header left above it).
+  /// (read in the layout: the bar is laid out again when the keyboard comes, not built again)
+  static Widget _underKeyboard(BuildContext context, Widget child) {
+    return LayoutBuilder(builder: (context, box) {
+      final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+      if (keyboard <= 0 || !box.hasBoundedHeight) return child;
+      final h = box.maxHeight + keyboard;
+      return ClipRect(child: OverflowBox(alignment: Alignment.topCenter, minHeight: h, maxHeight: h, child: child));
+    });
   }
 
   Widget _row(BuildContext context, SidebarItem i) {

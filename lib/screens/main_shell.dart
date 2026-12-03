@@ -1950,10 +1950,15 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           ),
           // the properties of the note: a row of chips above it (the same for a written note and for a page note)
           if (_isNote(key)) NotePropertiesStrip(key: ValueKey('properties-$key'), noteId: key, repository: _app.repository),
-          // the note lays itself out for the room it has, not for the whole window
+          // the note lays itself out for the room it has, not for the whole window; but not for the room the keyboard leaves: the keyboard
+          // covers the pane for a moment, it does not make a tablet a phone (the height it takes is given back here, or the editor's bars
+          // switch to the phone layout as the keyboard comes up, the title field is made anew and the keyboard closes again at once)
           Expanded(
             child: LayoutBuilder(
-              builder: (context, box) => MediaQuery(data: MediaQuery.of(context,).copyWith(size: Size(box.maxWidth, box.maxHeight)), child: child),
+              builder: (context, box) {
+                final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+                return MediaQuery(data: MediaQuery.of(context).copyWith(size: Size(box.maxWidth, box.maxHeight + keyboard)), child: child);
+              },
             ),
           ),
         ]),
