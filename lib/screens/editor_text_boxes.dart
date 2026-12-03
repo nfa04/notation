@@ -232,6 +232,8 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
   }
 
   Widget _floatingTextBoxBody(TextBoxWidgetModel box, bool isSelected) {
+    final card = _boardCardBody(box, isSelected);
+    if (card != null) return card;
     if (isSelected) box.controller.useSpelling(widget.spell); // (the lines under misspelled words show while it is edited)
     return ListenableBuilder(
       listenable: _boxes,

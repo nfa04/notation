@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import '../data/note_data.dart';
+import '../models/note_card.dart';
 import '../markdown/document_export.dart' show documentMarkdown;
 import '../search/search_query.dart' show InkText;
 
@@ -44,7 +45,8 @@ class _Item {
 
 /// The Markdown of [note]. [handwriting] and [formulas] are what the readers made of its handwriting (see `NoteTextRepository`);
 /// [readPicture] gives the bytes of a picture of the note (null: not there, it is left out); [document] is the written document if it
-/// is not the one that was saved. With [handwritingAsText] false the handwriting is left out.
+/// is not the one that was saved. With [handwritingAsText] false the handwriting is left out. On a board the cards are `[[Note]]` links
+/// and the connectors between them are listed after them; [cardTitles] has the title of each note as it is now (null: the note is gone).
 Future<NoteMarkdown> noteToMarkdown(
   NoteData note, {
   List<InkText> handwriting = const [],
@@ -52,6 +54,7 @@ Future<NoteMarkdown> noteToMarkdown(
   Future<Uint8List?> Function(String path)? readPicture,
   String? document,
   bool handwritingAsText = true,
+  Map<String, String?> cardTitles = const {},
 }) async {
   final out = StringBuffer();
   final files = <String, Uint8List>{};
@@ -72,7 +75,11 @@ Future<NoteMarkdown> noteToMarkdown(
     final here = items[page] = [];
     for (final b in note.textBoxes[page] ?? const []) {
       final text = b.controller.text;
-      if (text.trim().isNotEmpty) here.add(_Item(b.position.dy, b.position.dx, text));
+      if (note.pageFormat.isBoard && noteCardId(text) != null) {
+        here.add(_Item(b.position.dy, b.position.dx, '- ${_cardLink(noteCardId(text)!, cardTitles)}'));
+      } else if (text.trim().isNotEmpty) {
+        here.add(_Item(b.position.dy, b.position.dx, text));
+      }
     }
     for (final image in note.images[page] ?? const []) {
       final bytes = readPicture == null ? null : await readPicture(image.path);
@@ -101,7 +108,45 @@ Future<NoteMarkdown> noteToMarkdown(
       block(text);
     }
   }
+  if (note.pageFormat.isBoard) {
+    final lines = _connections(note, cardTitles);
+    if (lines.isNotEmpty) block('## Connections\n\n${lines.join('\n')}');
+  }
   return NoteMarkdown('${out.toString()}\n', files, inked);
+}
+
+/// `[[Title]]` for a card (the title as the note has now), or a plain remark for a note that is gone.
+String _cardLink(String noteId, Map<String, String?> titles) {
+  final title = titles[noteId];
+  return title == null ? '(deleted note)' : '[[${title.replaceAll(RegExp(r'[\[\]\n]'), ' ').trim()}]]';
+}
+
+/// The connectors of a board as lines `- [[A]] -> [[B]]: label`, those fixed to something at both ends.
+List<String> _connections(NoteData note, Map<String, String?> titles) {
+  final names = <String, String>{};
+  for (final boxes in note.textBoxes.values) {
+    for (final b in boxes) {
+      final card = noteCardId(b.controller.text);
+      if (card != null) {
+        names[b.id] = _cardLink(card, titles);
+      } else {
+        final first = b.controller.text.trim().split('\n').first.replaceAll(RegExp(r'[#*_`>\[\]]+'), '').trim();
+        if (first.isNotEmpty) names[b.id] = first;
+      }
+    }
+  }
+  final out = <String>[];
+  for (final strokes in note.strokes.values) {
+    for (final s in strokes) {
+      final link = s.link;
+      if (link == null || link.from.item == null || link.to.item == null) continue;
+      final from = names[link.from.item], to = names[link.to.item];
+      if (from == null || to == null) continue;
+      final label = s.label?.text.trim() ?? '';
+      out.add('- $from -> $to${label.isEmpty ? '' : ': ${label.replaceAll('\n', ' ')}'}');
+    }
+  }
+  return out;
 }
 
 /// [items] top to bottom; what starts within [_sameRow] of the first of a row belongs to that row, left to right.

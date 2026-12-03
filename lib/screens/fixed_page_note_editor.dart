@@ -253,6 +253,9 @@ import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
 import 'note_file_actions.dart';
 import 'note_picker_dialog.dart';
+import 'board_card.dart';
+import 'board_controller.dart';
+import '../models/note_card.dart';
 import 'page_scrollbar.dart';
 import 'plot_dialog.dart';
 import 'scan_screen.dart';
@@ -328,6 +331,7 @@ part 'editor_fill_bucket.dart';
 part 'editor_onion_skin.dart';
 part 'editor_free_transform.dart';
 part 'editor_ora_export.dart';
+part 'editor_board.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -1934,6 +1938,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The bookmarked pages of the note.
   final ValueNotifier<List<PageBookmark>> _bookmarks = ValueNotifier(const []);
+
+  /// What the note cards of a board show of their notes (see `editor_board.dart`).
+  late final BoardController _boardCards = BoardController(widget.repository);
   LockMode _lockMode = LockMode.none;
 
   /// The note was encrypted and its content taken out of the database: nothing of it may be written back.
@@ -2351,6 +2358,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
+    _boardCards.dispose();
     Brushes.changes.removeListener(_onBrushesChanged);
     widget.extensions?.removeListener(_onBrushesChanged);
     if (_hooks != null) widget.collab?.unregisterEditor(widget.noteId, _hooks!);

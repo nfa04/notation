@@ -106,6 +106,7 @@ BuiltInTemplate _document(String id, TemplateGroup group, String name) {
 /// The pages that come with the app. Words are looked up when a note is made, so they follow the language then in use.
 List<BuiltInTemplate> builtInTemplates() => [
       _paper('canvas', tr('Infinite canvas'), tr('One surface without edges: move and zoom it, no pages (and no PDF export)'), Symbols.all_inclusive, PageBackground.blank, format: PageFormat.infinite),
+      _paper('board', tr('Board'), tr('An infinite canvas for note cards and the lines between them: lay out how your notes belong together'), Symbols.dashboard, PageBackground.blank, format: PageFormat.board),
       _paper('lines', tr('Lined paper'), tr('Ruled lines, nothing else'), Symbols.format_align_justify, PageBackground.lines),
       _paper('grid', tr('Graph paper'), tr('A grid for sketches, tables and maths'), Symbols.grid_on, PageBackground.grid),
       _paper('dots', tr('Dot grid'), tr('Dots to guide lettering, sketches and journals'), Symbols.apps, PageBackground.dots),

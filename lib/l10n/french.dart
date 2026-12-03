@@ -4819,4 +4819,10 @@ const frenchTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive n’a pas accepté la connexion. Reconnectez-vous dans les réglages.',
   'Your Google Drive is full.': 'Votre Google Drive est plein.',
   'Google Drive answered with an error ({code}).': 'Google Drive a répondu par une erreur ({code}).',
+  'Board': 'Tableau',
+  'New board': 'Nouveau tableau',
+  'Add a note card': 'Ajouter une carte de note',
+  'Note deleted': 'Note supprimée',
+  'Remove the card': 'Retirer la carte',
+  'An infinite canvas for note cards and the lines between them: lay out how your notes belong together': 'Une surface infinie pour des cartes de notes et les lignes qui les relient : montrez comment vos notes se rapportent les unes aux autres',
 };

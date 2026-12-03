@@ -4844,4 +4844,10 @@ const germanTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive hat die Anmeldung nicht akzeptiert. Melde dich in den Einstellungen erneut an.',
   'Your Google Drive is full.': 'Dein Google Drive ist voll.',
   'Google Drive answered with an error ({code}).': 'Google Drive hat mit einem Fehler geantwortet ({code}).',
+  'Board': 'Board',
+  'New board': 'Neues Board',
+  'Add a note card': 'Notizkarte hinzufügen',
+  'Note deleted': 'Notiz gelöscht',
+  'Remove the card': 'Karte entfernen',
+  'An infinite canvas for note cards and the lines between them: lay out how your notes belong together': 'Eine unendliche Fläche für Notizkarten und die Linien dazwischen: lege aus, wie deine Notizen zusammengehören',
 };

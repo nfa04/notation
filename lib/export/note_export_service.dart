@@ -24,6 +24,7 @@ import '../screens/document_sheet.dart';
 import '../style/stylus_settings.dart';
 import 'export_scene.dart';
 import 'image_export.dart';
+import '../screens/board_controller.dart';
 import 'note_markdown.dart';
 import 'note_pdf_export.dart';
 import 'note_pictures.dart';
@@ -177,6 +178,7 @@ class NoteExportService {
     final cite = citations;
     final style = cite == null ? null : (cite.ownStyleOfNote(noteId) ?? await cite.styleOfNote(noteId));
     var closed = false;
+    final cards = data.pageFormat.isBoard && infinite ? BoardController(repository) : null;
     final shownPdfPath = pdfPath;
     late final ExportScene made;
     made = ExportScene(
@@ -227,8 +229,10 @@ class NoteExportService {
       },
       host: () => closed ? null : host?.call(),
       noHostMessage: tr(_noHost),
+      cards: cards,
       onDispose: () {
         closed = true;
+        cards?.dispose();
         doc?.dispose();
         for (final d in opened) {
           d.dispose();
@@ -321,6 +325,7 @@ class NoteExportService {
           }
         },
         document: document,
+        cardTitles: await cardTitlesOf(note, repository),
       );
       return (note.title, made);
     } finally {

@@ -37,6 +37,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
         host: () => mounted ? context : null,
         noHostMessage: 'the note was closed',
         alive: () => mounted,
+        cards: _isBoard ? _boardCards : null,
       );
 
   /// The text boxes that hold a comment some highlights belong to.

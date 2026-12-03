@@ -4819,4 +4819,10 @@ const spanishTexts = <String, String>{
   'Google Drive did not accept the sign-in. Sign in again in the settings.': 'Google Drive no ha aceptado el inicio de sesión. Inicia sesión de nuevo en los ajustes.',
   'Your Google Drive is full.': 'Tu Google Drive está lleno.',
   'Google Drive answered with an error ({code}).': 'Google Drive ha respondido con un error ({code}).',
+  'Board': 'Tablero',
+  'New board': 'Nuevo tablero',
+  'Add a note card': 'Añadir una tarjeta de nota',
+  'Note deleted': 'Nota eliminada',
+  'Remove the card': 'Quitar la tarjeta',
+  'An infinite canvas for note cards and the lines between them: lay out how your notes belong together': 'Un lienzo infinito para tarjetas de notas y las líneas entre ellas: muestra cómo se relacionan tus notas',
 };

@@ -880,6 +880,21 @@ session is on (`FolderSync.pullNote`; an open note is otherwise left alone by a 
   document, banner or page scrollbar, a canvas cannot be turned into a notebook or get a PDF, and **it cannot be exported as a PDF**
   (the pages of a PDF have a fixed size, the canvas has none to cut it into). A card's picture and a version in the history show
   the part that has something on it (`canvasWindow`).
+- **Canvas board.** "New board" (dashboard menu, the folder bar, and "Board" in *New note from a template*) makes an infinite canvas whose
+  items are **note cards** and the connectors between them (`PageFormat.board`, which `isInfinite` too, so the canvas code is the one
+  above; an older version of the app opens a board as an A4 page). "Add a note card" in the Insert tools asks for a note (the picker of
+  the split view) and puts a card in view. A card is **not a new element kind**: it is a text box whose whole text is one note link,
+  `[title](note:id)` (`lib/models/note_card.dart`). So it is moved, resized, grouped, put on layers, saved, synced (`box:` elements),
+  merged (`NoteDelta`), written to `.uninote` and linked by the connector tool like any text box, no schema change, and
+  `LinkRepository.linksTo` finds it, so a note on a board lists the board among its backlinks. On a board such a box is drawn as a card
+  (`board_card.dart`, `editor_board.dart` hooks into `_floatingTextBoxBody`): the note's title **read live** (`BoardController`, which
+  listens to `NoteRepository.changes`; the title in the link is only the one from when the card was made and is not shown), a few words
+  of the note, and its folder's name and colour (a hue from the folder id). A double tap or double click, or Enter on a selected card,
+  opens the note through `onOpenNote` (the same path as a link in a text box). A card of a deleted note says "Note deleted" and has a
+  "Remove the card" button. A connector's label is the line's own text (*Text on a line*). Exports: pictures and SVG draw the cards
+  (title, preview, folder) and the connectors; **PDF is not offered for any canvas**. Markdown (`noteToMarkdown(cardTitles:)`) lists the
+  cards as `- [[Title]]` (title as it is now; `(deleted note)` for a gone one) and the connectors under "Connections" as
+  `- [[A]] -> [[B]]: label`. Not done: dragging a note from the folder list onto a board (the picker is the way to add cards).
 - **Margins in document mode.** The left and right margins have the ruler above the page; the top and bottom margins have the same
   ruler down the side of the first page (`VerticalMarginRuler`): same ticks, same lighter text area, same handles. It is as high on the
   screen as the page is and starts where the page starts, so it follows the page's zoom and scroll, and a drag moves the margin by what the

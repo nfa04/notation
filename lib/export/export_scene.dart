@@ -14,6 +14,7 @@ import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../pdf/note_pdf_document.dart';
+import '../screens/board_controller.dart';
 
 /// A note as the exports draw it: what is on its pages, how big the pages are, which layers there are, and the few things that only a
 /// screen can say (how tall a text box is when it is laid out, a page of the PDF as a picture). The editor makes one from what it
@@ -80,6 +81,9 @@ class ExportScene {
   /// Whether what the scene was made from is still there (an editor that was closed is not).
   final bool Function() alive;
 
+  /// What the note cards of a board show of their notes; null: the note is not a board (a text that is a link to a note is text).
+  final BoardController? cards;
+
   /// Lets go of what the scene opened itself (a PDF, the boxes' controllers); what it was given is not touched.
   final void Function()? onDispose;
 
@@ -116,6 +120,7 @@ class ExportScene {
     required this.host,
     required this.noHostMessage,
     this.alive = _always,
+    this.cards,
     this.onDispose,
   });
 

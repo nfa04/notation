@@ -234,6 +234,13 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         icon: const Icon(Symbols.text_fields_rounded, size: 20),
         onPressed: _addTextBoxHere,
       ),
+      if (_isBoard)
+      IconButton(
+        key: const ValueKey('add-note-card'),
+        tooltip: tr('Add a note card'),
+        icon: const Icon(Symbols.sticky_note_2, size: 20),
+        onPressed: _addNoteCard,
+      ),
       if (_on(Feature.tables))
       IconButton(
         key: const ValueKey('add-table'),

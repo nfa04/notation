@@ -12,7 +12,11 @@ enum PageFormat {
 
   /// Not a sheet at all: one surface to draw and write on that goes on in every direction (see `canvas_view.dart`). Its page is
   /// the surface; it cannot be cut into pages, so it has no paper size and is not offered in the list of sizes.
-  infinite('Infinite canvas', 1, 210);
+  infinite('Infinite canvas', 1, 210),
+
+  /// An infinite canvas whose items are note cards (text boxes that hold a link to another note, see `note_card.dart`) and the
+  /// connectors between them. It is shown and stored as an infinite canvas; only the cards are drawn as cards.
+  board('Board', 1, 210);
 
   final String label;
 
@@ -24,7 +28,10 @@ enum PageFormat {
 
   const PageFormat(this.label, this.ratio, this.widthMm);
 
-  bool get isInfinite => this == infinite;
+  bool get isInfinite => this == infinite || this == board;
+
+  /// A board of note cards (also [isInfinite]).
+  bool get isBoard => this == board;
 
   /// The sizes of paper there are to choose from.
   static List<PageFormat> get papers => [for (final f in values) if (!f.isInfinite) f];

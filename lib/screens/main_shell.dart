@@ -49,6 +49,7 @@ import 'settings_screen.dart';
 import 'command_palette.dart';
 import 'search_view.dart';
 import 'note_picker_dialog.dart';
+import 'board_new.dart';
 import 'workspace_tabs.dart';
 import '../widgets/note_properties_strip.dart';
 import '../speech/read_aloud.dart';
@@ -1334,6 +1335,16 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           icon: Symbols.add,
           run: () => editNoteProperty(context, _app.repository, id), // (the note's strip follows the change and shows up)
         ),
+      PaletteEntry(
+        id: 'cmd.board.new',
+        kind: PaletteKind.command,
+        title: tr('New board'),
+        icon: Symbols.dashboard,
+        run: () async {
+          final id = await createBoard(_app.repository);
+          if (mounted) await _go(index: 3, note: id);
+        },
+      ),
       for (final a in _shortcuts.actions)
         if (_inPalette(a))
           PaletteEntry(
