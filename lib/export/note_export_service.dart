@@ -19,6 +19,7 @@ import '../models/canvas_view.dart' show canvasExtent;
 import '../models/page_format.dart';
 import '../pdf/note_pdf_document.dart';
 import '../pdf/open_pdf.dart';
+import '../pdf/pdf_forms.dart';
 import '../pdf/pdf_page_loader.dart';
 import '../screens/document_sheet.dart';
 import '../style/stylus_settings.dart';
@@ -205,6 +206,8 @@ class NoteExportService {
       pdfTable: table,
       pdfPath: shownPdfPath,
       pdfName: shownPdfPath == null ? null : data.pdfName,
+      forms: PdfFormSource.forNote(table: table, path: shownPdfPath),
+      formValues: data.formValues,
       sensitivity: stylus?.effectiveSensitivity ?? 0.6,
       pageHeight: (i) {
         if (made.isDocumentPage(i)) return math.max(baseHeight, documentHeight + data.marginTop + data.marginBottom);

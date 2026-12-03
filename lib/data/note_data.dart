@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 import '../l10n/language.dart';
 import 'note_pdfs.dart';
@@ -155,6 +156,10 @@ class NoteData {
   /// The pages (zero-based) of the PDF that are notebook pages: added ones, which show the note's paper instead of what the file has.
   Set<int> nativePages;
 
+  /// What was filled into the form fields of the note's PDFs, by field key (see `pdf_forms.dart`): the text of a text field, the name of
+  /// the "on" state (or `Off`) of a checkbox or radio group, the chosen values of a choice. A field that is not here has what its PDF gave it.
+  Map<String, List<String>> formValues;
+
   /// The layers lines are drawn on (see `layers.dart`).
   LayerStack layers;
 
@@ -184,14 +189,33 @@ class NoteData {
     this.pdfs,
     Set<int>? nativePages,
     this.layers = LayerStack.plain,
+    Map<String, List<String>>? formValues,
     Map<int, List<DrawingStroke>>? strokes,
     Map<int, List<TextBoxWidgetModel>>? textBoxes,
     Map<int, List<PdfHighlight>>? highlights,
     Map<int, List<ImageItem>>? images,
   })  : documentSpans = documentSpans ?? [],
         nativePages = nativePages ?? {},
+        formValues = formValues ?? {},
         strokes = strokes ?? {},
         textBoxes = textBoxes ?? {},
         highlights = highlights ?? {},
         images = images ?? {};
+}
+
+/// [values] (see [NoteData.formValues]) as the JSON text a note keeps them in; null when there are none.
+String? encodeFormValues(Map<String, List<String>> values) => values.isEmpty ? null : jsonEncode(values);
+
+/// What [encodeFormValues] made; an entry that is not a list of texts is left out, and a text that is not JSON is no values.
+Map<String, List<String>> decodeFormValues(Object? json) {
+  try {
+    final raw = json is String ? (json.isEmpty ? null : jsonDecode(json)) : json;
+    if (raw is! Map) return {};
+    return {
+      for (final e in raw.entries)
+        if (e.key is String && e.value is List && (e.value as List).every((v) => v is String)) e.key as String: (e.value as List).cast<String>().toList(),
+    };
+  } catch (_) {
+    return {};
+  }
 }

@@ -4856,4 +4856,7 @@ const spanishTexts = <String, String>{
   'Connector from {from} to {to}': 'Conector de {from} a {to}',
   'free end': 'extremo libre',
   'Pick a date': 'Elegir una fecha',
+  'Options for the PDF export': 'Opciones de la exportación a PDF',
+  'Flatten form fields': 'Acoplar los campos del formulario',
+  'Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.': 'Hace que lo rellenado pase a formar parte de las páginas, de modo que los campos ya no se puedan cambiar. Desactivado: los campos siguen siendo rellenables. En una nota hecha de varios PDF, lo rellenado siempre se escribe en las páginas.',
 };

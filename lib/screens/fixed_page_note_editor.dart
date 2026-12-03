@@ -39,6 +39,9 @@ import '../pdf/pdf_text_layer.dart';
 import '../pdf/pdf_links.dart';
 import 'pdf_link_layer.dart';
 import 'pdf_links_controller.dart';
+import '../pdf/pdf_forms.dart';
+import 'pdf_form_layer.dart';
+import 'pdf_forms_controller.dart';
 import 'color_swatches.dart';
 import '../pdf/pdf_stand_in_fonts.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, HardwareKeyboard, KeyDownEvent, KeyboardInsertedContent, LogicalKeyboardKey, MissingPluginException, SystemChrome, SystemUiMode;
@@ -1701,6 +1704,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     openUrl: widget.openUrl,
   );
 
+  /// The form fields of the pages of the PDF and what was filled into them; each page's form layer listens to its own page, and a value
+  /// that is changed is saved with the note.
+  late final PdfFormsController _forms = PdfFormsController(loader: _readPageForms, onChanged: _scheduleSave);
+
   /// The words of the pages, read after their pictures; each page's text layer listens to its own.
   final Map<int, ({Future<PdfPageWords> future, bool urgent})> _wordFutures = {};
   final Map<int, ValueNotifier<PdfPageWords?>> _wordsOf = {};
@@ -2068,6 +2075,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _pdfSha256 = note.pdfSha256;
         _pdfDocument = doc;
         _pdfTable = table;
+        _forms.useSource(PdfFormSource.forNote(table: table, path: pdfPath));
+        _forms.replaceValues(note.formValues);
         for (final d in _tableDocs.values) {
           d.dispose();
         }
@@ -2229,6 +2238,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     pdfPageCount: _pdfFilePath == null ? null : _totalPages,
     pdfs: _pdfFilePath == null ? null : _pdfTable,
     nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
+    formValues: _forms.values,
     strokes: _strokesPerPage,
     textBoxes: _textBoxesPerPage,
     highlights: _highlightsPerPage,
@@ -2254,6 +2264,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pdfFilePath,
     _pdfTable?.toJsonText(),
     _totalPages,
+    _forms.signature,
     ..._nativePages,
     for (final e in _strokesPerPage.entries)
       for (final s in e.value)
@@ -2394,6 +2405,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _sharpenTimer?.cancel();
     _jobs.dispose();
     _pdfLinks.dispose();
+    _forms.dispose();
     _pageScroll.removeListener(_schedulePrefetch);
     _pageScroll.removeListener(_announceView);
     _pageScroll.removeListener(_lookForSheets);

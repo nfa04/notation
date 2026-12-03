@@ -4881,4 +4881,7 @@ const germanTexts = <String, String>{
   'Connector from {from} to {to}': 'Verbindungslinie von {from} zu {to}',
   'free end': 'freies Ende',
   'Pick a date': 'Datum wählen',
+  'Options for the PDF export': 'Optionen für den PDF-Export',
+  'Flatten form fields': 'Formularfelder abflachen',
+  'Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.': 'Macht das Ausgefüllte zu einem Teil der Seiten, sodass die Felder nicht mehr geändert werden können. Aus: Die Felder bleiben ausfüllbar. Bei einer Notiz aus mehreren PDFs wird das Ausgefüllte immer in die Seiten geschrieben.',
 };

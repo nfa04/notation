@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'comment.dart';
 import 'filters.dart';
+import 'forms.dart';
 import 'objects.dart';
 import 'reader.dart';
 import 'serializer.dart';
@@ -37,12 +38,20 @@ import 'serializer.dart';
 ///
 /// The annotations the original has (its links among them) stay as they are: the pages are only changed to add to them. With [links],
 /// links are added (for those a copy of the pages lost: PDFium drops the links to pages of a file it copies pages from).
+///
+/// With [formValues] (the values of form fields by the field's full name, as [readFormFields] names them: the text of a text field, the
+/// name of the "on" state or `Off` for a checkbox or radio group, the chosen values of a choice) the fields get those values, with
+/// appearances so that every viewer shows them. With [flattenForms] the form is made part of the pages (every widget is drawn into the
+/// page, below the overlay, and removed, and the PDF has no form any more).
 Uint8List mergeOverlay(
   Uint8List original,
   Uint8List? overlay, {
   List<int>? targetPages,
   List<PdfComment> comments = const [],
   List<PdfLinkAnnotation> links = const [],
+  Map<String, List<String>> formValues = const {},
+  bool flattenForms = false,
+  List<PdfFormMark> formMarks = const [],
 }) {
   final src = _guard(() => PdfReader(original));
   final ov = overlay == null ? null : _guard(() => PdfReader(overlay));
@@ -73,9 +82,14 @@ Uint8List mergeOverlay(
       throw RangeError.range(l.page, 0, pages.length - 1, 'links');
     }
   }
+  for (final m in formMarks) {
+    if (m.page < 0 || m.page >= pages.length) {
+      throw RangeError.range(m.page, 0, pages.length - 1, 'formMarks');
+    }
+  }
 
   return _guard(
-      () => _Merger(src, ov, original, pages, overlayPages, targets, comments, links).run());
+      () => _Merger(src, ov, original, pages, overlayPages, targets, comments, links, formValues, flattenForms, formMarks).run());
 }
 
 /// Converts unexpected parser failures (bad casts, range errors, ...) on odd
@@ -102,6 +116,9 @@ class _Merger {
   PdfReader get ov => _ov!; // (only used while there are overlay pages)
   final List<PdfComment> comments;
   final List<PdfLinkAnnotation> links;
+  final Map<String, List<String>> formValues;
+  final bool flattenForms;
+  final List<PdfFormMark> formMarks;
   final Uint8List original;
   final List<PdfPage> pages;
   final List<PdfPage> overlayPages;
@@ -112,7 +129,7 @@ class _Merger {
   int nextNum = 0;
 
   _Merger(this.src, this._ov, this.original, this.pages, this.overlayPages,
-      this.targets, this.comments, this.links);
+      this.targets, this.comments, this.links, this.formValues, this.flattenForms, this.formMarks);
 
   int _alloc() => nextNum++;
 
@@ -276,6 +293,195 @@ class _Merger {
     annotsFor.putIfAbsent(l.page, () => <PdfRef>[]).add(PdfRef(num, 0));
   }
 
+  bool _isWidget(Object? e) {
+    final n = src.resolve(e);
+    return n is Map && n['Subtype'] == const PdfName('Widget');
+  }
+
+  List<double>? _pageRect(PdfDict node) {
+    final r = src.resolve(node['Rect']);
+    if (r is! List || r.length != 4) return null;
+    final n = <double>[];
+    for (final e in r) {
+      final x = src.resolve(e);
+      if (x is! num) return null;
+      n.add(x.toDouble());
+    }
+    return [math.min(n[0], n[2]), math.min(n[1], n[3]), math.max(n[0], n[2]), math.max(n[1], n[3])];
+  }
+
+  /// The object [ref] points at: one made here, else one of the file.
+  Object? _streamOf(PdfRef ref) => newObjs[ref.num] ?? src.resolve(ref);
+
+  /// Draws the appearance stream [ref] in the box [rect] (page space), as a viewer does for an annotation: the stream's box, after its own
+  /// matrix, is stretched over the rectangle.
+  ({PdfRef form, List<double> cm})? _formDraw(PdfRef ref, List<double> rect) {
+    final s = _streamOf(ref);
+    if (s is! PdfStream) return null;
+    List<double>? nums(Object? v, int n) {
+      final l = src.resolve(v);
+      if (l is! List || l.length != n) return null;
+      final out = <double>[];
+      for (final e in l) {
+        final x = src.resolve(e);
+        if (x is! num) return null;
+        out.add(x.toDouble());
+      }
+      return out;
+    }
+
+    final box = nums(s.dict['BBox'], 4);
+    if (box == null) return null;
+    final m = nums(s.dict['Matrix'], 6) ?? const [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    final xs = <double>[], ys = <double>[];
+    for (final (x, y) in [(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])]) {
+      xs.add(m[0] * x + m[2] * y + m[4]);
+      ys.add(m[1] * x + m[3] * y + m[5]);
+    }
+    final minX = xs.reduce(math.min), maxX = xs.reduce(math.max), minY = ys.reduce(math.min), maxY = ys.reduce(math.max);
+    final sx = maxX > minX ? (rect[2] - rect[0]) / (maxX - minX) : 1.0;
+    final sy = maxY > minY ? (rect[3] - rect[1]) / (maxY - minY) : 1.0;
+    return (form: ref, cm: [sx, 0, 0, sy, rect[0] - minX * sx, rect[1] - minY * sy]);
+  }
+
+  PdfRef _newStream(PdfStream s) {
+    final n = _alloc();
+    newObjs[n] = s;
+    return PdfRef(n, 0);
+  }
+
+  /// Gives the form fields the values asked for (with appearances) and, when asked, draws every widget into its page and removes it.
+  void _applyForms(Map<int, _Modified> modified, Map<int, List<({PdfRef form, List<double> cm})>> formDraws, Set<int> flatPages) {
+    for (final m in formMarks) {
+      final page = pages[m.page];
+      final a = _toPage(page, m.rect[0], m.rect[1]), b = _toPage(page, m.rect[2], m.rect[3]);
+      final rect = [math.min(a.$1, b.$1), math.min(a.$2, b.$2), math.max(a.$1, b.$1), math.max(a.$2, b.$2)];
+      final ref = _newStream(markAppearance(m, rect[2] - rect[0], rect[3] - rect[1]));
+      final d = _formDraw(ref, rect);
+      if (d != null) formDraws.putIfAbsent(m.page, () => []).add(d);
+    }
+    if (formValues.isEmpty && !flattenForms) return;
+    final scan = FormScan(src, pages);
+    final edits = <int, _Modified>{};
+    PdfDict edit(PdfRef ref, PdfDict original) => edits.putIfAbsent(ref.num, () => _Modified(ref.gen, <String, Object?>{...original})).node;
+    var needAppearances = false;
+
+    for (final f in scan.fields) {
+      final vals = formValues[f.name];
+      final fref = f.ref;
+      if (vals == null || fref == null) continue;
+      final kind = f.kind!;
+      final field = edit(fref, f.node);
+      switch (kind) {
+        case PdfFormKind.text:
+          final text = vals.isEmpty ? '' : vals.first;
+          field['V'] = pdfText(text);
+          if (!helveticaCan(text)) needAppearances = true;
+          for (final w in f.widgets) {
+            final r = _pageRect(w.node);
+            if (w.ref == null || r == null) continue;
+            final node = edit(w.ref!, w.node);
+            node['AP'] = <String, Object?>{'N': _newStream(textAppearance(src, f, w.node, text, r[2] - r[0], r[3] - r[1]))};
+          }
+        case PdfFormKind.choice:
+          field['V'] = vals.length == 1 ? pdfText(vals.first) : (vals.isEmpty ? pdfText('') : <Object?>[for (final v in vals) pdfText(v)]);
+          final chosen = <Object?>[];
+          final opts = f.options;
+          for (final v in vals) {
+            final i = opts.indexWhere((o) => o.value == v);
+            if (i >= 0) chosen.add(i);
+          }
+          if (chosen.isNotEmpty) {
+            field['I'] = chosen;
+          } else {
+            field.remove('I');
+          }
+          if (vals.any((v) => !helveticaCan(v))) needAppearances = true;
+          for (final w in f.widgets) {
+            final r = _pageRect(w.node);
+            if (w.ref == null || r == null) continue;
+            final node = edit(w.ref!, w.node);
+            node['AP'] = <String, Object?>{'N': _newStream(choiceAppearance(src, f, w.node, vals, r[2] - r[0], r[3] - r[1]))};
+          }
+        case PdfFormKind.checkbox:
+        case PdfFormKind.radio:
+          final wanted = vals.isEmpty ? 'Off' : vals.first;
+          final radio = kind == PdfFormKind.radio;
+          String? chosen;
+          for (final w in f.widgets) {
+            final r = _pageRect(w.node);
+            if (w.ref == null || r == null) continue;
+            final on = onStateOf(src, w.node);
+            final isOn = wanted != 'Off' && (radio ? on == wanted : true);
+            if (isOn) chosen ??= on;
+            final node = edit(w.ref!, w.node);
+            // the appearances it has are kept; ones that are missing are made
+            final ap = src.resolve(node['AP']);
+            final n = ap is Map ? src.resolve(ap['N']) : null;
+            final has = n is Map && n.containsKey(on) && n.containsKey('Off');
+            if (!has) {
+              final made = buttonAppearances(src, w.node, radio, r[2] - r[0], r[3] - r[1]);
+              node['AP'] = <String, Object?>{
+                ...?(ap is Map<String, Object?> ? ap : null),
+                'N': <String, Object?>{on: _newStream(made.on), 'Off': _newStream(made.off)},
+              };
+            }
+            node['AS'] = PdfName(isOn ? on : 'Off');
+          }
+          field['V'] = PdfName(chosen ?? 'Off');
+      }
+    }
+
+    if (flattenForms) {
+      // every widget of the pages: drawn as it is now (a hidden one is not), then taken out of the page
+      for (var t = 0; t < pages.length; t++) {
+        final annots = src.resolve(pages[t].node['Annots']);
+        if (annots is! List) continue;
+        for (final e in annots) {
+          if (!_isWidget(e)) continue;
+          flatPages.add(t);
+          final w = src.resolve(e) as Map<String, Object?>;
+          final node = e is PdfRef && edits.containsKey(e.num) ? edits[e.num]!.node : w;
+          final flags = src.resolve(node['F']);
+          if (flags is int && flags & (2 | 32) != 0) continue; // hidden, or not for the screen
+          final rect = _pageRect(node);
+          final ap = src.resolve(node['AP']);
+          if (rect == null || ap is! Map) continue;
+          final n0 = ap['N'];
+          Object? n = n0;
+          final target = n0 is PdfRef ? _streamOf(n0) : n0;
+          if (target is Map) {
+            final as = src.resolve(node['AS']);
+            n = as is PdfName ? target[as.value] : null;
+          }
+          if (n is PdfRef) {
+            final d = _formDraw(n, rect);
+            if (d != null) formDraws.putIfAbsent(t, () => []).add(d);
+          }
+        }
+      }
+    }
+
+    // the form itself: made part of the pages (no form left), or told to draw its fields again where a text cannot be drawn here
+    final rootRef = src.trailer['Root'] as PdfRef;
+    final root = src.resolve(rootRef) as Map<String, Object?>;
+    if (flattenForms) {
+      if (root.containsKey('AcroForm')) modified[rootRef.num] = _Modified(rootRef.gen, <String, Object?>{...root}..remove('AcroForm'));
+    } else if (needAppearances) {
+      final acroRef = root['AcroForm'];
+      final acro = src.resolve(acroRef);
+      if (acro is Map<String, Object?>) {
+        final copy = <String, Object?>{...acro, 'NeedAppearances': true};
+        if (acroRef is PdfRef) {
+          modified[acroRef.num] = _Modified(acroRef.gen, copy);
+        } else {
+          modified[rootRef.num] = _Modified(rootRef.gen, <String, Object?>{...root, 'AcroForm': copy});
+        }
+      }
+    }
+    modified.addAll(edits);
+  }
+
   Uint8List run() {
     var size = 0;
     final declared = src.resolve(src.trailer['Size']);
@@ -380,9 +586,12 @@ class _Merger {
 
     // ---- 2. new version of every touched page dictionary
     final modified = <int, _Modified>{};
-    final touched = {...drawsFor.keys, ...annotsFor.keys}.toList()..sort();
+    final formDraws = <int, List<({PdfRef form, List<double> cm})>>{};
+    final flatPages = <int>{};
+    _applyForms(modified, formDraws, flatPages);
+    final touched = {...drawsFor.keys, ...annotsFor.keys, ...formDraws.keys, ...flatPages}.toList()..sort();
     for (final t in touched) {
-      final draws = drawsFor[t] ?? const <({PdfRef form, List<double> cm})>[];
+      final draws = [...?formDraws[t], ...?drawsFor[t]];
       final page = pages[t];
       final node = <String, Object?>{...page.node};
 
@@ -432,12 +641,14 @@ class _Merger {
       }
 
       final newAnnots = annotsFor[t];
-      if (newAnnots != null) {
+      if (newAnnots != null || flatPages.contains(t)) {
         final existing = src.resolve(node['Annots']);
         if (existing != null && existing is! List) {
           throw UnsupportedPdfException('/Annots is not an array');
         }
-        node['Annots'] = <Object?>[...?(existing as List?), ...newAnnots];
+        var kept = <Object?>[...?(existing as List?)];
+        if (flatPages.contains(t)) kept = [for (final e in kept) if (!_isWidget(e)) e];
+        node['Annots'] = <Object?>[...kept, ...?newAnnots];
       }
       modified[page.ref.num] = _Modified(page.ref.gen, node);
     }

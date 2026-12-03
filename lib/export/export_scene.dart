@@ -15,6 +15,7 @@ import '../models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../pdf/note_pdf_document.dart';
 import '../screens/board_controller.dart';
+import '../pdf/pdf_forms.dart';
 
 /// A note as the exports draw it: what is on its pages, how big the pages are, which layers there are, and the few things that only a
 /// screen can say (how tall a text box is when it is laid out, a page of the PDF as a picture). The editor makes one from what it
@@ -53,6 +54,12 @@ class ExportScene {
   final NotePdfs? pdfTable;
   final String? pdfPath;
   final String? pdfName;
+
+  /// The form fields of the note's PDFs (null: none are known), what was filled into them (by [formKey]), and whether the form is made
+  /// part of the pages instead of being left to fill in.
+  final PdfFormSource? forms;
+  final Map<String, List<String>> formValues;
+  final bool flattenForms;
 
   /// How much the pen's pressure shows in a line (the setting of the pen), as the pages on the screen have it.
   final double sensitivity;
@@ -119,6 +126,9 @@ class ExportScene {
     required this.pagePng,
     required this.host,
     required this.noHostMessage,
+    this.forms,
+    this.formValues = const {},
+    this.flattenForms = false,
     this.alive = _always,
     this.cards,
     this.onDispose,

@@ -363,6 +363,8 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
           return built ? distance(page) + 1.5 : null;
         case PageJobKind.links:
           return built ? distance(page) + 1.6 : null;
+        case PageJobKind.forms:
+          return built ? distance(page) + 1.7 : null;
       }
     };
   }
@@ -504,6 +506,15 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
         final doc = _pdfDocument;
         if (doc == null || index >= doc.pages.length || (doc.layout != null && index < doc.layout!.length && doc.layout![index].isBlank)) return PdfPageLinks.none;
         return loadPdfLinks(doc.pages[index]);
+      });
+
+  /// The form fields of page [index] of the note, read after the pictures on screen (a blank page of a table of PDFs, or one past the PDF's
+  /// pages, has none).
+  Future<PdfPageForms> _readPageForms(int index) => _jobs.add(PageJob(index, PageJobKind.forms), (_) async {
+        final doc = _pdfDocument;
+        if (doc == null || index >= doc.pages.length || (doc.layout != null && index < doc.layout!.length && doc.layout![index].isBlank)) return PdfPageForms.none;
+        final page = doc.pages[index];
+        return _forms.source.page(index, page.width, page.height);
       });
 
   /// Lets go of the words read ([only] that page's, else all): the PDF changed.

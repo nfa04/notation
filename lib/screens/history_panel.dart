@@ -781,7 +781,7 @@ class _VersionViewState extends State<_VersionView> {
           ElementKind.box => trCount(n, '1 text box', '{n} text boxes'),
           ElementKind.image => trCount(n, '1 picture', '{n} pictures'),
           ElementKind.mark => trCount(n, '1 highlight', '{n} highlights'),
-          ElementKind.note => '',
+          ElementKind.note || ElementKind.field => '',
         };
     return ' [${[for (final e in counts.entries) name(e.key, e.value)].where((t) => t.isNotEmpty).join(', ')}]';
   }

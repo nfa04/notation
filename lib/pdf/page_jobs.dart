@@ -11,6 +11,9 @@ enum PageJobKind {
   /// The links of the page and where they are (for hovering and tapping them).
   links,
 
+  /// The form fields of the page and where they are (for filling them in).
+  forms,
+
   /// The part of the page that is on screen, as sharp as the zoom needs it.
   sharp,
 

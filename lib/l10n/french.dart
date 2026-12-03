@@ -4856,4 +4856,7 @@ const frenchTexts = <String, String>{
   'Connector from {from} to {to}': 'Connecteur de {from} à {to}',
   'free end': 'extrémité libre',
   'Pick a date': 'Choisir une date',
+  'Options for the PDF export': 'Options de l’export PDF',
+  'Flatten form fields': 'Aplatir les champs de formulaire',
+  'Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.': 'Intègre ce qui a été saisi aux pages, de sorte que les champs ne peuvent plus être modifiés. Désactivé : les champs restent modifiables. Dans une note composée de plusieurs PDF, ce qui a été saisi est toujours écrit dans les pages.',
 };

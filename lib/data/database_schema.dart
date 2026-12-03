@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 70;
+const int schemaVersion = 71;
 
 const List<String> createStatements = [
   _createFolders,
@@ -50,6 +50,7 @@ const List<String> createStatements = [
     pdf_page_count  INTEGER,                      -- the pages of the note when it has several PDFs (see pdf_files); else of the one file
     pdf_files       TEXT,                         -- a note with several PDFs: JSON {files: [{name, path, sha256, pages}], layout: [[file, page], ...]} (NULL: the one file above); pdf_name/pdf_path/pdf_sha256 are its first file
     native_pages    TEXT NOT NULL DEFAULT '[]',   -- JSON [page, ...]: pages of the PDF that are notebook pages (added ones: the paper shows, not the file)
+    form_values     TEXT,                         -- JSON {field key: [value, ...]}: what was filled into the form fields of the PDFs (NULL: nothing)
 
     page_width      REAL NOT NULL DEFAULT 800,
     created_at      INTEGER NOT NULL,
@@ -967,6 +968,7 @@ const String _createFolders = '''
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // typed properties of notes (the saved views are settings: `view:<id>`). (made if absent: a database that somehow lacks the notes table still gets it)
+  70: ['ALTER TABLE notes ADD COLUMN form_values TEXT'],
   69: [_createNoteProperties, _indexNoteProperties],
   // big blobs move to files named by their SHA-256 (see ContentStore); the rows move later, one by one, when the app has started (BlobKeeper),
   // not in this upgrade. (each table is made first if a database somehow lacks it: then it has the column already)
