@@ -72,6 +72,8 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/page_scrollbar.dart': 2,
     'lib/screens/pdf_form_layer.dart': 4,
     'lib/screens/editor_zoom_box.dart': 1, // (a text box's own size on the page, magnified)
+    'lib/screens/editor_text_chains.dart': 1, // (a frame keeps its box's own size on the page)
+    'lib/screens/text_chain.dart': 1, // (the export copy of a frame keeps its box's size)
     'lib/screens/pdf_quality_settings.dart': 1,
     'lib/screens/phone_nav_settings.dart': 1,
     'lib/screens/picture_edit_dialog.dart': 2,
