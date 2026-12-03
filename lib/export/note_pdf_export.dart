@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:pdf/pdf.dart' as pw;
 import 'package:pdf/widgets.dart' as pw_widgets;
 import 'package:pdf_overlay/pdf_overlay.dart';
+import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
@@ -19,6 +20,8 @@ import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../painters/canvas_painters.dart';
+import '../pdf/pdf_links.dart';
+import '../pdf/pdf_page_loader.dart' show loadPdfLinks;
 import '../pdf/pdf_pages.dart';
 import '../screens/document_sheet.dart';
 import 'export_scene.dart';
@@ -511,6 +514,47 @@ Future<Uint8List> _exportBlank(ExportScene scene, PdfExportRun run) async {
   return doc.save();
 }
 
+/// The links of the note's pages that [combined] (the files of a note with several PDFs put together, see [combinePdfFiles]) does not have:
+/// PDFium leaves the links to pages out of pages it copies from another file, and resolves their named destinations in the first file.
+/// Each goes to the page the note shows now (a link to a page taken out of the note is left out). A PDF that cannot be read here has none
+/// to add.
+Future<List<PdfLinkAnnotation>> linksToRestore(ExportScene scene, Uint8List combined) async {
+  final doc = scene.pdf;
+  if (doc == null || doc.layout == null) return const [];
+  PdfDocument? written;
+  try {
+    written = await PdfDocument.openData(combined);
+    final out = <PdfLinkAnnotation>[];
+    for (var i = 0; i < doc.pages.length && i < written.pages.length; i++) {
+      if (doc.layout![i].isBlank) continue;
+      final wanted = <PdfLinkSpot>[];
+      for (final l in (await loadPdfLinks(doc.pages[i])).links) {
+        if (l.url != null) {
+          wanted.add(l);
+        } else {
+          final shown = l.page == null ? null : doc.shownPageOf(i, l.page!);
+          if (shown != null) wanted.add(PdfLinkSpot(rects: l.rects, page: shown));
+        }
+      }
+      if (wanted.isEmpty) continue;
+      for (final l in linksMissing(wanted, (await loadPdfLinks(written.pages[i])).links)) {
+        out.add(PdfLinkAnnotation(
+          page: i,
+          rects: [for (final r in l.rects) [r.left, r.top, r.right, r.bottom]],
+          uri: l.url?.toString(),
+          destPage: l.page,
+        ));
+      }
+    }
+    return out;
+  } catch (e) {
+    debugPrint('the links of the PDF could not be carried over: $e');
+    return const [];
+  } finally {
+    written?.dispose();
+  }
+}
+
 /// The note as the bytes of a PDF: an imported PDF with the note's drawing, text and comments merged onto it, a notebook as white pages
 /// with what is on them, a PDF that cannot be merged onto as pictures of its pages with it drawn on. [run] has the text under the
 /// handwriting and is told when the pages are laid out. Fails with a [PdfExportException] (or whatever went wrong) in words.
@@ -532,13 +576,15 @@ Future<Uint8List> renderNotePdf(ExportScene scene, PdfExportRun run) async {
     final comments = await pdfComments(scene);
     // (a note with several PDFs: one PDF with their pages as the note shows them)
     final original = scene.pdfTable != null ? await combinePdfFiles(scene.pdfTable!) : Uint8List.fromList(await File(scene.pdfPath!).readAsBytes());
+    // (a PDF of one file keeps its links as they are; where pages of several files were put together, those of the other files lost theirs)
+    final links = scene.pdfTable != null ? await linksToRestore(scene, original) : const <PdfLinkAnnotation>[];
     run.laidOut?.call();
 
     // 2. the handwriting, then merge onto the original
     await run.readInk();
-    return targets.isEmpty && comments.isEmpty
+    return targets.isEmpty && comments.isEmpty && links.isEmpty
         ? original
-        : mergeOverlay(original, targets.isEmpty ? null : await overlay.save(), targetPages: targets, comments: comments);
+        : mergeOverlay(original, targets.isEmpty ? null : await overlay.save(), targetPages: targets, comments: comments, links: links);
   } on UnsupportedPdfException catch (e) {
     // encrypted / damaged: use the rasterising export instead (the pages are drawn as pictures)
     if (!scene.alive()) throw PdfExportException('the note was closed');

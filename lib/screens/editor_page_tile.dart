@@ -743,6 +743,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               for (final m in _imagesPerPage[pageIndex] ?? const <ImageItem>[])
                 _imageWidget(pageIndex, m, controls: true),
 
+            // the links of the PDF page: a box where the mouse is over one, and a tap follows it (only here, where the hand and not the pen is at work)
+            if (_mode == CanvasInteractionMode.selectText && page != null)
+              PdfLinkLayer(controller: _pdfLinks, pageIndex: pageIndex, width: _paperWidth, height: pageHeight, canFollow: () => !_penDown),
+
             // Z-INDEX 4: Drawing Interceptor (Active only in Draw Mode)
             if (_mode == CanvasInteractionMode.draw)
               Listener(

@@ -361,6 +361,8 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
           return _hiResWidth > 0 && page >= first && page <= last ? 0.5 : null;
         case PageJobKind.words:
           return built ? distance(page) + 1.5 : null;
+        case PageJobKind.links:
+          return built ? distance(page) + 1.6 : null;
       }
     };
   }
@@ -441,6 +443,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
     _remakePictures();
     _jobs.clear();
     _forgetWords();
+    _pdfLinks.forget();
     _thumbFutures.clear();
     for (final data in _thumbs.values) {
       data.release();
@@ -494,6 +497,14 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
     });
     return loading;
   }
+
+  /// The links of page [index] of the note, read after the pictures on screen (a blank page of a table of PDFs, or one past the PDF's
+  /// pages, has none).
+  Future<PdfPageLinks> _readPageLinks(int index) => _jobs.add(PageJob(index, PageJobKind.links), (_) async {
+        final doc = _pdfDocument;
+        if (doc == null || index >= doc.pages.length || (doc.layout != null && index < doc.layout!.length && doc.layout![index].isBlank)) return PdfPageLinks.none;
+        return loadPdfLinks(doc.pages[index]);
+      });
 
   /// Lets go of the words read ([only] that page's, else all): the PDF changed.
   void _forgetWords([int? only]) {

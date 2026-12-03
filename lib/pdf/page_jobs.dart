@@ -8,6 +8,9 @@ enum PageJobKind {
   /// The words of the page and where they are (for selecting, highlighting and finding).
   words,
 
+  /// The links of the page and where they are (for hovering and tapping them).
+  links,
+
   /// The part of the page that is on screen, as sharp as the zoom needs it.
   sharp,
 

@@ -34,11 +34,15 @@ import 'serializer.dart';
 /// With [comments], each becomes a comment of the PDF (a Highlight annotation
 /// with a note), on its page. [overlay] may then be null: only the comments
 /// are added.
+///
+/// The annotations the original has (its links among them) stay as they are: the pages are only changed to add to them. With [links],
+/// links are added (for those a copy of the pages lost: PDFium drops the links to pages of a file it copies pages from).
 Uint8List mergeOverlay(
   Uint8List original,
   Uint8List? overlay, {
   List<int>? targetPages,
   List<PdfComment> comments = const [],
+  List<PdfLinkAnnotation> links = const [],
 }) {
   final src = _guard(() => PdfReader(original));
   final ov = overlay == null ? null : _guard(() => PdfReader(overlay));
@@ -64,8 +68,14 @@ Uint8List mergeOverlay(
     }
   }
 
+  for (final l in links) {
+    if (l.page < 0 || l.page >= pages.length) {
+      throw RangeError.range(l.page, 0, pages.length - 1, 'links');
+    }
+  }
+
   return _guard(
-      () => _Merger(src, ov, original, pages, overlayPages, targets, comments).run());
+      () => _Merger(src, ov, original, pages, overlayPages, targets, comments, links).run());
 }
 
 /// Converts unexpected parser failures (bad casts, range errors, ...) on odd
@@ -91,6 +101,7 @@ class _Merger {
   final PdfReader? _ov;
   PdfReader get ov => _ov!; // (only used while there are overlay pages)
   final List<PdfComment> comments;
+  final List<PdfLinkAnnotation> links;
   final Uint8List original;
   final List<PdfPage> pages;
   final List<PdfPage> overlayPages;
@@ -101,7 +112,7 @@ class _Merger {
   int nextNum = 0;
 
   _Merger(this.src, this._ov, this.original, this.pages, this.overlayPages,
-      this.targets, this.comments);
+      this.targets, this.comments, this.links);
 
   int _alloc() => nextNum++;
 
@@ -228,6 +239,43 @@ class _Merger {
     if (has) list..add(PdfRef(noteNum, 0))..add(PdfRef(popupNum, 0));
   }
 
+  void _addLink(PdfLinkAnnotation l, Map<int, List<PdfRef>> annotsFor) {
+    final page = pages[l.page];
+    final quads = <Object?>[];
+    var minX = double.infinity, minY = double.infinity, maxX = -double.infinity, maxY = -double.infinity;
+    for (final r in l.rects) {
+      for (final (dx, dy) in [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])]) {
+        final (x, y) = _toPage(page, dx, dy);
+        quads..add(x)..add(y);
+        minX = math.min(minX, x);
+        minY = math.min(minY, y);
+        maxX = math.max(maxX, x);
+        maxY = math.max(maxY, y);
+      }
+    }
+    if (quads.isEmpty) return;
+    final dest = l.destPage;
+    if (dest != null && (dest < 0 || dest >= pages.length)) return;
+    final num = _alloc();
+    newObjs[num] = <String, Object?>{
+      'Type': const PdfName('Annot'),
+      'Subtype': const PdfName('Link'),
+      'Rect': <Object?>[minX, minY, maxX, maxY],
+      'QuadPoints': quads,
+      'Border': <Object?>[0, 0, 0],
+      'F': 4, // print
+      if (dest != null)
+        'Dest': <Object?>[pages[dest].ref, const PdfName('Fit')]
+      else
+        'A': <String, Object?>{
+          'Type': const PdfName('Action'),
+          'S': const PdfName('URI'),
+          'URI': PdfString(Uint8List.fromList(l.uri!.codeUnits.map((c) => c & 0x7F).toList())),
+        },
+    };
+    annotsFor.putIfAbsent(l.page, () => <PdfRef>[]).add(PdfRef(num, 0));
+  }
+
   Uint8List run() {
     var size = 0;
     final declared = src.resolve(src.trailer['Size']);
@@ -325,6 +373,9 @@ class _Merger {
     final annotsFor = <int, List<PdfRef>>{};
     for (final c in comments) {
       _addComment(c, annotsFor);
+    }
+    for (final l in links) {
+      _addLink(l, annotsFor);
     }
 
     // ---- 2. new version of every touched page dictionary

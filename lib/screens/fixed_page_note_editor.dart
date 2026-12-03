@@ -35,6 +35,9 @@ import '../pdf/pdf_content_editor.dart';
 import '../pdf/page_cache.dart';
 import '../pdf/pdf_pages.dart';
 import '../pdf/pdf_text_layer.dart';
+import '../pdf/pdf_links.dart';
+import 'pdf_link_layer.dart';
+import 'pdf_links_controller.dart';
 import 'color_swatches.dart';
 import '../pdf/pdf_stand_in_fonts.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, HardwareKeyboard, KeyDownEvent, KeyboardInsertedContent, LogicalKeyboardKey, MissingPluginException, SystemChrome, SystemUiMode;
@@ -466,6 +469,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// How a looked-up web page is shown (a web view; the tests pass a stand-in).
   final WebPageBuilder? webPage;
 
+  /// Opens the address of a link of an imported PDF (true if it was opened); null: the system does.
+  final Future<bool> Function(Uri url)? openUrl;
+
   /// Opens another note, when a link to it is tapped.
   final ValueChanged<String>? onOpenNote;
 
@@ -591,6 +597,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.handwriting,
     this.math,
     this.webPage,
+    this.openUrl,
     this.onOpenNote,
     this.onPdfImported,
     this.ai,
@@ -1680,6 +1687,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The pages that are built now (on screen or about to be), with how many places show each: their work is never dropped.
   final Map<int, int> _builtPages = {};
 
+  /// The links of the pages of the PDF, read after their words; each page's link layer listens to its own, and a tap on one is followed here.
+  late final PdfLinksController _pdfLinks = PdfLinksController(
+    loader: _readPageLinks,
+    jumpTo: _jumpToPage,
+    pageOf: (from, dest) => _pdfDocument?.shownPageOf(from, dest),
+    openUrl: widget.openUrl,
+  );
+
   /// The words of the pages, read after their pictures; each page's text layer listens to its own.
   final Map<int, ({Future<PdfPageWords> future, bool urgent})> _wordFutures = {};
   final Map<int, ValueNotifier<PdfPageWords?>> _wordsOf = {};
@@ -2368,6 +2383,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _scrollLook?.cancel();
     _sharpenTimer?.cancel();
     _jobs.dispose();
+    _pdfLinks.dispose();
     _pageScroll.removeListener(_schedulePrefetch);
     _pageScroll.removeListener(_announceView);
     _pageScroll.removeListener(_lookForSheets);

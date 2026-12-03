@@ -285,6 +285,7 @@ extension _PdfEdit on _FixedPageNoteEditorState {
       _pageFutures[page] = SynchronousFuture(data);
       _setPageRead(page, data);
       _forgetWords(page); // (its text may have changed: it is read again)
+      _pdfLinks.forget(page);
       _jobs.dropWhere((j) => j.page == page && j.kind != PageJobKind.words);
       _hiResPending.remove(page);
       final sharp = _hiRes[page]?.value;

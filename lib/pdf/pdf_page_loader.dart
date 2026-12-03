@@ -9,6 +9,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../ai/device_memory.dart';
 import '../data/note_repository.dart';
 import '../models/pdf_models.dart';
+import 'pdf_links.dart';
 
 /// The resolutions the settings offer; null in the setting means the device decides.
 const pdfDpiChoices = [150, 200, 250, 300];
@@ -140,6 +141,31 @@ Future<PdfPageWords> _wordsOf(PdfRawWords raw) async {
   );
 }
 
+/// The links of [page] (its link annotations, and web addresses in its text), through pdfrx's link API. pdfrx reads them on its own
+/// isolate and keeps them per page, so asking again costs nothing. A page whose links cannot be read (a damaged annotation, or a
+/// platform without them) has none.
+Future<PdfPageLinks> loadPdfLinks(PdfPage page) async {
+  List<PdfLink> raw;
+  try {
+    raw = await page.loadLinks(compact: true);
+  } catch (_) {
+    raw = const [];
+  }
+  final links = <PdfLinkSpot>[];
+  for (final link in raw) {
+    final rects = [for (final r in link.rects) r.toRect(page: page)];
+    if (rects.isEmpty) continue;
+    final url = link.url;
+    final dest = link.dest;
+    if (url != null) {
+      links.add(PdfLinkSpot(rects: rects, url: url));
+    } else if (dest != null && dest.pageNumber >= 1) {
+      links.add(PdfLinkSpot(rects: rects, page: dest.pageNumber - 1));
+    }
+  }
+  return PdfPageLinks(pageWidth: page.width, pageHeight: page.height, links: links);
+}
+
 /// A page that is only its text, read before: pdfrx's text layout asks a page for its text, size and turn, nothing else, and this
 /// lets it run on an isolate that has no PDFium.
 class _RawTextPage extends PdfPage {
@@ -170,6 +196,7 @@ class _RawTextPage extends PdfPage {
       throw UnsupportedError('only the text of the page is here');
   @override
   PdfPageRenderCancellationToken createCancellationToken() => throw UnsupportedError('only the text of the page is here');
+  // (no links here: this page is only its text, on an isolate without PDFium; the links of a page are read from the real one, see [loadPdfLinks])
   @override
   Future<List<PdfLink>> loadLinks({bool compact = false, bool enableAutoLinkDetection = true}) async => const [];
 }

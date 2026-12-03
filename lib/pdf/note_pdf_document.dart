@@ -39,6 +39,19 @@ class NotePdfDocument {
     return NotePdfDocument._([for (var i = 0; i < real.length; i++) real[i] ?? nearest(i)!], layout, null, docs);
   }
 
+  /// The page of the note that shows page [destPage] (zero-based) of the file that page [from] of the note shows, where a link on [from]
+  /// leads; null when that page is not shown (it was taken out of the note).
+  int? shownPageOf(int from, int destPage) {
+    final table = layout;
+    if (table == null) return destPage >= 0 && destPage < pages.length ? destPage : null;
+    if (from < 0 || from >= table.length || table[from].isBlank) return null;
+    final file = table[from].file;
+    for (var i = 0; i < table.length; i++) {
+      if (!table[i].isBlank && table[i].file == file && table[i].page == destPage) return i;
+    }
+    return null;
+  }
+
   /// The outline of the files (a heading of a file that has no page shown is left out), with the page it is on in the note.
   Future<List<({String title, int level, int page})>> outline() async {
     final out = <({String title, int level, int page})>[];
