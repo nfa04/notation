@@ -14,6 +14,9 @@ enum PageJobKind {
   /// The part of the page that is on screen, as sharp as the zoom needs it.
   sharp,
 
+  /// The part of the page under the target of the zoom writing box, as sharp as its strip shows it.
+  zoomBox,
+
   /// A small picture of the page, for the preview beside the scrollbar.
   thumb,
 }

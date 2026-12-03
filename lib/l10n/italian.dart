@@ -4856,4 +4856,13 @@ const italianTexts = <String, String>{
   'Connector from {from} to {to}': 'Connettore da {from} a {to}',
   'free end': 'estremità libera',
   'Pick a date': 'Scegli una data',
+  'Zoom writing box: write in a magnified strip at the bottom, and the writing lands on the page': 'Riquadro di scrittura ingrandito: scrivi in una striscia ingrandita in basso, la scrittura finisce sulla pagina',
+  'Zoom writing box': 'Riquadro di scrittura ingrandito',
+  'Move the writing box left': 'Sposta il riquadro di scrittura a sinistra',
+  'Move the writing box right': 'Sposta il riquadro di scrittura a destra',
+  'Start of the next line': 'Inizio della riga successiva',
+  'Magnify less': 'Ingrandisci meno',
+  'Magnify more': 'Ingrandisci di più',
+  'Close the zoom writing box': 'Chiudi il riquadro di scrittura ingrandito',
+  'Drag to move the writing box': 'Trascina per spostare il riquadro di scrittura',
 };

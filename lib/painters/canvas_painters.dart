@@ -450,6 +450,9 @@ final Expando<(int, Rect)> _extents = Expando('ink extents');
 
 /// Where [stroke] can leave ink, kept while it stays as it is: a line of the pen at most its width beyond its points (pressure makes it
 /// 1.65 times as thick at most); a brush, which may glow or cast a shadow, much more; a line with text over it anywhere.
+/// Where [stroke] can leave ink (see [_extentOf]).
+Rect strokeExtent(DrawingStroke stroke) => _extentOf(stroke);
+
 Rect _extentOf(DrawingStroke stroke) {
   final key = stroke.stamp;
   final kept = _extents[stroke];

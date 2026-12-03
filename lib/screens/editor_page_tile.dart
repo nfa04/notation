@@ -1169,6 +1169,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
 
             // the handle that moves the centre of the symmetry: above the pen's layer, which would take its touches
             if (_mode == CanvasInteractionMode.draw && _on(Feature.symmetry) && !_symmetry.isOff && _currentActiveStroke == null) _symmetryHandle(pageHeight),
+            if (_mode == CanvasInteractionMode.draw && !_infinite) _zoomTargetLayer(pageIndex, pageHeight), // (the writing box's target)
             ..._guideHandles(pageIndex, pageHeight),
 
             // the sides of the items a connector can be fixed to

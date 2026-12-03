@@ -625,6 +625,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 - **Line stabiliser** (`lib/models/stabilizer.dart`): the line is drawn by a point on a "rope" behind the pen, off, light, medium or
   strong (up to about a centimetre of rope). Wobbles inside the rope never reach the line; on lifting the pen the line catches up with it.
   The strength is remembered (`stabiliser_strength`).
+- **Zoom writing box** (`lib/screens/zoom_box_controller.dart`, `editor_zoom_box.dart`): a magnified strip (2x-4x) at the bottom shows the target, a part of the page outlined on it (drag its grip, or use the arrows); what is written in the strip reaches the page through the page's own pen handling (same brush, undo, sync, live ink). After a line that ends in the last fifth of the strip the target moves on by half its width, to the next line (the ruling, else its height) at the end of a line, and to the next page at the bottom. Button in *More tools* of the drawing bar and the command *Zoom writing box*. The strip shows paper, ruling and ink, not a PDF's own picture.
 - **Layers** (`lib/models/layers.dart`, `layers_dialog.dart`, `editor_layers.dart`): the layers button opens a panel with the layers, the top one
   first: choose the one to draw on, show or hide, lock, rename, move up or down, set the opacity of the chosen one, add (above the chosen
   one) and delete. *Move the selected drawings here* (in a layer's menu) puts what the lasso or a tap selected onto it, as one step.

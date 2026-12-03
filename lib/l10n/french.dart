@@ -4856,4 +4856,13 @@ const frenchTexts = <String, String>{
   'Connector from {from} to {to}': 'Connecteur de {from} à {to}',
   'free end': 'extrémité libre',
   'Pick a date': 'Choisir une date',
+  'Zoom writing box: write in a magnified strip at the bottom, and the writing lands on the page': 'Zone d’écriture agrandie : écrire dans une bande agrandie en bas, l’écriture arrive sur la page',
+  'Zoom writing box': 'Zone d’écriture agrandie',
+  'Move the writing box left': 'Déplacer la zone d’écriture vers la gauche',
+  'Move the writing box right': 'Déplacer la zone d’écriture vers la droite',
+  'Start of the next line': 'Début de la ligne suivante',
+  'Magnify less': 'Agrandir moins',
+  'Magnify more': 'Agrandir plus',
+  'Close the zoom writing box': 'Fermer la zone d’écriture agrandie',
+  'Drag to move the writing box': 'Glisser pour déplacer la zone d’écriture',
 };

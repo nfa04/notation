@@ -4856,4 +4856,13 @@ const spanishTexts = <String, String>{
   'Connector from {from} to {to}': 'Conector de {from} a {to}',
   'free end': 'extremo libre',
   'Pick a date': 'Elegir una fecha',
+  'Zoom writing box: write in a magnified strip at the bottom, and the writing lands on the page': 'Cuadro de escritura ampliado: escribe en una franja ampliada abajo y la escritura queda en la página',
+  'Zoom writing box': 'Cuadro de escritura ampliado',
+  'Move the writing box left': 'Mover el cuadro de escritura a la izquierda',
+  'Move the writing box right': 'Mover el cuadro de escritura a la derecha',
+  'Start of the next line': 'Inicio de la línea siguiente',
+  'Magnify less': 'Ampliar menos',
+  'Magnify more': 'Ampliar más',
+  'Close the zoom writing box': 'Cerrar el cuadro de escritura ampliado',
+  'Drag to move the writing box': 'Arrastra para mover el cuadro de escritura',
 };

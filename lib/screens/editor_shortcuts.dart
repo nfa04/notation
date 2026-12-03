@@ -128,6 +128,9 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       case 'tool.eyedropper':
         if (!_on(Feature.colorPicker)) return false;
         _toggleEyedropper();
+      case 'tool.zoomBox':
+        if (_infinite) return false;
+        _toggleZoomBox();
       case 'tool.fillBucket':
         if (!_on(Feature.fillBucket)) return false;
         _toggleBucket();

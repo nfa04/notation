@@ -359,6 +359,8 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
           return distance(page);
         case PageJobKind.sharp:
           return _hiResWidth > 0 && page >= first && page <= last ? 0.5 : null;
+        case PageJobKind.zoomBox:
+          return _zoomBox.on && page == _zoomBox.page ? 0.4 : null;
         case PageJobKind.words:
           return built ? distance(page) + 1.5 : null;
         case PageJobKind.links:
