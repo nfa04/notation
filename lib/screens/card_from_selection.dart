@@ -252,7 +252,7 @@ class _MakeCardsDialogState extends State<_MakeCardsDialog> {
                   decoration: InputDecoration(hintText: tr('Type or paste the text'), border: const OutlineInputBorder()),
                 ),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
                     key: const ValueKey('make-card-hide-words'),
                     icon: const Icon(Symbols.visibility_off),

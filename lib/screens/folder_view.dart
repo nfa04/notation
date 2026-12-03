@@ -820,12 +820,12 @@ class _FolderViewState extends State<FolderView> {
     final scheme = Theme.of(context).colorScheme;
     return [
       const Divider(height: 16),
-      Padding(padding: const EdgeInsets.only(left: 16, top: 4, bottom: 4), child: Text('Views', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
+      Padding(padding: const EdgeInsetsDirectional.only(start: 16, top: 4, bottom: 4), child: Text('Views', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
       for (final v in _savedViews)
         ListTile(
           key: ValueKey('view-row-${v.id}'),
           dense: true,
-          contentPadding: const EdgeInsets.only(left: 16, right: 8),
+          contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 8),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           leading: Icon(v.kind == ViewKind.kanban ? Symbols.view_kanban : Symbols.table, size: 18),
           title: Text.verbatim(v.name, overflow: TextOverflow.ellipsis),
@@ -841,7 +841,7 @@ class _FolderViewState extends State<FolderView> {
     final rows = <Widget>[
       const Divider(height: 16),
       Padding(
-        padding: const EdgeInsets.only(left: 16, right: 4),
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
         child: Row(children: [
           Expanded(child: Text('Tags', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant, letterSpacing: 0.5))),
           IconButton(
@@ -860,7 +860,7 @@ class _FolderViewState extends State<FolderView> {
         rows.add(ListTile(
           key: ValueKey('tag-row-${n.tag}'),
           dense: true,
-          contentPadding: EdgeInsets.only(left: 16.0 + 16 * n.depth, right: 8),
+          contentPadding: EdgeInsetsDirectional.only(start: 16.0 + 16 * n.depth, end: 8),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
           selected: _scope == '$_tagPrefix${n.tag}',
           leading: n.children.isEmpty
@@ -917,7 +917,7 @@ class _FolderViewState extends State<FolderView> {
       dense: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       selected: _scope == f.id,
-      contentPadding: EdgeInsets.only(left: 4.0 + depth * 18, right: 0),
+      contentPadding: EdgeInsetsDirectional.only(start: 4.0 + depth * 18, end: 0),
       leading: SizedBox(
         width: 48,
         child: Row(
@@ -937,7 +937,7 @@ class _FolderViewState extends State<FolderView> {
         Flexible(child: Text.verbatim(f.name, overflow: TextOverflow.ellipsis)),
         // shared with people at the cloud service (the folder itself, or one below a shared one)
         if (widget.collab?.shared.folderKind(f.id).isShared ?? false)
-          Padding(padding: const EdgeInsets.only(left: 6), child: SharedBadge(key: ValueKey('shared-badge-folder-${f.id}'), kind: widget.collab!.shared.folderKind(f.id), size: 14)),
+          Padding(padding: const EdgeInsetsDirectional.only(start: 6), child: SharedBadge(key: ValueKey('shared-badge-folder-${f.id}'), kind: widget.collab!.shared.folderKind(f.id), size: 14)),
       ]),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1129,7 +1129,7 @@ class _FolderViewState extends State<FolderView> {
           ),
       ],
       const SizedBox(height: 8),
-      if (notes.length > 1) Align(alignment: Alignment.centerRight, child: _sortMenu()),
+      if (notes.length > 1) Align(alignment: AlignmentDirectional.centerEnd, child: _sortMenu()),
       const SizedBox(height: 8),
       if (notes.isEmpty)
         Padding(
@@ -1183,9 +1183,9 @@ class _FolderViewState extends State<FolderView> {
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)]),
               ),
             ),
-            Positioned(
-              left: 20,
-              right: 20,
+            PositionedDirectional(
+              start: 20,
+              end: 20,
               bottom: 16,
               child: Text.verbatim(
                 title,
@@ -1197,9 +1197,9 @@ class _FolderViewState extends State<FolderView> {
                 ),
               ),
             ),
-            Positioned(
+            PositionedDirectional(
               top: 8,
-              right: 8,
+              end: 8,
               child: Row(
                 children: [
                   IconButton.filledTonal(

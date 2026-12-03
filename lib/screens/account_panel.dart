@@ -39,7 +39,7 @@ class _AccountPanelState extends State<AccountPanel> {
             key: const ValueKey('account-toggle'),
             onTap: () => setState(() => _open = !_open),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 12, 12),
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 20, 12, 12),
               child: Row(children: [
                 CircleAvatar(
                   backgroundColor: scheme.primaryContainer,
@@ -70,7 +70,7 @@ class _AccountPanelState extends State<AccountPanel> {
                 if (sync != null && sync.isSetUp) SyncPeers(service: sync),
                     if (kIsWeb && sync != null)
                       Align(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerStart,
                         child: TextButton.icon(
                           key: const ValueKey('account-sign-out'),
                           onPressed: () => confirmSignOut(context, sync),

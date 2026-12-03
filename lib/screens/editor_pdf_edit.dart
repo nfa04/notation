@@ -481,7 +481,7 @@ extension _PdfEdit on _FixedPageNoteEditorState {
           if (_pdfInline != null && _pdfInline!.$1 == index)
             Positioned.fill(child: Stack(children: [_pdfInlineField(_pdfInline!.$2, scale, _paperWidth, _pdfInline!.$3, _pdfInline!.$4, color)])),
           if (_pdfEditor == null)
-            const Positioned(top: 8, right: 8, child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
+            const PositionedDirectional(top: 8, end: 8, child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2))),
         ]);
       },
     );

@@ -237,7 +237,7 @@ Widget _list(BuildContext context, String title, Iterable<String> items, String 
         key: key,
         tilePadding: EdgeInsets.zero,
         title: Text.verbatim('${tr(title)} (${items.length})'),
-        children: [Align(alignment: Alignment.centerLeft, child: SelectableText(names(items)))],
+        children: [Align(alignment: AlignmentDirectional.centerStart, child: SelectableText(names(items)))],
       ),
     );
 

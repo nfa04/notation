@@ -362,7 +362,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
                 for (final f in available) ...[
                   if (f == available.firstWhere((t) => t.group == f.group))
                     Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       child: Padding(
                         padding: const EdgeInsets.only(top: 8, bottom: 2),
                         child: Text(tr(f.group.title), style: PaperSection.style(context)),
@@ -389,7 +389,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
@@ -414,7 +414,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
                   }, Symbols.arrow_upward, 'Move to the top bar'),
                   const SizedBox(height: 4),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text(tr('A section switched off here leaves its buttons out of the bar. A tool switched off in the list below is gone from this profile altogether.'), style: Theme.of(context).textTheme.bodySmall),
                   ),
                   if (active != null) ...[const Divider(), toolsSection()],

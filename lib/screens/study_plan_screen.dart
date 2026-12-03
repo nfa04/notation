@@ -185,7 +185,7 @@ class StudyPlanCard extends StatelessWidget {
        key: ValueKey('study-view-${entry.id}'),
        onTap: () => _view(context),
        child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text.verbatim(entry.name, style: Theme.of(context).textTheme.titleMedium)),
@@ -209,7 +209,7 @@ class StudyPlanCard extends StatelessWidget {
             ),
           ]),
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsetsDirectional.only(end: 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text.verbatim(days == 0
                   ? tr('The exam is today')
@@ -535,7 +535,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   for (final id in _noteIds) _noteBlock(id),
                   const SizedBox(height: 8),
                   Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
                   ),
                   const SizedBox(height: 12),
@@ -681,7 +681,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       key: ValueKey('study-note-$noteId'),
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 4, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text.verbatim(title, style: Theme.of(context).textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
@@ -707,7 +707,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
               onPressed: _splitting == noteId ? null : () => setState(() => _e = _e.copyWith(units: [for (final u in _e.units) if (u.noteId != noteId) u])),
             ),
           ]),
-          if (_splitting == noteId) Padding(padding: const EdgeInsets.only(right: 8, bottom: 4), child: LinearProgressIndicator(value: _splitDone)),
+          if (_splitting == noteId) Padding(padding: const EdgeInsetsDirectional.only(end: 8, bottom: 4), child: LinearProgressIndicator(value: _splitDone)),
           for (final u in units)
             Row(key: ValueKey('study-unit-${u.id}'), children: [
               Checkbox(
@@ -964,7 +964,7 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
       margin: const EdgeInsets.symmetric(vertical: 4),
       color: scheme.primaryContainer,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

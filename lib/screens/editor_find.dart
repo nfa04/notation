@@ -502,7 +502,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
       color: scheme.surface,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
           child: Row(children: [
             Expanded(child: Text(tr('Find'), style: Theme.of(context).textTheme.titleMedium)),
             IconButton(key: const ValueKey('find-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: _closeFind),
@@ -527,7 +527,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 0),
           child: Row(children: [
             _toggleChip('find-case', 'Aa', 'Match the case', q.caseSensitive, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: v, wholeWord: q.wholeWord)),
             const SizedBox(width: 4),
@@ -541,7 +541,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
           ]),
         ),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
             key: const ValueKey('find-toggle-replace'),
             icon: Icon(_replaceOpen ? Symbols.expand_more : Symbols.chevron_right, size: 18),

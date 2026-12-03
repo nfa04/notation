@@ -60,14 +60,14 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
   Widget _echoChip() {
     final scheme = Theme.of(context).colorScheme;
     return Align(
-      alignment: Alignment.bottomLeft,
+      alignment: AlignmentDirectional.bottomStart,
       child: Material(
         key: const ValueKey('echoes'),
         elevation: 2,
         color: scheme.secondaryContainer,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.only(left: 12, right: 4),
+          padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Symbols.hub, size: 16, color: scheme.onSecondaryContainer),
             const SizedBox(width: 6),
@@ -78,7 +78,7 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
                   Text(tr('Also in'), style: TextStyle(color: scheme.onSecondaryContainer)),
                   for (final e in _echoes)
                     Padding(
-                      padding: const EdgeInsets.only(left: 6),
+                      padding: const EdgeInsetsDirectional.only(start: 6),
                       child: ActionChip(
                         key: ValueKey('echo-${e.noteId}'),
                         visualDensity: VisualDensity.compact,

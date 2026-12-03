@@ -405,7 +405,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
             ValueListenableBuilder<Duration>(
               valueListenable: _left,
               builder: (context, left, _) => Padding(
-                padding: const EdgeInsets.only(right: 16),
+                padding: const EdgeInsetsDirectional.only(end: 16),
                 child: Center(child: Text.verbatim(_clock(left), key: const ValueKey('exam-clock'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: left.inMinutes < 5 ? scheme.error : null))),
               ),
             ),

@@ -386,8 +386,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
               borderRadius: BorderRadius.circular(6),
               onTap: () => _go(index: 3, note: n.id),
               child: Padding(
-                padding: const EdgeInsets.only(left: 42, right: 8),
-                child: Align(alignment: Alignment.centerLeft, child: Text.verbatim(isUntitled(n.title) ? tr('Untitled') : n.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: _focused == n.id ? scheme.onSurface : quiet, fontWeight: _focused == n.id ? FontWeight.w500 : FontWeight.w400))),
+                padding: const EdgeInsetsDirectional.only(start: 42, end: 8),
+                child: Align(alignment: AlignmentDirectional.centerStart, child: Text.verbatim(isUntitled(n.title) ? tr('Untitled') : n.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: _focused == n.id ? scheme.onSurface : quiet, fontWeight: _focused == n.id ? FontWeight.w500 : FontWeight.w400))),
               ),
             ),
           ),
@@ -1488,8 +1488,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
                 final slid = Curves.easeInOutCubic.transform(_railSlide.value);
                 return Stack(children: [
                   // (the page comes first and always: a page that changes its place in the list would be built anew)
-                  Positioned(left: railWidth * slid, top: 0, bottom: 0, width: pageWidth, child: page),
-                  if (_railSlide.value > 0) Positioned(left: -railWidth * (1 - slid), top: 0, bottom: 0, child: bar),
+                  PositionedDirectional(start: railWidth * slid, top: 0, bottom: 0, width: pageWidth, child: page),
+                  if (_railSlide.value > 0) PositionedDirectional(start: -railWidth * (1 - slid), top: 0, bottom: 0, child: bar),
                 ]);
               },
             );
@@ -1569,9 +1569,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             child: _workspace(),
           ),
           if (!editing)
-            Positioned(
+            PositionedDirectional(
               top: 4,
-              left: 4,
+              start: 4,
               child: ValueListenableBuilder<int>(
                 valueListenable: selectionBarsShowing,
                 // selecting notes puts a bar with its own close button where the menu button sits

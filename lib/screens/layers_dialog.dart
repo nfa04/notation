@@ -71,7 +71,7 @@ class LayersPanel extends StatelessWidget {
       color: Theme.of(context).colorScheme.surface,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
           child: Row(children: [
             Expanded(child: Text(tr('Layers'), style: Theme.of(context).textTheme.titleMedium)),
             IconButton(key: const ValueKey('layers-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: onClose),
@@ -209,7 +209,7 @@ class _LayersListState extends State<LayersList> {
         for (final layer in shown) ...[
           Container(
             key: ValueKey('layer-row-${layer.id}'),
-            margin: EdgeInsets.only(left: layer.group.isEmpty ? 0 : 20),
+            margin: EdgeInsetsDirectional.only(start: layer.group.isEmpty ? 0 : 20),
             decoration: BoxDecoration(color: layer.id == settingsFor ? scheme.secondaryContainer : null, borderRadius: BorderRadius.circular(8)),
             child: Row(children: [
               IconButton(
@@ -290,7 +290,7 @@ class _LayersListState extends State<LayersList> {
     final siblings = layer.group.isEmpty ? layers.topLevel : layers.membersOf(layer.group);
     final canClip = siblings.isNotEmpty && siblings.first != layers.indexOf(layer.id) && layer.id != baseLayerId;
     return Padding(
-      padding: EdgeInsets.only(left: layer.group.isEmpty ? 12 : 32, right: 12),
+      padding: EdgeInsetsDirectional.only(start: layer.group.isEmpty ? 12 : 32, end: 12),
       child: Column(children: [
         Row(children: [
           Text(tr('Opacity'), style: text),

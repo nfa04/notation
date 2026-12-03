@@ -195,7 +195,7 @@ class _PictureEditDialogState extends State<PictureEditDialog> {
             else
               Row(children: [
                 FilledButton.tonal(key: const ValueKey('pe-subject-download'), onPressed: service.install, child: Text(tr('Download'))),
-                if (service.error != null) Expanded(child: Padding(padding: const EdgeInsets.only(left: 8), child: Text(service.error!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)))),
+                if (service.error != null) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: Text(service.error!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)))),
               ]),
           ]);
         }
@@ -227,7 +227,7 @@ class _PictureEditDialogState extends State<PictureEditDialog> {
         color: scheme.surface,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
             child: Row(children: [
               Expanded(child: Text(tr('Edit picture'), style: Theme.of(context).textTheme.titleMedium)),
               IconButton(key: const ValueKey('pe-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => _finish(null)),

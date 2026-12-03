@@ -82,14 +82,14 @@ extension _EditorInkPrefetch on _FixedPageNoteEditorState {
             color: scheme.secondaryContainer,
             borderRadius: BorderRadius.circular(20),
             child: Padding(
-              padding: const EdgeInsets.only(left: 12),
+              padding: const EdgeInsetsDirectional.only(start: 12),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, color: scheme.onSecondaryContainer)),
                 const SizedBox(width: 8),
                 Text(trCount(waiting, 'Reading the handwriting: 1 left', 'Reading the handwriting: {n} left'), style: TextStyle(fontSize: 12, color: scheme.onSecondaryContainer)),
                 // (where it runs now: the graphics card, the processor or both)
                 Padding(
-                  padding: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsetsDirectional.only(start: 6),
                   child: OnnxPlaces(since: DateTime.now(), compact: true, style: TextStyle(fontSize: 11, color: scheme.onSecondaryContainer.withValues(alpha: 0.75))),
                 ),
                 IconButton(

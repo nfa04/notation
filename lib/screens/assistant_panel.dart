@@ -219,7 +219,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     if (provider is OpenAiProvider && provider.config.model.isNotEmpty) name = '${tr(name)} - ${provider.config.model}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 6),
       child: Row(children: [
         const Icon(Symbols.auto_awesome, size: 18),
         const SizedBox(width: 8),
@@ -365,7 +365,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       itemBuilder: (context, i) {
         if (i == chat.messages.length) {
           return Padding(
-            padding: const EdgeInsets.only(top: 4, left: 4),
+            padding: const EdgeInsetsDirectional.only(top: 4, start: 4),
             child: Row(children: [
               const SizedBox(width: 14, height: 14, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
               const SizedBox(width: 8),
@@ -384,10 +384,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
     final scheme = Theme.of(context).colorScheme;
     if (m.fromUser) {
       return Align(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         child: Container(
           key: ValueKey('assistant-question-$i'),
-          margin: const EdgeInsets.only(bottom: 8, left: 40),
+          margin: const EdgeInsetsDirectional.only(bottom: 8, start: 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
           child: SelectableText(m.text, style: TextStyle(color: scheme.onPrimaryContainer)),
@@ -396,10 +396,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     final done = !(widget.chat.busy && i == widget.chat.messages.length - 1);
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: Container(
         key: ValueKey('assistant-answer-$i'),
-        margin: const EdgeInsets.only(bottom: 8, right: 24),
+        margin: const EdgeInsetsDirectional.only(bottom: 8, end: 24),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         decoration: BoxDecoration(
           color: m.failed ? scheme.errorContainer : null,
@@ -774,12 +774,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     if (chat.cardMode) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (_offered.isNotEmpty)
           Padding(
             key: const ValueKey('assistant-mentions'),
-            padding: const EdgeInsets.only(bottom: 6, right: 4),
+            padding: const EdgeInsetsDirectional.only(bottom: 6, end: 4),
             child: Material(
             color: scheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(8),

@@ -102,7 +102,7 @@ class PageHeader extends StatelessWidget implements PreferredSizeWidget {
           SizedBox(
             height: 64,
             child: Padding(
-              padding: const EdgeInsets.only(left: 16, right: 8),
+              padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
               child: Row(children: [
                 if (leading != null) ...[leading!, const SizedBox(width: 8)],
                 Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w300, letterSpacing: 0.1, color: scheme.onSurface))),

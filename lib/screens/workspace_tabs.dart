@@ -158,7 +158,7 @@ class WorkspaceTabStrip extends StatelessWidget {
       onTap: () => _touch && hasKeys ? menu(_tapAt ?? Offset.zero) : onSelect(t.key, beside: HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isShiftPressed || HardwareKeyboard.instance.isMetaPressed),
       child: _Hover(builder: (hovered) => Container(
         constraints: const BoxConstraints(minWidth: 90, maxWidth: 220),
-        padding: const EdgeInsets.only(left: 10, right: 2),
+        padding: const EdgeInsetsDirectional.only(start: 10, end: 2),
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(width: 1.5, color: hasKeys ? scheme.onSurface : (on ? scheme.onSurface.withValues(alpha: 0.35) : Colors.transparent))),
         ),

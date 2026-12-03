@@ -2531,7 +2531,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     final screenWidth = MediaQuery.sizeOf(context).width;
     final titlePainter = TextPainter(
       text: TextSpan(text: _titleController.text.isEmpty ? tr('Note Title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
-      textDirection: TextDirection.ltr,
+      textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
     final titleWidth = (titlePainter.width + 24).clamp(140.0, math.max(140.0, screenWidth * 0.32)).toDouble();
@@ -2576,8 +2576,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           )),
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
-         Padding(padding: const EdgeInsets.only(left: 8), child: SaveStateLabel(state: _saveState, compact: true)),
-         if (!phone) Expanded(child: Padding(padding: const EdgeInsets.only(left: 12), child: _topLine(buttons))),
+         Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),
         actions: [
           // (beside the buttons, so that it is always in reach)
@@ -2600,12 +2600,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
                   ..._toolsOverSurface(),
-                  Positioned(left: 8, top: 8, child: _buildZoomControls()),
-                  if (_echoes.isNotEmpty && !_echoHidden) Positioned(left: 8, bottom: 8, right: 56, child: _echoChip()),
-                  if (!_inkChipHidden) Positioned(right: 56, top: 8, child: _inkProgressChip()),
+                  PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
+                  if (_echoes.isNotEmpty && !_echoHidden) PositionedDirectional(start: 8, bottom: 8, end: 56, child: _echoChip()),
+                  if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
                   if (!_infinite)
-                  Positioned(
-                    right: 0,
+                  PositionedDirectional(
+                    end: 0,
                     top: 0,
                     bottom: 0,
                     width: 40,

@@ -684,7 +684,7 @@ class _CalendarViewState extends State<CalendarView> {
             const SizedBox(height: 4),
             Expanded(
               child: DecoratedBox(
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant), left: BorderSide(color: scheme.outlineVariant))),
+                decoration: BoxDecoration(border: BorderDirectional(top: BorderSide(color: scheme.outlineVariant), start: BorderSide(color: scheme.outlineVariant))),
                 child: FadeOnChange(token: _month, child: Column(children: [
                 for (var week = 0; week < 6; week++)
                   Expanded(
@@ -744,13 +744,13 @@ class _CalendarViewState extends State<CalendarView> {
                 // too small for the chips: the day number and a dot for each thing planned
                 ? ClipRect(
                     child: Stack(children: [
-                      Positioned(
-                        left: 0,
+                      PositionedDirectional(
+                        start: 0,
                         top: 0,
                         child: Text.verbatim('${day.day}',
                             style: TextStyle(fontSize: 13, height: 1, fontWeight: isToday ? FontWeight.w500 : null, color: inMonth ? null : scheme.onSurfaceVariant)),
                       ),
-                      if (look?.emoji != null) Positioned(right: 0, top: 0, child: Text.verbatim(look!.emoji!, style: const TextStyle(fontSize: 10, height: 1))),
+                      if (look?.emoji != null) PositionedDirectional(end: 0, top: 0, child: Text.verbatim(look!.emoji!, style: const TextStyle(fontSize: 10, height: 1))),
                       Positioned(
                         left: 0,
                         right: 0,

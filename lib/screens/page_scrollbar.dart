@@ -59,9 +59,9 @@ class _PageScrollbarState extends State<PageScrollbar> {
     final fraction = widget.pageCount < 2 ? 0.0 : m.page.clamp(0, widget.pageCount - 1) / (widget.pageCount - 1);
     // one person on two devices has one label twice (a name, or the same name and id): the key still has to tell them apart
     final sameLabel = widget.markers.take(index).where((o) => o.label == m.label).length;
-    return Positioned(
+    return PositionedDirectional(
       key: ValueKey(sameLabel == 0 ? 'presence-marker-${m.label}' : 'presence-marker-${m.label}-$sameLabel'),
-      right: _grabWidth + 2 + before * 20,
+      end: _grabWidth + 2 + before * 20,
       top: fraction * travel + (_thumbHeight - 18) / 2,
       child: Tooltip(
         message: tr('{name}: page {n}', {'name': m.label, 'n': m.page + 1}),
@@ -91,9 +91,9 @@ class _PageScrollbarState extends State<PageScrollbar> {
           final page = _pageAt(fraction);
           return Stack(clipBehavior: Clip.none, children: [
             if (dragging != null)
-              Positioned(
+              PositionedDirectional(
                 key: const ValueKey('preview-slot'),
-                right: _grabWidth + 8,
+                end: _grabWidth + 8,
                 top: (top + _thumbHeight / 2 - 120).clamp(0.0, math.max(0.0, box.maxHeight - 240)),
                 child: Material(
                   key: const ValueKey('page-preview'),
@@ -111,10 +111,10 @@ class _PageScrollbarState extends State<PageScrollbar> {
                 ),
               ),
             for (var i = 0; i < widget.markers.length; i++) _marker(widget.markers[i], i, travel),
-            Positioned(
+            PositionedDirectional(
               // a stable identity: the preview comes and goes in front of it
               key: const ValueKey('thumb-slot'),
-              right: 0,
+              end: 0,
               top: top,
               width: _grabWidth,
               height: _thumbHeight,
@@ -139,11 +139,11 @@ class _PageScrollbarState extends State<PageScrollbar> {
                 },
                 onVerticalDragCancel: () => setState(() => _dragging = null),
                 child: Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: Container(
                     width: dragging != null ? 10 : 6,
                     height: _thumbHeight,
-                    margin: const EdgeInsets.only(right: 3),
+                    margin: const EdgeInsetsDirectional.only(end: 3),
                     decoration: BoxDecoration(
                       color: scheme.primary.withValues(alpha: dragging != null ? 0.9 : 0.45),
                       borderRadius: BorderRadius.circular(5),

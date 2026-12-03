@@ -517,7 +517,7 @@ class StudySummaryPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 2, right: 8), child: Text.verbatim('•')),
+                Padding(padding: const EdgeInsetsDirectional.only(top: 2, end: 8), child: Text.verbatim('•')),
                 Expanded(child: Text.verbatim(p)),
               ]),
             ),

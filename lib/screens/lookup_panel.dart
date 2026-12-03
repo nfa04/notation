@@ -296,7 +296,7 @@ class _LookupPanelState extends State<LookupPanel> {
           color: scheme.secondaryContainer,
           elevation: 3,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -339,7 +339,7 @@ class _LookupPanelState extends State<LookupPanel> {
       color: Theme.of(context).colorScheme.surface,
       child: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 0),
           child: Row(children: [
             Expanded(
               child: Text.verbatim(widget.term, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),

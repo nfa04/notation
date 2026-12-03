@@ -89,7 +89,7 @@ class AutomationsView extends StatelessWidget {
                   ],
                 ),
               Padding(
-                padding: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsetsDirectional.only(end: 12),
                 child: narrow
                     ? IconButton.filled(
                         key: const ValueKey('new-automation'),

@@ -213,7 +213,7 @@ class _CommandPaletteState extends State<CommandPalette> {
               onKeyEvent: _key,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(Paper.gapL, Paper.gapM, Paper.gapM, Paper.gapM),
+                  padding: const EdgeInsetsDirectional.fromSTEB(Paper.gapL, Paper.gapM, Paper.gapM, Paper.gapM),
                   child: Row(children: [
                     Icon(_notesOnly ? Symbols.description : Symbols.search, color: scheme.onSurfaceVariant),
                     const SizedBox(width: Paper.gapM),

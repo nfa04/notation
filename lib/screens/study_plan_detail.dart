@@ -294,7 +294,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       margin: const EdgeInsets.only(top: 12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -356,7 +356,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
       key: ValueKey('plan-part-${u.id}'),
       bottom: true,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(0, 10, 4, 10),
+        padding: const EdgeInsetsDirectional.fromSTEB(0, 10, 4, 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -421,7 +421,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(top: 2, right: 10), child: Icon(state.$1, size: 20, color: state.$3)),
+            Padding(padding: const EdgeInsetsDirectional.only(top: 2, end: 10), child: Icon(state.$1, size: 20, color: state.$3)),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text.verbatim('${_clock(context, s.session.start)}-${_clock(context, s.session.end)} · ${state.$2}', style: theme.textTheme.labelLarge),

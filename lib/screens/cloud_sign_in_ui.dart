@@ -49,7 +49,7 @@ class _RecoveryKeyDialogState extends State<_RecoveryKeyDialog> {
             child: SelectableText(widget.keyText, key: const ValueKey('recovery-key'), style: const TextStyle(fontFamily: 'monospace', fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1)),
           ),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               key: const ValueKey('recovery-key-copy'),
               onPressed: () => Clipboard.setData(ClipboardData(text: widget.keyText)),

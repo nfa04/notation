@@ -94,7 +94,7 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
       color: scheme.surface,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
           child: Row(children: [
             const Icon(Symbols.auto_fix_high, size: 18),
             const SizedBox(width: 8),

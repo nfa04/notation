@@ -82,7 +82,7 @@ class _ServiceRow extends StatelessWidget {
                 Flexible(child: Text.verbatim(profile.title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
                 if (active)
                   Padding(
-                    padding: const EdgeInsets.only(left: 8),
+                    padding: const EdgeInsetsDirectional.only(start: 8),
                     child: Text(tr('In use'), style: TextStyle(fontSize: 12, color: scheme.primary)),
                   ),
               ]),

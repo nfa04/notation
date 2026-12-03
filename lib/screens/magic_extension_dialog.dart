@@ -191,7 +191,7 @@ class _MagicExtensionDialogState extends State<MagicExtensionDialog> {
         style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
       ),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(key: const ValueKey('magic-docs'), onPressed: () => showExtensionDocs(context), icon: const Icon(Symbols.menu_book, size: 18), label: const Text('Read the documentation')),
       ),
       if (_failure != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text.verbatim(_failure!, key: const ValueKey('magic-failure'), style: TextStyle(color: scheme.error))),

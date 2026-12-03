@@ -158,7 +158,7 @@ class _OcclusionEditorState extends State<OcclusionEditor> {
             onPressed: _selected < 0 ? null : () => _delete(_selected),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsetsDirectional.only(end: 8),
             child: FilledButton(
               key: const ValueKey('occlusion-save'),
               onPressed: canSave ? _save : null,
@@ -206,7 +206,7 @@ class _OcclusionEditorState extends State<OcclusionEditor> {
             child: _count == 0
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Align(alignment: Alignment.topLeft, child: Text('Drag over a part of the picture to cover it. Drag a box to move it, its corner to resize it.', style: quiet)),
+                    child: Align(alignment: AlignmentDirectional.topStart, child: Text('Drag over a part of the picture to cover it. Drag a box to move it, its corner to resize it.', style: quiet)),
                   )
                 : ListView(
                     key: const ValueKey('occlusion-labels'),

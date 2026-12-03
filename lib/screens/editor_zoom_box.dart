@@ -244,7 +244,8 @@ extension _EditorZoomBox on _FixedPageNoteEditorState {
     Widget button(String key, IconData icon, String tip, VoidCallback onPressed) => IconButton(
           key: ValueKey(key),
           visualDensity: VisualDensity.compact,
-          icon: Icon(icon, size: 20),
+          // (the zoom box moves on the page, which is never mirrored: its arrows keep pointing left and right)
+          icon: Icon(icon, size: 20, textDirection: TextDirection.ltr),
           tooltip: tip,
           onPressed: onPressed,
         );

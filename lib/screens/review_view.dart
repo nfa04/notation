@@ -187,7 +187,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
       progress: _total == 0 ? 0 : _done / _total,
       autofocus: true,
       header: Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: Text.verbatim(tr('{n} left', {'n': _queue!.length}), key: const ValueKey('review-left'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
       ),
     );
@@ -212,7 +212,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
       const SizedBox(height: 16),
-      Align(alignment: Alignment.centerLeft, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),
+      Align(alignment: AlignmentDirectional.centerStart, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),
     ]);
   }
 }

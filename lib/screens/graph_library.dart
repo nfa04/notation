@@ -162,7 +162,7 @@ class _GraphLibraryState extends State<GraphLibrary> {
                               ListTile(
                                 key: ValueKey('graph-version-${v.id}'),
                                 dense: true,
-                                contentPadding: const EdgeInsets.only(left: 72, right: 8),
+                                contentPadding: const EdgeInsetsDirectional.only(start: 72, end: 8),
                                 title: Text.verbatim(tr('Picture of {when}', {'when': _GraphViewState._ago(v.builtAt)})),
                                 subtitle: Text.verbatim(trCount(v.nodes, '{n} node', '{n} nodes'), style: TextStyle(color: scheme.onSurfaceVariant)),
                                 trailing: Wrap(
@@ -180,8 +180,8 @@ class _GraphLibraryState extends State<GraphLibrary> {
                               ),
                             if (!_versions.any((v) => v.graphUid == g.uid))
                               Padding(
-                                padding: const EdgeInsets.only(left: 72, right: 16, bottom: 12),
-                                child: Align(alignment: Alignment.centerLeft, child: Text(tr('No earlier pictures: they are kept when the graph is made again.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12))),
+                                padding: const EdgeInsetsDirectional.only(start: 72, end: 16, bottom: 12),
+                                child: Align(alignment: AlignmentDirectional.centerStart, child: Text(tr('No earlier pictures: they are kept when the graph is made again.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12))),
                               ),
                           ],
                         ),

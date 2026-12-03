@@ -228,15 +228,15 @@ class _PageArrangeDialogState extends State<PageArrangeDialog> {
         child: Stack(clipBehavior: Clip.none, children: [
           Opacity(opacity: _dragging == page ? 0.3 : (gone ? 0.35 : 1), child: shown),
           if (dropHere)
-            Positioned(
-              left: -6,
+            PositionedDirectional(
+              start: -6,
               top: 0,
               height: height,
               child: Container(width: 4, decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(2))),
             ),
           if (!fixed)
-            Positioned(
-              right: 2,
+            PositionedDirectional(
+              end: 2,
               top: 2,
               child: Material(
                 color: Colors.black54,
@@ -252,7 +252,7 @@ class _PageArrangeDialogState extends State<PageArrangeDialog> {
                 ),
               ),
             ),
-          if (fixed) const Positioned(right: 4, top: 4, child: Icon(Symbols.lock_outline, size: 16, color: Colors.black45)),
+          if (fixed) const PositionedDirectional(end: 4, top: 4, child: Icon(Symbols.lock_outline, size: 16, color: Colors.black45)),
         ]),
       ),
     );

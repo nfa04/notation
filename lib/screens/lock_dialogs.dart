@@ -115,7 +115,7 @@ class _UnlockDialogState extends State<_UnlockDialog> {
             const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
           if (widget.device && !_busy)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 key: const ValueKey('unlock-device'),
                 icon: const Icon(Symbols.fingerprint),

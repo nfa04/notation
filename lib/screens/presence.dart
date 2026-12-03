@@ -70,7 +70,7 @@ class PresenceFrame extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (final v in f. viewers)
               Container(
-                margin: const EdgeInsets.only(left: 2),
+                margin: const EdgeInsetsDirectional.only(start: 2),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 color: presenceColor(v.site),
                 child: Text.verbatim(Participant.labelOf(v, everyone), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),

@@ -76,7 +76,7 @@ class _CalDavSettingsScreenState extends State<CalDavSettingsScreen> {
       const SizedBox(height: 8),
       if (calendars == null)
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
             onPressed: _loadPhoneCalendars,
             icon: const Icon(Symbols.phone_android),

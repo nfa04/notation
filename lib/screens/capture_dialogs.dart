@@ -212,7 +212,7 @@ class _ClipPageDialogState extends State<_ClipPageDialog> {
                   child: SelectableText(webClipperBookmarklet, key: const ValueKey('clip-bookmarklet'), style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
                 ),
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: TextButton.icon(
                     key: const ValueKey('clip-copy'),
                     icon: const Icon(Symbols.content_copy, size: 16),

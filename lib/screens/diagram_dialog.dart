@@ -362,7 +362,7 @@ class _AdvancedPreview extends StatelessWidget {
           ? Center(child: Text('The picture appears here.', style: TextStyle(color: scheme.onSurfaceVariant)))
           : Stack(children: [
               Positioned.fill(child: Padding(padding: const EdgeInsets.all(8), child: CustomPaint(key: const ValueKey('diagram-preview'), painter: DiagramPainter(diagram.layout, scheme.onSurface)))),
-              Positioned(right: 8, top: 4, child: Text.verbatim(tr('{kind}: {n} boxes', {'kind': kind, 'n': diagram.layout.boxes.length}), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
+              PositionedDirectional(end: 8, top: 4, child: Text.verbatim(tr('{kind}: {n} boxes', {'kind': kind, 'n': diagram.layout.boxes.length}), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
             ]),
     );
   }
@@ -387,7 +387,7 @@ class _Preview extends StatelessWidget {
           ? Center(child: Text('The picture appears here.', style: TextStyle(color: scheme.onSurfaceVariant)))
           : Stack(children: [
               Positioned.fill(child: Padding(padding: const EdgeInsets.all(8), child: CustomPaint(key: const ValueKey('diagram-preview'), painter: DiagramPainter(layoutDiagram(diagram), scheme.onSurface)))),
-              Positioned(right: 8, top: 4, child: Text.verbatim(tr('{kind}: {n} boxes', {'kind': kind, 'n': diagram.nodes.length}), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
+              PositionedDirectional(end: 8, top: 4, child: Text.verbatim(tr('{kind}: {n} boxes', {'kind': kind, 'n': diagram.nodes.length}), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
             ]),
     );
   }

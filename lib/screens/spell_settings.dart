@@ -116,7 +116,7 @@ class _SpellSettingsState extends State<SpellSettings> {
       ),
       if (downloading) LinearProgressIndicator(value: pack.progress == 0 ? null : pack.progress),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: TextButton(
           style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: scheme.onSurfaceVariant),
           onPressed: () => launchUrl(Uri.parse(l.pageUrl), mode: LaunchMode.externalApplication),

@@ -70,7 +70,7 @@ class BoardCardView extends StatelessWidget {
                     onPressed: onRemove,
                     icon: const Icon(Symbols.delete, size: 16),
                     label: const Text('Remove the card'),
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, alignment: AlignmentDirectional.centerStart),
                   ),
                 ],
               ]),

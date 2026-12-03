@@ -155,7 +155,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
     final scheme = Theme.of(context).colorScheme;
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
         child: Row(children: [
           const Icon(Symbols.auto_awesome, size: 18),
           const SizedBox(width: 8),
@@ -540,7 +540,7 @@ class _QuizViewState extends State<_QuizView> {
         ),
         if (_chosen != null)
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: FilledButton(
               key: const ValueKey('quiz-next'),
               onPressed: () => setState(() {
@@ -603,7 +603,7 @@ class _ActionsViewState extends State<_ActionsView> {
         Padding(
           padding: const EdgeInsets.all(8),
           child: Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: FilledButton.icon(
               key: const ValueKey('actions-add'),
               onPressed: _picked.difference(_added).isEmpty ? null : _addAll,

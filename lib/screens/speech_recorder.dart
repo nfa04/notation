@@ -160,7 +160,7 @@ class _SpeechRecorderState extends State<_SpeechRecorder> {
         final recording = widget.mic.recording;
         return Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
             child: Row(children: [
               const Icon(Symbols.mic_none, size: 18),
               const SizedBox(width: 8),

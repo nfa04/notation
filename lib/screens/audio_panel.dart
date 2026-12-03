@@ -144,7 +144,7 @@ class _AudioPanelState extends State<AudioPanel> {
     final scheme = Theme.of(context).colorScheme;
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
         child: Row(children: [
           Expanded(child: Text('Sound', style: Theme.of(context).textTheme.titleMedium)),
           if (widget.onClose != null) IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: widget.onClose),
@@ -188,7 +188,7 @@ class _AudioPanelState extends State<AudioPanel> {
                       TextButton(key: const ValueKey('audio-making-stop'), onPressed: () => _cancel?.cancel(), child: const Text('Stop')),
                     ])
                   : Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         FilledButton.tonalIcon(
                           key: const ValueKey('audio-make-reading'),
