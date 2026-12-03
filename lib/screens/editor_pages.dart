@@ -23,6 +23,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
     put(_textBoxesPerPage, c.boxes);
     put(_imagesPerPage, c.images);
     put(_highlightsPerPage, c.highlights);
+    _boxes.reflowAll(); // (a page with a frame of a chain may be gone)
     // (the writing is on other pages now: the underlines and marks follow it, instead of staying at the old page numbers)
     _ink?.changed();
     _inkProgressed();

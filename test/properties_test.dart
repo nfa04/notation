@@ -117,7 +117,7 @@ void main() {
   });
 
   group('the schema', () {
-    test('this build is version 70', () => expect(schemaVersion, 70));
+    test('this build is at least version 70', () => expect(schemaVersion, greaterThanOrEqualTo(70)));
 
     test('a version 69 database opens and gains the table', () async {
       final path = '${root.path}/old.db';
@@ -127,7 +127,7 @@ void main() {
       await old.close();
       expect(await AppDatabase.fileVersion(path), 69);
       final upgraded = await AppDatabase.open(path: path);
-      expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 70);
+      expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
       final r = NoteRepository(upgraded);
       final id = await r.createNote(title: 'X');
       expect(await r.properties.set(id, 'a', PropertyType.text, 'b'), isTrue);

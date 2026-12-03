@@ -10,8 +10,12 @@ class _BoxCopy {
   final double fontSize;
   final TextBoxStyle style;
   final String layer;
+  final String? chainId;
+  final int chainOrder;
   _BoxCopy(this.box)
       : layer = box.layer,
+        chainId = box.chainId,
+        chainOrder = box.chainOrder,
         position = box.position,
         size = box.size,
         text = box.controller.text,
@@ -21,6 +25,8 @@ class _BoxCopy {
 
   void restore() {
     box.layer = layer;
+    box.chainId = chainId;
+    box.chainOrder = chainOrder;
     box.position = position;
     box.size = size;
     if (box.controller.text != text) box.controller.text = text;
@@ -82,7 +88,7 @@ class _Meta {
           documentText,
           ...documentSpans.map((a) => a.fingerprint),
           for (final e in boxes.entries)
-            for (final b in e.value) Object.hash(e.key, b.box.id, b.position, b.size, b.fontSize, b.style, b.text, Object.hashAll(b.spans.map((a) => a.fingerprint)), b.layer),
+            for (final b in e.value) Object.hash(e.key, b.box.id, b.position, b.size, b.fontSize, b.style, b.text, Object.hashAll(b.spans.map((a) => a.fingerprint)), b.layer, b.chainId, b.chainOrder),
           for (final e in images.entries)
             for (final m in e.value) Object.hash(e.key, m.image.id, m.position, m.size, m.layer),
           for (final e in highlights.entries)
@@ -298,6 +304,8 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     _highlightsPerPage
       ..clear()
       ..addAll({for (final e in m.highlights.entries) e.key: List.of(e.value)});
+    _boxes.layouts.clear();
+    _boxes.reflowAll(); // (the frames of a chain show the parts of the text as it is now)
     final present = {for (final l in _textBoxesPerPage.values) for (final b in l) b};
     if (_activeSelectedBox != null && !present.contains(_activeSelectedBox)) _activeSelectedBox = null;
     final images = {for (final l in _imagesPerPage.values) for (final i in l) i};

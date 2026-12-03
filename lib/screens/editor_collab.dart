@@ -8,6 +8,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
         change: (f) {
           if (!mounted) return;
           setState(f);
+          _boxes.reflowAll(); // (a frame or text of a chain came in)
           _absorbMeta();
           _scheduleSave();
           _warnMissingExtensionBrushes();

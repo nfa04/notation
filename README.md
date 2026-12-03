@@ -307,6 +307,8 @@ counted up from all false or down from all true, `1 0` or `T F`; it says whether
 rows that are true and false, the shortest sum of products and product of sums (Quine-McCluskey, up to ten letters) and the canonical forms. *Copy as Markdown / LaTeX* copies the table, *Put on the
 page* makes a table text box (the written document: a Markdown table at the cursor; up to 64 rows).
 
+**Text that runs on from page to page** (`lib/screens/text_chain.dart`, `editor_text_chains.dart`, `TextBoxController`): *Continue on next page* in a text box's tools, or pulling the box's corner past the end of its page, splits it into linked frames (a page is added in a PDF when there is none). The text of a chain is the text of its first frame (chain id and order are stored on the boxes, schema 72, `.uninote` `chain`; one text that merges between devices as before); later frames store no text and show the part that does not fit before them, cut at the end of a Markdown source line (not inside a fenced block or a table while another place fits), and an old version of the app shows them as empty boxes. Deleting a middle frame lets its text flow on, deleting the first frame moves the whole text into the next one; PDF and picture exports draw each frame's part on its page, Markdown, search and the handwriting layer see the text once.
+
 **Statistics** (`lib/algebra/statistics.dart`, the sample mean in `latex_parser.dart`):
 - *Values and their mean.* `x_i` inside a sum is the i-th value of some data (the same made-up data on both sides of a line), so
   `\sum_{i=1}^{n}(x_i - \bar{x})^2 = \sum_{i=1}^{n} x_i^2 - n\bar{x}^2`, the variance shortcut and a derivation of it are checked step by step. `\bar{x}` (or `\overline{x}`)

@@ -8,6 +8,17 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
   static final _penWidths = [for (final (width, _) in _penWidthOptions) width];
   static final _highlighterWidths = [for (final (width, _) in _highlighterWidthOptions) width];
 
+  /// Whether the note's own undo (or redo) takes the key while a text box is being typed in: the box is a frame of a chain, or its
+  /// text field has nothing to undo (redo) in itself and the note has something.
+  bool _noteUndoesTyping(bool redo) {
+    final box = _activeSelectedBox;
+    if (box == null || !box.focusNode.hasFocus) return false;
+    if (box.inChain) return true;
+    if (!box.hasUndoHistory) return true;
+    final history = box.undoHistory.value;
+    return !(redo ? history.canRedo : history.canUndo);
+  }
+
   /// Does the action [id] if this note is the one the keyboard is for and the action applies; false when it is not for the editor
   /// (or cannot be done now), so that the key goes on to whoever else may want it.
   bool _onShortcut(String id) {
@@ -31,7 +42,10 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
     if (id.startsWith('color.') && id != 'color.custom') return _chooseColor(int.parse(id.substring(6)) - 1);
     switch (id) {
       case 'edit.undo' || 'edit.redo':
-        if (typing) return false;
+        // a text that is being typed in has its own undo for what was typed in it; the note's undo takes over where the text has
+        // nothing to take back (the typing of a box that was begun with: the field's history starts after it) and for a frame of a
+        // text that runs on from page to page (the field only has a part of the text)
+        if (typing && !_noteUndoesTyping(id == 'edit.redo')) return false;
         id == 'edit.redo' ? _redoDrawing() : _undoDrawing();
       case 'edit.paste':
         if (typing) {

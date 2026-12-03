@@ -22,6 +22,7 @@ import '../pdf/open_pdf.dart';
 import '../pdf/pdf_forms.dart';
 import '../pdf/pdf_page_loader.dart';
 import '../screens/document_sheet.dart';
+import '../screens/text_chain.dart' show boxesForExport;
 import '../style/stylus_settings.dart';
 import 'export_scene.dart';
 import 'image_export.dart';
@@ -198,7 +199,7 @@ class NoteExportService {
       document: document,
       nativePages: data.nativePages,
       strokes: data.strokes,
-      textBoxes: data.textBoxes,
+      textBoxes: boxesForExport(data.textBoxes, context: context),
       highlights: data.highlights,
       images: data.images,
       totalPages: doc?.pages.length ?? 0,

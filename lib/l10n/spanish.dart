@@ -4879,4 +4879,6 @@ const spanishTexts = <String, String>{
   'Magnify more': 'Ampliar más',
   'Close the zoom writing box': 'Cerrar el cuadro de escritura ampliado',
   'Drag to move the writing box': 'Arrastra para mover el cuadro de escritura',
+  'Continue on next page': 'Continuar en la página siguiente',
+  'There is no page after this one to continue the text on.': 'No hay una página después de esta para continuar el texto.',
 };

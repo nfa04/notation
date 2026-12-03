@@ -4879,4 +4879,6 @@ const italianTexts = <String, String>{
   'Magnify more': 'Ingrandisci di più',
   'Close the zoom writing box': 'Chiudi il riquadro di scrittura ingrandito',
   'Drag to move the writing box': 'Trascina per spostare il riquadro di scrittura',
+  'Continue on next page': 'Continua nella pagina successiva',
+  'There is no page after this one to continue the text on.': 'Dopo questa pagina non c’è una pagina su cui far proseguire il testo.',
 };

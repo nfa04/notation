@@ -244,6 +244,8 @@ class Replica {
         if (b.author != null) 'a': b.author,
         if (b.layer != baseLayerId) 'ly': b.layer,
         if (b.group != noGroup) 'gr': b.group,
+        if (b.chainId != null) 'ci': b.chainId,
+        if (b.chainId != null) 'co': b.chainOrder,
       };
   /// The parts of a box that are changed each on their own (see [_Known.partSig]): where it is, its size, the size of its letters, its
   /// look, its layer and its group. (Its text is merged character by character.)
@@ -254,6 +256,7 @@ class Replica {
         'style': b.style.hashCode,
         'ly': b.layer.hashCode,
         'gr': b.group.hashCode,
+        'ch': Object.hash(b.chainId, b.chainOrder),
       };
 
   /// Gives [b] the part [part] of a box as [d] says.
@@ -278,17 +281,20 @@ class Replica {
         b.layer = (d['ly'] as String?) ?? baseLayerId;
       case 'gr':
         b.group = (d['gr'] as String?) ?? noGroup;
+      case 'ch':
+        b.chainId = d['ci'] as String?;
+        b.chainOrder = b.chainId == null ? 0 : _num(d['co'], 0).toInt();
     }
   }
 
   /// The versions of the parts of a box that a change says ([json], as `{part: version}`); a part it does not name has [fallback] (a
   /// device that does not keep parts: the version of the change).
   static Map<String, Version> _partVersions(Object? json, Version fallback) => {
-        for (final part in const ['at', 'size', 'fs', 'style', 'ly', 'gr'])
+        for (final part in const ['at', 'size', 'fs', 'style', 'ly', 'gr', 'ch'])
           part: (json is Map ? _versionOf(json[part]) : null) ?? fallback,
       };
   static int _boxPrint(TextBoxWidgetModel b, int page) =>
-      Object.hash(page, b.position, b.size, b.fontSize, b.style, b.text, _hashSpans(b.attributes), b.layer, b.group);
+      Object.hash(page, b.position, b.size, b.fontSize, b.style, b.text, _hashSpans(b.attributes), b.layer, b.group, b.chainId, b.chainOrder);
 
   static Map<String, Object?> _imageData(ImageItem m, int page) =>
       {'p': page, 'x': m.position.dx, 'y': m.position.dy, 'w': m.size.width, 'h': m.size.height, if (m.author != null) 'a': m.author, if (m.layer != baseLayerId) 'ly': m.layer, if (m.group != noGroup) 'gr': m.group};
@@ -1133,7 +1139,7 @@ class Replica {
           }
           note.textBoxes.putIfAbsent(page, () => []).add(b);
         }
-        for (final part in const ['at', 'size', 'fs', 'style', 'ly', 'gr']) {
+        for (final part in const ['at', 'size', 'fs', 'style', 'ly', 'gr', 'ch']) {
           _putPart(note, b, part, d);
         }
         if (merged) {

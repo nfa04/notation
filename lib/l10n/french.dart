@@ -4879,4 +4879,6 @@ const frenchTexts = <String, String>{
   'Magnify more': 'Agrandir plus',
   'Close the zoom writing box': 'Fermer la zone d’écriture agrandie',
   'Drag to move the writing box': 'Glisser pour déplacer la zone d’écriture',
+  'Continue on next page': 'Continuer sur la page suivante',
+  'There is no page after this one to continue the text on.': 'Il n’y a pas de page après celle-ci pour y poursuivre le texte.',
 };
