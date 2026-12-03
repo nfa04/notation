@@ -178,15 +178,16 @@ class ShortcutService extends ChangeNotifier {
 
   /// Watches the keyboard while at least one handler is added. The one added last is asked first (the open note before the frame around it).
   void addHandler(ShortcutHandler handler) {
-    // (taken off first so that it is never in twice, and is in again if the keyboard was reset behind our back)
-    HardwareKeyboard.instance.removeHandler(_onKey);
-    HardwareKeyboard.instance.addHandler(_onKey);
+    // (taken off first so that it is never in twice, and is in again if the keyboard was reset behind our back; it is an early handler so
+    // that a key that is done here is not also used by the focus tree: Tab would move the focus, the arrow keys the focus or a scroll)
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
+    FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     _handlers.add(handler);
   }
 
   void removeHandler(ShortcutHandler handler) {
     _handlers.remove(handler);
-    if (_handlers.isEmpty) HardwareKeyboard.instance.removeHandler(_onKey);
+    if (_handlers.isEmpty) FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
   }
 
   /// Nothing is done for key presses until [resume]: a shortcut is being typed in to be set.
@@ -194,12 +195,14 @@ class ShortcutService extends ChangeNotifier {
 
   void resume() => _paused = _paused > 0 ? _paused - 1 : 0;
 
-  bool _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || _paused > 0) return false;
+  KeyEventResult _onKey(KeyEvent event) {
+    if (_paused > 0 || event is KeyUpEvent) return KeyEventResult.ignored;
     final combo = KeyCombo.fromEvent(event);
     final ids = combo == null ? null : _index[combo];
-    if (ids == null || !combo!.worksInText && shortcutTextFocused()) return false;
-    return dispatch(ids);
+    if (ids == null || !combo!.worksInText && shortcutTextFocused()) return KeyEventResult.ignored;
+    // (a key that is held down repeats only to move something by steps)
+    if (event is KeyRepeatEvent && !ids.every((id) => id.startsWith('edit.nudge'))) return KeyEventResult.ignored;
+    return dispatch(ids) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// Does the action [id] now, as if its key was pressed (the command palette runs commands this way); false when nobody can.

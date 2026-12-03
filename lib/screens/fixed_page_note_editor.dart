@@ -308,6 +308,7 @@ part 'editor_duplicate.dart';
 part 'editor_ink_prefetch.dart';
 part 'editor_math_check.dart';
 part 'editor_ink_spelling.dart';
+part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
 part 'editor_find.dart';
 part 'editor_scan.dart';
@@ -2523,7 +2524,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
-      child: Scaffold(
+      child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: Scaffold(
       appBar: AppBar(
         toolbarHeight: phone ? 48 : kToolbarHeight,
         // on a phone the note has the whole screen, so the way back to the notes is here
@@ -2533,7 +2534,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         // (not centred: a centred title only gets the room that is free on both sides, so the actions on the right would eat it twice)
         centerTitle: phone ? false : null,
         titleSpacing: phone ? 4 : 16,
-        title: Row(children: [
+        title: _focusGroup(1, Row(children: [
          _titleBox(phone, titleWidth, TextField(
             controller: _titleController,
             onChanged: (_) {
@@ -2558,18 +2559,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
          // (whether it is saved: a quiet icon, the word in its tooltip)
          Padding(padding: const EdgeInsets.only(left: 8), child: SaveStateLabel(state: _saveState, compact: true)),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsets.only(left: 12), child: _topLine(buttons))),
-        ]),
+        ])),
         actions: [
           // (beside the buttons, so that it is always in reach)
-          _undoRedoButtons(),
-          if (phone) _phoneToolbarMenu() else ...[?_toolbarProfileMenu(), _customizeToolbarButton()],
+          _focusGroup(2, _undoRedoButtons()),
+          if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
         bottom: phone && buttons.isNotEmpty
-            ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _buttonStrip(buttons, key: const ValueKey('top-strip')))
+            ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _focusGroup(3, _buttonStrip(buttons, key: const ValueKey('top-strip'))))
             : null,
       ),
       // formatting bar for whatever Markdown is being edited right now
-      bottomNavigationBar: _bottomBars(),
+      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, bars), null => null },
       body: _withDrawBar(
         Column(
           children: [
@@ -2578,7 +2579,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               child: Stack(
                 key: _areaKey,
                 children: [
-                  RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box))),
+                  _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
                   ..._toolsOverSurface(),
                   Positioned(left: 8, top: 8, child: _buildZoomControls()),
                   if (_echoes.isNotEmpty && !_echoHidden) Positioned(left: 8, bottom: 8, right: 56, child: _echoChip()),
@@ -2607,6 +2608,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             ),
           ],
         ),
+      ),
       ),
       ),
     );
