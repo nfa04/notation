@@ -183,6 +183,7 @@ import 'zoom_box_controller.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
 import 'selection_controller.dart';
 import 'text_box_controller.dart';
+import 'text_chain.dart';
 import 'page_view_controller.dart';
 import 'panel_controller.dart';
 import 'tool_controller.dart';
@@ -305,6 +306,7 @@ part 'editor_labels.dart';
 part 'editor_pdf_pages.dart';
 part 'editor_pdf_edit.dart';
 part 'editor_text_boxes.dart';
+part 'editor_text_chains.dart';
 part 'editor_shortcuts.dart';
 part 'editor_page_tile.dart';
 part 'editor_collab.dart';
@@ -1606,7 +1608,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final _zoomBox = ZoomBoxController();
 
   final Map<int, List<TextBoxWidgetModel>> _textBoxesPerPage = {};
-  final _boxes = TextBoxController();
+  late final _boxes = TextBoxController(boxesOf: () => _textBoxesPerPage, contextOf: () => mounted ? context : null, onCaretMoved: _caretToFrame);
   TextBoxWidgetModel? get _activeSelectedBox => _boxes.active;
   set _activeSelectedBox(TextBoxWidgetModel? v) => _boxes.active = v;
 
@@ -2077,6 +2079,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         for (final boxes in note.textBoxes.values) {
           boxes.forEach(_attachBox);
         }
+        _boxes.layouts.clear();
+        _boxes.reflowAll(); // (the frames of a text that runs on from page to page get their parts)
         _importedPdfName = pdfPath == null ? null : note.pdfName;
         _pdfFilePath = pdfPath;
         _pdfSha256 = note.pdfSha256;

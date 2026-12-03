@@ -9,7 +9,7 @@ extension _EditorBoard on _FixedPageNoteEditorState {
 
   /// The card [box] is on a board, drawn as a card; null: it is not one (an ordinary text box, or not a board).
   Widget? _boardCardBody(TextBoxWidgetModel box, bool isSelected) {
-    if (!_isBoard) return null;
+    if (!_isBoard || box.inChain) return null; // (a card never runs on from page to page)
     final id = noteCardId(box.text);
     if (id == null) return null;
     return ListenableBuilder(

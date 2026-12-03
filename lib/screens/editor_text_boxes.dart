@@ -6,12 +6,15 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
     box.controller.addListener(() {
       _scheduleSave();
       _echoesSoon(() => box.controller.text);
+      // (the text of a chain is the text of its first frame: a change of it moves where the text is cut)
+      final chain = box.chainId;
+      if (chain != null) _boxes.reflow(chain);
     });
     // a new box starts empty (with only a hint): left without any text it is not worth keeping, nobody could see it to delete it
     box.focusNode.addListener(() {
       if (box.focusNode.hasFocus) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || box.focusNode.hasFocus || _activeSelectedBox?.id == box.id || box.controller.text.isNotEmpty || _inGutter(box)) return;
+        if (!mounted || box.focusNode.hasFocus || _activeSelectedBox?.id == box.id || box.controller.text.isNotEmpty || box.inChain || _inGutter(box)) return;
         if (_pageOfBox(box) != null) _deleteTextBox(box);
       });
     });
@@ -149,6 +152,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
       (box.size.width + delta.dx).clamp(_minBoxWidth, math.max(_minBoxWidth, _paperWidth - box.position.dx)),
       math.max(0.0, height),
     );
+    if (box.chainId != null) _boxes.reflow(box.chainId!); // (the text is cut again for the new size)
     _boxes.resized();
     _inkTick.value++;
     _scheduleSave();
@@ -206,6 +210,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                   onDragEnd: () {
                     _resizeFrom = null;
                     setState(() {}); // (what else shows the box's size is built once, at the end)
+                    _splitIfPastPageEnd(box); // (pulled past the end of the page: the text goes on on the next one)
                   },
                   child: MouseRegion(
                     cursor: SystemMouseCursors.resizeDownRight,
@@ -234,9 +239,14 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
   Widget _floatingTextBoxBody(TextBoxWidgetModel box, bool isSelected) {
     final card = _boardCardBody(box, isSelected);
     if (card != null) return card;
+    // a frame of a text that runs on from page to page shows (and is edited through) its own part of the text
+    final chained = box.inChain;
+    final cut = chained && !_isLastFrame(box); // (a frame with another after it is as tall as it was made; the last one grows)
+    final text = chained ? box.slice : box.controller;
+    if (chained && isSelected) _boxes.followSlice(box);
     if (isSelected) {
-      box.controller.useSpelling(widget.spell); // (the lines under misspelled words show while it is edited)
-      box.controller.layoutWidth = LiveMarkdownView.textWidth(box.size.width - 16); // (what a table in the text is laid out to)
+      text.useSpelling(widget.spell); // (the lines under misspelled words show while it is edited)
+      text.layoutWidth = LiveMarkdownView.textWidth(box.size.width - 16); // (what a table in the text is laid out to)
     }
     return ListenableBuilder(
       listenable: _boxes,
@@ -244,8 +254,9 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
         return Container(
           key: _boxKeys.putIfAbsent(box.id, () => GlobalKey()),
           width: box.size.width,
-          constraints: BoxConstraints(minHeight: box.size.height),
-          padding: const EdgeInsets.all(8),
+          constraints: cut ? BoxConstraints.tightFor(height: box.size.height) : BoxConstraints(minHeight: box.size.height),
+          clipBehavior: cut ? Clip.hardEdge : Clip.none,
+          padding: const EdgeInsets.all(boxPadding),
           decoration: BoxDecoration(
             color: box.style.fill,
             borderRadius: BorderRadius.circular(box.style.radius),
@@ -266,11 +277,13 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                   ]
                 : [],
           ),
-          child: Column(
+          child: _CutOff(
+            cut: cut,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (isSelected)
+              if (isSelected && !chained)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -289,18 +302,20 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                   ],
                 ),
               // selected = editing, otherwise reading: the one live renderer draws the Markdown in both (the marks show only around the caret)
-              if (isSelected && isTableText(box.controller.text))
-                TableEditor(source: box.controller, fontSize: box.fontSize, textColor: box.style.textColor)
+              if (isSelected && isTableText(text.text))
+                TableEditor(source: text, fontSize: box.fontSize, textColor: box.style.textColor)
               else if (isSelected)
                 SpellTapRegion(
-                  controller: box.controller,
+                  controller: text,
                   service: widget.spell,
                   child: TextField(
-                  controller: box.controller,
+                  controller: text,
+                  // (a frame of a chain is undone by the note's own undo, which knows the whole text)
+                  undoController: chained ? null : box.undoHistory,
                   focusNode: box.focusNode,
                   autofocus: true,
                   maxLines: null,
-                  contextMenuBuilder: (context, state) => _calculateMenu(_MenuOn.field(state), box.controller),
+                  contextMenuBuilder: (context, state) => _calculateMenu(_MenuOn.field(state), text),
                   selectionControls: selectionControlsAtZoom(() => _pageScale),
                   onTap: () => setState(() => _activeSelectedBox = box),
                   // (the style the read view has, so that a box does not change as it is picked up)
@@ -316,19 +331,32 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                 )
               else
                 ListenableBuilder(
-                  listenable: box.controller,
+                  listenable: text,
                   builder: (_, _) => MarkdownView(
-                    controller: box.controller,
+                    controller: text,
                     fontSize: box.fontSize,
                     onLink: _openLink,
-                    onCitation: (run) => _editCitation(box.controller, run),
+                    onCitation: (run) => _editCitation(text, run),
                     textColor: box.style.textColor,
                   ),
                 ),
             ],
           ),
+          ),
         );
       },
     );
   }
+}
+
+/// Lays out [child] as tall as it is and cuts it off at the box's own height when [cut]: a frame of a text that runs on from page to
+/// page shows no more than it holds (the rest is in the frame after it).
+class _CutOff extends StatelessWidget {
+  final bool cut;
+  final Widget child;
+  const _CutOff({required this.cut, required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      cut ? ClipRect(child: OverflowBox(alignment: AlignmentDirectional.topStart, minHeight: 0, maxHeight: double.infinity, child: child)) : child;
 }

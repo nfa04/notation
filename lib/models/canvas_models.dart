@@ -677,9 +677,17 @@ class TextBoxWidgetModel {
   /// The group it belongs to ([noGroup] for none), see [DrawingStroke.group].
   String group;
 
+  /// The chain of boxes this box is one frame of (one text that runs on from box to box, see `text_chain.dart`); null when it is
+  /// alone. [chainOrder] is the place of the frame in the chain, 0 for the first: the whole text of the chain is the text of that
+  /// frame, the later frames have no text of their own (what they show is the part of it that does not fit before them).
+  String? chainId;
+  int chainOrder = 0;
+
   String _text;
   final List<TextSpanAttribute> _attributes = [];
   LiveMarkdownController? _controller;
+  LiveMarkdownController? _slice;
+  UndoHistoryController? _undoHistory;
   FocusNode? _focusNode;
 
   TextBoxWidgetModel({
@@ -692,7 +700,26 @@ class TextBoxWidgetModel {
     this.author,
     this.layer = baseLayerId,
     this.group = noGroup,
+    this.chainId,
+    this.chainOrder = 0,
   }) : _text = initialText;
+
+  /// Whether the box is a frame of a chain.
+  bool get inChain => chainId != null;
+
+  /// A later frame of a chain: it keeps no text, it shows a part of the first frame's.
+  bool get isFollower => chainId != null && chainOrder > 0;
+
+  /// What a frame of a chain shows and is edited through: the part of the chain's text that falls into this frame (set by
+  /// the chain layout; a change made here goes into the chain's text, see `TextBoxController`).
+  LiveMarkdownController get slice => _slice ??= LiveMarkdownController()..revealing = true;
+
+  bool get hasSlice => _slice != null;
+
+  /// What the box's text field has to undo (the field's own history of what was typed into it).
+  UndoHistoryController get undoHistory => _undoHistory ??= UndoHistoryController();
+
+  bool get hasUndoHistory => _undoHistory != null;
 
   /// The text (Markdown source) of the box.
   String get text => _controller?.text ?? _text;
@@ -731,6 +758,10 @@ class TextBoxWidgetModel {
       c.dispose();
     }
     _controller = null;
+    _slice?.dispose();
+    _slice = null;
+    _undoHistory?.dispose();
+    _undoHistory = null;
     _focusNode?.dispose();
     _focusNode = null;
   }

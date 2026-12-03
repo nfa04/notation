@@ -637,6 +637,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
             if (b.author != null) 'author': b.author,
             if (b.layer != baseLayerId) 'layer': b.layer,
             if (b.group != noGroup) 'group': b.group,
+            if (b.chainId != null) 'chain': {'id': b.chainId, 'order': b.chainOrder},
           },
     ],
     'images': images,
@@ -960,6 +961,8 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
         author: _str(b['author']),
         layer: _str(b['layer']) ?? baseLayerId,
         group: _str(b['group']) ?? noGroup,
+        chainId: b['chain'] is Map ? _str((b['chain'] as Map)['id']) : null,
+        chainOrder: b['chain'] is Map ? num_((b['chain'] as Map)['order'], 0).toInt() : 0,
       );
       box.attributes.addAll(_spansFrom(b['spans']));
       note.textBoxes.putIfAbsent(page, () => []).add(box);

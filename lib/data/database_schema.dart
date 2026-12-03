@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 71;
+const int schemaVersion = 72;
 
 const List<String> createStatements = [
   _createFolders,
@@ -107,6 +107,8 @@ const List<String> createStatements = [
     author      TEXT,                              -- who made it (NULL = not known)
     layer       TEXT,                              -- the layer it is on (NULL = the base layer)
     grp         TEXT,                              -- the group it is in (NULL = none)
+    chain_id    TEXT,                              -- the chain of boxes it is a frame of (NULL = alone)
+    chain_order INTEGER NOT NULL DEFAULT 0,        -- its place in the chain (0: first, which holds the whole text)
     PRIMARY KEY (note_id, id)
   )
   ''',
@@ -968,6 +970,7 @@ const String _createFolders = '''
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // typed properties of notes (the saved views are settings: `view:<id>`). (made if absent: a database that somehow lacks the notes table still gets it)
+  71: ['ALTER TABLE text_boxes ADD COLUMN chain_id TEXT', 'ALTER TABLE text_boxes ADD COLUMN chain_order INTEGER NOT NULL DEFAULT 0'],
   70: ['ALTER TABLE notes ADD COLUMN form_values TEXT'],
   69: [_createNoteProperties, _indexNoteProperties],
   // big blobs move to files named by their SHA-256 (see ContentStore); the rows move later, one by one, when the app has started (BlobKeeper),

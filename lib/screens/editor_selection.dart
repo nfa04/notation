@@ -381,8 +381,11 @@ extension _EditorSelection on _FixedPageNoteEditorState {
   /// Takes [box] off the note.
   void _deleteTextBox(TextBoxWidgetModel box) {
     setState(() {
-      for (final boxes in _textBoxesPerPage.values) {
-        boxes.remove(box);
+      // (a frame of a text that runs on from page to page: the text flows into the frames that are left)
+      if (!_deleteChainFrame(box)) {
+        for (final boxes in _textBoxesPerPage.values) {
+          boxes.remove(box);
+        }
       }
       if (_activeSelectedBox == box) _activeSelectedBox = null;
     });
@@ -448,7 +451,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       icon: Icon(icon, size: 20),
                       tooltip: tr(tooltip),
                       visualDensity: VisualDensity.compact,
-                      onPressed: () => setState(() => b.controller.toggleAttributeForSelection(attribute)),
+                      onPressed: () => setState(() => (b.inChain ? b.slice : b.controller).toggleAttributeForSelection(attribute)),
                     ),
                   IconButton(
                     key: const ValueKey('box-style'),
@@ -467,6 +470,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       ),
                     ),
                   ),
+                  if (_mayChain(b) && _isLastFrame(b))
+                    IconButton(
+                      key: const ValueKey('continue-on-next-page'),
+                      icon: const Icon(Symbols.insert_page_break, size: 20),
+                      tooltip: tr('Continue on next page'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_continueOnNextPage(b)),
+                    ),
                   IconButton(
                     key: const ValueKey('duplicate-text-box'),
                     icon: const Icon(Symbols.copy_all, size: 20),

@@ -4904,4 +4904,6 @@ const germanTexts = <String, String>{
   'Magnify more': 'Stärker vergrößern',
   'Close the zoom writing box': 'Zoom-Schreibfeld schließen',
   'Drag to move the writing box': 'Ziehen, um das Schreibfeld zu verschieben',
+  'Continue on next page': 'Weiter auf der nächsten Seite',
+  'There is no page after this one to continue the text on.': 'Nach dieser Seite gibt es keine Seite, auf der der Text weitergehen könnte.',
 };

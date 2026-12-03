@@ -260,6 +260,8 @@ class NoteRepository {
             'author': box.author,
             'layer': box.layer == baseLayerId ? null : box.layer,
             'grp': box.group == noGroup ? null : box.group,
+            'chain_id': box.chainId,
+            'chain_order': box.chainId == null ? 0 : box.chainOrder,
           },
           conflictAlgorithm: ConflictAlgorithm.replace);
       return true;
@@ -570,6 +572,8 @@ class NoteRepository {
         author: b['author'] as String?,
         layer: (b['layer'] as String?) ?? baseLayerId,
         group: (b['grp'] as String?) ?? noGroup,
+        chainId: b['chain_id'] as String?,
+        chainOrder: b['chain_id'] == null ? 0 : wholeNumber(b['chain_order']),
       );
       box.attributes.addAll(_decodeSpans(b['spans'] as String));
       note.textBoxes.putIfAbsent(b['page_index'] as int, () => []).add(box);
@@ -810,6 +814,8 @@ class NoteRepository {
             'author': b.author,
             'layer': b.layer == baseLayerId ? null : b.layer,
             'grp': b.group == noGroup ? null : b.group,
+            'chain_id': b.chainId,
+            'chain_order': b.chainId == null ? 0 : b.chainOrder,
           });
         }
       });
