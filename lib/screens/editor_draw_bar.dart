@@ -191,15 +191,15 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     ];
     // (the bars slide in and out, so that the page does not jump aside)
     return PageWithSideBars(
-      pages: pages,
+      pages: _focusGroup(5, pages),
       pagesDrop: _rulerExtent,
       pagesScale: () => _pageScale,
       // (the panels fill the height, whatever they hold)
       panels: panelItems().isEmpty
           ? null
-          : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: panelItems()),
-      first: draw ? _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => _buildDrawToolBar())) : null,
-      second: _documentBarAtSide ? _beside(SteadyBar(child: _documentSideBar())) : null,
+          : _focusGroup(6, Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: panelItems())),
+      first: draw ? _focusGroup(4, _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => _buildDrawToolBar()))) : null,
+      second: _documentBarAtSide ? _focusGroup(4, _beside(SteadyBar(child: _documentSideBar()))) : null,
     );
   }
 

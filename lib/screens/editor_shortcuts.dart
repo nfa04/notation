@@ -25,6 +25,8 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       }));
       return true;
     }
+    final onSelection = _keyboardSelection(id, typing: typing);
+    if (onSelection != null) return onSelection;
     if (id.startsWith('shape.')) return _chooseShape(ShapeTool.values.byName(id.substring(6)));
     if (id.startsWith('color.') && id != 'color.custom') return _chooseColor(int.parse(id.substring(6)) - 1);
     switch (id) {
