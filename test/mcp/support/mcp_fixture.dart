@@ -13,6 +13,8 @@ import 'package:notes/mcp/mcp_service.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../support/temp_dir.dart';
+
 /// The token of the fixture (and of the dev server, see `dev_server_test.dart`): not a secret, the library it opens is made up.
 const mcpDevToken = 'notation-dev-token-0000000000000000';
 
@@ -58,7 +60,7 @@ class McpFixture {
   Future<void> close() async {
     await service.stop();
     service.dispose();
-    if (_dir.existsSync()) await _dir.delete(recursive: true);
+    if (_dir.existsSync()) await deleteTree(_dir);
   }
 }
 
@@ -87,7 +89,7 @@ Future<McpFixture> startMcpFixture({int? port, String token = mcpDevToken, bool 
   if (!service.running) {
     final why = service.error;
     service.dispose();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
     throw StateError('The MCP server did not start: $why');
   }
   return McpFixture._(db, repository, tasks, tags, history, service, dir, ids);

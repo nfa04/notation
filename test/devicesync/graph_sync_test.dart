@@ -10,6 +10,7 @@ import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/graph/graph_model.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 String _picture(String label, {String mode = 'facts'}) => KnowledgeGraph(
@@ -48,7 +49,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<void> meet() async {

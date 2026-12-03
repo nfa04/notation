@@ -13,6 +13,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 import 'dart:math';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 
 final _secretA = SyncSecret.create(Random(11));
 const _roomA = 'room';
@@ -29,7 +30,7 @@ void main() {
   });
   tearDown(() async {
     await victim.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<List<String>> filesUnder(Directory d) async => [for (final e in await d.list(recursive: true).toList()) if (e is File) e.path.replaceAll('\\', '/')];

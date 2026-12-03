@@ -20,6 +20,7 @@ import 'package:notes/screens/note_view_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'devicesync/harness.dart';
+import 'support/temp_dir.dart';
 
 ConvertEnv _env() => ConvertEnv(pages: PathIndex<PageRef>(), files: PathIndex<String>(), from: 'a.md', pictures: []);
 
@@ -47,7 +48,7 @@ void main() {
   });
   tearDown(() async {
     await db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   group('the repository', () {
@@ -117,7 +118,7 @@ void main() {
   });
 
   group('the schema', () {
-    test('this build is version 70', () => expect(schemaVersion, 70));
+    test('this build has the schema of version 70 or newer (the properties table is part of it)', () => expect(schemaVersion, greaterThanOrEqualTo(70)));
 
     test('a version 69 database opens and gains the table', () async {
       final path = '${root.path}/old.db';
@@ -127,7 +128,7 @@ void main() {
       await old.close();
       expect(await AppDatabase.fileVersion(path), 69);
       final upgraded = await AppDatabase.open(path: path);
-      expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 70);
+      expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
       final r = NoteRepository(upgraded);
       final id = await r.createNote(title: 'X');
       expect(await r.properties.set(id, 'a', PropertyType.text, 'b'), isTrue);

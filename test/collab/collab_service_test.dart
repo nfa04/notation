@@ -66,7 +66,7 @@ void main() {
     final images = p.join(dir.path, 'h', 'images');
     for (final ext in ['png', '/../../escape', '..\\..\\escape', 'png/../x', '', 'toolongextension']) {
       final path = hostService.saveImage('pic/../1', bytes, ext);
-      expect(p.dirname(path), images, reason: ext);
+      expect(p.normalize(p.dirname(path)), p.normalize(images), reason: ext);
       expect(File(path).readAsBytesSync(), bytes);
     }
     expect(hostService.saveImage('a', bytes, 'JPG'), endsWith('live_a.jpg'));
@@ -161,7 +161,7 @@ void main() {
     expect(got.layout.join(' '), '1:0 0:0 0:1 1:1');
     expect(got.files.map((f) => f.name), ['a.pdf', 'b.pdf']);
     expect(got.files.map((f) => File(f.path).readAsStringSync()), ['%PDF-1.4 a one', '%PDF-1.4 b two']);
-    expect(got.files.every((f) => f.path.startsWith(p.join(dir.path, 'g'))), isTrue);
+    expect(got.files.every((f) => p.normalize(f.path).startsWith(p.normalize(p.join(dir.path, 'g')))), isTrue);
     expect((made.pdfName, made.pdfPageCount, made.pdfPath), ('a.pdf', 4, got.files.first.path));
 
     // the host puts the pages in another order: the other device has the same files in that order

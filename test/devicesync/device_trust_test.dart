@@ -12,6 +12,7 @@ import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/devicesync/sync_session.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// Step 3.7: who may be on the list of devices (approvals), the new secret when a device is taken out, the question before big
@@ -36,7 +37,7 @@ void main() {
     await a.db.close();
     await b.db.close();
     await c.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   PairedDevice entry(DeviceIdentity d, String name, {int addedAt = 100}) => PairedDevice(id: d.id, name: name, publicKey: d.publicKey, addedAt: addedAt);

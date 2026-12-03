@@ -230,7 +230,7 @@ void main() {
     });
     tearDown(() {
       DocumentImages.dir = null;
-      images.deleteSync(recursive: true);
+      deleteTreeSync(images);
     });
 
     Future<Map<String, String>> documents() async {

@@ -8,6 +8,7 @@ import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
 
 /// Deleting, trashing and restoring through the cloud folder: what one device throws away the others throw away, in whatever order
@@ -37,7 +38,7 @@ void main() {
     for (final d in [a, b, c]) {
       await d.db.close();
     }
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   FolderSync syncOf(Device d, {bool encrypted = true}) => FolderSync(

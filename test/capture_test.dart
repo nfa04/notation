@@ -8,6 +8,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 const _page = '<html><head><title>Plants | Blog</title><meta property="og:site_name" content="Blog"></head><body><article><h1>Plants</h1>'
     '<p>Plants take in carbon dioxide through tiny pores called stomata, and give out oxygen while they do it, every day.</p></article></body></html>';
 
@@ -40,7 +42,7 @@ void main() {
   });
   tearDown(() async {
     await db.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   Future<String> docOf(String id) async => (await repo.loadNote(id))!.documentText;

@@ -12,6 +12,7 @@ import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_peers.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// Step 3.3: the sync keeps what it needs and no more (tombstones, lineage), and sends a device only what changed since it last acknowledged.
@@ -38,7 +39,7 @@ void main() {
   tearDown(() async {
     await a.db.close();
     await b.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   /// One meeting of [x] and [y]; the manifests each sent are returned.

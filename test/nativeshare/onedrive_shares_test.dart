@@ -12,6 +12,7 @@ import 'package:notes/nativeshare/share_model.dart';
 import 'package:notes/sync/caldav_service.dart';
 
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'fake_graph.dart';
 
 class _Secret implements SecretStore {
@@ -74,7 +75,7 @@ void main() {
     await graph.stop();
     await aliceDev.db.close();
     await bobDev.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   const bobP = SharePerson('bob@example.org', 'Bob');

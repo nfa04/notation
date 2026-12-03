@@ -12,6 +12,7 @@ import 'package:notes/collab/session.dart';
 import 'package:notes/collab/session_keys.dart';
 import 'package:notes/collab/transport.dart';
 
+import '../support/temp_dir.dart';
 import 'flaky_network.dart';
 
 Uint8List seed(int n) => Uint8List.fromList(List.generate(32, (i) => (n * 11 + i) & 0xff));
@@ -65,7 +66,7 @@ void main() {
     }
     await host.end();
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<Member> join(String name) async {

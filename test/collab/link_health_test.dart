@@ -8,6 +8,7 @@ import 'package:notes/collab/link_stats.dart';
 import 'package:notes/collab/session.dart';
 import 'package:notes/collab/transport.dart';
 
+import '../support/temp_dir.dart';
 import 'flaky_network.dart';
 
 /// What the session measures on its links, and what it does with a link that says nothing: with the questions every 100 ms and a link
@@ -47,7 +48,7 @@ void main() {
     }
     await host.end();
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<Member> join(String name, {bool relayed = false, bool watched = false}) async {

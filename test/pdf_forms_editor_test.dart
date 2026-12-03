@@ -13,6 +13,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'pdf_forms_fixture.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -42,7 +43,7 @@ void main() {
       await repo.saveNote(note);
       await also?.call(repo, id);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
   }
 
   Future<void> open(WidgetTester tester, {String first = 'name'}) async {

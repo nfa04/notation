@@ -14,6 +14,7 @@ import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// Version 3.1 of the sync: versions are hybrid logical clocks, and a note changed on two devices is put together from what each changed.
@@ -72,7 +73,7 @@ void main() {
       final d = await Device.create('Laptop', root);
       addTearDown(() async {
         await d.db.close();
-        await root.delete(recursive: true);
+        await deleteTree(root);
       });
       final id = await d.repo.createNote(title: 'T');
       Future<int> hlc() async => (await d.db.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [id])).single['hlc'] as int;
@@ -134,7 +135,7 @@ void main() {
     tearDown(() async {
       await a.db.close();
       await b.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     Future<void> run(Device d) async {
@@ -375,7 +376,7 @@ void main() {
     tearDown(() async {
       await a.db.close();
       await b.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     /// [m] as a device of an older version sends it: only the times.

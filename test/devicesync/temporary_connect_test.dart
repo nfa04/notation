@@ -7,6 +7,7 @@ import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_link.dart';
 
+import '../support/temp_dir.dart';
 import 'fakes.dart';
 import 'harness.dart';
 
@@ -116,7 +117,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await phone.db.close();
       await browser.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     }
   });
 
@@ -178,7 +179,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await phone.db.close();
       await visitor.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     }
   });
 }

@@ -11,6 +11,7 @@ import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'pdf_links_fixture.dart';
+import 'support/temp_dir.dart';
 
 Future<List<PdfPageLinks>> readLinks(String path) async {
   final d = await PdfDocument.openFile(path);
@@ -53,7 +54,7 @@ void main() {
       Pdfrx.pdfiumModulePath = pdfium.absolute.path;
       dir = await Directory.systemTemp.createTemp('links_');
     });
-    tearDown(() => dir.delete(recursive: true));
+    tearDown(() => deleteTree(dir));
 
     void expectLinks(PdfPageLinks page) {
       expect(page.links, hasLength(2));

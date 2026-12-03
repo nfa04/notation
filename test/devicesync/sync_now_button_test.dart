@@ -9,6 +9,7 @@ import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/screens/sync_now_button.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
+import '../support/temp_dir.dart';
 import 'fakes.dart';
 import 'harness.dart';
 
@@ -52,7 +53,7 @@ void main() {
     service.dispose();
     await Future<void>.delayed(const Duration(milliseconds: 100));
     await a.db.close();
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   Future<void> show(WidgetTester tester) => tester.pumpWidget(MaterialApp(home: Scaffold(appBar: AppBar(actions: [SyncNowButton(sync: service)]))));

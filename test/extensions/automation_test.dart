@@ -11,6 +11,8 @@ import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/script_engine.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/temp_dir.dart';
+
 const manifest = '''{
   "id": "daily", "name": "Daily", "version": "1",
   "permissions": ["tasks.add", "note.read"],
@@ -51,7 +53,7 @@ void main() {
   });
   tearDown(() async {
     service.dispose();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   const auto = Automation(id: 'x', event: AutomationEvent.noteClosed, action: AutomationAction.extensionAction, params: {'extension': 'daily/task'});

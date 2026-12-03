@@ -17,6 +17,7 @@ import 'package:notes/events/event_bus.dart';
 import 'package:notes/events/event_sources.dart';
 
 import 'support/fake_model.dart';
+import 'support/temp_dir.dart';
 
 const _page = '<html><head><title>Plants | Blog</title><meta property="og:site_name" content="Blog"></head><body><article><h1>Plants</h1>'
     '<p>Plants take in carbon dioxide through tiny pores called stomata, and give out oxygen while they do it, every day of their lives.</p>'
@@ -59,7 +60,7 @@ void main() {
   });
   tearDown(() async {
     service.dispose();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   test('what capturing makes says what it was, and where from', () async {

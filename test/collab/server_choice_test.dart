@@ -9,6 +9,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -24,7 +26,7 @@ void main() {
   });
   tearDown(() async {
     await server.stop();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   CollabService service({String builtIn = ''}) => CollabService(repo, builtInServer: builtIn, supportDirectory: () async => dir);

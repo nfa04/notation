@@ -12,6 +12,7 @@ import 'package:notes/sync/nextcloud_login_flow.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../caldav_connect_test.dart' show FakeNextcloud;
+import '../support/temp_dir.dart';
 
 /// Answers like a Nextcloud's Login Flow v2: a login page and a poll that says "not yet" until the person has approved.
 class FakeLoginFlow {
@@ -199,7 +200,7 @@ void main() {
       await login.stop();
       await nextcloud.stop();
       await db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     testWidgets('"Log in with the browser" opens the login page, waits for the approval and saves the account', (tester) async {

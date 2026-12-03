@@ -14,6 +14,8 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 /// Holding Shift while picking things adds them to what is selected (and takes them out again), in the mode that picks by tapping, in
 /// the draw mode (tap and lasso), and across the frame of a selection, which covers what is under it.
 void main() {
@@ -86,7 +88,7 @@ void main() {
 
   Future<void> tearDownPage(WidgetTester tester) async {
     await tester.pump(const Duration(seconds: 1)); // (the double-tap timer)
-    await tester.runAsync(() => dir.delete(recursive: true));
+    await tester.runAsync(() => deleteTree(dir));
   }
 
   /// Which drawings are left, by their first point's height.

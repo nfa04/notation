@@ -7,6 +7,8 @@ import 'package:notes/ai/spaced_repetition.dart';
 import 'package:notes/export/anki_export.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 void main() {
   sqfliteFfiInit();
   final now = DateTime(2026, 11, 4, 12);
@@ -77,7 +79,7 @@ void main() {
       expect(jsonDecode(col['dconf'] as String), isA<Map>());
     } finally {
       await db.close();
-      out.deleteSync(recursive: true);
+      deleteTreeSync(out);
     }
   });
 
@@ -89,7 +91,7 @@ void main() {
       expect((await db.query('cards')).single['due'], 0);
     } finally {
       await db.close();
-      out.deleteSync(recursive: true);
+      deleteTreeSync(out);
     }
   });
 
@@ -102,7 +104,7 @@ void main() {
       expect([c['type'], c['ivl'], c['lapses']], [2, 1, 1]);
     } finally {
       await db.close();
-      out.deleteSync(recursive: true);
+      deleteTreeSync(out);
     }
   });
 
@@ -115,8 +117,8 @@ void main() {
     } finally {
       await a.$1.close();
       await b.$1.close();
-      a.$2.deleteSync(recursive: true);
-      b.$2.deleteSync(recursive: true);
+      deleteTreeSync(a.$2);
+      deleteTreeSync(b.$2);
     }
   });
 

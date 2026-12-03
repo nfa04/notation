@@ -20,6 +20,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'pdf_links_fixture.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -59,7 +60,7 @@ void main() {
       if (draw) await repo.settings.set('note_mode_$id', 'draw');
       await also?.call(repo, id);
     });
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     await tester.pumpWidget(MaterialApp(
       home: FixedPageNoteEditor(
         key: ValueKey(id),

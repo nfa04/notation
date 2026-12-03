@@ -20,6 +20,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart';
 
+import '../support/temp_dir.dart';
+
 DrawingStroke line(double y) => DrawingStroke(color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)]);
 
 Future<void> settle([int n = 40]) async {
@@ -119,7 +121,7 @@ void main() {
   });
   tearDown(() async {
     host.dispose();
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   test('sharing a copy makes the app wait in a room; someone who knocks gets a session, and comes in unasked', () async {

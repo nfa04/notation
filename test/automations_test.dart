@@ -372,7 +372,7 @@ void main() {
     });
     addTearDown(() async {
       service.dispose();
-      await dir.delete(recursive: true);
+      await deleteTree(dir);
     });
     await tester.pumpWidget(MaterialApp(
       home: MainShellNavigation(services: AppServices(

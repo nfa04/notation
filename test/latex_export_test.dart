@@ -6,6 +6,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/markdown/latex_export.dart';
 
+import 'support/temp_dir.dart';
+
 /// A picture of one red pixel.
 final _png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==');
 
@@ -147,7 +149,7 @@ void main() {
         expect(r.exitCode, 0, reason: '${r.stdout}'.split('\n').where((l) => l.startsWith('!') || l.startsWith('l.')).join('\n'));
         expect(File('${dir.path}/doc.pdf').existsSync(), isTrue);
       } finally {
-        dir.deleteSync(recursive: true);
+        deleteTreeSync(dir);
       }
     }, skip: haveLatex ? false : 'pdflatex is not installed');
   });

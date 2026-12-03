@@ -12,6 +12,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/sync/caldav_service.dart';
 
+import '../support/temp_dir.dart';
+
 class _Secret implements SecretStore {
   String? value;
   @override
@@ -144,7 +146,7 @@ void main() {
   });
   tearDown(() async {
     await fake.stop();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   DropboxStorage dropbox() => DropboxStorage(

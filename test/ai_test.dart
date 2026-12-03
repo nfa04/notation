@@ -260,7 +260,7 @@ void main() {
       opened.clear();
     });
     tearDown(() async {
-      if (dir.existsSync()) await dir.delete(recursive: true);
+      if (dir.existsSync()) await deleteTree(dir);
     });
 
     OnnxChatProvider make({int? ram = 8000, _FakeLm? lm, Duration keep = const Duration(seconds: 30), bool withSettings = true}) =>

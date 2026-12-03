@@ -19,6 +19,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/temp_dir.dart';
+
 final _pdfium = File('build/linux/x64/debug/bundle/lib/libpdfium.so');
 
 /// The text of every page of the PDF in [bytes], as a viewer finds it.
@@ -58,7 +60,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('note_export_');
     service = NoteExportService(repo);
   });
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() => deleteTree(dir));
 
   Future<String> notebook(String title, String text, {bool stroke = false}) async {
     final id = await repo.createNote(title: title);
@@ -191,7 +193,7 @@ void main() {
       expect(done.written, hasLength(3));
       expect(done.skippedLocked, 1);
       expect(done.failed, isEmpty);
-      expect(Directory('${dir.path}/out').listSync().map((e) => e.path.split('/').last).toSet(), {'Same.pdf', 'Same (2).pdf', 'Other.pdf'});
+      expect(Directory('${dir.path}/out').listSync().map((e) => e.path.split(RegExp(r'[/\\]')).last).toSet(), {'Same.pdf', 'Same (2).pdf', 'Other.pdf'});
       expect(done.message, contains('Exported 3 notes'));
       expect(done.message, contains('1 locked note was skipped'));
       expect(seen.last, 4);

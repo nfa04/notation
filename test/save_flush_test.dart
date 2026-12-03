@@ -11,6 +11,8 @@ import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -23,7 +25,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('flush_');
   });
   tearDown(() async {
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   Future<void> open(WidgetTester tester, {bool withFiles = true}) async {

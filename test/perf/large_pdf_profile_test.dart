@@ -34,6 +34,7 @@ import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../support/native_libs.dart';
+import '../support/temp_dir.dart';
 
 final _on = Platform.environment['PROFILE_PDF'] == '1';
 int _mb(int bytes) => bytes ~/ (1 << 20);
@@ -307,7 +308,7 @@ void main() {
         await stalled('[$kind] createNoteFromPdf (${_mb(file().lengthSync())} MB)', () async {
           await createNoteFromPdf(repo, file().path, directory: copyDir);
         });
-        copyDir.deleteSync(recursive: true);
+        deleteTreeSync(copyDir);
       });
 
       test('exporting with annotations (mergeOverlay)', skip: skip, () async {

@@ -17,6 +17,8 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/history_panel.dart' show madeByAssistant, versionTitle;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 DrawingStroke line(String id, double y) =>
     DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)]);
 
@@ -45,7 +47,7 @@ void main() {
   tearDown(() async {
     history.dispose();
     await db.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   Future<NoteData> note() async => (await notes.loadNote(id))!;

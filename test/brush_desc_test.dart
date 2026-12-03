@@ -20,6 +20,7 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'brush_look_frozen_test.dart' show lookOf, sampleStroke;
+import 'support/temp_dir.dart';
 
 String look(Brush b, [double width = 10]) => lookOf(b.shape(sampleStroke('desc-look', width)));
 
@@ -837,7 +838,7 @@ void main() {
     tearDown(() async {
       await dbA.close();
       await dbB.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
 
     Future<String> drawnWith(BrushDesc d, {String? also}) async {

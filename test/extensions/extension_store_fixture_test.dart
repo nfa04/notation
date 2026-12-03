@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/extensions/extension_store.dart';
 
+import '../support/temp_dir.dart';
+
 /// The same check as "the real store repository" of extension_store_test.dart (what the store publishes must be what this app accepts),
 /// on a store folder that this test makes itself and signs with a key of its own, so it runs everywhere and not only where the store's
 /// repository lies next to this one. The folder has the layout of the real one: `store.pub`, `data/head.json` and `.sig`,
@@ -77,7 +79,7 @@ void main() {
   late String pub;
 
   tearDown(() async {
-    if (dir.existsSync()) await dir.delete(recursive: true);
+    if (dir.existsSync()) await deleteTree(dir);
   });
 
   test('a store folder signed by its key is accepted, and every zip in it matches its entry and is taken by the app', () async {
@@ -113,7 +115,7 @@ void main() {
     final stranger = await Ed25519().newKeyPair();
     (dir, pub) = await _makeStore(['alpha-ext'], signWith: stranger);
     await expectLater(_client(_answerFrom(dir), pub).page(), throwsA(isA<StoreException>().having((e) => e.message, 'message', contains('not signed'))));
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
 
     (dir, pub) = await _makeStore(['alpha-ext']);
     final entry = File('${dir.path}/data/entries/alpha-ext.json');

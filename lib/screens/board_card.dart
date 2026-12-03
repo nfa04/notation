@@ -21,6 +21,7 @@ class BoardCardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final i = info;
     final gone = i != null && !i.exists;
     final stripe = i == null || gone ? scheme.outline : i.colour;
@@ -32,7 +33,7 @@ class BoardCardView extends StatelessWidget {
         color: gone ? scheme.surfaceContainerHighest : scheme.surface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2.5 : 1),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: selected ? 0.22 : 0.10), blurRadius: selected ? 8 : 4, offset: const Offset(0, 1))],
+        boxShadow: [BoxShadow(color: scheme.shadow.withValues(alpha: selected ? 0.22 : 0.10), blurRadius: selected ? 8 : 4, offset: const Offset(0, 1))],
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -50,17 +51,17 @@ class BoardCardView extends StatelessWidget {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: gone ? scheme.onSurfaceVariant : scheme.onSurface, fontStyle: gone ? FontStyle.italic : FontStyle.normal),
+                      style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: gone ? scheme.onSurfaceVariant : scheme.onSurface, fontStyle: gone ? FontStyle.italic : FontStyle.normal),
                     ),
                   ),
                 ]),
                 if (!gone && i != null && i.preview.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text.verbatim(i.preview, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.3, color: scheme.onSurfaceVariant)),
+                  Text.verbatim(i.preview, maxLines: 3, overflow: TextOverflow.ellipsis, style: text.bodySmall?.copyWith(height: 1.3, color: scheme.onSurfaceVariant)),
                 ],
                 if (!gone && i?.folder != null) ...[
                   const SizedBox(height: 6),
-                  Text.verbatim(i!.folder!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: i.colour)),
+                  Text.verbatim(i!.folder!, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.labelSmall?.copyWith(color: i.colour)),
                 ],
                 if (gone && onRemove != null) ...[
                   const SizedBox(height: 4),

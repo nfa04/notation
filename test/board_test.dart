@@ -25,6 +25,8 @@ import 'package:notes/screens/board_new.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 TextBoxWidgetModel _card(String id, String noteId, String title, Offset at) =>
     TextBoxWidgetModel(id: id, position: at, size: const Size(noteCardWidth, noteCardHeight), initialText: noteCardText(noteId, title));
 
@@ -321,7 +323,7 @@ void main() {
     testWidgets('the picture of a board draws the cards and the connector without errors', (tester) async {
       await open(tester);
       final dir = Directory.systemTemp.createTempSync('boardexport');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      addTearDown(() => deleteTreeSync(dir));
       String? problem = 'not run';
       var done = false;
       final state = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;

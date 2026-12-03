@@ -15,6 +15,8 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/speech/read_aloud.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/temp_dir.dart';
+
 class FakePlayer extends ChangeNotifier implements SoundPlayer {
   @override
   String? path;
@@ -113,7 +115,7 @@ void main() {
     });
     addTearDown(() => tester.runAsync(() async {
           await db.close();
-          await dir.delete(recursive: true);
+          await deleteTree(dir);
         }));
   }
 

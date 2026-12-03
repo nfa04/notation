@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/repo_changes.dart';
 
+import '../support/temp_dir.dart';
 import 'harness.dart';
 
 /// What the sync writes straight into the library reaches the lists on screen: it is announced on the repository hub.
@@ -22,7 +23,7 @@ void main() {
     for (final d in [x, b]) {
       await d.db.close();
     }
-    await root.delete(recursive: true);
+    await deleteTree(root);
   });
 
   test('taking a note over announces it', () async {

@@ -11,6 +11,7 @@ import 'package:notes/screens/sync_now_button.dart';
 
 import '../devicesync/fakes.dart';
 import '../devicesync/harness.dart';
+import '../support/temp_dir.dart';
 import 'fake_share_provider.dart';
 
 void main() {
@@ -65,7 +66,7 @@ void main() {
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await a.db.close();
-      await root.delete(recursive: true);
+      await deleteTree(root);
     });
   }
 

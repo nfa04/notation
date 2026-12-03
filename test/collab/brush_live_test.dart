@@ -14,6 +14,7 @@ import 'package:notes/models/brush_desc.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import '../brush_look_frozen_test.dart' show lookOf;
+import '../support/temp_dir.dart';
 
 DrawingStroke stroke(String brush, {String? id}) =>
     DrawingStroke(id: id, color: Colors.black, width: 4, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, 30.0 + i)], brush: brush);
@@ -220,7 +221,7 @@ void main() {
       }
       toClose.clear();
       drawnWith.clear();
-      dir.deleteSync(recursive: true);
+      deleteTreeSync(dir);
     });
 
     Future<void> settle() async {

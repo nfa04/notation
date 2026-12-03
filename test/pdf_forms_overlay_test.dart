@@ -6,11 +6,12 @@ import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'pdf_forms_fixture.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   test('the fields of a PDF are read with where they are, and written back with values, filled in or flattened', () async {
     final dir = await Directory.systemTemp.createTemp('forms_overlay_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final bytes = Uint8List.fromList(await (await formPdf(dir)).readAsBytes());
 
     final fields = readFormFields(bytes);
@@ -52,7 +53,7 @@ void main() {
     if (!pdfium.existsSync()) return;
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;
     final dir = await Directory.systemTemp.createTemp('forms_overlay_');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTree(dir));
     final bytes = Uint8List.fromList(await (await formPdf(dir)).readAsBytes());
     final flat = mergeOverlay(bytes, null, formValues: {
       'name': ['Ada Lovelace'],

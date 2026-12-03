@@ -16,6 +16,8 @@ import 'package:notes/data/note_pdfs.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/pdf/pdf_pages.dart';
 
+import '../support/temp_dir.dart';
+
 DrawingStroke line(double y) => DrawingStroke(color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(10.0 + i * 5, y + i)]);
 
 /// A note on one device, as an editor would hold it.
@@ -76,7 +78,7 @@ void main() {
       await s.end();
       s.dispose();
     }
-    dir.deleteSync(recursive: true);
+    deleteTreeSync(dir);
   });
 
   Future<(CollabSession, Screen, Completer<Welcome>)> join({String name = 'Ben', SessionInvite? with_}) async {

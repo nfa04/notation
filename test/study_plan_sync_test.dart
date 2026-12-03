@@ -13,6 +13,7 @@ import 'package:notes/review/study_planner.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_study_calendar.dart';
+import 'support/temp_dir.dart';
 
 /// One device: its own database (settings, to-dos, cards), calendars and planner.
 class _Device {
@@ -83,7 +84,7 @@ void main() {
   tearDown(() async {
     await a.close();
     await b.close();
-    await dir.delete(recursive: true);
+    await deleteTree(dir);
   });
 
   Future<StudyPlanEntry> approve(_Device d, StudyPlanEntry e) async => d.planner.approve(await d.planner.propose(e));
