@@ -340,7 +340,8 @@ void main() {
       };
       text = FakeReader((s) => s.first.id.startsWith('a') ? 'one' : s.first.id.startsWith('b') ? 'two' : 'three');
       final p = make(t: text);
-      await until(() => text.calls.length >= 3);
+      // (the third read is asked for before what it gives is kept: wait for that, not for the asking, or a slow machine looks too early)
+      await until(() => text.calls.length >= 3 && p.lookupText(page[0]!.reversed) != null);
       expect(p.lookupText(page[0]!.reversed), 'one two\nthree');
       expect(p.lookupText([...word('a', 100, 100), ...word('b', 330, 105)].take(7)), isNull, reason: 'a block with a stroke missing: not what was read');
     });
