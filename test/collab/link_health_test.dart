@@ -159,7 +159,8 @@ void main() {
     ben.link.down = true; // (and stays away)
     await ben.link.cut();
     await waitUntil(() => host.participants.length == 2, 'Ben is gone');
-    expect(ben.session.linkBand, isNot(LinkBand.good));
+    // (the host has let go of Ben when Ben's own end has not yet heard that the link closed: it is shown as not good a moment later)
+    await waitUntil(() => ben.session.linkBand != LinkBand.good, 'Ben no longer shows a good link');
   });
 
   group('a link that watches itself (as a WebRTC connection does)', () {

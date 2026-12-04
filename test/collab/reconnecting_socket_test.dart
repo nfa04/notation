@@ -140,9 +140,12 @@ void main() {
       await server.stop();
       await until(() => !s.isUp);
       await Future<void>.delayed(const Duration(milliseconds: 150)); // (it tries, and fails)
+      // (a count of exactly two would miss a connection that was made again once more before, or just after, the server came back
+      // on a slow machine: what counts is that a connection is made to the new server, and is up)
+      final before = ups;
       server = ScriptedServer();
       await server.start(port);
-      await until(() => ups == 2);
+      await until(() => ups > before && server.connections >= 1 && s.isUp);
     });
 
     test('a connection that is not to be made again stays gone, and says so', () async {

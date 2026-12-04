@@ -413,6 +413,6 @@ void main() {
         }
         await settle();
       }
-    });
+    }, timeout: const Timeout(Duration(minutes: 3))); // (12 rounds of three devices syncing: about 15 s on one CPU, over the 30 s of a slow CI runner)
   });
 }
