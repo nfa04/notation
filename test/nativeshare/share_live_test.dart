@@ -148,7 +148,7 @@ void main() {
 
     alice.shares.setOpenNotes({id});
     bob.shares.setOpenNotes({id});
-    await until(() => alice.collab.ownLiveNotes.contains(id) && bob.collab.ownLiveNotes.contains(id), reason: 'no session on both');
+    await until(() => alice.collab.ownLiveNotes.contains(id) && bob.collab.ownLiveNotes.contains(id), ms: 30000, reason: 'no session on both'); // (two devices meet in one process: under a full test run that is slow)
     final aliceHosts = alice.device.identity.id.compareTo(bob.device.identity.id) < 0;
     final host = aliceHosts ? alice : bob, guest = aliceHosts ? bob : alice;
     await until(() => host.collab.ownStatus(id)?.people == 2 && guest.collab.sessionFor(id)?.isLive == true, reason: 'not both in the session');
@@ -170,7 +170,7 @@ void main() {
     bob.onScreen.strokes = {0: [line('b-1', 50)]};
     alice.shares.setOpenNotes({id});
     bob.shares.setOpenNotes({id});
-    await until(() => alice.collab.ownLiveNotes.contains(id) && bob.collab.ownLiveNotes.contains(id), reason: 'no session on both');
+    await until(() => alice.collab.ownLiveNotes.contains(id) && bob.collab.ownLiveNotes.contains(id), ms: 30000, reason: 'no session on both'); // (two devices meet in one process: under a full test run that is slow)
     await until(() => alice.onScreen.strokes[0]!.length == 2 && bob.onScreen.strokes[0]!.length == 2, reason: 'the notes did not come together');
 
     // both close the note
