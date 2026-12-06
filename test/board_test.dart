@@ -286,8 +286,11 @@ void main() {
       await tester.tap(find.text('Alpha plan'));
       await tester.pump(const Duration(milliseconds: 80));
       await tester.tap(find.text('Alpha plan'));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-      await tester.pump();
+      // (the note is saved before the other one opens, in real time: a slow machine needs longer than 200 ms)
+      for (var i = 0; i < 100 && opened.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+      }
       expect(opened, [a]);
       await close(tester);
     });

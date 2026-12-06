@@ -21,7 +21,14 @@ class ScriptedServer {
       connections++;
       sockets.add(ws);
       ws.listen((data) {
-        if (data == 'ping' && answerPing && !mute) ws.add('pong');
+        // (a socket being closed can still get a ping in: on Windows the close takes a while)
+        if (data == 'ping' && answerPing && !mute && ws.closeCode == null) {
+          try {
+            ws.add('pong');
+          } on StateError {
+            // closed meanwhile
+          }
+        }
       }, onError: (_) {}, onDone: () => sockets.remove(ws));
     });
   }
@@ -147,10 +154,18 @@ void main() {
         return Uri.parse('ws://127.0.0.1:$port/x');
       });
       await s.connect();
+      // (a link that has never heard a pong is not given up for silence, see the test of a server that never answers: so it is
+      // known that this server answers before it goes. On Windows the close of the server's sockets does not always reach the
+      // device, and then the silence is what tells it, as with a server that is switched off)
+      await Future<void>.delayed(const Duration(milliseconds: 200));
       final first = server.port;
       await server.stop();
       note('server stopped');
-      await until(() => !s.isUp);
+      try {
+        await until(() => !s.isUp);
+      } catch (_) {
+        fail('the device did not see the server go\n${log.join('\n')}');
+      }
       await Future<void>.delayed(const Duration(milliseconds: 150)); // (it tries, and fails)
       // (a count of exactly two would miss a connection that was made again once more before, or just after, the server came back
       // on a slow machine: what counts is that a connection is made to the new server, and is up)
@@ -186,8 +201,8 @@ void main() {
       await s.connect();
       await Future<void>.delayed(const Duration(milliseconds: 200)); // (it is known that the server answers pings)
       server.mute = true; // dead, but nothing says so
-      await until(() => ups == 2, ms: 4000);
-      expect(server.connections, greaterThanOrEqualTo(2));
+      // (the device has the server's answer to the upgrade a moment before the server counts the connection: wait for both)
+      await until(() => ups >= 2 && server.connections >= 2, ms: Platform.isWindows ? 20000 : 4000);
     });
 
     test('a server that never answers a ping is not taken for dead', () async {

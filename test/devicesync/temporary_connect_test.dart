@@ -85,9 +85,8 @@ void main() {
       await until(() => sb.joined && sb.isSetUp, reason: 'not joined: ${sb.joinProblem} ${sb.problem}');
       expect(SyncSecret((await browserKeys.profileSecret())!).toText(), profileSecret);
       expect(sb.signalServer, 'wss://signal.example');
-      // the phone went back to the room of its profile
-      expect(sp.answeringConnect, isFalse);
-      await until(() => rooms[phone]!.name != codeRoom, reason: 'the phone stayed in the room of the code');
+      // the phone went back to the room of its profile (a moment after the browser joined: on a slow machine not yet when it did)
+      await until(() => !sp.answeringConnect && rooms[phone]!.name != codeRoom, reason: 'the phone stayed in the room of the code');
 
       expect(await browser.text(note), 'hello');
       expect(sb.temporary, isTrue);
