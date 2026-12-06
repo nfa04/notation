@@ -15,6 +15,17 @@ import '../devicesync/sync_keys.dart';
 /// A device connects with a WebSocket to `/live/<room>`, where room is 32 hex digits. The protocol,
 /// and two more implementations (Node, Cloudflare Workers), are in `tool/signaling/`.
 class SignalingServer {
+  /// Sends [message] on [socket] if it is still open. A socket the server is closing (a silent one it dropped, one over the limit) can
+  /// still hand in a message, and an answer on it would throw where nothing catches it (seen on Windows, where a close takes longer).
+  static void _send(WebSocket socket, Object message) {
+    if (socket.readyState != WebSocket.open) return;
+    try {
+      socket.add(message);
+    } on StateError {
+      // closed between the look and the send
+    }
+  }
+
   final int port;
   final int maxPeersPerRoom;
   final int maxMessageBytes;
@@ -125,15 +136,15 @@ class SignalingServer {
           return;
         }
         if (data == 'ping') {
-          socket.add('pong'); // (how a client tells a connection that died without closing from one that is quiet)
+          _send(socket, 'pong'); // (how a client tells a connection that died without closing from one that is quiet)
           return;
         }
         if (data == '{"s":"ice"}') {
-          socket.add(_relayAnswer());
+          _send(socket, _relayAnswer());
           return;
         }
         for (final other in room.toList()) {
-          if (!identical(other, socket) && other.readyState == WebSocket.open) other.add(data);
+          if (!identical(other, socket)) _send(other, data);
         }
       },
       onDone: () {
@@ -164,7 +175,7 @@ class SignalingServer {
     waiting.add(socket);
     final random = Random.secure();
     final nonce = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-    socket.add(jsonEncode({'s': 'challenge', 'n': nonce}));
+    _send(socket, jsonEncode({'s': 'challenge', 'n': nonce}));
     var authenticated = false;
     final deadline = Timer(authTimeout, () {
       if (!authenticated) socket.close(WebSocketStatus.policyViolation, 'no proof');
@@ -207,21 +218,21 @@ class SignalingServer {
           waiting.remove(socket);
           room.add(socket);
           _heard[socket] = DateTime.now();
-          socket.add(jsonEncode({'s': 'ready'}));
+          _send(socket, jsonEncode({'s': 'ready'}));
           return;
         }
         _heard[socket] = DateTime.now();
         _dropSilent(roomName);
         if (data == 'ping') {
-          socket.add('pong');
+          _send(socket, 'pong');
           return;
         }
         if (data == '{"s":"ice"}') {
-          socket.add(_relayAnswer());
+          _send(socket, _relayAnswer());
           return;
         }
         for (final other in (_syncRooms[roomName] ?? const <WebSocket>{}).toList()) {
-          if (!identical(other, socket) && other.readyState == WebSocket.open) other.add(data);
+          if (!identical(other, socket)) _send(other, data);
         }
       },
       onDone: forget,
@@ -238,7 +249,7 @@ class SignalingServer {
   /// is not waited for until it misses its signs of life.
   void _left(Set<WebSocket> room) {
     for (final other in room.toList()) {
-      if (other.readyState == WebSocket.open) other.add('{"s":"left"}');
+      _send(other, '{"s":"left"}');
     }
   }
 
