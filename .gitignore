@@ -56,3 +56,6 @@ app.*.map.json
 
 # Pages of the owner's own notes for local layout tests (test/ink_layout_test.dart): never commit them
 /test/fixtures/ink_layout_private/
+
+# the Google Drive app registrations for local builds (docs/google-drive-setup.md); never committed
+google_drive.json

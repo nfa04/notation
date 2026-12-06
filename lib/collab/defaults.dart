@@ -33,16 +33,19 @@ const String oneDriveClientId = '';
 /// client of their own). The steps, the scope (`drive.file` only) and where each value goes are in docs/google-drive-setup.md.
 ///
 /// * Linux, Windows and macOS: client type "Desktop app" (the return is a short-lived loopback address `http://127.0.0.1:<port>`).
-///   Google hands such a client a "secret" that its token address asks for; it is not a secret that protects anything (the app ships
-///   with it), which is why it is allowed to be here.
+///   Google hands such a client a "secret" that its token address asks for; it protects nothing (the app ships with it), but it is
+///   kept out of the source all the same.
 /// * Android: client type "Android" (package name + SHA-1 of the signing key); no secret.
 /// * iOS: client type "iOS" (bundle id); no secret.
 ///
+/// None of them is written here: a build is given them with `--dart-define-from-file` (the release builds make that file from the
+/// repository's secrets with tool/google_drive_build.sh; a local build can use a git-ignored google_drive.json, see the docs).
+///
 /// The browser version is not offered Google Drive (Google needs an https return address of a page of the app's own for it).
-const String googleDriveDesktopClientId = '';
-const String googleDriveDesktopClientSecret = '';
-const String googleDriveAndroidClientId = '';
-const String googleDriveIosClientId = '';
+const String googleDriveDesktopClientId = String.fromEnvironment('GOOGLE_DRIVE_DESKTOP_CLIENT_ID');
+const String googleDriveDesktopClientSecret = String.fromEnvironment('GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET');
+const String googleDriveAndroidClientId = String.fromEnvironment('GOOGLE_DRIVE_ANDROID_CLIENT_ID');
+const String googleDriveIosClientId = String.fromEnvironment('GOOGLE_DRIVE_IOS_CLIENT_ID');
 
 /// The registration of this build for the kind of device that runs it: the client id (empty when none) and the secret (empty when the
 /// client type has none).

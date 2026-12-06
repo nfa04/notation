@@ -1,10 +1,10 @@
 # Google Drive: registering the app
 
 Notation can sync the library through a folder of your Google Drive and keep sealed copies of shared notes there. Like Dropbox and
-OneDrive it needs an **app registration** of its own, here a Google Cloud project with OAuth clients. Until the client ids are in
-`lib/collab/defaults.dart`, Google Drive is listed in the settings as "not set up in this build" (a person can still enter a client of
-their own there). Nothing is hard-wired: the values below are plain constants in that file, like `dropboxAppKey` and `oneDriveClientId`
-(there is no `--dart-define` for them).
+OneDrive it needs an **app registration** of its own, here a Google Cloud project with OAuth clients. The client ids and the desktop
+secret are **not in the repository**: a build is given them with `--dart-define-from-file` (see "Giving a build the registration"
+below). A build without them lists Google Drive in the settings as "not set up in this build" (a person can still enter a client of
+their own there).
 
 ## What the app asks for, and why only that
 
@@ -54,11 +54,11 @@ Everything is at <https://console.cloud.google.com/>. Use a Google account that 
 
 One client per kind of device, because Google ties the return address to the client type:
 
-| Where the app runs | Client type | What to enter | Goes into (`lib/collab/defaults.dart`) |
+| Where the app runs | Client type | What to enter | Repository secret / key in `google_drive.json` |
 | --- | --- | --- | --- |
-| Linux, Windows, macOS | **Desktop app** | name only | `googleDriveDesktopClientId` and `googleDriveDesktopClientSecret` |
-| Android | **Android** | package name `io.github.nfa04.notation` and the **SHA-1** of the signing key (see below) | `googleDriveAndroidClientId` |
-| iOS | **iOS** | bundle id `io.github.nfa04.notation` | `googleDriveIosClientId` |
+| Linux, Windows, macOS | **Desktop app** | name only | `GOOGLE_DRIVE_DESKTOP_CLIENT_ID` and `GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET` |
+| Android | **Android** | package name `io.github.nfa04.notation` and the **SHA-1** of the signing key (see below) | `GOOGLE_DRIVE_ANDROID_CLIENT_ID` |
+| iOS | **iOS** | bundle id `io.github.nfa04.notation` | `GOOGLE_DRIVE_IOS_CLIENT_ID` |
 | Web (browser build) | not offered | - | - |
 
 * **Desktop app.** The app listens for one request on `http://127.0.0.1:<random port>` while the person signs in
@@ -75,7 +75,24 @@ One client per kind of device, because Google ties the return address to the cli
   tick **Enable custom URI scheme**.
 * **iOS.** Bundle id as in `ios/Runner.xcodeproj` (`io.github.nfa04.notation`); App Store ID and Team ID are optional.
 
-If the client ids differ between debug and release or per store, build with the matching `defaults.dart`.
+If the client ids differ between debug and release or per store, give each build its own `google_drive.json`.
+
+### Giving a build the registration
+
+* **Release builds (GitHub Actions).** Add the four values as repository secrets (Settings → Secrets and variables → Actions):
+  `GOOGLE_DRIVE_DESKTOP_CLIENT_ID`, `GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET`, `GOOGLE_DRIVE_ANDROID_CLIENT_ID`, `GOOGLE_DRIVE_IOS_CLIENT_ID`.
+  `.github/workflows/builds.yml` runs `tool/google_drive_build.sh`, which writes them to a defines file on the runner for every desktop
+  and phone build and sets the phones' return schemes (step 5) there too. Nothing is written into the repository; the job log says only
+  which of them are set.
+* **Local builds.** Put the same keys in a `google_drive.json` at the top of the repository (it is git-ignored):
+  `{"GOOGLE_DRIVE_DESKTOP_CLIENT_ID": "...", "GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET": "...", "GOOGLE_DRIVE_ANDROID_CLIENT_ID": "...", "GOOGLE_DRIVE_IOS_CLIENT_ID": "..."}`
+  and build or run with `--dart-define-from-file=google_drive.json`. For a phone also set the return scheme as in step 5 (the script
+  does both: `GOOGLE_DRIVE_ANDROID_CLIENT_ID=... bash tool/google_drive_build.sh google_drive.json`, but then do not commit the
+  changes it makes to `android/gradle.properties` and `ios/Flutter/Release.xcconfig`).
+* The file from the Cloud Console (`client_secret_....json`) is not used as it is: copy `client_id` and `client_secret` out of it.
+
+The desktop secret is in every desktop build all the same (Google says the secret of an installed app is not confidential); keeping it
+out of the source only keeps it off the public repository.
 
 ### 5. The return scheme on Android and iOS
 
@@ -108,7 +125,8 @@ devices through the device sync like Dropbox's and OneDrive's (sealed, never thr
 
 * `lib/collab/google_drive_storage.dart`: sign-in (PKCE through `PkceOAuth`), the sync folder, sealed copies.
 * `lib/collab/loopback_redirect.dart`: the loopback return for computers.
-* `lib/collab/defaults.dart`: the client ids (empty in the repository).
+* `lib/collab/defaults.dart`: the client ids, read with `String.fromEnvironment` (nothing in the repository).
+* `tool/google_drive_build.sh`: turns the secrets into the defines file and the phones' return schemes on a build machine.
 * `lib/devicesync/app_accounts.dart`: account handover (`googledrive`).
 * Tests: `test/collab/google_drive_storage_test.dart` against `test/collab/fake_google_drive.dart` (a stand-in of the API; the real
   service has not been tried, which is the first thing to do once the clients exist: sign in, sync two devices, share a copy).

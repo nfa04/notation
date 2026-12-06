@@ -64,6 +64,15 @@ on:
         required: false
       ASC_KEY_P8:
         required: false
+      # the Google Drive app registrations (docs/google-drive-setup.md); without them Drive says it is not set up in the build
+      GOOGLE_DRIVE_DESKTOP_CLIENT_ID:
+        required: false
+      GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET:
+        required: false
+      GOOGLE_DRIVE_ANDROID_CLIENT_ID:
+        required: false
+      GOOGLE_DRIVE_IOS_CLIENT_ID:
+        required: false
 
 # one run per branch. A newer push cancels the run before it on a pull request, but not on main: the Android build takes
 # a quarter of an hour, so a push during it would cancel it every time (the newer run then waits for the older to finish).
@@ -73,6 +82,11 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.47.7 # keep in step with ci.yml
+  # read by tool/google_drive_build.sh, which turns them into the defines file each build is given (never into the repository)
+  GOOGLE_DRIVE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_DESKTOP_CLIENT_ID }}
+  GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_DESKTOP_CLIENT_SECRET }}
+  GOOGLE_DRIVE_ANDROID_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_ANDROID_CLIENT_ID }}
+  GOOGLE_DRIVE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_IOS_CLIENT_ID }}
   # The downloads count against the storage of the account (2 GB on Pro) until they expire, so keep them short.
   # Pull requests only build, they upload nothing.
   RETENTION_DAYS: 3
@@ -116,7 +130,9 @@ jobs:
           path: ~/.cocoapods
           key: pods-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
           restore-keys: pods-${{ runner.os }}-
-      - run: ${{ matrix.command }}
+      - run: |
+          bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
+          ${{ matrix.command }} --dart-define-from-file="$RUNNER_TEMP/drive.json"
       # an .ipa is a zip with Payload/<app>.app in it; this one is unsigned, so it has to be re-signed (AltStore, Sideloadly, Xcode) to run
       - name: Pack the unsigned .ipa
         if: matrix.platform == 'ios'
@@ -161,7 +177,8 @@ jobs:
             <key>uploadSymbols</key><true/>
           </dict></plist>
           PLIST
-          flutter build ipa --release --dart-define=STORE_BUILD=true --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
+          bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
+          flutter build ipa --release --dart-define=STORE_BUILD=true --dart-define-from-file="$RUNNER_TEMP/drive.json" --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
           cp build/ios/ipa/*.ipa notation-ios-appstore.ipa
           git checkout ios/Flutter/Release.xcconfig
       # Uploads it to App Store Connect (TestFlight) when an App Store Connect API key is there too.
@@ -300,7 +317,10 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: |
+          bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
+          flutter build windows --release --dart-define-from-file="$RUNNER_TEMP/drive.json"
+        shell: bash
       # Signs notation.exe (and later the installer) with the code-signing certificate of the secrets (docs/releasing.md); without them both stay unsigned.
       - name: Install the Windows signing certificate
         if: env.WINDOWS_CERT_PFX != ''
@@ -405,7 +425,8 @@ jobs:
           trap 'kill $monitor' EXIT
           build=$(sed -n 's/^version: [0-9.]*+\([0-9]*\).*/\1/p' pubspec.yaml)
           args="${{ matrix.build_args }}"
-          flutter build apk --release ${args/ARM64/$((build + 2000))}
+          bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
+          flutter build apk --release --dart-define-from-file="$RUNNER_TEMP/drive.json" ${args/ARM64/$((build + 2000))}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
@@ -430,7 +451,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev liblzma-dev
       - run: flutter pub get
-      - run: flutter build linux --release
+      - run: |
+          bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
+          flutter build linux --release --dart-define-from-file="$RUNNER_TEMP/drive.json"
       # a tarball, because an artifact would lose the executable bit; the flatpak job unpacks it
       - run: tar -czf notation-linux-x64.tar.gz -C build/linux/x64/release bundle
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
