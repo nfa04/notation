@@ -154,10 +154,10 @@ void main() {
       final block = clusterStrokes(0, strokes[0]!).single;
       final r = await checking();
       r.prefetcher!.changed();
-      await until(() => formulas.calls.length == 2);
-      // (and the text of both rows: on a slow machine the formulas can be in before the second row's text is, and what is saved
-      // then lacks it, so the next opening reads that row again, which is right)
-      await until(() => r.prefetcher!.lookupText(strokes[0]!) == 'x = 1\ny = 2');
+      // (both formulas are *in*, not only asked for, and the text of both rows: on a slow machine a reading that was asked for is
+      // not in yet, and what is saved then lacks it, so the next opening reads that again, which is right)
+      await until(() => formulas.calls.length == 2 && r.prefetcher!.toKeep().formulas.length == 2 && r.prefetcher!.lookupText(strokes[0]!) == 'x = 1\ny = 2', ms: 20000);
+      expect(r.prefetcher!.toKeep().formulas.length, 2, reason: 'both formulas were read');
       await r.saveReadings();
       final (_, read, alive) = saved.single;
       expect(read.single.key, block.key, reason: 'by block, as the search and the PDF text have it');
@@ -170,10 +170,10 @@ void main() {
     test('opened again, nothing is read: not the text, not the formulas', () async {
       var r = await checking();
       r.prefetcher!.changed();
-      await until(() => formulas.calls.length == 2);
-      // (and the text of both rows: on a slow machine the formulas can be in before the second row's text is, and what is saved
-      // then lacks it, so the next opening reads that row again, which is right)
-      await until(() => r.prefetcher!.lookupText(strokes[0]!) == 'x = 1\ny = 2');
+      // (both formulas are *in*, not only asked for, and the text of both rows: on a slow machine a reading that was asked for is
+      // not in yet, and what is saved then lacks it, so the next opening reads that again, which is right)
+      await until(() => formulas.calls.length == 2 && r.prefetcher!.toKeep().formulas.length == 2 && r.prefetcher!.lookupText(strokes[0]!) == 'x = 1\ny = 2', ms: 20000);
+      expect(r.prefetcher!.toKeep().formulas.length, 2, reason: 'both formulas were read');
       await r.saveReadings();
       r.dispose();
       kept = {for (final t in saved.last.$2) t.key: t.text};

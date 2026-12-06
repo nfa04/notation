@@ -81,9 +81,9 @@ void main() {
     });
 
     ReconnectingSocket socketFor(int port,
-        {bool persistent = true, bool handshake = false, void Function(SocketLink, String)? onFrame, void Function()? onUp, void Function(bool)? onDown, Duration pingEvery = const Duration(milliseconds: 50), Duration deadAfter = const Duration(milliseconds: 200)}) {
+        {Future<Uri> Function()? address, bool persistent = true, bool handshake = false, void Function(SocketLink, String)? onFrame, void Function()? onUp, void Function(bool)? onDown, Duration pingEvery = const Duration(milliseconds: 50), Duration deadAfter = const Duration(milliseconds: 200)}) {
       final s = ReconnectingSocket(
-        address: () async => Uri.parse('ws://127.0.0.1:$port/x'),
+        address: address ?? () async => Uri.parse('ws://127.0.0.1:$port/x'),
         persistent: persistent,
         handshake: handshake,
         refusal: 'refused',
@@ -134,18 +134,38 @@ void main() {
 
     test('a server that was away is waited for, and found when it is back', () async {
       var ups = 0;
-      final s = socketFor(server.port, onUp: () => ups++);
+      var port = server.port;
+      // (what the socket does, with the time, so that a run that fails says where it got stuck)
+      final started = DateTime.now();
+      final log = <String>[];
+      void note(String what) => log.add('${DateTime.now().difference(started).inMilliseconds} ms: $what');
+      final s = socketFor(server.port, onUp: () {
+        ups++;
+        note('up ($ups)');
+      }, onDown: (retrying) => note('down, retrying $retrying'), address: () async {
+        note('asks for the address: port $port');
+        return Uri.parse('ws://127.0.0.1:$port/x');
+      });
       await s.connect();
-      final port = server.port;
+      final first = server.port;
       await server.stop();
+      note('server stopped');
       await until(() => !s.isUp);
       await Future<void>.delayed(const Duration(milliseconds: 150)); // (it tries, and fails)
       // (a count of exactly two would miss a connection that was made again once more before, or just after, the server came back
       // on a slow machine: what counts is that a connection is made to the new server, and is up)
       final before = ups;
       server = ScriptedServer();
-      await server.start(port);
-      await until(() => ups > before && server.connections >= 1 && s.isUp);
+      // (on Windows the port of the server that was stopped is not taken again: the socket is told where the new one is, which it
+      // asks for at every connection, as it does for a room that changed. Elsewhere the very same address is bound again.)
+      await server.start(Platform.isWindows ? 0 : first);
+      port = server.port;
+      note('new server on port $port');
+      try {
+        await until(() => ups > before && server.connections >= 1 && s.isUp);
+      } catch (_) {
+        fail('${log.join('\n')}\nups $ups (before $before), connections ${server.connections}, isUp ${s.isUp}');
+      }
     });
 
     test('a connection that is not to be made again stays gone, and says so', () async {

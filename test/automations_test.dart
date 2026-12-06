@@ -24,6 +24,26 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'cloudsync/memory_cloud_folder.dart';
 import 'support/temp_dir.dart';
 
+/// Lets what loads from the database (real work, which the fake clock does not move) finish, then settles the frames. It waits for the spinners
+/// to be gone, at most 30 s: a slow runner needs more than a fixed pause, and a spinner that is still turning keeps pumpAndSettle going until it times out.
+Future<void> _loaded(WidgetTester tester, int ms) async {
+  await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+  await tester.pump(const Duration(milliseconds: 50));
+  for (var i = 0; i < 600 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.pumpAndSettle();
+}
+
+/// Waits (real time, at most 30 s) until [finder] finds something.
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 600 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 class _Editor implements NoteEditorHandle {
   final String title;
   String? exported;
@@ -310,8 +330,7 @@ void main() {
         automations: service,
       )),
     ));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 100);
 
     await tester.tap(find.text('Automations'));
     await tester.pumpAndSettle();
@@ -319,15 +338,14 @@ void main() {
     expect(find.textContaining('Nothing automated yet'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('new-automation')));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 100);
+    await _waitFor(tester, find.byKey(const ValueKey('automation-save')));
     // the PDF export needs a folder: Save waits for it
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('automation-save'))).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('automation-dir')), '/tmp/pdfs');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('automation-save')));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 100);
 
     expect(service.all.single.event, AutomationEvent.noteClosed);
     expect(service.all.single.action, AutomationAction.exportPdf);
@@ -336,13 +354,11 @@ void main() {
 
     final id = service.all.single.id;
     await tester.tap(find.byKey(ValueKey('automation-switch-$id')));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 50);
     expect(service.all.single.enabled, isFalse);
 
     await tester.tap(find.byKey(ValueKey('automation-delete-$id')));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 50);
     expect(service.all, isEmpty);
   });
 
@@ -385,12 +401,10 @@ void main() {
         automations: service,
       )),
     ));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 100);
 
     // open the note from the dashboard
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 200);
     await tester.tap(find.text('Lecture 1').first);
     for (var i = 0; i < 60 && (find.byType(FixedPageNoteEditor).evaluate().isEmpty || find.byType(CircularProgressIndicator).evaluate().isNotEmpty); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -409,8 +423,7 @@ void main() {
     expect(pdf.existsSync(), isTrue);
     expect(String.fromCharCodes(pdf.readAsBytesSync().sublist(0, 4)), '%PDF');
     // the automation notes what it did in the database (real work) before the screen moves on
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await _loaded(tester, 300);
     expect(service.all.single.lastResult, startsWith('Exported to'));
   });
 }

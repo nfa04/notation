@@ -90,7 +90,9 @@ jobs:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # (the macOS run of 2026-12-04 was cut off by the 60 minutes with about 95 % of the tests done: one process at a time would make
+    # it longer still, so two stay, and the time is more)
+    timeout-minutes: 100
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -106,8 +108,11 @@ jobs:
       - run: flutter pub get
       # two test processes at a time at most (a process takes 1-3 GB; the runners have 7-14 GB), and not more: parallel processes can
       # fail to load their files while the native assets are being built
+      # --timeout=3x: the limit of a test (30 s unless it says otherwise) is three times as long here: these runners are 3-5 times slower
+      # than a developer's machine, and a test that waits for real work (a database, a socket, a sync of three devices) has failed on
+      # the time alone before. A test that hangs costs a minute and a half instead of half a minute, which is all it costs.
       - name: Tests
-        run: flutter test --concurrency=2
+        run: flutter test --concurrency=2 --timeout=3x
 
   # The tests that need no dart:io, FFI or native library, in Chrome. Which ones: test/web_tests.txt (add a file when nothing it imports,
   # all the way down, has dart:io, dart:ffi or a plugin with native code).

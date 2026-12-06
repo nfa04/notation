@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -65,7 +66,7 @@ Future<(List<int>, int)> _pdf(void Function(pw.PdfGraphics canvas) draw) async {
   final pdf = await PdfDocument.openData(bytes);
   try {
     final image = (await pdf.pages.first.render(fullWidth: _w * _scale, fullHeight: _h * _scale, backgroundColor: 0xffffffff))!;
-    final px = image.pixels; // BGRA
+    final px = Uint8List.fromList(image.pixels); // BGRA (copied: the picture's own memory is freed by dispose, and reading it after that crashed the process)
     image.dispose();
     return ([for (var i = 0; i < px.length; i += 4) 255 - px[i + 1]], bytes.length - before);
   } finally {
