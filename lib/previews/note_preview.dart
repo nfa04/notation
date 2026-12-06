@@ -416,9 +416,11 @@ class NotePreviews {
     await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
     // the pictures of earlier states of this note are not needed any more
     final kept = (await _filesIn(dir))[id] ??= {};
-    for (final old in kept) {
-      if (old != file.path) File(old).delete().catchError((Object _) => File(old));
-    }
+    // (awaited: whoever asked for the new picture finds the old ones gone, and nothing is left deleting after the note is closed)
+    await Future.wait([
+      for (final old in kept)
+        if (old != file.path) File(old).delete().then((_) {}, onError: (Object _) {}),
+    ]);
     kept
       ..clear()
       ..add(file.path);
