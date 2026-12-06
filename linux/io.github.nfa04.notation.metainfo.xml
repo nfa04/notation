@@ -52,6 +52,11 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="0.2.0" date="2026-12-06" type="development">
+      <description>
+        <p>Locked notes are now encrypted, and the whole library can be backed up and restored. Sync merges what two devices changed instead of making copies, keeps its records from growing without end, and can go through Google Drive. New: a command palette, note properties with table and board views, embedded notes and block links, a canvas board, a zoom writing box, links and form filling in imported PDFs, text boxes that show Markdown as you type and continue on the next page, publishing a note as a web page, a Markdown mirror of your notes, and image occlusion cards. Screen readers, the keyboard and right-to-left languages are better supported.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-30" type="development">
       <description>
         <p>Flashcards are scheduled with FSRS, can be cloze cards or a covered part of a page, and sync between devices. A folder can be a course with grades and timed practice exams, and study plans put their sessions in a study calendar. The app has calendars of its own, with repeating events, reminders and people. Audio and video files become transcripts. Extensions can add importers, exporters, commands and blocks. A calmer new look, and French, Spanish and Italian are complete.</p>
