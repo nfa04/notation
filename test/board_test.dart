@@ -283,6 +283,7 @@ void main() {
 
     testWidgets('a double tap on a card opens its note', (tester) async {
       await open(tester);
+      await settleCards(tester); // (a card opens once it knows its note is there: read from the database in real time)
       await tester.tap(find.text('Alpha plan'));
       await tester.pump(const Duration(milliseconds: 80));
       await tester.tap(find.text('Alpha plan'));

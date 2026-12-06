@@ -80,13 +80,16 @@ class BoardController extends ChangeNotifier {
   }
 
   String? _lastTapped;
-  DateTime _lastTapAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Duration? _lastTapAt;
 
-  /// A touch of card [boxId] at [now]: true when it is the second one in a row on that card (a double tap or double click).
-  bool tapped(String boxId, DateTime now) {
-    final second = _lastTapped == boxId && now.difference(_lastTapAt) < const Duration(milliseconds: 400);
+  /// A touch of card [boxId] at [at], the time stamp of the pointer event (when the finger came down, not when the app got round to
+  /// it: a device that is busy after the first tap still sees a quick second one as a double tap): true when it is the second one in
+  /// a row on that card (a double tap or double click).
+  bool tapped(String boxId, Duration at) {
+    final last = _lastTapAt;
+    final second = _lastTapped == boxId && last != null && at - last < const Duration(milliseconds: 400) && at >= last;
     _lastTapped = second ? null : boxId;
-    _lastTapAt = now;
+    _lastTapAt = at;
     return second;
   }
 

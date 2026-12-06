@@ -29,7 +29,7 @@ extension _EditorBoard on _FixedPageNoteEditorState {
             key: ValueKey('note-card-${box.id}'),
             behavior: HitTestBehavior.translucent,
             onPointerDown: (e) {
-              if (_boardCards.tapped(box.id, DateTime.now()) && info != null && info.exists) open();
+              if (_boardCards.tapped(box.id, e.timeStamp) && info != null && info.exists) open();
             },
             child: Container(
               key: _boxKeys.putIfAbsent(box.id, () => GlobalKey()),
