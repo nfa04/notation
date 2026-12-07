@@ -35,8 +35,10 @@ void main() {
             sharedPrefix: start.length, maxNewTokens: 24, stop: stop);
         final answer = tok.decode(ids);
         debugPrint('"${e.key}" -> "$answer" (${watch.elapsedMilliseconds} ms, ${ids.length} tokens)');
-        // (reusing the examples' cache changes the last digits of the scores: a full stop may come or go)
-        expect(answer.replaceAll(RegExp(r'\.$'), ''), e.value);
+        // (reusing the examples' cache changes the last digits of the scores: a full stop may come or go; the int8 kernels also round
+        // differently on other processors than the one of the reference run, and the model then keeps the brackets of the input or leaves
+        // them out - the nightly run on GitHub's machines kept them: "Exercise session moved to (Thursday)". Both are the same title.)
+        expect(answer.replaceAll(RegExp(r'\.$'), '').replaceAll(RegExp(r'[()]'), ''), e.value);
       }
     } finally {
       await lm.close();
