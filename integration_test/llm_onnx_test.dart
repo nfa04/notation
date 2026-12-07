@@ -20,11 +20,19 @@ void main() {
     final lm = OnnxQwen('$dir/model_int8.onnx');
     final stop = {tok.idOf('<|im_end|>')!, tok.idOf('<|endoftext|>')!};
     try {
-      // (input, what a greedy run of the same model gives in Python's ONNX Runtime, reading the examples first and the question after)
+      // What is checked is what the app relies on, not the exact words: a greedy run of an int8 model gives other words on other
+      // processors ("Library renovation closing" on the reference run, "Library closed for renovation" on GitHub's machines;
+      // "Exercise session moved to Thursday" with or without the brackets of the input), and all of those are good titles. A title is good when
+      //  - it is one line of at most 8 words, without quotes around it and without an end mark (a full stop may come or go, the app takes it off),
+      //  - the app would take it: LlmService's acceptTitle (mostly the input's own words, nothing invented, not a date) keeps it,
+      //  - it is about the input: it holds the key words (by their first letters, so "closing" and "closed" both count),
+      //  - and it does not carry the prompt (special tokens, the instructions) into the answer.
+      // An empty answer, the prompt repeated, text in another language or a model that makes things up fails one of these.
+      // (input, the key words a title has to hold)
       const cases = {
-        'Final exam': 'Final exam',
-        'Exercise session moved to (Thursday)': 'Exercise session moved to Thursday',
-        'Please note that the library will be closed for renovation': 'Library renovation closing',
+        'Final exam': ['final', 'exam'],
+        'Exercise session moved to (Thursday)': ['exercise', 'thursday'],
+        'Please note that the library will be closed for renovation': ['library', 'renovation'],
       };
       for (final e in cases.entries) {
         final watch = Stopwatch()..start();
@@ -35,10 +43,16 @@ void main() {
             sharedPrefix: start.length, maxNewTokens: 24, stop: stop);
         final answer = tok.decode(ids);
         debugPrint('"${e.key}" -> "$answer" (${watch.elapsedMilliseconds} ms, ${ids.length} tokens)');
-        // (reusing the examples' cache changes the last digits of the scores: a full stop may come or go; the int8 kernels also round
-        // differently on other processors than the one of the reference run, and the model then keeps the brackets of the input or leaves
-        // them out - the nightly run on GitHub's machines kept them: "Exercise session moved to (Thursday)". Both are the same title.)
-        expect(answer.replaceAll(RegExp(r'\.$'), '').replaceAll(RegExp(r'[()]'), ''), e.value);
+        final title = answer.trim().replaceAll(RegExp(r'\.$'), '');
+        expect(title, isNotEmpty, reason: 'the model wrote nothing for "${e.key}"');
+        expect(title.contains('\n'), isFalse, reason: 'one line: "$title"');
+        expect(title.split(RegExp(r'\s+')).length, lessThanOrEqualTo(8), reason: 'short: "$title"');
+        expect(RegExp(r'^["“„«]|["”“»]$|[.,;:!?]$').hasMatch(title), isFalse, reason: 'no quotes or end marks: "$title"');
+        expect(RegExp(r'<\||assistant|Turn the text').hasMatch(title), isFalse, reason: 'the prompt is not part of the answer: "$title"');
+        expect(acceptTitle(answer, e.key), isNotNull, reason: 'the app would not take "$title" as a title of "${e.key}"');
+        for (final w in e.value) {
+          expect(title.toLowerCase(), contains(w.substring(0, w.length > 5 ? 5 : w.length)), reason: '"$title" is about "${e.key}"');
+        }
       }
     } finally {
       await lm.close();
