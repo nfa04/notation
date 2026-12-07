@@ -8,6 +8,7 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
+import 'package:notes/review/mastery_service.dart';
 import 'package:notes/review/mock_exam.dart';
 import 'package:notes/screens/course_header.dart';
 import 'package:notes/screens/folder_view.dart';
@@ -26,6 +27,7 @@ void main() {
       late NoteRepository repo;
       late CardRepository cards;
       late CourseRepository courses;
+      late MasteryService mastery;
       late String folder;
       await tester.runAsync(() async {
         final dir = await Directory.systemTemp.createTemp('course_phone_');
@@ -34,6 +36,7 @@ void main() {
         repo = NoteRepository(db);
         cards = CardRepository(db);
         courses = CourseRepository(repo.settings);
+        mastery = MasteryService(cards: cards);
         folder = await repo.createFolder('Introduction to Theoretical Computer Science and Formal Languages');
         final lecture = await repo.createNote(title: 'Lecture 1', folderId: folder);
         await cards.addAll(lecture, const [Flashcard('Q1', 'A1'), Flashcard('Q2', 'A2')]);
@@ -61,6 +64,7 @@ void main() {
           onOpenNote: (_) {},
           courses: courses,
           cards: cards,
+          mastery: mastery,
           exams: MockExamRepository(repo.settings),
           events: (from, to) async => [DayEvent(title: 'Theoretical Computer Science - Lecture', start: lectureAt, end: lectureAt.add(const Duration(hours: 2)), allDay: false, calendarName: 'Uni')],
           onAddTask: (title, due) async {},
@@ -82,7 +86,7 @@ void main() {
       expect(find.byType(CourseHeader), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'the header');
       // (the header's buttons are on the screen)
-      for (final key in ['course-review', 'course-mock-exam']) {
+      for (final key in ['course-review', 'course-mock-exam', 'course-recall']) {
         await tester.ensureVisible(find.byKey(ValueKey(key)));
         final r = tester.getRect(find.byKey(ValueKey(key)));
         expect(r.left >= 0 && r.right <= width, isTrue, reason: '$key is across the screen: $r');
@@ -110,6 +114,7 @@ void main() {
         final r = tester.getRect(find.byKey(ValueKey(key)));
         expect(r.left >= 0 && r.right <= width, isTrue, reason: '$key is across the screen: $r');
       }
+      mastery.dispose();
     });
   }
 }

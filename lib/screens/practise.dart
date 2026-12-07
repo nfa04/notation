@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart' hide Text;
+
+import '../data/card_repository.dart';
+import '../l10n/text.dart';
+import '../review/mastery.dart';
+import '../review/study_planner.dart';
+import '../review/study_material.dart';
+import 'review_view.dart';
+
+/// Practises one part of a plan: goes through the cards that are due at its places (those of its pages, as [index] knows them), then,
+/// when the facts of the graphs can make a quiz now, offers the quiz of the part. Without cards only the quiz is offered; with nothing to
+/// do it says so.
+Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, required StudyPlanEntry plan, required StudyUnit unit, required MasteryIndex index, CardRepository? cards, DateTime Function()? clock}) async {
+  final now = (clock ?? DateTime.now)();
+  final ids = cards == null ? const <String>{} : index.dueCardIds(MasteryIndex.placesOfUnit(unit), now);
+  final canQuiz = planner.facts?.canQuiz ?? false;
+  if (ids.isEmpty && !canQuiz) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing is due in this part.')));
+    return;
+  }
+  if (ids.isNotEmpty) {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: cards!, cardIds: ids, clock: clock)));
+  }
+  if (!context.mounted || !canQuiz) return;
+  final quiz = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text.verbatim(unit.title),
+      content: Text('Test yourself on this part with a quiz?'),
+      actions: [
+        TextButton(key: const ValueKey('practise-no-quiz'), onPressed: () => Navigator.pop(context, false), child: Text('Not now')),
+        FilledButton(key: const ValueKey('practise-quiz'), onPressed: () => Navigator.pop(context, true), child: Text('Quiz')),
+      ],
+    ),
+  );
+  if (quiz != true || !context.mounted) return;
+  final facts = await planner.factsOf(unit, material: plan.material[unit.id]);
+  if (!context.mounted) return;
+  if (facts.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('There is nothing to make a quiz of now: it needs a summary of this part (or its facts in a knowledge graph), and an AI model.')));
+    return;
+  }
+  await planner.facts!.quiz(context, unit.title, facts, cards: cards);
+}

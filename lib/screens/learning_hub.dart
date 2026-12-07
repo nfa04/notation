@@ -5,12 +5,17 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
+import '../graph/graph_service.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
+import '../review/mastery.dart';
+import '../review/mastery_service.dart';
 import '../review/study_planner.dart';
 import 'course_header.dart';
+import 'mastery_widgets.dart';
+import 'practise.dart';
 import 'occlusion_editor.dart';
 import 'review_export.dart';
 import 'review_view.dart';
@@ -45,7 +50,16 @@ class LearningHub extends StatefulWidget {
   final OpenNoteAt? onOpenNoteAt;
   final DateTime Function()? clock;
 
-  const LearningHub({super.key, required this.repository, this.planner, this.cards, this.courses, this.onOpenNoteAt, this.clock});
+  /// What is known (the planner's own when null; none: no recall is shown).
+  final MasteryService? mastery;
+
+  /// The kept graphs, for the topics inside the parts of a plan; null: the graph is off.
+  final GraphService? graphs;
+
+  /// Opens the graph at a part of a plan (the plan, the part and the graph that covers it); null: no "Show in graph".
+  final void Function(String planId, String unitId, int graphId)? onShowInGraph;
+
+  const LearningHub({super.key, required this.repository, this.planner, this.cards, this.courses, this.onOpenNoteAt, this.clock, this.mastery, this.graphs, this.onShowInGraph});
 
   @override
   State<LearningHub> createState() => _LearningHubState();
@@ -74,6 +88,8 @@ class _LearningHubState extends State<LearningHub> {
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
+  MasteryService? get _mastery => widget.mastery ?? widget.planner?.mastery;
+
   Future<void> _load() async {
     final cards = widget.cards;
     if (cards == null) return;
@@ -100,7 +116,7 @@ class _LearningHubState extends State<LearningHub> {
     final planner = widget.planner;
     final open = _open;
     if (planner != null && open != null && planner.plans.any((p) => p.id == open)) {
-      return StudyPlanDetail(planner: planner, planId: open, clock: widget.clock, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt, onBack: () => setState(() => _open = null));
+      return StudyPlanDetail(planner: planner, planId: open, clock: widget.clock, cards: widget.cards, mastery: widget.mastery, graphs: widget.graphs, onShowInGraph: widget.onShowInGraph, onOpenNoteAt: widget.onOpenNoteAt, onBack: () => setState(() => _open = null));
     }
     // Today stays on top; the cards and the exams are two tabs under it (a plain heading when only one of them is on).
     final sections = [if (widget.cards != null) _HubTab.cards, if (planner != null) _HubTab.exams, if (widget.courses?.courses.isNotEmpty ?? false) _HubTab.courses];
@@ -193,7 +209,7 @@ class _LearningHubState extends State<LearningHub> {
         ],
       ),
     );
-    final listen = Listenable.merge([?planner, ?widget.courses]);
+    final listen = Listenable.merge([?planner, ?widget.courses, ?_mastery]);
     return ListenableBuilder(listenable: listen, builder: (context, _) => page(context));
   }
 
@@ -262,7 +278,71 @@ class _LearningHubState extends State<LearningHub> {
             trailing: FilledButton.tonal(key: const ValueKey('hub-review-due'), onPressed: _review, child: const Text('Review')),
           ),
         ),
+      ..._weakest(context),
       if (due == 0 && session == null && (widget.cards == null || _decks != null)) _quiet(context, tr('Nothing is due today.'), key: const ValueKey('hub-nothing-due')),
+    ];
+  }
+
+  /// "Weakest before {plan}": the (up to three) parts of the plan whose exam is next that are weak or fading, with the way to practise each.
+  /// Nothing when there is no such plan or nothing is weak.
+  List<Widget> _weakest(BuildContext context) {
+    final planner = widget.planner;
+    if (planner == null) return const [];
+    final today = DateUtils.dateOnly(_now());
+    final coming = [for (final p in planner.plans) if (!DateUtils.dateOnly(p.exam).isBefore(today) && p.units.any((u) => u.included)) p]..sort((a, b) => a.exam.compareTo(b.exam));
+    if (coming.isEmpty) return const [];
+    final plan = coming.first;
+    final index = _mastery?.index ?? planner.masteryIndex;
+    final examDay = DateUtils.dateOnly(plan.exam);
+    final gaps = planner.gapUnits(plan, today);
+    final rows = [
+      for (final u in plan.units)
+        if (u.included && gaps.contains(u.id)) (unit: u, now: index.forUnit(u, today), atExam: index.forUnit(u, examDay)),
+    ]..sort((a, b) => (a.atExam.recall ?? 1).compareTo(b.atExam.recall ?? 1));
+    if (rows.isEmpty) return const [];
+    final theme = Theme.of(context);
+    final canPractise = widget.cards != null || (planner.facts?.canQuiz ?? false);
+    return [
+      Padding(
+        key: const ValueKey('hub-weakest'),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text.verbatim(tr('Weakest before {plan}', {'plan': plan.name}), style: theme.textTheme.titleSmall),
+              for (final r in rows.take(3))
+                Padding(
+                  key: ValueKey('hub-weakest-${r.unit.id}'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text.verbatim(r.unit.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 2),
+                        RecallBar(recall: r.atExam.recall),
+                        Text.verbatim(
+                          '${tr('Recall on exam day {r} %', {'r': ((r.atExam.recall ?? 0) * 100).round()})} · ${r.now.isWeak || r.atExam.isWeak ? tr('Weak') : tr('Fading')}',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ]),
+                    ),
+                    if (canPractise)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 8),
+                        child: OutlinedButton(
+                          key: ValueKey('hub-weakest-practise-${r.unit.id}'),
+                          onPressed: () => practiseUnit(context, planner: planner, plan: plan, unit: r.unit, index: index, cards: widget.cards, clock: widget.clock),
+                          child: Text('Practise'),
+                        ),
+                      ),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+      ),
     ];
   }
 
@@ -276,6 +356,7 @@ class _LearningHubState extends State<LearningHub> {
       ];
     }
     final scheme = Theme.of(context).colorScheme;
+    final index = _mastery?.index;
     return [
       for (final d in decks)
         ListTile(
@@ -283,7 +364,9 @@ class _LearningHubState extends State<LearningHub> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           leading: Icon(d.source == CardRepository.graphSource ? Symbols.hub : (d.source == CardRepository.pictureSource ? Symbols.image : d.source.startsWith(ankiSourcePrefix) ? Symbols.file_download : Symbols.description)),
           title: Text.verbatim(d.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text.verbatim('${trCount(d.count, '{n} card', '{n} cards')} · ${d.due == 0 ? tr('none due') : tr('{n} due', {'n': d.due})}',
+          subtitle: Text.verbatim(
+              '${trCount(d.count, '{n} card', '{n} cards')} · ${d.due == 0 ? tr('none due') : tr('{n} due', {'n': d.due})}${index != null && MasteryIndex.isNoteSource(d.source) && index.forNote(d.source, _now()).recall != null ? ' · ${tr('recall {r} %', {'r': (index.forNote(d.source, _now()).recall! * 100).round()})}' : ''}',
+              key: ValueKey('deck-line-${d.source}'),
               style: TextStyle(color: d.due > 0 ? scheme.primary : scheme.onSurfaceVariant)),
           trailing: const Icon(Symbols.chevron_right),
           onTap: () => _review(source: d.source),

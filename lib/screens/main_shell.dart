@@ -172,6 +172,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// A question for the assistant about all notes, put in its field from the graph ("Ask the assistant" on a topic).
   final _notesDraft = ValueNotifier<String?>(null);
 
+  /// A part of a plan the graph is asked to show (set by the plans' "Show in graph", taken by the graph).
+  final _graphFocus = ValueNotifier<GraphFocus?>(null);
+
   static const _destinations = {
     9: NavigationRailDestination(icon: Icon(Symbols.auto_awesome), selectedIcon: Icon(Symbols.auto_awesome), label: Text('Assistant')),
     0: NavigationRailDestination(icon: Icon(Symbols.home), selectedIcon: Icon(Symbols.home), label: Text('Dashboard')),
@@ -1174,6 +1177,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _showFavourites.dispose();
     _notesChat?.dispose();
     _notesDraft.dispose();
+    _graphFocus.dispose();
     _lockTimer?.cancel();
     _keptTimer?.cancel();
     _app.navigation.detachShell(this);
@@ -1655,6 +1659,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           cards: _cardsOn ? _app.cards : null,
           exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
           examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
+          mastery: _cardsOn ? _mastery : null,
           events: _f(Feature.calendar) ? CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics).events : null,
           onAddTask: (title, due) async {
             await _app.tasks.createTask(title, dueDate: due);
@@ -1719,7 +1724,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style);
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
-        return LearningHub(repository: _app.repository, planner: _studyOn ? _app.planner : null, cards: _cardsOn ? _app.cards : null, courses: _app.courses, onOpenNoteAt: (id, page) => _openAtPage(id, page));
+        return LearningHub(repository: _app.repository, planner: _studyOn ? _app.planner : null, cards: _cardsOn ? _app.cards : null, courses: _app.courses, mastery: _mastery, graphs: _aiOn ? _graphs : null, onShowInGraph: _aiOn ? _showPlanInGraph : null, onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 3:
         return const Center(child: Text('Open a note from the dashboard or create a new one.'));
       case 4:
@@ -1899,6 +1904,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         onOpen: _openAtPage,
         cards: _cardsOn ? _app.cards : null,
         mastery: _cardsOn ? _app.mastery : null,
+        masteryService: _learnOn ? _mastery : null,
+        planner: _studyOn ? _app.planner : null,
+        focus: _graphFocus,
         graphId: _graphIdOf(key),
         pinned: true,
         onOpenGraph: (id) => _showGraph(id, from: key),
@@ -1909,6 +1917,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
               }
             : null,
       );
+
+  /// "Show in graph" on a part of a plan: the graph that covers it opens with the lens on the plan and the part's weakest topic chosen.
+  void _showPlanInGraph(String planId, String unitId, int graphId) {
+    _graphFocus.value = GraphFocus(planId, unitId, graphId: graphId);
+    _go(tab: 'graph:$graphId');
+  }
 
   String _graphName(String key) {
     final id = _graphIdOf(key);

@@ -55,6 +55,7 @@ import '../style/platform_dialog.dart';
 import '../style/touch_size.dart';
 import '../data/card_repository.dart';
 import '../review/course.dart';
+import '../review/mastery_service.dart';
 import '../review/mock_exam.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import 'course_header.dart';
@@ -95,6 +96,9 @@ class FolderView extends StatefulWidget {
 
   /// What a practice exam can use besides the cards: a past paper, questions the assistant writes, the study plans.
   final ExamTools examTools;
+
+  /// What is known of the course's notes (its recall is shown next to the grade); null: not shown.
+  final MasteryService? mastery;
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
@@ -104,7 +108,7 @@ class FolderView extends StatefulWidget {
   /// Publishes a note as a web page; null: the menu does not offer it.
   final NotePublisher? publisher;
 
-  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.events, this.onAddTask});
+  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -1104,6 +1108,7 @@ class _FolderViewState extends State<FolderView> {
           cards: widget.cards,
           exams: widget.exams,
           examTools: widget.examTools,
+          mastery: widget.mastery,
           name: _folder(_scope)?.name ?? '',
           events: widget.events,
           onAddTask: widget.onAddTask,

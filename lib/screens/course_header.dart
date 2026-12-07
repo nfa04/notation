@@ -9,6 +9,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
+import '../review/mastery_service.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../review/mock_exam.dart';
 import 'mock_exam_screen.dart';
@@ -54,7 +55,10 @@ class CourseHeader extends StatefulWidget {
   /// What a practice exam can use besides the cards (see [startMockExam]).
   final ExamTools examTools;
 
-  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools()});
+  /// What is known of the course's notes, for its recall next to the grade; null: not shown.
+  final MasteryService? mastery;
+
+  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -113,6 +117,18 @@ class _CourseHeaderState extends State<CourseHeader> {
     });
   }
 
+  /// How well the notes of the course are known today, or that nothing was tested yet; follows the index as it is made again.
+  Widget _recall(BuildContext context, TextStyle quiet) => ListenableBuilder(
+        listenable: widget.mastery!,
+        builder: (context, _) {
+          final r = widget.mastery!.index.forNotes(widget.noteIds, _now()).recall;
+          return Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text.verbatim(r == null ? tr('Not tested yet') : tr('Recall {r} %', {'r': (r * 100).round()}), key: const ValueKey('course-recall'), style: quiet),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = widget.course;
@@ -164,6 +180,7 @@ class _CourseHeaderState extends State<CourseHeader> {
                     style: theme.textTheme.headlineSmall?.copyWith(color: avg == null ? null : (c.scale.passes(avg) ? scheme.primary : scheme.error))),
                 if (avg != null && c.scale.className(avg) != null) Text.verbatim(tr(c.scale.className(avg)!), style: quiet),
                 if (c.parts.isNotEmpty) Text.verbatim(neededText(c), key: const ValueKey('course-needed'), style: quiet),
+                if (widget.mastery != null) _recall(context, quiet),
               ]),
             ),
             // what comes next

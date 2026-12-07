@@ -1,0 +1,78 @@
+# What is known: mastery
+
+One measure of how well a place in the notes is known, read by the plans for exams, the graph and the Learning hub. It is worked out from
+what the person did (cards answered, quizzes graded, exam questions marked), never guessed from the notes themselves. Code:
+`lib/review/mastery.dart` (pure Dart: places, the index), `mastery_repository.dart` (the evidence log), `mastery_service.dart` (keeps the
+index current), `topic_places.dart` (which graph topic lies in which plan part).
+
+## Places
+
+A **place** is a note and a page in it (zero-based), or the note as a whole (`Place(noteId, page)`). Everything that can be known sits at a
+place:
+
+* a card has the note it is kept with and the page it was made from (cards of the graph's old deck, pictures and Anki decks have none);
+* a plan part is the pages `fromPage..toPage` of its note, or its note as a whole when it has no pages (`MasteryIndex.placesOfUnit`);
+* a graph topic is the places of its facts (a fact with no page is its note), or its notes in a graph of notes (`placesOfTopic`);
+* a course is its notes.
+
+A place with a page takes the evidence of that page and of its note as a whole; a place without a page takes everything of its note. A
+rollup counts each piece of evidence once, however many of its places it matches.
+
+## Evidence
+
+* **Cards.** Their FSRS state (stability and last review) is the evidence; a card never answered counts only in the card counts (cards,
+  due, unseen). The cards come from the notes' decks, from flashcards made on a graph topic (kept in the deck of the fact's note) and from
+  wrong quiz answers (an Again card in that note's deck).
+* **`mastery_log`** (database schema 73): one row for each graded quiz answer (`recordQuizAnswer`, from the graph's Quiz and the quizzes of
+  study sessions) and each marked practice-exam question (`mock_exam_screen`): note, page (or none), time, score 0 to 1, kind (`quiz` or
+  `mock`) and where from. Rows are only ever added, and go with their note. The id is random, so that two devices never make the same one.
+
+## Recall
+
+`MasteryIndex.recallAt(places, when)` gives a `Mastery`: the chance of remembering, how much of it is known at all, and the counts of cards
+(all, due, weak, never answered), with when something was last answered.
+
+* A card's recall is its FSRS retrievability at `when` (so it counts what has faded by an exam day). A card from before FSRS uses its
+  interval as its stability.
+* The log rows of one place are replayed through FSRS in the order they happened, as answers (a score of 0.8 or more is Good, 0.5 or more
+  Hard, else Again) on a card that was never seen. That gives one stability and one last time for the place, which fades like a card.
+* The recall of a set of places is the mean of these, weighted by the answers behind each: a card counts `clamp(reps + lapses, 1, 10)`, and
+  the log of a place counts its rows, at most 10. So a card answered thirty times is not three times as certain as one answered ten times.
+* **Unknown is not 0.** With no evidence the recall is `null`, and every surface says "Not tested yet" (grey) instead of showing 0 %.
+  Below `weakRecall` (0.6) a place is weak; a part is *fading* when it is fine today and below that on the exam day (`isFading`).
+
+## Rollups
+
+The index is asked for any list of places: `forUnit` (a plan part), `forTopic` (a graph topic), `forNote`, `forNotes` (a course), at today
+or on any day. `dueCardIds(places, when)` gives the cards to go through for those places (what Practise and Review due open in the review
+screen). `MasteryService` builds the index from the cards and the log, and builds it again a moment after either changes; it is a
+`ChangeNotifier`, so each screen listens to the one index and they cannot disagree.
+
+## Plans
+
+* **Readiness** is coverage times recall on the exam day: each part counts what the sessions covered (learnt, and gone over) times its recall
+  on the exam day (1 when nothing was tested), weighed by how long the part takes to learn. The plan says "Covered c % · recall on exam day r %".
+* The **marker** on the ring (what the sessions that are over promised) is scaled by the same recall, so that a ring below it is behind by
+  the same measure.
+* **Pace** (on track, ahead, behind) compares coverage with coverage: a poor recall does not by itself say "behind".
+* **Rebalance.** A new plan gives a part whose recall on the exam day is below 0.6 one and a half times the going-over and practice time, and
+  one above 0.9 seventy per cent (`masteryFactor`). Session quizzes ask the weakest facts first.
+* **Gaps** are the parts that are weak now or on the exam day, or fading (`StudyPlanner.gapUnits`); a plan asks to be made again when
+  parts turned weak or fading since it was approved (kept per device).
+
+## Where it is shown
+
+* *Plan*: each part has a bar of its recall on the exam day (weak and fading marked), the graph topics inside it with theirs, **Practise**
+  (the due cards of its places, then the quiz when a model can write one) and **Show in graph**.
+* *Graph*: the *What I know* lens and a topic's panel ([graph-architecture.md](graph-architecture.md)).
+* *Learning hub*: "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with Practise), and the
+  recall of each note in the deck rows.
+* *Course*: the recall of its notes next to the grade.
+
+All of this needs cards or the study plans, and works without an AI model; only the quiz buttons need one.
+
+## Sync
+
+The log goes between devices as the union of both sides' rows (`lib/devicesync/mastery_sync.dart`, a note at a time); a device of an older
+version never sees it. The cloud folder keeps one file per note (`m/...`), encrypted with the rest when the folder is. The index itself is
+never stored: every device works it out from the cards and the rows it has.

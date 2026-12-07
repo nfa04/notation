@@ -154,14 +154,33 @@ Search, the topic list and the neighbours of a chosen node work on what is left.
 ## Study tools
 
 Taken from OpenKnowledgeBase's flashcard, question, grade and search prompts, on top of the facts (facts mode only). Selecting a topic (or
-nothing, for all facts) offers **Flashcards**, **Quiz** and **Ask** (`lib/graph/study.dart`, `lib/screens/graph_study.dart`):
+nothing, for all facts) offers **Flashcards**, **Quiz** and **Ask the assistant** (`lib/graph/study.dart`, `lib/screens/graph_study.dart`):
 
-* *Flashcards*: the facts go to the model in batches of 10 with the assistant's flashcard prompt; the cards are studied with the same deck
-  (`FlashcardDeck`, `DeckView`) as the assistant's.
-* *Quiz*: comprehension questions with a reference answer. The student answers in words, the model grades it (score 1-10, correct, feedback;
-  the idea counts, not the wording). As in OpenKnowledgeBase a grade raises the weight of the question by half of the score, a correct answer
-  masters it, and the weakest question that is not mastered comes next.
-* *Ask*: a question answered from the facts alone (the ten that fit best by their words, or those of the topic); when they do not say, the
-  model says so.
+* *Flashcards*: the facts go to the model in batches of 10 with the assistant's flashcard prompt. Each card cites the fact it was made from
+  (`[n]`; by word overlap when the model leaves it out) and is kept in the deck of that fact's note, with the page, among the note's other
+  cards; it is gone through in the normal review screen (`ReviewScreen`, `cardIds`). Facts with no note go to the old deck of the graph.
+  Offered only when flashcards are on.
+* *Quiz*: comprehension questions with a reference answer, each citing its fact. The student answers in words, the model grades it (score
+  1-10, correct, feedback; the idea counts, not the wording). As in OpenKnowledgeBase a grade raises the weight of the question by half of
+  the score, a correct answer masters it, and the weakest question that is not mastered comes next. Every graded answer is kept as evidence at
+  the place of its fact (`mastery_log`), and a wrong one also becomes an Again card in that note's deck, with its page.
+* *Ask the assistant*: goes to the notes assistant, which answers from the notes themselves and shows where; the graph answers nothing itself.
 
-Nothing is kept: cards and quizzes are made when asked for. They need a model that is ready; the facts are what is sent, not the notes.
+Flashcards and questions are made when asked for (they need a model that is ready; the facts are what is sent, not the notes); what is kept
+is the cards, and the evidence of the quiz. See [mastery.md](mastery.md) for how that evidence is used.
+
+## What I know
+
+A toolbar button (the graduation cap, shown when cards or the study plans are on) turns on the *What I know* lens
+(`lib/screens/graph_view.dart`, reading `MasteryService`, see [mastery.md](mastery.md)):
+
+* Each topic's nodes are coloured by its recall: red below 60 %, amber up to 85 %, green above, grey when nothing was tried there (unknown is
+  not 0). A legend under the toolbar says so.
+* The picker in the legend row chooses *Today* or one of the plans: the colours then show the recall on that plan's exam day, and topics with
+  no place in the plan's included parts are dimmed.
+* A topic's panel says "Recall r % · n due · w weak" (or "Not tested yet"), in which plan parts the topic lies ("In plan X: part"), and has a
+  **Review due** button that goes through the due cards of the topic's places. It is there for graphs of notes too.
+* "Show in graph" on a part of a plan hands the graph a `GraphFocus` (through a notifier of the shell): the lens turns to that plan and the
+  part's weakest topic is chosen.
+
+The lens needs no model; only the Quiz button does.

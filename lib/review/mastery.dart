@@ -245,6 +245,12 @@ class MasteryIndex {
     ];
   }
 
+  /// The cards at [places], each once (the cards of a place with a page are those of the page and of its note as a whole).
+  List<ReviewCard> cardsAt(Iterable<Place> places) => [for (final b in _match(places).buckets) ...b.cards];
+
+  /// The ids of the cards at [places] that are due at [when]: what a review of those places goes through.
+  Set<String> dueCardIds(Iterable<Place> places, DateTime when) => {for (final c in cardsAt(places)) if (c.schedule.isDue(when)) c.id};
+
   Mastery forUnit(StudyUnit u, DateTime when) => recallAt(placesOfUnit(u), when);
 
   Mastery forTopic(KnowledgeGraph g, int cluster, DateTime when) => recallAt(placesOfTopic(g, cluster), when);

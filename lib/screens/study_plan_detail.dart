@@ -3,6 +3,11 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/card_repository.dart';
+import '../graph/graph_model.dart';
+import '../graph/graph_service.dart';
+import '../review/mastery.dart';
+import '../review/mastery_service.dart';
+import '../review/topic_places.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/study_material.dart';
@@ -10,6 +15,8 @@ import '../widgets/paper.dart';
 import '../review/study_planner.dart';
 import '../review/study_schedule.dart';
 import '../review/study_progress.dart';
+import 'mastery_widgets.dart';
+import 'practise.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_screen.dart';
 
@@ -32,10 +39,19 @@ class StudyPlanDetail extends StatefulWidget {
   final OpenNoteAt? onOpenNoteAt;
   final CardRepository? cards;
 
+  /// What is known (the planner's own when null).
+  final MasteryService? mastery;
+
+  /// The kept graphs, to list the topics inside a part; null: no topics are shown (the graph is off).
+  final GraphService? graphs;
+
+  /// Opens the graph at a part of this plan (the plan, the part and the graph that covers it); null: no "Show in graph".
+  final void Function(String planId, String unitId, int graphId)? onShowInGraph;
+
   /// Set when the page is shown inside a tab: the back button then calls this instead of closing a page.
   final VoidCallback? onBack;
 
-  const StudyPlanDetail({super.key, required this.planner, required this.planId, this.clock, this.onOpenNoteAt, this.cards, this.onBack});
+  const StudyPlanDetail({super.key, required this.planner, required this.planId, this.clock, this.onOpenNoteAt, this.cards, this.mastery, this.graphs, this.onShowInGraph, this.onBack});
 
   @override
   State<StudyPlanDetail> createState() => _StudyPlanDetailState();
@@ -51,10 +67,37 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   DateTime Function()? get clock => widget.clock;
   OpenNoteAt? get onOpenNoteAt => widget.onOpenNoteAt;
   CardRepository? get cards => widget.cards;
+  MasteryService? get _mastery => widget.mastery ?? planner.mastery;
+  MasteryIndex get _index => _mastery?.index ?? planner.masteryIndex;
+
+  /// The kept graphs of facts and notes that could be read, with which topic has what in it.
+  List<({int id, KnowledgeGraph graph, TopicPlaces places})> _graphs = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGraphs();
+  }
+
+  Future<void> _loadGraphs() async {
+    final service = widget.graphs;
+    if (service == null) return;
+    try {
+      await service.refresh();
+      final out = <({int id, KnowledgeGraph graph, TopicPlaces places})>[];
+      for (final g in service.graphs) {
+        final graph = await service.load(g.id);
+        if (graph != null) out.add((id: g.id, graph: graph, places: TopicPlaces(graph)));
+      }
+      if (mounted) setState(() => _graphs = out);
+    } catch (_) {
+      // (graphs that cannot be read: no topics shown)
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: planner,
+        listenable: Listenable.merge([planner, ?_mastery]),
         builder: (context, _) {
           final e = planner.plans.where((p) => p.id == planId).firstOrNull;
           if (e == null) return Scaffold(appBar: AppBar(leading: widget.onBack == null ? null : BackButton(onPressed: widget.onBack)), body: const SizedBox());
@@ -68,7 +111,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final days = DateTime(e.exam.year, e.exam.month, e.exam.day).difference(DateTime(now.year, now.month, now.day)).inDays;
-    final progress = PlanProgress.of(e, now, current: planner.current()?.plan.id == e.id ? planner.current()!.session : null, index: planner.mastery?.index);
+    final progress = PlanProgress.of(e, now, current: planner.current()?.plan.id == e.id ? planner.current()!.session : null, index: _index);
     final curve = PlanProgress.curve(e, now);
     final sessions = [...e.sessions]..sort((a, b) => a.session.start.compareTo(b.session.start));
     final done = sessions.where((s) => s.credited).length;
@@ -354,6 +397,69 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     );
   }
 
+  /// How well a part is known: a bar of its recall on the day of the exam (grey when nothing was tried there), a mark when it is weak or
+  /// fading, the topics of the graph inside it with theirs, and the buttons to practise it and to see it in the graph.
+  Widget _partRecall(BuildContext context, StudyPlanEntry e, StudyUnit u) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final now = (clock ?? DateTime.now)();
+    final examDay = DateTime(e.exam.year, e.exam.month, e.exam.day);
+    final today = _index.forUnit(u, now), atExam = _index.forUnit(u, examDay);
+    final mark = today.isWeak || atExam.isWeak ? tr('Weak') : (isFading(today, atExam) ? tr('Fading') : null);
+    final covering = [for (final g in _graphs) if (g.places.topicsIn(u).isNotEmpty) g];
+    final canPractise = cards != null || (planner.facts?.canQuiz ?? false);
+    return Padding(
+      key: ValueKey('plan-part-recall-$planId-${u.id}'),
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        RecallBar(recall: atExam.recall),
+        const SizedBox(height: 2),
+        Text.verbatim(
+          [atExam.recall == null ? tr('Not tested yet') : tr('Recall on exam day {r} %', {'r': (atExam.recall! * 100).round()}), ?mark].join(' · '),
+          key: ValueKey('plan-part-recall-text-${u.id}'),
+          style: theme.textTheme.labelSmall?.copyWith(color: mark == null ? null : recallColor(atExam.recall ?? today.recall, scheme, theme.brightness)),
+        ),
+        for (final g in covering)
+          for (final c in g.places.topicsIn(u).take(6))
+            if (g.graph.clusters.where((x) => x.id == c).firstOrNull case final topic?)
+              Padding(
+                key: ValueKey('plan-part-topic-${u.id}-${g.id}-$c'),
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(color: recallColor(_index.forTopic(g.graph, c, examDay).recall, scheme, theme.brightness), shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text.verbatim(topic.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall)),
+                  const SizedBox(width: 8),
+                  Text.verbatim(
+                    _index.forTopic(g.graph, c, examDay).recall == null ? tr('Not tested yet') : recallPercent(_index.forTopic(g.graph, c, examDay).recall!),
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ]),
+              ),
+        if (canPractise || (widget.onShowInGraph != null && covering.isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(spacing: 8, children: [
+              if (canPractise)
+                OutlinedButton(
+                  key: ValueKey('plan-part-practise-${u.id}'),
+                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => practiseUnit(context, planner: planner, plan: e, unit: u, index: _index, cards: cards, clock: clock),
+                  child: Text('Practise'),
+                ),
+              if (widget.onShowInGraph != null && covering.isNotEmpty)
+                OutlinedButton(
+                  key: ValueKey('plan-part-graph-${u.id}'),
+                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => widget.onShowInGraph!(e.id, u.id, covering.first.id),
+                  child: Text('Show in graph'),
+                ),
+            ]),
+          ),
+      ]),
+    );
+  }
+
   Widget _part(BuildContext context, StudyPlanEntry e, StudyUnit u) {
     final theme = Theme.of(context);
     final p = e.progress[u.id];
@@ -383,6 +489,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                             : tr('{n} % learnt', {'n': (p.learned * 100).round()}),
                 style: theme.textTheme.labelSmall,
               ),
+              _partRecall(context, e, u),
               _partSessions(context, e, u),
             ]),
           ),

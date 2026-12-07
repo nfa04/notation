@@ -15,16 +15,33 @@ import '../graph/graph_filter.dart';
 import '../graph/graph_model.dart';
 import '../graph/graph_service.dart';
 import '../data/card_repository.dart';
+import '../review/mastery.dart';
 import '../review/mastery_repository.dart';
+import '../review/mastery_service.dart';
+import '../review/study_planner.dart';
+import '../review/topic_places.dart';
 import '../data/knowledge_repository.dart' show GraphVersion, SavedGraph;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../graph/study.dart';
 import 'graph_study.dart';
+import 'mastery_widgets.dart';
+import 'review_view.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 
 part 'graph_library.dart';
+
+/// Where the graph is asked to look: a part of a plan (set by the plans' "Show in graph"). The graph takes it once, turns the "What I know"
+/// lens to that plan and chooses the part's weakest topic.
+class GraphFocus {
+  final String planId, unitId;
+
+  /// The graph that covers the part (null: any graph that does).
+  final int? graphId;
+
+  const GraphFocus(this.planId, this.unitId, {this.graphId});
+}
 
 /// The graphs of the notes or of the facts in them, each kept as a tab, so that one can switch between them without making them again.
 /// Making one is up to the person ("Generate graph", "New graph"), because it takes a while.
@@ -50,7 +67,19 @@ class GraphView extends StatefulWidget {
   /// Asks the assistant about a topic (its name); null: no Ask button (the assistant is off).
   final void Function(String topic)? onAsk;
 
-  const GraphView({super.key, required this.service, required this.onOpen, this.cards, this.mastery, this.pinned = false, this.graphId, this.onOpenGraph, this.onAsk});
+  /// What is known of the places in the notes: the "What I know" lens and what the topics' panel says come from it (null: not offered).
+  final MasteryService? masteryService;
+
+  /// The plans for exams: the lens can show a plan's exam day, and a topic says which plan parts it is in (null: no plans).
+  final StudyPlanner? planner;
+
+  /// A part of a plan to show (see [GraphFocus]); the graph clears it once it has taken it.
+  final ValueNotifier<GraphFocus?>? focus;
+
+  /// Tells what time it is (tests move it); null: the clock.
+  final DateTime Function()? clock;
+
+  const GraphView({super.key, required this.service, required this.onOpen, this.cards, this.mastery, this.pinned = false, this.graphId, this.onOpenGraph, this.onAsk, this.masteryService, this.planner, this.focus, this.clock});
 
   @override
   State<GraphView> createState() => _GraphViewState();
@@ -117,6 +146,16 @@ class _GraphViewState extends State<GraphView> {
 
   bool _noteHubs = false;
 
+  /// The "What I know" lens: topics coloured by recall, today or on the exam day of the plan chosen ([_lensPlan], a plan's id).
+  bool _lens = false;
+  String? _lensPlan;
+
+  /// What the lens colours were worked out from (kept until one of them changes), and the colours and the dimmed topics.
+  Object? _tintFor;
+  ({Map<int, Color> tint, Set<int> faded, Map<int, Mastery> marks})? _tint;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
   final _search = TextEditingController();
   int? _selected;
   int? _topic;
@@ -167,7 +206,32 @@ class _GraphViewState extends State<GraphView> {
     _seenMade = widget.service.lastMade;
     widget.service.addListener(_changed);
     SemanticsBinding.instance.addSemanticsEnabledListener(_semanticsChanged);
+    widget.masteryService?.addListener(_knowledgeChanged);
+    widget.planner?.addListener(_knowledgeChanged);
+    widget.focus?.addListener(_applyFocus);
     _load();
+  }
+
+  /// What is known (or a plan) changed: the colours and the panel are worked out again.
+  void _knowledgeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(GraphView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.masteryService, widget.masteryService)) {
+      old.masteryService?.removeListener(_knowledgeChanged);
+      widget.masteryService?.addListener(_knowledgeChanged);
+    }
+    if (!identical(old.planner, widget.planner)) {
+      old.planner?.removeListener(_knowledgeChanged);
+      widget.planner?.addListener(_knowledgeChanged);
+    }
+    if (!identical(old.focus, widget.focus)) {
+      old.focus?.removeListener(_applyFocus);
+      widget.focus?.addListener(_applyFocus);
+    }
   }
 
   /// A screen reader was switched on or off: the nodes are items of its list only while one is on.
@@ -179,6 +243,9 @@ class _GraphViewState extends State<GraphView> {
   void dispose() {
     SemanticsBinding.instance.removeSemanticsEnabledListener(_semanticsChanged);
     widget.service.removeListener(_changed);
+    widget.masteryService?.removeListener(_knowledgeChanged);
+    widget.planner?.removeListener(_knowledgeChanged);
+    widget.focus?.removeListener(_applyFocus);
     _search.dispose();
     _controller.dispose();
     super.dispose();
@@ -192,6 +259,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     if(made != null && madeId != null) _graphs[madeId] = made;
     await _open(_id);
     if (mounted) setState(() => _loading = false);
+    _applyFocus();
     // (only the filter by note needs them: the graph is not held up for them)
     final titles = await widget.service.noteTitles();
     if (mounted) setState(() => _noteTitles = titles);
@@ -203,6 +271,174 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     final g = await widget.service.load(id);
     _graphs[id] = g;
     if (mounted) setState(() {});
+    _applyFocus();
+  }
+
+  static final _topicPlaces = Expando<TopicPlaces>();
+
+  /// Which topic of [g] has what in it (worked out once per graph).
+  TopicPlaces _placesOf(KnowledgeGraph g) => _topicPlaces[g] ??= TopicPlaces(g);
+
+  MasteryIndex? get _index => widget.masteryService?.index;
+
+  /// The plans the lens can show: those whose exam is not over (and the one chosen, whatever its day).
+  List<StudyPlanEntry> get _plans {
+    final today = DateUtils.dateOnly(_now());
+    return [
+      for (final p in widget.planner?.plans ?? const <StudyPlanEntry>[])
+        if (p.id == _lensPlan || (!DateUtils.dateOnly(p.exam).isBefore(today) && p.units.any((u) => u.included))) p,
+    ];
+  }
+
+  StudyPlanEntry? get _plan => _lensPlan == null ? null : widget.planner?.plans.where((p) => p.id == _lensPlan).firstOrNull;
+
+  /// The day the lens shows the recall of: the exam day of the plan chosen, else today.
+  DateTime get _when {
+    final now = _now();
+    final plan = _plan;
+    if (plan == null) return now;
+    final day = DateUtils.dateOnly(plan.exam);
+    return day.isBefore(now) ? now : day;
+  }
+
+  /// A part of a plan was asked for ([GraphFocus]): when this graph covers it, the lens turns to the plan and its weakest topic is chosen.
+  void _applyFocus() {
+    final f = widget.focus?.value, g = _graph, index = _index;
+    if (f == null || g == null || index == null || _loading || !mounted) return;
+    if (f.graphId != null && f.graphId != _id) return;
+    final unit = widget.planner?.plans.where((p) => p.id == f.planId).firstOrNull?.unit(f.unitId);
+    final topics = unit == null ? const <int>[] : _placesOf(g).topicsIn(unit);
+    if (unit == null || topics.isEmpty) {
+      if (f.graphId != null || unit == null) widget.focus!.value = null; // (nothing here: another graph may cover it when none was named)
+      return;
+    }
+    final plan = widget.planner!.plans.firstWhere((p) => p.id == f.planId);
+    final day = DateUtils.dateOnly(plan.exam);
+    // the weakest topic of the part (those nothing is known of come after those that are known), the biggest when none is known
+    final byId = {for (final c in g.clusters) c.id: c};
+    double rank(int c) => index.forTopic(g, c, day).recall ?? 2.0;
+    final best = ([...topics]..sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      return r != 0 ? r : (byId[b]?.size ?? 0).compareTo(byId[a]?.size ?? 0);
+    })).first;
+    widget.focus!.value = null;
+    setState(() {
+      _lens = true;
+      _lensPlan = plan.id;
+      _topic = best;
+      _selected = null;
+    });
+  }
+
+  /// What the lens colours are made of for [g]: a colour for each topic, the topics that are not in the plan chosen (dimmed), and what is
+  /// known of each. Kept until the graph, what is known, the plan or the day changes.
+  ({Map<int, Color> tint, Set<int> faded, Map<int, Mastery> marks})? _lensOf(BuildContext context, KnowledgeGraph g) {
+    final index = _index;
+    if (!_lens || index == null) return null;
+    final scheme = Theme.of(context).colorScheme, brightness = Theme.of(context).brightness;
+    final plan = _plan, when = _when;
+    final key = (g, index, plan, when, brightness);
+    if (_tintFor == key && _tint != null) return _tint;
+    final places = _placesOf(g);
+    final units = plan == null ? null : [for (final u in plan.units) if (u.included) u];
+    final tint = <int, Color>{}, marks = <int, Mastery>{}, faded = <int>{};
+    for (final c in g.clusters) {
+      final m = index.forTopic(g, c.id, when);
+      marks[c.id] = m;
+      tint[c.id] = recallColor(m.recall, scheme, brightness);
+      if (units != null && !units.any((u) => places.has(c.id, u))) faded.add(c.id);
+    }
+    _tintFor = key;
+    return _tint = (tint: tint, faded: faded, marks: marks);
+  }
+
+  /// What is known of a topic, in the side panel: its recall and cards, where it is in the plans, and the cards due to go through.
+  Widget _knowledge(BuildContext context, KnowledgeGraph g, int cluster) {
+    final index = _index;
+    if (index == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final today = _now();
+    final places = MasteryIndex.placesOfTopic(g, cluster);
+    final m = index.recallAt(places, today);
+    final plan = _plan;
+    final atExam = plan == null ? null : index.recallAt(places, DateUtils.dateOnly(plan.exam));
+    final tp = _placesOf(g);
+    final inPlans = [
+      for (final p in _plans)
+        if (tp.unitsOf(cluster, [for (final u in p.units) if (u.included) u]) case final units when units.isNotEmpty) (p, units),
+    ];
+    final due = widget.cards == null ? const <String>{} : index.dueCardIds(places, today);
+    return Column(key: const ValueKey('graph-knowledge'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Container(width: 10, height: 10, decoration: BoxDecoration(color: recallColor(m.recall, theme.colorScheme, theme.brightness), shape: BoxShape.circle)),
+        const SizedBox(width: 8),
+        Expanded(child: Text.verbatim(masteryLine(m), key: const ValueKey('graph-recall'), style: theme.textTheme.bodySmall)),
+      ]),
+      if (plan != null && atExam != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text.verbatim(
+            atExam.recall == null ? tr('On the exam day of {plan}: not tested yet', {'plan': plan.name}) : tr('On the exam day of {plan}: {r} %', {'plan': plan.name, 'r': (atExam.recall! * 100).round()}),
+            key: const ValueKey('graph-recall-exam'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      for (final (p, units) in inPlans)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text.verbatim(tr('In plan {plan}: {part}', {'plan': p.name, 'part': units.map((u) => u.title).join(', ')}), key: ValueKey('graph-in-plan-${p.id}'), style: theme.textTheme.bodySmall),
+        ),
+      if (due.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('graph-review-due'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, cardIds: due, clock: widget.clock))),
+            icon: const Icon(Symbols.style, size: 16),
+            label: Text('Review due'),
+          ),
+        ),
+    ]);
+  }
+
+  /// Under the toolbar while the lens is on: which day it shows (today, or the exam day of a plan) and what the colours mean.
+  Widget _lensBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget legend(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
+          const SizedBox(width: 4),
+          Text.verbatim(label, style: theme.textTheme.labelSmall),
+        ]);
+    final plans = _plans;
+    return Padding(
+      key: const ValueKey('graph-lens-bar'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (plans.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: DropdownButton<String?>(
+              key: const ValueKey('graph-lens-plan'),
+              isExpanded: true,
+              isDense: true,
+              value: plans.any((p) => p.id == _lensPlan) ? _lensPlan : null,
+              items: [
+                DropdownMenuItem(value: null, child: Text('Today')),
+                for (final p in plans) DropdownMenuItem(value: p.id, child: Text.verbatim(tr('Exam day: {plan}', {'plan': p.name}), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() => _lensPlan = v),
+            ),
+          )
+        else
+          Text('Today', style: theme.textTheme.labelMedium),
+        legend(recallColor(0.3, scheme, theme.brightness), tr('Weak')),
+        legend(recallColor(0.7, scheme, theme.brightness), tr('Getting there')),
+        legend(recallColor(0.95, scheme, theme.brightness), tr('Strong')),
+        legend(recallColor(null, scheme, theme.brightness), tr('Not tested yet')),
+        if (_lensPlan != null) Text('Faded: not in the plan', style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+      ]),
+    );
   }
 
   /// Another tab in front: what was chosen or filtered in the other graph does not carry over.
@@ -1180,10 +1416,19 @@ _graphMenu(g),
                       icon: Badge(isLabelVisible: _filter.active, label: Text.verbatim('${_filter.count}'), child: const Icon(Symbols.filter_list)),
                       onPressed: () => _filterDialog(graph),
                     ),
+                    if (widget.masteryService != null)
+                      IconButton(
+                        key: const ValueKey('graph-lens'),
+                        tooltip: tr('What I know'),
+                        isSelected: _lens,
+                        icon: const Icon(Symbols.school),
+                        onPressed: () => setState(() => _lens = !_lens),
+                      ),
                     IconButton(tooltip: tr('Show everything'), icon: const Icon(Symbols.fit_screen), onPressed: () => setState(() => _fittedFor = null)),
                   ],
                 ),
               ),
+              if (_lens && widget.masteryService != null) _lensBar(context),
               if (_activeCompare != null) _compareBanner(context, graph, _activeCompare!),
               if (graph.embedder == 'lexical')
                 // (the picture says how it was made; whether the model is there now is asked again when the model's state changes)
@@ -1260,7 +1505,7 @@ _graphMenu(g),
                     RepaintBoundary(
                       child: CustomPaint(
                         size: size,
-                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, added: _activeCompare == null ? null : {..._activeCompare!.diff.added}, changed: _activeCompare == null ? null : {..._activeCompare!.diff.changed}),
+                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : {..._activeCompare!.diff.added}, changed: _activeCompare == null ? null : {..._activeCompare!.diff.changed}),
                       ),
                     ),
                     ..._nodeItems(g, Offset(minX, minY)),
@@ -1411,6 +1656,7 @@ _graphMenu(g),
               label: Text(n.page == null ? 'Open the note' : 'Open the note at the page'),
             ),
           if (n.kind == GraphNodeKind.topic) FilledButton.tonal(onPressed: () => setState(() => _topic = n.cluster), child: const Text('Show only this topic')),
+          if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _knowledge(context, g, n.cluster)),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _studyButtons(g, n.cluster, n.label)),
           if (neighbours.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -1437,6 +1683,7 @@ _graphMenu(g),
             if (_topic != null) TextButton(key: const ValueKey('graph-all-topics'), onPressed: () => setState(() => _topic = null), child: const Text('All')),
           ],
         ),
+        if (_topic != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: _knowledge(context, g, _topic!)),
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: _studyButtons(g, _topic, _topic != null && _topic! < g.clusters.length ? g.clusters[_topic!].label : tr('All facts')),
@@ -1447,7 +1694,7 @@ _graphMenu(g),
             dense: true,
             selected: _topic == c.id,
             contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(radius: 6, backgroundColor: _clusterColor(c.id, Theme.of(context).brightness)),
+            leading: CircleAvatar(radius: 6, backgroundColor: _lensOf(context, g)?.tint[c.id] ?? _clusterColor(c.id, Theme.of(context).brightness)),
             title: Text.verbatim(c.label, maxLines: 2, overflow: TextOverflow.ellipsis),
             trailing: Text.verbatim('${c.size}', style: TextStyle(color: scheme.onSurfaceVariant)),
             onTap: () => setState(() => _topic = _topic == c.id ? null : c.id),
@@ -1472,7 +1719,11 @@ class _GraphPainter extends CustomPainter {
   /// Nodes that are new, or changed, against what the graph is compared with (ringed), when it is compared.
   final Set<int>? added, changed;
 
-  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {this.added, this.changed}) : super(repaint: controller);
+  /// With the "What I know" lens: the colour of each topic's nodes (by recall), and the topics that are dimmed (not in the plan chosen).
+  final Map<int, Color>? tint;
+  final Set<int>? faded;
+
+  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {this.added, this.changed, this.tint, this.faded}) : super(repaint: controller);
 
   static final _labels = <String, TextPainter>{};
 
@@ -1529,8 +1780,8 @@ class _GraphPainter extends CustomPainter {
     for (var i = 0; i < graph.nodes.length; i++) {
       if (!filtered.shows(i)) continue;
       final n = graph.nodes[i];
-      final base = _clusterColor(n.cluster, brightness);
-      fill.color = on(i) ? base : base.withValues(alpha: 0.18);
+      final base = tint?[n.cluster] ?? _clusterColor(n.cluster, brightness);
+      fill.color = on(i) && !(faded?.contains(n.cluster) ?? false) ? base : base.withValues(alpha: 0.18);
       final r = 5.0 * n.size;
       final p = Offset(n.x, n.y);
       if (n.kind == GraphNodeKind.topic) {
@@ -1595,5 +1846,5 @@ class _GraphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness;
+  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded);
 }
