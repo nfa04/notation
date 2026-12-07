@@ -11,7 +11,7 @@ import '../graph/study.dart';
 import '../review/study_practice.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import 'flashcard_view.dart';
+import 'review_view.dart';
 
 /// The facts of the kept graphs (those made of facts), for the quizzes of study sessions. They are read again only when a graph changed.
 class GraphStudyFacts implements StudyFactSource {
@@ -35,7 +35,7 @@ class GraphStudyFacts implements StudyFactSource {
       final graph = await service.load(g.id);
       if (graph == null) continue;
       for (final n in graph.nodes) {
-        if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && n.noteId != null) out.add((noteId: n.noteId!, page: n.page, fact: StudyFact(n.label, n.detail)));
+        if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && n.noteId != null) out.add((noteId: n.noteId!, page: n.page, fact: StudyFact(n.label, n.detail, noteId: n.noteId, page: n.page)));
       }
     }
     _kept = (stamp: stamp, facts: out);
@@ -45,6 +45,23 @@ class GraphStudyFacts implements StudyFactSource {
   @override
   Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards}) =>
       showGraphStudy(context, service: service, title: title, facts: facts, tool: StudyTool.quiz, cards: cards);
+}
+
+/// Keeps the cards of [made] with the notes their facts are from (those whose fact has no note go to the deck of the graph). The answer is
+/// the ids of all of them, those that were there before too.
+Future<Set<String>> keepCitedCards(CardRepository cards, List<CitedCard> made) async {
+  final bySource = <String, List<Flashcard>>{};
+  for (final c in made) {
+    bySource.putIfAbsent(c.fact?.noteId ?? CardRepository.graphSource, () => []).add(c.card);
+  }
+  final ids = <String>{};
+  for (final e in bySource.entries) {
+    await cards.addAll(e.key, e.value);
+    for (final c in e.value) {
+      ids.add(CardRepository.idOf(e.key, c.identity));
+    }
+  }
+  return ids;
 }
 
 /// Which study tool opens first.
@@ -76,9 +93,11 @@ class GraphStudy extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // (cards are kept for review: without a place to keep them there is no Flashcards tab)
+    final withCards = cards != null;
     return DefaultTabController(
-      length: 2,
-      initialIndex: initial.index,
+      length: withCards ? 2 : 1,
+      initialIndex: withCards ? initial.index : 0,
       child: Column(children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 8, 0),
@@ -90,14 +109,14 @@ class GraphStudy extends StatelessWidget {
             IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => Navigator.pop(context)),
           ]),
         ),
-        TabBar(tabs: [Tab(text: tr('Flashcards')), Tab(text: tr('Quiz'))]),
+        TabBar(tabs: [if (withCards) Tab(text: tr('Flashcards')), Tab(text: tr('Quiz'))]),
         Expanded(
           child: facts.isEmpty
               ? Center(child: Text('There are no facts here to study.'))
               : !service.canStudy
                   ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text.verbatim(tr('Studying needs an AI model: set one up in the Settings (on this device, or a service).'))))
                   : TabBarView(physics: const NeverScrollableScrollPhysics(), children: [
-                      _CardsTab(service: service, facts: facts, cards: cards),
+                      if (withCards) _CardsTab(service: service, facts: facts, cards: cards!),
                       _QuizTab(service: service, facts: facts),
                     ]),
         ),
@@ -106,16 +125,16 @@ class GraphStudy extends StatelessWidget {
   }
 }
 
-/// What the AI wrote, for the facts in batches: the answers of each batch, in order, without a card twice.
-Future<List<Flashcard>> _writeCards(GraphService service, List<StudyFact> facts, int count, AiPrompt Function(List<StudyFact>, int) prompt, AiCancel cancel) async {
-  final out = <Flashcard>[];
+/// What the AI wrote, for the facts in batches: the answers of each batch, in order, without a card twice, each with the fact it cites.
+Future<List<CitedCard>> _writeCards(GraphService service, List<StudyFact> facts, int count, AiPrompt Function(List<StudyFact>, int) prompt, AiCancel cancel) async {
+  final out = <CitedCard>[];
   final batches = <List<StudyFact>>[for (var i = 0; i < facts.length; i += studyBatch) facts.sublist(i, i + studyBatch > facts.length ? facts.length : i + studyBatch)];
   final per = (count / batches.length).ceil().clamp(1, 12);
   for (final b in batches) {
     if (cancel.cancelled || out.length >= count) break;
     final answer = await service.studyComplete(prompt(b, per), maxTokens: 140 * per + 150, cancel: cancel);
-    for (final c in parseFlashcards(answer)) {
-      if (!out.any((o) => o.front == c.front)) out.add(c);
+    for (final c in parseCitedCards(answer, b)) {
+      if (!out.any((o) => o.card.front == c.card.front)) out.add(c);
     }
   }
   return out.take(count).toList();
@@ -124,15 +143,14 @@ Future<List<Flashcard>> _writeCards(GraphService service, List<StudyFact> facts,
 class _CardsTab extends StatefulWidget {
   final GraphService service;
   final List<StudyFact> facts;
-  final CardRepository? cards;
-  const _CardsTab({required this.service, required this.facts, this.cards});
+  final CardRepository cards;
+  const _CardsTab({required this.service, required this.facts, required this.cards});
 
   @override
   State<_CardsTab> createState() => _CardsTabState();
 }
 
 class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin {
-  FlashcardDeck? _deck;
   bool _busy = false;
   String? _error;
   int _count = 10;
@@ -154,16 +172,22 @@ class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin
       _error = null;
     });
     try {
-      final cards = await _writeCards(widget.service, widget.facts, _count, cardsFromFactsPrompt, cancel);
+      final made = await _writeCards(widget.service, widget.facts, _count, cardsFromFactsPrompt, cancel);
       if (!mounted || cancel.cancelled) return;
-      setState(() {
-        _busy = false;
-        if (cards.isEmpty) {
+      if (made.isEmpty) {
+        setState(() {
+          _busy = false;
           _error = tr('The AI did not write any usable cards. Try again.');
-        } else {
-          _deck = FlashcardDeck(cards);
-        }
-      });
+        });
+        return;
+      }
+      final ids = await keepCitedCards(widget.cards, made);
+      if (!mounted || cancel.cancelled) return;
+      setState(() => _busy = false);
+      // (the cards are with their notes now: they are gone through in the review, and the dialog is done)
+      final navigator = Navigator.of(context);
+      navigator.pop();
+      await navigator.push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards, cardIds: ids)));
     } catch (e) {
       if (mounted && !cancel.cancelled) {
         setState(() {
@@ -184,10 +208,8 @@ class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin
         setState(() => _busy = false);
       });
     }
-    final deck = _deck;
-    if (deck != null) return DeckView(deck: deck, onNew: () => setState(() => _deck = null), onKeep: widget.cards == null ? null : (cards) => widget.cards!.addAll(CardRepository.graphSource, cards));
     return ListView(padding: const EdgeInsets.all(20), children: [
-      Text('The AI writes cards from the facts: a short question on the front, the answer from the facts on the back.', style: TextStyle(color: scheme.onSurfaceVariant)),
+      Text('The AI writes cards from the facts: a short question on the front, the answer from the facts on the back. The cards are kept with the notes they come from, and you go through them right away.', style: TextStyle(color: scheme.onSurfaceVariant)),
       const SizedBox(height: 14),
       Wrap(spacing: 8, children: [
         for (final n in const [5, 10, 15, 20]) ChoiceChip(key: ValueKey('study-count-$n'), label: Text.verbatim('$n'), selected: _count == n, onSelected: (_) => setState(() => _count = n)),
@@ -258,7 +280,7 @@ class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
         if (made.isEmpty) {
           _error = tr('The AI did not write any usable questions. Try again.');
         } else {
-          _quiz = QuizSession(made);
+          _quiz = QuizSession.cited(made);
           _grade = null;
         }
       });

@@ -9,7 +9,11 @@ import '../ai/flashcards.dart';
 class StudyFact {
   final String title;
   final String sentence;
-  const StudyFact(this.title, this.sentence);
+
+  /// The note the fact is from and the page in it (zero-based), when known: what a card or a question made from it belongs to.
+  final String? noteId;
+  final int? page;
+  const StudyFact(this.title, this.sentence, {this.noteId, this.page});
 
   String get line => title.isEmpty ? sentence : '$title: $sentence';
 }
@@ -22,7 +26,65 @@ String factList(Iterable<StudyFact> facts) => [for (final (i, f) in facts.indexe
 
 /// Flashcards from facts: the prompt of the assistant, with the facts as the passage (OpenKnowledgeBase's flashcard prompt asks for
 /// the same: a short front, a one-sentence back, nothing that is not in the facts).
-AiPrompt cardsFromFactsPrompt(List<StudyFact> facts, int count) => flashcardPrompt(factList(facts), count);
+AiPrompt cardsFromFactsPrompt(List<StudyFact> facts, int count) => AiPrompt(
+      system: 'You make flashcards for a student from a numbered list of facts of their notes. Each card tests one fact or idea that is in the '
+          'facts; do not invent anything. Keep the question short and the answer to a sentence or two. Write in the language of the facts. '
+          'Write each card exactly like this:\n'
+          'Q: the question\n'
+          'A: the answer [n]\n'
+          'where n is the number of the fact the card is made from. Put a blank line between cards. Write nothing else: no numbering, no introduction.',
+      user: 'Facts:\n${factList(facts)}\n\nMake $count flashcards.',
+    );
+
+/// A card or question with the fact it was made from (null when it could not be told).
+typedef CitedCard = ({Flashcard card, StudyFact? fact});
+
+final _citation = RegExp(r'\s*\[\s*(?:fact\s*)?(\d{1,3})\s*\]\s*$', caseSensitive: false);
+final _words = RegExp(r'[\p{L}\p{N}]{3,}', unicode: true);
+
+Set<String> _wordsOf(String text) => {for (final m in _words.allMatches(text.toLowerCase())) m.group(0)!};
+
+/// The fact of [facts] that [text] shares most words with (the one with fewer words when equal), or null when it shares none.
+StudyFact? factByOverlap(String text, List<StudyFact> facts) {
+  final mine = _wordsOf(text);
+  StudyFact? best;
+  var bestShared = 0, bestSize = 0;
+  for (final f in facts) {
+    final theirs = _wordsOf(f.line);
+    final shared = mine.intersection(theirs).length;
+    if (shared > bestShared || (shared == bestShared && shared > 0 && theirs.length < bestSize)) {
+      best = f;
+      bestShared = shared;
+      bestSize = theirs.length;
+    }
+  }
+  return best;
+}
+
+/// The cards in what a model wrote for the numbered [facts]: each card ends its answer (or its question) with the number of its fact in
+/// brackets, `[2]`. The tag is taken off the text; a card without a valid tag gets the fact it shares most words with. A card
+/// has the page of its fact (the model saw no page marks, so what it says about pages is dropped).
+List<CitedCard> parseCitedCards(String text, List<StudyFact> facts) {
+  final out = <CitedCard>[];
+  for (final c in parseFlashcards(text)) {
+    var front = c.front, back = c.back;
+    int? n;
+    final onBack = _citation.firstMatch(back);
+    if (onBack != null) {
+      n = int.parse(onBack.group(1)!);
+      back = back.substring(0, onBack.start).trimRight();
+    }
+    final onFront = _citation.firstMatch(front);
+    if (onFront != null) {
+      n ??= int.parse(onFront.group(1)!);
+      front = front.substring(0, onFront.start).trimRight();
+    }
+    final fact = n != null && n >= 1 && n <= facts.length ? facts[n - 1] : factByOverlap('$front $back', facts);
+    if (front.isEmpty || back.isEmpty) continue;
+    out.add((card: Flashcard(front, back, page: fact?.page), fact: fact));
+  }
+  return out;
+}
 
 /// Quiz questions from the facts of one topic (OpenKnowledgeBase's question prompt): they test understanding, stand on their own and
 /// are answered by the facts alone; the answer is the reference a grade is made against.
@@ -36,7 +98,8 @@ AiPrompt quizPrompt(List<StudyFact> facts, int count) => AiPrompt(
           '- Write in the language of the facts.\n'
           'Write each question exactly like this, a blank line between questions, and nothing else (no numbering, no introduction):\n'
           'Q: the question\n'
-          'A: the reference answer',
+          'A: the reference answer [n]\n'
+          'where n is the number of the fact the question is made from.',
       user: 'Facts:\n${factList(facts)}\n\nWrite $count questions.',
     );
 
@@ -85,7 +148,10 @@ class QuizQuestion {
   final String expected;
   double weight = 0;
   bool mastered = false;
-  QuizQuestion(this.question, this.expected);
+
+  /// The fact the question was made from, when known.
+  final StudyFact? fact;
+  QuizQuestion(this.question, this.expected, {this.fact});
 }
 
 /// A quiz being taken: the weakest question that is not mastered comes next, and a grade raises the weight of its question
@@ -95,6 +161,10 @@ class QuizSession {
   QuizQuestion? current;
 
   QuizSession(List<Flashcard> made) : questions = [for (final c in made) QuizQuestion(c.front, c.back)] {
+    current = next();
+  }
+
+  QuizSession.cited(List<CitedCard> made) : questions = [for (final c in made) QuizQuestion(c.card.front, c.card.back, fact: c.fact)] {
     current = next();
   }
 

@@ -20,7 +20,7 @@ import 'study_session_screen.dart';
 
 /// The name of a source of cards as a person reads it: the note's title, "Facts of the graph", or the Anki deck.
 String cardSourceName(String source, Map<String, String> titles) {
-  if (source == CardRepository.graphSource) return tr('Facts of the graph');
+  if (source == CardRepository.graphSource) return tr('Facts of the graph (older cards)');
   if (source == CardRepository.pictureSource) return tr('Pictures');
   if (source.startsWith(ankiSourcePrefix)) return tr('Anki: {deck}', {'deck': source.substring(ankiSourcePrefix.length)});
   return titles[source] ?? tr('A deleted note');

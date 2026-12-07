@@ -56,7 +56,7 @@ void main() {
 
       expect(find.text('Lecture 3'), findsOneWidget);
       expect(find.text('Anki: Verbs'), findsOneWidget);
-      expect(find.text('Facts of the graph'), findsOneWidget);
+      expect(find.text('Facts of the graph (older cards)'), findsOneWidget);
       expect(find.text('2 cards · 2 due'), findsOneWidget);
       expect(find.text('1 card · none due'), findsOneWidget, reason: 'the Anki card is due in three days');
       expect(find.text('3 cards to review'), findsOneWidget, reason: 'today: every card that is due');

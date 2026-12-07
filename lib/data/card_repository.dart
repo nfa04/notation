@@ -188,6 +188,19 @@ class CardRepository {
     return rows.map(_card).toList();
   }
 
+  /// The cards among [ids] that are due at [now], as [due] orders them.
+  Future<List<ReviewCard>> dueIds(Iterable<String> ids, {DateTime? now}) async {
+    final out = <ReviewCard>[];
+    final all = ids.toList();
+    for (var i = 0; i < all.length; i += 400) {
+      final part = all.sublist(i, i + 400 > all.length ? all.length : i + 400);
+      final rows = await _db.query('review_cards', where: 'due <= ? AND id IN (${List.filled(part.length, '?').join(',')})', whereArgs: [(now ?? DateTime.now()).millisecondsSinceEpoch, ...part]);
+      out.addAll(rows.map(_card));
+    }
+    out.sort((a, b) => a.schedule.due!.compareTo(b.schedule.due!));
+    return out;
+  }
+
   /// Every card, or those of [source], in the order they were made.
   Future<List<ReviewCard>> all({String? source}) async {
     final rows = await _db.query('review_cards', where: source == null ? null : 'source = ?', whereArgs: [?source], orderBy: 'created_at, rowid');

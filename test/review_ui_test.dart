@@ -149,6 +149,27 @@ void main() {
     });
   });
 
+  testWidgets('cardIds reviews just those cards that are due, whatever their source', (tester) async {
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      await db.delete('review_cards');
+      final cards = CardRepository(db);
+      final at = DateTime(2026, 3, 1, 9);
+      await cards.addAll('a', const [Flashcard('in a?', '1'), Flashcard('other a?', '2')], now: at);
+      await cards.addAll('b', const [Flashcard('in b?', '3')], now: at);
+      await cards.addAll('c', const [Flashcard('later?', '4')], now: at.add(const Duration(days: 3)));
+      final ids = {CardRepository.idOf('a', 'in a?'), CardRepository.idOf('b', 'in b?'), CardRepository.idOf('c', 'later?')};
+      expect((await cards.dueIds(ids, now: at)).map((c) => c.card.front).toSet(), {'in a?', 'in b?'}, reason: 'the card of c is not due yet');
+      await tester.pumpWidget(MaterialApp(home: ReviewScreen(cards: cards, source: 'zzz', cardIds: ids, clock: () => at)));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('2 left'), findsOneWidget);
+      await db.close();
+    });
+  });
+
   testWidgets('with nothing due it says so', (tester) async {
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);

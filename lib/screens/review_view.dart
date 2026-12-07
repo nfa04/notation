@@ -26,6 +26,9 @@ class ReviewScreen extends StatefulWidget {
   /// Reviews only the cards of these sources (a study plan's notes); null: as [source] says.
   final Set<String>? sources;
 
+  /// Reviews only the cards with these ids (cards just made, say) that are due; takes the place of [source] and [sources].
+  final Set<String>? cardIds;
+
   /// Tells what time it is (tests move it); null: the clock.
   final DateTime Function()? clock;
 
@@ -36,7 +39,7 @@ class ReviewScreen extends StatefulWidget {
   /// Opens a note at a page (from the study plans); null: the plans cannot open notes.
   final void Function(String noteId, int? page)? onOpenNoteAt;
 
-  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.clock, this.planner, this.repository, this.onOpenNoteAt});
+  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt});
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -61,10 +64,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   Future<void> _load() async {
     await widget.cards.scheduler(); // (the buttons say when a card comes back at the retention set now)
-    final sources = widget.sources;
-    final due = sources == null
-        ? await widget.cards.due(now: _now(), source: widget.source)
-        : [for (final s in sources) ...await widget.cards.due(now: _now(), source: s)];
+    final ids = widget.cardIds;
+    final sources = ids == null ? widget.sources : null;
+    final due = ids != null
+        ? await widget.cards.dueIds(ids, now: _now())
+        : sources == null
+            ? await widget.cards.due(now: _now(), source: widget.source)
+            : [for (final s in sources) ...await widget.cards.due(now: _now(), source: s)];
     if (sources != null) {
       // as from one source: the longest due first, and in the order they were made where they are due at once
       final order = {for (final (i, c) in due.indexed) c.id: i};

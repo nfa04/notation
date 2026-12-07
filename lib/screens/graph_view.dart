@@ -1323,7 +1323,7 @@ _graphMenu(g),
   /// The facts of a topic (or of all of the graph when [cluster] is null), as the study tools read them.
   List<StudyFact> _factsOf(KnowledgeGraph g, int? cluster) => [
     for (final n in g.nodes)
-      if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && (cluster == null || n.cluster == cluster)) StudyFact(n.label, n.detail),
+      if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && (cluster == null || n.cluster == cluster)) StudyFact(n.label, n.detail, noteId: n.noteId, page: n.page),
   ];
 
   Widget _studyButtons(KnowledgeGraph g, int? cluster, String title) {
