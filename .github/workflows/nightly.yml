@@ -75,7 +75,7 @@ jobs:
           dbus-daemon --config-file="$RUNNER_TEMP/bus.conf" --fork
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$RUNNER_TEMP/bus.sock" >> "$GITHUB_ENV"
       # One test at a time (a model takes gigabytes of memory). The flutter tool sometimes fails while deleting its own temp folder after
-      # the tests passed (exit 79, see native-priority.yml), so the result is read from what it printed. A failed test does not stop the
+      # the tests passed (exit 79, see native-priority.yml), so the result is read from what it printed ("All tests passed!" in older flutter versions, "🎉 1 test passed." in 3.47; a failed test prints "❌"). A failed test does not stop the
       # others: the step fails at the end, naming them.
       - name: Tests
         run: |
@@ -86,7 +86,7 @@ jobs:
             echo "::group::$name"
             timeout 40m xvfb-run -a flutter test "integration_test/$name.dart" -d linux "$@" 2>&1 | tee "$RUNNER_TEMP/$name.log" || true
             echo "::endgroup::"
-            if grep -q "All tests passed" "$RUNNER_TEMP/$name.log"; then echo "PASS $name"; else echo "FAIL $name"; failed="$failed $name"; fi
+            if grep -qE "(All tests passed|[0-9]+ tests? passed)" "$RUNNER_TEMP/$name.log" && ! grep -qE "❌|Some tests failed|[0-9]+ failed" "$RUNNER_TEMP/$name.log"; then echo "PASS $name"; else echo "FAIL $name"; failed="$failed $name"; fi
           }
           run llm_onnx_test --dart-define=MODEL_DIR="$models/llm"
           run whisper_onnx_test --dart-define=MODEL_DIR="$models/whisper"
