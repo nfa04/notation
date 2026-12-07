@@ -109,6 +109,7 @@ const _tables = <_Table>[
   _Table('reminders', ['id'], time: ['fired_to', 'created_at', 'trashed_at']),
   _Table('review_cards', ['id'], time: ['last_review', 'created_at']),
   _Table('review_log', ['card_id', 'at']),
+  _Table('mastery_log', ['id']),
   _Table('card_pictures', ['id']),
   _Table('saved_graphs', ['uid'], time: ['updated_at'], skip: ['id']),
   _Table('local_calendars', ['id'], time: ['updated_at']),

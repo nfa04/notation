@@ -74,6 +74,7 @@ import '../events/event_sources.dart' show eventVars;
 import '../automations/automation_service.dart';
 import 'automations_view.dart';
 import '../llm/embedding_service.dart';
+import '../review/mastery_service.dart';
 import '../review/mock_exam.dart';
 import 'mock_exam_screen.dart' show ExamTools;
 import 'calendar_view.dart';
@@ -154,6 +155,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// Whether the cards kept for review are offered (reviewing needs no AI; making them does).
   bool get _cardsOn => _app.cards != null && _f(Feature.flashcards);
+
+  /// What is known of every part of the notes (cards and quiz evidence together), made once here for the graph, the plans and the hub to read.
+  /// It does nothing until it is used (and reads nothing where there are no cards).
+  late final MasteryService _mastery = MasteryService(cards: _app.cards, log: _app.mastery);
 
   /// Whether the learning hub has a place in the menu: it holds the study plans and the cards.
   bool get _learnOn => _studyOn || _cardsOn;
@@ -1164,6 +1169,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void dispose() {
     phoneNavItems.removeListener(_navChosen);
+    _mastery.dispose();
     _favouritesLive.dispose();
     _showFavourites.dispose();
     _notesChat?.dispose();
@@ -1196,6 +1202,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void initState() {
     super.initState();
+    _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests
     _app.navigation.attachShell(owner: this, editorOf: _editorOf, heldNotes: () => _heldNotes, context: () => mounted ? context : null, activeNote: () {

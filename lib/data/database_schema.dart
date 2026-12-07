@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 72;
+const int schemaVersion = 73;
 
 const List<String> createStatements = [
   _createFolders,
@@ -186,6 +186,8 @@ const List<String> createStatements = [
   _indexNoteAudio,
   _createNoteProperties,
   _indexNoteProperties,
+  _createMasteryLog,
+  _indexMasteryLog,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -263,6 +265,24 @@ const String _createNoteProperties = '''
   )
   ''';
 const String _indexNoteProperties = 'CREATE INDEX IF NOT EXISTS idx_note_properties_key ON note_properties(key)';
+
+/// What the person showed they know, apart from the answers to cards (see `MasteryRepository`): one row for each graded quiz answer or
+/// marked exam question, at a place ([note_id] and [page], zero-based; NULL: the whole note) with a [score] from 0 to 1. [kind] is 'quiz' or
+/// 'mock'; [ref] says where it came from (a mock exam's id, say). Rows are never changed, only added, and go with their note. The id is
+/// random, so that two devices that add rows never make the same one, and the sync is the union of both sides' rows. No foreign key to the
+/// notes: a row may come from another device before its note does.
+const String _createMasteryLog = '''
+  CREATE TABLE IF NOT EXISTS mastery_log (
+    id      TEXT PRIMARY KEY,
+    note_id TEXT NOT NULL,
+    page    INTEGER,
+    at      INTEGER NOT NULL,
+    score   REAL NOT NULL,
+    kind    TEXT NOT NULL,
+    ref     TEXT
+  )
+  ''';
+const String _indexMasteryLog = 'CREATE INDEX IF NOT EXISTS idx_mastery_log_note ON mastery_log(note_id)';
 
 /// Pages of a note the person marked (see `BookmarkRepository`). [page_index] is zero-based; [label] is empty when the page has no name.
 const String _createPageBookmarks = '''
@@ -969,6 +989,8 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // the evidence log of what is known (quiz answers, mock exam marks)
+  72: [_createMasteryLog, _indexMasteryLog],
   // typed properties of notes (the saved views are settings: `view:<id>`). (made if absent: a database that somehow lacks the notes table still gets it)
   71: ['ALTER TABLE text_boxes ADD COLUMN chain_id TEXT', 'ALTER TABLE text_boxes ADD COLUMN chain_order INTEGER NOT NULL DEFAULT 0'],
   70: ['ALTER TABLE notes ADD COLUMN form_values TEXT'],

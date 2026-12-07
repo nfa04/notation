@@ -64,6 +64,9 @@ typedef _Theirs = ({
   Map<String, String> cardDecks,
   Map<String, ({String file, int width, int height})> cardPictures,
 
+  /// The files of the evidence rows (note -> file).
+  Map<String, String> masteryFiles,
+
   /// The big files kept apart from a note file: note -> name in the note file -> where it is, its hash and its length.
   Map<String, Map<String, ({String file, String hash, int length})>> blobs,
 });
@@ -193,6 +196,7 @@ class FolderSync {
 
   /// The file of a deck of cards as its digest says it is, and the file of a card picture (named by its bytes: written once).
   String _deckName(String source, String digest) => encrypted ? 'k/${_mac('cards:$source:$digest').substring(0, 24)}' : 'k/${_mac('cards:$source').substring(0, 16)}.$digest.json';
+  String _masteryName(String noteId, String digest) => encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json';
   String _cardPictureName(String id) => encrypted ? 'q/${_mac('cardpic:$id').substring(0, 24)}' : 'q/$id.png';
 
   String _imageName(String id, int at, String ext) => encrypted ? 'f/${_mac('image:$id:$at').substring(0, 24)}' : 'f/${_safe(id)}.$at.${_safe(ext)}';
@@ -432,6 +436,10 @@ class FolderSync {
             if (e.key is String && e.value is Map && (e.value as Map)['f'] is String && (e.value as Map)['w'] is int && (e.value as Map)['h'] is int)
               e.key as String: (file: (e.value as Map)['f'] as String, width: (e.value as Map)['w'] as int, height: (e.value as Map)['h'] as int),
         },
+        masteryFiles: {
+          for (final e in (json['masteryFiles'] as Map? ?? const {}).entries)
+            if (e.key is String && e.value is String) e.key as String: e.value as String,
+        },
         blobs: {
           for (final e in (json['blobs'] as Map? ?? const {}).entries)
             e.key as String: {
@@ -564,6 +572,27 @@ class FolderSync {
           _trace('taking in the cards of $source', err, st);
           _problems.add('${tr('Flashcards')}: ${_why(err)}');
         }
+      }
+    }
+    // the evidence of what is known: the rows of the notes that differ, merged as a union (see MasterySync)
+    for (final noteId in plan.masteryNotes) {
+      if (stop?.call() ?? false) return taken;
+      final file = theirs.masteryFiles[noteId];
+      try {
+        final raw = file == null ? null : await folder.read('$dir/$file');
+        if (raw == null) {
+          _incomplete = true; // not up there (yet): the next run
+          continue;
+        }
+        final plain = await _unwrap(raw, '$dir/$file', sealed: theirs.sealed);
+        final rows = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
+        if (rows is! List) continue;
+        await library.mastery.applyRows(noteId, rows);
+        taken++;
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the evidence of $noteId', err, st);
+        _problems.add('${tr('Flashcards')}: ${_why(err)}');
       }
     }
     final notes = {for (final n in theirs.manifest.allNotes) n.id: n};
@@ -798,6 +827,31 @@ class FolderSync {
         _problems.add('${tr('Flashcards')}: ${_why(e)}');
       }
     }
+    // the evidence of what is known: a file for each note that has rows (written again when its digest changes)
+    final masteryFiles = <String, String>{};
+    final failedMastery = <String>{};
+    for (final MapEntry(key: noteId, value: digest) in (manifest.mastery ?? const <String, String>{}).entries) {
+      if (stop?.call() ?? false) break;
+      final have = published['m:$noteId'];
+      if (have != null && have['v'] == digest && have['f'] is String) {
+        masteryFiles[noteId] = have['f'] as String;
+        nextPublished['m:$noteId'] = have;
+        continue;
+      }
+      try {
+        final name = _masteryName(noteId, digest);
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.mastery.rows(noteId))));
+        await folder.write('$dir/$name', await _wrap(encrypted ? await packMessage(bytes) : bytes, '$dir/$name'));
+        put++;
+        masteryFiles[noteId] = name;
+        nextPublished['m:$noteId'] = {'v': digest, 'f': name};
+      } catch (e, st) {
+        if (e is CloudAccountMissing) rethrow;
+        _trace('publishing the evidence of $noteId', e, st);
+        failedMastery.add(noteId);
+        _problems.add('${tr('Flashcards')}: ${_why(e)}');
+      }
+    }
     final images = <String, ({String file, String ext})>{};
     for (final f in manifest.folders) {
       final have = published['i:${f.id}'];
@@ -835,18 +889,20 @@ class FolderSync {
       'device': deviceId,
       'name': deviceName,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
-      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)
                           if (!failedGraphs.contains(g.uid)) g,
                       ],
                       cards: manifest.cards == null ? null : {for (final e in manifest.cards!.entries) if (!failedDecks.contains(e.key)) e.key: e.value},
-                      cardPictures: manifest.cardPictures)).toJson(),
+                      cardPictures: manifest.cardPictures,
+                      mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value})).toJson(),
       'notes': noteFiles,
       if (graphFiles.isNotEmpty) 'graphs': graphFiles,
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,
       if (cardPicFiles.isNotEmpty) 'cardPicFiles': cardPicFiles,
+      if (masteryFiles.isNotEmpty) 'masteryFiles': masteryFiles,
       if (blobRefs.isNotEmpty) 'blobs': blobRefs,
       'images': {for (final e in images.entries) e.key: {'f': e.value.file, 'e': e.value.ext}},
     };
@@ -865,13 +921,14 @@ class FolderSync {
     // files no manifest points to any more (older versions, deleted notes). Only looked for when something was written: the folder is
     // listed then, and an idle run - most of them - asks for nothing but the manifests of the others.
     if (put > 0) {
-      final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values,
+      final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values,
         for (final p in cardPicFiles.values) p['f'] as String,
         ...images.values.map((i) => i.file),
         for (final refs in blobRefs.values) for (final ref in refs.values) ref['f'] as String,};
       // (the folders of cards only where there are or were cards; at most four listed at once)
       final cardsUp = cardFiles.isNotEmpty || cardPicFiles.isNotEmpty || published.keys.any((k) => k.startsWith('k:') || k.startsWith('q:'));
-      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q']];
+      final masteryUp = masteryFiles.isNotEmpty || published.keys.any((k) => k.startsWith('m:'));
+      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm'];
       final listed = [
         for (var i = 0; i < subs.length; i += 4)
           ...await Future.wait([for (final sub in subs.skip(i).take(4)) folder.list('$dir/$sub').then((names) => [for (final name in names) '$sub/$name'])]),
@@ -889,7 +946,7 @@ class FolderSync {
   Future<void> _removeAll({required bool oldMode}) async {
     final dir = dirOf(deviceId, encrypted: oldMode);
     await folder.delete('$dir/${_manifestName(oldMode)}');
-    final subs = ['n', 'f', 'g', 'b', 'k', 'q'];
+    final subs = ['n', 'f', 'g', 'b', 'k', 'q', 'm'];
     final listed = [
       for (var i = 0; i < subs.length; i += 4)
         ...await Future.wait([for (final sub in subs.skip(i).take(4)) folder.list('$dir/$sub').then((names) => [for (final name in names) '$sub/$name'])]),

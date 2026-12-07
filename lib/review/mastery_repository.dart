@@ -1,0 +1,114 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../util/whole_number.dart';
+
+/// One piece of evidence that something is known: a graded quiz answer or a marked exam question, at a place in a note.
+class MasteryEntry {
+  final String id;
+  final String noteId;
+
+  /// The page (zero-based) it is about; null: the note as a whole.
+  final int? page;
+  final DateTime at;
+
+  /// How well it went, 0 (not at all) to 1 (fully).
+  final double score;
+
+  /// Where it came from: [quiz] or [mock].
+  final String kind;
+
+  /// What it came from (a mock exam's id), if that is worth keeping.
+  final String? ref;
+
+  const MasteryEntry({required this.id, required this.noteId, this.page, required this.at, required this.score, required this.kind, this.ref});
+
+  static const quiz = 'quiz', mock = 'mock';
+
+  static final _random = Random.secure();
+
+  /// A new random id (never one made from the contents or a hash: two devices must not make the same by chance, and a hash would differ
+  /// from run to run): the time and 64 random bits.
+  static String newId() => '${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}-${List.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+
+  /// A new entry with a random id.
+  factory MasteryEntry.now(String noteId, double score, {int? page, String kind = quiz, String? ref, DateTime? at}) =>
+      MasteryEntry(id: newId(), noteId: noteId, page: page, at: at ?? DateTime.now(), score: score.clamp(0.0, 1.0).toDouble(), kind: kind, ref: ref);
+
+  Map<String, Object?> toRow() => {'id': id, 'note_id': noteId, 'page': page, 'at': at.millisecondsSinceEpoch, 'score': score, 'kind': kind, 'ref': ref};
+
+  static MasteryEntry fromRow(Map<String, Object?> r) => MasteryEntry(
+        id: r['id'] as String,
+        noteId: r['note_id'] as String,
+        page: r['page'] == null ? null : wholeNumber(r['page']),
+        at: DateTime.fromMillisecondsSinceEpoch(wholeNumber(r['at'])),
+        score: realNumber(r['score']),
+        kind: r['kind'] as String,
+        ref: r['ref'] as String?,
+      );
+}
+
+final _changedElsewhere = StreamController<void>.broadcast();
+
+/// Says that evidence was changed by something else than a [MasteryRepository] (a sync), so that what shows it looks again.
+void masteryChangedElsewhere() => _changedElsewhere.add(null);
+
+/// The evidence log (table `mastery_log`): what quizzes and mock exams showed of what is known, as rows with a place and a score. Only
+/// added to, never changed; it goes with its note (see `NoteRepository.deleteNote`) and travels between devices as a union (see `MasterySync`).
+class MasteryRepository {
+  final Database _db;
+
+  MasteryRepository(this._db) {
+    _changedElsewhere.stream.listen((_) => _changed());
+  }
+
+  final _changes = StreamController<void>.broadcast();
+
+  /// Fires after rows were added or removed.
+  Stream<void> get changes => _changes.stream;
+  void _changed() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  /// Keeps one entry.
+  Future<void> add(MasteryEntry e) => addAll([e]);
+
+  /// Keeps [entries] (one with an id that is there already is left as it is). Nothing is kept for an empty note id.
+  Future<void> addAll(Iterable<MasteryEntry> entries) async {
+    final list = [for (final e in entries) if (e.noteId.isNotEmpty) e];
+    if (list.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final e in list) {
+        await txn.insert('mastery_log', e.toRow(), conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+    _changed();
+  }
+
+  /// Every entry, oldest first.
+  Future<List<MasteryEntry>> all() async => [for (final r in await _db.query('mastery_log', orderBy: 'at, id')) MasteryEntry.fromRow(r)];
+
+  /// The entries of [noteIds], oldest first.
+  Future<List<MasteryEntry>> inNotes(Set<String> noteIds) async {
+    final ids = noteIds.toList();
+    final out = <MasteryEntry>[];
+    for (var i = 0; i < ids.length; i += 400) {
+      final part = ids.sublist(i, i + 400 > ids.length ? ids.length : i + 400);
+      final rows = await _db.query('mastery_log', where: 'note_id IN (${List.filled(part.length, '?').join(',')})', whereArgs: part);
+      out.addAll(rows.map(MasteryEntry.fromRow));
+    }
+    out.sort((a, b) {
+      final c = a.at.compareTo(b.at);
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
+    return out;
+  }
+
+  /// Forgets what was kept of [noteId] (the note is gone; see also `NoteRepository.deleteNote`, which does it in its own transaction).
+  Future<void> removeNote(String noteId) async {
+    final n = await _db.delete('mastery_log', where: 'note_id = ?', whereArgs: [noteId]);
+    if (n > 0) _changed();
+  }
+}

@@ -2,6 +2,7 @@ import 'ai/ai_service.dart';
 import 'ai/ai_switch.dart';
 import 'automations/automation_service.dart';
 import 'review/course.dart';
+import 'review/mastery_repository.dart';
 import 'review/mock_paper.dart';
 import 'review/study_planner.dart';
 import 'citations/citation_service.dart';
@@ -184,6 +185,9 @@ class StudyServices {
   /// Flashcards kept for spaced repetition; null: not offered.
   final CardRepository? cards;
 
+  /// The evidence log of what quizzes and mock exams showed is known (see MasteryService); null: not offered.
+  final MasteryRepository? mastery;
+
   /// Plans for exams: sessions on the calendar worked out from the cards; null: not offered.
   final StudyPlanner? planner;
 
@@ -198,6 +202,7 @@ class StudyServices {
 
   const StudyServices({
     this.cards,
+    this.mastery,
     this.planner,
     this.courses,
     this.papers,
@@ -320,6 +325,7 @@ class AppServices {
     CollabService? collab,
     McpService? mcp,
     CardRepository? cards,
+    MasteryRepository? mastery,
     StudyPlanner? planner,
     CourseRepository? courses,
     PaperReader? papers,
@@ -341,7 +347,7 @@ class AppServices {
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations),
           aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
-          studyServices: StudyServices(cards: cards, planner: planner, courses: courses, papers: papers, review: review),
+          studyServices: StudyServices(cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review),
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
           platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
           navigation: navigation,
@@ -390,6 +396,7 @@ class AppServices {
   CollabService? get collab => syncServices.collab;
   McpService? get mcp => syncServices.mcp;
   CardRepository? get cards => studyServices.cards;
+  MasteryRepository? get mastery => studyServices.mastery;
   StudyPlanner? get planner => studyServices.planner;
   CourseRepository? get courses => studyServices.courses;
   PaperReader? get papers => studyServices.papers;

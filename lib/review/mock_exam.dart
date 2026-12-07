@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../data/card_repository.dart';
 import '../data/settings_repository.dart';
+import 'mastery.dart';
 
 /// How a question was marked after the exam.
 enum Mark {
@@ -145,7 +146,7 @@ List<ReviewCard> pickQuestions(List<ReviewCard> cards, int count, {required Date
   return out;
 }
 
-/// The notes (by [sourceOf], a question's note) a practice exam went badly on: those where less than 60 % of the points were earned.
+/// The notes (by [sourceOf], a question's note) a practice exam went badly on: those where less than [weakRecall] of the points were earned.
 Set<String> weakSources(MockExam exam, Map<String, String> sourceOf) {
   final earned = <String, double>{}, asked = <String, int>{};
   for (final id in exam.cardIds) {
@@ -154,7 +155,7 @@ Set<String> weakSources(MockExam exam, Map<String, String> sourceOf) {
     earned[source] = (earned[source] ?? 0) + mark.share;
     asked[source] = (asked[source] ?? 0) + 1;
   }
-  return {for (final e in asked.entries) if (earned[e.key]! / e.value < 0.6) e.key};
+  return {for (final e in asked.entries) if (earned[e.key]! / e.value < weakRecall) e.key};
 }
 
 /// The mock exams, kept in the settings.

@@ -1,0 +1,256 @@
+import 'dart:math' as math;
+
+import '../ai/fsrs.dart';
+import '../ai/spaced_repetition.dart';
+import '../data/card_repository.dart';
+import '../graph/graph_model.dart';
+import 'mastery_repository.dart';
+import 'study_material.dart';
+
+/// Below this chance of remembering a part of the material counts as weak (a mock exam that earned less than this of the points in a note
+/// is weak; so is a plan unit whose recall on the exam day is lower).
+const weakRecall = 0.6;
+
+/// Where something is known: a note and a page in it (zero-based). A [page] of null is the note as a whole.
+class Place {
+  final String noteId;
+  final int? page;
+
+  const Place(this.noteId, [this.page]);
+
+  @override
+  bool operator ==(Object other) => other is Place && other.noteId == noteId && other.page == page;
+
+  @override
+  int get hashCode => Object.hash(noteId, page); // (only ever used in memory: never stored, it changes with every start)
+
+  @override
+  String toString() => 'Place($noteId, $page)';
+}
+
+/// How well a set of places is known at some time, from every piece of evidence there is (see [MasteryIndex]).
+class Mastery {
+  /// The chance of remembering it, 0 to 1; null when nothing was ever tried there (unknown is not 0).
+  final double? recall;
+
+  /// The share of the places that have any evidence at all (a card answered, a quiz graded), 0 to 1.
+  final double known;
+
+  /// The cards of the places, those that are due then, those that are weak (forgotten again and again, or hard), and those never answered.
+  final int cards, due, weak, unseen;
+
+  /// When something was last answered there; null if never.
+  final DateTime? lastSeen;
+
+  const Mastery({this.recall, this.known = 0, this.cards = 0, this.due = 0, this.weak = 0, this.unseen = 0, this.lastSeen});
+
+  static const unknown = Mastery();
+
+  /// Whether there is evidence behind [recall].
+  bool get hasEvidence => recall != null;
+
+  /// Known, and below [weakRecall].
+  bool get isWeak => recall != null && recall! < weakRecall;
+
+  @override
+  String toString() => 'Mastery(recall: ${recall?.toStringAsFixed(2)}, known: ${known.toStringAsFixed(2)}, cards: $cards, due: $due, weak: $weak, unseen: $unseen)';
+}
+
+/// Recall that is fine today but below [weakRecall] on the exam day: what has to be gone over before it.
+bool isFading(Mastery today, Mastery atExam) => today.recall != null && today.recall! >= weakRecall && atExam.recall != null && atExam.recall! < weakRecall;
+
+/// The most answers one card, or one place's quiz answers, count for: a card answered thirty times is not thirty times as certain as one
+/// answered ten times.
+const _maxWeight = 10;
+
+/// The answers of one place (a note and a page, or the note as a whole) as the index keeps them.
+class _Bucket {
+  final List<ReviewCard> cards = [];
+  final List<MasteryEntry> log = [];
+
+  /// What replaying the log gives: how firmly it is known, when it was last answered, and how many answers.
+  double? logStability;
+  DateTime? logLast;
+  int logCount = 0;
+
+  /// The seen cards and their weights (set when the index is done).
+  final List<(ReviewCard, int)> seen = [];
+
+  bool get hasEvidence => seen.isNotEmpty || logCount > 0;
+}
+
+class _NoteBucket {
+  final Map<int, _Bucket> pages = {};
+  _Bucket? whole;
+  bool hasEvidence = false;
+}
+
+/// What is known, worked out from the cards (their FSRS memory state) and the evidence log: for any set of places, at any time. It is made
+/// once from the rows and then asked, so that a plan, the graph and the hub all read the same numbers.
+///
+/// **Evidence.** A card is at the place (its note, its page); a log row is at the place it names. A place with a page takes the evidence of
+/// that page and of the note as a whole (a row without a page counts for every page of its note); a place without a page takes every row of
+/// its note. A rollup counts each piece of evidence once however many of its places it matches.
+///
+/// **Recall at a time.** The recall of a card is its FSRS retrievability then (cards never answered count for nothing but [Mastery.unseen]).
+/// The log rows of a place are given in the order they happened, as answers (a score of 0.8 or more is good, 0.5 or more hard, else again), from
+/// a card that was never seen: what comes out is one stability for the place, which fades with time as a card does. The recall of a rollup is
+/// the mean of these, each weighted by the answers behind it: one for each answer to a card (its reviews and lapses, at least one, at most ten),
+/// and one for each logged answer of a place (at most ten for the place). With no evidence the recall is null.
+class MasteryIndex {
+  final Fsrs _fsrs;
+  final Map<String, _NoteBucket> _notes = {};
+
+  /// Whether a card's source is a note (not the graph's old cards, pictures, or an Anki deck: those have no place).
+  static bool isNoteSource(String source) => source != CardRepository.graphSource && source != CardRepository.pictureSource && !source.startsWith('anki:');
+
+  MasteryIndex.of(Iterable<ReviewCard> cards, Iterable<MasteryEntry> log, {Fsrs? fsrs}) : _fsrs = fsrs ?? Fsrs() {
+    for (final c in cards) {
+      if (!isNoteSource(c.source)) continue;
+      _bucket(c.source, c.card.page).cards.add(c);
+    }
+    for (final e in log) {
+      _bucket(e.noteId, e.page).log.add(e);
+    }
+    for (final n in _notes.values) {
+      for (final b in [...n.pages.values, ?n.whole]) {
+        _finish(b);
+        if (b.hasEvidence) n.hasEvidence = true;
+      }
+    }
+  }
+
+  static final empty = MasteryIndex.of(const [], const []);
+
+  _Bucket _bucket(String noteId, int? page) {
+    final n = _notes[noteId] ??= _NoteBucket();
+    return page == null ? (n.whole ??= _Bucket()) : (n.pages[page] ??= _Bucket());
+  }
+
+  static bool _seen(CardSchedule s) => s.reps > 0 || s.lapses > 0 || s.stability != null || s.lastReview != null;
+
+  static Recall _answer(double score) => score >= 0.8 ? Recall.good : (score >= 0.5 ? Recall.hard : Recall.again);
+
+  void _finish(_Bucket b) {
+    for (final c in b.cards) {
+      if (_seen(c.schedule)) b.seen.add((c, (c.schedule.reps + c.schedule.lapses).clamp(1, _maxWeight)));
+    }
+    if (b.log.isEmpty) return;
+    b.log.sort((x, y) => x.at.compareTo(y.at));
+    var s = const CardSchedule();
+    for (final e in b.log) {
+      s = s.review(_answer(e.score), e.at, fsrs: _fsrs);
+    }
+    b.logStability = s.stability;
+    b.logLast = s.lastReview;
+    b.logCount = b.log.length;
+  }
+
+  /// How likely the card is remembered at [when]; null for one never answered.
+  double? _cardRecall(CardSchedule s, DateTime when) {
+    if (!_seen(s)) return null;
+    var stability = s.stability;
+    var last = s.lastReview;
+    if (stability == null) {
+      // scheduled before FSRS: the interval it had is about how long it is known (as CardSchedule.review takes it over)
+      stability = s.interval > 0 ? s.interval : 1.0;
+      last ??= s.due?.subtract(Duration(days: s.interval.round()));
+    }
+    if (last == null) return null;
+    return _fsrs.retrievability(stability, math.max(0, when.difference(last).inDays));
+  }
+
+  /// The buckets of [places] with the places that have evidence, each bucket once.
+  ({List<_Bucket> buckets, int places, int known}) _match(Iterable<Place> places) {
+    final wanted = <String, ({bool all, Set<int> pages})>{};
+    final seenPlaces = <Place>{};
+    var known = 0;
+    for (final p in places) {
+      if (!seenPlaces.add(p)) continue;
+      final n = _notes[p.noteId];
+      final w = wanted[p.noteId] ?? (all: false, pages: <int>{});
+      wanted[p.noteId] = p.page == null ? (all: true, pages: w.pages) : (all: w.all, pages: w.pages..add(p.page!));
+      if (n == null) continue;
+      if (p.page == null ? n.hasEvidence : ((n.pages[p.page!]?.hasEvidence ?? false) || (n.whole?.hasEvidence ?? false))) known++;
+    }
+    final out = <_Bucket>[];
+    for (final e in wanted.entries) {
+      final n = _notes[e.key];
+      if (n == null) continue;
+      if (e.value.all) {
+        out.addAll(n.pages.values);
+      } else {
+        for (final page in e.value.pages) {
+          final b = n.pages[page];
+          if (b != null) out.add(b);
+        }
+      }
+      if (n.whole != null) out.add(n.whole!);
+    }
+    return (buckets: out, places: seenPlaces.length, known: known);
+  }
+
+  /// What is known of [places] at [when] (today, or the day of an exam: what has faded by then is counted).
+  Mastery recallAt(Iterable<Place> places, DateTime when) {
+    final m = _match(places);
+    var sum = 0.0, weight = 0;
+    var cards = 0, due = 0, weak = 0, unseen = 0;
+    DateTime? last;
+    void seenAt(DateTime? t) {
+      if (t != null && (last == null || t.isAfter(last!))) last = t;
+    }
+
+    for (final b in m.buckets) {
+      for (final c in b.cards) {
+        cards++;
+        if (c.schedule.isDue(when)) due++;
+        if (c.schedule.weak) weak++;
+        if (!_seen(c.schedule)) unseen++;
+      }
+      for (final (c, w) in b.seen) {
+        final r = _cardRecall(c.schedule, when);
+        seenAt(c.schedule.lastReview);
+        if (r == null) continue;
+        sum += r * w;
+        weight += w;
+      }
+      final s = b.logStability, at = b.logLast;
+      if (s != null && at != null) {
+        final w = math.min(b.logCount, _maxWeight);
+        sum += _fsrs.retrievability(s, math.max(0, when.difference(at).inDays)) * w;
+        weight += w;
+        seenAt(at);
+      }
+    }
+    return Mastery(
+      recall: weight == 0 ? null : (sum / weight).clamp(0.0, 1.0).toDouble(),
+      known: m.places == 0 ? 0 : m.known / m.places,
+      cards: cards,
+      due: due,
+      weak: weak,
+      unseen: unseen,
+      lastSeen: last,
+    );
+  }
+
+  /// The places of a plan unit: each of its pages, or its note as a whole when it has no pages (a section of the written document).
+  static List<Place> placesOfUnit(StudyUnit u) => u.hasPages ? [for (var p = u.fromPage!; p <= u.toPage!; p++) Place(u.noteId, p)] : [Place(u.noteId)];
+
+  /// The places of a topic (graph cluster): those of its facts in a graph of facts (a fact with no page is its note as a whole), its notes
+  /// in a graph of notes.
+  static List<Place> placesOfTopic(KnowledgeGraph g, int cluster) {
+    final kind = g.mode == 'facts' ? GraphNodeKind.fact : GraphNodeKind.note;
+    return [
+      for (final n in g.nodes)
+        if (n.cluster == cluster && n.kind == kind && n.noteId != null) Place(n.noteId!, kind == GraphNodeKind.fact ? n.page : null),
+    ];
+  }
+
+  Mastery forUnit(StudyUnit u, DateTime when) => recallAt(placesOfUnit(u), when);
+
+  Mastery forTopic(KnowledgeGraph g, int cluster, DateTime when) => recallAt(placesOfTopic(g, cluster), when);
+
+  Mastery forNote(String noteId, DateTime when) => recallAt([Place(noteId)], when);
+
+  Mastery forNotes(Iterable<String> noteIds, DateTime when) => recallAt([for (final id in noteIds) Place(id)], when);
+}

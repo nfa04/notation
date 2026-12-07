@@ -32,6 +32,7 @@ import 'template_repository.dart';
 import 'point_codec.dart';
 import '../util/whole_number.dart';
 import '../devicesync/hlc.dart';
+import '../review/mastery_repository.dart';
 
 /// Reads and writes notes. Saving replaces a note's annotations wholesale in
 /// one transaction: simple, and fast enough for a few thousand strokes.
@@ -478,13 +479,17 @@ class NoteRepository {
   /// news of it (see [_tombstone]).
   Future<void> deleteNote(String id, {int? deletedAt}) async {
     // (the note and its tombstone in one go: a note that went without its tombstone would come back from the other devices)
+    var goneMastery = false;
     final image = await _db.transaction((txn) async {
       final rows = await txn.query('notes', columns: ['theme_image'], where: 'id = ?', whereArgs: [id]);
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
+      // (what quizzes showed of it goes with it; the note's tombstone keeps the other devices from bringing it back, see MasterySync)
+      if (await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0) goneMastery = true;
       await _tombstone(txn, 'note', id, deletedAt);
       return rows.isEmpty ? null : rows.single['theme_image'] as String?;
     });
     _changed(id);
+    if (goneMastery) masteryChangedElsewhere();
     if (image != null) {
       File(image,).delete().catchError((Object _) => File(image)); // already gone is fine
     }

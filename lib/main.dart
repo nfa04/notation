@@ -9,6 +9,7 @@ import 'spelling/spell_service.dart';
 import 'images/subject_service.dart';
 import 'scan/ocr_service.dart';
 import 'shortcuts/shortcut_service.dart';
+import 'review/mastery_repository.dart';
 import 'review/course.dart';
 import 'review/mock_paper.dart';
 import 'review/study_calendar.dart';
@@ -349,6 +350,7 @@ Future<void> _start() async {
   final cloudModel = OpenAiProvider(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ai_openai_key'), secretFor: (id) => KeystoreSecretStore(appSecureStorage, 'ai_openai_key_$id'));
   final aiSwitch = AiSwitch(settings);
   final cards = CardRepository(db, settings: settings);
+  final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
   final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id));
   // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)
@@ -667,6 +669,7 @@ Future<void> _start() async {
       speech: speech,
       sync: sync,
       cards: cards,
+      mastery: mastery,
       planner: planner,
       courses: courses,
       papers: PaperReader(db),

@@ -27,6 +27,7 @@ import '../l10n/language.dart';
 import '../ai/fsrs.dart';
 import '../data/card_repository.dart';
 import 'card_sync.dart';
+import 'mastery_sync.dart';
 
 /// The settings that travel between the devices of a profile: how the app looks and behaves, not where it connects to or
 /// what it is allowed to (servers, accounts, the choice of model are per device, and secrets are never in the settings).
@@ -284,6 +285,10 @@ class SyncManifest {
   final Map<String, String>? cards;
   final List<String>? cardPictures;
 
+  /// The evidence of what is known (quiz answers, exam marks): a digest of the rows of each note. Null from a device that does not sync
+  /// it (an older version, a share): it is sent no rows, and no message it does not know.
+  final Map<String, String>? mastery;
+
   /// An incremental manifest holds only the lines the device it is sent to has not acknowledged (never the decks of cards, which are
   /// whole): what it does not list is unchanged, never gone (a deletion is a tombstone, as ever). [watermark] is the clock the receiver
   /// repeats when it has taken the manifest in. A manifest from a device of an older version has neither.
@@ -295,6 +300,7 @@ class SyncManifest {
     this.graphs = const [],
     this.cards,
     this.cardPictures,
+    this.mastery,
     this.incremental = false,
     this.watermark,
   });
@@ -311,6 +317,7 @@ class SyncManifest {
     if (graphs.isNotEmpty) 'graphs': [for (final g in graphs) g.toJson()],
         'cards': ?cards,
         'cardPics': ?cardPictures,
+        'mastery': ?mastery,
         if (incremental) 'inc': 1,
         if (watermark != null && watermark != 0) 'w': watermark,
       };
@@ -327,6 +334,7 @@ class SyncManifest {
     ],
         cards: j['cards'] is Map ? {for (final e in (j['cards'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         cardPictures: j['cardPics'] is List ? [for (final id in j['cardPics'] as List) if (id is String) id] : null,
+        mastery: j['mastery'] is Map ? {for (final e in (j['mastery'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         incremental: j['inc'] == 1,
         watermark: j['w'] is int ? j['w'] as int : null,
       );
@@ -353,6 +361,9 @@ class SyncPlan {
   final List<String> cardDecks = [];
   final Map<String, int> deleteCards = {};
 
+  /// Notes whose evidence rows to ask for (see MasterySync).
+  final List<String> masteryNotes = [];
+
   /// Lines (by the keys of `SyncPeers.sigsOf`) of the other device's manifest that were left alone because the note was open or being
   /// written here: they are not acknowledged, so that they are sent again.
   final Set<String> deferred = {};
@@ -361,6 +372,7 @@ class SyncPlan {
       graphs.isEmpty &&
       deleteGraphs.isEmpty &&
       cardDecks.isEmpty &&
+      masteryNotes.isEmpty &&
       deleteCards.isEmpty;
 }
 
@@ -448,6 +460,9 @@ class SyncLibrary {
     return Fsrs(retention: (r ?? 0.9).clamp(CardRepository.minRetention, CardRepository.maxRetention).toDouble());
   });
 
+  /// The evidence of what is known.
+  late final MasterySync mastery = MasterySync(_db);
+
   /// What is known of the devices this one syncs with, and what each acknowledged (see [SyncPeers]).
   late final SyncPeers peers = SyncPeers(_db);
 
@@ -485,7 +500,7 @@ class SyncLibrary {
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
     return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
-      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList());
+      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
@@ -788,6 +803,14 @@ class SyncLibrary {
     if (myCards != null && theirCards != null) {
       for (final MapEntry(key: source, value: digest) in theirCards.entries) {
         if (myCards[source] != digest) plan.cardDecks.add(source);
+      }
+    }
+
+    // the evidence rows of the notes that differ (a note deleted here is not asked for: it is not coming back)
+    final myMastery = mine.mastery, theirMastery = theirs.mastery;
+    if (myMastery != null && theirMastery != null) {
+      for (final MapEntry(key: noteId, value: digest) in theirMastery.entries) {
+        if (myMastery[noteId] != digest && !myTombs.containsKey('note:$noteId')) plan.masteryNotes.add(noteId);
       }
     }
 
