@@ -1007,8 +1007,10 @@ class SyncLibrary {
     RepoChanges.shared.announce(RepoKind.graph, [g.uid]);
   }
 
-  Future<void> deleteGraph(String uid, {required int at}) =>
-      notes.knowledge.deleteGraphByUid(uid, at: at);
+  Future<void> deleteGraph(String uid, {required int at}) async {
+    await notes.knowledge.deleteGraphByUid(uid, at: at);
+    RepoChanges.shared.announce(RepoKind.graph, [uid]);
+  }
 
   Future<void> applySetting(SyncSettingValue s) async {
     if (!syncedSetting(s.key)) return;

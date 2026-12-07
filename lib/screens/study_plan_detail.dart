@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import '../style/motion.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/card_repository.dart';
-import '../graph/graph_model.dart';
+import '../data/repo_changes.dart';
 import '../graph/graph_service.dart';
 import '../review/mastery.dart';
 import '../review/mastery_service.dart';
@@ -48,10 +50,13 @@ class StudyPlanDetail extends StatefulWidget {
   /// Opens the graph at a part of this plan (the plan, the part and the graph that covers it); null: no "Show in graph".
   final void Function(String planId, String unitId, int graphId)? onShowInGraph;
 
+  /// The graph that is the default one (the one in front last); null: none. It wins a tie between graphs that cover a part equally well.
+  final int? Function()? defaultGraphId;
+
   /// Set when the page is shown inside a tab: the back button then calls this instead of closing a page.
   final VoidCallback? onBack;
 
-  const StudyPlanDetail({super.key, required this.planner, required this.planId, this.clock, this.onOpenNoteAt, this.cards, this.mastery, this.graphs, this.onShowInGraph, this.onBack});
+  const StudyPlanDetail({super.key, required this.planner, required this.planId, this.clock, this.onOpenNoteAt, this.cards, this.mastery, this.graphs, this.onShowInGraph, this.defaultGraphId, this.onBack});
 
   @override
   State<StudyPlanDetail> createState() => _StudyPlanDetailState();
@@ -71,25 +76,54 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   MasteryIndex get _index => _mastery?.index ?? planner.masteryIndex;
 
   /// The kept graphs of facts and notes that could be read, with which topic has what in it.
-  List<({int id, KnowledgeGraph graph, TopicPlaces places})> _graphs = const [];
+  List<KeptGraph> _graphs = const [];
+
+  Timer? _graphsSoon;
+  StreamSubscription<RepoChange>? _graphChanges;
+  bool _graphsStale = false;
+  int _graphRuns = 0;
 
   @override
   void initState() {
     super.initState();
     _loadGraphs();
+    widget.graphs?.addListener(_graphsChanged);
+    _graphChanges = RepoChanges.shared.stream.where((c) => c.kind == RepoKind.graph).listen((_) {
+      _graphsStale = true;
+      _graphsChanged();
+    });
   }
 
-  Future<void> _loadGraphs() async {
+  @override
+  void dispose() {
+    _graphsSoon?.cancel();
+    _graphChanges?.cancel();
+    widget.graphs?.removeListener(_graphsChanged);
+    super.dispose();
+  }
+
+  /// Reads the graphs again a moment after the last change of them (kept, renamed, removed, or arriving from another device).
+  void _graphsChanged() {
+    _graphsSoon?.cancel();
+    _graphsSoon = Timer(const Duration(milliseconds: 300), () {
+      final force = _graphsStale;
+      _graphsStale = false;
+      if (mounted) unawaited(_loadGraphs(force: force));
+    });
+  }
+
+  Future<void> _loadGraphs({bool force = false}) async {
+    final run = ++_graphRuns;
     final service = widget.graphs;
     if (service == null) return;
     try {
-      await service.refresh();
-      final out = <({int id, KnowledgeGraph graph, TopicPlaces places})>[];
-      for (final g in service.graphs) {
+      await service.refresh(force: force);
+      final out = <KeptGraph>[];
+      for (final g in [...service.graphs]) {
         final graph = await service.load(g.id);
         if (graph != null) out.add((id: g.id, graph: graph, places: TopicPlaces(graph)));
       }
-      if (mounted) setState(() => _graphs = out);
+      if (mounted && run == _graphRuns) setState(() => _graphs = out);
     } catch (_) {
       // (graphs that cannot be read: no topics shown)
     }
@@ -406,7 +440,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     final examDay = DateTime(e.exam.year, e.exam.month, e.exam.day);
     final today = _index.forUnit(u, now), atExam = _index.forUnit(u, examDay);
     final mark = today.isWeak || atExam.isWeak ? tr('Weak') : (isFading(today, atExam) ? tr('Fading') : null);
-    final covering = [for (final g in _graphs) if (g.places.topicsIn(u).isNotEmpty) g];
+    final covering = bestGraphFor(_graphs, u, preferred: widget.defaultGraphId?.call());
     final canPractise = cards != null || (planner.facts?.canQuiz ?? false);
     return Padding(
       key: ValueKey('plan-part-recall-$planId-${u.id}'),
@@ -419,8 +453,9 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
           key: ValueKey('plan-part-recall-text-${u.id}'),
           style: theme.textTheme.labelSmall?.copyWith(color: mark == null ? null : recallColor(atExam.recall ?? today.recall, scheme, theme.brightness)),
         ),
-        for (final g in covering)
-          for (final c in g.places.topicsIn(u).take(6))
+        if (covering != null)
+          for (final g in [covering])
+            for (final c in g.places.topicsIn(u).take(6))
             if (g.graph.clusters.where((x) => x.id == c).firstOrNull case final topic?)
               Padding(
                 key: ValueKey('plan-part-topic-${u.id}-${g.id}-$c'),
@@ -436,7 +471,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                   ),
                 ]),
               ),
-        if (canPractise || (widget.onShowInGraph != null && covering.isNotEmpty))
+        if (canPractise || (widget.onShowInGraph != null && covering != null))
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Wrap(spacing: 8, children: [
@@ -447,11 +482,11 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                   onPressed: () => practiseUnit(context, planner: planner, plan: e, unit: u, index: _index, cards: cards, clock: clock),
                   child: Text('Practise'),
                 ),
-              if (widget.onShowInGraph != null && covering.isNotEmpty)
+              if (widget.onShowInGraph != null && covering != null)
                 OutlinedButton(
                   key: ValueKey('plan-part-graph-${u.id}'),
                   style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                  onPressed: () => widget.onShowInGraph!(e.id, u.id, covering.first.id),
+                  onPressed: () => widget.onShowInGraph!(e.id, u.id, covering.id),
                   child: Text('Show in graph'),
                 ),
             ]),

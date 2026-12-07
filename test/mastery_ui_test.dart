@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/repo_changes.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
@@ -387,6 +388,32 @@ void main() {
       expect(tester.widget<app.Text>(find.byKey(const ValueKey('hub-weakest-topic-name-u1'))).data, 'Topic: Cell topic');
       await tester.tap(find.byKey(const ValueKey('hub-weakest-graph-u1')));
       expect(shown, [('p1', 'u1', graphId)]);
+      mastery.dispose();
+    });
+
+    testWidgets('notices a graph that is removed, kept or arrives from another device while it is open', (tester) async {
+      phone(tester, const Size(400, 900));
+      await data(tester);
+      await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, mastery: mastery, graphs: graphs, clock: () => now)));
+      await settle(tester);
+      expect(find.byKey(ValueKey('hub-weakest-topic-$graphId-0')), findsOneWidget);
+
+      // (removed here: the service says so)
+      final saved = (await tester.runAsync(() => graphs.load(graphId)))!;
+      await tester.runAsync(() => graphs.remove(graphId));
+      await tester.pump(const Duration(milliseconds: 400));
+      await settle(tester);
+      expect(find.byKey(ValueKey('hub-weakest-topic-$graphId-0')), findsNothing);
+      expect(find.byKey(ValueKey('hub-weakest-note-$noteId')), findsOneWidget, reason: 'no graph left: the weakest notes stand in');
+
+      // (arrived from another device: only the announcement is made, the service was not asked)
+      final again = (await tester.runAsync(() => notes.knowledge.saveGraph(name: 'Arrived', mode: 'facts', folderId: null, payload: saved.encode())))!;
+      RepoChanges.shared.announce(RepoKind.graph, ['x']);
+      await tester.pump(const Duration(milliseconds: 400));
+      await settle(tester);
+      expect(find.byKey(ValueKey('hub-weakest-topic-$again-0')), findsOneWidget);
+      expect(find.byKey(ValueKey('hub-weakest-note-$noteId')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
       mastery.dispose();
     });
 

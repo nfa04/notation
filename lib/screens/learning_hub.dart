@@ -5,7 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
-import '../graph/graph_model.dart';
+import '../data/repo_changes.dart';
 import '../graph/graph_service.dart';
 import '../graph/study.dart';
 import '../l10n/language.dart';
@@ -112,8 +112,15 @@ class _LearningHubState extends State<LearningHub> {
   _HubTab _tab = _HubTab.cards;
 
   /// The kept graphs that could be read, with which topic has what in it (for the topics inside plan parts and the weakest topics).
-  List<({int id, KnowledgeGraph graph, TopicPlaces places})> _kept = const [];
+  List<KeptGraph> _kept = const [];
   bool _keptLoaded = false;
+
+  /// Reads the graphs again when one is kept, renamed, made again or removed here, or arrives from another device (a moment after the last
+  /// such change, as making a graph reports every step).
+  Timer? _graphsSoon;
+  StreamSubscription<RepoChange>? _graphChanges;
+  bool _graphsStale = false;
+  int _graphRuns = 0;
 
   /// The titles of the notes (read when there is no graph: the weakest notes stand in for the weakest topics).
   Map<String, String> _noteTitles = const {};
@@ -127,17 +134,32 @@ class _LearningHubState extends State<LearningHub> {
     _sub = widget.cards?.changes.listen((_) => _load());
     _load();
     unawaited(_loadGraphs());
+    widget.graphs?.addListener(_graphsChanged);
+    _graphChanges = RepoChanges.shared.stream.where((c) => c.kind == RepoKind.graph).listen((_) {
+      _graphsStale = true;
+      _graphsChanged();
+    });
     unawaited(_loadExams());
     if (widget.courses != null) unawaited(_loadFolderNames());
   }
 
-  Future<void> _loadGraphs() async {
+  void _graphsChanged() {
+    _graphsSoon?.cancel();
+    _graphsSoon = Timer(const Duration(milliseconds: 300), () {
+      final force = _graphsStale;
+      _graphsStale = false;
+      if (mounted) unawaited(_loadGraphs(force: force));
+    });
+  }
+
+  Future<void> _loadGraphs({bool force = false}) async {
+    final run = ++_graphRuns;
     final service = widget.graphs;
-    final out = <({int id, KnowledgeGraph graph, TopicPlaces places})>[];
+    final out = <KeptGraph>[];
     if (service != null) {
       try {
-        await service.refresh();
-        for (final g in service.graphs) {
+        await service.refresh(force: force);
+        for (final g in [...service.graphs]) {
           final graph = await service.load(g.id);
           if (graph != null) out.add((id: g.id, graph: graph, places: TopicPlaces(graph)));
         }
@@ -153,7 +175,7 @@ class _LearningHubState extends State<LearningHub> {
         // (no notes to name: nothing shown)
       }
     }
-    if (mounted) {
+    if (mounted && run == _graphRuns) {
       setState(() {
         _kept = out;
         _noteTitles = titles;
@@ -173,6 +195,9 @@ class _LearningHubState extends State<LearningHub> {
   @override
   void dispose() {
     _sub?.cancel();
+    _graphsSoon?.cancel();
+    _graphChanges?.cancel();
+    widget.graphs?.removeListener(_graphsChanged);
     super.dispose();
   }
 
@@ -206,7 +231,7 @@ class _LearningHubState extends State<LearningHub> {
     final planner = widget.planner;
     final open = _open;
     if (planner != null && open != null && planner.plans.any((p) => p.id == open)) {
-      return StudyPlanDetail(planner: planner, planId: open, clock: widget.clock, cards: widget.cards, mastery: widget.mastery, graphs: widget.graphs, onShowInGraph: widget.onShowInGraph, onOpenNoteAt: widget.onOpenNoteAt, onBack: () => setState(() => _open = null));
+      return StudyPlanDetail(planner: planner, planId: open, clock: widget.clock, cards: widget.cards, mastery: widget.mastery, graphs: widget.graphs, onShowInGraph: widget.onShowInGraph, defaultGraphId: widget.defaultGraphId, onOpenNoteAt: widget.onOpenNoteAt, onBack: () => setState(() => _open = null));
     }
     // Today stays on top; the cards and the exams are two tabs under it (a plain heading when only one of them is on).
     final sections = [if (widget.cards != null) _HubTab.cards, if (planner != null || (_examsOn && (widget.courses!.courses.isNotEmpty || _past.isNotEmpty))) _HubTab.exams, if (widget.courses?.courses.isNotEmpty ?? false) _HubTab.courses];
@@ -427,17 +452,17 @@ class _LearningHubState extends State<LearningHub> {
       _weakCard(context, tr('Weakest before {plan}', {'plan': plan.name}), [
         for (final r in rows.take(3))
           () {
-            // the weakest topic inside the part, of the graphs that cover it (those nothing is known of come last)
-            ({int graph, int cluster, String label, double rank})? weakest;
-            for (final g in _kept) {
-              for (final c in g.places.topicsIn(r.unit)) {
-                final label = g.graph.clusters.where((x) => x.id == c).firstOrNull?.label;
+            // the weakest topic inside the part, in the graph that "Show in graph" opens (those nothing is known of come last)
+            final covering = bestGraphFor(_kept, r.unit, preferred: widget.defaultGraphId?.call());
+            ({int cluster, String label, double rank})? weakest;
+            if (covering != null) {
+              for (final c in covering.places.topicsIn(r.unit)) {
+                final label = covering.graph.clusters.where((x) => x.id == c).firstOrNull?.label;
                 if (label == null) continue;
-                final rank = index.forTopic(g.graph, c, examDay).recall ?? 2.0;
-                if (weakest == null || rank < weakest.rank) weakest = (graph: g.id, cluster: c, label: label, rank: rank);
+                final rank = index.forTopic(covering.graph, c, examDay).recall ?? 2.0;
+                if (weakest == null || rank < weakest.rank) weakest = (cluster: c, label: label, rank: rank);
               }
             }
-            final covering = _kept.where((g) => g.places.topicsIn(r.unit).isNotEmpty).firstOrNull;
             return _weakRow(
               context,
               id: r.unit.id,
