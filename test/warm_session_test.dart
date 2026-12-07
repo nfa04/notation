@@ -8,6 +8,7 @@ import 'package:notes/ink/glm_ocr.dart' show glmHidden;
 import 'package:notes/ink/onnx_glm_ocr.dart' show glmVisionShapeOk;
 import 'package:notes/llm/onnx_session.dart' show migraphxCacheDirKey, onnxOptionsFor;
 import 'package:notes/llm/warm_session.dart';
+import 'package:path/path.dart' as p;
 
 import 'support/temp_dir.dart';
 
@@ -593,8 +594,9 @@ void main() {
       ..writeAsStringSync('{"vision-gpu.onnx:3:0": ["8x8"]}');
     expect(await AcceleratorPlans.sizes(model.path), isEmpty); // (the legacy list counts for nothing)
     final folder = (await AcceleratorPlans.sizeFolder(model.path, '8x24', create: true))!;
-    expect(folder.path, contains('/plans/vision-gpu.onnx-3-'));
-    expect(folder.path, endsWith('/8x24'));
+    expect(p.basename(folder.path), '8x24');
+    expect(p.basename(p.dirname(folder.path)), startsWith('vision-gpu.onnx-3-'));
+    expect(p.basename(p.dirname(p.dirname(folder.path))), 'plans');
     File('${folder.path}/20e00-abc-0.mxr').writeAsStringSync('plan');
     expect(await AcceleratorPlans.isReady(model.path, '8x24'), isFalse); // (plan files, no mark: half way)
     expect(await AcceleratorPlans.markReady(model.path, '8x24'), isTrue);

@@ -13,6 +13,9 @@ Future<void> runMcpBridge(Stream<String> input, void Function(String line) outpu
   final pending = <Future<void>>[];
   // the version a handshake settled on (the older revisions say it once, and the HTTP transport wants it with every request)
   String? negotiated;
+  // a handshake in flight: the lines read after it wait for its reply, so they carry the version it settled on (a program that writes
+  // its lines at once would otherwise have them sent before the answer is known)
+  Completer<void>? handshake;
 
   Future<void> forward(String line) async {
     Object? message;
@@ -23,7 +26,11 @@ Future<void> runMcpBridge(Stream<String> input, void Function(String line) outpu
       return;
     }
     final id = message is Map ? message['id'] : null;
+    final Completer<void>? mine = message is Map && message['method'] == 'initialize' ? Completer<void>() : null;
+    final before = handshake;
+    if (mine != null) handshake = mine;
     try {
+      if (before != null) await before.future;
       final request = await http.postUrl(url);
       request.headers
         ..set('Authorization', 'Bearer $token')
@@ -66,6 +73,8 @@ Future<void> runMcpBridge(Stream<String> input, void Function(String line) outpu
       }
     } on FormatException {
       if (id != null) output(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': {'code': -32603, 'message': 'Notation answered with something that is not JSON.'}}));
+    } finally {
+      if (mine != null && !mine.isCompleted) mine.complete();
     }
   }
 
