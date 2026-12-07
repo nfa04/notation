@@ -72,11 +72,12 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
 
   # Microsoft's GitHub release downloads have been gone since November 2026 (#80). The official release URL is tried
   # first, in case it is back, and then masicai/onnxruntime-binaries, which repackages Microsoft's signed NuGet
-  # package in the same layout; both are checked against the same SHA-256. The app can
+  # package in the same layout; the two archives are packed differently, so each has its own SHA-256 and the download must match one of them. The app can
   # download from elsewhere by setting ONNXRUNTIME_URL and pin that archive with ONNXRUNTIME_SHA256, the same way as
   # ONNXRUNTIME_VERSION. The archive must hold a top-level ${ONNXRUNTIME_ARCHIVE_NAME} directory, as Microsoft's do.
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-win-x64-1.28.0
-      "ffd05aa16a0efab944671079d6a0d83c9740ee1d887b1c0f5ba280a32031c9a4")
+      "ffd05aa16a0efab944671079d6a0d83c9740ee1d887b1c0f5ba280a32031c9a4" # the mirror (repackaged from the NuGet package)
+      "abef733dacbe2f571547a7150b479b5cb9cc0df22f96c24983a42cadb1b4f8bc") # Microsoft's own release
   if("${ONNXRUNTIME_URL}" STREQUAL "")
     set(ONNXRUNTIME_URL
         "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.zip"
@@ -128,7 +129,7 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
                       "for it. Set ONNXRUNTIME_SHA256 to ${ONNXRUNTIME_DOWNLOADED_SHA256} to pin this archive.")
     else()
       string(TOLOWER "${ONNXRUNTIME_SHA256}" ONNXRUNTIME_EXPECTED_SHA256)
-      if(NOT "${ONNXRUNTIME_DOWNLOADED_SHA256}" STREQUAL "${ONNXRUNTIME_EXPECTED_SHA256}")
+      if(NOT "${ONNXRUNTIME_DOWNLOADED_SHA256}" IN_LIST ONNXRUNTIME_EXPECTED_SHA256)
         file(REMOVE ${ONNXRUNTIME_ARCHIVE})
         message(FATAL_ERROR "The ONNX Runtime download from ${ONNXRUNTIME_URL} has SHA-256 "
                             "${ONNXRUNTIME_DOWNLOADED_SHA256}, expected ${ONNXRUNTIME_EXPECTED_SHA256}.")

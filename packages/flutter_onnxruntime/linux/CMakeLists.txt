@@ -101,13 +101,15 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
 
   # Microsoft's GitHub release downloads have been gone since November 2026 (#80). The official release URL is tried
   # first, in case it is back, and then masicai/onnxruntime-binaries, which repackages Microsoft's signed NuGet
-  # package in the same layout; both are checked against the same SHA-256. The app can
+  # package in the same layout; the two archives are packed differently, so each has its own SHA-256 and the download must match one of them. The app can
   # download from elsewhere by setting ONNXRUNTIME_URL and pin that archive with ONNXRUNTIME_SHA256, the same way as
   # ONNXRUNTIME_VERSION. The archive must hold a top-level ${ONNXRUNTIME_ARCHIVE_NAME} directory, as Microsoft's do.
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-linux-x64-1.28.0
-      "604a71d53433a5b5e0351d5f055cd66e16df823516e86bd3220c93d2ed51ded9")
+      "604a71d53433a5b5e0351d5f055cd66e16df823516e86bd3220c93d2ed51ded9" # the mirror (repackaged from the NuGet package)
+      "a3e1b79d7bb1bf09696ce675f49e4064e6c81f6202b8225624fff0e93f8d6407") # Microsoft's own release
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-linux-aarch64-1.28.0
-      "42d66c6b5fdb217e56cfb146bf755c4af9e2c960511de8dc21fd016db8c13de1")
+      "42d66c6b5fdb217e56cfb146bf755c4af9e2c960511de8dc21fd016db8c13de1" # the mirror (repackaged from the NuGet package)
+      "e15ff8b5d85afe6c144d97c6fd432254bf76a219daaf17658087d6ecb3e8f0bb") # Microsoft's own release
   if("${ONNXRUNTIME_URL}" STREQUAL "")
     set(ONNXRUNTIME_URL
         "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.tgz"
@@ -159,7 +161,7 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
                       "for it. Set ONNXRUNTIME_SHA256 to ${ONNXRUNTIME_DOWNLOADED_SHA256} to pin this archive.")
     else()
       string(TOLOWER "${ONNXRUNTIME_SHA256}" ONNXRUNTIME_EXPECTED_SHA256)
-      if(NOT "${ONNXRUNTIME_DOWNLOADED_SHA256}" STREQUAL "${ONNXRUNTIME_EXPECTED_SHA256}")
+      if(NOT "${ONNXRUNTIME_DOWNLOADED_SHA256}" IN_LIST ONNXRUNTIME_EXPECTED_SHA256)
         file(REMOVE ${ONNXRUNTIME_ARCHIVE})
         message(FATAL_ERROR "The ONNX Runtime download from ${ONNXRUNTIME_URL} has SHA-256 "
                             "${ONNXRUNTIME_DOWNLOADED_SHA256}, expected ${ONNXRUNTIME_EXPECTED_SHA256}.")
