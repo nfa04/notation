@@ -5,7 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
-import '../data/repo_changes.dart';
+import '../review/kept_graphs.dart';
 import '../graph/graph_service.dart';
 import '../graph/study.dart';
 import '../l10n/language.dart';
@@ -115,11 +115,7 @@ class _LearningHubState extends State<LearningHub> {
   List<KeptGraph> _kept = const [];
   bool _keptLoaded = false;
 
-  /// Reads the graphs again when one is kept, renamed, made again or removed here, or arrives from another device (a moment after the last
-  /// such change, as making a graph reports every step).
-  Timer? _graphsSoon;
-  StreamSubscription<RepoChange>? _graphChanges;
-  bool _graphsStale = false;
+  KeptGraphs? _keptGraphs;
   int _graphRuns = 0;
 
   /// The titles of the notes (read when there is no graph: the weakest notes stand in for the weakest topics).
@@ -133,40 +129,25 @@ class _LearningHubState extends State<LearningHub> {
     super.initState();
     _sub = widget.cards?.changes.listen((_) => _load());
     _load();
+    final service = widget.graphs;
+    if (service != null) {
+      final kept = _keptGraphs = KeptGraphs.of(service);
+      kept.addListener(_keptChanged);
+      if (kept.loaded) _kept = kept.graphs;
+    }
     unawaited(_loadGraphs());
-    widget.graphs?.addListener(_graphsChanged);
-    _graphChanges = RepoChanges.shared.stream.where((c) => c.kind == RepoKind.graph).listen((_) {
-      _graphsStale = true;
-      _graphsChanged();
-    });
     unawaited(_loadExams());
     if (widget.courses != null) unawaited(_loadFolderNames());
   }
 
-  void _graphsChanged() {
-    _graphsSoon?.cancel();
-    _graphsSoon = Timer(const Duration(milliseconds: 300), () {
-      final force = _graphsStale;
-      _graphsStale = false;
-      if (mounted) unawaited(_loadGraphs(force: force));
-    });
-  }
+  void _keptChanged() => unawaited(_loadGraphs(reload: false));
 
-  Future<void> _loadGraphs({bool force = false}) async {
+  /// Reads the kept graphs (the shared copy decodes only those that are new or changed) and, without a graph, the titles of the notes.
+  Future<void> _loadGraphs({bool reload = true}) async {
     final run = ++_graphRuns;
-    final service = widget.graphs;
-    final out = <KeptGraph>[];
-    if (service != null) {
-      try {
-        await service.refresh(force: force);
-        for (final g in [...service.graphs]) {
-          final graph = await service.load(g.id);
-          if (graph != null) out.add((id: g.id, graph: graph, places: TopicPlaces(graph)));
-        }
-      } catch (_) {
-        // (graphs that cannot be read: no topics shown)
-      }
-    }
+    final kept = _keptGraphs;
+    if (kept != null && reload) await kept.reload();
+    final out = kept?.graphs ?? const <KeptGraph>[];
     var titles = const <String, String>{};
     if (out.isEmpty && widget.mastery != null) {
       try {
@@ -195,9 +176,7 @@ class _LearningHubState extends State<LearningHub> {
   @override
   void dispose() {
     _sub?.cancel();
-    _graphsSoon?.cancel();
-    _graphChanges?.cancel();
-    widget.graphs?.removeListener(_graphsChanged);
+    _keptGraphs?.removeListener(_keptChanged);
     super.dispose();
   }
 

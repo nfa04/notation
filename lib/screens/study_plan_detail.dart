@@ -5,7 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/card_repository.dart';
-import '../data/repo_changes.dart';
+import '../review/kept_graphs.dart';
 import '../graph/graph_service.dart';
 import '../review/mastery.dart';
 import '../review/mastery_service.dart';
@@ -78,55 +78,28 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   /// The kept graphs of facts and notes that could be read, with which topic has what in it.
   List<KeptGraph> _graphs = const [];
 
-  Timer? _graphsSoon;
-  StreamSubscription<RepoChange>? _graphChanges;
-  bool _graphsStale = false;
-  int _graphRuns = 0;
+  KeptGraphs? _keptGraphs;
 
   @override
   void initState() {
     super.initState();
-    _loadGraphs();
-    widget.graphs?.addListener(_graphsChanged);
-    _graphChanges = RepoChanges.shared.stream.where((c) => c.kind == RepoKind.graph).listen((_) {
-      _graphsStale = true;
-      _graphsChanged();
-    });
+    final service = widget.graphs;
+    if (service == null) return;
+    final kept = _keptGraphs = KeptGraphs.of(service);
+    if (kept.loaded) _graphs = kept.graphs;
+    kept.addListener(_keptChanged);
+    unawaited(kept.reload().then((_) => _keptChanged()));
+  }
+
+  void _keptChanged() {
+    final kept = _keptGraphs;
+    if (mounted && kept != null && !identical(kept.graphs, _graphs)) setState(() => _graphs = kept.graphs);
   }
 
   @override
   void dispose() {
-    _graphsSoon?.cancel();
-    _graphChanges?.cancel();
-    widget.graphs?.removeListener(_graphsChanged);
+    _keptGraphs?.removeListener(_keptChanged);
     super.dispose();
-  }
-
-  /// Reads the graphs again a moment after the last change of them (kept, renamed, removed, or arriving from another device).
-  void _graphsChanged() {
-    _graphsSoon?.cancel();
-    _graphsSoon = Timer(const Duration(milliseconds: 300), () {
-      final force = _graphsStale;
-      _graphsStale = false;
-      if (mounted) unawaited(_loadGraphs(force: force));
-    });
-  }
-
-  Future<void> _loadGraphs({bool force = false}) async {
-    final run = ++_graphRuns;
-    final service = widget.graphs;
-    if (service == null) return;
-    try {
-      await service.refresh(force: force);
-      final out = <KeptGraph>[];
-      for (final g in [...service.graphs]) {
-        final graph = await service.load(g.id);
-        if (graph != null) out.add((id: g.id, graph: graph, places: TopicPlaces(graph)));
-      }
-      if (mounted && run == _graphRuns) setState(() => _graphs = out);
-    } catch (_) {
-      // (graphs that cannot be read: no topics shown)
-    }
   }
 
   @override
