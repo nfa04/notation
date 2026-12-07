@@ -42,6 +42,7 @@ void main() {
 
   testWidgets('a note is made, drawn on, left and opened again with its stroke', (t) async {
     final binderOnError = FlutterError.onError;
+    final binderBuilder = ErrorWidget.builder;
     app.main(); // (void main() async: it is ready when the first screen is there)
     // the app puts its own error handler in place of the test's, a moment after it starts: wait for that, put the test's back, so an
     // error of the app is seen by the test and not only logged
@@ -103,5 +104,7 @@ void main() {
     final title = find.descendant(of: find.byType(AppBar), matching: find.byType(TextField)).first;
     expect(t.widget<TextField>(title).controller!.text, 'Smoke note');
     expect(t.takeException(), isNull);
+    // (the app puts its own error picture in place of the test's; the test framework wants its own back at the end)
+    ErrorWidget.builder = binderBuilder;
   }, timeout: const Timeout(Duration(minutes: 8)));
 }
