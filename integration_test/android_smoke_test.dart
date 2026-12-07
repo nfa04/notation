@@ -56,9 +56,11 @@ void main() {
 
     await tap(t, find.byKey(const ValueKey('intro-skip')), wait: 1500);
     await until(t, find.byKey(const ValueKey('new-note')), what: 'the dashboard');
+    // (leaving the intro writes the welcome note, so the note of this test is the one that is added from here)
+    final before = {for (final n in await repo.listNotes()) n.id};
     await tap(t, find.byKey(const ValueKey('new-note')), wait: 1500);
     await until(t, find.byKey(const ValueKey('page-0')), what: 'the first page of the new note');
-    final id = (await repo.listNotes()).single.id;
+    final id = (await repo.listNotes()).singleWhere((n) => !before.contains(n.id)).id;
     say('note $id made');
 
     // one stroke with a pen, across the upper part of the page
