@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../l10n/language.dart';
+import 'mastery.dart';
 import 'study_material.dart';
 
 /// The hours of a day that may be studied in, as minutes after midnight ([end] after [start]).
@@ -138,6 +139,10 @@ List<(WorkKind, int)> practiceMinutes(UnitPractice p) => [
       if (p.quiz) (WorkKind.quiz, 10),
     ];
 
+/// How much more or less going over and practice a unit is given for the chance of remembering it on the day of the exam ([recall]): a
+/// half more when that is below [weakRecall], 30 % less when it is above 0.9, as it is when nothing was tested yet (null).
+double masteryFactor(double? recall) => recall == null ? 1 : (recall < weakRecall ? 1.5 : (recall > 0.9 ? 0.7 : 1));
+
 /// How much of a unit's learning and going-over is done (0..1 each).
 typedef UnitProgress = ({double learned, double reviewed});
 
@@ -210,7 +215,9 @@ class _Piece {
 /// in the window). [progress] is what is done of each unit already. A unit that does not fit is said, with the minutes that are missing.
 /// [speed] is how long the person takes compared with the estimate (1.2: a fifth longer), measured on the sessions done so far.
 /// [practice] is what there is to practise in a unit besides going over it ([practiceMinutes]): it is done right after the going over (in
-/// the same session when there is room, never cut in two) and, like the going over, cut back first when time is short.
+/// the same session when there is room, never cut in two) and, like the going over, cut back first when time is short. [recall] is the
+/// chance of remembering each unit on the day of the exam: the going over and the practice of a unit are given more or less time for it
+/// ([masteryFactor]).
 StudySchedule scheduleStudy({
   required DateTime now,
   required DateTime exam,
@@ -223,6 +230,7 @@ StudySchedule scheduleStudy({
   bool lastLook = true,
   double speed = 1,
   Map<String, UnitPractice> practice = const {},
+  Map<String, double?> recall = const {},
 }) {
   final today = DateTime(now.year, now.month, now.day), examDay = DateTime(exam.year, exam.month, exam.day);
   if (examDay.isBefore(today)) return const StudySchedule([]);
@@ -249,11 +257,12 @@ StudySchedule scheduleStudy({
     final p = progress[u.id] ?? (learned: 0.0, reviewed: 0.0);
     if (p.learned < 0.999) learn.add(_Piece(WorkKind.learn, u, p.learned.clamp(0, 1), 1, (u.learnMinutes * speed * (1 - p.learned.clamp(0, 1))).round()));
     if (p.reviewed < 0.999) {
-      review.add(_Piece(WorkKind.review, u, p.reviewed.clamp(0, 1), 1, (u.reviewMinutes * speed * (1 - p.reviewed.clamp(0, 1))).round()));
+      final factor = masteryFactor(recall[u.id]);
+      review.add(_Piece(WorkKind.review, u, p.reviewed.clamp(0, 1), 1, (u.reviewMinutes * factor * speed * (1 - p.reviewed.clamp(0, 1))).round()));
       final extra = practice[u.id];
       if (extra != null) {
         for (final (kind, minutes) in practiceMinutes(extra)) {
-          review.add(_Piece(kind, u, 0, 1, (minutes * speed).round()));
+          review.add(_Piece(kind, u, 0, 1, (minutes * factor * speed).round()));
         }
       }
     }

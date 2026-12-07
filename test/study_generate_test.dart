@@ -9,6 +9,7 @@ import 'package:notes/graph/study.dart';
 import 'package:notes/review/study_generate.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_practice.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -223,5 +224,5 @@ class _Facts implements StudyFactSource {
   Future<List<FactSpot>> facts() async => const [];
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards}) async {}
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) async {}
 }

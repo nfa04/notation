@@ -1216,7 +1216,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       _markSignedIn();
     }
     _graphs.addListener(_graphsChanged);
-    _app.planner?.facts = GraphStudyFacts(_graphs); // (the quizzes of study sessions)
+    _app.planner?.facts = GraphStudyFacts(_graphs, mastery: _app.mastery); // (the quizzes of study sessions)
+    _app.planner?.mastery = _mastery; // (what is known: readiness, the time of each part, the gaps)
     WidgetsBinding.instance.addObserver(this);
     _shortcuts.addHandler(_onShortcut);
     _app.extensions?.addListener(_syncCommandKeys);
@@ -1653,7 +1654,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           courses: _learnOn ? _app.courses : null,
           cards: _cardsOn ? _app.cards : null,
           exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
-          examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, onWeak: _studyOn ? _app.planner!.examWeakness : null),
+          examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
           events: _f(Feature.calendar) ? CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics).events : null,
           onAddTask: (title, due) async {
             await _app.tasks.createTask(title, dueDate: due);
@@ -1897,6 +1898,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         service: _graphs,
         onOpen: _openAtPage,
         cards: _cardsOn ? _app.cards : null,
+        mastery: _cardsOn ? _app.mastery : null,
         graphId: _graphIdOf(key),
         pinned: true,
         onOpenGraph: (id) => _showGraph(id, from: key),

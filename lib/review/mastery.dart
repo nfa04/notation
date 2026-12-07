@@ -7,8 +7,7 @@ import '../graph/graph_model.dart';
 import 'mastery_repository.dart';
 import 'study_material.dart';
 
-/// Below this chance of remembering a part of the material counts as weak (a mock exam that earned less than this of the points in a note
-/// is weak; so is a plan unit whose recall on the exam day is lower).
+/// Below this chance of remembering a part of the material counts as weak (a plan unit whose recall on the exam day is lower is a gap).
 const weakRecall = 0.6;
 
 /// Where something is known: a note and a page in it (zero-based). A [page] of null is the note as a whole.

@@ -8,6 +8,7 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/mock_exam.dart';
 import 'package:notes/screens/mock_exam_screen.dart';
 import 'support/temp_dir.dart';
@@ -24,12 +25,14 @@ void main() {
     late MockExamRepository exams;
     late CourseRepository courses;
     late NoteRepository repo;
+    late MasteryRepository mastery;
     await tester.runAsync(() async {
       final dir = await Directory.systemTemp.createTemp('exam_');
       addTearDown(() => deleteTree(dir));
       final db = await AppDatabase.open(path: '${dir.path}/n.db');
       repo = NoteRepository(db);
       cards = CardRepository(db);
+      mastery = MasteryRepository(db);
       exams = MockExamRepository(repo.settings);
       courses = CourseRepository(repo.settings);
       await cards.addAll('n1', const [Flashcard('Capital of France?', 'Paris'), Flashcard('2 + 2?', '4'), Flashcard('H2O?', 'Water')], now: now);
@@ -39,7 +42,7 @@ void main() {
     await tester.runAsync(() async => ids = [for (final c in await cards.all()) c.id]);
     final exam = MockExam(id: 'e1', courseId: 'f1', title: 'Practice exam: Maths', minutes: 30, cardIds: ids, startedAt: now);
     await tester.runAsync(() => exams.save(exam));
-    await tester.pumpWidget(MaterialApp(home: MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, clock: () => now)));
+    await tester.pumpWidget(MaterialApp(home: MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, mastery: mastery, clock: () => now)));
     for (var i = 0; i < 3; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump();
@@ -75,6 +78,10 @@ void main() {
     final all = (await tester.runAsync(() => cards.all()))!;
     final reviewed = all.where((c) => c.schedule.lastReview != null).length;
     expect(reviewed, 2, reason: 'the wrong and the partly right card were answered again/hard; the right one is untouched');
+    // each marked question is evidence at its card's place: right 1, wrong 0, partly 0.5 (the cards have no page: the note as a whole)
+    final log = (await tester.runAsync(() => mastery.all()))!;
+    expect({for (final e in log) (e.noteId, e.page, e.kind, e.ref)}, {('n1', null, MasteryEntry.mock, 'e1')});
+    expect(log.map((e) => e.score).toList()..sort(), [0.0, 0.5, 1.0]);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     final course = courses.of('f1')!;
     expect(course.parts.single.counts, isFalse);

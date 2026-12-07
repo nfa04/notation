@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'mastery.dart';
 import 'study_material.dart';
 import 'study_planner.dart';
 import 'study_schedule.dart';
@@ -11,10 +12,23 @@ enum PlanPace { onTrack, ahead, behind }
 /// comes next. Worked out from the plan alone (its parts, what is done of them and its booked sessions).
 class PlanProgress {
   /// How ready the material is (0..1): a part that was learnt but not gone over counts [learnShare], one that was gone over as well
-  /// counts all of it; weighed by how long each part takes to learn. 0 for a plan without parts.
+  /// counts all of it; weighed by how long each part takes to learn. 0 for a plan without parts. A part with evidence of what is known
+  /// of it (cards answered, quizzes graded) counts that much times the chance of remembering it on the day of the exam.
   final double readiness;
 
-  /// What the sessions that are over promised (0..1), counted the same way.
+  /// How much is covered (0..1), counted like [readiness] but without what is remembered: what the sessions did.
+  final double covered;
+
+  /// The chance of remembering the parts on the day of the exam (0..1), weighed by how long each part takes to learn, over the parts that
+  /// have evidence; null when none has (nothing was tested yet, or there is no mastery to ask).
+  final double? recallAtExam;
+
+  /// The share (0..1) of the parts' learning minutes that have no evidence of what is known.
+  final double unknownShare;
+
+  /// What the sessions that are over promised (0..1), counted the same way, and scaled by the same recall on the exam day per part as
+  /// [readiness] (so the two are comparable). [pace] is not told from these two but from coverage alone ([covered] against what the
+  /// sessions promised, unscaled), so that a poor recall does not by itself say "behind".
   final double planned;
 
   /// Whether the plan has parts to be ready in (a plan that goes by the flashcards only has none).
@@ -37,6 +51,9 @@ class PlanProgress {
 
   const PlanProgress({
     required this.readiness,
+    double? covered,
+    this.recallAtExam,
+    this.unknownShare = 1,
     required this.planned,
     required this.hasParts,
     required this.pace,
@@ -46,7 +63,7 @@ class PlanProgress {
     required this.sessionsDone,
     required this.sessionsAll,
     required this.next,
-  });
+  }) : covered = covered ?? readiness;
 
   /// How much of a part counts once it was learnt (the going-over gives the rest).
   static const learnShare = 0.6;
@@ -54,7 +71,7 @@ class PlanProgress {
   /// How far ahead or behind (in readiness) is still "on track".
   static const slack = 0.03;
 
-  static double _ready(StudyPlanEntry e, Map<String, UnitProgress> progress) {
+  static double _ready(StudyPlanEntry e, Map<String, UnitProgress> progress, {Map<String, double?>? recall}) {
     final parts = e.units.where((u) => u.included).toList();
     final all = parts.fold<int>(0, (n, u) => n + u.learnMinutes);
     if (all == 0) return 0;
@@ -65,9 +82,16 @@ class PlanProgress {
       final learned = p.learned.clamp(0.0, 1.0);
       // going over what was not learnt yet does not make it known
       final reviewed = p.reviewed.clamp(0.0, learned);
-      sum += u.learnMinutes * (learnShare * learned + (1 - learnShare) * reviewed);
+      // (a part nothing was tested of keeps what the sessions covered)
+      sum += u.learnMinutes * (learnShare * learned + (1 - learnShare) * reviewed) * (recall?[u.id] ?? 1);
     }
     return (sum / all).clamp(0.0, 1.0);
+  }
+
+  /// The chance of remembering each included part of [e] on the day of its exam (null: no evidence of that part).
+  static Map<String, double?> recallsAtExam(StudyPlanEntry e, MasteryIndex index) {
+    final day = DateTime(e.exam.year, e.exam.month, e.exam.day);
+    return {for (final u in e.units) if (u.included) u.id: index.forUnit(u, day).recall};
   }
 
   /// A part's own readiness (0..1), the same way as for the plan.
@@ -77,8 +101,9 @@ class PlanProgress {
     return learnShare * learned + (1 - learnShare) * p.reviewed.clamp(0.0, learned);
   }
 
-  /// [e] as it stands at [now].
-  factory PlanProgress.of(StudyPlanEntry e, DateTime now, {BookedSession? current}) {
+  /// [e] as it stands at [now]. With an [index] of what is known, the readiness counts the chance of remembering each part on the day of
+  /// the exam; without it, only what was covered.
+  factory PlanProgress.of(StudyPlanEntry e, DateTime now, {BookedSession? current, MasteryIndex? index}) {
     final today = DateTime(now.year, now.month, now.day);
     final days = DateTime(e.exam.year, e.exam.month, e.exam.day).difference(today).inDays;
     // what the sessions that are over promised: their work, but not that of sessions the person took out or that were made again
@@ -99,13 +124,24 @@ class PlanProgress {
         };
       }
     }
-    final readiness = _ready(e, e.progress);
-    final planned = _ready(e, promised);
-    final gap = readiness - planned;
+    final recall = index == null ? null : recallsAtExam(e, index);
+    final covered = _ready(e, e.progress);
+    final readiness = recall == null ? covered : _ready(e, e.progress, recall: recall);
+    // the marker is scaled by the same recall as the ring, so that a ring below it is behind by the same measure
+    final planned = _ready(e, promised, recall: recall);
+    // (the pace is about what the sessions did, not about what is remembered: it compares coverage with coverage)
+    final gap = covered - _ready(e, promised);
+    final parts = [for (final u in e.units) if (u.included) u];
+    final minutes = parts.fold<int>(0, (n, u) => n + u.learnMinutes);
+    final tested = [for (final u in parts) if (recall?[u.id] != null) u];
+    final testedMinutes = tested.fold<int>(0, (n, u) => n + u.learnMinutes);
     final pace = gap > slack ? PlanPace.ahead : (gap < -slack ? PlanPace.behind : PlanPace.onTrack);
     final coming = [...e.sessions.where((s) => !s.credited && !s.gone && s.session.end.isAfter(now))]..sort((a, b) => a.session.start.compareTo(b.session.start));
     return PlanProgress(
       readiness: readiness,
+      covered: covered,
+      recallAtExam: testedMinutes == 0 ? null : tested.fold<double>(0, (n, u) => n + u.learnMinutes * recall![u.id]!) / testedMinutes,
+      unknownShare: minutes == 0 ? 1 : 1 - testedMinutes / minutes,
       planned: planned,
       hasParts: e.units.any((u) => u.included),
       pace: pace,

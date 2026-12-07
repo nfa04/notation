@@ -8,6 +8,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/graph/graph_service.dart';
 import 'package:notes/graph/study.dart';
 import 'package:notes/ai/flashcards.dart';
+import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/screens/graph_study.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -161,5 +163,67 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('quiz-next')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('quiz-feedback')), findsNothing);
+  });
+
+  testWidgets('a graded answer is kept as evidence at the place of its fact; one that was not correct also becomes a card, answered again', (tester) async {
+    tester.view.physicalSize = const Size(1000, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late _Service service;
+    late CardRepository cards;
+    late MasteryRepository mastery;
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      for (final t in ['review_cards', 'review_log', 'mastery_log']) {
+        await db.delete(t);
+      }
+      service = _Service(NoteRepository(db));
+      cards = CardRepository(db);
+      mastery = MasteryRepository(db);
+    });
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GraphStudy(service: service, title: 'Cell', facts: facts, initial: StudyTool.quiz, cards: cards, mastery: mastery))));
+    await tester.tap(find.byKey(const ValueKey('quiz-make')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('quiz-question')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('quiz-answer')), 'They make ATP');
+    await tester.tap(find.byKey(const ValueKey('quiz-send')));
+    for (var i = 0; i < 40 && find.byKey(const ValueKey('quiz-score')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Score 4 of 10'), findsOneWidget);
+    final log = (await tester.runAsync(() => mastery.all()))!;
+    expect(log, hasLength(1));
+    expect((log.single.noteId, log.single.page, log.single.kind), ('n1', 2, MasteryEntry.quiz));
+    expect(log.single.score, closeTo(0.4, 1e-9));
+    expect(log.single.ref, 'Why does a cell need mitochondria?');
+    final kept = (await tester.runAsync(() => cards.all(source: 'n1')))!;
+    expect(kept.single.card.front, 'Why does a cell need mitochondria?');
+    expect(kept.single.card.back, 'They make ATP, which is its energy.');
+    expect(kept.single.card.page, 2);
+    expect(kept.single.schedule.lastReview, isNotNull, reason: 'answered again once');
+    final reviews = (await tester.runAsync(() => cards.log(kept.single.id)))!;
+    expect(reviews.map((r) => r.$2), [Recall.again]);
+  });
+
+  test('a correct answer is evidence only; without a place for cards or evidence nothing is written and nothing fails', () async {
+    final db = await AppDatabase.open(path: inMemoryDatabasePath);
+    for (final t in ['review_cards', 'review_log', 'mastery_log']) {
+      await db.delete(t);
+    }
+    final cards = CardRepository(db), mastery = MasteryRepository(db);
+    final q = QuizQuestion('Where is the DNA kept?', 'In the nucleus.', fact: facts[1]);
+    await recordQuizAnswer(q, const Grade(10, true, ''), cards: cards, mastery: mastery);
+    expect((await mastery.all()).single.score, 1);
+    expect(await cards.all(), isEmpty);
+    await recordQuizAnswer(q, const Grade(2, false, 'x'), mastery: mastery);
+    expect(await mastery.all(), hasLength(2), reason: 'each graded attempt is evidence');
+    expect(await cards.all(), isEmpty, reason: 'no place for cards');
+    await recordQuizAnswer(q, const Grade(2, false, 'x'), cards: cards);
+    expect(await mastery.all(), hasLength(2));
+    expect((await cards.all(source: 'n2')).single.card.page, 4);
+    await recordQuizAnswer(QuizQuestion('No fact', 'x'), const Grade(1, false, ''), cards: cards, mastery: mastery);
+    expect(await mastery.all(), hasLength(2), reason: 'a question without a fact has no place');
+    await db.close();
   });
 }

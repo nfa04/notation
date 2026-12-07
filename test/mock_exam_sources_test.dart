@@ -47,18 +47,6 @@ void main() {
     await expectLater(maker.makeExamQuestions(['bio'], 2), throwsA(isA<StateError>()));
   });
 
-  test('how weak a note is, from the marks: under 60 % of the points', () {
-    const exam = MockExam(
-      id: 'e',
-      title: 't',
-      minutes: 10,
-      cardIds: ['a', 'b', 'c', 'd'],
-      marks: {'a': Mark.right, 'b': Mark.right, 'c': Mark.wrong, 'd': Mark.partly},
-    );
-    expect(weakSources(exam, {'a': 'n1', 'b': 'n1', 'c': 'n2', 'd': 'n2'}), {'n2'}, reason: 'n1 earned all its points, n2 a quarter');
-    expect(weakSources(exam, {'a': 'n1', 'b': 'n1', 'c': 'n1', 'd': 'n1'}), isEmpty, reason: '2.5 of 4 points is 62 %');
-  });
-
   Future<void> wait(WidgetTester tester, bool Function() done) async {
     for (var i = 0; i < 60 && !done(); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));

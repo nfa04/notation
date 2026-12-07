@@ -128,6 +128,25 @@ void main() {
       expect(s.sessions.map((x) => x.key).toSet(), hasLength(s.sessions.length));
     });
 
+    test('the going over and the practice of a part are given more time when it is weak on the exam day, less when it is known well', () {
+      expect([for (final r in [null, 0.2, 0.59, 0.6, 0.9, 0.91, 1.0]) masteryFactor(r)], [1, 1.5, 1.5, 1, 1, 0.7, 0.7]);
+      final units = chapters(3); // going over: 21 minutes each
+      int of(StudySchedule s, WorkKind kind, String unit) =>
+          [for (final x in s.sessions) for (final i in x.items) if (i.kind == kind && i.unitId == unit) i.minutes].fold(0, (n, m) => n + m);
+      final s = scheduleStudy(
+        now: now,
+        exam: DateTime(2026, 6, 15),
+        units: units,
+        time: StudyTime.daily(evenings),
+        practice: {for (final u in units) u.id: (mistakes: 0, quiz: true)},
+        recall: {units[0].id: 0.3, units[1].id: 0.95, units[2].id: null},
+      );
+      expect([for (final u in units) of(s, WorkKind.review, u.id)], [32, 15, 21], reason: '21 x 1.5, 21 x 0.7, as it was');
+      expect([for (final u in units) of(s, WorkKind.quiz, u.id)], [15, 7, 10], reason: '10 minutes of quiz, scaled the same way');
+      final plain = scheduleStudy(now: now, exam: DateTime(2026, 6, 15), units: units, time: StudyTime.daily(evenings), practice: {for (final u in units) u.id: (mistakes: 0, quiz: true)});
+      expect([for (final u in units) of(plain, WorkKind.review, u.id)], [21, 21, 21]);
+    });
+
     test('events, days off and the minutes a day are kept to', () {
       final busy = <Busy>[for (var d = 1; d <= 14; d++) (start: DateTime(2026, 6, d, 16), end: DateTime(2026, 6, d, 18))];
       final s = scheduleStudy(

@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/review/mastery.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/review/study_progress.dart';
@@ -109,5 +111,63 @@ void main() {
     final s1 = BookedSession(PlannedSession(now, 30, const [SessionItem(WorkKind.learn, unitId: 'a', minutes: 30)]), 'S', credited: true, report: const SessionReport(spent: 20, done: {0}));
     final s2 = session(now.add(const Duration(days: 1)), 'b', credited: true);
     expect(studiedMinutes(plan(sessions: [s1, s2])), 50);
+  });
+
+  group('readiness with evidence of what is known', () {
+    const x = StudyUnit(id: 'x', noteId: 'nx', title: 'X', minutes: 30);
+    const y = StudyUnit(id: 'y', noteId: 'ny', title: 'Y', minutes: 30);
+    final exam = DateTime(2026, 12, 2);
+    StudyPlanEntry two(Map<String, UnitProgress> progress) => StudyPlanEntry(id: 'p', name: 'P', exam: exam, units: const [x, y], progress: progress);
+    const done = (learned: 1.0, reviewed: 1.0);
+    MasteryIndex index(Map<String, double> scores) =>
+        MasteryIndex.of(const [], [for (final e in scores.entries) MasteryEntry.now(e.key, e.value, at: now.subtract(const Duration(hours: 1)))]);
+
+    test('without an index, or without evidence, readiness is what was covered', () {
+      final plan = two({'x': done, 'y': done});
+      final old = PlanProgress.of(plan, now);
+      expect((old.readiness, old.covered), (1.0, 1.0));
+      expect((old.recallAtExam, old.unknownShare), (null, 1.0));
+      final none = PlanProgress.of(plan, now, index: MasteryIndex.empty);
+      expect((none.readiness, none.recallAtExam, none.unknownShare), (1.0, null, 1.0));
+    });
+
+    test('a part with evidence counts its coverage times the recall on the day of the exam; one without keeps its coverage', () {
+      final idx = index({'nx': 0.0});
+      final rx = idx.forUnit(x, exam).recall!;
+      expect(rx, lessThan(weakRecall));
+      expect(idx.forUnit(y, exam).recall, isNull);
+      final p = PlanProgress.of(two({'x': done, 'y': done}), now, index: idx);
+      expect(p.covered, closeTo(1, 1e-9));
+      expect(p.readiness, closeTo(0.5 * rx + 0.5, 1e-9), reason: 'x counts its recall, y (nothing tested) all of its coverage');
+      expect(p.recallAtExam, closeTo(rx, 1e-9), reason: 'over the parts with evidence only');
+      expect(p.unknownShare, closeTo(0.5, 1e-9));
+      // what is remembered does not change the pace: that is about what the sessions did
+      expect(p.pace, PlanProgress.of(two({'x': done, 'y': done}), now).pace);
+    });
+
+    test('the marker is scaled by the same recall as the ring, and the pace stays on coverage', () {
+      final idx = index({'nx': 0.0});
+      final rx = idx.forUnit(x, exam).recall!;
+      final over = now.subtract(const Duration(days: 1));
+      // x was promised and done in full; y nothing
+      final sessions = [session(over, 'x', credited: true)];
+      final plan = two({'x': (learned: 1.0, reviewed: 0.0)}).copyWith(sessions: sessions);
+      final plain = PlanProgress.of(plan, now), scaled = PlanProgress.of(plan, now, index: idx);
+      expect(scaled.planned, closeTo(plain.planned * rx, 1e-9), reason: 'only x was promised');
+      expect(scaled.readiness, closeTo(scaled.planned, 1e-9), reason: 'done as promised: ring and marker agree');
+      expect(scaled.pace, plain.pace);
+      expect(scaled.pace, PlanPace.onTrack, reason: 'a poor recall alone is not behind');
+    });
+
+    test('the recall on the exam day is weighed by the minutes of the parts that have evidence', () {
+      const big = StudyUnit(id: 'big', noteId: 'nb', title: 'B', minutes: 90);
+      final plan = StudyPlanEntry(id: 'p', name: 'P', exam: exam, units: const [x, big]);
+      final idx = index({'nx': 1.0, 'nb': 0.0});
+      final p = PlanProgress.of(plan, now, index: idx);
+      final rx = idx.forUnit(x, exam).recall!, rb = idx.forUnit(big, exam).recall!;
+      expect(p.recallAtExam, closeTo((x.learnMinutes * rx + big.learnMinutes * rb) / (x.learnMinutes + big.learnMinutes), 1e-9));
+      expect(p.unknownShare, closeTo(0, 1e-9));
+      expect(p.readiness, 0, reason: 'nothing was covered');
+    });
   });
 }

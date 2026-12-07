@@ -146,11 +146,11 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     if (spent == null || spent < 0) return;
     setState(() => _saving = true);
     final before = _planner.find(widget.planId, widget.sessionKey);
-    final readyBefore = before == null ? null : PlanProgress.of(before.plan, _now()).readiness;
+    final readyBefore = before == null ? null : PlanProgress.of(before.plan, _now(), index: _planner.mastery?.index).readiness;
     final changed = await _planner.finish(widget.planId, widget.sessionKey, SessionReport(spent: spent, done: _done, feeling: _feeling));
     if (!mounted) return;
     final after = _planner.find(widget.planId, widget.sessionKey);
-    final standing = after == null ? null : PlanProgress.of(after.plan, _now());
+    final standing = after == null ? null : PlanProgress.of(after.plan, _now(), index: _planner.mastery?.index);
     setState(() {
       _saving = false;
       _changed = changed;

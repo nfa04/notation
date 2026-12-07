@@ -6,7 +6,6 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/graph/graph_model.dart';
 import 'package:notes/review/mastery.dart';
 import 'package:notes/review/mastery_repository.dart';
-import 'package:notes/review/mock_exam.dart';
 import 'package:notes/review/study_material.dart';
 
 final _t0 = DateTime(2026, 12, 1, 9);
@@ -201,12 +200,6 @@ void main() {
     expect(isFading(none, low), isFalse);
     expect(isFading(high, none), isFalse);
     expect(weakRecall, 0.6);
-  });
-
-  test('a mock exam is weak by the same line', () {
-    final exam = MockExam(id: 'e', title: 'e', minutes: 30, cardIds: const ['x', 'y', 'z', 'w'], marks: const {'x': Mark.right, 'y': Mark.wrong, 'z': Mark.partly, 'w': Mark.right});
-    // a: 1 of 2 = 0.5, below weakRecall; b: 0.5 of 1 = 0.5, below; c: all of it
-    expect(weakSources(exam, {'x': 'a', 'y': 'a', 'z': 'b', 'w': 'c'}), {'a', 'b'});
   });
 
   test('building an index over thousands of cards is fast', () {

@@ -12,11 +12,14 @@ import '../data/task_repository.dart';
 import '../graph/study.dart';
 import '../l10n/language.dart';
 import '../sync/caldav_remote.dart';
+import 'mastery.dart';
+import 'mastery_service.dart';
 import 'study_calendar.dart';
 import 'study_generate.dart';
 import 'study_material.dart';
 import 'study_plan.dart';
 import 'study_practice.dart';
+import 'study_progress.dart';
 import 'study_schedule.dart';
 import 'study_topics.dart';
 
@@ -261,8 +264,8 @@ class StudyPlanEntry {
   /// What was made for the parts (unit id -> summary points and number of cards, see [StudyMaterialMaker]).
   final Map<String, UnitMaterial> material;
 
-  /// The parts a practice exam went badly on, since the plan was last made: they count as harder and the plan wants to be made again
-  /// (see [StudyPlanner.examWeakness]).
+  /// Parts the plan was told were gaps (older versions: those a practice exam went badly on). Nothing writes it now: what is weak or
+  /// fading is read from what is known ([StudyPlanner.mastery]); it is kept so that plans from other devices keep their shape.
   final Set<String> gaps;
 
   const StudyPlanEntry({
@@ -481,7 +484,8 @@ class PlanAttention {
   /// (null: about the same).
   final double? pace;
 
-  /// Parts of the plan that a practice exam went badly on.
+  /// Parts of the plan that are weak or fading: the chance of remembering them on the day of the exam is below [weakRecall], and they were
+  /// not so when the plan was last approved.
   final int gaps;
 
   const PlanAttention({this.missed = 0, this.clashes = 0, this.dropped = 0, this.unbooked = false, this.unfinished = 0, this.removed = 0, this.pace, this.gaps = 0});
@@ -506,6 +510,10 @@ class StudyPlanner extends ChangeNotifier {
   static const _runningKey = 'study_session_running';
   static const _hereKey = 'study_tasks_here';
   static const _deviceKey = 'study_device';
+
+  /// Per plan, on this device only (it does not start with [planPrefix], so it is not synced): the parts that were weak or fading when the
+  /// plan was last approved here.
+  static const gapsSeenPrefix = 'study_plan_gaps_seen:';
 
   /// The minutes of estimate the measured pace starts from, so that one session does not swing it (it counts as that much study at
   /// the estimated pace); and how far it may go.
@@ -541,6 +549,27 @@ class StudyPlanner extends ChangeNotifier {
 
   /// Makes the summaries and cards of a plan's parts (null: cannot).
   StudyMaterialMaker? maker;
+
+  MasteryService? _mastery;
+
+  /// What is known of the parts of the plans (null: nothing: readiness is what was covered, the time of a part is not changed, nothing
+  /// is a gap). The plans are looked at again when it changes.
+  MasteryService? get mastery => _mastery;
+  set mastery(MasteryService? m) {
+    if (identical(m, _mastery)) return;
+    _mastery?.removeListener(_masteryChanged);
+    _mastery = m?..addListener(_masteryChanged);
+  }
+
+  void _masteryChanged() {
+    if (_plans.isNotEmpty) unawaited(refresh());
+  }
+
+  /// What is known now, to read the parts' recall from (an index without evidence when there is no mastery).
+  MasteryIndex get masteryIndex => _mastery?.index ?? MasteryIndex.empty;
+
+  /// The parts that were weak or fading when each plan was last approved on this device (kept in the settings of this device only).
+  final Map<String, Set<String>> _gapsAtApproval = {};
 
   /// What cuts a run of pages by its topics with an AI model, where the person asks for it (null: no AI in this app).
   StudyTopicSplitter? topics;
@@ -580,6 +609,15 @@ class StudyPlanner extends ChangeNotifier {
     _plans = [];
     _keptJson.clear();
     _deletedStrays.clear();
+    _gapsAtApproval.clear();
+    try {
+      for (final r in (await _settings.allWhere((k) => k.startsWith(gapsSeenPrefix))).entries) {
+        final j = _decode(r.value.value);
+        if (j is List) _gapsAtApproval[r.key.substring(gapsSeenPrefix.length)] = {...j.whereType<String>()};
+      }
+    } catch (err) {
+      debugPrint('reading the gaps seen by the study plans failed: $err');
+    }
     try {
       final rows = await _settings.allWhere((k) => k.startsWith(planPrefix));
       for (final r in rows.entries) {
@@ -969,6 +1007,7 @@ class StudyPlanner extends ChangeNotifier {
       cardMinutes: await _cardMinutes(e),
       speed: e.speed,
       practice: await _practice(e),
+      recall: PlanProgress.recallsAtExam(e, masteryIndex),
     );
     final booked = {for (final s in e.sessions) if (!kept.contains(s)) s.key: s};
     final proposed = <ProposedSession>[];
@@ -1014,10 +1053,24 @@ class StudyPlanner extends ChangeNotifier {
   Future<List<ReviewCard>> mistakesOf(StudyUnit u) async => mistakesIn(u, await _cards.all(source: u.noteId));
 
   /// The facts of [u] in the knowledge graphs, or else the points of its [material] (none when a quiz cannot be made now).
+  ///
+  /// The facts of the graphs come weakest first: those whose place is known and has the lowest recall today, then those never tested
+  /// (a fact known to be weak is the surest use of a quiz; one nothing is known of comes next, in the order of the graph).
   Future<List<StudyFact>> factsOf(StudyUnit u, {UnitMaterial? material}) async {
-    final graph = factsIn(u, await _factSpots());
+    final graph = weakestFirst(spotsIn(u, await _factSpots()), masteryIndex, _now());
     if (graph.length >= quizFacts || material == null || !(facts?.canQuiz ?? false)) return graph;
     return [for (final p in material.points) StudyFact(u.title, p)];
+  }
+
+  /// The parts of [e] that are weak or fading (see [PlanAttention.gaps]): below [weakRecall] today or on the day of the exam.
+  Set<String> gapUnits(StudyPlanEntry e, DateTime today) {
+    final index = masteryIndex;
+    final examDay = _day(e.exam);
+    return {
+      for (final u in e.units)
+        if (u.included)
+          if ((index.forUnit(u, today), index.forUnit(u, examDay)) case (final now, final atExam) when now.isWeak || atExam.isWeak || isFading(now, atExam)) u.id,
+    };
   }
 
   /// Whether summaries and cards can be made now.
@@ -1189,6 +1242,8 @@ class StudyPlanner extends ChangeNotifier {
     next.sort((a, b) => a.session.start.compareTo(b.session.start));
     final before = _plans.where((x) => x.id == e.id).firstOrNull;
     e = e.copyWith(sessions: next, legacyTasks: const {}, strays: strays, approval: NoteRepository.newId(), approvedAfter: before?.approval ?? '', gaps: const {});
+    _gapsAtApproval[e.id] = gapUnits(e, _day(_now()));
+    await _settings.set('$gapsSeenPrefix${e.id}', jsonEncode(_gapsAtApproval[e.id]!.toList()..sort()));
     final i = _plans.indexWhere((x) => x.id == e.id);
     _plans = i < 0 ? [..._plans, e] : [for (final x in _plans) x.id == e.id ? e : x];
     _attention.remove(e.id);
@@ -1224,6 +1279,8 @@ class StudyPlanner extends ChangeNotifier {
     }
     _plans = [for (final p in _plans) if (p.id != id) p];
     _attention.remove(id);
+    _gapsAtApproval.remove(id);
+    await _settings.remove('$gapsSeenPrefix$id');
     if (strays.isNotEmpty) _deletedStrays[id] = strays;
     await _matchTasks();
     await _save();
@@ -1292,7 +1349,7 @@ class StudyPlanner extends ChangeNotifier {
         unfinished: entry.sessions.where((s) => s.unfinished && !s.skipped).length,
         removed: entry.sessions.where((s) => s.gone && !s.skipped && s.session.end.isAfter(now)).length,
         pace: _paceChange(entry, upcoming.isNotEmpty),
-        gaps: entry.gaps.length,
+        gaps: {...entry.gaps, ...gapUnits(entry, today).difference(_gapsAtApproval[entry.id] ?? const {})}.length,
       );
     }
     _plans = next;
@@ -1457,35 +1514,6 @@ class StudyPlanner extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A practice exam went badly on the notes [noteIds]: the parts of the plans for exams to come that are from those notes count one step
-  /// harder (so that the next plan gives them more time) and are remembered as gaps until the plan is made again. Returns the parts
-  /// that were changed or noticed.
-  Future<List<StudyUnit>> examWeakness(Set<String> noteIds) async {
-    if (noteIds.isEmpty) return const [];
-    final today = _day(_now());
-    final hit = <StudyUnit>[];
-    final next = <StudyPlanEntry>[];
-    for (final p in _plans) {
-      final parts = [for (final u in p.units) if (u.included && noteIds.contains(u.noteId)) u];
-      if (p.exam.isBefore(today) || parts.isEmpty) {
-        next.add(p);
-        continue;
-      }
-      final ids = {for (final u in parts) u.id};
-      next.add(p.copyWith(
-        units: [for (final u in p.units) ids.contains(u.id) && u.difficulty != Difficulty.hard ? u.copyWith(difficulty: Difficulty.values[u.difficulty.index + 1]) : u],
-        gaps: {...p.gaps, ...ids},
-      ));
-      hit.addAll(parts);
-    }
-    if (hit.isEmpty) return const [];
-    _plans = next;
-    await _save();
-    notifyListeners();
-    await refresh();
-    return hit;
-  }
-
   /// Lets go of the running session without saying anything about it.
   Future<void> abandon() async {
     _running = null;
@@ -1540,6 +1568,7 @@ class StudyPlanner extends ChangeNotifier {
   @override
   void dispose() {
     _syncSub?.cancel();
+    _mastery?.removeListener(_masteryChanged);
     _sub?.cancel();
     _soon?.cancel();
     _daily?.cancel();

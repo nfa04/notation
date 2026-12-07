@@ -11,9 +11,10 @@ import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
 import '../review/mock_exam.dart';
+import '../review/mastery.dart' show MasteryIndex;
+import '../review/mastery_repository.dart';
 import '../review/mock_paper.dart';
 import '../review/study_generate.dart' show StudyMaterialMaker;
-import '../review/study_material.dart' show StudyUnit;
 import 'card_picture.dart';
 import 'study_card.dart' show CardFaceText;
 
@@ -25,10 +26,10 @@ class ExamTools {
   /// Writes exam questions with an AI model (null: not offered; it is only offered while a model is ready).
   final StudyMaterialMaker? maker;
 
-  /// Tells the study plans which notes the exam went badly on; gives the parts of the plans that now count as harder (null: no plans).
-  final Future<List<StudyUnit>> Function(Set<String> noteIds)? onWeak;
+  /// Where each marked question is kept as evidence of what is known at its place (null: not kept).
+  final MasteryRepository? mastery;
 
-  const ExamTools({this.papers, this.maker, this.onWeak});
+  const ExamTools({this.papers, this.maker, this.mastery});
 }
 
 /// Where the questions of a practice exam come from.
@@ -242,7 +243,7 @@ Future<void> startMockExam(
   );
   await exams.save(exam);
   if (!context.mounted) return;
-  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, onWeak: tools.onWeak, clock: clock)));
+  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, mastery: tools.mastery, clock: clock)));
 }
 
 /// A practice exam: first the questions with the clock, then marking each answer against its card, then the result. The cards you got
@@ -253,11 +254,11 @@ class MockExamScreen extends StatefulWidget {
   final MockExamRepository exams;
   final CourseRepository courses;
 
-  /// Tells the study plans which notes the exam went badly on; gives the parts of the plans that now count as harder (null: no plans).
-  final Future<List<StudyUnit>> Function(Set<String> noteIds)? onWeak;
+  /// Where each marked question is kept as evidence of what is known at its place (null: not kept).
+  final MasteryRepository? mastery;
   final DateTime Function()? clock;
 
-  const MockExamScreen({super.key, required this.exam, required this.cards, required this.exams, required this.courses, this.onWeak, this.clock});
+  const MockExamScreen({super.key, required this.exam, required this.cards, required this.exams, required this.courses, this.mastery, this.clock});
 
   @override
   State<MockExamScreen> createState() => _MockExamScreenState();
@@ -271,7 +272,6 @@ class _MockExamScreenState extends State<MockExamScreen> {
   final _left = ValueNotifier<Duration>(Duration.zero);
   final _answer = TextEditingController();
   bool _applied = false;
-  List<StudyUnit> _harder = const [];
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -344,6 +344,14 @@ class _MockExamScreenState extends State<MockExamScreen> {
     if (_applied) return;
     _applied = true;
     final now = _now();
+    // what each question showed of what is known, at the place of its card (a card of the graph, pictures or an Anki deck has none)
+    final evidence = <MasteryEntry>[];
+    for (final id in _exam.cardIds) {
+      final card = _byId[id], mark = _exam.marks[id];
+      if (card == null || mark == null || !MasteryIndex.isNoteSource(card.source)) continue;
+      evidence.add(MasteryEntry.now(card.source, mark.share, page: card.card.page, kind: MasteryEntry.mock, ref: _exam.id, at: now));
+    }
+    await widget.mastery?.addAll(evidence);
     for (final id in _exam.cardIds) {
       final card = _byId[id];
       final mark = _exam.marks[id];
@@ -367,8 +375,6 @@ class _MockExamScreenState extends State<MockExamScreen> {
       );
       await widget.courses.save(course.copyWith(parts: [for (final p in course.parts) if (p.id != part.id) p, part]));
     }
-    final weak = weakSources(_exam, {for (final c in _byId.values) c.id: c.source});
-    if (weak.isNotEmpty && widget.onWeak != null) _harder = await widget.onWeak!(weak);
     if (mounted) setState(() {});
   }
 
@@ -495,12 +501,6 @@ class _MockExamScreenState extends State<MockExamScreen> {
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
         if (course != null) Text('The result is kept with the course as a practice exam; it does not count towards the grade.', style: TextStyle(color: scheme.onSurfaceVariant)),
-        if (_harder.isNotEmpty)
-          Text.verbatim(
-            trCount(_harder.length, '{n} part of your study plans now counts as harder, so that the next plan gives it more time.', '{n} parts of your study plans now count as harder, so that the next plan gives them more time.'),
-            key: const ValueKey('exam-harder'),
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
         const SizedBox(height: 16),
         for (final (i, id) in _exam.cardIds.indexed)
           ListTile(

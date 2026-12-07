@@ -8,7 +8,9 @@ import '../ai/text_provider.dart';
 import '../graph/graph_model.dart';
 import '../graph/graph_service.dart';
 import '../graph/study.dart';
+import '../review/mastery_repository.dart';
 import '../review/study_practice.dart';
+import '../ai/spaced_repetition.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'review_view.dart';
@@ -16,9 +18,14 @@ import 'review_view.dart';
 /// The facts of the kept graphs (those made of facts), for the quizzes of study sessions. They are read again only when a graph changed.
 class GraphStudyFacts implements StudyFactSource {
   final GraphService service;
+
+  /// Where a quiz keeps what it showed: the cards of questions got wrong, and the evidence of what is known (either may be null: the quiz
+  /// then writes nothing of that kind).
+  final CardRepository? cards;
+  final MasteryRepository? mastery;
   ({int stamp, List<FactSpot> facts})? _kept;
 
-  GraphStudyFacts(this.service);
+  GraphStudyFacts(this.service, {this.cards, this.mastery});
 
   @override
   bool get canQuiz => service.canStudy;
@@ -43,8 +50,24 @@ class GraphStudyFacts implements StudyFactSource {
   }
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards}) =>
-      showGraphStudy(context, service: service, title: title, facts: facts, tool: StudyTool.quiz, cards: cards);
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) =>
+      showGraphStudy(context, service: service, title: title, facts: facts, tool: StudyTool.quiz, cards: cards ?? this.cards, mastery: mastery ?? this.mastery);
+}
+
+/// What a graded quiz answer leaves behind: a row of evidence at the place of the fact the question was made from (the score as a share of
+/// 10), and, for an answer that was not correct, the question as a card of that fact's note (page kept) that is answered "again" once, as a
+/// practice exam does for a wrong answer. Nothing is kept for a question whose fact has no note; either of [cards] and [mastery] may be null.
+Future<void> recordQuizAnswer(QuizQuestion q, Grade g, {CardRepository? cards, MasteryRepository? mastery, DateTime? now}) async {
+  final fact = q.fact, noteId = fact?.noteId;
+  if (fact == null || noteId == null || noteId.isEmpty) return;
+  final at = now ?? DateTime.now();
+  await mastery?.add(MasteryEntry.now(noteId, g.score / 10, page: fact.page, kind: MasteryEntry.quiz, ref: q.question.length > 80 ? q.question.substring(0, 80) : q.question, at: at));
+  if (g.correct || cards == null) return;
+  final card = Flashcard(q.question, q.expected, page: fact.page);
+  await cards.addAll(noteId, [card], now: at);
+  final id = CardRepository.idOf(noteId, card.identity);
+  final made = (await cards.all(source: noteId)).where((c) => c.id == id).firstOrNull;
+  if (made != null) await cards.review(made, Recall.again, now: at);
 }
 
 /// Keeps the cards of [made] with the notes their facts are from (those whose fact has no note go to the deck of the graph). The answer is
@@ -69,14 +92,14 @@ enum StudyTool { cards, quiz }
 
 /// The study tools for the facts of a topic (or of the whole graph): flashcards and a quiz that grades the answers. (Questions about
 /// a topic go to the assistant, which answers from the notes themselves.)
-Future<void> showGraphStudy(BuildContext context, {required GraphService service, required String title, required List<StudyFact> facts, StudyTool tool = StudyTool.cards, CardRepository? cards}) =>
+Future<void> showGraphStudy(BuildContext context, {required GraphService service, required String title, required List<StudyFact> facts, StudyTool tool = StudyTool.cards, CardRepository? cards, MasteryRepository? mastery}) =>
     showDialog<void>(
       context: context,
       builder: (context) => Dialog(
         insetPadding: const EdgeInsets.all(20),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
-          child: GraphStudy(service: service, title: title, facts: facts, initial: tool, cards: cards),
+          child: GraphStudy(service: service, title: title, facts: facts, initial: tool, cards: cards, mastery: mastery),
         ),
       ),
     );
@@ -87,8 +110,9 @@ class GraphStudy extends StatelessWidget {
   final List<StudyFact> facts;
   final StudyTool initial;
   final CardRepository? cards;
+  final MasteryRepository? mastery;
 
-  const GraphStudy({super.key, required this.service, required this.title, required this.facts, this.initial = StudyTool.cards, this.cards});
+  const GraphStudy({super.key, required this.service, required this.title, required this.facts, this.initial = StudyTool.cards, this.cards, this.mastery});
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +141,7 @@ class GraphStudy extends StatelessWidget {
                   ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text.verbatim(tr('Studying needs an AI model: set one up in the Settings (on this device, or a service).'))))
                   : TabBarView(physics: const NeverScrollableScrollPhysics(), children: [
                       if (withCards) _CardsTab(service: service, facts: facts, cards: cards!),
-                      _QuizTab(service: service, facts: facts),
+                      _QuizTab(service: service, facts: facts, cards: cards, mastery: mastery),
                     ]),
         ),
       ]),
@@ -240,7 +264,9 @@ class _Working extends StatelessWidget {
 class _QuizTab extends StatefulWidget {
   final GraphService service;
   final List<StudyFact> facts;
-  const _QuizTab({required this.service, required this.facts});
+  final CardRepository? cards;
+  final MasteryRepository? mastery;
+  const _QuizTab({required this.service, required this.facts, this.cards, this.mastery});
 
   @override
   State<_QuizTab> createState() => _QuizTabState();
@@ -315,6 +341,12 @@ class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
         return;
       }
       quiz.record(q, g);
+      try {
+        await recordQuizAnswer(q, g, cards: widget.cards, mastery: widget.mastery);
+      } catch (err) {
+        debugPrint('keeping what a quiz answer showed failed: $err'); // (the quiz goes on without it)
+      }
+      if (!mounted) return;
       setState(() {
         _grading = false;
         _grade = g;

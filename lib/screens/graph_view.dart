@@ -15,6 +15,7 @@ import '../graph/graph_filter.dart';
 import '../graph/graph_model.dart';
 import '../graph/graph_service.dart';
 import '../data/card_repository.dart';
+import '../review/mastery_repository.dart';
 import '../data/knowledge_repository.dart' show GraphVersion, SavedGraph;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -36,6 +37,9 @@ class GraphView extends StatefulWidget {
   /// Keeps study cards for spaced repetition; null: not offered.
   final CardRepository? cards;
 
+  /// Where graded quiz answers are kept as evidence of what is known (null: not kept).
+  final MasteryRepository? mastery;
+
   /// A view that shows one graph of its own (a tab of the work area): [graphId] is the kept graph it holds (null: it has none yet and
   /// offers to make one), and what would bring another graph to the front is handed to [onOpenGraph] instead, which gives it a tab.
   /// Not pinned, the view has the tabs of all kept graphs itself.
@@ -46,7 +50,7 @@ class GraphView extends StatefulWidget {
   /// Asks the assistant about a topic (its name); null: no Ask button (the assistant is off).
   final void Function(String topic)? onAsk;
 
-  const GraphView({super.key, required this.service, required this.onOpen, this.cards, this.pinned = false, this.graphId, this.onOpenGraph, this.onAsk});
+  const GraphView({super.key, required this.service, required this.onOpen, this.cards, this.mastery, this.pinned = false, this.graphId, this.onOpenGraph, this.onAsk});
 
   @override
   State<GraphView> createState() => _GraphViewState();
@@ -1340,7 +1344,7 @@ _graphMenu(g),
         ])
           OutlinedButton.icon(
             key: ValueKey('graph-study-${tool.name}'),
-            onPressed: () => showGraphStudy(context, service: widget.service, cards: widget.cards, title: title, facts: facts, tool: tool),
+            onPressed: () => showGraphStudy(context, service: widget.service, cards: widget.cards, mastery: widget.mastery, title: title, facts: facts, tool: tool),
             icon: Icon(icon, size: 16),
             label: Text(label),
           ),

@@ -13,6 +13,7 @@ import 'package:notes/review/study_calendar.dart';
 import 'package:notes/review/study_generate.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_practice.dart';
 import 'package:notes/review/study_schedule.dart';
 import 'package:notes/review/study_topics.dart';
@@ -511,6 +512,6 @@ class _Facts implements StudyFactSource {
   Future<List<FactSpot>> facts() async => spots;
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards}) async => asked.add((title, facts.length));
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) async => asked.add((title, facts.length));
 
 }

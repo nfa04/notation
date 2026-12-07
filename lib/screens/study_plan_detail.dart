@@ -68,7 +68,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final days = DateTime(e.exam.year, e.exam.month, e.exam.day).difference(DateTime(now.year, now.month, now.day)).inDays;
-    final progress = PlanProgress.of(e, now, current: planner.current()?.plan.id == e.id ? planner.current()!.session : null);
+    final progress = PlanProgress.of(e, now, current: planner.current()?.plan.id == e.id ? planner.current()!.session : null, index: planner.mastery?.index);
     final curve = PlanProgress.curve(e, now);
     final sessions = [...e.sessions]..sort((a, b) => a.session.start.compareTo(b.session.start));
     final done = sessions.where((s) => s.credited).length;
@@ -167,6 +167,14 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                   child: Row(children: [
                     Flexible(child: Text.verbatim(PlanProgressBlock.paceText(progress), key: const ValueKey('plan-pace'), style: theme.textTheme.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w500))),
                   ]),
+                ),
+              if (progress.hasParts)
+                Text.verbatim(
+                  progress.recallAtExam == null
+                      ? tr('Covered {c} % · no tests yet', {'c': (progress.covered * 100).round()})
+                      : tr('Covered {c} % · recall on exam day {r} %', {'c': (progress.covered * 100).round(), 'r': (progress.recallAtExam! * 100).round()}),
+                  key: const ValueKey('plan-recall'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               const SizedBox(height: 6),
               Text.verbatim(facts.join('  ·  '), style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),

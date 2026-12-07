@@ -6,6 +6,9 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
+import 'package:notes/review/mastery_repository.dart';
+import 'package:notes/review/mastery_service.dart';
 import 'package:notes/review/study_plan.dart';
 import 'package:notes/review/study_calendar.dart';
 import 'package:notes/review/study_material.dart';
@@ -101,7 +104,7 @@ void main() {
 
     setUp(() async {
       db = await AppDatabase.open(path: inMemoryDatabasePath);
-      for (final t in ['settings', 'tasks', 'review_cards']) {
+      for (final t in ['settings', 'tasks', 'review_cards', 'mastery_log']) {
         await db.delete(t);
       }
       cards = CardRepository(db);
@@ -197,24 +200,62 @@ void main() {
       expect(calendar.written.keys.toSet(), {for (final s in after.sessions) if (s.eventId != null) s.eventId});
     });
 
-    test('a practice exam that went badly makes the parts of that note count as harder, until the plan is made again', () async {
-      final e = await planner.approve(await planner.propose(await biology()));
-      expect(planner.attentionOf(e.id).gaps, 0);
-      expect(await planner.examWeakness({'unrelated'}), isEmpty);
-      final hit = await planner.examWeakness({'n1'});
-      expect(hit, isNotEmpty);
-      final kept = planner.plans.single;
-      expect(kept.units.every((u) => u.difficulty == Difficulty.hard), isTrue, reason: 'one step up from medium');
-      expect(kept.gaps, {for (final u in hit) u.id});
-      expect(planner.attentionOf(e.id).gaps, hit.length);
-      expect(planner.attentionOf(e.id).any, isTrue);
-      // kept, and read back the same
-      expect(StudyPlanEntry.fromJson(kept.toJson())!.gaps, kept.gaps);
-      // making the plan again clears it
-      await planner.approve(await planner.propose(kept));
+    test('parts that are weak on the exam day are gaps until the plan is made again; the plan then gives them more going over', () async {
+      final log = MasteryRepository(db);
+      final service = MasteryService(cards: cards, log: log, delay: const Duration(milliseconds: 10));
+      addTearDown(service.dispose);
+      planner.mastery = service;
+      final plain = await planner.propose(await biology());
+      final e = await planner.approve(plain);
+      expect(planner.attentionOf(e.id).gaps, 0, reason: 'nothing was tested');
       expect(planner.plans.single.gaps, isEmpty);
+      // a quiz went badly on the note
+      await log.add(MasteryEntry.now('n1', 0, kind: MasteryEntry.mock, at: now));
+      await service.refresh();
+      await planner.refresh();
+      final units = planner.plans.single.units.where((u) => u.included).length;
+      expect(planner.attentionOf(e.id).gaps, units);
+      expect(planner.attentionOf(e.id).any, isTrue);
+      expect(planner.plans.single.gaps, isEmpty, reason: 'nothing is written to the plan for it');
+      expect(StudyPlanEntry.fromJson(planner.plans.single.toJson())!.gaps, isEmpty);
+      // the next plan gives the going over of each of them half as much again
+      int review(StudyProposal p) => [for (final x in p.sessions) ...x.session.items].where((i) => i.kind == WorkKind.review).fold(0, (n, i) => n + i.minutes);
+      final again = await planner.propose(planner.plans.single);
+      expect(review(again), closeTo(review(plain) * 1.5, units), reason: 'every part has a recall below 60 % on the day of the exam');
+      // approved, they are not new gaps any more
+      await planner.approve(again);
       await planner.refresh();
       expect(planner.attentionOf(e.id).gaps, 0);
+      expect(planner.plans.single.gaps, isEmpty);
+
+      // kept on this device only: a restart does not bring the parts back as new gaps, and the key is not one that syncs
+      final key = '${StudyPlanner.gapsSeenPrefix}${e.id}';
+      expect(await SettingsRepository(db).get(key), isNotNull);
+      expect(syncedSetting(key), isFalse);
+      final restarted = StudyPlanner(SettingsRepository(db), cards, tasks, calendar: calendar, readNote: (id) async => shape(id), now: () => now);
+      addTearDown(restarted.dispose);
+      await restarted.load();
+      restarted.mastery = service;
+      await restarted.refresh();
+      expect(restarted.attentionOf(e.id).gaps, 0);
+      // and it goes with the plan
+      await restarted.remove(e.id);
+      expect(await SettingsRepository(db).get(key), isNull);
+    });
+
+    test('the facts of a part for a quiz come weakest first, those nothing is known of after them', () async {
+      final log = MasteryRepository(db);
+      final service = MasteryService(cards: cards, log: log, delay: const Duration(milliseconds: 10));
+      addTearDown(service.dispose);
+      planner.mastery = service;
+      final source = _Facts([for (var i = 0; i < 4; i++) (noteId: 'n1', page: i, fact: StudyFact('Cell $i', 'Cells do thing $i.'))]);
+      planner.facts = source;
+      final cells = (await planner.unitsOf('n1')).firstWhere((u) => u.title == 'Cells');
+      expect([for (final f in await planner.factsOf(cells)) f.title], ['Cell 0', 'Cell 1', 'Cell 2', 'Cell 3'], reason: 'no evidence: the order of the graph');
+      await log.add(MasteryEntry.now('n1', 1, page: 1, at: now.subtract(const Duration(days: 1))));
+      await log.add(MasteryEntry.now('n1', 0, page: 3, at: now.subtract(const Duration(days: 1))));
+      await service.refresh();
+      expect([for (final f in await planner.factsOf(cells)) f.title], ['Cell 3', 'Cell 1', 'Cell 0', 'Cell 2']);
     });
 
     test('a new event at the time of a session, or a deleted to-do, is noticed (nothing is changed before it is approved)', () async {
@@ -536,5 +577,5 @@ class _Facts implements StudyFactSource {
   Future<List<FactSpot>> facts() async => spots;
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards}) async {}
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) async {}
 }
