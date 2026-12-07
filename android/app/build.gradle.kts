@@ -16,6 +16,10 @@ val keystoreProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// The same as an `android {` block. The words "android {" stand here on purpose: the flutter tool finds the package of the app (for
+// `flutter test integration_test -d <device>`, which needs it before the app is built) by looking for the text "android {" followed by
+// `namespace = "..."`, and does not know `configure<ApplicationExtension>`; without it the Android smoke test fails with "package identifier
+// or launch activity not found".
 configure<ApplicationExtension> {
     namespace = "io.github.nfa04.notation"
     compileSdk = flutter.compileSdkVersion
