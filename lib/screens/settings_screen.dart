@@ -391,7 +391,7 @@ class SettingsScreen extends StatelessWidget {
                             final all = glmSizesToPrepare(rows: rows).length;
                             lines.add(missing.isEmpty
                                 ? tr('Handwriting: all {all} picture sizes of this quality have their plan.', {'all': '$all'})
-                                : tr('Handwriting: {done} of {all} picture sizes of this quality have their plan. Missing: {missing} (widths in columns of 28 pixels). Plans made before this was noted are found again by "Precompile picture sizes", in seconds each.',
+                                : tr('Handwriting: {done} of {all} picture sizes of this quality have their plan. Missing: {missing} (widths in columns of 28 pixels). The others are read on the processor until "Precompile picture sizes" has made their plan.',
                                     {'done': '${all - missing.length}', 'all': '$all', 'missing': missing.join(', ')}));
                           }
                         }

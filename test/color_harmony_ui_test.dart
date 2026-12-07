@@ -26,7 +26,12 @@ void main() {
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byWidgetPredicate((w) => w is CircleAvatar && w.backgroundColor == const Color(0xFFFF0000)));
+    final red = find.byWidgetPredicate((w) => w is CircleAvatar && w.backgroundColor == const Color(0xFFFF0000));
+    for (var i = 0; i < 100 && red.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    await tester.tap(red);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Symbols.add_circle_outline));
     await tester.pumpAndSettle();
@@ -34,8 +39,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('harmony-keep')));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    final saved = await tester.runAsync(() => repo.settings.penColors());
+    var saved = await tester.runAsync(() => repo.settings.penColors());
+    for (var i = 0; i < 100 && !saved!.contains(const Color(0xFF0000FF)); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      saved = await tester.runAsync(() => repo.settings.penColors());
+    }
     expect(saved!, containsAll([const Color(0xFF00FF00), const Color(0xFF0000FF)]), reason: 'the new colours of the palette joined the bar');
   });
 }

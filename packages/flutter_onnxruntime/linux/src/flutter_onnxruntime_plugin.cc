@@ -11,6 +11,8 @@
 #include <gtk/gtk.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 
 #include "ort_runtime.h"
@@ -129,6 +131,18 @@ static std::string cache_dir(const std::string &name) {
   dir += "/" + name;
   mkdir(dir.c_str(), 0755);
   return dir;
+}
+
+// mkdir -p
+static void make_dirs(const std::string &path) {
+  for (size_t i = 1; i <= path.size(); i++) {
+    if (i == path.size() || path[i] == '/') {
+      if (mkdir(path.substr(0, i).c_str(), 0755) != 0 && errno != EEXIST) {
+        fprintf(stderr, "flutter_onnxruntime: could not make the folder %s: %s\n", path.substr(0, i).c_str(), strerror(errno));
+        return;
+      }
+    }
+  }
 }
 
 // Plugin class initialization
@@ -466,6 +480,22 @@ static FlMethodResponse *create_session(FlutterOnnxruntimePlugin *self, FlValue 
           std::unordered_map<std::string, std::string> opts{{"device_id", device_id_str}};
           std::string cache = cache_dir("migraphx");
           if (!cache.empty()) opts["migraphx_model_cache_dir"] = cache;
+          // Options from the app (SessionOptions.providerOptions[MIGRAPHX]) go through as they are; migraphx_model_cache_dir replaces the
+          // default folder (made here, with the folders above it)
+          auto provider_options_val = options_map.find("providerOptions");
+          if (provider_options_val != options_map.end() && fl_value_get_type(provider_options_val->second) == FL_VALUE_TYPE_MAP) {
+            FlValue *mine = fl_value_lookup_string(provider_options_val->second, "MIGRAPHX");
+            if (mine != nullptr && fl_value_get_type(mine) == FL_VALUE_TYPE_MAP) {
+              for (const auto &[key, value] : fl_value_to_map(mine)) {
+                if (fl_value_get_type(value) != FL_VALUE_TYPE_STRING) continue;
+                // (an empty folder name does not replace the default one)
+                if (key == "migraphx_model_cache_dir" && std::string(fl_value_get_string(value)).empty()) continue;
+                opts[key] = fl_value_get_string(value);
+              }
+              auto dir = opts.find("migraphx_model_cache_dir");
+              if (dir != opts.end() && !dir->second.empty()) make_dirs(dir->second);
+            }
+          }
           session_options.AppendExecutionProvider("MIGraphX", opts);
         } else if (provider == "OPEN_VINO") {
           // Intel graphics and NPUs through OpenVINO (the processor is the fallback the app adds itself)

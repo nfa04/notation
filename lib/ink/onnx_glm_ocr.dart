@@ -37,6 +37,7 @@ class GlmOnnxReader with WidgetsBindingObserver {
   final Map<String, int> spent = {};
 
   WarmSession? _vision;
+  String? _visionFile;
   OrtSession? _language;
   TokenPicker? _picker;
   GlmEmbeddings? _table;
@@ -68,8 +69,10 @@ class GlmOnnxReader with WidgetsBindingObserver {
   Future<List<GlmReading>> _read(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, int maxTokens) async {
     _idle?.cancel();
     final files = '$visionPath\u0000$textPath\u0000$embeddingsPath';
-    // (other files, or the setting of where models run changed since they were opened: opened again)
-    if (_files != files || _openedAt != onnxAccelerationChanges) await _close();
+    // (other files, or the setting of where models run changed since they were opened: opened again. The vision network may be open
+    // without the others, for making plans: see [withVision])
+    if ((_files != null && _files != files) || _openedAt != onnxAccelerationChanges) await _close();
+    if (_vision != null && _visionFile != visionPath) await _closeVision();
     _files = files;
     _openedAt = onnxAccelerationChanges;
     if (!_observing) {
@@ -82,14 +85,17 @@ class GlmOnnxReader with WidgetsBindingObserver {
       // one as an MLProgram, and its older format ran it 3 to 10 times slower than the processor on a Mac)
       // (on CoreML the 16-bit file runs one picture width at a time, the number of patches fixed; while a width is first built, the
       // processor reads, with the 8-bit file if it is still there: quicker on the processor than the 16-bit one)
-      final vision = _vision ??= await openWarmSession(visionPath,
-          options: _options(),
-          accelerate: onnxCheckedForFp16(visionPath) || !await onnxTakesOnlyFp16Files(),
-          pin: glmVisionPin,
-          processorPath: _quickerOnProcessor(visionPath),
-          parts: _parts(visionPath));
+      final vision = await _openVision(visionPath);
       final seeing = Stopwatch()..start();
-      final features = await _seeAll(vision, pictures);
+      final List<Float32List> features;
+      try {
+        features = await _seeAll(vision, pictures);
+      } catch (_) {
+        // (an error of the vision network: the accelerated sessions of the vision have dealt with theirs themselves, see [WarmSession]; what
+        // reaches here is the processor's, or the inputs: this network is opened again. Not while it makes a plan)
+        if (vision.compiling == null) await _closeVision();
+        rethrow;
+      }
       spent['vision'] = (spent['vision'] ?? 0) + seeing.elapsedMicroseconds;
       final table = _table ??= await GlmEmbeddings.open(embeddingsPath);
       final language = _language ??= await openOnnxSession(textPath, options: _options(), accelerate: false);
@@ -102,7 +108,9 @@ class GlmOnnxReader with WidgetsBindingObserver {
           }),
       ];
     } catch (_) {
-      await _close(); // (a session in a bad state is not used again)
+      // (the language model, the word table and the token picker may be in a bad state after an error: opened again. The vision network is
+      // not let go of for them: its plans and sessions took minutes to make, and it is not what failed)
+      await _closeText();
       rethrow;
     } finally {
       if (_files != null) {
@@ -118,12 +126,82 @@ class GlmOnnxReader with WidgetsBindingObserver {
   /// The quiet time is over: let go, unless the accelerator is still making a plan (letting go would throw the minutes of work away, and the
   /// next reading would begin the same plan again).
   void _idleClose() {
-    if (_vision?.compiling != null) {
+    if (compiling != null) {
       _idle = Timer(keepOpen, _idleClose);
     } else {
       debugPrint('onnx: glm let go: quiet for ${keepOpen.inSeconds} s');
       unawaited(close());
     }
+  }
+
+  /// How many accelerated sessions (one plan in memory each) the vision network has open.
+  int get acceleratedSessions => _vision?.open.length ?? 0;
+
+  /// The size whose plan the vision network is making now, or null. The networks are not let go of meanwhile (see [didHaveMemoryPressure]).
+  String? get compiling => _vision?.compiling;
+
+  /// Opens (or takes) the vision network at [visionPath], the way a reading does.
+  Future<WarmSession> _openVision(String visionPath) async {
+    final have = _vision;
+    if (have != null) return have;
+    final made = await openWarmSession(visionPath,
+        options: _options(),
+        accelerate: onnxCheckedForFp16(visionPath) || !await onnxTakesOnlyFp16Files(),
+        pin: glmVisionPin,
+        processorPath: _quickerOnProcessor(visionPath),
+        parts: _parts(visionPath));
+    _visionFile = visionPath;
+    return _vision = made;
+  }
+
+  /// Runs [body] with the vision network at [visionPath] (the very session the readings use: making a plan for a size is done in it, while
+  /// the readings go on, on the processor for that size). It does not wait for the reading going on, and holds the networks open while it
+  /// runs; afterwards they are let go of after [keepOpen] like after a reading.
+  Future<T> withVision<T>(String visionPath, Future<T> Function(WarmSession vision) body) async {
+    _idle?.cancel();
+    _openedAt = onnxAccelerationChanges;
+    if (_vision != null && _visionFile != visionPath) await _closeVision();
+    if (!_observing) {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+    }
+    try {
+      return await body(await _openVision(visionPath));
+    } finally {
+      if (compiling == null && (_vision != null || _files != null)) {
+        if (keepOpen == Duration.zero) {
+          unawaited(close());
+        } else {
+          _idle?.cancel();
+          _idle = Timer(keepOpen, _idleClose);
+        }
+      }
+    }
+  }
+
+  Future<void> _closeVision() async {
+    final vision = _vision;
+    if (vision != null && vision.compiling != null) {
+      // (a plan is being made in it: another session on the same folder would make the same plan again, and closing throws the minutes
+      // away. It is closed by the idle timer once the plan is done, see [_idleClose]; until then the readings use it as it is)
+      debugPrint('onnx: the vision network is kept: a plan is being made');
+      _idle ??= Timer(keepOpen == Duration.zero ? const Duration(seconds: 5) : keepOpen, _idleClose);
+      return;
+    }
+    _vision = null;
+    _visionFile = null;
+    await vision?.close();
+  }
+
+  /// Lets go of the language model, the word table and the token picker.
+  Future<void> _closeText() async {
+    final language = _language, table = _table, picker = _picker;
+    _language = null;
+    _picker = null;
+    _table = null;
+    await language?.close();
+    await table?.close();
+    await picker?.close();
   }
 
   /// Whether any of the networks is open.
@@ -144,19 +222,16 @@ class GlmOnnxReader with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
       _observing = false;
     }
-    final vision = _vision, language = _language, table = _table, picker = _picker;
-    _vision = null;
-    _language = null;
-    _picker = null;
-    _table = null;
-    await vision?.close();
-    await language?.close();
-    await table?.close();
-    await picker?.close();
+    await _closeVision();
+    await _closeText();
   }
 
   @override
   void didHaveMemoryPressure() {
+    if (compiling != null) {
+      debugPrint('onnx: glm kept: the system is short of memory, but a plan is being made (minutes of work)');
+      return;
+    }
     debugPrint('onnx: glm let go: the system is short of memory');
     unawaited(close());
   }
@@ -183,6 +258,16 @@ Future<List<Float32List>> _seeAll(WarmSession vision, List<GlmPicture> pictures)
   return [for (final f in features) f!];
 }
 
+/// Whether the vision network's answer for [count] patches has the shape it must: one row of [glmHidden] numbers for every 2 x 2 patches
+/// ([count] ~/ 4 rows, [wanted] numbers). An answer of another picture size (a plan of another size) fails it.
+bool _rightShape(List<int> shape, int count, int wanted) => glmVisionShapeOk(shape, count, wanted);
+
+/// Whether the vision network's answer [shape] for [count] patches is the one it must be ([wanted] numbers).
+bool glmVisionShapeOk(List<int> shape, int count, int wanted) {
+  if (shape.length == 2) return shape[0] == count ~/ 4 && shape[1] == glmHidden;
+  return shape.isNotEmpty && shape.last == glmHidden && shape.fold<int>(1, (a, b) => a * b) == wanted;
+}
+
 Future<Float32List> _see(WarmSession vision, GlmPicture p) async {
   // (every 2 x 2 patches make one row of features)
   final wanted = (p.count ~/ 4) * glmHidden;
@@ -194,7 +279,7 @@ Future<Float32List> _see(WarmSession vision, GlmPicture p) async {
       'pos_ids': await int64Value(glmPatchPositions(p.gridHeight, p.gridWidth), [p.count, 2]),
     },
     key: _sizeOf(p),
-    accept: (out) => out.values.first.shape.fold<int>(1, (a, b) => a * b) == wanted,
+    accept: (out) => _rightShape(out.values.first.shape, p.count, wanted),
   );
   try {
     final flat = await out.values.first.asFlattenedList();

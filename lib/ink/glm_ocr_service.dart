@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../export/pdf_ink_text.dart' show plainI;
 import '../llm/model_files.dart';
+import '../llm/warm_session.dart' show WarmSession;
 import '../llm/onnx_session.dart' show onnxAccelerationEnabled, onnxAccelerationVersion, onnxCheckedForFp16, onnxPinsSizes, onnxPrefersFp16Files, padPicturesNow;
 import '../models/canvas_models.dart';
 import 'glm_ocr.dart';
@@ -200,7 +201,19 @@ class GlmOcrService extends ModelFilesService {
   bool get loadedInMemory => _onnx.isOpen;
 
   @override
-  double get memoryFactor => 1.1;
+  bool get compiling => _onnx.compiling != null;
+
+  /// The files, plus the plan of every accelerated session that is open (MIGraphX: about 2.8 GB each, up to two: 0.9 GB of the process and
+  /// 1.9 GB of the graphics card's translation table, which on an APU is the system's memory; measured on a Radeon 780M), and at least one while the graphics card file is in use:
+  /// the accelerated session is opened after the memory was asked for.
+  @override
+  double get memoryFactor => 1.1 + math.max(_onnx.acceleratedSessions, inUse == GlmWeights.gpu ? 1 : 0) * 2800 / math.max(sizeMb, 1);
+
+  /// Runs [body] with the vision network's [WarmSession], the one the readings use (to make plans in it: see [precompileGlmSizes]).
+  Future<T> withVision<T>(Future<T> Function(WarmSession vision) body) async => whileInUse(() async {
+        if (!_onnx.isOpen) await reserveMemory();
+        return _onnx.withVision((await file(visionFile)).path, body);
+      });
 
   @override
   Future<void> unload() async {

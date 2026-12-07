@@ -17,6 +17,10 @@ import '../l10n/language.dart' show tr;
 import '../web/blob_url_io.dart' if (dart.library.js_interop) '../web/blob_url_web.dart';
 import '../web/web_files.dart';
 
+/// The option of MIGraphX (for [OrtSessionOptions.providerOptions]) that names the folder its plans are kept in; the plugin makes it and falls
+/// back to its default folder without it.
+const migraphxCacheDirKey = 'migraphx_model_cache_dir';
+
 /// Opens the model at [path]. In a browser the runtime takes an address, not a path: the file (kept in IndexedDB, see
 /// lib/web/web_files_web.dart) is read and handed to the runtime under a name (web/index.html), with as few copies as possible: the
 /// runtime has its own once it has the session, and nothing else is left.
@@ -26,7 +30,9 @@ import '../web/web_files.dart';
 /// Models that decode token by token (their shapes change with every step) pass false: accelerators compile for fixed shapes.
 ///
 /// [force] asks for the accelerator whatever the setting says (timing it, making its plans): for this session only.
-Future<OrtSession> openOnnxSession(String path, {OrtSessionOptions? options, bool accelerate = true, bool force = false}) async {
+/// [acceleratedOnly]: throws where the session would be made on the processor (the caller has the processor's own session, and a second
+/// full copy of a large model made for nothing would only cost memory).
+Future<OrtSession> openOnnxSession(String path, {OrtSessionOptions? options, bool accelerate = true, bool force = false, bool acceleratedOnly = false}) async {
   var providers = accelerate ? await _usableAccelerators(force: force) : const <OrtProvider>[];
   final model = path.split('/').last;
   if (_tooSlow.contains(path)) providers = const <OrtProvider>[]; // (it did not get ready in time before: not tried again until the app is started again)
@@ -36,7 +42,7 @@ Future<OrtSession> openOnnxSession(String path, {OrtSessionOptions? options, boo
       for (final attempt in await _attempts(providers, path, fixedShapes: options?.freeDimensions?.isNotEmpty ?? false)) {
         final list = attempt.providers;
         final tried = '$path|${attempt.label ?? list.first.name}';
-        if (_refused.contains(tried)) continue;
+        if (_isRefused(tried)) continue;
         try {
           final extra = list.contains(OrtProvider.CORE_ML) && onnxCheckedForFp16(path) ? {OrtProvider.CORE_ML: await coreMlOptions(path, fixed: options?.freeDimensions)} : attempt.options;
           // (an accelerator takes what it supports and leaves the rest to the processor without a word: the profiler says how much)
@@ -88,9 +94,10 @@ Future<OrtSession> openOnnxSession(String path, {OrtSessionOptions? options, boo
           return placed;
         } catch (e) {
           _report(model, 'CPU (${attempt.label ?? list.first.name} refused: $e)');
-          _refused.add(tried);
+          _refused[tried] = (DateTime.now(), onnxAccelerationChanges);
           // (a compiled file that did not load, from another build of the runtime perhaps: thrown away, made again at the next start)
-          if (list.first == OrtProvider.QNN) {
+          // (once for each way of asking, as at the first refusal: a retry after the cool-down must not throw away a file made meanwhile)
+          if (list.first == OrtProvider.QNN && _staleDropped.add(tried)) {
             final stale = _qnnCache(path, attempt.label ?? 'QNN');
             try {
               if (File(stale).existsSync()) File(stale).deleteSync();
@@ -102,6 +109,7 @@ Future<OrtSession> openOnnxSession(String path, {OrtSessionOptions? options, boo
     } else {
       _report(model, 'CPU (${accelerate ? (onnxAccelerationEnabled ? 'no accelerator here' : 'switched off') : 'decoder'})');
     }
+    if (acceleratedOnly) throw StateError('The accelerator did not open $model (${onnxSessionReport[model] ?? 'refused'}).');
     try {
       return _place(await OnnxRuntime().createSession(path, options: options), path, OrtProvider.CPU.name);
     } catch (e) {
@@ -152,9 +160,30 @@ const onnxCompileLimit = Duration(seconds: 90);
 /// cache for that, so a reader keeps such a session open longer than the others.
 final onnxCompiledForChip = <String>{};
 
-/// The ways of asking for a session ('path|name') that the runtime refused: not asked again until the app is started again (a phone
-/// without Qualcomm's chip would otherwise fail QNN again for every model it opens).
-final _refused = <String>{};
+/// The ways of asking for a session ('path|name') that the runtime refused, with when and under which acceleration setting: not asked again
+/// for [onnxRefusalCooldown] (a phone without Qualcomm's chip would otherwise fail QNN again for every model it opens), or until the
+/// setting of where models run changes. After that it is asked once more (a refusal can be a graphics card that was busy, or a memory
+/// shortage).
+final _refused = <String, (DateTime, int)>{};
+
+final _staleDropped = <String>{};
+
+/// How long a refusal of an accelerator is remembered.
+Duration onnxRefusalCooldown = const Duration(minutes: 10);
+
+bool _isRefused(String tried) {
+  final r = _refused[tried];
+  if (r == null) return false;
+  if (r.$2 != onnxAccelerationChanges || DateTime.now().difference(r.$1) >= onnxRefusalCooldown) {
+    _refused.remove(tried);
+    return false;
+  }
+  return true;
+}
+
+/// Forgets every refusal (for tests).
+@visibleForTesting
+void onnxForgetRefusals() => _refused.clear();
 
 /// Models whose session with an accelerator did not get ready in time (see [onnxCompileLimit]).
 final _tooSlow = <String>{};
@@ -244,6 +273,15 @@ Future<void> _writeSplit(OrtSession session, String model) async {
     debugPrint('onnx: could not read the profile of $model ($e)');
     onnxSplits.value = {...onnxSplits.value, model: tr('the runtime could not say what ran on it')};
   }
+}
+
+/// Whether [session] really runs on an accelerator: false for a session that fell back to the processor (the accelerator refused it, or
+/// the processor was asked for) and for one this file did not open. Plans are marked ready only after a run on a session where this holds.
+bool onnxSessionOnAccelerator(OrtSession session) {
+  final place = _places[session];
+  if (place == null) return false;
+  final on = place.substring(place.lastIndexOf('|') + 1);
+  return on != OrtProvider.CPU.name && on != OrtProvider.WEB_ASSEMBLY.name;
 }
 
 OrtSession _place(OrtSession session, String path, String on) {

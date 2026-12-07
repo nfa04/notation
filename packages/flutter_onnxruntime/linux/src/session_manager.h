@@ -22,6 +22,8 @@ struct SessionInfo {
   std::unique_ptr<Ort::Session> session;
   std::vector<std::string> input_names;
   std::vector<std::string> output_names;
+  // Held while the session runs or is closed, so a run and the close of the same session never overlap and other sessions never wait.
+  std::mutex run_mutex;
 };
 
 // Model metadata structure
@@ -84,12 +86,15 @@ private:
   std::string generateSessionId();
 
   // Map of session IDs to session info
-  std::map<std::string, SessionInfo> sessions_;
+  std::map<std::string, std::shared_ptr<SessionInfo>> sessions_;
+
+  // The session of an id (nullptr if there is none); the map is locked only for the lookup
+  std::shared_ptr<SessionInfo> find(const std::string &session_id);
 
   // Counter for generating unique session IDs
   int next_session_id_;
 
-  // Mutex for thread safety
+  // Mutex for the map only (never held while a session is made or runs)
   std::mutex mutex_;
 
   // ONNX Runtime environment

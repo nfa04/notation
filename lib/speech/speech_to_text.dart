@@ -120,7 +120,7 @@ class OnnxWhisper implements WhisperEngine {
     'ba', 'jw', 'su',
   ];
 
-  Future<WarmSession> _enc() async => _encoder ??= await openWarmSession(encoderPath, options: _options);
+  Future<WarmSession> _enc() async => _encoder ??= await openWarmSession(encoderPath, options: _options, accelerate: !await onnxNeedsFixedShapes()); // (MIGraphX has no precompiled plan for this encoder: the processor)
   Future<OrtSession> _dec() async => _decoder ??= await openOnnxSession(decoderPath, options: _options, accelerate: false);
 
   static Future<void> _breathe() => Future<void>.delayed(const Duration(milliseconds: 4));

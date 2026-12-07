@@ -3504,8 +3504,13 @@ const germanTexts = <String, String>{
   'Formula pictures are always the same size, so there is nothing to pad and one plan to make. The graphics card works it out once (about 2 minutes) and keeps it; until then the first formula can wait.': 'Formelbilder haben immer dieselbe Grösse, also gibt es nichts aufzufüllen und nur einen Plan. Die Grafikkarte berechnet ihn einmal (etwa 2 Minuten) und behält ihn; bis dahin kann die erste Formel warten.',
   'Precompile picture sizes': 'Bildgrössen vorberechnen',
   'Handwriting: all {all} picture sizes of this quality have their plan.': 'Handschrift: Alle {all} Bildgrössen dieser Qualität haben ihren Plan.',
-  'Handwriting: {done} of {all} picture sizes of this quality have their plan. Missing: {missing} (widths in columns of 28 pixels). Plans made before this was noted are found again by "Precompile picture sizes", in seconds each.':
-      'Handschrift: {done} von {all} Bildgrössen dieser Qualität haben ihren Plan. Es fehlen: {missing} (Breiten in Spalten zu 28 Pixeln). Pläne, die gemacht wurden, bevor dies vermerkt wurde, findet «Bildgrössen vorberechnen» wieder, in Sekunden pro Grösse.',
+  'the accelerator did not answer; the processor did': 'der Beschleuniger hat nicht geantwortet; der Prozessor schon',
+  'loaded in {ms} ms': 'geladen in {ms} ms',
+  'Accelerator': 'Beschleuniger',
+  'could not be loaded; the processor reads this size': 'konnte nicht geladen werden; der Prozessor liest diese Grösse',
+  'the plan of this size is not made yet: press "Precompile picture sizes" first. Until then it is read on the processor.': 'der Plan dieser Grösse ist noch nicht gemacht: zuerst «Bildgrössen vorberechnen» drücken. Bis dahin liest ihn der Prozessor.',
+  'Handwriting: {done} of {all} picture sizes of this quality have their plan. Missing: {missing} (widths in columns of 28 pixels). The others are read on the processor until "Precompile picture sizes" has made their plan.':
+      'Handschrift: {done} von {all} Bildgrössen dieser Qualität haben ihren Plan. Es fehlen: {missing} (Breiten in Spalten zu 28 Pixeln). Die anderen werden auf dem Prozessor gelesen, bis «Bildgrössen vorberechnen» ihren Plan gemacht hat.',
   'Formulas: the plan is made.': 'Formeln: Der Plan ist gemacht.',
   'Formulas: no plan yet.': 'Formeln: Noch kein Plan.',
   'Models run on the processor now, so Exact is used: it reads the same there, as fast, with about 1 GB less memory. The graphics card file is kept for when the card is used again.':

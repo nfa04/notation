@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../llm/accelerator_plans.dart';
 import '../llm/model_files.dart';
-import '../llm/onnx_session.dart' show onnxPrefersFp16Files;
+import '../llm/onnx_session.dart' show onnxNeedsFixedShapes, onnxPrefersFp16Files;
 import '../models/canvas_models.dart';
 import 'ink_image.dart';
 import 'ink_recognizer.dart';
@@ -333,20 +333,29 @@ class MathService extends ModelFilesService implements InkRecognizer {
     if (!installed || model != FormulaModel.texteller || _weights != TellerWeights.gpu) {
       throw StateError('A plan can only be made for the graphics card file of the formula model (Settings > Formulas > Size of the model).');
     }
-    await _turn; // (one reading at a time)
-    final teller = _teller ??= await _openTeller((await file(_weights.file)).path, (await file('decoder.onnx')).path);
-    if (teller is OnnxTexTeller) await teller.precompile();
+    // (the model is opened in the readers' turn, so that there is one; the plan itself takes minutes and is NOT made in it: the readings go
+    // on meanwhile, on the processor, since the plan is not ready, see [WarmSession])
+    final opening = _turn.then((_) async => _teller ??= await _openTeller((await file(_weights.file)).path, (await file('decoder.onnx')).path));
+    _turn = opening.then<void>((_) {}, onError: (_) {});
+    final teller = await opening;
+    if (teller is OnnxTexTeller) await whileInUse(teller.precompile);
   }
 
-  /// Whether the graphics card's plan for the formula encoder is on disk, as far as the app knows ([AcceleratorPlans]); null when the
+  /// Whether the graphics card's plan for the formula encoder is on disk, ([AcceleratorPlans]: its folder has the ready mark); null when the
   /// graphics card file is not in use.
   Future<bool?> encoderPlanned() async {
-    if (!installed || model != FormulaModel.texteller || _weights != TellerWeights.gpu) return null;
-    return (await AcceleratorPlans.sizes((await file(_weights.file)).path)).isNotEmpty;
+    if (!installed || model != FormulaModel.texteller || _weights != TellerWeights.gpu || !await onnxNeedsFixedShapes()) return null;
+    return await AcceleratorPlans.isReady((await file(_weights.file)).path, '');
   }
 
   @override
   bool get loadedInMemory => _teller != null;
+
+  @override
+  bool get compiling {
+    final t = _teller;
+    return t is OnnxTexTeller && t.compiling != null;
+  }
 
   @override
   double get memoryFactor => 1.5;

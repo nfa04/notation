@@ -133,9 +133,11 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('relay-password')), 'pw');
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('relay-save')));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
     });
-    await tester.pump();
+    for (var i = 0; i < 100 && find.byKey(const ValueKey('relay-saved')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     expect(find.byKey(const ValueKey('relay-saved')), findsOneWidget);
     expect(find.byKey(const ValueKey('relay-problem')), findsNothing);
     expect(ice.servers.last['urls'], ['turn:turn.example.org:3478']);

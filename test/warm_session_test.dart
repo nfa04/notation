@@ -1,10 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/llm/accelerator_plans.dart';
+import 'package:notes/ink/glm_ocr.dart' show glmHidden;
+import 'package:notes/ink/onnx_glm_ocr.dart' show glmVisionShapeOk;
+import 'package:notes/llm/onnx_session.dart' show migraphxCacheDirKey, onnxOptionsFor;
 import 'package:notes/llm/warm_session.dart';
 
 import 'support/temp_dir.dart';
@@ -190,64 +192,451 @@ void main() {
     plan.complete();
   });
 
-  group('the sizes whose plan is on disk', () {
-    WarmSession planned(List<String> noted, {bool oneSize = false, int stale = 0}) {
-      var runs = 0;
-      return WarmSession.test(
-        grace: const Duration(seconds: 1),
-        onPlanned: noted.add,
-        oneSize: oneSize,
-        accelerated: () async => WarmEngine((_) async => {'run': _Shape(++runs <= stale ? 'stale' : 'right')}, () async {}),
-        processor: () async => WarmEngine((_) async => <String, OrtValue>{}, () async {}),
-      );
-    }
+  group('one session per size (MIGraphX)', () {
+    late Set<String> marked; // the sizes with a ready mark
+    late List<String> resets, opened, closed;
+    var onAccelerator = true;
+    var acceleratorWorks = true;
+    var markWorks = true; // (false: the folder holds no plan file, so the mark is refused)
+    late Map<String, Set<String>> files; // the plan files of each folder
+    late Map<String, Set<String>> madeByRun; // plan files a run of a size leaves behind (a plan made live)
+    Completer<void>? isReadyGate;
+    final events = <String>[]; // opens and closes of the accelerated sessions, in order
 
-    Future<void> at(WarmSession s, String key) => s.run(() async => <String, OrtValue>{}, key: key, accept: (o) => (o['run']! as _Shape).what == 'right');
+    WarmSession sized({int maxOpen = 2, Duration cooldown = const Duration(minutes: 10), Duration slowLoad = const Duration(seconds: 60)}) => WarmSession.testSized(
+          maxOpen: maxOpen,
+          cooldown: cooldown,
+          slowLoad: slowLoad,
+          planFiles: (k) async => {...?files[k]},
+          accelerated: (key) async {
+            opened.add(key);
+            events.add('open $key');
+            return WarmEngine((_) async {
+              log.add('accelerator $key');
+              if (!acceleratorWorks) throw StateError('refused');
+              await plan.future;
+              files[key] = {...?files[key], ...?madeByRun[key]};
+              return {'run': _Shape('right')};
+            }, () async {
+              closed.add(key);
+              events.add('close $key');
+            }, onAccelerator: onAccelerator);
+          },
+          processor: () async => WarmEngine((_) async {
+            log.add('processor');
+            return {'run': _Shape('right')};
+          }, () async => log.add('processor closed')),
+          isReady: (k) async {
+            await isReadyGate?.future;
+            return marked.contains(k);
+          },
+          markReady: (k) async {
+            if (!markWorks) return false;
+            marked.add(k);
+            return true;
+          },
+          reset: (k) async {
+            resets.add(k);
+            marked.remove(k);
+          },
+        );
 
-    test('the first run of a session is not taken as a plan of its own (it may be the first plan made, of another size)', () async {
-      final noted = <String>[];
-      final s = planned(noted);
+    bool right(Map<String, OrtValue> o) => (o['run']! as _Shape).what == 'right';
+    Future<void> at(WarmSession s, String key, {bool Function(Map<String, OrtValue>)? accept}) async => (await s.run(() async => <String, OrtValue>{}, key: key, accept: accept ?? right));
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+    setUp(() {
+      marked = {};
+      resets = [];
+      opened = [];
+      closed = [];
+      onAccelerator = true;
+      acceleratorWorks = true;
+      markWorks = true;
+      events.clear();
+      files = {};
+      madeByRun = {};
+      isReadyGate = null;
+      plan.complete(); // (loading is quick unless a test makes it wait)
+    });
+
+    test('a size that is not READY is read on the processor and the accelerator is never opened (nothing is compiled live)', () async {
+      final s = sized();
+      await at(s, '10x16');
+      await at(s, '10x16');
+      expect(log, ['processor', 'processor']);
+      expect(opened, isEmpty);
+    });
+
+    test('a READY size not open yet is loaded in the background while the processor answers; then the accelerator answers', () async {
+      marked.add('10x16');
+      final s = sized();
+      await at(s, '10x16');
+      expect(log, contains('processor'));
+      await settle();
+      expect(opened, ['10x16']);
+      expect(s.open, ['10x16']);
+      log.clear();
+      await at(s, '10x16');
+      expect(log, ['accelerator 10x16']);
+      expect(s.lastOnAccelerator, isTrue);
+    });
+
+    test('while the plan loads, other readings of the size go to the processor, not to wait for it', () async {
+      marked.add('10x16');
+      plan = Completer<void>();
+      final s = sized();
+      await at(s, '10x16'); // (starts the load)
+      await settle();
+      log.clear();
+      await at(s, '10x16');
+      expect(log, ['processor']);
+      plan.complete();
+      await settle();
+      log.clear();
+      await at(s, '10x16');
+      expect(log, ['accelerator 10x16']);
+    });
+
+    test('each size has a session of its own; at most two are open, the least recently used is closed', () async {
+      marked.addAll({'a', 'b', 'c', 'd'});
+      final s = sized();
+      for (final k in ['a', 'b']) {
+        await at(s, k);
+        await settle();
+      }
+      expect(s.open, ['a', 'b']);
+      await at(s, 'a'); // (a is the most recent now)
+      await at(s, 'c');
+      await settle();
+      expect(closed, ['b']);
+      expect(s.open, ['a', 'c']);
+      await at(s, 'd');
+      await settle();
+      expect(closed, ['b', 'a']);
+      expect(s.open, ['c', 'd']);
+    });
+
+    test('an accelerated answer of the wrong shape: the plan is thrown away (not READY), the processor answers, and it stays so', () async {
+      marked.add('a');
+      final s = sized();
       await at(s, 'a');
+      await settle();
+      log.clear();
+      final out = await s.run(() async => <String, OrtValue>{}, key: 'a', accept: (_) => false);
+      expect(log, ['accelerator a', 'processor']);
+      expect(out, isNotNull);
+      expect(resets, ['a']);
+      expect(marked, isEmpty);
+      expect(closed, ['a']);
+      log.clear();
       await at(s, 'a');
-      expect(noted, isEmpty);
+      expect(log, ['processor']);
+    });
+
+    test('an accelerator that fails is left alone for the cool-down, then tried again', () async {
+      marked.add('a');
+      final s = sized(cooldown: const Duration(milliseconds: 80));
+      acceleratorWorks = false;
+      await at(s, 'a');
+      await settle();
+      expect(log.where((l) => l == 'accelerator a'), hasLength(1));
+      log.clear();
+      await at(s, 'a');
+      expect(log, ['processor']); // (within the cool-down)
+      expect(marked, {'a'}); // (a failure is not a wrong plan)
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      acceleratorWorks = true;
+      log.clear();
+      await at(s, 'a');
+      await settle();
+      await at(s, 'a');
+      expect(log, contains('accelerator a'));
+    });
+
+    test('prepare makes the plan in its own session, marks READY only after a checked run, and keeps the session', () async {
+      plan = Completer<void>();
+      final s = sized();
+      final making = s.prepare('a', () async => <String, OrtValue>{}, accept: right);
+      await settle();
+      expect(s.compiling, 'a');
+      expect(marked, isEmpty);
+      expect(resets, ['a']); // (a folder without the mark is emptied first)
+      await at(s, 'a'); // (reading meanwhile: the processor)
+      expect(log, ['accelerator a', 'processor']);
+      plan.complete();
+      await making;
+      expect(s.compiling, isNull);
+      expect(marked, {'a'});
+      expect(s.open, ['a']);
+      log.clear();
+      await at(s, 'a');
+      expect(log, ['accelerator a']);
+    });
+
+    test('other READY sizes keep being read on the accelerator while a plan is made', () async {
+      marked.add('b');
+      final s = sized();
       await at(s, 'b');
-      await at(s, 'a');
-      expect(noted, ['b', 'a']);
+      await settle();
+      plan = Completer<void>();
+      final making = s.prepare('a', () async => <String, OrtValue>{}, accept: right);
+      await settle();
+      log.clear();
+      // (b's run waits for the same completer in this stand-in; what matters is that it is sent to the accelerator, not the processor)
+      final reading = at(s, 'b');
+      await settle();
+      expect(log, ['accelerator b']);
+      plan.complete();
+      await reading;
+      await making;
     });
 
-    test('a run after an answer of the wrong shape is', () async {
-      final noted = <String>[];
-      final s = planned(noted, stale: 1);
-      await at(s, 'a');
-      expect(noted, ['a']);
+    test('a session that fell back to the processor is not an accelerator: nothing is marked READY, the folder is emptied', () async {
+      onAccelerator = false;
+      final s = sized();
+      await expectLater(s.prepare('a', () async => <String, OrtValue>{}, accept: right), throwsStateError);
+      expect(marked, isEmpty);
+      expect(resets.last, 'a');
+      expect(s.open, isEmpty);
+      expect(s.compiling, isNull);
     });
 
-    test('a model of one size has its plan after the first run', () async {
-      final noted = <String>[];
-      final s = planned(noted, oneSize: true);
-      await at(s, '');
-      expect(noted, ['']);
+    test('a plan whose answer has the wrong shape is not marked READY', () async {
+      final s = sized();
+      await expectLater(s.prepare('a', () async => <String, OrtValue>{}, accept: (_) => false), throwsStateError);
+      expect(marked, isEmpty);
+    });
+
+    test('a size that is READY already is only checked by prepare, not emptied', () async {
+      marked.add('a');
+      final s = sized();
+      await s.prepare('a', () async => <String, OrtValue>{}, accept: right);
+      expect(resets, isEmpty);
+      expect(marked, {'a'});
+    });
+
+    test('one plan at a time', () async {
+      plan = Completer<void>();
+      final s = sized();
+      final first = s.prepare('a', () async => <String, OrtValue>{}, accept: right);
+      await settle();
+      await expectLater(s.prepare('b', () async => <String, OrtValue>{}, accept: right), throwsStateError);
+      plan.complete();
+      await first;
+    });
+
+    test('a model of one size has the key of an empty name', () async {
+      marked.add('one');
+      final s = sized();
+      await s.run(() async => <String, OrtValue>{}, accept: right);
+      await settle();
+      expect(opened, ['one']);
+    });
+
+    test('a plan file that the load made new, or a slow load, means it was compiled live: the size is not READY any more', () async {
+      marked.add('a');
+      files['a'] = {'old.mxr'};
+      madeByRun['a'] = {'new.mxr'}; // (a new ROCm names its plans differently: loading made one)
+      final s = sized();
+      await at(s, 'a');
+      await settle();
+      expect(resets, ['a']);
+      expect(marked, isEmpty);
+      expect(s.open, isEmpty);
+      expect(s.ready, isEmpty);
+      log.clear();
+      await at(s, 'a');
+      expect(log, ['processor']);
+      // slow
+      marked.add('b');
+      plan = Completer<void>();
+      final slow = sized(slowLoad: const Duration(milliseconds: 30));
+      await at(slow, 'b');
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      plan.complete();
+      await settle();
+      expect(marked, isNot(contains('b')));
+      expect(slow.open, isEmpty);
+    });
+
+    test('a load that leaves the plan files as they were stays READY', () async {
+      marked.add('a');
+      files['a'] = {'p.mxr'};
+      final s = sized();
+      await at(s, 'a');
+      await settle();
+      expect(marked, {'a'});
+      expect(s.open, ['a']);
+      expect(s.ready, {'a'});
+    });
+
+    test('a mark that cannot be written (no plan file in the folder): prepare fails, the size is not READY and is not remembered as such', () async {
+      markWorks = false;
+      final s = sized();
+      await expectLater(s.prepare('a', () async => <String, OrtValue>{}, accept: right), throwsA(isA<StateError>()));
+      expect(marked, isEmpty);
+      expect(s.ready, isEmpty);
+      expect(s.open, isEmpty);
+      expect(closed, ['a']);
+      log.clear();
+      await at(s, 'a');
+      expect(log, ['processor']);
+    });
+
+    test('a READY size whose folder is gone is looked at again before a session is opened', () async {
+      final s = sized();
+      await s.prepare('a', () async => <String, OrtValue>{}, accept: right);
+      expect(s.ready, {'a'});
+      await s.close();
+      final t = sized();
+      marked.add('a');
+      await at(t, 'a');
+      await settle();
+      expect(t.ready, {'a'});
+      await t.close();
+      final u = sized();
+      marked.add('a');
+      await at(u, 'a');
+      await settle();
+      expect(u.open, ['a']);
+      marked.remove('a'); // (the folder vanishes; the session in memory goes)
+      await u.close();
+      final v = sized();
+      opened.clear();
+      await at(v, 'a');
+      await settle();
+      expect(opened, isEmpty);
+      expect(v.ready, isEmpty);
+    });
+
+    test('closed while the folder is being looked at: no session is opened', () async {
+      marked.add('a');
+      isReadyGate = Completer<void>();
+      final s = sized();
+      final reading = at(s, 'a');
+      await settle();
+      final closing = s.close();
+      isReadyGate!.complete();
+      await reading;
+      await closing;
+      await settle();
+      expect(opened, isEmpty);
+      final w = sized();
+      marked.add('a');
+      isReadyGate = Completer<void>();
+      final warming = w.warm('a', () async => <String, OrtValue>{});
+      await settle();
+      final closing2 = w.close();
+      isReadyGate!.complete();
+      expect(await warming, isFalse);
+      await closing2;
+      expect(opened, isEmpty);
+    });
+
+    test('the session that is let go of is closed (and its memory given back) before the next one is opened', () async {
+      marked.addAll({'a', 'b', 'c'});
+      final s = sized(maxOpen: 2);
+      for (final k in ['a', 'b', 'c']) {
+        await at(s, k);
+        await settle();
+      }
+      expect(events, ['open a', 'open b', 'close a', 'open c']);
+      expect(s.open, ['b', 'c']);
+    });
+
+    test('when every session is busy, no more than maxOpen are opened: the processor answers', () async {
+      marked.addAll({'a', 'b', 'c'});
+      final s = sized(maxOpen: 2);
+      for (final k in ['a', 'b']) {
+        await at(s, k);
+        await settle();
+      }
+      plan = Completer<void>();
+      final r1 = at(s, 'a'), r2 = at(s, 'b'); // (both runs wait on the accelerator: busy)
+      await settle();
+      log.clear();
+      await at(s, 'c');
+      await settle();
+      expect(opened, ['a', 'b']);
+      expect(s.open.length, 2);
+      expect(log, ['processor']);
+      plan.complete();
+      await r1;
+      await r2;
+    });
+
+    test('closing does not wait for a plan being made, and closes the open sessions', () async {
+      marked.add('b');
+      final s = sized();
+      await at(s, 'b');
+      await settle();
+      plan = Completer<void>();
+      unawaited(s.prepare('a', () async => <String, OrtValue>{}, accept: right).catchError((Object _) {}));
+      await settle();
+      await s.close().timeout(const Duration(seconds: 1));
+      expect(closed, contains('b'));
+      plan.complete();
     });
   });
 
-  test('AcceleratorPlans keeps the sizes by model, and forgets them for a new download of the file', () async {
+  test('AcceleratorPlans: a folder for each size, READY only with the mark, old folders and the old list ignored', () async {
     final dir = Directory.systemTemp.createTempSync('plans');
-    AcceleratorPlans.folderForTests = Directory('${dir.path}/plans');
+    AcceleratorPlans.folderForTests = Directory('${dir.path}/migraphx');
     addTearDown(() {
       AcceleratorPlans.folderForTests = null;
       deleteTreeSync(dir);
     });
     final model = File('${dir.path}/vision-gpu.onnx')..writeAsStringSync('one');
+    File('${dir.path}/migraphx/notation-plans.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"vision-gpu.onnx:3:0": ["8x8"]}');
+    expect(await AcceleratorPlans.sizes(model.path), isEmpty); // (the legacy list counts for nothing)
+    final folder = (await AcceleratorPlans.sizeFolder(model.path, '8x24', create: true))!;
+    expect(folder.path, contains('/plans/vision-gpu.onnx-3-'));
+    expect(folder.path, endsWith('/8x24'));
+    File('${folder.path}/20e00-abc-0.mxr').writeAsStringSync('plan');
+    expect(await AcceleratorPlans.isReady(model.path, '8x24'), isFalse); // (plan files, no mark: half way)
+    expect(await AcceleratorPlans.markReady(model.path, '8x24'), isTrue);
+    expect(await AcceleratorPlans.isReady(model.path, '8x24'), isTrue);
+    expect(await AcceleratorPlans.isReady(model.path, '8x8'), isFalse);
+    expect(await AcceleratorPlans.sizes(model.path), {'8x24'});
+    await AcceleratorPlans.reset(model.path, '8x24');
+    expect(await AcceleratorPlans.isReady(model.path, '8x24'), isFalse);
+    expect(folder.listSync(), isEmpty);
+    expect(AcceleratorPlans.sizeName(''), 'one');
+    expect(AcceleratorPlans.sizeName('../x'), isNot(contains('/')));
+    // (a new download of the file: its own folder, the old one is deleted when the new one gets a mark)
+    expect(await AcceleratorPlans.markReady(model.path, '8x6'), isFalse); // (no plan file: no mark)
+    expect(await AcceleratorPlans.isReady(model.path, '8x6'), isFalse);
+    File('${(await AcceleratorPlans.sizeFolder(model.path, '8x6', create: true))!.path}/p.mxr').writeAsStringSync('plan');
+    expect(await AcceleratorPlans.markReady(model.path, '8x6'), isTrue);
+    final before = Directory('${dir.path}/migraphx/plans').listSync();
+    expect(before, hasLength(1));
+    model.writeAsStringSync('another download!');
     expect(await AcceleratorPlans.sizes(model.path), isEmpty);
-    await AcceleratorPlans.add(model.path, '8x24');
-    await AcceleratorPlans.add(model.path, '8x8');
-    await AcceleratorPlans.add(model.path, '8x24');
-    expect(await AcceleratorPlans.sizes(model.path), {'8x8', '8x24'});
-    model.writeAsStringSync('another download');
-    expect(await AcceleratorPlans.sizes(model.path), isEmpty);
-    await AcceleratorPlans.add(model.path, '8x6');
-    expect(await AcceleratorPlans.sizes(model.path), {'8x6'});
-    expect((jsonDecode(File('${dir.path}/plans/notation-plans.json').readAsStringSync()) as Map).length, 1); // (the old list is dropped)
+    File('${(await AcceleratorPlans.sizeFolder(model.path, '8x6', create: true))!.path}/p.mxr').writeAsStringSync('plan');
+    await AcceleratorPlans.markReady(model.path, '8x6');
+    final after = Directory('${dir.path}/migraphx/plans').listSync();
+    expect(after, hasLength(1));
+    expect(after.single.path, isNot(before.single.path));
+  });
+
+  test('the cache folder given to the session reaches the provider options', () {
+    final o = onnxOptionsFor(
+      OrtSessionOptions(providerOptions: {
+        OrtProvider.MIGRAPHX: {migraphxCacheDirKey: '/plans/x/10x16'}
+      }),
+      [OrtProvider.MIGRAPHX, OrtProvider.CPU],
+    );
+    expect(o.providerOptions?[OrtProvider.MIGRAPHX], {migraphxCacheDirKey: '/plans/x/10x16'});
+  });
+
+  test('the handwriting reader takes a vision answer only with the whole shape', () {
+    expect(glmVisionShapeOk([40, glmHidden], 160, 40 * glmHidden), isTrue);
+    expect(glmVisionShapeOk([20, glmHidden], 160, 40 * glmHidden), isFalse);
+    expect(glmVisionShapeOk([glmHidden, 40], 160, 40 * glmHidden), isFalse); // (the same number of numbers, another layout)
+    expect(glmVisionShapeOk([1, 40, glmHidden], 160, 40 * glmHidden), isTrue);
   });
 
   test('closing does not wait for a plan that is being made', () async {

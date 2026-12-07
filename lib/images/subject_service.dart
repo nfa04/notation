@@ -28,7 +28,7 @@ class OnnxSubjectModel implements SubjectModel {
 
   @override
   Future<Float32List> run(Float32List input) async {
-    final session = _session ??= await openOnnxSession(path, options: _options);
+    final session = _session ??= await openOnnxSession(path, options: _options, accelerate: !await onnxNeedsFixedShapes()); // (its input size is free, MIGraphX would compile it in the middle of the work: the processor)
     final tensor = await OrtValue.fromList(input, [1, 3, subjectModelSide, subjectModelSide]);
     final out = await session.run({session.inputNames.first: tensor});
     await tensor.dispose();

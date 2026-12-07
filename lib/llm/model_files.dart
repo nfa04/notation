@@ -73,6 +73,9 @@ abstract class ModelFilesService extends DownloadableModel {
   /// Whether the model is in memory now; a service that can load and let go of its model says so (the others are not counted).
   bool get loadedInMemory => false;
 
+  /// Whether the model is making an accelerator plan now (minutes of work that letting go of the model would throw away): then it is not idle.
+  bool get compiling => false;
+
   /// How much memory the loaded model holds, as a multiple of the size of its files.
   double get memoryFactor => 1.3;
 
@@ -83,7 +86,7 @@ abstract class ModelFilesService extends DownloadableModel {
     _memory = coordinator;
     _handle = coordinator == null
         ? null
-        : ModelHandle(name: name, residentMb: () => (sizeMb * memoryFactor).round(), isLoaded: () => loadedInMemory, isIdle: () => _inUse == 0, unload: unload);
+        : ModelHandle(name: name, residentMb: () => (sizeMb * memoryFactor).round(), isLoaded: () => loadedInMemory, isIdle: () => _inUse == 0 && !compiling, unload: unload);
     if (_handle != null) coordinator!.register(_handle!);
   }
 

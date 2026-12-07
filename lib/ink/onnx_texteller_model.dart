@@ -107,7 +107,7 @@ class OnnxTexTeller with WidgetsBindingObserver implements ScoredTexTeller {
         ? OrtSessionOptions(intraOpNumThreads: threads, interOpNumThreads: 1, useArena: false, lowPriority: true, freeDimensions: {'batch_size': 1, 'num_channels': 1, 'height': texTellerImageSize, 'width': texTellerImageSize})
         : _options;
     // (MIGraphX and CoreML get the fixed 16-bit encoder only: on a Mac's CoreML the 8-bit one answered 15 % off, see [onnxFp16Files])
-    final made = _encoder ?? await _timed<WarmSession>('open', () async => openWarmSession(_encoderPath, options: options, oneSize: true, accelerate: onnxCheckedForFp16(_encoderPath) || !await onnxTakesOnlyFp16Files()));
+    final made = _encoder ?? await _timed<WarmSession>('open', () async => openWarmSession(_encoderPath, options: options, accelerate: onnxCheckedForFp16(_encoderPath) || !await onnxTakesOnlyFp16Files()));
     _encoder = made;
     return made;
   }
@@ -131,17 +131,30 @@ class OnnxTexTeller with WidgetsBindingObserver implements ScoredTexTeller {
     throw StateError('The formula encoder gave $shape where [1, ${texTellerHidden.join(', ')}] was expected.');
   }
 
-  /// Makes the encoder's plan for the graphics card now (AMD: about 2 minutes the first time, kept on disk) with a blank picture, so that
-  /// no reading has to wait for it. The encoder has one picture size only, so this is the one plan.
+  /// The size being planned for now, or null (the encoder is not let go of meanwhile).
+  String? get compiling => _encoder?.compiling;
+
+  /// Makes the encoder's plan for the graphics card now (AMD: about 2 minutes the first time, kept in a folder of its own, see
+  /// [AcceleratorPlans]) with a blank picture, so that no reading has to wait for it: the readings go on, on the processor, until it is
+  /// ready. The encoder has one picture size only, so this is the one plan.
   Future<void> precompile() async {
     _idle?.cancel();
     _decoderLetGo = false;
     try {
-      final hidden = await _encode(Float32List(texTellerImageSize * texTellerImageSize));
-      await hidden.dispose();
-      // (the plan of a new session can be the right one only by chance of the first run: a second one shows it is the encoder's own)
-      final again = await _encode(Float32List(texTellerImageSize * texTellerImageSize));
-      await again.dispose();
+      final encoder = await _encoderSession();
+      Future<Map<String, OrtValue>> blank() async => {'pixel_values': await OrtValue.fromList(Float32List(texTellerImageSize * texTellerImageSize), [1, 1, texTellerImageSize, texTellerImageSize])};
+      bool right(Map<String, OrtValue> out) {
+        final v = out['last_hidden_state'] ?? out.values.first;
+        return v.shape.length == 3 && v.shape[1] == texTellerHidden[0] && v.shape[2] == texTellerHidden[1];
+      }
+
+      if (encoder.canPrepare) {
+        await _timed('encode.prepare', () => encoder.prepare('', blank, accept: right));
+      } else {
+        // (an accelerator that keeps its own plans, or none: one run is all there is to do)
+        final hidden = await _encode(Float32List(texTellerImageSize * texTellerImageSize));
+        await hidden.dispose();
+      }
     } finally {
       if (keepOpen == Duration.zero) {
         await close();
@@ -250,6 +263,10 @@ class OnnxTexTeller with WidgetsBindingObserver implements ScoredTexTeller {
   /// The system is short of memory: the sessions are let go now, not when their time runs out.
   @override
   void didHaveMemoryPressure() {
+    if (compiling != null) {
+      debugPrint('onnx: texteller kept: the system is short of memory, but a plan is being made');
+      return;
+    }
     debugPrint('onnx: texteller let go: the system is short of memory');
     unawaited(close());
   }

@@ -67,8 +67,10 @@ SessionManager::SessionManager() : next_session_id_(1), env_(createOrtEnv()) {
 
 SessionManager::~SessionManager() {
   // Clear all sessions
-  std::lock_guard<std::mutex> lock(mutex_);
-  sessions_.clear();
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    sessions_.clear();
+  }
   // With a runtime pack the environment is left alive: destroying it unloads the provider libraries, and the HIP / CUDA runtimes
   // they brought still have exit handlers that then call into code that is gone (a segmentation fault as the app closes). The
   // process is ending, the operating system takes the memory back.
@@ -76,43 +78,28 @@ SessionManager::~SessionManager() {
 }
 
 std::string SessionManager::createSession(const char *model_path, const Ort::SessionOptions &session_options) {
-  std::lock_guard<std::mutex> lock(mutex_);
-
   ScopedCLocale locale_guard;
 
-  // Generate a session ID
-  std::string session_id = generateSessionId();
-
   try {
-    // Create a new session
-    std::unique_ptr<Ort::Session> ort_session = std::make_unique<Ort::Session>(env_, model_path, session_options);
+    // Made without the map locked: compiling a model can take minutes and must not hold up the other sessions
+    auto session_info = std::make_shared<SessionInfo>();
+    session_info->session = std::make_unique<Ort::Session>(env_, model_path, session_options);
 
-    // Create session info
-    SessionInfo session_info;
-    session_info.session = std::move(ort_session);
-
-    // Get input names
     Ort::AllocatorWithDefaultOptions allocator;
-    size_t num_inputs = session_info.session->GetInputCount();
-    session_info.input_names.clear();
-
+    size_t num_inputs = session_info->session->GetInputCount();
     for (size_t i = 0; i < num_inputs; i++) {
-      auto input_name = session_info.session->GetInputNameAllocated(i, allocator);
-      session_info.input_names.push_back(std::string(input_name.get()));
+      auto input_name = session_info->session->GetInputNameAllocated(i, allocator);
+      session_info->input_names.push_back(std::string(input_name.get()));
     }
-
-    // Get output names
-    size_t num_outputs = session_info.session->GetOutputCount();
-    session_info.output_names.clear();
-
+    size_t num_outputs = session_info->session->GetOutputCount();
     for (size_t i = 0; i < num_outputs; i++) {
-      auto output_name = session_info.session->GetOutputNameAllocated(i, allocator);
-      session_info.output_names.push_back(std::string(output_name.get()));
+      auto output_name = session_info->session->GetOutputNameAllocated(i, allocator);
+      session_info->output_names.push_back(std::string(output_name.get()));
     }
 
-    // Store the session info
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string session_id = generateSessionId();
     sessions_[session_id] = std::move(session_info);
-
     return session_id;
   } catch (const Ort::Exception &e) {
     std::cerr << "ONNX Runtime Error: " << e.what() << std::endl;
@@ -123,16 +110,25 @@ std::string SessionManager::createSession(const char *model_path, const Ort::Ses
   }
 }
 
-bool SessionManager::closeSession(const std::string &session_id) {
+std::shared_ptr<SessionInfo> SessionManager::find(const std::string &session_id) {
   std::lock_guard<std::mutex> lock(mutex_);
-
   auto it = sessions_.find(session_id);
-  if (it != sessions_.end()) {
-    sessions_.erase(it);
-    return true;
-  }
+  return it != sessions_.end() ? it->second : nullptr;
+}
 
-  return false;
+bool SessionManager::closeSession(const std::string &session_id) {
+  std::shared_ptr<SessionInfo> info;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = sessions_.find(session_id);
+    if (it == sessions_.end()) return false;
+    info = std::move(it->second);
+    sessions_.erase(it);
+  }
+  // Waits for this session's run that is going on (and for nothing else), then frees the session
+  std::lock_guard<std::mutex> run_lock(info->run_mutex);
+  info->session.reset();
+  return true;
 }
 
 bool SessionManager::hasSession(const std::string &session_id) {
@@ -141,25 +137,15 @@ bool SessionManager::hasSession(const std::string &session_id) {
 }
 
 std::vector<std::string> SessionManager::getInputNames(const std::string &session_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
 
-  auto it = sessions_.find(session_id);
-  if (it != sessions_.end()) {
-    return it->second.input_names;
-  }
-
-  return {};
+  auto info = find(session_id);
+  return info ? info->input_names : std::vector<std::string>{};
 }
 
 std::vector<std::string> SessionManager::getOutputNames(const std::string &session_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
 
-  auto it = sessions_.find(session_id);
-  if (it != sessions_.end()) {
-    return it->second.output_names;
-  }
-
-  return {};
+  auto info = find(session_id);
+  return info ? info->output_names : std::vector<std::string>{};
 }
 
 std::string SessionManager::generateSessionId() { return "session_" + std::to_string(next_session_id_++); }
@@ -206,13 +192,13 @@ const char *SessionManager::getElementTypeString(ONNXTensorElementDataType eleme
 
 // Get model metadata
 ModelMetadata SessionManager::getModelMetadata(const std::string &session_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
   ModelMetadata metadata{};
 
-  auto it = sessions_.find(session_id);
-  if (it != sessions_.end()) {
+  auto info_ptr = find(session_id);
+  if (info_ptr) {
+    std::lock_guard<std::mutex> run_lock(info_ptr->run_mutex);
     try {
-      Ort::Session *session = it->second.session.get();
+      Ort::Session *session = info_ptr->session.get();
       if (session) {
         // Get model metadata
         Ort::ModelMetadata model_metadata = session->GetModelMetadata();
@@ -245,13 +231,13 @@ ModelMetadata SessionManager::getModelMetadata(const std::string &session_id) {
 
 // Get input info
 std::vector<TensorInfo> SessionManager::getInputInfo(const std::string &session_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
   std::vector<TensorInfo> info_list;
 
-  auto it = sessions_.find(session_id);
-  if (it != sessions_.end()) {
+  auto info_ptr = find(session_id);
+  if (info_ptr) {
+    std::lock_guard<std::mutex> run_lock(info_ptr->run_mutex);
     try {
-      Ort::Session *session = it->second.session.get();
+      Ort::Session *session = info_ptr->session.get();
       if (session) {
         size_t num_inputs = session->GetInputCount();
         Ort::AllocatorWithDefaultOptions allocator;
@@ -294,13 +280,13 @@ std::vector<TensorInfo> SessionManager::getInputInfo(const std::string &session_
 
 // Get output info
 std::vector<TensorInfo> SessionManager::getOutputInfo(const std::string &session_id) {
-  std::lock_guard<std::mutex> lock(mutex_);
   std::vector<TensorInfo> info_list;
 
-  auto it = sessions_.find(session_id);
-  if (it != sessions_.end()) {
+  auto info_ptr = find(session_id);
+  if (info_ptr) {
+    std::lock_guard<std::mutex> run_lock(info_ptr->run_mutex);
     try {
-      Ort::Session *session = it->second.session.get();
+      Ort::Session *session = info_ptr->session.get();
       if (session) {
         size_t num_outputs = session->GetOutputCount();
         Ort::AllocatorWithDefaultOptions allocator;
@@ -347,15 +333,16 @@ std::vector<Ort::Value> SessionManager::runInference(const std::string &session_
                                                      const std::vector<std::string> &input_names,
                                                      Ort::RunOptions *run_options) {
 
-  std::lock_guard<std::mutex> lock(mutex_);
   std::vector<Ort::Value> output_tensors;
 
-  auto it = sessions_.find(session_id);
-  if (it == sessions_.end()) {
+  auto info = find(session_id);
+  if (!info) {
     throw Ort::Exception("Session not found", ORT_INVALID_ARGUMENT);
   }
 
-  Ort::Session *session = it->second.session.get();
+  // Only this session's own lock is held while it runs (a compile in one session does not hold up the others)
+  std::lock_guard<std::mutex> run_lock(info->run_mutex);
+  Ort::Session *session = info->session.get();
   if (!session) {
     throw Ort::Exception("Session is invalid", ORT_INVALID_ARGUMENT);
   }
@@ -376,7 +363,7 @@ std::vector<Ort::Value> SessionManager::runInference(const std::string &session_
 
   // Prepare output names
   std::vector<const char *> output_names_char;
-  for (const auto &name : it->second.output_names) {
+  for (const auto &name : info->output_names) {
     output_names_char.push_back(name.c_str());
   }
 
