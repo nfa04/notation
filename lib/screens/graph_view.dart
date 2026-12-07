@@ -32,15 +32,22 @@ import '../style/platform_dialog.dart';
 
 part 'graph_library.dart';
 
-/// Where the graph is asked to look: a part of a plan (set by the plans' "Show in graph"). The graph takes it once, turns the "What I know"
-/// lens to that plan and chooses the part's weakest topic.
+/// Where the graph is asked to look: a part of a plan (set by the plans' "Show in graph"), or one topic ([GraphFocus.topic], set by the
+/// hub's "Show in graph"). The graph takes it once: for a part it turns the "What I know" lens to that plan and chooses the part's weakest
+/// topic; for a topic it turns the lens on (today) and chooses that topic.
 class GraphFocus {
   final String planId, unitId;
 
-  /// The graph that covers the part (null: any graph that does).
+  /// The graph that covers the part (null: any graph that does); for a topic, the graph it is in.
   final int? graphId;
 
-  const GraphFocus(this.planId, this.unitId, {this.graphId});
+  /// The topic (graph cluster) to choose; null: a part of a plan.
+  final int? cluster;
+
+  const GraphFocus(this.planId, this.unitId, {this.graphId, this.cluster});
+
+  /// Topic [cluster] of graph [graphId].
+  const GraphFocus.topic(int this.graphId, int this.cluster) : planId = '', unitId = '';
 }
 
 /// The graphs of the notes or of the facts in them, each kept as a tab, so that one can switch between them without making them again.
@@ -306,6 +313,17 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     final f = widget.focus?.value, g = _graph, index = _index;
     if (f == null || g == null || index == null || _loading || !mounted) return;
     if (f.graphId != null && f.graphId != _id) return;
+    if (f.cluster != null) {
+      widget.focus!.value = null;
+      if (!g.clusters.any((c) => c.id == f.cluster)) return;
+      setState(() {
+        _lens = true;
+        _lensPlan = null;
+        _topic = f.cluster;
+        _selected = null;
+      });
+      return;
+    }
     final unit = widget.planner?.plans.where((p) => p.id == f.planId).firstOrNull?.unit(f.unitId);
     final topics = unit == null ? const <int>[] : _placesOf(g).topicsIn(unit);
     if (unit == null || topics.isEmpty) {
@@ -1570,10 +1588,7 @@ _graphMenu(g),
   }
 
   /// The facts of a topic (or of all of the graph when [cluster] is null), as the study tools read them.
-  List<StudyFact> _factsOf(KnowledgeGraph g, int? cluster) => [
-    for (final n in g.nodes)
-      if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && (cluster == null || n.cluster == cluster)) StudyFact(n.label, n.detail, noteId: n.noteId, page: n.page),
-  ];
+  List<StudyFact> _factsOf(KnowledgeGraph g, int? cluster) => graphStudyFacts(g, cluster);
 
   Widget _studyButtons(KnowledgeGraph g, int? cluster, String title) {
     if (g.mode != 'facts') return const SizedBox.shrink();

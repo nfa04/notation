@@ -58,6 +58,16 @@ class Mastery {
 /// Recall that is fine today but below [weakRecall] on the exam day: what has to be gone over before it.
 bool isFading(Mastery today, Mastery atExam) => today.recall != null && today.recall! >= weakRecall && atExam.recall != null && atExam.recall! < weakRecall;
 
+/// How far ahead recall is measured: the recall "at" a time is the chance of remembering one day later. "Do you remember it this second"
+/// is always about 1 right after an answer, wrong answers included; one day on, a place that was answered badly shows as it is, and one
+/// that was answered well still holds. (So "on the exam day" means through it.)
+const recallHorizon = Duration(days: 1);
+
+/// The most a place can show while its last answer was a failure (a wrong quiz answer or mock-exam question, an Again on a card that is
+/// not yet learned): below [weakRecall] until a later answer succeeds, however soon it is asked, because one day of forgetting alone does
+/// not lower a fresh wrong answer far enough.
+const failedRecall = 0.5;
+
 /// The most answers one card, or one place's quiz answers, count for: a card answered thirty times is not thirty times as certain as one
 /// answered ten times.
 const _maxWeight = 10;
@@ -71,6 +81,9 @@ class _Bucket {
   double? logStability;
   DateTime? logLast;
   int logCount = 0;
+
+  /// Whether the last logged answer was a failure.
+  bool logFailed = false;
 
   /// The seen cards and their weights (set when the index is done).
   final List<(ReviewCard, int)> seen = [];
@@ -143,6 +156,7 @@ class MasteryIndex {
     b.logStability = s.stability;
     b.logLast = s.lastReview;
     b.logCount = b.log.length;
+    b.logFailed = _answer(b.log.last.score) == Recall.again;
   }
 
   /// How likely the card is remembered at [when]; null for one never answered.
@@ -156,7 +170,9 @@ class MasteryIndex {
       last ??= s.due?.subtract(Duration(days: s.interval.round()));
     }
     if (last == null) return null;
-    return _fsrs.retrievability(stability, math.max(0, when.difference(last).inDays));
+    final r = _fsrs.retrievability(stability, math.max(0, when.add(recallHorizon).difference(last).inDays));
+    // (a card whose last answer was Again and that is not learned again yet)
+    return s.reps == 0 && s.interval == 0 ? math.min(r, failedRecall) : r;
   }
 
   /// The buckets of [places] with the places that have evidence, each bucket once.
@@ -216,7 +232,8 @@ class MasteryIndex {
       final s = b.logStability, at = b.logLast;
       if (s != null && at != null) {
         final w = math.min(b.logCount, _maxWeight);
-        sum += _fsrs.retrievability(s, math.max(0, when.difference(at).inDays)) * w;
+        final r = _fsrs.retrievability(s, math.max(0, when.add(recallHorizon).difference(at).inDays));
+        sum += (b.logFailed ? math.min(r, failedRecall) : r) * w;
         weight += w;
         seenAt(at);
       }

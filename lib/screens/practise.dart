@@ -42,3 +42,13 @@ Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, 
   }
   await planner.facts!.quiz(context, unit.title, facts, cards: cards);
 }
+
+/// Practises a topic or a note: goes through the cards that are due at [places] (as [index] knows them). With none due it says so.
+Future<void> practisePlaces(BuildContext context, {required Iterable<Place> places, required MasteryIndex index, required CardRepository cards, DateTime Function()? clock}) async {
+  final ids = index.dueCardIds(places, (clock ?? DateTime.now)());
+  if (ids.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing is due here.')));
+    return;
+  }
+  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: cards, cardIds: ids, clock: clock)));
+}

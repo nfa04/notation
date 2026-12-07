@@ -32,6 +32,21 @@ GraphNode _node(String id, GraphNodeKind kind, String? note, int? page, int clus
 KnowledgeGraph _graph(String mode, List<GraphNode> nodes) => KnowledgeGraph(mode: mode, builtAt: _t0, nodes: nodes, edges: const [], clusters: const []);
 
 void main() {
+  test('a wrong answer shows as weak at once, a right one does not, and a later success lifts the cap', () {
+    final wrong = MasteryIndex.of(const [], [_row('a', 0, 0)]);
+    final right = MasteryIndex.of(const [], [_row('a', 0, 1)]);
+    for (final d in [0, 1, 3]) {
+      final at = _t0.add(Duration(days: d));
+      expect(wrong.forNote('a', at).recall!, lessThan(weakRecall), reason: 'wrong, day $d');
+      expect(right.forNote('a', at).recall!, greaterThanOrEqualTo(weakRecall), reason: 'right, day $d');
+    }
+    final mended = MasteryIndex.of(const [], [_row('a', 0, 0), _row('a', 0, 1, _t0.add(const Duration(hours: 1)))]);
+    expect(mended.forNote('a', _t0).recall!, greaterThanOrEqualTo(weakRecall));
+    // a card forgotten just now is weak too
+    final again = MasteryIndex.of([_card('a', 0, [Recall.good, Recall.again])], const []);
+    expect(again.forNote('a', _t0.add(const Duration(days: 1))).recall!, lessThan(weakRecall));
+  });
+
   test('a place with no evidence is unknown, not zero', () {
     final i = MasteryIndex.of([_card('a', 1)], const []);
     final m = i.forNote('b', _t0);
@@ -50,10 +65,10 @@ void main() {
     final c = _card('a', 0, [Recall.good]);
     final i = MasteryIndex.of([c], const []);
     final soon = i.forNote('a', _t0).recall!, later = i.forNote('a', _t0.add(const Duration(days: 30))).recall!, far = i.forNote('a', _t0.add(const Duration(days: 300))).recall!;
-    expect(soon, closeTo(1, 0.001));
+    expect(soon, closeTo(Fsrs().retrievability(c.schedule.stability!, 1), 1e-9), reason: 'recall is measured a day ahead');
     expect(later, lessThan(soon));
     expect(far, lessThan(later));
-    expect(later, closeTo(Fsrs().retrievability(c.schedule.stability!, 30), 1e-9));
+    expect(later, closeTo(Fsrs().retrievability(c.schedule.stability!, 31), 1e-9));
     expect(i.forNote('a', _t0).known, 1);
     expect(i.forNote('a', _t0).lastSeen, c.schedule.lastReview);
   });
@@ -142,7 +157,7 @@ void main() {
   test('a whole-note row counts once in a rollup of several pages, not once for each', () {
     final i = MasteryIndex.of(const [], [_row('a', null, 1)]);
     final m = i.recallAt([const Place('a', 0), const Place('a', 1), const Place('a', 2)], _t0);
-    expect(m.recall, closeTo(1, 0.001));
+    expect(m.recall, greaterThan(0.9));
     expect(m.known, 1);
     // one weighted answer of full marks and one page row of nothing: the same as without the duplicates
     final j = MasteryIndex.of(const [], [_row('a', null, 1), _row('a', 1, 0)]);

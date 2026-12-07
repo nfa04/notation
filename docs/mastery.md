@@ -65,8 +65,13 @@ screen). `MasteryService` builds the index from the cards and the log, and build
 * *Plan*: each part has a bar of its recall on the exam day (weak and fading marked), the graph topics inside it with theirs, **Practise**
   (the due cards of its places, then the quiz when a model can write one) and **Show in graph**.
 * *Graph*: the *What I know* lens and a topic's panel ([graph-architecture.md](graph-architecture.md)).
-* *Learning hub*: "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with Practise), and the
-  recall of each note in the deck rows.
+* *Learning hub*: "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with the weakest graph
+  topic inside it, **Practise** and **Show in graph**). Without such a plan, "Weakest right now": the up-to-three weakest topics today of
+  the default saved graph (the weakest notes when there is no graph), only those with evidence below `weakRecall`, each with **Practise**
+  (its due cards), **Show in graph** (that graph's tab, the topic chosen, the lens on today) and, for a graph of facts while a model is
+  ready, **Quiz** (answers go to the mastery log). The recall of each note is in the deck rows. The *Exams* tab also lists the practice
+  exams (course, date, score; a tap opens the result) and **New practice exam**, which starts the same flow as a course's *Practice exam*;
+  it shows without the study plans when there are courses or practice exams.
 * *Course*: the recall of its notes next to the grade.
 
 All of this needs cards or the study plans, and works without an AI model; only the quiz buttons need one.
@@ -76,3 +81,12 @@ All of this needs cards or the study plans, and works without an AI model; only 
 The log goes between devices as the union of both sides' rows (`lib/devicesync/mastery_sync.dart`, a note at a time); a device of an older
 version never sees it. The cloud folder keeps one file per note (`m/...`), encrypted with the rest when the folder is. The index itself is
 never stored: every device works it out from the cards and the rows it has.
+
+## Recall horizon and failed answers
+
+Recall "at" a time is measured one day later (`recallHorizon`): right after an answer, FSRS says about 1 whatever the answer was, so
+"today" asks whether it will still be remembered tomorrow. On an exam day this means through that day. On top of that a place whose last
+answer was a failure (a wrong quiz or mock-exam answer, an Again on a card not yet learned again) shows at most `failedRecall` (0.5, weak)
+until a later answer succeeds, because a day of forgetting alone leaves a fresh wrong answer near 0.77. Measured (recall at now / +1 d /
++3 d): one wrong answer 0.50 / 0.50 / 0.50 (before: 1.00 / 0.77 / 0.66); one right answer 0.95 / 0.91 / 0.86 (1.00 / 0.95 / 0.88);
+a mature card just answered Again 0.50 / 0.50 / 0.50 (1.00 / 0.97 / 0.92).

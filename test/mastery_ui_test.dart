@@ -16,6 +16,7 @@ import 'package:notes/review/course.dart';
 import 'package:notes/review/mastery.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/mastery_service.dart';
+import 'package:notes/review/mock_exam.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/review/study_practice.dart';
@@ -26,6 +27,9 @@ import 'package:notes/screens/mastery_widgets.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:notes/screens/study_plan_detail.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'fact_writer_fake.dart';
+import 'package:notes/screens/mock_exam_screen.dart';
 
 /// A quiz source that records what it was asked to quiz.
 class _Facts implements StudyFactSource {
@@ -294,12 +298,13 @@ void main() {
       mastery.dispose();
     });
 
-    testWidgets('has no weakest row without a plan', (tester) async {
+    testWidgets('has no "before the plan" row without a plan: the weakest right now stands in', (tester) async {
       phone(tester);
       await data(tester);
       await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, mastery: mastery, clock: () => now)));
       await settle(tester);
-      expect(find.byKey(const ValueKey('hub-weakest')), findsNothing);
+      expect(find.text('Weakest right now'), findsOneWidget);
+      expect(find.textContaining('Weakest before'), findsNothing);
       mastery.dispose();
     });
   });
@@ -320,6 +325,116 @@ void main() {
       await tester.pumpWidget(header(null, [noteId]));
       await settle(tester);
       expect(find.byKey(const ValueKey('course-recall')), findsNothing);
+      mastery.dispose();
+    });
+  });
+
+  group('the learning hub without a plan, and its practice exams', () {
+    testWidgets('shows the weakest topics of the default graph with practise, show in graph and (when a model is ready) quiz', (tester) async {
+      phone(tester, const Size(400, 900));
+      await data(tester);
+      final shown = <(int, int)>[];
+      Widget hub(GraphService g) => MaterialApp(
+          home: LearningHub(repository: notes, cards: cards, mastery: mastery, graphs: g, onShowTopicInGraph: (a, b) => shown.add((a, b)), clock: () => now));
+      await tester.pumpWidget(hub(graphs));
+      await settle(tester);
+      expect(find.text('Weakest right now'), findsOneWidget);
+      expect(find.byKey(ValueKey('hub-weakest-topic-$graphId-0')), findsOneWidget);
+      expect(find.byKey(ValueKey('hub-weakest-topic-$graphId-1')), findsNothing, reason: 'nothing is known of it: not weak');
+      expect(find.byKey(ValueKey('hub-weakest-quiz-topic-$graphId-0')), findsNothing, reason: 'no model');
+      await tester.tap(find.byKey(ValueKey('hub-weakest-graph-topic-$graphId-0')));
+      expect(shown, [(graphId, 0)]);
+      await tester.tap(find.byKey(ValueKey('hub-weakest-practise-topic-$graphId-0')));
+      await settle(tester);
+      expect(tester.widget<ReviewScreen>(find.byType(ReviewScreen)).cardIds, {lowCard});
+      await tester.pageBack();
+      await settle(tester);
+
+      await tester.pumpWidget(hub(GraphService(notes, ai: factWriterService())));
+      await settle(tester);
+      expect(find.byKey(ValueKey('hub-weakest-quiz-topic-$graphId-0')), findsOneWidget);
+      mastery.dispose();
+    });
+
+    testWidgets('falls back to the weakest notes without a graph, hides the row when nothing is weak', (tester) async {
+      phone(tester, const Size(400, 900));
+      await data(tester);
+      // (no graph: the weakest notes)
+      await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, mastery: mastery, clock: () => now)));
+      await settle(tester);
+      expect(find.byKey(ValueKey('hub-weakest-note-$noteId')), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('hub-weakest-practise-note-$noteId')));
+      await settle(tester);
+      expect(tester.widget<ReviewScreen>(find.byType(ReviewScreen)).cardIds!.length, 2);
+      await tester.pageBack();
+      await settle(tester);
+
+      await data(tester, evidence: false);
+      await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, mastery: mastery, graphs: graphs, clock: () => now)));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('hub-weakest')), findsNothing);
+      mastery.dispose();
+    });
+
+    testWidgets('names the weakest topic inside a plan part and shows the part in the graph', (tester) async {
+      phone(tester, const Size(400, 900));
+      await data(tester);
+      final shown = <(String, String, int)>[];
+      await tester.pumpWidget(MaterialApp(
+          home: LearningHub(repository: notes, planner: planner, cards: cards, mastery: mastery, graphs: graphs, onShowInGraph: (p, u, g) => shown.add((p, u, g)), clock: () => now)));
+      await settle(tester);
+      expect(find.text('Weakest before Biology exam'), findsOneWidget);
+      expect(tester.widget<app.Text>(find.byKey(const ValueKey('hub-weakest-topic-name-u1'))).data, 'Topic: Cell topic');
+      await tester.tap(find.byKey(const ValueKey('hub-weakest-graph-u1')));
+      expect(shown, [('p1', 'u1', graphId)]);
+      mastery.dispose();
+    });
+
+    testWidgets('a topic asked for by the hub is chosen with the lens on today', (tester) async {
+      phone(tester, const Size(1500, 900));
+      await data(tester);
+      final focus = ValueNotifier<GraphFocus?>(GraphFocus.topic(graphId, 1));
+      await tester.pumpWidget(MaterialApp(home: GraphView(service: graphs, onOpen: (_, _) {}, cards: cards, masteryService: mastery, planner: planner, focus: focus, clock: () => now)));
+      await settle(tester);
+      expect(focus.value, isNull, reason: 'taken');
+      expect(find.byKey(const ValueKey('graph-lens-bar')), findsOneWidget);
+      expect(tester.widget<ListTile>(find.byKey(const ValueKey('graph-topic-1'))).selected, isTrue);
+      expect(tester.widget<DropdownButton<String?>>(find.byKey(const ValueKey('graph-lens-plan'))).value, isNull, reason: 'today');
+      mastery.dispose();
+    });
+
+    testWidgets('lists practice exams, starts a new one for a course, and shows Exams without the planner', (tester) async {
+      phone(tester, const Size(400, 900));
+      await data(tester);
+      late CourseRepository courses;
+      late MockExamRepository exams;
+      await tester.runAsync(() async {
+        final folder = await notes.createFolder('Maths');
+        await notes.moveNote(noteId, folder);
+        courses = CourseRepository(notes.settings);
+        await courses.save(Course(folderId: folder));
+        exams = MockExamRepository(notes.settings);
+        await exams.save(MockExam(id: 'e1', courseId: folder, title: 'Practice exam: Maths', minutes: 10, cardIds: [lowCard, highCard], startedAt: now.subtract(const Duration(days: 3)), finishedAt: now, marks: {lowCard: Mark.right, highCard: Mark.wrong}));
+      });
+      await tester.pumpWidget(MaterialApp(
+          home: LearningHub(repository: notes, cards: cards, courses: courses, mastery: mastery, exams: exams, examTools: ExamTools(mastery: log), clock: () => now)));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('hub-tab-exams')));
+      await settle(tester);
+      expect(find.text('Practice exams'), findsOneWidget);
+      expect(find.text('Maths'), findsWidgets);
+      expect(tester.widget<app.Text>(find.byKey(const ValueKey('hub-mock-line-e1'))).data, endsWith('50 %'));
+      await tester.tap(find.byKey(const ValueKey('hub-mock-e1')));
+      await settle(tester);
+      expect(tester.widget<app.Text>(find.byKey(const ValueKey('exam-score'))).data, '50 %');
+      await tester.tap(find.byKey(const ValueKey('exam-done')));
+      await settle(tester);
+
+      await tester.tap(find.byKey(const ValueKey('new-mock-exam')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('exam-start')), findsOneWidget, reason: 'the one course goes straight to the exam setup');
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
       mastery.dispose();
     });
   });

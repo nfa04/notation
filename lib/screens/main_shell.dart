@@ -1724,7 +1724,20 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style);
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
-        return LearningHub(repository: _app.repository, planner: _studyOn ? _app.planner : null, cards: _cardsOn ? _app.cards : null, courses: _app.courses, mastery: _mastery, graphs: _aiOn ? _graphs : null, onShowInGraph: _aiOn ? _showPlanInGraph : null, onOpenNoteAt: (id, page) => _openAtPage(id, page));
+        return LearningHub(
+            repository: _app.repository,
+            planner: _studyOn ? _app.planner : null,
+            cards: _cardsOn ? _app.cards : null,
+            courses: _app.courses,
+            mastery: _mastery,
+            masteryLog: _cardsOn ? _app.mastery : null,
+            graphs: _aiOn ? _graphs : null,
+            defaultGraphId: () => _lastGraph != null && _tabs.contains(_lastGraph) ? _graphIdOf(_lastGraph!) : null,
+            onShowInGraph: _aiOn ? _showPlanInGraph : null,
+            onShowTopicInGraph: _aiOn ? _showTopicInGraph : null,
+            exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
+            examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
+            onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 3:
         return const Center(child: Text('Open a note from the dashboard or create a new one.'));
       case 4:
@@ -1921,6 +1934,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// "Show in graph" on a part of a plan: the graph that covers it opens with the lens on the plan and the part's weakest topic chosen.
   void _showPlanInGraph(String planId, String unitId, int graphId) {
     _graphFocus.value = GraphFocus(planId, unitId, graphId: graphId);
+    _go(tab: 'graph:$graphId');
+  }
+
+  /// "Show in graph" on a topic in the hub: that graph opens with the lens on today and the topic chosen.
+  void _showTopicInGraph(int graphId, int cluster) {
+    _graphFocus.value = GraphFocus.topic(graphId, cluster);
     _go(tab: 'graph:$graphId');
   }
 

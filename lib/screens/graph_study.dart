@@ -87,6 +87,12 @@ Future<Set<String>> keepCitedCards(CardRepository cards, List<CitedCard> made) a
   return ids;
 }
 
+/// The facts of a topic (or of all of the graph when [cluster] is null), as the study tools read them, each with its note and page.
+List<StudyFact> graphStudyFacts(KnowledgeGraph g, int? cluster) => [
+  for (final n in g.nodes)
+    if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && (cluster == null || n.cluster == cluster)) StudyFact(n.label, n.detail, noteId: n.noteId, page: n.page),
+];
+
 /// Which study tool opens first.
 enum StudyTool { cards, quiz }
 

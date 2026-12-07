@@ -4927,4 +4927,13 @@ const germanTexts = <String, String>{
   'Exam day: {plan}': 'Prüfungstag: {plan}',
   'Getting there': 'Auf gutem Weg',
   'Faded: not in the plan': 'Ausgeblendet: nicht im Plan',
+  'Weakest right now': 'Jetzt am schwächsten',
+  'Topic: {name}': 'Thema: {name}',
+  'Nothing is due here.': 'Hier ist nichts fällig.',
+  'Practice exams': 'Probeprüfungen',
+  'No practice exams yet.': 'Noch keine Probeprüfungen.',
+  'Not marked yet': 'Noch nicht bewertet',
+  'Under way': 'Läuft',
+  'New practice exam': 'Neue Probeprüfung',
+  'Which course?': 'Welcher Kurs?',
 };

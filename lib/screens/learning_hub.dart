@@ -5,16 +5,23 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
+import '../graph/graph_model.dart';
 import '../graph/graph_service.dart';
+import '../graph/study.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
 import '../review/mastery.dart';
+import '../review/mastery_repository.dart';
 import '../review/mastery_service.dart';
+import '../review/mock_exam.dart';
 import '../review/study_planner.dart';
+import '../review/topic_places.dart';
 import 'course_header.dart';
+import 'graph_study.dart';
 import 'mastery_widgets.dart';
+import 'mock_exam_screen.dart';
 import 'practise.dart';
 import 'occlusion_editor.dart';
 import 'review_export.dart';
@@ -59,7 +66,38 @@ class LearningHub extends StatefulWidget {
   /// Opens the graph at a part of a plan (the plan, the part and the graph that covers it); null: no "Show in graph".
   final void Function(String planId, String unitId, int graphId)? onShowInGraph;
 
-  const LearningHub({super.key, required this.repository, this.planner, this.cards, this.courses, this.onOpenNoteAt, this.clock, this.mastery, this.graphs, this.onShowInGraph});
+  /// Where graded quiz answers are kept as evidence of what is known (null: not kept).
+  final MasteryRepository? masteryLog;
+
+  /// The graph that is the default one (the one in front last); null: the one looked at last.
+  final int? Function()? defaultGraphId;
+
+  /// Opens the graph at a topic (the graph and the topic); null: no "Show in graph" on a topic.
+  final void Function(int graphId, int cluster)? onShowTopicInGraph;
+
+  /// Where the practice exams are kept; null: none (they are made of cards, so this goes with [cards]).
+  final MockExamRepository? exams;
+
+  /// What a practice exam can use besides the cards (see [startMockExam]).
+  final ExamTools examTools;
+
+  const LearningHub({
+    super.key,
+    required this.repository,
+    this.planner,
+    this.cards,
+    this.courses,
+    this.onOpenNoteAt,
+    this.clock,
+    this.mastery,
+    this.graphs,
+    this.onShowInGraph,
+    this.masteryLog,
+    this.defaultGraphId,
+    this.onShowTopicInGraph,
+    this.exams,
+    this.examTools = const ExamTools(),
+  });
 
   @override
   State<LearningHub> createState() => _LearningHubState();
@@ -73,12 +111,64 @@ class _LearningHubState extends State<LearningHub> {
   /// The tab shown under Today (the first one there is when this one is off).
   _HubTab _tab = _HubTab.cards;
 
+  /// The kept graphs that could be read, with which topic has what in it (for the topics inside plan parts and the weakest topics).
+  List<({int id, KnowledgeGraph graph, TopicPlaces places})> _kept = const [];
+  bool _keptLoaded = false;
+
+  /// The titles of the notes (read when there is no graph: the weakest notes stand in for the weakest topics).
+  Map<String, String> _noteTitles = const {};
+
+  /// The practice exams made so far, the latest first.
+  List<MockExam> _past = const [];
+
   @override
   void initState() {
     super.initState();
     _sub = widget.cards?.changes.listen((_) => _load());
     _load();
+    unawaited(_loadGraphs());
+    unawaited(_loadExams());
+    if (widget.courses != null) unawaited(_loadFolderNames());
   }
+
+  Future<void> _loadGraphs() async {
+    final service = widget.graphs;
+    final out = <({int id, KnowledgeGraph graph, TopicPlaces places})>[];
+    if (service != null) {
+      try {
+        await service.refresh();
+        for (final g in service.graphs) {
+          final graph = await service.load(g.id);
+          if (graph != null) out.add((id: g.id, graph: graph, places: TopicPlaces(graph)));
+        }
+      } catch (_) {
+        // (graphs that cannot be read: no topics shown)
+      }
+    }
+    var titles = const <String, String>{};
+    if (out.isEmpty && widget.mastery != null) {
+      try {
+        titles = {for (final n in await widget.repository.listNotes()) n.id: n.shownTitle};
+      } catch (_) {
+        // (no notes to name: nothing shown)
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _kept = out;
+        _noteTitles = titles;
+        _keptLoaded = true;
+      });
+    }
+  }
+
+  Future<void> _loadExams() async {
+    final past = await widget.exams?.all() ?? const <MockExam>[];
+    if (mounted) setState(() => _past = past);
+  }
+
+  /// Whether practice exams are offered: they need the cards, the courses and a place to keep them.
+  bool get _examsOn => widget.exams != null && widget.cards != null && widget.courses != null;
 
   @override
   void dispose() {
@@ -119,7 +209,7 @@ class _LearningHubState extends State<LearningHub> {
       return StudyPlanDetail(planner: planner, planId: open, clock: widget.clock, cards: widget.cards, mastery: widget.mastery, graphs: widget.graphs, onShowInGraph: widget.onShowInGraph, onOpenNoteAt: widget.onOpenNoteAt, onBack: () => setState(() => _open = null));
     }
     // Today stays on top; the cards and the exams are two tabs under it (a plain heading when only one of them is on).
-    final sections = [if (widget.cards != null) _HubTab.cards, if (planner != null) _HubTab.exams, if (widget.courses?.courses.isNotEmpty ?? false) _HubTab.courses];
+    final sections = [if (widget.cards != null) _HubTab.cards, if (planner != null || (_examsOn && (widget.courses!.courses.isNotEmpty || _past.isNotEmpty))) _HubTab.exams, if (widget.courses?.courses.isNotEmpty ?? false) _HubTab.courses];
     final shown = sections.contains(_tab) ? _tab : (sections.isEmpty ? null : sections.first);
     Widget page(BuildContext context) => Scaffold(
       appBar: AppBar(title: const Text('Learning hub')),
@@ -206,6 +296,7 @@ class _LearningHubState extends State<LearningHub> {
               ),
             ),
           ],
+          if (shown == _HubTab.exams && _examsOn) ..._practiceExams(context),
         ],
       ),
     );
@@ -283,14 +374,45 @@ class _LearningHubState extends State<LearningHub> {
     ];
   }
 
+  /// One row of the "weakest" card: the title, the topic it is about (if any), a bar of the recall, a line of words, and the buttons.
+  Widget _weakRow(BuildContext context, {required String id, required String title, String? topic, required double? recall, required String line, Color? lineColor, required List<Widget> buttons}) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: ValueKey('hub-weakest-$id'),
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text.verbatim(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (topic != null) Text.verbatim(tr('Topic: {name}', {'name': topic}), key: ValueKey('hub-weakest-topic-name-$id'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall),
+        const SizedBox(height: 2),
+        RecallBar(recall: recall),
+        Text.verbatim(line, style: theme.textTheme.labelSmall?.copyWith(color: lineColor)),
+        if (buttons.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Wrap(spacing: 8, runSpacing: 4, children: buttons)),
+      ]),
+    );
+  }
+
+  Widget _weakCard(BuildContext context, String title, List<Widget> rows) => Padding(
+        key: const ValueKey('hub-weakest'),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text.verbatim(title, style: Theme.of(context).textTheme.titleSmall), ...rows]),
+          ),
+        ),
+      );
+
+  static ButtonStyle get _compact => OutlinedButton.styleFrom(visualDensity: VisualDensity.compact);
+
   /// "Weakest before {plan}": the (up to three) parts of the plan whose exam is next that are weak or fading, with the way to practise each.
-  /// Nothing when there is no such plan or nothing is weak.
+  /// Without a plan with an exam to come: "Weakest right now", the weakest topics of the default graph (the weakest notes without a graph).
+  /// Nothing when nothing is weak.
   List<Widget> _weakest(BuildContext context) {
     final planner = widget.planner;
-    if (planner == null) return const [];
     final today = DateUtils.dateOnly(_now());
-    final coming = [for (final p in planner.plans) if (!DateUtils.dateOnly(p.exam).isBefore(today) && p.units.any((u) => u.included)) p]..sort((a, b) => a.exam.compareTo(b.exam));
-    if (coming.isEmpty) return const [];
+    final coming = planner == null ? const <StudyPlanEntry>[] : ([for (final p in planner.plans) if (!DateUtils.dateOnly(p.exam).isBefore(today) && p.units.any((u) => u.included)) p]..sort((a, b) => a.exam.compareTo(b.exam)));
+    if (planner == null || coming.isEmpty) return _weakestNow(context, today);
     final plan = coming.first;
     final index = _mastery?.index ?? planner.masteryIndex;
     final examDay = DateUtils.dateOnly(plan.exam);
@@ -300,50 +422,172 @@ class _LearningHubState extends State<LearningHub> {
         if (u.included && gaps.contains(u.id)) (unit: u, now: index.forUnit(u, today), atExam: index.forUnit(u, examDay)),
     ]..sort((a, b) => (a.atExam.recall ?? 1).compareTo(b.atExam.recall ?? 1));
     if (rows.isEmpty) return const [];
-    final theme = Theme.of(context);
     final canPractise = widget.cards != null || (planner.facts?.canQuiz ?? false);
     return [
-      Padding(
-        key: const ValueKey('hub-weakest'),
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text.verbatim(tr('Weakest before {plan}', {'plan': plan.name}), style: theme.textTheme.titleSmall),
-              for (final r in rows.take(3))
-                Padding(
-                  key: ValueKey('hub-weakest-${r.unit.id}'),
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text.verbatim(r.unit.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        const SizedBox(height: 2),
-                        RecallBar(recall: r.atExam.recall),
-                        Text.verbatim(
-                          '${tr('Recall on exam day {r} %', {'r': ((r.atExam.recall ?? 0) * 100).round()})} · ${r.now.isWeak || r.atExam.isWeak ? tr('Weak') : tr('Fading')}',
-                          style: theme.textTheme.labelSmall,
-                        ),
-                      ]),
-                    ),
-                    if (canPractise)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 8),
-                        child: OutlinedButton(
-                          key: ValueKey('hub-weakest-practise-${r.unit.id}'),
-                          onPressed: () => practiseUnit(context, planner: planner, plan: plan, unit: r.unit, index: index, cards: widget.cards, clock: widget.clock),
-                          child: Text('Practise'),
-                        ),
-                      ),
-                  ]),
-                ),
-            ]),
-          ),
-        ),
-      ),
+      _weakCard(context, tr('Weakest before {plan}', {'plan': plan.name}), [
+        for (final r in rows.take(3))
+          () {
+            // the weakest topic inside the part, of the graphs that cover it (those nothing is known of come last)
+            ({int graph, int cluster, String label, double rank})? weakest;
+            for (final g in _kept) {
+              for (final c in g.places.topicsIn(r.unit)) {
+                final label = g.graph.clusters.where((x) => x.id == c).firstOrNull?.label;
+                if (label == null) continue;
+                final rank = index.forTopic(g.graph, c, examDay).recall ?? 2.0;
+                if (weakest == null || rank < weakest.rank) weakest = (graph: g.id, cluster: c, label: label, rank: rank);
+              }
+            }
+            final covering = _kept.where((g) => g.places.topicsIn(r.unit).isNotEmpty).firstOrNull;
+            return _weakRow(
+              context,
+              id: r.unit.id,
+              title: r.unit.title,
+              topic: weakest?.label,
+              recall: r.atExam.recall,
+              line: '${tr('Recall on exam day {r} %', {'r': ((r.atExam.recall ?? 0) * 100).round()})} · ${r.now.isWeak || r.atExam.isWeak ? tr('Weak') : tr('Fading')}',
+              buttons: [
+                if (canPractise)
+                  OutlinedButton(
+                    key: ValueKey('hub-weakest-practise-${r.unit.id}'),
+                    style: _compact,
+                    onPressed: () => practiseUnit(context, planner: planner, plan: plan, unit: r.unit, index: index, cards: widget.cards, clock: widget.clock),
+                    child: Text('Practise'),
+                  ),
+                if (widget.onShowInGraph != null && covering != null)
+                  OutlinedButton(
+                    key: ValueKey('hub-weakest-graph-${r.unit.id}'),
+                    style: _compact,
+                    onPressed: () => widget.onShowInGraph!(plan.id, r.unit.id, covering.id),
+                    child: Text('Show in graph'),
+                  ),
+              ],
+            );
+          }(),
+      ]),
     ];
+  }
+
+  /// "Weakest right now": the weakest topics of the default kept graph, or (no graph) the weakest notes; only those with evidence that are weak.
+  List<Widget> _weakestNow(BuildContext context, DateTime today) {
+    final index = _mastery?.index;
+    if (index == null || !_keptLoaded) return const [];
+    final cards = widget.cards;
+    final service = widget.graphs;
+    Widget? practise(String id, List<Place> places) => cards == null
+        ? null
+        : OutlinedButton(key: ValueKey('hub-weakest-practise-$id'), style: _compact, onPressed: () => practisePlaces(context, places: places, index: index, cards: cards, clock: widget.clock), child: Text('Practise'));
+    final rows = <Widget>[];
+    if (_kept.isNotEmpty) {
+      final wanted = widget.defaultGraphId?.call() ?? service?.selectedId;
+      final g = _kept.where((k) => k.id == wanted).firstOrNull ?? _kept.last;
+      final weak = [
+        for (final c in g.graph.clusters)
+          if (index.forTopic(g.graph, c.id, today) case final m when m.isWeak) (cluster: c, mastery: m),
+      ]..sort((a, b) => a.mastery.recall!.compareTo(b.mastery.recall!));
+      for (final w in weak.take(3)) {
+        final id = 'topic-${g.id}-${w.cluster.id}';
+        final facts = g.graph.mode == 'facts' ? graphStudyFacts(g.graph, w.cluster.id) : const <StudyFact>[];
+        rows.add(_weakRow(
+          context,
+          id: id,
+          title: w.cluster.label,
+          recall: w.mastery.recall,
+          line: masteryLine(w.mastery),
+          buttons: [
+            ?practise(id, MasteryIndex.placesOfTopic(g.graph, w.cluster.id)),
+            if (widget.onShowTopicInGraph != null)
+              OutlinedButton(key: ValueKey('hub-weakest-graph-$id'), style: _compact, onPressed: () => widget.onShowTopicInGraph!(g.id, w.cluster.id), child: Text('Show in graph')),
+            if (service != null && service.canStudy && facts.isNotEmpty)
+              OutlinedButton(
+                key: ValueKey('hub-weakest-quiz-$id'),
+                style: _compact,
+                onPressed: () => showGraphStudy(context, service: service, cards: widget.cards, mastery: widget.masteryLog, title: w.cluster.label, facts: facts, tool: StudyTool.quiz),
+                child: Text('Quiz'),
+              ),
+          ],
+        ));
+      }
+    } else {
+      final weak = [
+        for (final e in _noteTitles.entries)
+          if (index.forNote(e.key, today) case final m when m.isWeak) (id: e.key, title: e.value, mastery: m),
+      ]..sort((a, b) => a.mastery.recall!.compareTo(b.mastery.recall!));
+      for (final w in weak.take(3)) {
+        final id = 'note-${w.id}';
+        rows.add(_weakRow(context, id: id, title: w.title.isEmpty ? tr('Untitled') : w.title, recall: w.mastery.recall, line: masteryLine(w.mastery), buttons: [?practise(id, [Place(w.id)])]));
+      }
+    }
+    if (rows.isEmpty) return const [];
+    return [_weakCard(context, tr('Weakest right now'), rows)];
+  }
+
+  /// The practice exams, the latest first, and the button to make a new one for a course.
+  List<Widget> _practiceExams(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final courses = widget.courses!.courses.values.toList();
+    return [
+      Padding(padding: const EdgeInsets.only(top: 16, bottom: 4), child: Text.verbatim(tr('Practice exams'), style: Theme.of(context).textTheme.titleSmall)),
+      if (_past.isEmpty) _quiet(context, tr('No practice exams yet.'), key: const ValueKey('hub-no-mock-exams')),
+      for (final e in _past)
+        ListTile(
+          key: ValueKey('hub-mock-${e.id}'),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          leading: const Icon(Symbols.quiz),
+          title: Text.verbatim(_folderNames[e.courseId] ?? e.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text.verbatim(
+              '${e.startedAt == null ? '' : '${MaterialLocalizations.of(context).formatMediumDate(e.startedAt!)} · '}${e.score == null ? (e.finished ? tr('Not marked yet') : tr('Under way')) : '${(e.score! * 100).round()} %'}',
+              key: ValueKey('hub-mock-line-${e.id}'),
+              style: TextStyle(color: scheme.onSurfaceVariant)),
+          trailing: const Icon(Symbols.chevron_right),
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: e, cards: widget.cards!, exams: widget.exams!, courses: widget.courses!, mastery: widget.examTools.mastery, clock: widget.clock)));
+            unawaited(_loadExams());
+          },
+        ),
+      if (courses.isNotEmpty)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(key: const ValueKey('new-mock-exam'), onPressed: _newPracticeExam, icon: const Icon(Symbols.add), label: const Text('New practice exam')),
+        ),
+    ];
+  }
+
+  Future<void> _newPracticeExam() async {
+    final courses = widget.courses!.courses.values.toList();
+    if (courses.isEmpty) return;
+    Course? course = courses.length == 1 ? courses.single : null;
+    course ??= await showDialog<Course>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Which course?'),
+        children: [
+          for (final c in courses)
+            SimpleDialogOption(key: ValueKey('mock-course-${c.folderId}'), onPressed: () => Navigator.pop(context, c), child: Text.verbatim(_folderNames[c.folderId] ?? tr('A deleted folder'))),
+        ],
+      ),
+    );
+    if (course == null || !mounted) return;
+    // the notes of the course: those in its folder and its subfolders
+    final folders = await widget.repository.listFolders();
+    final ids = {course.folderId};
+    for (var grew = true; grew;) {
+      grew = false;
+      for (final f in folders) {
+        if (f.parentId != null && ids.contains(f.parentId) && ids.add(f.id)) grew = true;
+      }
+    }
+    final noteIds = [for (final n in await widget.repository.listNotes()) if (n.folderId != null && ids.contains(n.folderId)) n.id];
+    if (!mounted) return;
+    await startMockExam(context,
+        course: course,
+        title: tr('Practice exam: {name}', {'name': _folderNames[course.folderId] ?? ''}),
+        noteIds: noteIds,
+        cards: widget.cards!,
+        exams: widget.exams!,
+        courses: widget.courses!,
+        tools: widget.examTools,
+        clock: widget.clock);
+    unawaited(_loadExams());
   }
 
   List<Widget> _deckRows(BuildContext context) {
