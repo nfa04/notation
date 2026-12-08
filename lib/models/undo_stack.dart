@@ -16,6 +16,28 @@ class UndoStack {
 
   final List<UndoStep> _done = [];
   final List<UndoStep> _undone = [];
+  var _pushes = 0;
+
+  /// Where the stack is now, for [joinSince].
+  int get mark => _pushes;
+
+  /// Makes the steps pushed since [mark] one step: taken back together (the last first) and done again together.
+  void joinSince(int mark) {
+    final n = (_pushes - mark).clamp(0, _done.length);
+    if (n < 2) return;
+    final steps = _done.sublist(_done.length - n);
+    _done.removeRange(_done.length - n, _done.length);
+    _done.add(UndoStep(() {
+      for (final s in steps.reversed) {
+        s.undo();
+      }
+    }, () {
+      for (final s in steps) {
+        s.redo();
+      }
+    }));
+    _pushes -= n - 1;
+  }
 
   /// Called after each step is pushed.
   void Function()? onPush;
@@ -25,6 +47,7 @@ class UndoStack {
 
   void push(UndoStep step) {
     _done.add(step);
+    _pushes++;
     if (_done.length > limit) _done.removeAt(0);
     _undone.clear();
     onPush?.call();

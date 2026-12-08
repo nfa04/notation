@@ -537,6 +537,7 @@ class NoteRepository {
       pdfPageCount: r['pdf_page_count'] as int?,
       pdfs: NotePdfs.fromJsonText(r['pdf_files'] as String?),
       nativePages: _decodePages(r['native_pages'] as String?),
+      documentPage: r['document_page'] as int?,
       layers: LayerStack.fromJsonText(r['layers'] as String?),
       formValues: decodeFormValues(r['form_values'] as String?),
     );
@@ -714,6 +715,7 @@ class NoteRepository {
           'pdf_page_count': n.pdfPageCount,
           'pdf_files': n.pdfs?.toJsonText(),
           'native_pages': jsonEncode((n.nativePages.toList()..sort())),
+          'document_page': n.documentPage,
           'form_values': encodeFormValues(n.formValues),
           'updated_at': _now(),
         },

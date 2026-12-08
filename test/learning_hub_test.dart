@@ -70,6 +70,41 @@ void main() {
       expect(find.text('2 left'), findsOneWidget, reason: 'only the cards of that note');
     });
 
+    testWidgets('a deck can be deleted from its menu, and a card while it is reviewed', (tester) async {
+      tester.view.physicalSize = const Size(1000, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late String lecture;
+      await data(tester, () async {
+        lecture = await notes.createNote(title: 'Lecture 3');
+        await cards.addAll(lecture, const [Flashcard('Q1', 'A1'), Flashcard('Q2', 'A2')], now: now);
+        await cards.addAll('${ankiSourcePrefix}Verbs', const [Flashcard('ser', 'to be'), Flashcard('estar', 'to be (now)')], now: now);
+      });
+      await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, clock: () => now)));
+      await settle(tester);
+
+      await tester.tap(find.byKey(ValueKey('deck-menu-$lecture')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('deck-delete-$lecture')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete the 2 cards of "Lecture 3"?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('deck-delete-confirm')));
+      await settle(tester);
+      expect(await tester.runAsync(() => cards.count(source: lecture)), 0);
+      expect(find.text('Lecture 3'), findsNothing);
+      expect((await tester.runAsync(() => notes.listNotes()))!.length, 1, reason: 'the note stays');
+
+      await tester.tap(find.byKey(const ValueKey('deck-${ankiSourcePrefix}Verbs')));
+      await settle(tester);
+      expect(find.text('2 left'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('review-delete-card')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('review-delete-confirm')));
+      await settle(tester);
+      expect(find.text('1 left'), findsOneWidget);
+      expect(await tester.runAsync(() => cards.count(source: '${ankiSourcePrefix}Verbs')), 1);
+    });
+
     testWidgets('how often cards come back is set with a slider and kept', (tester) async {
       tester.view.physicalSize = const Size(1000, 1200);
       tester.view.devicePixelRatio = 1;

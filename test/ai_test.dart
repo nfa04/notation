@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/flashcards.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
@@ -161,6 +162,62 @@ void main() {
       expect(worthSummarizing('  one   two  '), isFalse);
       expect(worthSummarizing(null), isFalse);
       expect(worthSummarizing('a\nb\nc'), isTrue);
+    });
+  });
+
+  group('the prompts that can be changed', () {
+    tearDown(() {
+      for (final t in AiTask.values) {
+        PromptTemplate.use(PromptTemplate.defaults(t));
+      }
+    });
+
+    test('every task has its own place in the settings, a heading and texts; the old places stay', () {
+      expect({for (final t in AiTask.values) t.settingsKey}.length, AiTask.values.length);
+      expect((AiTask.explain.settingsKey, AiTask.ask.settingsKey, AiTask.assistant.settingsKey), ('ai_explain_config', 'ai_ask_config', 'ai_assistant_config'));
+      for (final t in AiTask.values) {
+        expect(t.label, isNotEmpty, reason: t.name);
+        expect(t.helper, isNotEmpty, reason: t.name);
+        expect(t.defaultSystem.trim(), isNotEmpty, reason: t.name);
+        for (final input in t.inputs) {
+          expect('${t.defaultSystem}${t.defaultInstruction}', contains('{$input}'), reason: '${t.name} {$input}');
+        }
+      }
+    });
+
+    test('the prompts that make study material ask for concepts, not trivia', () {
+      for (final t in [AiTask.flashcards, AiTask.examQuestions, AiTask.factCards, AiTask.factQuiz, AiTask.noteQuiz]) {
+        expect(t.defaultSystem, allOf(contains('core concepts'), contains('Skip trivia'), contains('do not invent'), contains('language of the source')), reason: t.name);
+      }
+    });
+
+    test('fill puts the values in once, adds an input the user left out and keeps the form the app reads', () {
+      const edited = PromptTemplate(AiTask.flashcards, system: 'Only {count} cards.', instruction: 'Make cards.');
+      final p = edited.fill({'passages': 'Cells {count} make ATP.', 'count': '3'}, format: 'Q: / A:');
+      expect(p.system, 'Only 3 cards.\n\nQ: / A:');
+      expect(p.user, 'Make cards.\n\nCells {count} make ATP.', reason: 'a value is not read for placeholders, and the passages are added');
+    });
+
+    test('a changed prompt is used where no service is at hand, with the form of the answer still there', () {
+      PromptTemplate.use(const PromptTemplate(AiTask.flashcards, system: 'Ask only about definitions.', instruction: 'Cards ({count}) from:\n{passages}'));
+      final p = flashcardPrompt('[Page 1]\nA cell is the unit of life.', 4);
+      expect(p.system, startsWith('Ask only about definitions.'));
+      expect(p.system, contains(cardFormat));
+      expect(p.user, 'Cards (4) from:\n[Page 1]\nA cell is the unit of life.');
+      PromptTemplate.use(PromptTemplate.defaults(AiTask.flashcards));
+      expect(flashcardPrompt('x', 4).user, contains('Make 4 flashcards.'));
+    });
+
+    test('a saved prompt of a new task is loaded by the service', () async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      await db.delete('settings', where: "key LIKE 'ai_%'");
+      final settings = SettingsRepository(db);
+      await settings.set(AiTask.examQuestions.settingsKey, const PromptTemplate(AiTask.examQuestions, system: 'Hard ones.', instruction: '{passages}').encode());
+      final ai = AiService(settings: settings, providers: const []);
+      await ai.load();
+      expect(ai.template(AiTask.examQuestions).system, 'Hard ones.');
+      expect(AiTask.examQuestions.template.system, 'Hard ones.');
+      expect(ai.template(AiTask.flashcards).isDefault, isTrue);
     });
   });
 
@@ -610,7 +667,7 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('ai-system')), 'Be terse.');
     await tester.enterText(find.byKey(const ValueKey('ai-instruction')), 'Short: {text}');
-    await tester.pump();
+    await tester.pumpAndSettle(); // (the field scrolls into view: a tap while the list moves is not taken)
     await tester.tap(find.byKey(const ValueKey('ai-save')));
     await tester.pumpAndSettle();
     expect(ai.summaryConfig.system, 'Be terse.');
@@ -623,6 +680,8 @@ void main() {
     expect(ai.summaryConfig.isDefault, isTrue);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('ai-system'))).controller!.text, SummaryConfig.defaultSystem);
 
+    await tester.ensureVisible(find.text('Use this').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Use this').first);
     await tester.pumpAndSettle();
     expect(ai.provider!.id, 'small');
@@ -669,6 +728,46 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
   });
 
+  testWidgets('settings: a prompt of the study tools is under its heading and can be changed and reset', (tester) async {
+    tester.view.physicalSize = const Size(1000, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => PromptTemplate.use(PromptTemplate.defaults(AiTask.flashcards)));
+    final db = await tester.runAsync(() => AppDatabase.open(path: inMemoryDatabasePath));
+    await tester.runAsync(() => db!.delete('settings', where: "key LIKE 'ai_%'"));
+    final settings = SettingsRepository(db!);
+    final ai = AiService(settings: settings, providers: [_FakeProvider('a')]);
+    await tester.pumpWidget(MaterialApp(home: SettingsScreen(theme: AppTheme.inMemory(), ai: ai)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('ai-group-study')), 400, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ai-flashcards-system')), findsNothing); // (closed until opened)
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-group-study')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-group-study')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-flashcards-system')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('ai-flashcards-system')), 'Only the big ideas.');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-flashcards-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ai-flashcards-save')));
+    await tester.pumpAndSettle();
+    expect(ai.template(AiTask.flashcards).system, 'Only the big ideas.');
+    expect(flashcardPrompt('text', 3).system, allOf(startsWith('Only the big ideas.'), contains('Q: the question')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    expect(await tester.runAsync(() => settings.get('ai_flashcards_config')), contains('Only the big ideas.'));
+
+    await tester.tap(find.byKey(const ValueKey('ai-flashcards-reset')));
+    await tester.pumpAndSettle();
+    expect(ai.template(AiTask.flashcards).isDefault, isTrue);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('ai-flashcards-system'))).controller!.text, AiTask.flashcards.defaultSystem);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+  });
+
   testWidgets('settings: the model picker lists the sizes, shows what the device cannot run and switches', (tester) async {
     tester.view.physicalSize = const Size(1000, 3000);
     tester.view.devicePixelRatio = 1;
@@ -712,6 +811,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(provider.selectedModelId, 'qwen3-0.6b');
 
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-model-qwen2.5-0.5b')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('ai-model-qwen2.5-0.5b')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();

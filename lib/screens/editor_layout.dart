@@ -44,7 +44,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       // boxes are not editable in document mode: show them rendered
       if (_mode == CanvasInteractionMode.document) {
         _activeSelectedBox = null;
-        if (!_isBlank) unawaited(_openPdfEditor());
+        if (_pdfEditable) unawaited(_openPdfEditor());
       }
     });
     // (after the change: the edit still being typed is made, which sets state itself)
@@ -204,14 +204,15 @@ extension _EditorLayout on _FixedPageNoteEditorState {
             tooltip: tr('Write and draw with the pen'),
           ),
           // the notebook's own text; on an imported PDF it edits the PDF's text and pictures, which is a different thing and says so
+          // (in a note from a PDF it follows the page in view: on the pages added after the PDF it is the written document's)
           ButtonSegment(
             value: CanvasInteractionMode.document,
-            enabled: _isBlank && !_infinite || _pdfEditable,
-            icon: Icon(_isBlank ? Symbols.article : Symbols.edit_document, size: 16),
-            label: _isBlank ? const Text('Document') : const Text('Edit PDF'),
+            enabled: _isBlank && !_infinite || _pdfEditable || _onWrittenPages,
+            icon: Icon(_isBlank || _onWrittenPages ? Symbols.article : Symbols.edit_document, size: 16),
+            label: _isBlank || _onWrittenPages ? const Text('Document', key: ValueKey('mode-document-label')) : const Text('Edit PDF', key: ValueKey('mode-edit-pdf-label')),
             tooltip: _infinite
                 ? tr('An infinite canvas has no typed text of its own: add a text box instead')
-                : !_isBlank
+                : !_isBlank && !_onWrittenPages
                     ? (_pdfEditable ? tr('Change the text and pictures of the PDF itself') : tr('The text of a PDF cannot be changed on this device'))
                     : tr('Type the text of the note, as in a word processor (a text box can go anywhere on a page instead)'),
           ),
@@ -221,7 +222,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       ),
       const SizedBox(width: 12),
 
-      if (_mode == CanvasInteractionMode.document && !_isBlank) ...[
+      if (_mode == CanvasInteractionMode.document && !_isBlank && !_onWrittenPages) ...[
         IconButton(
           tooltip: tr('Undo the last change to the PDF'),
           icon: const Icon(Symbols.undo_rounded, size: 20),
@@ -742,8 +743,12 @@ extension _EditorLayout on _FixedPageNoteEditorState {
 
   /// What is on page [index], at the size of the paper.
   Widget _pageContent(int index) {
-    // (a page added to a PDF is a notebook page: there is nothing of the file on it to edit)
-    if (_mode == CanvasInteractionMode.document && !_isBlank) return _nativePages.contains(index) ? IgnorePointer(child: _buildPageTile(index, null)) : _pdfEditPage(index);
+    // (a page added to a PDF is a notebook page: there is nothing of the file on it to edit; the first of those after the PDF has the
+    // written document, which is typed there)
+    if (_mode == CanvasInteractionMode.document && !_isBlank) {
+      if (index == _documentAt) return _buildDocumentEditorPage(index);
+      return _nativePages.contains(index) || !_pdfEditable ? IgnorePointer(child: _buildPageTile(index, null)) : _pdfEditPage(index);
+    }
     if (_mode == CanvasInteractionMode.document) {
       // text editing: the pages stay visible but untouchable
       return index == 0 ? _buildDocumentEditorPage() : IgnorePointer(child: _buildPageTile(index, null));

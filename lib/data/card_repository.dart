@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -67,6 +68,50 @@ class CardRepository {
     final r = retention.clamp(minRetention, maxRetention).toDouble();
     fsrs = Fsrs(retention: r);
     await settings?.set(retentionKey, r.toStringAsFixed(2));
+  }
+
+  /// The setting of how many new cards of a deck are shown a day, as a whole number such as "20".
+  static const newPerDayKey = 'card_new_per_day';
+  static const defaultNewPerDay = 20, minNewPerDay = 5, maxNewPerDay = 200;
+
+  /// How many cards never answered are shown a day, of each source (a big deck is learnt in pieces, not all at once).
+  Future<int> newPerDay() async => int.tryParse(await settings?.get(newPerDayKey) ?? '')?.clamp(minNewPerDay, maxNewPerDay) ?? defaultNewPerDay;
+
+  Future<void> setNewPerDay(int n) async => settings?.set(newPerDayKey, '${n.clamp(minNewPerDay, maxNewPerDay)}');
+
+  /// A card that was never answered (see [stats]).
+  static bool _fresh(Map<String, Object?> r) => r['due'] == r['created_at'] && r['reps'] == 0 && r['lapses'] == 0;
+
+  /// Of each source, how many cards were answered for the first time on the day of [now].
+  Future<Map<String, int>> _startedToday(DateTime now) async {
+    final day = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
+    final rows = await _db.rawQuery('''
+      SELECT c.source AS source, COUNT(DISTINCT l.card_id) AS n
+        FROM review_log l JOIN review_cards c ON c.id = l.card_id
+       WHERE l.at >= ? AND NOT EXISTS (SELECT 1 FROM review_log o WHERE o.card_id = l.card_id AND o.at < ?)
+       GROUP BY c.source
+    ''', [day, day]);
+    return {for (final r in rows) r['source'] as String: (r['n'] as num).toInt()};
+  }
+
+  /// [rows] (in their order) without the new cards beyond what each source may still show today ([newPerDay]); [perDay] in place
+  /// of the setting.
+  Future<List<Map<String, Object?>>> _withNewLimited(List<Map<String, Object?>> rows, DateTime now, int? perDay) async {
+    if (!rows.any(_fresh)) return rows;
+    final limit = perDay ?? await newPerDay();
+    final started = await _startedToday(now);
+    final left = <String, int>{};
+    final out = <Map<String, Object?>>[];
+    for (final r in rows) {
+      if (_fresh(r)) {
+        final source = r['source'] as String;
+        final n = left[source] ??= limit - (started[source] ?? 0);
+        if (n <= 0) continue;
+        left[source] = n - 1;
+      }
+      out.add(r);
+    }
+    return out;
   }
 
   final _changes = StreamController<void>.broadcast();
@@ -176,29 +221,43 @@ class CardRepository {
     return added;
   }
 
-  /// The cards due at [now], the ones that have waited longest first. [source] limits them to one note's cards.
-  Future<List<ReviewCard>> due({DateTime? now, String? source, int? limit}) async {
+  /// The cards due at [now], the ones that have waited longest first. [source] limits them to one note's cards. Of the cards never
+  /// answered, only as many a source as [newPerDay] still allows today are among them (unless [allNew]; [newLimit] in place of the
+  /// setting).
+  Future<List<ReviewCard>> due({DateTime? now, String? source, int? limit, bool allNew = false, int? newLimit}) async {
+    final at = now ?? DateTime.now();
     final rows = await _db.query(
       'review_cards',
       where: source == null ? 'due <= ?' : 'due <= ? AND source = ?',
-      whereArgs: [(now ?? DateTime.now()).millisecondsSinceEpoch, ?source],
+      whereArgs: [at.millisecondsSinceEpoch, ?source],
       orderBy: 'due, created_at',
-      limit: limit,
+      limit: allNew ? limit : null,
     );
-    return rows.map(_card).toList();
+    final kept = allNew ? rows : await _withNewLimited(rows, at, newLimit);
+    return (limit == null ? kept : kept.take(limit)).map(_card).toList();
   }
 
-  /// The cards among [ids] that are due at [now], as [due] orders them.
-  Future<List<ReviewCard>> dueIds(Iterable<String> ids, {DateTime? now}) async {
-    final out = <ReviewCard>[];
+  /// The cards among [ids] that are due at [now], as [due] orders them (and with the new ones limited as it does).
+  Future<List<ReviewCard>> dueIds(Iterable<String> ids, {DateTime? now, bool allNew = false, int? newLimit}) async {
+    final at = now ?? DateTime.now();
+    final rows = <Map<String, Object?>>[];
     final all = ids.toList();
     for (var i = 0; i < all.length; i += 400) {
       final part = all.sublist(i, i + 400 > all.length ? all.length : i + 400);
-      final rows = await _db.query('review_cards', where: 'due <= ? AND id IN (${List.filled(part.length, '?').join(',')})', whereArgs: [(now ?? DateTime.now()).millisecondsSinceEpoch, ...part]);
-      out.addAll(rows.map(_card));
+      rows.addAll(await _db.query('review_cards', where: 'due <= ? AND id IN (${List.filled(part.length, '?').join(',')})', whereArgs: [at.millisecondsSinceEpoch, ...part]));
     }
-    out.sort((a, b) => a.schedule.due!.compareTo(b.schedule.due!));
-    return out;
+    rows.sort((a, b) {
+      final byDue = (a['due'] as int).compareTo(b['due'] as int);
+      return byDue != 0 ? byDue : (a['created_at'] as int).compareTo(b['created_at'] as int);
+    });
+    return (allNew ? rows : await _withNewLimited(rows, at, newLimit)).map(_card).toList();
+  }
+
+  /// How many cards never answered are due at [now] and wait for a later day ([newPerDay] is reached), of [source] or of all.
+  Future<int> newWaiting({DateTime? now, String? source, int? newLimit}) async {
+    final at = now ?? DateTime.now();
+    final all = await dueCount(now: at, source: source, allNew: true);
+    return all - await dueCount(now: at, source: source, newLimit: newLimit);
   }
 
   /// Every card, or those of [source], in the order they were made.
@@ -207,12 +266,22 @@ class CardRepository {
     return rows.map(_card).toList();
   }
 
-  Future<int> dueCount({DateTime? now, String? source}) async {
+  /// How many cards [due] gives.
+  Future<int> dueCount({DateTime? now, String? source, bool allNew = false, int? newLimit}) async {
+    final at = now ?? DateTime.now();
     final rows = await _db.rawQuery(
-      'SELECT COUNT(*) AS n FROM review_cards WHERE due <= ?${source == null ? '' : ' AND source = ?'}',
-      [(now ?? DateTime.now()).millisecondsSinceEpoch, ?source],
+      'SELECT source, SUM(CASE WHEN due = created_at AND reps = 0 AND lapses = 0 THEN 1 ELSE 0 END) AS fresh, COUNT(*) AS n '
+      'FROM review_cards WHERE due <= ?${source == null ? '' : ' AND source = ?'} GROUP BY source',
+      [at.millisecondsSinceEpoch, ?source],
     );
-    return rows.first['n'] as int;
+    var total = 0;
+    final limit = allNew || !rows.any((r) => (r['fresh'] as num) > 0) ? 0 : newLimit ?? await newPerDay();
+    final started = limit == 0 ? const <String, int>{} : await _startedToday(at);
+    for (final r in rows) {
+      final n = (r['n'] as num).toInt(), fresh = (r['fresh'] as num).toInt();
+      total += allNew || fresh == 0 ? n : n - fresh + math.min(fresh, math.max(0, limit - (started[r['source']] ?? 0)));
+    }
+    return total;
   }
 
   Future<int> count({String? source}) async {

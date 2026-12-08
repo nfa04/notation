@@ -812,6 +812,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
       pageFormat: note.pageFormat,
       landscape: note.landscape,
       nativePages: Set.of(note.nativePages),
+      documentPage: note.documentPage,
       layers: note.layers,
       marginLeft: note.marginLeft,
       marginRight: note.marginRight,

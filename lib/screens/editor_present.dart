@@ -21,7 +21,7 @@ extension _EditorPresent on _FixedPageNoteEditorState {
 
   /// Page [index] as it is shown in a presentation: the page itself, whatever the editor is doing.
   Widget _presentedPage(int index) {
-    if (_isBlank || _nativePages.contains(index)) return index == 0 && _hasDocument ? _buildDocumentEditorPage() : _buildPageTile(index, null);
+    if (_isBlank || _nativePages.contains(index)) return _isDocumentPage(index) ? _buildDocumentEditorPage(index) : _buildPageTile(index, null);
     return _BuiltPage(
       index: index,
       onShown: _pageBuilt,

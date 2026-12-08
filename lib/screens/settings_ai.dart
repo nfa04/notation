@@ -102,22 +102,31 @@ class _AiSettingsState extends State<_AiSettings> {
             ),
             if (changed) Text('not saved yet', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
           ]),
-          const SizedBox(height: 24),
-          _PromptEditor(ai: ai, task: AiTask.explain, title: 'Prompt for "Tell me more"', helper: '{text} is the highlighted text'),
-          const SizedBox(height: 24),
-          _PromptEditor(
-            ai: ai,
-            task: AiTask.ask,
-            title: 'Prompt for "Ask a question"',
-            helper: '{text} is the highlighted text, {question} what you ask',
-          ),
-          const SizedBox(height: 24),
-          _PromptEditor(
-            ai: ai,
-            task: AiTask.assistant,
-            title: 'Prompt for the document assistant',
-            helper: '{text} is the passages of the document found for the question, {question} what you ask',
-          ),
+          for (final task in AiTask.values.where((t) => t.group == AiTaskGroup.assistant)) ...[
+            const SizedBox(height: 24),
+            _PromptEditor(ai: ai, task: task),
+          ],
+          const SizedBox(height: 16),
+          for (final group in AiTaskGroup.values.where((g) => g != AiTaskGroup.assistant))
+            ExpansionTile(
+              key: ValueKey('ai-group-${group.name}'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 16),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              title: Text(group.label),
+              subtitle: Text.verbatim(
+                [for (final t in AiTask.values.where((t) => t.group == group)) tr(t.label)].join(', '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              children: [
+                for (final (i, task) in AiTask.values.where((t) => t.group == group).indexed) ...[
+                  if (i > 0) const SizedBox(height: 24),
+                  _PromptEditor(ai: ai, task: task),
+                ],
+              ],
+            ),
           ]),
         ]);
       },
@@ -237,10 +246,8 @@ class _AiSettingsState extends State<_AiSettings> {
 class _PromptEditor extends StatefulWidget {
   final AiService ai;
   final AiTask task;
-  final String title;
-  final String helper;
 
-  const _PromptEditor({required this.ai, required this.task, required this.title, required this.helper});
+  const _PromptEditor({required this.ai, required this.task});
 
   @override
   State<_PromptEditor> createState() => _PromptEditorState();
@@ -270,7 +277,15 @@ class _PromptEditorState extends State<_PromptEditor> {
     final saved = widget.ai.template(widget.task);
     final changed = _edited.encode() != saved.encode();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(widget.title, style: Theme.of(context).textTheme.titleSmall),
+      Text(widget.task.label, style: Theme.of(context).textTheme.titleSmall),
+      if (widget.task.formatted)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'The app reads the answer: how it must be written is added after the standing instructions and cannot be changed here.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ),
       const SizedBox(height: 8),
       TextField(
         key: ValueKey('ai-$_name-system'),
@@ -287,7 +302,7 @@ class _PromptEditorState extends State<_PromptEditor> {
         minLines: 2,
         maxLines: 6,
         onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(labelText: tr('Request'), helperText: tr(widget.helper), border: const OutlineInputBorder()),
+        decoration: InputDecoration(labelText: tr('Request'), helperText: tr(widget.task.helper), helperMaxLines: 3, border: const OutlineInputBorder()),
       ),
       const SizedBox(height: 12),
       Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [

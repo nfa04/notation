@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart' hide Text;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../export/export_scene.dart' show documentPageOf;
 import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../history/note_history.dart';

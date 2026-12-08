@@ -14,6 +14,7 @@ import '../ai/text_provider.dart' show AiCancel;
 import '../style/platform_dialog.dart';
 import '../sync/caldav_remote.dart';
 import '../data/card_repository.dart';
+import 'folder_picker.dart';
 import 'note_picker_dialog.dart';
 import '../review/study_progress.dart';
 import 'study_plan_detail.dart';
@@ -30,6 +31,19 @@ String _minutesOfDay(BuildContext context, int m) =>
 
 String _hours(int minutes) =>
     minutes < 90 ? trCount(minutes, '{n} minute', '{n} minutes') : tr('{n} hours', {'n': (minutes / 60).toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')});
+
+/// Orders titles as a person would: case is ignored and runs of digits are compared as numbers ("Lecture 2" before "Lecture 10").
+int compareTitles(String a, String b) {
+  final digits = RegExp(r'\d+|\D+');
+  final x = digits.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
+  final y = digits.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
+  for (var i = 0; i < x.length && i < y.length; i++) {
+    final p = int.tryParse(x[i]), q = int.tryParse(y[i]);
+    final c = p != null && q != null ? (p != q ? p.compareTo(q) : x[i].length.compareTo(y[i].length)) : x[i].compareTo(y[i]);
+    if (c != 0) return c;
+  }
+  return x.length != y.length ? x.length.compareTo(y.length) : a.compareTo(b);
+}
 
 /// Opens the setup of a new plan, for an exam two weeks from today.
 void newStudyPlan(BuildContext context, StudyPlanner planner, NoteRepository repository, {DateTime Function()? clock}) {
@@ -128,20 +142,7 @@ class StudyPlanCard extends StatelessWidget {
 
   void _view(BuildContext context) => onView();
 
-  Future<void> _delete(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => PlatformAlertDialog(
-        title: Text.verbatim(tr('Delete the plan "{name}"?', {'name': entry.name})),
-        content: Text('The sessions that are still to come are taken off your calendar and your to-dos. What you did stays.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
-          FilledButton(key: const ValueKey('study-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text('Delete')),
-        ],
-      ),
-    );
-    if (ok == true) await planner.remove(entry.id);
-  }
+  Future<void> _delete(BuildContext context) => confirmDeletePlan(context, planner, entry);
 
   @override
   Widget build(BuildContext context) {
@@ -334,17 +335,17 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       _calendars = calendars;
       _places = cal?.places ?? const [];
       _loaded = true;
-      if (widget.isNew && _e.target.isNone) {
-        final study = calendars.where((c) => c.name == tr('Study')).firstOrNull;
-        _e = _e.copyWith(
-          target: study != null
-              ? CalendarTarget.calendar(study.key)
-              : _places.isNotEmpty
-                  ? CalendarTarget.makeAt(_places.first)
-                  : const CalendarTarget.none(),
-        );
-      }
+      // (a new plan is in no calendar: putting it in one is a choice)
     });
+  }
+
+  /// The calendar the sessions go to when the person chooses to put them in one: the "Study" calendar, else a new one, else the first.
+  CalendarTarget? get _defaultCalendar {
+    final study = _calendars.where((c) => c.name == tr('Study')).firstOrNull;
+    if (study != null) return CalendarTarget.calendar(study.key);
+    if (_places.isNotEmpty) return CalendarTarget.makeAt(_places.first);
+    if (_calendars.isNotEmpty) return CalendarTarget.calendar(_calendars.first.key);
+    return null;
   }
 
   List<String> get _noteIds => <String>{for (final u in _e.units) u.noteId}.toList();
@@ -365,6 +366,47 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       return;
     }
     setState(() => _e = _e.copyWith(units: [..._e.units, ...units]));
+  }
+
+  /// Adds every note of a folder and of its subfolders (subfolders after the folder's own notes, each folder's notes by title), as if
+  /// each was added on its own; locked notes, notes already in the plan and notes with nothing to study are left out.
+  Future<void> _addFolder() async {
+    final folders = await widget.repository.listFolders();
+    if (!mounted) return;
+    if (folders.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('There are no folders yet.')));
+      return;
+    }
+    final picked = await pickFolder(context, folders: folders, title: tr('A folder to study'), offerTopLevel: false);
+    final folderId = picked?.$1;
+    if (folderId == null) return;
+    final taken = _noteIds.toSet();
+    final ids = <String>[];
+    void collect(String folder) {
+      final own = [for (final n in _notes.values) if (n.folderId == folder && !n.locked && !taken.contains(n.id)) n]
+        ..sort((a, b) => compareTitles(a.shownTitle, b.shownTitle));
+      ids.addAll(own.map((n) => n.id));
+      for (final f in folders) {
+        if (f.parentId == folder) collect(f.id);
+      }
+    }
+
+    collect(folderId);
+    final added = <StudyUnit>[];
+    var empty = 0;
+    for (final id in ids) {
+      final units = await widget.planner.unitsOf(id);
+      if (units.isEmpty) empty++;
+      added.addAll(units);
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (added.isEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(ids.isEmpty ? 'That folder has no notes to add.' : 'Nothing to study was found in the notes of that folder.')));
+      return;
+    }
+    setState(() => _e = _e.copyWith(units: [..._e.units, ...added]));
+    if (empty > 0) messenger.showSnackBar(SnackBar(content: Text.verbatim(trCount(empty, 'Nothing to study was found in 1 note; it was left out.', 'Nothing to study was found in {n} notes; they were left out.'))));
   }
 
   bool _canSplit(String noteId) => (widget.planner.topics?.ready ?? false) && StudyTopicSplitter.canSplit(_e.units, noteId);
@@ -531,12 +573,15 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
 
                   _heading(tr('What to study')),
                   if (_e.units.isEmpty)
-                    Text('Add the notes and PDFs for this exam. Each is cut into parts by its chapters and headings (or into runs of pages); leave out what is not needed and say what is hard.'),
+                    Text('Add the notes and PDFs for this exam, one by one or a whole folder at once. Each is cut into parts by its chapters and headings (or into runs of pages); leave out what is not needed and say what is hard.'),
                   for (final id in _noteIds) _noteBlock(id),
                   const SizedBox(height: 8),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
+                      OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
+                      OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
+                    ]),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<_Cards>(
@@ -648,16 +693,27 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   ]),
 
                   _heading(tr('Where the sessions go')),
-                  DropdownButtonFormField<CalendarTarget>(
-                    key: const ValueKey('study-target'),
-                    isExpanded: true,
-                    initialValue: _e.target,
-                    items: [for (final t in targets) DropdownMenuItem(value: t, child: Text.verbatim(_targetLabel(t), overflow: TextOverflow.ellipsis))],
-                    onChanged: (v) => setState(() => _e = _e.copyWith(target: v)),
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('study-in-calendar'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Put the sessions in a calendar'),
+                    subtitle: _defaultCalendar == null && _e.target.isNone ? Text('No calendar is set up.') : null,
+                    value: !_e.target.isNone,
+                    onChanged: _defaultCalendar == null && _e.target.isNone
+                        ? null
+                        : (on) => setState(() => _e = _e.copyWith(target: on ? _defaultCalendar ?? const CalendarTarget.none() : const CalendarTarget.none())),
                   ),
+                  if (!_e.target.isNone)
+                    DropdownButtonFormField<CalendarTarget>(
+                      key: const ValueKey('study-target'),
+                      isExpanded: true,
+                      initialValue: _e.target,
+                      items: [for (final t in targets) if (!t.isNone) DropdownMenuItem(value: t, child: Text.verbatim(_targetLabel(t), overflow: TextOverflow.ellipsis))],
+                      onChanged: (v) => setState(() => _e = _e.copyWith(target: v)),
+                    ),
                   const SizedBox(height: 4),
                   Text(
-                    'Each session is also a to-do. The events of the calendars shown in the app count as busy times.',
+                    'Each session is a to-do. The events of the calendars shown in the app count as busy times.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 24),

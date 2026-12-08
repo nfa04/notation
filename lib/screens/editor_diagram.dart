@@ -3,12 +3,9 @@ part of 'fixed_page_note_editor.dart';
 /// Mind maps and flowcharts: a text becomes boxes (text boxes) and lines (strokes) on the page in view, as one step to take back.
 extension _EditorDiagram on _FixedPageNoteEditorState {
   /// The prompt that asks the assistant for an outline of [text], which [parseOutline] reads.
-  static AiPrompt _outlinePrompt(String text) => AiPrompt(
-        system: 'You turn a document into an outline for a mind map. Answer with a nested bullet list only: "- " for each entry, two '
-            'spaces of indentation for each level, at most three levels, at most seven entries at the top level and a few words '
-            'for each entry. The first entry is the subject of the document. Write in the language of the document. No introduction.',
-        user: text,
-      );
+  static AiPrompt _outlinePrompt(String text) => AiTask.mindMap.template.fill({'text': text},
+      format: 'Answer with a nested bullet list only: "- " for each entry, two spaces of indentation for each level, at most three '
+          'levels, at most seven entries at the top level and a few words for each entry. No introduction.');
 
   Future<void> _insertDiagram() async {
     final ai = widget.ai;

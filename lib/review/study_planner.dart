@@ -1020,21 +1020,23 @@ class StudyPlanner extends ChangeNotifier {
     return StudyProposal(e, schedule, proposed, removed: booked.values.toList(), events: events, calendarUnread: unread);
   }
 
-  /// What there is to practise in the parts of [e]: the kept maths mistakes not known well yet, and whether a part has enough facts for
-  /// a quiz (only when a quiz can be made now).
+  /// What there is to practise in the parts of [e]: the kept maths mistakes not known well yet, and in how many steps a part is quizzed
+  /// (when an AI model is set up: on its facts in the knowledge graphs, else the points of its summary, else its flashcards).
   Future<Map<String, UnitPractice>> _practice(StudyPlanEntry e) async {
     final cards = <ReviewCard>[];
     for (final id in {for (final u in e.units) if (u.included) u.noteId}) {
       cards.addAll(await _cards.all(source: id));
     }
     final spots = await _factSpots();
-    // (a part with a summary has the points of it to make a quiz of, when a quiz can be made now)
     final canQuiz = facts?.canQuiz ?? false;
-    bool quizOf(StudyUnit u) => factsIn(u, spots).length >= quizFacts || canQuiz && (e.material[u.id]?.points.length ?? 0) >= quizFacts;
+    int quizzesOf(StudyUnit u) {
+      if (!canQuiz) return 0;
+      return quizSteps(_quizFacts(u, factsIn(u, spots), e.material[u.id], cards).length);
+    }
     return {
       for (final u in e.units)
         if (u.included)
-          if ((mistakes: mistakesIn(u, cards).length, quiz: quizOf(u)) case final p when p.mistakes > 0 || p.quiz) u.id: p,
+          if ((mistakes: mistakesIn(u, cards).length, quizzes: quizzesOf(u)) case final p when p.mistakes > 0 || p.quizzes > 0) u.id: p,
     };
   }
 
@@ -1052,14 +1054,24 @@ class StudyPlanner extends ChangeNotifier {
   /// The maths mistakes of [u] to do again (see [mistakesIn]).
   Future<List<ReviewCard>> mistakesOf(StudyUnit u) async => mistakesIn(u, await _cards.all(source: u.noteId));
 
-  /// The facts of [u] in the knowledge graphs, or else the points of its [material] (none when a quiz cannot be made now).
+  /// What a quiz of [u] is made of: its facts in the knowledge graphs, or else the points of its [material], or else its flashcards
+  /// ([cardFactsIn]); the first of them that has enough for a quiz.
+  List<StudyFact> _quizFacts(StudyUnit u, List<StudyFact> graph, UnitMaterial? material, Iterable<ReviewCard> cards) {
+    if (graph.length >= quizFacts) return graph;
+    final points = [for (final p in material?.points ?? const <String>[]) StudyFact(u.title, p)];
+    if (points.length >= quizFacts) return points;
+    final fromCards = cardFactsIn(u, cards);
+    return fromCards.length >= quizFacts ? fromCards : graph;
+  }
+
+  /// The facts of [u] a quiz is made of (see [_quizFacts]; none when a quiz cannot be made), of the step [from]..[to] of it.
   ///
   /// The facts of the graphs come weakest first: those whose place is known and has the lowest recall today, then those never tested
   /// (a fact known to be weak is the surest use of a quiz; one nothing is known of comes next, in the order of the graph).
-  Future<List<StudyFact>> factsOf(StudyUnit u, {UnitMaterial? material}) async {
+  Future<List<StudyFact>> factsOf(StudyUnit u, {UnitMaterial? material, double from = 0, double to = 1}) async {
     final graph = weakestFirst(spotsIn(u, await _factSpots()), masteryIndex, _now());
-    if (graph.length >= quizFacts || material == null || !(facts?.canQuiz ?? false)) return graph;
-    return [for (final p in material.points) StudyFact(u.title, p)];
+    if (!(facts?.canQuiz ?? false)) return quizStep(graph, from, to);
+    return quizStep(_quizFacts(u, graph, material, await _cards.all(source: u.noteId)), from, to);
   }
 
   /// The parts of [e] that are weak or fading (see [PlanAttention.gaps]): below [weakRecall] today or on the day of the exam.

@@ -327,10 +327,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       ),
     );
   }
-  /// First page in document mode: the editable sheet with the page's drawings
+  /// The page of the written document ([index], see `_documentAt`) in document mode: the editable sheet with the page's drawings
   /// and text boxes drawn over it, not reacting to input.
-  Widget _buildDocumentEditorPage() {
-    final stacking = _stackingOf(0);
+  Widget _buildDocumentEditorPage([int index = 0]) {
+    final stacking = _stackingOf(index);
     return Stack(
       children: [
         DocumentSheet(
@@ -364,27 +364,27 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               child: Stack(
               clipBehavior: Clip.none,
               children: [
-                for (final m in _imagesPerPage[0] ?? const <ImageItem>[])
-                  if (_imageUsual(stacking, m)) _imageWidget(0, m),
+                for (final m in _imagesPerPage[index] ?? const <ImageItem>[])
+                  if (_imageUsual(stacking, m)) _imageWidget(index, m),
                 Positioned.fill(
                   child: CustomPaint(
                     painter: HighlightsPainter(
-                      highlights: _highlightsPerPage[0] ?? [],
+                      highlights: _highlightsPerPage[index] ?? [],
                     ),
                   ),
                 ),
                 Positioned.fill(
                   child: CustomPaint(
                     painter: UnifiedInkPainter(
-                      strokes: _strokesPerPage[0] ?? [],
+                      strokes: _strokesPerPage[index] ?? [],
                       layers: _layers,
                       pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6,
                       only: _usualInk(stacking),
                     ),
                   ),
                 ),
-                ...(_textBoxesPerPage[0] ?? []).where((b) => !_inGutter(b) && _boxUsual(stacking, b)).map(_buildFloatingTextBox),
-                if (stacking != null) ..._stackedAbove(stacking, 0),
+                ...(_textBoxesPerPage[index] ?? []).where((b) => !_inGutter(b) && _boxUsual(stacking, b)).map(_buildFloatingTextBox),
+                if (stacking != null) ..._stackedAbove(stacking, index),
               ],
             ),
             ),

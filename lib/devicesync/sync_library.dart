@@ -59,6 +59,7 @@ bool syncedSetting(String key) =>
       'sync_cloud_folder',
       'sync_signin_verifier',
       'card_retention',
+      'card_new_per_day',
     }.contains(key) ||
     key.startsWith('a11y_') ||
     // the study plans, one key each (see StudyPlanner)

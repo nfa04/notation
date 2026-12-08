@@ -15,13 +15,8 @@ AiPrompt topicNamePrompt(List<TopicSample> topics) {
   for (final t in topics) {
     lines.writeln('${t.index} (words: ${t.words}): ${t.titles.join('; ')}');
   }
-  return AiPrompt(
-    system: 'You name groups of notes or facts. For each numbered group give a short name of 2 to 4 words that says what the group is '
-        'about, in the language of its titles, in the form a book chapter would have (a noun phrase, no verbs, no quotation marks). '
-        'Answer with one line per group, exactly "number | name", and nothing else.',
-    user: lines.toString().trimRight(),
-    exact: true,
-  );
+  return AiTask.topicNames.template.fill({'groups': lines.toString().trimRight()},
+      format: 'Answer with one line per group, exactly "number | name", and nothing else.', exact: true);
 }
 
 /// The names in a model's [reply] by topic number; lines that are not of the form "number | name", names that are empty or too long to be a

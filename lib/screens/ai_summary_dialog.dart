@@ -41,8 +41,8 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
 
   String get _title => switch (widget.task) {
         AiTask.explain => 'Tell me more',
-        AiTask.ask || AiTask.assistant => 'Ask a question',
         null => 'Summary',
+        _ => 'Ask a question',
       };
 
   TextModelProvider get _provider => widget.ai.provider!;
@@ -105,8 +105,8 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
 
       final text = switch (widget.task) {
         AiTask.explain => await widget.ai.explain(widget.text, cancel: _cancel, onPartial: partial),
-        AiTask.ask || AiTask.assistant => await widget.ai.ask(widget.text, _question.text, cancel: _cancel, onPartial: partial),
         null => await widget.ai.summarize(widget.text, cancel: _cancel, onPartial: partial),
+        _ => await widget.ai.ask(widget.text, _question.text, cancel: _cancel, onPartial: partial),
       };
       if (!mounted) return;
       _result.text = text;

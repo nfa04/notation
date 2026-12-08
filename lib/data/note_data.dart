@@ -156,6 +156,10 @@ class NoteData {
   /// The pages (zero-based) of the PDF that are notebook pages: added ones, which show the note's paper instead of what the file has.
   Set<int> nativePages;
 
+  /// In a note from a PDF: the page (one of [nativePages]) the written document starts on. It moves with its page when pages are moved.
+  /// Null: the first of the pages added after the PDF's last page (see `documentPageOf`), as before it was kept.
+  int? documentPage;
+
   /// What was filled into the form fields of the note's PDFs, by field key (see `pdf_forms.dart`): the text of a text field, the name of
   /// the "on" state (or `Off`) of a checkbox or radio group, the chosen values of a choice. A field that is not here has what its PDF gave it.
   Map<String, List<String>> formValues;
@@ -188,6 +192,7 @@ class NoteData {
     this.pdfPageCount,
     this.pdfs,
     Set<int>? nativePages,
+    this.documentPage,
     this.layers = LayerStack.plain,
     Map<String, List<String>>? formValues,
     Map<int, List<DrawingStroke>>? strokes,

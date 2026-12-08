@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../ai/flashcards.dart';
 import '../algebra/mistake_card.dart';
 import '../data/card_repository.dart';
 import '../graph/study.dart';
@@ -13,7 +14,7 @@ typedef FactSpot = ({String noteId, int? page, StudyFact fact});
 /// The facts a session's quiz is made of (the knowledge graphs of the facts kind), and the quiz itself. The plan only places a quiz where a
 /// part has enough facts and a model can write the questions ([canQuiz]); the questions are made when the quiz is opened.
 abstract class StudyFactSource {
-  /// Whether a quiz can be made now (it needs an AI model that is ready).
+  /// Whether a quiz can be made (it needs an AI model that is set up; it may still have to be loaded when the quiz is opened).
   bool get canQuiz;
 
   /// The facts of every kept graph that has them, with where each is from.
@@ -25,6 +26,27 @@ abstract class StudyFactSource {
 
 /// A part needs at least this many facts for a quiz.
 const quizFacts = 3;
+
+/// A quiz of a plan asks about this many facts at a time: a part with more is quizzed in steps (at most [quizStepsMax]).
+const quizStepFacts = 5, quizStepsMax = 4;
+
+/// How many steps a quiz of [facts] facts is cut into (0: too few for a quiz).
+int quizSteps(int facts) => facts < quizFacts ? 0 : (facts / quizStepFacts).ceil().clamp(1, quizStepsMax);
+
+/// The facts of a step [from]..[to] (shares of the whole, see `SessionItem`) of a quiz on [facts]: those of facts known to be weak
+/// first ([weakestFirst] order) are the first ones; a whole quiz (0..1) is all of them.
+List<StudyFact> quizStep(List<StudyFact> facts, double from, double to) {
+  if (from <= 1e-6 && to >= 1 - 1e-6) return facts;
+  final a = (from * facts.length).round().clamp(0, facts.length), b = (to * facts.length).round().clamp(a, facts.length);
+  return facts.sublist(a, b);
+}
+
+/// The flashcards of [u] made as questions and answers (not maths mistakes), as facts a quiz can be made of when the part has no summary
+/// and no facts in a knowledge graph.
+List<StudyFact> cardFactsIn(StudyUnit u, Iterable<ReviewCard> cards) => [
+      for (final c in cards)
+        if (!isMistakeCard(c.card.front) && RegionCard.of(c.card) == null && inUnit(u, c.source, c.card.page)) StudyFact(c.card.faces.$1, c.card.faces.$2, noteId: c.source, page: c.card.page),
+    ];
 
 /// A mistake card counts as known once it is not asked again for this many days.
 const _mistakeKnownDays = 21;

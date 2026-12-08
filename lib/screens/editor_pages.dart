@@ -29,6 +29,27 @@ extension _EditorPages on _FixedPageNoteEditorState {
     _inkProgressed();
   }
 
+  /// Sets the notebook pages to [after] and moves the page kept for the written document to where [to] takes the page it is on now (so
+  /// it stays with its page, wherever that goes); gives what puts both back and what does them again, for the step to take back.
+  /// [document] is the page the written document goes to instead.
+  ({VoidCallback undo, VoidCallback redo}) _moveNativePages(Set<int> after, int? Function(int page) to, {int? document}) {
+    final nativeBefore = Set.of(_nativePages), keptBefore = _documentPageKept;
+    final at = _isBlank ? null : _documentAt;
+    final keptAfter = document ?? (at == null ? null : to(at));
+    _nativePages = Set.of(after);
+    _documentPageKept = keptAfter;
+    return (
+      undo: () {
+        _nativePages = Set.of(nativeBefore);
+        _documentPageKept = keptBefore;
+      },
+      redo: () {
+        _nativePages = Set.of(after);
+        _documentPageKept = keptAfter;
+      },
+    );
+  }
+
   /// Gives everything on page `i` the page `to(i)` (null: it goes away), as one step to take back.
   ///
   /// [onUndo] and [onRedo] do what else goes with the step (the PDF is swapped for the one with the pages the other way).
@@ -80,7 +101,9 @@ extension _EditorPages on _FixedPageNoteEditorState {
 
   /// Moves page [from] to where page [to] is (the pages in between move up or down by one), as one step to take back.
   Future<void> _movePageTo(int from, int to) async {
-    if (from == to || from < 0 || to < 0 || from >= _pageCount || to >= _pageCount || _isDocumentPage(from) || _isDocumentPage(to)) return;
+    if (from == to || from < 0 || to < 0 || from >= _pageCount || to >= _pageCount) return;
+    // (a notebook's document is its first page; in a note from a PDF the document goes with its page)
+    if (_isBlank && (_isDocumentPage(from) || _isDocumentPage(to))) return;
     if (!_isBlank) {
       final order = <int?>[for (var i = 0; i < _pageCount; i++) i]
         ..removeAt(from)
@@ -101,15 +124,18 @@ extension _EditorPages on _FixedPageNoteEditorState {
     // (the notebook shows one empty page after the last used one: that stays the last)
     final count = _isBlank ? math.max(1, _lastUsedBlankPage + 1) : _totalPages;
     if (count < 2) return;
-    final order = await showPageArrangeDialog(
+    var order = await showPageArrangeDialog(
       context,
       count: count,
-      locked: _hasDocument ? 1 : 0,
+      locked: _isBlank && _hasDocument ? 1 : 0, // (a note from a PDF has its document after the PDF: no page is held)
       current: _visiblePage().$1 < count ? _visiblePage().$1 : null,
       aspect: (_isBlank ? basePageHeight : _heightOf(0)) / _paperWidth,
       thumbnail: (page) => _picturePage(page, ImagePreset.web, seeThrough: false, across: 240),
     );
     if (order == null || !mounted || order.isEmpty || order.length > count) return;
+    // (in a note from a PDF the page with the written document cannot be taken out: it stays, last)
+    final doc = _documentAt;
+    if (!_isBlank && doc != null && _documentController.text.trim().isNotEmpty && !order.contains(doc)) order = [...order, doc];
     final viewed = _visiblePage().$1;
     final left = count - order.length;
     final at = viewed < count ? (order.contains(viewed) ? order.indexOf(viewed) : math.min(viewed, order.length - 1)) : viewed - left;
@@ -122,11 +148,13 @@ extension _EditorPages on _FixedPageNoteEditorState {
 
   /// A blank page at index [at]; what was there and after moves down. In a PDF it is a notebook page (the paper of the note, not the
   /// file), as big as the page [at] is next to.
-  Future<void> _insertPage(int at) async {
-    if (at < 0 || _isDocumentPage(at)) return;
+  /// [document]: in a note from a PDF the written document goes to the new page.
+  Future<void> _insertPage(int at, {bool document = false}) async {
+    if (at < 0 || _isBlank && _isDocumentPage(at)) return;
     if (!_isBlank) {
-      final order = <int?>[for (var i = 0; i < _pageCount; i++) i]..insert(math.min(at, _pageCount), null);
-      return _reshapePdf(order, jumpTo: at, blankLike: math.min(at, _pageCount - 1));
+      final into = math.min(at, _pageCount);
+      final order = <int?>[for (var i = 0; i < _pageCount; i++) i]..insert(into, null);
+      return _reshapePdf(order, jumpTo: at, blankLike: math.min(at, _pageCount - 1), document: document ? into : null);
     }
     _reshapePages((i) => i >= at ? i + 1 : i);
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(at));
@@ -145,8 +173,9 @@ extension _EditorPages on _FixedPageNoteEditorState {
 
   /// Gives the PDF of the note the pages [order] says (each the number of the page it was, null for a new blank one of the size of
   /// [blankLike]), and everything placed on the pages goes with them. One step to take back.
-  Future<void> _reshapePdf(List<int?> order, {required int jumpTo, int blankLike = 0}) async {
-    if (_pdfTable != null) return _reshapeTable(order, jumpTo: jumpTo);
+  /// [document]: the new page the written document goes to (else it stays on its page).
+  Future<void> _reshapePdf(List<int?> order, {required int jumpTo, int blankLike = 0, int? document}) async {
+    if (_pdfTable != null) return _reshapeTable(order, jumpTo: jumpTo, document: document);
     final oldPath = _pdfFilePath, oldSha = _pdfSha256;
     if (oldPath == null || _pdfEditBusy) return;
     setState(() => _pdfEditBusy = true);
@@ -176,15 +205,15 @@ extension _EditorPages on _FixedPageNoteEditorState {
       // the pages added here are notebook pages; the ones that were stay so wherever they went
       final nativeBefore = Set.of(_nativePages);
       final nativeAfter = {for (var n = 0; n < order.length; n++) if (order[n] == null || nativeBefore.contains(order[n])) n};
-      _nativePages = nativeAfter;
+      final native = _moveNativePages(nativeAfter, (i) => to[i], document: document);
       _reshapePages(
         (i) => to[i],
         onUndo: () {
-          _nativePages = Set.of(nativeBefore);
+          native.undo();
           unawaited(_swapPdfFile(oldPath, oldSha ?? ''));
         },
         onRedo: () {
-          _nativePages = Set.of(nativeAfter);
+          native.redo();
           unawaited(_swapPdfFile(path, sha));
         },
       );
@@ -345,15 +374,15 @@ extension _EditorPages on _FixedPageNoteEditorState {
       if (!mounted) return;
       final nativeBefore = Set.of(_nativePages);
       final nativeAfter = {for (final n in nativeBefore) n < into ? n : n + brought};
-      _nativePages = nativeAfter;
+      final native = _moveNativePages(nativeAfter, (i) => i < into ? i : i + brought);
       _reshapePages(
         (i) => i < into ? i : i + brought,
         onUndo: () {
-          _nativePages = Set.of(nativeBefore);
+          native.undo();
           unawaited(_applyTable(before, single: single));
         },
         onRedo: () {
-          _nativePages = Set.of(nativeAfter);
+          native.redo();
           unawaited(_applyTable(next));
         },
       );
@@ -401,15 +430,15 @@ extension _EditorPages on _FixedPageNoteEditorState {
     if (n == 0) return;
     final nativeBefore = Set.of(_nativePages);
     final nativeAfter = {for (final i in nativeBefore) ?to[i]};
-    _nativePages = nativeAfter;
+    final native = _moveNativePages(nativeAfter, (i) => to[i]);
     _reshapePages(
       (i) => to[i],
       onUndo: () {
-        _nativePages = Set.of(nativeBefore);
+        native.undo();
         unawaited(_applyTable(table));
       },
       onRedo: () {
-        _nativePages = Set.of(nativeAfter);
+        native.redo();
         unawaited(_applyTable(next));
       },
     );
@@ -482,22 +511,22 @@ extension _EditorPages on _FixedPageNoteEditorState {
 
   /// Gives the pages of a note with several PDFs another order (see [_reshapePdf]): [order] has for each new page the number of the page it was, null
   /// for a new blank page. Only the page table changes; the files are not touched.
-  Future<void> _reshapeTable(List<int?> order, {required int jumpTo}) async {
+  Future<void> _reshapeTable(List<int?> order, {required int jumpTo, int? document}) async {
     final table = _pdfTable;
     if (table == null || _pdfEditBusy) return;
     final next = table.withLayout([for (final i in order) i == null ? const PdfPageRef.blank() : table.layout[i]]);
     final to = {for (var n = 0; n < order.length; n++) if (order[n] != null) order[n]!: n};
     final nativeBefore = Set.of(_nativePages);
     final nativeAfter = {for (var n = 0; n < order.length; n++) if (order[n] == null || nativeBefore.contains(order[n])) n};
-    _nativePages = nativeAfter;
+    final native = _moveNativePages(nativeAfter, (i) => to[i], document: document);
     _reshapePages(
       (i) => to[i],
       onUndo: () {
-        _nativePages = Set.of(nativeBefore);
+        native.undo();
         unawaited(_applyTable(table));
       },
       onRedo: () {
-        _nativePages = Set.of(nativeAfter);
+        native.redo();
         unawaited(_applyTable(next));
       },
     );
@@ -689,11 +718,11 @@ extension _EditorPages on _FixedPageNoteEditorState {
       icon: const Icon(Symbols.auto_stories, size: 20),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        PopupMenuItem(value: () => _movePage(page, -1), enabled: page > 0 && !document && !_isDocumentPage(page - 1), child: Text(tr('Move page up'))),
-        PopupMenuItem(value: () => _movePage(page, 1), enabled: !document && page + 1 < _pageCount, child: Text(tr('Move page down'))),
+        PopupMenuItem(value: () => _movePage(page, -1), enabled: page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1))), child: Text(tr('Move page up'))),
+        PopupMenuItem(value: () => _movePage(page, 1), enabled: !(_isBlank && document) && page + 1 < _pageCount, child: Text(tr('Move page down'))),
         PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages…'))),
         const PopupMenuDivider(),
-        PopupMenuItem(value: () => _insertPage(page), enabled: !document, child: Text(tr('Insert a blank page before'))),
+        PopupMenuItem(value: () => _insertPage(page), enabled: !(_isBlank && document), child: Text(tr('Insert a blank page before'))),
         PopupMenuItem(value: () => _insertPage(page + 1), child: Text(tr('Insert a blank page after'))),
         if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page…'))),
         const PopupMenuDivider(),

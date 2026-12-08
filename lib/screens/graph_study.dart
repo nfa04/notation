@@ -27,8 +27,10 @@ class GraphStudyFacts implements StudyFactSource {
 
   GraphStudyFacts(this.service, {this.cards, this.mastery});
 
+  /// (a model that is set up is enough to plan a quiz: it may be downloaded or loaded by the time the quiz is opened, and the quiz says
+  /// so when it is not)
   @override
-  bool get canQuiz => service.canStudy;
+  bool get canQuiz => service.enabled() && service.ai?.provider != null && service.ai!.provider!.state != ProviderState.unavailable;
 
   @override
   Future<List<FactSpot>> facts() async {
@@ -282,7 +284,8 @@ class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
   QuizSession? _quiz;
   bool _busy = false;
   String? _error;
-  int _count = 8;
+  // (a quiz of a few facts, a step of a study plan, asks as many questions as it has facts)
+  late int _count = widget.facts.length <= 5 ? 5 : 8;
   AiCancel? _cancel;
   final _answer = TextEditingController();
   Grade? _grade;

@@ -959,8 +959,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     return _pageHeights[pageIndex] ?? basePageHeight;
   }
 
-  /// The first page of the blank notebook carries the written document.
-  bool _isDocumentPage(int pageIndex) => pageIndex == 0 && _hasDocument;
+  /// The page that carries the written document (see [_documentAt]).
+  bool _isDocumentPage(int pageIndex) => _hasDocument && pageIndex == _documentAt;
 
   /// The space between the sheets a long written document is shown on (the same as between pages).
   static const double _sheetGap = 24;
@@ -990,10 +990,25 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// Scrolls to stop [stop] of the scrollbar.
   void _jumpToStop(int stop) {
-    final sheets = _sheetsOfDocument;
-    if (stop >= sheets) return _jumpToPage(stop - sheets + 1);
-    if (stop == 0 || !_pageScroll.hasClients) return _jumpToPage(0);
-    _pageScroll.jumpTo((_pageTop(0) + _rulerExtent + stop * (basePageHeight + _sheetGap) * _pageScale).clamp(0.0, _pageScroll.position.maxScrollExtent));
+    final (page, sheet) = _stopAt(stop);
+    if (sheet == null || sheet == 0 || !_pageScroll.hasClients) return _jumpToPage(page);
+    _pageScroll.jumpTo((_pageTop(page) + _rulerExtent + sheet * (basePageHeight + _sheetGap) * _pageScale).clamp(0.0, _pageScroll.position.maxScrollExtent));
+  }
+
+  /// The page stop [stop] of the scrollbar is on, and which sheet of the written document it is when it is one (null: a page).
+  (int, int?) _stopAt(int stop) {
+    final sheets = _sheetsOfDocument, at = _hasDocument ? _documentAt : null;
+    if (at == null || sheets == 1 || stop < at) return (stop, null);
+    if (stop < at + sheets) return (at, stop - at);
+    return (stop - sheets + 1, null);
+  }
+
+  /// The stop of the scrollbar for [page] (its first sheet, for the page of the written document), and [sheet] of the document's.
+  int _stopOf(int page, [int sheet = 0]) {
+    final sheets = _sheetsOfDocument, at = _hasDocument ? _documentAt : null;
+    if (at == null || page < at) return page;
+    if (page == at) return at + sheet.clamp(0, sheets - 1);
+    return page + sheets - 1;
   }
 
   /// How far the pages scroll at the zoom there is now, which the list may not have been laid out for yet (once it is, it says the same).
@@ -1036,7 +1051,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         from = end + 1;
       }
     }
-    _scrollTo(0, _documentY(y ?? _documentContentHeight * at / length));
+    _scrollTo(_documentAt ?? 0, _documentY(y ?? _documentContentHeight * at / length));
   }
 
   /// How many sheets the written document is shown on.
@@ -1215,6 +1230,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The pages of the PDF that are notebook pages (added ones): the paper of the note shows on them, not the file.
   Set<int> _nativePages = {};
 
+  /// The page a note from a PDF keeps for its written document (see `NoteData.documentPage`); it moves with the pages.
+  int? _documentPageKept;
+
   /// The files the PDF was in before and after its pages were changed, kept for taking that back and doing it again.
   final Set<String> _pdfShaped = {};
 
@@ -1232,10 +1250,26 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// What the list of pages follows: every change of the text while the text on them is only shown; while it is written, what is typed
   /// is the business of the editor (a key would otherwise build all of the page again around it).
-  Listenable get _textChanges => _mode == CanvasInteractionMode.document && _isBlank ? _documentThere : _documentController;
+  Listenable get _textChanges => _mode == CanvasInteractionMode.document && _documentAt != null ? _documentThere : _documentController;
   PageBackground _background = PageBackground.blank;
-  bool get _hasDocument =>
-      _isBlank && !_infinite && _documentController.text.trim().isNotEmpty;
+  bool get _hasDocument => _documentAt != null && _documentController.text.trim().isNotEmpty;
+
+  /// The page the written document is on: the first page of a notebook; in a note made from a PDF, the first of the pages added after
+  /// the PDF's last page (null: none was added; a canvas has none either). See [documentPageOf].
+  int? get _documentAt => documentPageOf(isBlank: _isBlank, infinite: _infinite, nativePages: _nativePages, pageCount: _isBlank ? 1 : _totalPages, kept: _documentPageKept);
+
+  /// In a note made from a PDF: whether the page in view is one of the pages added after the PDF (where the written document is, and
+  /// where the third mode writes it instead of changing the PDF). Followed as the pages scroll.
+  bool _onWrittenPages = false;
+
+  void _followWrittenPages() {
+    final at = _isBlank ? null : _documentAt;
+    final on = at != null && _visiblePage().$1 >= at;
+    if (on != _onWrittenPages && mounted) setState(() => _onWrittenPages = on);
+  }
+
+  /// Whether the written document is being typed: the third mode in a notebook, and in a note from a PDF on the pages after it.
+  bool get _writesDocument => _mode == CanvasInteractionMode.document && (_isBlank ? !_infinite : _onWrittenPages);
   bool get _isBlank => _pdfFilePath == null;
 
   /// The note is an infinite canvas: no pages, no paper, no PDF.
@@ -1828,6 +1862,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_schedulePrefetch);
     _pageScroll.addListener(_announceView);
     _pageScroll.addListener(_lookForSheets);
+    _pageScroll.addListener(_followWrittenPages);
     Brushes.changes.addListener(_onBrushesChanged);
     _toolsSeen = _toolsLook();
     _tools.addListener(_toolsChanged);
@@ -2065,6 +2100,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _folderThemeImage = note.folderThemeImage;
         _landscape = note.landscape;
         _nativePages = Set.of(note.nativePages);
+        _documentPageKept = note.documentPage;
         _marginLeft = note.marginLeft;
         _marginRight = note.marginRight;
         _marginTop = note.marginTop;
@@ -2259,6 +2295,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     pdfPageCount: _pdfFilePath == null ? null : _totalPages,
     pdfs: _pdfFilePath == null ? null : _pdfTable,
     nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
+    documentPage: _pdfFilePath == null ? null : _documentPageKept,
     formValues: _forms.values,
     strokes: _strokesPerPage,
     textBoxes: _textBoxesPerPage,
@@ -2287,6 +2324,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _totalPages,
     _forms.signature,
     ..._nativePages,
+    _documentPageKept,
     for (final e in _strokesPerPage.entries)
       for (final s in e.value)
         Object.hash(e.key, s.stamp),

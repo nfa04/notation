@@ -18,6 +18,7 @@ import '../review/mastery_service.dart';
 import '../review/mock_exam.dart';
 import '../review/study_planner.dart';
 import '../review/topic_places.dart';
+import '../style/platform_dialog.dart';
 import 'course_header.dart';
 import 'graph_study.dart';
 import 'mastery_widgets.dart';
@@ -269,7 +270,7 @@ class _LearningHubState extends State<LearningHub> {
               TextButton.icon(
                 key: const ValueKey('hub-retention'),
                 icon: const Icon(Symbols.tune),
-                label: const Text('How often cards come back'),
+                label: const Text('Card settings'),
                 onPressed: () => askRetention(context, widget.cards!),
               ),
             ]),
@@ -616,10 +617,36 @@ class _LearningHubState extends State<LearningHub> {
               '${trCount(d.count, '{n} card', '{n} cards')} · ${d.due == 0 ? tr('none due') : tr('{n} due', {'n': d.due})}${index != null && MasteryIndex.isNoteSource(d.source) && index.forNote(d.source, _now()).recall != null ? ' · ${tr('recall {r} %', {'r': (index.forNote(d.source, _now()).recall! * 100).round()})}' : ''}',
               key: ValueKey('deck-line-${d.source}'),
               style: TextStyle(color: d.due > 0 ? scheme.primary : scheme.onSurfaceVariant)),
-          trailing: const Icon(Symbols.chevron_right),
+          trailing: PopupMenuButton<String>(
+            key: ValueKey('deck-menu-${d.source}'),
+            tooltip: tr('More'),
+            onSelected: (v) => v == 'delete' ? _deleteDeck(d) : _review(source: d.source),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'review', child: Text('Review')),
+              PopupMenuItem(key: ValueKey('deck-delete-${d.source}'), value: 'delete', child: Text('Delete the cards')),
+            ],
+          ),
           onTap: () => _review(source: d.source),
         ),
     ];
+  }
+
+  /// Asks whether to delete every card of the deck [d] (with what was answered on them), and deletes them when the answer is yes.
+  Future<void> _deleteDeck(_Deck d) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text.verbatim(trCount(d.count, 'Delete {n} card of "{name}"?', 'Delete the {n} cards of "{name}"?').replaceAll('{name}', d.name)),
+        content: Text('The cards and what you answered on them are deleted on all your devices. The note itself stays.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
+          FilledButton(key: const ValueKey('deck-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await widget.cards!.removeSource(d.source);
+    _load();
   }
 
   Widget _heading(BuildContext context, String text, {List<Widget> actions = const []}) => Padding(
@@ -737,6 +764,7 @@ class _LearnTodayRowState extends State<LearnTodayRow> {
 /// reviews a day and less forgotten.
 Future<void> askRetention(BuildContext context, CardRepository cards) async {
   var r = (await cards.scheduler()).retention;
+  var fresh = (await cards.newPerDay()).clamp(5, 60);
   if (!context.mounted) return;
   final chosen = await showDialog<double>(
     context: context,
@@ -762,6 +790,19 @@ Future<void> askRetention(BuildContext context, CardRepository cards) async {
             ),
             Text(percent > 93 ? 'Many reviews: worth it in the last weeks before an exam.' : (percent < 85 ? 'Few reviews: for cards you only want to keep in mind.' : 'The usual choice (90 %).'),
                 key: const ValueKey('retention-hint'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 20),
+            Text.verbatim(tr('New cards a day: {n}', {'n': fresh}), key: const ValueKey('new-per-day-value'), style: Theme.of(context).textTheme.titleMedium),
+            Slider.adaptive(
+              key: const ValueKey('new-per-day-slider'),
+              value: fresh.toDouble(),
+              min: 5,
+              max: 60,
+              divisions: 11,
+              label: '$fresh',
+              onChanged: (v) => setState(() => fresh = v.round()),
+            ),
+            Text('Of each deck. A big deck is learnt in pieces: the rest of its new cards come on the next days.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -771,5 +812,7 @@ Future<void> askRetention(BuildContext context, CardRepository cards) async {
       },
     ),
   );
-  if (chosen != null) await cards.setRetention(chosen);
+  if (chosen == null) return;
+  await cards.setRetention(chosen);
+  await cards.setNewPerDay(fresh);
 }

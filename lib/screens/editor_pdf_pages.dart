@@ -4,10 +4,10 @@ part of 'fixed_page_note_editor.dart';
 extension _EditorPdfPages on _FixedPageNoteEditorState {
   /// Small picture of a page for the scrollbar.
   /// What a stop of the scrollbar shows: a sheet of the written document as a sheet, not all of them squeezed into one.
-  Widget _stopPreview(int stop) {
-    final sheets = _sheetsOfDocument;
-    if (sheets == 1) return _pagePreview(stop);
-    if (stop >= sheets) return _pagePreview(stop - sheets + 1);
+  Widget _stopPreview(int at) {
+    final (page, sheet) = _stopAt(at);
+    if (sheet == null) return _pagePreview(page);
+    final stop = sheet; // (the sheet of the written document, from its first)
     final pieces = _readPieces.shown;
     final reading = _mode != CanvasInteractionMode.document && stop <= _docBreaks.length && _docPieceTops.isNotEmpty;
     final edges = [0.0, ..._docBreaks];
@@ -219,6 +219,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       _imagesPerPage.clear();
       _selectedImage = null;
       _nativePages = {};
+      _documentPageKept = null;
       _forgetPages();
       _dropSharp();
       _hiResPending.clear();

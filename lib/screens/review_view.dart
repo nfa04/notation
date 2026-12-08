@@ -12,6 +12,7 @@ import '../review/study_planner.dart';
 import 'card_picture.dart';
 import 'occlusion_editor.dart';
 import 'review_export.dart';
+import '../style/platform_dialog.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 
@@ -39,7 +40,11 @@ class ReviewScreen extends StatefulWidget {
   /// Opens a note at a page (from the study plans); null: the plans cannot open notes.
   final void Function(String noteId, int? page)? onOpenNoteAt;
 
-  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt});
+  /// How many new cards of a source are shown today, in place of the setting (a study plan close to its exam needs more); null: the
+  /// setting ([CardRepository.newPerDay]).
+  final int? newLimit;
+
+  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt, this.newLimit});
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -49,7 +54,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
   List<ReviewCard>? _queue;
-  int _total = 0, _done = 0;
+  int _total = 0, _done = 0, _waiting = 0;
   bool _flipped = false;
 
   /// Counts every change of the card in front.
@@ -67,10 +72,16 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final ids = widget.cardIds;
     final sources = ids == null ? widget.sources : null;
     final due = ids != null
-        ? await widget.cards.dueIds(ids, now: _now())
+        ? await widget.cards.dueIds(ids, now: _now(), newLimit: widget.newLimit)
         : sources == null
-            ? await widget.cards.due(now: _now(), source: widget.source)
-            : [for (final s in sources) ...await widget.cards.due(now: _now(), source: s)];
+            ? await widget.cards.due(now: _now(), source: widget.source, newLimit: widget.newLimit)
+            : [for (final s in sources) ...await widget.cards.due(now: _now(), source: s, newLimit: widget.newLimit)];
+    // (the new cards that wait for the next days, said when the round is over)
+    final waiting = ids != null
+        ? 0
+        : sources == null
+            ? await widget.cards.newWaiting(now: _now(), source: widget.source, newLimit: widget.newLimit)
+            : [for (final s in sources) await widget.cards.newWaiting(now: _now(), source: s, newLimit: widget.newLimit)].fold<int>(0, (a, b) => a + b);
     if (sources != null) {
       // as from one source: the longest due first, and in the order they were made where they are due at once
       final order = {for (final (i, c) in due.indexed) c.id: i};
@@ -83,6 +94,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     setState(() {
       _queue = [...due];
       _total = due.length;
+      _waiting = waiting;
     });
   }
 
@@ -128,6 +140,32 @@ class _ReviewScreenState extends State<ReviewScreen> {
     });
   }
 
+  /// Deletes [card] (after asking) and goes on with the next one.
+  Future<void> _deleteCard(ReviewCard card) async {
+    if (_answering) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text('Delete this card?'),
+        content: Text.verbatim(card.card.faces.$1, maxLines: 4, overflow: TextOverflow.ellipsis),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
+          FilledButton(key: const ValueKey('review-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await widget.cards.remove(card.id);
+    if (!mounted) return;
+    setState(() {
+      final before = _queue!.length;
+      _queue!.removeWhere((c) => c.id == card.id);
+      _total -= before - _queue!.length;
+      _flipped = false;
+      _turn++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final queue = _queue;
@@ -145,6 +183,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 final edited = await openOcclusionEditor(context, widget.cards, source: c.source, existing: RegionCard.of(c.card));
                 if (edited != null && mounted) _load();
               },
+            ),
+          if (queue != null && queue.isNotEmpty)
+            IconButton(
+              key: const ValueKey('review-delete-card'),
+              tooltip: tr('Delete this card'),
+              icon: const Icon(Symbols.delete),
+              onPressed: () => _deleteCard(queue.first),
             ),
           IconButton(
             key: const ValueKey('import-anki'),
@@ -216,6 +261,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
             'easy': _answers[Recall.easy]!,
           }),
           style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+      if (_waiting > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text.verbatim(trCount(_waiting, '{n} new card comes on the next days: a big set is learnt in pieces.', '{n} new cards come on the next days: a big set is learnt in pieces.'),
+              key: const ValueKey('review-new-waiting'), style: TextStyle(color: scheme.onSurfaceVariant)),
         ),
       const SizedBox(height: 16),
       Align(alignment: AlignmentDirectional.centerStart, child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),

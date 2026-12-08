@@ -168,7 +168,9 @@ class NoteExportService {
     // how long the written document is, as it is laid out (needs the app on screen; else it is one page)
     var documentHeight = 0.0;
     final context = host?.call();
-    if (blank && !infinite && data.documentText.trim().isNotEmpty && context != null) {
+    // (a note from a PDF has one on the pages added after the PDF)
+    final hasDocumentPage = documentPageOf(isBlank: blank, infinite: infinite, nativePages: data.nativePages, pageCount: doc?.pages.length ?? 0, kept: data.documentPage) != null;
+    if (hasDocumentPage && data.documentText.trim().isNotEmpty && context != null) {
       final shot = await pictureWidgets(context, [SizedBox(width: paperWidth - data.marginLeft - data.marginRight, child: LiveMarkdownView(controller: document, fontSize: DocumentSheet.fontSize))], pixelRatio: 0.1);
       documentHeight = shot.firstOrNull?.size.height ?? 0;
       for (final s in shot) {
@@ -198,6 +200,7 @@ class NoteExportService {
       marginBottom: data.marginBottom,
       document: document,
       nativePages: data.nativePages,
+      keptDocumentPage: data.documentPage,
       strokes: data.strokes,
       textBoxes: boxesForExport(data.textBoxes, context: context),
       highlights: data.highlights,

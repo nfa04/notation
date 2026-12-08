@@ -68,6 +68,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
         _pageFormat = n.pageFormat;
         _landscape = n.landscape;
         _nativePages = Set.of(n.nativePages);
+        _documentPageKept = n.documentPage;
         _marginLeft = n.marginLeft;
         _marginRight = n.marginRight;
         _marginTop = n.marginTop;
@@ -259,9 +260,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
     final session = _live;
     final sheets = _sheetsOfDocument;
     return [
-      for (final v in viewersOf(session)) (page: v.page == 0
-              ? (_isDocumentPage(0) ? v.sheet.clamp(0, sheets - 1) : 0)
-              : v.page + sheets - 1, color: presenceColor(v.who.site), label: Participant.labelOf(v.who, session!.participants)),
+      for (final v in viewersOf(session)) (page: _stopOf(v.page, _isDocumentPage(v.page) ? v.sheet.clamp(0, sheets - 1) : 0), color: presenceColor(v.who.site), label: Participant.labelOf(v.who, session!.participants)),
     ];
   }
 
