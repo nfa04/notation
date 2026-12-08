@@ -37,7 +37,7 @@ Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, 
   final facts = await planner.factsOf(unit, material: plan.material[unit.id]);
   if (!context.mounted) return;
   if (facts.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('There is nothing to make a quiz of now: it needs a summary of this part (or its facts in a knowledge graph), and an AI model.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('There is nothing to make a quiz of now: it needs a summary of this part, its flashcards or its facts in a knowledge graph, and an AI model.')));
     return;
   }
   await planner.facts!.quiz(context, unit.title, facts, cards: cards);

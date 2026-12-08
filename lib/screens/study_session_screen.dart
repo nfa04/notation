@@ -1,5 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_math_fork/flutter_math.dart' show Math;
@@ -107,7 +108,9 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   Future<void> _reviewCards(StudyPlanEntry plan) async {
     if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
     if (!mounted) return;
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, sources: plan.cardSources, clock: widget.clock)));
+    final newLimit = await planNewLimit(widget.cards!, plan, _now());
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, sources: plan.cardSources, clock: widget.clock, newLimit: newLimit)));
   }
 
   /// The maths mistakes of [unit] to do again; one of them can open its page (the session's screen is left, as for a note).
@@ -120,16 +123,17 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     if (open != null && mounted) _openNote(unit.noteId, open);
   }
 
-  Future<void> _quiz(StudyUnit unit, UnitMaterial? material) async {
+  /// The quiz of the step [item] of [unit]'s quiz (see [SessionItem.from]).
+  Future<void> _quiz(StudyUnit unit, UnitMaterial? material, SessionItem item) async {
     if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
-    final facts = await _planner.factsOf(unit, material: material);
+    final facts = await _planner.factsOf(unit, material: material, from: item.from, to: item.to);
     if (!mounted) return;
     if (facts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('There is nothing to make a quiz of now: it needs a summary of this part (or its facts in a knowledge graph), and an AI model.')));
+          content: Text('There is nothing to make a quiz of now: it needs a summary of this part, its flashcards or its facts in a knowledge graph, and an AI model.')));
       return;
     }
-    await _planner.facts!.quiz(context, unit.title, facts, cards: widget.cards);
+    await _planner.facts!.quiz(context, itemText(item, unit), facts, cards: widget.cards);
   }
 
   ({double before, double now, PlanProgress progress})? _gain;
@@ -258,7 +262,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     } else if (item.kind == WorkKind.mistakes && unit != null) {
       action = IconButton(key: ValueKey('session-mistakes-$i'), tooltip: tr('Show the lines'), icon: const Icon(Symbols.edit_note), onPressed: () => _mistakes(unit));
     } else if (item.kind == WorkKind.quiz && unit != null && _planner.facts != null) {
-      action = IconButton(key: ValueKey('session-quiz-$i'), tooltip: tr('Start the quiz'), icon: const Icon(Symbols.quiz), onPressed: () => _quiz(unit, plan.material[unit.id]));
+      action = IconButton(key: ValueKey('session-quiz-$i'), tooltip: tr('Start the quiz'), icon: const Icon(Symbols.quiz), onPressed: () => _quiz(unit, plan.material[unit.id], item));
     }
     return Row(children: [
       Expanded(
@@ -525,4 +529,16 @@ class StudySummaryPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How many new cards of a deck a session of [plan] shows today: the setting, or more when the new cards left could not all be seen
+/// once before the exam at that pace (spread evenly over the days that are left).
+Future<int> planNewLimit(CardRepository cards, StudyPlanEntry plan, DateTime now) async {
+  final perDay = await cards.newPerDay();
+  final days = math.max(1, DateTime(plan.exam.year, plan.exam.month, plan.exam.day).difference(DateTime(now.year, now.month, now.day)).inDays);
+  var most = 0;
+  for (final String? source in plan.cardSources ?? const <String?>{null}) {
+    most = math.max(most, (await cards.stats(source: source, now: now)).unseen);
+  }
+  return math.max(perDay, (most / days).ceil());
 }

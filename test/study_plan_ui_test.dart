@@ -97,7 +97,7 @@ void main() {
     await real(tester, 2);
   }
 
-  Future<void> makePlan(WidgetTester tester) async {
+  Future<void> makePlan(WidgetTester tester, {bool inCalendar = true}) async {
     await tester.tap(find.byKey(const ValueKey('new-study-plan')));
     await tester.pump();
     await real(tester, 4);
@@ -127,6 +127,13 @@ void main() {
 
     await tester.scrollUntilVisible(see, 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-setup-list')), matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();
+    // a new plan is in no calendar until that is chosen
+    expect(find.byKey(const ValueKey('study-target')), findsNothing);
+    if (inCalendar) {
+      await tester.tap(find.byKey(const ValueKey('study-in-calendar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('study-target')), findsOneWidget);
+    }
     await tester.tap(see);
     await until(tester, () => find.byKey(const ValueKey('study-summary')).evaluate().isNotEmpty);
     await tester.pumpAndSettle();
@@ -208,6 +215,30 @@ void main() {
     expect(find.textContaining('14 days left'), findsOneWidget);
     expect(find.textContaining('Next: '), findsOneWidget);
     expect(find.text('0 %'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a plan need not go in a calendar: its sessions are to-dos only, and it can be deleted from its own page', (tester) async {
+    await open(tester);
+    await makePlan(tester, inCalendar: false);
+    expect(find.text('No calendar: to-dos only'), findsOneWidget);
+    await approve(tester);
+    final plan = planner.plans.single;
+    expect(plan.target.isNone, isTrue);
+    expect(calendar.made, isEmpty);
+    expect(calendar.written, isEmpty);
+    expect((await tester.runAsync(() => tasks.listTasks()))!.length, plan.sessions.length);
+
+    await tester.tap(find.byKey(ValueKey('study-detail-${plan.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('plan-delete-${plan.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('study-delete-confirm')));
+    await real(tester, 3);
+    await tester.pumpAndSettle();
+    expect(planner.plans, isEmpty);
+    expect(find.byKey(const ValueKey('plan-detail')), findsNothing, reason: 'back on the list');
+    expect((await tester.runAsync(() => tasks.listTasks()))!, isEmpty, reason: 'the sessions to come went with it');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -411,7 +442,7 @@ void main() {
 
     await tester.tap(find.byKey(ValueKey('session-quiz-$q')));
     await until(tester, () => facts.asked.isNotEmpty);
-    expect(facts.asked.single, ('Cells', 4));
+    expect(facts.asked.single, ('Quiz yourself: Cells', 4));
     expect(planner.running?.key, s.key, reason: 'opening a piece of work starts the clock');
 
     await tester.tap(find.byKey(ValueKey('session-mistakes-$m')));

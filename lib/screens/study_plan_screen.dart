@@ -142,20 +142,7 @@ class StudyPlanCard extends StatelessWidget {
 
   void _view(BuildContext context) => onView();
 
-  Future<void> _delete(BuildContext context) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => PlatformAlertDialog(
-        title: Text.verbatim(tr('Delete the plan "{name}"?', {'name': entry.name})),
-        content: Text('The sessions that are still to come are taken off your calendar and your to-dos. What you did stays.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
-          FilledButton(key: const ValueKey('study-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text('Delete')),
-        ],
-      ),
-    );
-    if (ok == true) await planner.remove(entry.id);
-  }
+  Future<void> _delete(BuildContext context) => confirmDeletePlan(context, planner, entry);
 
   @override
   Widget build(BuildContext context) {
@@ -348,17 +335,17 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       _calendars = calendars;
       _places = cal?.places ?? const [];
       _loaded = true;
-      if (widget.isNew && _e.target.isNone) {
-        final study = calendars.where((c) => c.name == tr('Study')).firstOrNull;
-        _e = _e.copyWith(
-          target: study != null
-              ? CalendarTarget.calendar(study.key)
-              : _places.isNotEmpty
-                  ? CalendarTarget.makeAt(_places.first)
-                  : const CalendarTarget.none(),
-        );
-      }
+      // (a new plan is in no calendar: putting it in one is a choice)
     });
+  }
+
+  /// The calendar the sessions go to when the person chooses to put them in one: the "Study" calendar, else a new one, else the first.
+  CalendarTarget? get _defaultCalendar {
+    final study = _calendars.where((c) => c.name == tr('Study')).firstOrNull;
+    if (study != null) return CalendarTarget.calendar(study.key);
+    if (_places.isNotEmpty) return CalendarTarget.makeAt(_places.first);
+    if (_calendars.isNotEmpty) return CalendarTarget.calendar(_calendars.first.key);
+    return null;
   }
 
   List<String> get _noteIds => <String>{for (final u in _e.units) u.noteId}.toList();
@@ -706,16 +693,27 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   ]),
 
                   _heading(tr('Where the sessions go')),
-                  DropdownButtonFormField<CalendarTarget>(
-                    key: const ValueKey('study-target'),
-                    isExpanded: true,
-                    initialValue: _e.target,
-                    items: [for (final t in targets) DropdownMenuItem(value: t, child: Text.verbatim(_targetLabel(t), overflow: TextOverflow.ellipsis))],
-                    onChanged: (v) => setState(() => _e = _e.copyWith(target: v)),
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('study-in-calendar'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Put the sessions in a calendar'),
+                    subtitle: _defaultCalendar == null && _e.target.isNone ? Text('No calendar is set up.') : null,
+                    value: !_e.target.isNone,
+                    onChanged: _defaultCalendar == null && _e.target.isNone
+                        ? null
+                        : (on) => setState(() => _e = _e.copyWith(target: on ? _defaultCalendar ?? const CalendarTarget.none() : const CalendarTarget.none())),
                   ),
+                  if (!_e.target.isNone)
+                    DropdownButtonFormField<CalendarTarget>(
+                      key: const ValueKey('study-target'),
+                      isExpanded: true,
+                      initialValue: _e.target,
+                      items: [for (final t in targets) if (!t.isNone) DropdownMenuItem(value: t, child: Text.verbatim(_targetLabel(t), overflow: TextOverflow.ellipsis))],
+                      onChanged: (v) => setState(() => _e = _e.copyWith(target: v)),
+                    ),
                   const SizedBox(height: 4),
                   Text(
-                    'Each session is also a to-do. The events of the calendars shown in the app count as busy times.',
+                    'Each session is a to-do. The events of the calendars shown in the app count as busy times.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 24),

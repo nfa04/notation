@@ -14,6 +14,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/study_material.dart';
 import '../widgets/paper.dart';
+import '../style/platform_dialog.dart';
 import '../review/study_planner.dart';
 import '../review/study_schedule.dart';
 import '../review/study_progress.dart';
@@ -34,6 +35,24 @@ Card _flat(BuildContext context, {Key? key, EdgeInsetsGeometry margin = EdgeInse
 }
 
 /// A plan as a whole: how far it is, its parts with their progress and summaries, and every session by day (done, missed, to come).
+/// Asks whether to delete the plan [entry], and deletes it when the answer is yes. The answer is whether it was deleted.
+Future<bool> confirmDeletePlan(BuildContext context, StudyPlanner planner, StudyPlanEntry entry) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => PlatformAlertDialog(
+      title: Text.verbatim(tr('Delete the plan "{name}"?', {'name': entry.name})),
+      content: Text('The sessions that are still to come are taken off your calendar and your to-dos. What you did stays.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
+        FilledButton(key: const ValueKey('study-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text('Delete')),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  await planner.remove(entry.id);
+  return true;
+}
+
 class StudyPlanDetail extends StatefulWidget {
   final StudyPlanner planner;
   final String planId;
@@ -133,6 +152,18 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
       appBar: AppBar(
         leading: widget.onBack == null ? null : BackButton(onPressed: widget.onBack),
         title: Text.verbatim(e.name),
+        actions: [
+          IconButton(
+            key: ValueKey('plan-delete-${e.id}'),
+            tooltip: tr('Delete the plan'),
+            icon: const Icon(Symbols.delete),
+            onPressed: () async {
+              if (!await confirmDeletePlan(context, planner, e) || !context.mounted) return;
+              final back = widget.onBack;
+              back != null ? back() : Navigator.maybePop(context);
+            },
+          ),
+        ],
       ),
       body: ListView(key: const ValueKey('plan-detail'), padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         if (progress.next != null) _nextUp(context, e, progress.next!, now),

@@ -56,9 +56,9 @@ class AiActions {
     final answer = await ai.flashcards(text, count);
     final cards = parseFlashcards(answer);
     if (cards.isEmpty) return tr('The model did not make any flashcards');
-    final before = {for (final c in await cardsRepo.due(now: DateTime(9999), source: noteId)) c.id};
+    final before = {for (final c in await cardsRepo.due(now: DateTime(9999), source: noteId, allNew: true)) c.id};
     final added = await cardsRepo.addAll(noteId, cards.length > count ? cards.sublist(0, count) : cards, now: _hub.now());
-    final fresh = [for (final c in await cardsRepo.due(now: DateTime(9999), source: noteId)) if (!before.contains(c.id)) c.id];
+    final fresh = [for (final c in await cardsRepo.due(now: DateTime(9999), source: noteId, allNew: true)) if (!before.contains(c.id)) c.id];
     if (fresh.isNotEmpty) _hub.log.willUndo('cards', {'ids': fresh});
     return added == 0 ? tr('The cards of this note are kept already') : trCount(added, 'Kept 1 new flashcard', 'Kept {n} new flashcards');
   }

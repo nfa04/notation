@@ -138,12 +138,12 @@ void main() {
         exam: DateTime(2026, 6, 15),
         units: units,
         time: StudyTime.daily(evenings),
-        practice: {for (final u in units) u.id: (mistakes: 0, quiz: true)},
+        practice: {for (final u in units) u.id: (mistakes: 0, quizzes: 1)},
         recall: {units[0].id: 0.3, units[1].id: 0.95, units[2].id: null},
       );
       expect([for (final u in units) of(s, WorkKind.review, u.id)], [32, 15, 21], reason: '21 x 1.5, 21 x 0.7, as it was');
       expect([for (final u in units) of(s, WorkKind.quiz, u.id)], [15, 7, 10], reason: '10 minutes of quiz, scaled the same way');
-      final plain = scheduleStudy(now: now, exam: DateTime(2026, 6, 15), units: units, time: StudyTime.daily(evenings), practice: {for (final u in units) u.id: (mistakes: 0, quiz: true)});
+      final plain = scheduleStudy(now: now, exam: DateTime(2026, 6, 15), units: units, time: StudyTime.daily(evenings), practice: {for (final u in units) u.id: (mistakes: 0, quizzes: 1)});
       expect([for (final u in units) of(plain, WorkKind.review, u.id)], [21, 21, 21]);
     });
 

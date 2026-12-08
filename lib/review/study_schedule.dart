@@ -130,13 +130,14 @@ class StudySchedule {
 }
 
 /// What there is to practise in a unit besides learning and going over it: the maths mistakes that were kept as flashcards and are not
-/// known well yet, and whether there are enough facts of it in a knowledge graph for a quiz.
-typedef UnitPractice = ({int mistakes, bool quiz});
+/// known well yet, and in how many steps it is quizzed (0: no quiz; see `quizSteps`).
+typedef UnitPractice = ({int mistakes, int quizzes});
 
-/// The practice of a unit as pieces of work: a few minutes a mistake (5 to 15), and 10 minutes for a quiz.
-List<(WorkKind, int)> practiceMinutes(UnitPractice p) => [
-      if (p.mistakes > 0) (WorkKind.mistakes, (3 * p.mistakes).clamp(5, 15)),
-      if (p.quiz) (WorkKind.quiz, 10),
+/// The practice of a unit as pieces of work: a few minutes a mistake (5 to 15), and 10 minutes for each step of its quiz (the share
+/// of the quiz each step is, as [SessionItem.from]..[SessionItem.to]).
+List<(WorkKind, int, double, double)> practiceMinutes(UnitPractice p) => [
+      if (p.mistakes > 0) (WorkKind.mistakes, (3 * p.mistakes).clamp(5, 15), 0.0, 1.0),
+      for (var i = 0; i < p.quizzes; i++) (WorkKind.quiz, 10, i / p.quizzes, (i + 1) / p.quizzes),
     ];
 
 /// How much more or less going over and practice a unit is given for the chance of remembering it on the day of the exam ([recall]): a
@@ -261,8 +262,8 @@ StudySchedule scheduleStudy({
       review.add(_Piece(WorkKind.review, u, p.reviewed.clamp(0, 1), 1, (u.reviewMinutes * factor * speed * (1 - p.reviewed.clamp(0, 1))).round()));
       final extra = practice[u.id];
       if (extra != null) {
-        for (final (kind, minutes) in practiceMinutes(extra)) {
-          review.add(_Piece(kind, u, 0, 1, (minutes * factor * speed).round()));
+        for (final (kind, minutes, from, to) in practiceMinutes(extra)) {
+          review.add(_Piece(kind, u, from, to, (minutes * factor * speed).round()));
         }
       }
     }
@@ -380,7 +381,11 @@ String itemText(SessionItem item, StudyUnit? unit) {
     case WorkKind.mistakes:
       return tr('Do the lines you got wrong again: {part}', {'part': unit?.title ?? tr('A part that was taken out of the plan')});
     case WorkKind.quiz:
-      return tr('Quiz yourself: {part}', {'part': unit?.title ?? tr('A part that was taken out of the plan')});
+      final part = unit?.title ?? tr('A part that was taken out of the plan');
+      if (item.from <= 1e-6 && item.to >= 1 - 1e-6) return tr('Quiz yourself: {part}', {'part': part});
+      // (a step of a quiz cut in steps of the same size)
+      final steps = (1 / (item.to - item.from)).round();
+      return tr('Quiz yourself: {part} (step {step} of {steps})', {'part': part, 'step': (item.from * steps).round() + 1, 'steps': steps});
     case WorkKind.learn:
     case WorkKind.review:
       final title = unit?.title ?? tr('A part that was taken out of the plan');
