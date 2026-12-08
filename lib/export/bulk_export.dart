@@ -19,8 +19,8 @@ enum BulkFormat {
   pdf,
   markdown,
 
-  /// The note file (`.uninote`), which opens again as a note.
-  uninote,
+  /// The Notation file (`.notation`), which opens again as a note.
+  notation,
 }
 
 /// A note to export and the folders (names, outermost first) it goes into below the destination.
@@ -192,7 +192,7 @@ class BulkExporter {
       case BulkFormat.markdown:
         final out = await exporter.exportMarkdown(id);
         return (bytes: out.bytes, extension: out.extension);
-      case BulkFormat.uninote:
+      case BulkFormat.notation:
         final bytes = await files?.exportBytes(id);
         if (bytes == null) throw ExportException(tr('The note could not be saved as a file'));
         return (bytes: bytes, extension: noteFileExtension);

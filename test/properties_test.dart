@@ -138,7 +138,7 @@ void main() {
   });
 
   group('the note file', () {
-    test('properties (and a removal) go through a .uninote and come back', () async {
+    test('properties (and a removal) go through a .notation and come back', () async {
       final files = NoteFileService(repo, supportDirectory: () async => root);
       final id = await repo.createNote(title: 'N');
       await repo.properties.set(id, 'Status', PropertyType.select, 'todo');

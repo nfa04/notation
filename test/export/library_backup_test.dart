@@ -376,7 +376,7 @@ void main() {
     }
     // each note file leaves memory as soon as it is in the zip
     lib.backup.onEntryWritten = (entry, bytes) {
-      if (entry.endsWith('.uninote')) lib.files.live--;
+      if (entry.endsWith('.notation')) lib.files.live--;
     };
     final path = '${root.path}/big.notationbackup';
     final summary = await lib.backup.write(path, passphrase: 'pw');

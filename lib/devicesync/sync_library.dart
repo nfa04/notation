@@ -396,7 +396,7 @@ class _SyncState {
 }
 
 /// The notes, folders and settings of this device, for syncing: what there is ([manifest]), what to take from another device
-/// ([plan]), and taking it in. Notes travel as note files (`.uninote`), so everything in a note goes with it.
+/// ([plan]), and taking it in. Notes travel as note files (`.notation`), so everything in a note goes with it.
 ///
 /// A locked note is part of it as its sealed lock only (see [SealedLock] and docs/profile-sync.md): the content never leaves a device in
 /// plain. A note, folder or setting is replaced by the newer one; when a note was changed on

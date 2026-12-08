@@ -85,7 +85,7 @@ class _Table {
   const _Table(this.name, this.key, {this.time = const [], this.skip = const [], this.afterNotes = false});
 }
 
-/// What the whole-library backup carries, besides the notes themselves (`notes/<id>.uninote`, their places in `tables/notes_meta`,
+/// What the whole-library backup carries, besides the notes themselves (`notes/<id>.notation`, `.uninote` in older backups, their places in `tables/notes_meta`,
 /// and the lock records of locked notes in `locks/<id>.json`).
 ///
 /// LEFT OUT, and why:
@@ -137,11 +137,11 @@ bool isSecretSetting(String key) {
       k.endsWith('_links');
 }
 
-/// The whole library in one file, and back: every note (one `.uninote` file each, written one at a time straight into the zip, so the
+/// The whole library in one file, and back: every note (one `.notation` file each, written one at a time straight into the zip, so the
 /// memory used does not grow with the library), the locked ones as their sealed records, and the other tables of the app (see
 /// [_tables]). With a passphrase the whole zip is sealed ([BackupSeal]).
 ///
-/// The file is a zip: `backup.json` first (the manifest), then `notes/<id>.uninote`, `locks/<id>.json`, `tables/<name>/<n>.jsonl`,
+/// The file is a zip: `backup.json` first (the manifest), then `notes/<id>.notation`, `.uninote` in older backups, `locks/<id>.json`, `tables/<name>/<n>.jsonl`,
 /// and `report.json` last (what could not be written). Restoring first checks the file as a whole (the passphrase, every piece of the
 /// seal, every entry's checksum) and touches the library only after that.
 class LibraryBackup {

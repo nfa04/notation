@@ -92,7 +92,7 @@ void main() {
       expect(back.strokes[0]!.single.label!.text, 'depends on');
     });
 
-    test('a .uninote file keeps the board, its cards and the labelled connector', () {
+    test('a .notation file keeps the board, its cards and the labelled connector', () {
       final parsed = decodeNoteFile(encodeNoteFile(NoteFileParts(_board())));
       final n = parsed.note;
       expect(n.pageFormat, PageFormat.board);

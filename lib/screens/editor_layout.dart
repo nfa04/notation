@@ -451,7 +451,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (widget.noteFiles != null && _on(Feature.noteFiles)) ...[
         IconButton(
           key: const ValueKey('save-note-file'),
-          tooltip: tr('Save this note as a file (.uninote), to keep or to open on another device'),
+          tooltip: tr('Save this note as a Notation file (.notation), to keep or to open on another device'),
           icon: const Icon(Symbols.save_alt_rounded, size: 20),
           onPressed: () => saveNoteAsFile(context, widget.noteFiles!, widget.noteId, _titleController.text, beforeExport: _saveNow),
         ),

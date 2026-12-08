@@ -458,7 +458,7 @@ void main() {
     });
 
     // ---- the recording
-    await step('6 a note with a recording: panel, export to .uninote, deliberate import', () async {
+    await step('6 a note with a recording: panel, export to .notation, deliberate import', () async {
       final wav = wavFromMuLaw(Uint8List.fromList(List.filled(24000, 0xFF)), 8000);
       final a = await audio.add(fixedId, wav, title: 'Lecture 1', duration: const Duration(seconds: 3));
       await audio.saveMarks(fixedId, a.id, [SoundMark('tb-$fixedId', 0, 1000)]);

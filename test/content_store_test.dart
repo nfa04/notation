@@ -271,7 +271,7 @@ void main() {
       await repo.saveNote(note);
       final whole = (await files.exportBytes(id))!;
 
-      final out = File('${root.path}/streamed.uninote');
+      final out = File('${root.path}/streamed.notation');
       expect(await files.exportTo(id, out.path), isTrue);
       expect(File('${out.path}.part').existsSync(), isFalse);
       Map<String, Uint8List> entries(Uint8List zip) => {
@@ -291,9 +291,9 @@ void main() {
       final ok = await files.exportToSink(id, _Collect(chunks));
       expect(ok, isTrue);
       expect(entries(Uint8List.fromList(chunks))['source.pdf'], pdf.readAsBytesSync());
-      expect(await files.exportTo('missing', '${root.path}/none.uninote'), isFalse);
-      expect(File('${root.path}/none.uninote').existsSync(), isFalse);
-      expect(File('${root.path}/none.uninote.part').existsSync(), isFalse);
+      expect(await files.exportTo('missing', '${root.path}/none.notation'), isFalse);
+      expect(File('${root.path}/none.notation').existsSync(), isFalse);
+      expect(File('${root.path}/none.notation.part').existsSync(), isFalse);
       await db.close();
     });
   });

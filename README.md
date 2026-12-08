@@ -55,7 +55,7 @@ The downloads of `builds.yml` are under *Artifacts* on the run page and are kept
 The language models, the handwriting and speech models and the dictionaries are downloaded from inside the app when
 a feature that needs one is first used (Settings → AI and models); none is bundled.
 
-## Note files (`.uninote`)
+## Note files (`.notation`)
 
 A note can be saved as a single file: a ZIP archive with `manifest.json` (text, text boxes,
 highlights, page setup), `strokes.bin` (packed pen strokes), `source.pdf` for a note made from a
@@ -64,10 +64,14 @@ PDF, and `media/` for pictures. The exact layout is documented at the top of
 menu), open one from the dashboard or a folder's menu, or add the automation "Save the note as a
 file" (Automations tab) to have a file written by itself, into a folder, when a note was changed.
 
+The file is a Notation file (`.notation`). Files from earlier versions (`.uninote`) open the same way, and what is written now
+still carries `"format": "uninote"` in its manifest, so an older app opens it too (use "Open file"). Inside the cloud folder the
+notes keep the name `.uninote`, because devices on an older version look for them under it.
+
 ### Backing up the whole library
 
 Settings, Data: "Back up now" writes the whole library into one file (`notation-backup-<time>.notationbackup`, a ZIP):
-`backup.json` (what is in it), `notes/<id>.uninote` for every note (also the ones in the trash; written one at a time straight
+`backup.json` (what is in it), `notes/<id>.notation` for every note (also the ones in the trash; written one at a time straight
 into the file, so the memory used does not grow with the library), `locks/<id>.json` for locked notes (only their sealed record: a
 locked note is never written out in plain), and `tables/<name>/<n>.jsonl` for folders, tags, tasks, reminders, flashcards and their
 log, saved graphs, own calendars and events, followed calendars, templates, styles and the settings. Passwords, keys, the data keys of
@@ -307,7 +311,7 @@ counted up from all false or down from all true, `1 0` or `T F`; it says whether
 rows that are true and false, the shortest sum of products and product of sums (Quine-McCluskey, up to ten letters) and the canonical forms. *Copy as Markdown / LaTeX* copies the table, *Put on the
 page* makes a table text box (the written document: a Markdown table at the cursor; up to 64 rows).
 
-**Text that runs on from page to page** (`lib/screens/text_chain.dart`, `editor_text_chains.dart`, `TextBoxController`): *Continue on next page* in a text box's tools, or pulling the box's corner past the end of its page, splits it into linked frames (a page is added in a PDF when there is none). The text of a chain is the text of its first frame (chain id and order are stored on the boxes, schema 72, `.uninote` `chain`; one text that merges between devices as before); later frames store no text and show the part that does not fit before them, cut at the end of a Markdown source line (not inside a fenced block or a table while another place fits), and an old version of the app shows them as empty boxes. Deleting a middle frame lets its text flow on, deleting the first frame moves the whole text into the next one; PDF and picture exports draw each frame's part on its page, Markdown, search and the handwriting layer see the text once.
+**Text that runs on from page to page** (`lib/screens/text_chain.dart`, `editor_text_chains.dart`, `TextBoxController`): *Continue on next page* in a text box's tools, or pulling the box's corner past the end of its page, splits it into linked frames (a page is added in a PDF when there is none). The text of a chain is the text of its first frame (chain id and order are stored on the boxes, schema 72, `.notation` `chain`; one text that merges between devices as before); later frames store no text and show the part that does not fit before them, cut at the end of a Markdown source line (not inside a fenced block or a table while another place fits), and an old version of the app shows them as empty boxes. Deleting a middle frame lets its text flow on, deleting the first frame moves the whole text into the next one; PDF and picture exports draw each frame's part on its page, Markdown, search and the handwriting layer see the text once.
 
 **Statistics** (`lib/algebra/statistics.dart`, the sample mean in `latex_parser.dart`):
 - *Values and their mean.* `x_i` inside a sum is the i-th value of some data (the same made-up data on both sides of a line), so
@@ -413,7 +417,7 @@ playing sound shows ticks where lines were written. (`lib/audio/lecture_recorder
 `lib/screens/editor_lecture.dart`, ticks in `audio_panel.dart`.) The microphone is never started by a
 rule: it needs this button. For a lecture, rules on *A note is closed* in a folder can make flashcards, an outline and a summary afterwards.
 
-A note file (`.uninote`) and a library backup carry a recording together with its marks (`media/audio/<id>.marks.json`), so a note exported and opened again, or
+A note file (`.notation`) and a library backup carry a recording together with its marks (`media/audio/<id>.marks.json`), so a note exported and opened again, or
 restored from a backup, keeps the follow-along (marks of lines that are no longer in the note are dropped; an older app ignores the entry).
 
 The recordings and their marks follow the note to the person's other devices (a lecture recorded on the tablet plays, with its lit lines, on the laptop),
@@ -554,7 +558,7 @@ or all of them together. Both go through `AiService.generate` with a form that i
 provider works; a model that has to be downloaded first is offered for download in the dialog, as for summaries. The text model cannot see the
 page, so there is no sketch clean-up by the assistant; nothing of the note is sent to it, only what is typed in the dialog.
 
-**Export a folder or several notes.** The menu of a folder (*Export folder...*) and the selection bar of the dashboard and the folder view (*Export*) write many notes at once, without opening them: one PDF, one Markdown file or one note file (`.uninote`) each, or all as one PDF, into a folder you pick. A folder keeps its subfolders as folders, titles that are the same get " (2)", locked notes are skipped and listed, and a note that fails is listed at the end while the rest go on. A progress window with Cancel stays open, and one note is made at a time. The logic is in `lib/export/bulk_export.dart` (`BulkExporter`), on top of `NoteExportService` and `NoteFileService.exportBytes`.
+**Export a folder or several notes.** The menu of a folder (*Export folder...*) and the selection bar of the dashboard and the folder view (*Export*) write many notes at once, without opening them: one PDF, one Markdown file or one note file (`.notation`) each, or all as one PDF, into a folder you pick. A folder keeps its subfolders as folders, titles that are the same get " (2)", locked notes are skipped and listed, and a note that fails is listed at the end while the rest go on. A progress window with Cancel stays open, and one note is made at a time. The logic is in `lib/export/bulk_export.dart` (`BulkExporter`), on top of `NoteExportService` and `NoteFileService.exportBytes`.
 
 **Filling in PDF forms.** The form fields of an imported PDF (AcroForm: text, checkboxes, radio buttons, drop-downs and lists) are read apart from the page's picture (a `PageJobKind.forms` job; `lib/pdf/pdf_forms.dart`, which reads the file with `pdf_overlay`'s `readFormFields`, since pdfrx has no form API; not on the web) and shown over the page by `PdfFormLayer`, with their state in `PdfFormsController`. In the select mode a tap fills a field in (a text field is written in where it is, a checkbox or radio button is switched, a choice opens a menu); what was filled in is drawn over the field in every mode, and the pen always writes (the layer is below the one the pen writes through). The values are the note's (`NoteData.formValues`, column `notes.form_values` from schema version 71, `formValues` in the note file, element kind `field` in `Replica` so they sync and merge per field), by a key that is the field's name in the first file and `<file>:<name>` in the others of a note with several PDFs. The PDF export writes them into the file's fields (`mergeOverlay(formValues:)`, appearances included, the fields stay fillable); the menu beside the export button (shown for a PDF with fields) has *Flatten form fields*, which draws every widget into its page and removes the form (`flattenForms:`). A note made of several PDFs loses the fields of every file but the first when PDFium puts the pages together, so there what was filled in is written into the pages as plain content (`formMarks:`) and the form is flattened. Not done: free text in an editable drop-down, filling in while the pen mode is on (switch to select), signature and push-button fields.
 
@@ -647,7 +651,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   of the brush menu. Every kind of brush - ink, roller, soft, charcoal, stamp (dabs of dots, stars, leaves...), and a *mix* of two of them - is a set of numbers with sliders (or typed in), an *Advanced* part under headings (pressure and speed as curves you drag, own start and end, hand wobble, colour that varies or runs along the line - gradient, rainbow, fade, shade by pressure - dashes and dots, shadow, glow and border, a darkening blend) and a live line; *Start from* takes the
   numbers of a brush the app comes with or a ready-made effect. A brush can also be copied as a line of text and pasted on another device, and saved as a copy of itself. A brush is a `.strokedesc` file (JSON: `format`, `version`, `name`, `kind`, `params`) that can be exported and
   imported. A line keeps the id of its brush, which is made of the numbers, so changing a brush makes a new one and old lines keep their look. The
-  `.uninote` file takes the designed brushes its lines use along as `brushes/<id>.strokedesc` and a device that opens it keeps them (out of the
+  `.notation` file takes the designed brushes its lines use along as `brushes/<id>.strokedesc` and a device that opens it keeps them (out of the
   menu until the person adds them); the library travels with the profile like the other settings. The brushes that come with the app are held to
   their exact look by `test/brush_look_frozen_test.dart`.
 - **Symmetry drawing** (`lib/models/symmetry.dart`, `editor_symmetry.dart`): a mirror (left-right, up-down, both), turns around the centre of the page
@@ -917,7 +921,7 @@ session is on (`FolderSync.pullNote`; an open note is otherwise left alone by a 
   have almost the same shape, so changing the size looked like it did nothing.) The pages of an imported PDF are still fitted to 800.
   The previews and the history use the same width.
 - **Infinite canvas.** "Infinite canvas" in *New note from a template* makes a note that is one surface without edges instead of pages
-  (`PageFormat.infinite`, so the note keeps it in the database, the `.uninote` file and a live session like any other page setup; an
+  (`PageFormat.infinite`, so the note keeps it in the database, the `.notation` file and a live session like any other page setup; an
   older version of the app opens such a note as an A4 page). Pen, shapes, lasso, text boxes, pictures, tables, undo, find and live
   work are the ones of a page, because everything is on page 0 of the note: the surface is 100,000 units square (some hundred A4
   sheets each way) and a new canvas starts in the middle of it. It is seen through a window (`editor_canvas.dart`) that a finger drags
@@ -936,7 +940,7 @@ session is on (`FolderSync.pullNote`; an open note is otherwise left alone by a 
   above; an older version of the app opens a board as an A4 page). "Add a note card" in the Insert tools asks for a note (the picker of
   the split view) and puts a card in view. A card is **not a new element kind**: it is a text box whose whole text is one note link,
   `[title](note:id)` (`lib/models/note_card.dart`). So it is moved, resized, grouped, put on layers, saved, synced (`box:` elements),
-  merged (`NoteDelta`), written to `.uninote` and linked by the connector tool like any text box, no schema change, and
+  merged (`NoteDelta`), written to `.notation` and linked by the connector tool like any text box, no schema change, and
   `LinkRepository.linksTo` finds it, so a note on a board lists the board among its backlinks. On a board such a box is drawn as a card
   (`board_card.dart`, `editor_board.dart` hooks into `_floatingTextBoxBody`): the note's title **read live** (`BoardController`, which
   listens to `NoteRepository.changes`; the title in the link is only the one from when the card was made and is not shown), a few words
@@ -1015,7 +1019,7 @@ first version from which the thing looked the way it does ever after. A legend g
 whom) came in then, and *Written text, line by line* does the same for the lines of the written document. It goes through the
 versions of the branch, after the ones it began from; the first run reads them all (with a progress bar), later ones are quick.
 
-A version is the note's `.uninote` file without its PDF and pictures. Those are kept once, by their checksum, in
+A version is the note's `.notation` file without its PDF and pictures. Those are kept once, by their checksum, in
 `versions/blobs/` of the app's storage, so many versions of a note made from a big PDF hold the PDF once. Files no
 version needs any more are removed; so are the versions of a note that is deleted for good.
 
@@ -1137,7 +1141,7 @@ Markdown export keeps the `![[...]]` text; the PDF, Word and HTML exports write 
 *Tags...* in the menu of a note gives it tags (`school/maths` nests; `#`, capitals and spaces are cleaned up). The folder list has a *Tags*
 part with the tags nested as deep as they go; choosing one shows the notes with it or with a tag nested under it. *Manage tags*
 renames a tag (with the tags under it; a name that exists already merges the two) or takes it off every note. `lib/tags/`,
-`lib/data/tag_repository.dart`. (Tags are kept on the device; they are not in the `.uninote` file.)
+`lib/data/tag_repository.dart`. (Tags are kept on the device; they are not in the `.notation` file.)
 
 ## Properties and views
 
@@ -1145,7 +1149,7 @@ A row of chips above every open note holds its **properties**: typed `key: value
 date, checkbox, select, multi-select and link to a note. *Add a property* asks for a name (the names already used elsewhere are offered, and
 choosing one takes its type), the type and the value (a select offers the values used before). A chip opens the property to change or remove it.
 They are kept in the table `note_properties` (schema step 70; the value is always TEXT, a number too, so no integer size matters in a browser)
-and travel inside the note's `.uninote` file (`manifest.json`, `properties`), so the device sync, the cloud folder, a single-note export and the
+and travel inside the note's `.notation` file (`manifest.json`, `properties`), so the device sync, the cloud folder, a single-note export and the
 library backup carry them. Every property has its own version (`Hlc`): two devices that changed different properties of one note keep both, the
 newest version of one key wins, and a removal is kept as a mark so that it travels (`lib/devicesync/note_merge.dart`, `mergeProperties`).
 `lib/properties/`, `lib/data/property_repository.dart`, `lib/widgets/note_properties_strip.dart`.
@@ -1295,7 +1299,7 @@ A line no font can show stays as it was. The PDF is replaced as a whole and Undo
 ## Sound kept with a note
 
 * **Recordings**: *Record a meeting* and *Dictate* have a *Keep the sound with the note* choice. The sound is stored small (G.711 mu-law
-  WAV at 8 kHz: about 29 MB an hour) and travels in the note's `.uninote` file (`media/audio/`); an encrypted note puts it in its sealed block.
+  WAV at 8 kHz: about 29 MB an hour) and travels in the note's `.notation` file (`media/audio/`); an encrypted note puts it in its sealed block.
 * **The note read into a sound file**: in the *Sound* panel (headphones in the top bar). It needs a voice that can write a file: on Linux
   `espeak-ng`; the voices that play straight to the speaker (Windows, macOS, Android, iOS through `flutter_tts`) cannot, and the button says so.
 * The panel plays, pauses and moves within each sound, names and deletes it. Playback uses `just_audio` on Android, iOS and macOS, and `ffplay`,

@@ -74,7 +74,7 @@ workflow runs it and warns (never fails) when the first frame is later than 4 s.
 
 | Folder | What it does |
 |---|---|
-| `data/` | SQLite stores, the `.uninote` file format (`note_file.dart`), note import/export, PDF notes |
+| `data/` | SQLite stores, the `.notation` file format (`note_file.dart`), note import/export, PDF notes |
 | `models/`, `painters/` | Strokes, text boxes, highlights, shapes, and how a page is drawn |
 | `screens/` | Every screen and dialog; `editor_*.dart` are parts of the note editor |
 | `ai/` | Providers (on device Qwen, OpenAI-compatible), prompts, the document assistant, the all-notes retrieval (`note_knowledge.dart`), things the AI makes of a note (`note_ai.dart`) |
@@ -135,7 +135,7 @@ The strip above a note is added by `main_shell.dart` around the editor (not insi
 * **Long work is cancellable** (`AiCancel`) and reports progress; work that must survive leaving a screen belongs to
   a service, not to the screen's `State` (the graph run and the lock timer are examples).
 * **Nothing is generated on its own that costs much** (the graph, the facts, summaries): a button starts it, and what was
-  made is kept (database and `.uninote` file) so it is not made twice.
+  made is kept (database and `.notation` file) so it is not made twice.
 * **Privacy by default.** Models run on the device; the cloud provider is opt-in and its key is in the system's secure
   storage. Locked notes are not read by the AI, the search, the graph or the previews.
 
@@ -193,7 +193,7 @@ The reference for typing is a document of 100 pages (140 KB of mixed text) on a 
 `PROFILE_TABLET=1` measures it. One `TextField` cannot do that at this length: a key lays out and paints all of the text.
 
 `PROFILE_ONLY=save` follows a save while a document of 5, 40 and 140 KB is written (a save does not grow with the document: the screen stands
-still 6 to 9 ms at the median on a desktop at any of them), and `PROFILE_ONLY=export` makes a PDF, pictures, a `.uninote` file, a Word file and
+still 6 to 9 ms at the median on a desktop at any of them), and `PROFILE_ONLY=export` makes a PDF, pictures, a `.notation` file, a Word file and
 a web page and says for each how long it took and how long the main isolate was busy at a stretch (the screen stood still).
 `PROFILE_ONLY=pdfscroll` scrolls through imported PDFs (see "The pages of an imported PDF").
 
@@ -217,7 +217,7 @@ Switches, sliders, check boxes and spinners are made with their `.adaptive` cons
 
 1. Put the logic in a service or a pure function, with its outside world behind an interface.
 2. If it keeps data: a table (or column) and a migration in `database_schema.dart`, access in a repository.
-3. If it should travel with a note: a field in the `.uninote` manifest (`note_file.dart`), read and written by
+3. If it should travel with a note: a field in the `.notation` manifest (`note_file.dart`), read and written by
    `note_file_service.dart`. Old files without the field must still open.
 4. Wire the service in `main()`, add it to the fitting bundle in `app_services.dart` (nullable, with a flat getter) and read it from `AppScope`; a leaf widget may take it as a nullable parameter.
 5. Words in English in the code, a line in `german.dart`.
@@ -294,11 +294,11 @@ render object for the whole layer, taking part in the selection as a `Selectable
 
 ### A note with several PDFs
 
-A note can hold more than one PDF, each kept as its own file (never merged). `NotePdfs` (`lib/data/note_pdfs.dart`) is the files plus a page table: page `n` of the note is `layout[n]`, a reference to page `p` of file `f` (or a blank notebook page). Moving, deleting or inserting pages in such a note only changes the table (`_reshapeTable`), so pages can be put in any order across files and nothing is rewritten; the file of a deleted page keeps it, hidden. A note with one PDF has no table and works as it always did; adding a second PDF turns it into one (and undo turns it back). `NotePdfDocument` composes the pages of the open files for the editor, so rendering, words, zoom and export read `pages[n]` as before. Stored in `notes.pdf_files` (the first file is also in `pdf_name`/`pdf_path`/`pdf_sha256`) and in `.uninote` as `source.pdf` plus `pdfs/<n>.pdf`. Only PDF export gets one PDF made by `combinePdfFiles`.
+A note can hold more than one PDF, each kept as its own file (never merged). `NotePdfs` (`lib/data/note_pdfs.dart`) is the files plus a page table: page `n` of the note is `layout[n]`, a reference to page `p` of file `f` (or a blank notebook page). Moving, deleting or inserting pages in such a note only changes the table (`_reshapeTable`), so pages can be put in any order across files and nothing is rewritten; the file of a deleted page keeps it, hidden. A note with one PDF has no table and works as it always did; adding a second PDF turns it into one (and undo turns it back). `NotePdfDocument` composes the pages of the open files for the editor, so rendering, words, zoom and export read `pages[n]` as before. Stored in `notes.pdf_files` (the first file is also in `pdf_name`/`pdf_path`/`pdf_sha256`) and in `.notation` as `source.pdf` plus `pdfs/<n>.pdf`. Only PDF export gets one PDF made by `combinePdfFiles`.
 
 * **Editing inside a PDF** (document mode, translate with PDF): `NotePdfEditor` (`lib/pdf/note_pdf_editor.dart`) works by page number of the note and sends each call to the file the table says, opening a file's `PdfContentEditor` when one of its pages is first edited. An edit writes a new version of that file only (`_showTableFile`); the other files and the table stay. Undo of an edit is `(old path, old sha, new path)`. `_fileHeads` maps the path a file had to the file it is now, so a step taken back or redone later (an add/remove/reorder, which hold the table as it was) still finds the edited file (`_applyTable` resolves through it).
 * **Live sessions**: `SharedPdf` carries the other files (`more`) and the table (`layout`). The whole set goes on welcome, on adding/removing/replacing files and on undo of those; a new order of pages alone is the small `PdfLayoutChange` (`layout` message: the order plus the page count of each file, applied only to a note with the same files). A guest of any kind (open editor, headless note, a note made from the welcome) ends with the same files and table; a table can turn into one PDF and back. An edit of a PDF's own text (or its undo, or a translation) is announced 0.7 s after the last change as the whole set (`_announcePdfContent`, one file or several), so a run of edits sends the files once.
-* **Sync and copies** go through the `.uninote` file. A restore into a note keeps the PDF files it has when the same checksum comes again (so a changed order of pages writes nothing); eight 4 MB files export in about 0.2 s and restore in 0.4 s.
+* **Sync and copies** go through the `.notation` file. A restore into a note keeps the PDF files it has when the same checksum comes again (so a changed order of pages writes nothing); eight 4 MB files export in about 0.2 s and restore in 0.4 s.
 
 
 ## Live sessions: texts that are merged, and lines that are seen while they are drawn

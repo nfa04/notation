@@ -78,7 +78,7 @@ enum Feature {
   automations(FeatureGroup.organising, 'Automations', 'Rules that sort, title and file notes by themselves.', Symbols.bolt),
   history(FeatureGroup.organising, 'History', 'Earlier versions of a note, to compare and go back to.', Symbols.history),
   live(FeatureGroup.organising, 'Working together', 'Live sessions and shared copies of notes with other people.', Symbols.group),
-  noteFiles(FeatureGroup.organising, 'Note files', 'Save a note as a file (.uninote) and open one.', Symbols.save_alt_rounded);
+  noteFiles(FeatureGroup.organising, 'Note files', 'Save a note as a Notation file (.notation) and open one.', Symbols.save_alt_rounded);
 
   final FeatureGroup group;
   final String title;

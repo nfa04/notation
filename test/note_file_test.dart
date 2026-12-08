@@ -366,7 +366,7 @@ void main() {
 
     test('a note, with its PDF and pictures, can be saved to a file and opened again as a new note', () async {
       final id = await richNote();
-      final out = '${root.path}/week1.uninote';
+      final out = '${root.path}/week1.notation';
       expect(await service.exportTo(id, out), isTrue);
       expect(File('$out.part').existsSync(), isFalse); // written whole, then put in place
       expect(File(out).lengthSync(), greaterThan(100));
@@ -389,6 +389,24 @@ void main() {
       expect((await repo.loadNote(id))!.strokes[0]!.length, 2); // the original is as it was
     });
 
+    test('a file made now is a .notation file whose manifest still says "uninote", and an older .uninote file opens as before', () async {
+      final id = await richNote();
+      expect(noteFileExtension, 'notation');
+      expect(noteFileExtensions, containsAll(['notation', 'uninote']));
+      final fresh = '${root.path}/fresh.$noteFileExtension';
+      expect(await service.exportTo(id, fresh), isTrue);
+      final m = jsonDecode(utf8.decode(ZipDecoder().decodeBytes(File(fresh).readAsBytesSync()).first.content)) as Map;
+      expect(m['format'], 'uninote'); // an older app refuses any other value
+      expect(NoteFileService.fileNameFor('Week', 'abc-12345678'), endsWith('.notation'));
+      final old = '${root.path}/old.uninote';
+      File(fresh).copySync(old);
+      for (final path in [fresh, old]) {
+        final result = await service.importFile(path);
+        expect(result.warnings, isEmpty);
+        expect((await repo.loadNote(result.noteId))!.title, 'Physics / Week 1');
+      }
+    });
+
     test('a PDF that does not match its checksum is left out, with a warning', () async {
       final id = await richNote();
       final bytes = (await service.exportBytes(id))!;
@@ -403,9 +421,9 @@ void main() {
     });
 
     test('file names are safe and tell notes with one title apart', () {
-      expect(NoteFileService.fileNameFor('Physics / Week 1', 'abc-12345678'), 'Physics _ Week 1 (12345678).uninote');
-      expect(NoteFileService.fileNameFor('', 'xyz'), 'Untitled (xyz).uninote');
-      expect(NoteFileService.fileNameFor('..hidden', 'id12345678'), 'hidden (12345678).uninote');
+      expect(NoteFileService.fileNameFor('Physics / Week 1', 'abc-12345678'), 'Physics _ Week 1 (12345678).notation');
+      expect(NoteFileService.fileNameFor('', 'xyz'), 'Untitled (xyz).notation');
+      expect(NoteFileService.fileNameFor('..hidden', 'id12345678'), 'hidden (12345678).notation');
       expect(NoteFileService.fileNameFor('a' * 200, 'k').length, lessThan(100));
     });
 

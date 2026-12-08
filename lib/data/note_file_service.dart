@@ -31,7 +31,7 @@ class ImportResult {
   const ImportResult(this.noteId, this.title, this.warnings);
 }
 
-/// Notes as `.uninote` files ([noteFileExtension]): making one from a note (by hand, or by the
+/// Notes as `.notation` files ([noteFileExtension]): making one from a note (by hand, or by the
 /// automation "Save the note as a file") and a note from one.
 class NoteFileService {
   final NoteRepository _notes;

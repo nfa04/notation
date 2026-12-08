@@ -451,7 +451,7 @@ class _DashboardViewState extends State<DashboardView> {
         (
           key: 'open-note-file',
           icon: Symbols.file_open,
-          label: tr('Open a note file (.uninote)'),
+          label: tr('Open a Notation file (.notation)'),
           onTap: () async {
             final id = await openNoteFile(context, widget.noteFiles!);
             if (id != null && mounted) widget.onOpenNote(id);

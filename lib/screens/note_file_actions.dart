@@ -13,7 +13,7 @@ import '../l10n/language.dart';
 bool get _phone => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
 /// The file type and extensions to ask a picker for. A phone turns extensions into MIME types and refuses one it does not know
-/// ("uninote") with "Unsupported filter", so there anything can be chosen and what is read decides whether it is the right kind.
+/// ("notation", "uninote") with "Unsupported filter", so there anything can be chosen and what is read decides whether it is the right kind.
 ({FileType type, List<String>? extensions}) pickerFilter(List<String> extensions) =>
     _phone ? (type: FileType.any, extensions: null) : (type: FileType.custom, extensions: extensions);
 
@@ -49,8 +49,8 @@ Future<String?> openNoteFile(BuildContext context, NoteFileService files, {Strin
   try {
     final file = await FilePicker.pickFile(
       dialogTitle: 'Open a note file',
-      type: pickerFilter([noteFileExtension]).type,
-      allowedExtensions: pickerFilter([noteFileExtension]).extensions,
+      type: pickerFilter(noteFileExtensions).type,
+      allowedExtensions: pickerFilter(noteFileExtensions).extensions,
     );
     if (file == null) return null;
     final path = file.path;

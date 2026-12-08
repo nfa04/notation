@@ -27,7 +27,7 @@ import 'safe_names.dart';
 import 'safe_zip.dart';
 import '../l10n/language.dart';
 
-/// The `.uninote` file: one note in one file, to keep, to send, or to open on
+/// The Notation file (`.notation`, earlier `.uninote`): one note in one file, to keep, to send, or to open on
 /// another device. It is an ordinary ZIP archive, so it can be looked into with
 /// any archive tool:
 ///
@@ -40,7 +40,7 @@ import '../l10n/language.dart';
 ///     brushes/<id>.strokedesc   the designed brushes its lines are drawn with (JSON, see [BrushDesc.toJson]), so that they look the
 ///                        same where the brush was never made; <id> is the id of the brush without its `custom:`
 ///
-/// `manifest.json` is JSON with the fields `format` ("uninote"), `version` (1),
+/// `manifest.json` is JSON with the fields `format` ("uninote", kept so that older versions open the file), `version` (1),
 /// `generator`, `exportedAt` and `note` (title, times, page setup, the written
 /// `document` with its `spans`, the `pdf` it comes from, the `themeImage`), then
 /// `textBoxes`, `images` and `highlights` as lists. Positions are in the page space
@@ -58,7 +58,9 @@ import '../l10n/language.dart';
 /// moment of the sound each stroke or text box was written, for the follow-along. A reader that does not know `marks` ignores it.
 /// A reader must ignore fields it does not know; a change that breaks readers
 /// raises `version`.
-const noteFileExtension = 'uninote';
+/// The extension new note files get, and the ones a file may have to be opened (the older `.uninote` still opens).
+const noteFileExtension = 'notation';
+const noteFileExtensions = ['notation', 'uninote'];
 const noteFileVersion = 1;
 
 /// Why a file is not a note file this app can open.
@@ -609,6 +611,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
   };
 
   final manifest = <String, Object?>{
+    // the format name keeps its old spelling: older versions of the app refuse any other value
     'format': 'uninote',
     'version': noteFileVersion,
     'generator': 'Notation',
@@ -870,6 +873,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
   } catch (_) {
     throw NoteFileException(tr('The manifest of this note file cannot be read'));
   }
+  // (the name of the format stayed "uninote" when the file's extension became .notation: older versions read it)
   if (m['format'] != 'uninote') throw NoteFileException(tr('This is not a note file (wrong format)'));
   final version = m['version'];
   if (version is! int || version < 1) throw NoteFileException(tr('The version of this note file is not known'));

@@ -148,7 +148,7 @@ enum AutomationAction {
   addTask('Add a task to the calendar'),
   moveToFolder('Move the note to a folder'),
   sortIntoFolder('Move the note to the folder it fits best (by what it says)'),
-  saveNoteFile('Save the note as a file (.uninote) into a folder'),
+  saveNoteFile('Save the note as a Notation file (.notation) into a folder'),
   convertHandwriting('Convert its handwriting to text'),
   prepareInk('Read the writing and formulas ahead of time, so converting them is instant'),
   indexInk('Read the handwriting of all notes, so that the search finds it'),
