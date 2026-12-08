@@ -17,6 +17,8 @@ import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';
 import '../l10n/language.dart';
 import 'cloud_folder.dart';
+import 'outside_changes.dart' show isNoteFilePath;
+import 'readable_paths.dart';
 import '../devicesync/card_sync.dart';
 
 // These run on another isolate. They are functions of their own, not closures made in a method: a closure carries what its method
@@ -246,9 +248,23 @@ class FolderSync {
   /// The place of a file the manifest names [ref]: in the shared layout the name is from the root of the folder, otherwise from the
   /// directory of the device that published it. A name from a manifest that is not under [syncDir] is not followed (anyone who reaches
   /// a plain folder can write a manifest).
-  String _refPath(_Theirs t, String ref) {
+  ///
+  /// A note of a plain shared folder may also be named from the root (`Biology/Cell structure.notation`: the readable tree, see
+  /// [ReadablePaths]; [note] says the ref is one of a note). That is refused when it is absolute, has an empty or `.`/`..` part, does not
+  /// end in a note file ending, or would land in the directory of a device or of the recordings.
+  String _refPath(_Theirs t, String ref, {bool note = false}) {
     if (!t.rooted) return '${t.dir}/$ref';
-    if (!ref.startsWith('$syncDir/') || ref.contains('..')) throw StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
+    final refused = StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
+    final parts = ref.split('/');
+    if (ref.isEmpty || ref.contains('\\') || parts.any((s) => s.isEmpty || s == '.' || s == '..')) throw refused;
+    if (parts.first == syncDir) {
+      // (only the directories of shared files, never one of a device's own: its manifest and big files are not notes)
+      if (parts.length < 3 || !const {'n', 'g', 'k', 'm', 'a', 'f'}.contains(parts[1])) throw refused;
+      return ref;
+    }
+    if (!note || !isNoteFilePath(ref)) throw refused;
+    if (parts.first == _recordingDirFor(false) || RegExp(r'^x[0-9a-f]{20}$').hasMatch(parts.first)) throw refused;
+    if (parts.length > 1 && [dirOf(deviceId, encrypted: false), for (final d in _others) dirOf(d.id, encrypted: false)].contains(parts.first)) throw refused;
     return ref;
   }
 
@@ -256,8 +272,8 @@ class FolderSync {
 
   /// The shared file [ref] of [t] as it is stored, or null when it is not up there or is not the one the manifest claims: another
   /// device wrote it over after this manifest was written, and its own manifest will say so - like a file that is not up there yet.
-  Future<Uint8List?> _readShared(_Theirs t, String ref) async {
-    final path = _refPath(t, ref);
+  Future<Uint8List?> _readShared(_Theirs t, String ref, {bool note = false}) async {
+    final path = _refPath(t, ref, note: note);
     final raw = await folder.read(path);
     if (raw == null) return null;
     final want = t.hashes[path];
@@ -268,8 +284,11 @@ class FolderSync {
   /// The names of the files of items. In the shared layout they are from the root of the folder and say nothing of the version: the file
   /// of an item is written over. (The name of a note is worked out here and nowhere else.)
   // (the names of the perDevice layout keep `.uninote`: devices on an older version look for notes under that name)
-  String _noteName(String id, int version) => _shared
-      ? (encrypted ? '$syncDir/n/${_mac('note:$id').substring(0, 24)}' : '$syncDir/n/${_safe(id)}.$noteFileExtension')
+  ///
+  /// A plain note of the shared layout is at its place in the readable [tree] (`Biology/Cell structure.notation`); one that is not in it -
+  /// locked, in the trash, or a note that is only listed here - stays under [syncDir], and so does every note when there is no tree.
+  String _noteName(String id, int version, {ReadablePaths? tree}) => _shared
+      ? (encrypted ? '$syncDir/n/${_mac('note:$id').substring(0, 24)}' : (tree?.notes[id] ?? '$syncDir/n/${_safe(id)}.$noteFileExtension'))
       : (encrypted ? 'n/${_mac('note:$id:$version').substring(0, 24)}' : 'n/${_safe(id)}.$version.uninote');
 
   /// The file of a graph: its picture as JSON (sealed, compressed first, like the manifest), named by the graph and the time it was made.
@@ -386,6 +405,7 @@ class FolderSync {
     final problems = <String>[];
     _problems.clear();
     _incomplete = false;
+    _adopted.clear(); // (only what this run takes in counts: a file that was moved or written since is not where it said)
     var taken = 0, devices = 0;
     // The manifests come first (one small file for each device), so that the device with the newest work is taken in first: what was
     // changed last is what the person most likely wants to go on with.
@@ -523,9 +543,9 @@ class FolderSync {
         final want = (await library.plan(d.id, deviceId, theirs.manifest)).notes[noteId];
         if (want == null || !want.data) return false; // not newer
         final file = theirs.notes[noteId];
-        final raw = file == null ? null : await _readShared(theirs, file);
+        final raw = file == null ? null : await _readShared(theirs, file, note: true);
         if (raw == null) return false;
-        final slim = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
+        final slim = await _unwrap(raw, _refPath(theirs, file!, note: true), sealed: theirs.sealed);
         final bytes = await _assemble(theirs, noteId, slim);
         if (bytes == null || !(allow?.call() ?? true)) return false;
         await library.applyNote(d.id, info, bytes, data: true, meta: want.meta);
@@ -766,9 +786,9 @@ class FolderSync {
     final fetched = _ahead(wantedNotes, (e) async {
       if (!e.value.data) return (bytes: null, missing: false, file: null, raw: null);
       final file = theirs.notes[e.key];
-      final raw = file == null ? null : await _readShared(theirs, file);
+      final raw = file == null ? null : await _readShared(theirs, file, note: true);
       if (raw == null) return (bytes: null, missing: true, file: null, raw: null); // not up there (yet): the next run
-      final whole = await _assemble(theirs, e.key, await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed));
+      final whole = await _assemble(theirs, e.key, await _unwrap(raw, _refPath(theirs, file!, note: true), sealed: theirs.sealed));
       return whole == null ? (bytes: null, missing: true, file: null, raw: null) : (bytes: whole, missing: false, file: file, raw: raw);
     });
     await for (final f in fetched) {
@@ -1005,6 +1025,17 @@ class FolderSync {
     final manifest = await library.manifest();
     final dir = _dirOfDevice(deviceId, encrypted);
     var put = 0;
+    // The readable tree (plain files of the shared layout only): where every note that is not locked or in the trash goes, worked out from
+    // the library alone, so that every device gets the same. Notes that changed their place are moved before anything is written.
+    ReadablePaths? tree;
+    var vacated = <String>{}, movesFailed = <String>{};
+    if (_shared && !encrypted) {
+      final stubs = await library.stubIds();
+      tree = ReadablePaths.compute(folders: manifest.folders, notes: [for (final n in manifest.allNotes) if (!stubs.contains(n.id)) n], titles: await library.noteTitles());
+      final moved = await _moveNotes(published, tree, {for (final n in manifest.allNotes) n.id});
+      vacated = moved.vacated;
+      movesFailed = moved.failed;
+    }
     /// The place of a file of an item: in the shared layout its name is from the root of the folder, otherwise it is in the directory of this device.
     String shared(String ref) => _shared ? ref : '$dir/$ref';
     /// Writes the file of an item under its name; its hash as it is stored (the shared layout only: a reader checks it).
@@ -1033,7 +1064,7 @@ class FolderSync {
     final recorded = manifest.audio?.keys.toSet() ?? const <String>{};
     for (final n in manifest.allNotes) {
       final have = published['n:${n.id}'];
-      if (have != null && have['v'] == n.version && have['f'] is String && !(have['s'] == false && !soundApart && recorded.contains(n.id))) {
+      if (have != null && have['v'] == n.version && have['f'] is String && (tree == null || have['f'] == _noteName(n.id, n.version, tree: tree)) && !(have['s'] == false && !soundApart && recorded.contains(n.id))) {
         noteFiles[n.id] = have['f'] as String;
         nextPublished['n:${n.id}'] = have;
         if (have['b'] is Map) {
@@ -1066,7 +1097,7 @@ class FolderSync {
           blobRefs.remove(n.id);
         }
       }
-      final name = _noteName(n.id, n.version);
+      final name = _noteName(n.id, n.version, tree: tree);
       return (name: name, hash: await putShared(name, body));
     } catch (e, s) {
         _trace('publishing ${n.id}', e, s);
@@ -1095,6 +1126,7 @@ class FolderSync {
         nextPublished['n:${n.id}'] = {'v': n.version, 'f': r.value!.name, 'h': ?r.value!.hash, if (blobRefs[n.id] != null) 'b': blobRefs[n.id], if (soundApart && recorded.contains(n.id)) 's': false};
       }
     }
+    if (tree != null) nextPublished['p:folders'] = {'m': tree.folders}; // (where the folders were, for moving one as a whole next time)
     // the graphs: one file each, written again when the graph was made again or renamed
     final graphFiles = <String, String>{};
     final failedGraphs = <String>{};
@@ -1385,7 +1417,13 @@ class FolderSync {
       final gone = <String>{};
       for (final e in before.entries) {
         final f = e.value['f'];
-        if (f is! String || !f.startsWith('$syncDir/') || live.contains(f)) continue;
+        if (f is! String || live.contains(f) || vacated.contains(f)) continue;
+        if (!f.startsWith('$syncDir/')) {
+          // A readable file goes with its note, or when moving it failed. Not just because this device's claim is now another path: the
+          // device that renamed the note moved the file, and the old name may by now be another note's.
+          if (e.key.startsWith('d:') || (e.key.startsWith('n:') && (!present.contains(e.key) || movesFailed.contains(f)))) gone.add(f);
+          continue;
+        }
         if (e.key.startsWith('d:')) {
           gone.add(f); // (could not be removed before)
         } else if (RegExp(r'^[ngkmai]:').hasMatch(e.key) && (!present.contains(e.key) || nextPublished[e.key] != null)) {
@@ -1478,6 +1516,97 @@ class FolderSync {
       if (audioUp) await _sweepRecordings([for (final names in listed) for (final name in names) if (name.startsWith('$_recordingDir/')) name]);
     }
     return put;
+  }
+
+  /// Moves the files of the notes whose place in the readable [tree] is not the one this device last published them at (a title or folder
+  /// was changed, or the note was locked, put in the trash or taken out again), and notes the new place in [published]. A whole folder that
+  /// moved is one directory move ([ReadablePaths.planMoves]); a note the cloud service no longer has at its old place (another device moved it
+  /// first) is no error. Returns the old places that were left ([vacated]) and those of notes whose move failed ([failed]: the note is
+  /// written at its new place and the old file taken away).
+  Future<({Set<String> vacated, Set<String> failed})> _moveNotes(Map<String, Map<String, Object?>> published, ReadablePaths tree, Set<String> ids) async {
+    bool inSync(String f) => f.startsWith('$syncDir/');
+    final oldFolders = <String, String>{};
+    if (published['p:folders']?['m'] case final Map m) {
+      for (final e in m.entries) {
+        if (e.key is String && e.value is String) oldFolders[e.key as String] = e.value as String;
+      }
+    }
+    final beforeNotes = <String, String>{}, afterNotes = <String, String>{}, wanted = <String, String>{};
+    final toHidden = <PathMove>[], toReadable = <PathMove>[];
+    for (final e in published.entries) {
+      if (!e.key.startsWith('n:')) continue;
+      final id = e.key.substring(2), f = e.value['f'];
+      if (f is! String) continue;
+      final want = _noteName(id, 0, tree: tree);
+      if (!inSync(f)) {
+        beforeNotes[id] = f; // (also a note that is gone: its file is not moved, so a folder with it is not moved as a whole)
+        if (ids.contains(id) && !inSync(want)) afterNotes[id] = want;
+      }
+      if (!ids.contains(id)) continue;
+      wanted[id] = want;
+      if (f == want) continue;
+      if (inSync(f) && !inSync(want)) {
+        toReadable.add(PathMove(f, want, id: id));
+      } else if (!inSync(f) && inSync(want)) {
+        toHidden.add(PathMove(f, want, id: id));
+      }
+    }
+    final plan = ReadablePaths.planMoves(ReadablePaths(beforeNotes, oldFolders), ReadablePaths(afterNotes, tree.folders));
+    if (plan.isEmpty && toHidden.isEmpty && toReadable.isEmpty) return (vacated: <String>{}, failed: <String>{});
+
+    final bad = <String>{};
+    final touched = <String>{};
+    Future<void> go(PathMove m, Iterable<String> ids) async {
+      touched.addAll(ids);
+      try {
+        await folder.move(m.from, m.to);
+      } catch (e) {
+        if (e is CloudAccountMissing) rethrow;
+        _problems.add(_why(e));
+        bad.addAll(ids);
+      }
+    }
+
+    for (final m in toHidden) {
+      await go(m, [m.id]);
+    }
+    for (final m in plan) {
+      if (!m.isDirectory) {
+        await go(m, [m.id]);
+        continue;
+      }
+      final under = [for (final e in beforeNotes.entries) if (e.value.startsWith('${m.from}/')) e.key];
+      // (a directory that is already there at the target - another device made it - is not replaced as a whole: its files are moved one by one)
+      var occupied = false;
+      try {
+        occupied = (await folder.list(m.to)).isNotEmpty;
+      } catch (e) {
+        if (e is CloudAccountMissing) rethrow;
+      }
+      if (!occupied) {
+        await go(m, under);
+      } else {
+        for (final id in under) {
+          await go(PathMove(beforeNotes[id]!, '${m.to}${beforeNotes[id]!.substring(m.from.length)}', id: id), [id]);
+        }
+      }
+    }
+    for (final m in toReadable) {
+      await go(m, [m.id]);
+    }
+
+    final vacated = <String>{}, failed = <String>{};
+    for (final id in touched) {
+      final have = published['n:$id']!;
+      final old = have['f'] as String;
+      if (bad.contains(id)) {
+        failed.add(old);
+        continue;
+      }
+      vacated.add(old);
+      published['n:$id'] = {...have, 'f': wanted[id]!};
+    }
+    return (vacated: vacated, failed: failed);
   }
 
   /// How long a recording that has pieces but no marker is left alone before it is taken away: the device that is writing it may be

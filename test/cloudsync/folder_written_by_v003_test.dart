@@ -118,7 +118,8 @@ void main() {
       final after = folder.snapshot();
       expect({for (final e in after.entries) if (e.key.startsWith('$oldDir/')) e.key: e.value}, before, reason: 'the files of the older device are as it left them');
       final mine = FolderSync.directory(secret.cloudKey, d.identity.id, !plain);
-      expect(after.keys.where((k) => !k.startsWith('$oldDir/')).every((k) => k.startsWith('.notation-sync/')), isTrue);
+      // (plain files: the notes are at their readable places at the top, nothing else is outside .notation-sync)
+      expect(after.keys.where((k) => !k.startsWith('$oldDir/')).every((k) => k.startsWith('.notation-sync/') || (plain && k.endsWith('.notation'))), isTrue);
       expect(after.keys, contains('.notation-sync/$mine/${plain ? 'manifest.json' : 'm'}'));
       expect(after.keys.where((k) => k.startsWith('$mine/')), isEmpty, reason: 'it never had a directory of the old kind, so no stub');
     });

@@ -766,6 +766,11 @@ class SyncLibrary {
 
   Future<bool> isStub(String id) async => (await _db.query('sync_stubs', where: 'id = ?', whereArgs: [id])).isNotEmpty;
 
+  /// The title of every note that is not locked, in one read (the readable tree of a cloud folder names its files by them).
+  Future<Map<String, String>> noteTitles() async => {
+        for (final r in await _db.query('notes', columns: ['id', 'title'], where: 'lock_mode = 0')) r['id'] as String: (r['title'] as String?) ?? '',
+      };
+
   Future<String?> noteTitle(String id) async {
     final rows = await _db.query('notes', columns: ['title'], where: 'id = ? AND lock_mode = 0', whereArgs: [id]);
     return rows.isEmpty ? null : rows.single['title'] as String?;
