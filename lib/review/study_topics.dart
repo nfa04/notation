@@ -28,14 +28,10 @@ AiPrompt topicSplitPrompt(List<({int page, String text})> pages, {required int m
   for (final p in pages) {
     lines.writeln('Page ${p.page + 1}: ${p.text.isEmpty ? '(no text)' : p.text}');
   }
-  return AiPrompt(
-    system: 'You divide study material into parts. You are given the pages of a document in order, each with the start of its text. '
-        'Cut the pages into parts so that each part is about one topic and pages that belong together stay together; a part has '
-        'between 1 and $maxPages pages. Keep the order of the pages: the parts follow each other and together cover every page once. '
-        'Give each part a short name of 2 to 5 words that says what it is about, in the language of the pages, as a chapter of a book '
-        'would be named (a noun phrase, no quotation marks). Answer with one line per part, exactly "first page-last page | name", '
-        'and nothing else.',
-    user: lines.toString().trimRight(),
+  return AiTask.topicSplit.template.fill(
+    {'pages': lines.toString().trimRight(), 'maxPages': '$maxPages'},
+    format: 'A part has between 1 and $maxPages pages. Keep the order of the pages: the parts follow each other and together cover '
+        'every page once. Answer with one line per part, exactly "first page-last page | name", and nothing else.',
     exact: true,
   );
 }

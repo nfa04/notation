@@ -1,4 +1,4 @@
-import '../ai/ai_prompt.dart' show AiPrompt;
+import '../ai/ai_prompt.dart' show AiTask;
 import '../ai/flashcards.dart';
 import '../ai/translation.dart';
 import '../l10n/language.dart';
@@ -23,12 +23,8 @@ class AiActions {
     final text = await _hub.noteActions.bodyOf(noteId, ai.contextChars);
     if (text == null) return tr('Too little text to outline');
     final outline = (await ai.generate(
-      AiPrompt(
-        system: 'You make the outline of notes for a student. Write the main topics as short headings and the points under each as short '
-            'bullets, in the order of the notes. Use only what is in the notes. Answer with the outline only: lines that start with "- " for '
-            'topics and "  - " for points. No introduction, no closing remarks. Write in the language of the notes.',
-        user: text,
-      ),
+      AiTask.outline.template.fill({'text': text},
+          format: 'Answer with the outline only: lines that start with "- " for topics and "  - " for points. No introduction, no closing remarks.'),
       maxTokens: 500,
     ))
         .trim();

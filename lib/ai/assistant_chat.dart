@@ -507,7 +507,7 @@ class AssistantChat extends ChangeNotifier {
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
     String systemFor(bool native) => readOnly
-        ? askSystem(allNotes ? notesAssistantSystem : userSystem, textTools: native ? null : usable(), allNotes: allNotes)
+        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes)
         : allNotes
             ? notesAgentSystem(tools: native ? null : usable(), more: moreText())
             : (native ? agentSystemNative(more: moreText()) : agentSystem(usable(), more: moreText()));

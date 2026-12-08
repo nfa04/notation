@@ -29,7 +29,7 @@ class AiService extends ChangeNotifier {
 
   SummaryConfig get summaryConfig => _summary;
 
-  /// The prompt of "Tell me more" and "Ask a question", as set in the Settings.
+  /// The prompt of [task], as set in the Settings.
   PromptTemplate template(AiTask task) => _templates[task]!;
 
   /// The provider that answers: the one chosen, else the first.
@@ -43,6 +43,7 @@ class AiService extends ChangeNotifier {
     _summary = SummaryConfig.decode(await _settings?.get(_summaryKey));
     for (final t in AiTask.values) {
       _templates[t] = PromptTemplate.decode(t, await _settings?.get(t.settingsKey));
+      PromptTemplate.use(_templates[t]!); // (for the prompts made where no service is at hand: AiTask.template)
     }
     notifyListeners();
   }
@@ -61,6 +62,7 @@ class AiService extends ChangeNotifier {
 
   Future<void> setTemplate(PromptTemplate template) async {
     _templates[template.task] = template;
+    PromptTemplate.use(template);
     notifyListeners();
     await _settings?.set(template.task.settingsKey, template.encode());
   }
@@ -95,11 +97,8 @@ class AiService extends ChangeNotifier {
       template(AiTask.assistant).promptFor(excerpts, question: question, history: history, maxText: contextChars + 2000);
 
   /// The prompt of [converseNotes].
-  AiPrompt converseNotesPrompt(String passages, String question, {List<AiTurn> history = const []}) => AiPrompt(
-        system: notesAssistantSystem,
-        user: 'Passages of the notes:\n${passages.trim().length > contextChars + 2000 ? passages.trim().substring(0, contextChars + 2000) : passages.trim()}\n\nQuestion: $question',
-        history: history,
-      );
+  AiPrompt converseNotesPrompt(String passages, String question, {List<AiTurn> history = const []}) =>
+      template(AiTask.notesAssistant).promptFor(passages, question: question, history: history, maxText: contextChars + 2000);
 
   /// The answer to [question] in a conversation about a document: [excerpts]
   /// are the passages that matter for it, [history] what was said before.

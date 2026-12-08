@@ -71,13 +71,8 @@ Map<String, int> shareMinutes({required DateTime today, required DateTime exam, 
 }
 
 /// The request for a summary of [passages] as [points] points.
-AiPrompt summaryPrompt(String passages, int points) => AiPrompt(
-      system: 'You summarise study material for a student who has to learn it. Write the summary as exactly $points points. Each point is one '
-          'sentence that states one fact, definition or idea that is in the text, with the names, numbers and terms the student has to know; '
-          'do not invent anything and do not comment on the text. Write in the language of the text. Write each point on its own line, '
-          'starting with "- ", and nothing else: no introduction, no heading.',
-      user: 'Text:\n$passages\n\nWrite the summary in $points points.',
-    );
+AiPrompt summaryPrompt(String passages, int points) => AiTask.studySummary.template.fill({'passages': passages, 'points': '$points'},
+    format: 'Write exactly $points points. Write each point on its own line, starting with "- ", and nothing else: no introduction, no heading.');
 
 /// The points in a model's [reply]: lines that start with a dash, a bullet or a number (a line that goes on is joined to its point),
 /// at most [max] of them. A reply with no such line gives its sentences, one point each.
@@ -104,17 +99,12 @@ List<String> parseSummaryPoints(String reply, {int max = 16}) {
 
 /// The request for [count] exam questions with model answers from the [passages] of notes. They come back as plain lines like the cards
 /// of [flashcardPrompt], which small models keep to better than JSON.
-AiPrompt examQuestionsPrompt(String passages, int count) => AiPrompt(
-      system: 'You write exam questions for a student from the passages of their notes. Each question tests understanding of something that is in '
-          'the passages: ask to explain why, to compare, to apply an idea to an example or to work something out, not only to repeat a '
-          'definition. Do not invent anything that is not in the passages. The answer is a model answer a marker would accept: one to three '
-          'sentences with the points that must be in it. Write in the language of the passages. Write each question exactly like this:\n'
-          'Q: the question\n'
-          'A: the model answer\n'
-          'Page: the number of the page it is from, taken from the [Page N] marks (leave the line out if there is none)\n'
-          'Put a blank line between questions. Write nothing else: no numbering, no introduction.',
-      user: 'Passages of the notes:\n$passages\n\nWrite $count exam questions.',
-    );
+AiPrompt examQuestionsPrompt(String passages, int count) => AiTask.examQuestions.template.fill({'passages': passages, 'count': '$count'},
+    format: 'Write each question exactly like this:\n'
+        'Q: the question\n'
+        'A: the model answer\n'
+        'Page: the number of the page it is from, taken from the [Page N] marks (leave the line out if there is none)\n'
+        'Put a blank line between questions. Write nothing else: no numbering, no introduction.');
 
 /// How many characters of a part's text one request shows the model (a small model on the device loses the thread with more).
 const _charsPerRequest = 6000;

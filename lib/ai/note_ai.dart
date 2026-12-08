@@ -85,62 +85,43 @@ class NoteAi {
   }
 
   static (AiPrompt, int) _prompt(NoteAiKind kind, String passages) {
-    const language = 'Write in the language of the passages. Do not invent anything that is not in them.';
+    final values = {'passages': passages, 'count': '6'};
     switch (kind) {
       case NoteAiKind.summary:
-        return (
-          AiPrompt(
-            system: 'You summarize a student\'s notes. $language',
-            user: 'Notes:\n$passages\n\nSummarize them in a short paragraph and then a bullet list (lines starting with "- ") of the main points.',
-          ),
-          450,
-        );
+        return (AiTask.noteSummary.template.fill(values), 450);
       case NoteAiKind.presentation:
         return (
-          AiPrompt(
-            system: 'You turn notes into a slide presentation. $language Write exactly in this form and nothing else:\n'
-                '# Title of the presentation\n'
-                '## Title of a slide\n'
-                '- a short bullet\n'
-                '- another bullet\n'
-                '> what the speaker says (one or two sentences)\n'
-                'Make 6 to 10 slides with 2 to 5 short bullets each; the last slide sums up.',
-            user: 'Notes:\n$passages\n\nMake the presentation.',
-          ),
+          AiTask.presentation.template.fill(values,
+              format: 'Write exactly in this form and nothing else:\n'
+                  '# Title of the presentation\n'
+                  '## Title of a slide\n'
+                  '- a short bullet\n'
+                  '- another bullet\n'
+                  '> what the speaker says (one or two sentences)\n'
+                  'Make 6 to 10 slides with 2 to 5 short bullets each.'),
           1100,
         );
       case NoteAiKind.studyGuide:
-        return (
-          AiPrompt(
-            system: 'You make study guides from notes. $language Use Markdown: a "# " heading, "## " headings for the topics, '
-                'bullets for the facts, **bold** for key terms, and at the end a section "## Remember" with the five most important points.',
-            user: 'Notes:\n$passages\n\nMake the study guide.',
-          ),
-          900,
-        );
+        return (AiTask.studyGuide.template.fill(values), 900);
       case NoteAiKind.quiz:
         return (
-          AiPrompt(
-            system: 'You write multiple-choice questions to test a student on their notes. $language Write each question exactly like this:\n'
-                'Q: the question\n'
-                'A) first choice\n'
-                'B) second choice\n'
-                'C) third choice\n'
-                'D) fourth choice\n'
-                'Answer: the letter of the right choice\n'
-                'Why: one sentence\n'
-                'Put a blank line between questions. Only one choice is right. Write nothing else.',
-            user: 'Notes:\n$passages\n\nWrite 6 questions.',
-          ),
+          AiTask.noteQuiz.template.fill(values,
+              format: 'Write each question exactly like this:\n'
+                  'Q: the question\n'
+                  'A) first choice\n'
+                  'B) second choice\n'
+                  'C) third choice\n'
+                  'D) fourth choice\n'
+                  'Answer: the letter of the right choice\n'
+                  'Why: one sentence\n'
+                  'Put a blank line between questions. Only one choice is right. Write nothing else.'),
           900,
         );
       case NoteAiKind.actions:
         return (
-          AiPrompt(
-            system: 'You find the tasks in notes: things the writer has to do, hand in or prepare. $language Write one per line, exactly like '
-                '"- the task (due: YYYY-MM-DD)", and leave "(due: ...)" out when the notes name no day. If there are no tasks, write "None".',
-            user: 'Notes:\n$passages\n\nList the tasks.',
-          ),
+          AiTask.noteTasks.template.fill(values,
+              format: 'Write one per line, exactly like "- the task (due: YYYY-MM-DD)", and leave "(due: ...)" out when the notes name no '
+                  'day. If there are no tasks, write "None".'),
           400,
         );
     }

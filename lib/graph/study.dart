@@ -26,15 +26,11 @@ String factList(Iterable<StudyFact> facts) => [for (final (i, f) in facts.indexe
 
 /// Flashcards from facts: the prompt of the assistant, with the facts as the passage (OpenKnowledgeBase's flashcard prompt asks for
 /// the same: a short front, a one-sentence back, nothing that is not in the facts).
-AiPrompt cardsFromFactsPrompt(List<StudyFact> facts, int count) => AiPrompt(
-      system: 'You make flashcards for a student from a numbered list of facts of their notes. Each card tests one fact or idea that is in the '
-          'facts; do not invent anything. Keep the question short and the answer to a sentence or two. Write in the language of the facts. '
-          'Write each card exactly like this:\n'
-          'Q: the question\n'
-          'A: the answer [n]\n'
-          'where n is the number of the fact the card is made from. Put a blank line between cards. Write nothing else: no numbering, no introduction.',
-      user: 'Facts:\n${factList(facts)}\n\nMake $count flashcards.',
-    );
+AiPrompt cardsFromFactsPrompt(List<StudyFact> facts, int count) => AiTask.factCards.template.fill({'facts': factList(facts), 'count': '$count'},
+    format: 'Write each card exactly like this:\n'
+        'Q: the question\n'
+        'A: the answer [n]\n'
+        'where n is the number of the fact the card is made from. Put a blank line between cards. Write nothing else: no numbering, no introduction.');
 
 /// A card or question with the fact it was made from (null when it could not be told).
 typedef CitedCard = ({Flashcard card, StudyFact? fact});
@@ -88,20 +84,11 @@ List<CitedCard> parseCitedCards(String text, List<StudyFact> facts) {
 
 /// Quiz questions from the facts of one topic (OpenKnowledgeBase's question prompt): they test understanding, stand on their own and
 /// are answered by the facts alone; the answer is the reference a grade is made against.
-AiPrompt quizPrompt(List<StudyFact> facts, int count) => AiPrompt(
-      system: 'You write quiz questions for a student from a list of facts that belong to one topic. Each question tests that the student '
-          'understood the underlying concept, not that they can repeat the words. Rules:\n'
-          '- A question makes sense entirely on its own: it never says "according to the text" or "during this period"; it names the subject '
-          'and the actual period.\n'
-          '- A question can be answered from the facts alone: add no outside information.\n'
-          '- The reference answer is the concise, definitive correct answer taken from the facts; when in doubt, include more rather than less.\n'
-          '- Write in the language of the facts.\n'
-          'Write each question exactly like this, a blank line between questions, and nothing else (no numbering, no introduction):\n'
-          'Q: the question\n'
-          'A: the reference answer [n]\n'
-          'where n is the number of the fact the question is made from.',
-      user: 'Facts:\n${factList(facts)}\n\nWrite $count questions.',
-    );
+AiPrompt quizPrompt(List<StudyFact> facts, int count) => AiTask.factQuiz.template.fill({'facts': factList(facts), 'count': '$count'},
+    format: 'Write each question exactly like this, a blank line between questions, and nothing else (no numbering, no introduction):\n'
+        'Q: the question\n'
+        'A: the reference answer [n]\n'
+        'where n is the number of the fact the question is made from.');
 
 /// How a student's answer was judged.
 class Grade {
@@ -115,22 +102,12 @@ class Grade {
 }
 
 /// The prompt that judges [answer] against the reference answer (OpenKnowledgeBase's grade prompt): the idea counts, not the wording.
-AiPrompt gradePrompt(String question, String expected, String answer) => AiPrompt(
-      system: 'You are an objective tutor judging a student\'s answer to a question. Compare it with the expected answer. Judge the '
-          'understanding, not the wording: typos and different phrasing do not matter.\n'
-          'Correct: yes if the core concept is right; no if there is a fundamental misunderstanding, a contradiction of the expected answer, or the '
-          'main point is missing.\n'
-          'Score: 10 complete mastery; 8-9 the core is understood but a small detail is missing or imprecise; 5-7 some of it is right but it is '
-          'not connected or half is missing; 2-4 severe misunderstanding; 1 wrong, off topic, or "I don\'t know".\n'
-          'Feedback: leave it empty for a 10. Otherwise say briefly and directly what was missing or why the answer is flawed, with no praise '
-          'and no filler.\n'
-          'Answer in the language of the question, in exactly these three lines and nothing else:\n'
-          'Score: a number from 1 to 10\n'
-          'Correct: yes or no\n'
-          'Feedback: the correction',
-      user: 'Question: $question\nExpected answer: $expected\nStudent answer: $answer',
-      exact: true,
-    );
+AiPrompt gradePrompt(String question, String expected, String answer) => AiTask.grade.template.fill({'question': question, 'expected': expected, 'answer': answer},
+    format: 'Answer in exactly these three lines and nothing else:\n'
+        'Score: a number from 1 to 10\n'
+        'Correct: yes or no\n'
+        'Feedback: the correction',
+    exact: true);
 
 /// The grade in what a model wrote, or null when it did not say a score.
 Grade? parseGrade(String text) {
