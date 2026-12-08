@@ -116,6 +116,7 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
     ShortcutAction('tool.eyedropper', 'Eyedropper', tools, [plain(LogicalKeyboardKey.keyI)]),
     ShortcutAction('tool.zoomBox', 'Zoom writing box', tools),
     ShortcutAction('tool.fillBucket', 'Fill bucket', tools, [plain(LogicalKeyboardKey.keyG)]),
+    ShortcutAction('tool.insertSpace', 'Insert space', tools, [plain(LogicalKeyboardKey.keyJ)]),
     ShortcutAction('shape.freehand', 'Shape: freehand', tools),
     ShortcutAction('shape.line', 'Shape: line', tools),
     ShortcutAction('shape.arrow', 'Shape: arrow', tools, [plain(LogicalKeyboardKey.keyA)]),

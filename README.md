@@ -735,6 +735,12 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   see-through line colour), put under the lines of its layer, so it is recolored, moved, hidden with its layer, taken back and
   exported (PDF, pictures) like any shape; filling the same area again replaces it. On a paged note the edge of the paper closes the
   area; on the infinite canvas an area that runs out is "not closed". Only lines are walls (not pictures or text boxes).
+- **Insert space** (`lib/screens/editor_insert_space.dart`; `Feature.insertSpace`): the button after the fill bucket, or the J key; press on a
+  page at a height and drag down, and everything on that page whose top is below that height (drawings, shapes, text boxes, pictures, and
+  connectors whose items all move) goes down by the drag, live, with a line, a band and an arrow showing it; dragging up takes space out
+  and nothing goes above the line. A thing that crosses the line stays. Hidden or locked layers are left alone, as with the lasso. The
+  drag stops where the lowest moved thing reaches the bottom of a fixed-size page (nothing is pushed off and lost; the infinite canvas has
+  no stop). Letting go is one undo step; the live move is always worked out from the positions at pen-down.
 - **SVG export** (`lib/export/svg_export.dart`, `lib/screens/editor_svg_export.dart`; `Feature.exportImages`, the button beside *Export as
   pictures*): a page as an SVG file (all pages: a ZIP; the paper can be left out). A pen line is a `<path>` with its colour, width, round
   ends and dashes; a closed shape has its fill (a gradient is written once into `<defs>`); a line drawn with pressure and a brush are

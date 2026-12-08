@@ -340,6 +340,7 @@ part 'editor_shape_ops.dart';
 part 'editor_groups.dart';
 part 'editor_eyedropper.dart';
 part 'editor_fill_bucket.dart';
+part 'editor_insert_space.dart';
 part 'editor_onion_skin.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
@@ -1432,6 +1433,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The fill bucket is on (see `editor_fill_bucket.dart`), and how big a gap in the lines it still closes.
   bool _bucket = false;
+
+  /// The insert-space tool is on (see `editor_insert_space.dart`), and the drag that is under way (null when none).
+  bool _gapTool = false;
+  _GapDrag? _gapDrag;
+  final _gapGuide = ValueNotifier<({int page, double y, double delta})?>(null);
   FillGap _fillGap = FillGap.medium;
 
   /// The onion skin (see `editor_onion_skin.dart`): how many earlier pages show through, and whether the next one does.
