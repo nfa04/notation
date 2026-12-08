@@ -179,7 +179,7 @@ void main() {
       final f = shared();
       f.calls = 0;
       await ca.syncNow(quick: true);
-      expect(f.calls, 1, reason: 'the stamps of the folder');
+      expect(f.calls, 2, reason: 'the stamps of the folder and of the directory the manifests are in');
       expect(ca.problem, isNull);
     });
 

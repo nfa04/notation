@@ -109,3 +109,6 @@ class RetryingFolder implements CloudFolder {
   Future<Map<String, String>?> stamps(String dir) =>
       _try(() => inner.stamps(dir));
 }
+
+/// The directory at the top of a synced folder that holds the files of the shared layout (see `FolderLayout.shared`).
+const kSyncDir = '.notation-sync';

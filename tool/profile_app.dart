@@ -12,7 +12,7 @@
 // on the reference device, a tablet of about 2016 (Cortex-A53, 1.6 GHz): about 12 times slower than the Ryzen 7 this was made on, going by
 // published single-core scores. PROFILE_ONLY=frames,sweep,doconly then types in documents up to the reference of 100 pages.
 // PROFILE_ONLY=save runs what a save costs while a document of 5, 40 and 140 KB is written (plain and with 1 formatted stretch in every 90
-// letters); PROFILE_ONLY=export makes a PDF, pictures, a .uninote file, Word and a web page of the heavy note and of documents.
+// letters); PROFILE_ONLY=export makes a PDF, pictures, a .notation file, Word and a web page of the heavy note and of documents.
 // PROFILE_ONLY=pdfscroll reads, flings and jumps through imported PDFs of dense text, scans and vector drawings (made once in PROFILE_DIR).
 // PROFILE_ONLY=startup runs the real main() of the app and follows its memory: set XDG_DATA_HOME to a folder inside PROFILE_DIR, copy
 // notes.db to <it>/io.github.nfa04.notation/ and run it with no network:
@@ -433,7 +433,7 @@ Future<void> _saves(_Library l) async {
   await _mount(const SizedBox());
 }
 
-/// What making a file of a note costs: a PDF, pictures, a .uninote file, a Word file, a web page.
+/// What making a file of a note costs: a PDF, pictures, a .notation file, a Word file, a web page.
 Future<void> _exports(_Library l) async {
   say('--- exporting', 'the real editor, the screen stood still is the most the main isolate was busy at a stretch');
   final dir = await Directory(p('exports-$pid')).create(recursive: true);
@@ -491,8 +491,8 @@ Future<void> _exports(_Library l) async {
   await pdf('the heavy note, text under the writing on, all read', l.heavy, runs: 2);
   await pdf('one page of $_pageStrokes lines, text under the writing on, all read', l.onePage, runs: 2);
   await pictures('the note of ${_heavyPages * _heavyPerPage} lines', l.heavy);
-  await stalledRuns('.uninote file of the heavy note', (_) async => await files.exportBytes(l.heavy), runs: 3);
-  await stalledRuns('.uninote file of a document of $_referenceSize bytes', (_) async => await files.exportBytes(documents[_referenceSize ~/ 1000]!), runs: 3);
+  await stalledRuns('.notation file of the heavy note', (_) async => await files.exportBytes(l.heavy), runs: 3);
+  await stalledRuns('.notation file of a document of $_referenceSize bytes', (_) async => await files.exportBytes(documents[_referenceSize ~/ 1000]!), runs: 3);
 
   for (final e in documents.entries) {
     final note = (await l.repo.loadNote(e.value))!;

@@ -8,6 +8,16 @@ class MemoryCloudFolder implements CloudFolder {
   final Map<String, Uint8List> files = {};
   int writes = 0;
 
+  /// Every write and removal, in order (the path and the number of bytes written; removals have none).
+  final List<({String path, int bytes})> writeLog = [];
+  final List<String> deleteLog = [];
+
+  /// The files of lecture recordings: the pieces and markers in the directory every device of the folder shares (`<dir>/<name>.<n>` or
+  /// `<dir>/<name>.i`, directly below the top, whereas the files of a device are one directory further down or have no dot).
+  static bool isRecordingFile(String path) => RegExp(r'^[^/]+/[0-9a-f]{24}\.(i|\d+)$').hasMatch(path);
+
+  Iterable<String> get recordingFiles => files.keys.where(isRecordingFile);
+
   /// When set, the n-th write from now on throws.
   int? failWriteAfter;
 
@@ -33,6 +43,18 @@ class MemoryCloudFolder implements CloudFolder {
   /// How many listings there were, and how many requests were being waited for at once at most.
   int listings = 0;
   int inFlight = 0, maxInFlight = 0;
+
+  /// The largest file read or written so far (a file is whole in memory at both ends, so this is what one request buffers), and the
+  /// largest one under each top directory of the folder's paths (`dir/sub/name`: by `sub`).
+  int maxPayload = 0;
+  final Map<String, int> maxPayloadBy = {};
+
+  void _seen(String path, int length) {
+    if (length > maxPayload) maxPayload = length;
+    final parts = path.split('/');
+    final sub = parts.length > 2 ? parts[1] : '';
+    if (length > (maxPayloadBy[sub] ?? 0)) maxPayloadBy[sub] = length;
+  }
 
   /// How long every request takes (a service on the other side of the world).
   Duration latency = Duration.zero;
@@ -66,7 +88,9 @@ class MemoryCloudFolder implements CloudFolder {
   @override
   Future<Uint8List?> read(String path) async {
     await _wait();
-    return files[path];
+    final got = files[path];
+    if (got != null) _seen(path, got.length);
+    return got;
   }
 
   @override
@@ -81,6 +105,8 @@ class MemoryCloudFolder implements CloudFolder {
       failWriteAfter = left - 1;
     }
     writes++;
+    writeLog.add((path: path, bytes: bytes.length));
+    _seen(path, bytes.length);
     files[path] = Uint8List.fromList(bytes);
     _version[path] = ++_tick;
   }
@@ -90,6 +116,7 @@ class MemoryCloudFolder implements CloudFolder {
     await _wait();
     final prefix = failDeletePrefix;
     if (prefix != null && path.startsWith(prefix)) throw const CloudFolderException('the service said no');
+    deleteLog.add(path);
     files.remove(path);
   }
 

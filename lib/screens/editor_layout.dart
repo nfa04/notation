@@ -73,6 +73,21 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ]),
       );
 
+  /// Shows another note beside this one (below it in a tall narrow window). It sits in the title bar beside undo and redo, outside the
+  /// buttons that scroll sideways and outside what can be hidden, so that it is on screen wherever opening a second note is possible
+  /// (the pane that is the second one has its close button in the shell's strip, which does not scroll either).
+  Widget? _openBesideButton() {
+    if (widget.onCloseSplit != null || widget.onOpenBeside == null) return null;
+    final below = widget.splitBelow;
+    return IconButton(
+      key: const ValueKey('open-beside'),
+      tooltip: below ? tr('Open another note below this one') : tr('Open another note beside this one'),
+      visualDensity: VisualDensity.compact,
+      icon: Icon(below ? Symbols.horizontal_split : Symbols.vertical_split, size: 20),
+      onPressed: _chooseNoteBeside,
+    );
+  }
+
   void _toggleFavorite() {
     widget.repository.setFavorite(widget.noteId, !_favorite);
     setState(() => _favorite = !_favorite);
@@ -92,15 +107,6 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   List<Widget> _toolbarButtons(BuildContext context, {bool bottom = false}) {
     final sections = <String, List<Widget>>{
       'more': [
-      // (ending the split view is not here: it sits in the title bar, where no toolbar arrangement can hide it)
-      if (widget.onCloseSplit == null && widget.onOpenBeside != null)
-        IconButton(
-          key: const ValueKey('open-beside'),
-          tooltip: tr('Open another note beside this one'),
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Symbols.vertical_split, size: 20),
-          onPressed: _chooseNoteBeside,
-        ),
       if (!_infinite && _on(Feature.flipbook)) _flipbookButton(),
       if (_on(Feature.tables))
       IconButton(
@@ -445,7 +451,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (widget.noteFiles != null && _on(Feature.noteFiles)) ...[
         IconButton(
           key: const ValueKey('save-note-file'),
-          tooltip: tr('Save this note as a file (.uninote), to keep or to open on another device'),
+          tooltip: tr('Save this note as a Notation file (.notation), to keep or to open on another device'),
           icon: const Icon(Symbols.save_alt_rounded, size: 20),
           onPressed: () => saveNoteAsFile(context, widget.noteFiles!, widget.noteId, _titleController.text, beforeExport: _saveNow),
         ),

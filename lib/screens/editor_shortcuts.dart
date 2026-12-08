@@ -150,6 +150,9 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       case 'tool.fillBucket':
         if (!_on(Feature.fillBucket)) return false;
         _toggleBucket();
+      case 'tool.insertSpace':
+        if (!_on(Feature.insertSpace)) return false;
+        _toggleGapTool();
       case 'tool.straighten':
         if (!_on(Feature.straighten)) return false;
         setState(() => _straighten = !_straighten);
@@ -212,10 +215,11 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
   void _chooseTool({bool erase = false, bool lasso = false, bool highlighter = false}) {
     if (_mode != CanvasInteractionMode.draw) _selectMode(CanvasInteractionMode.draw);
     // (the editor is built only if what goes with the tools has something to change: a shape or a tool of an extension that is let go...)
-    if (_picking || _bucket || _chosenDrawTool != null || (!lasso && _lassoPath != null) || (!(erase || lasso || highlighter) && _shape != ShapeTool.freehand)) {
+    if (_picking || _bucket || _gapTool || _chosenDrawTool != null || (!lasso && _lassoPath != null) || (!(erase || lasso || highlighter) && _shape != ShapeTool.freehand)) {
       setState(() {
         _picking = false;
         _bucket = false;
+        _gapTool = false;
         _chosenDrawTool = null;
         if (!lasso) _lassoPath = null;
         if (!(erase || lasso || highlighter)) _shape = ShapeTool.freehand;
@@ -232,6 +236,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       _shape = tool;
       _picking = false;
       _bucket = false;
+      _gapTool = false;
       _chosenDrawTool = null;
       _erasing = false;
       _lassoing = false;

@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/audio/sound_marks.dart';
 import 'package:notes/audio/wav.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart' show CloudProvider;
 import 'package:notes/data/app_database.dart';
@@ -273,6 +274,81 @@ void main() {
       expect(await audio.counts(), {id: 2, copy: 2});
     });
 
+    test('the marks of a recording go into its file and come out again: the follow-along works on the copy', () async {
+      final audio = AudioRepository(db, root: () async => Directory('${support.path}/audio'));
+      service.audio = audio;
+      final id = await repo.createNote(title: 'Lecture');
+      final a = line(1), b = line(2);
+      final box = TextBoxWidgetModel(id: 'box-1', position: const Offset(4, 5), size: const Size(100, 50), initialText: 'hi', fontSize: 16);
+      final note = (await repo.loadNote(id))!
+        ..strokes[0] = [a, b]
+        ..textBoxes[1] = [box];
+      await repo.saveNote(note);
+      final wav = wavFromMuLaw(Uint8List.fromList(List.generate(8000, (i) => 0x80 + i % 40)), 8000);
+      final rec = await audio.add(id, wav, title: 'Whole lecture', createdAt: DateTime(2026, 3, 1, 9));
+      final speech = await audio.add(id, wav, title: 'Reading', kind: AudioKind.speech);
+      await audio.saveMarks(id, rec.id, [SoundMark(a.id, 0, 100), SoundMark(b.id, 0, 400), const SoundMark('box-1', 1, 700), const SoundMark('gone', 0, 900)]);
+      final bytes = (await service.exportBytes(id))!;
+      final parts = decodeNoteFile(bytes).audio;
+      expect(parts.first.marks.length, 4);
+      expect(parts.last.marks, isEmpty);
+      expect(ZipDecoder().decodeBytes(bytes).files.map((f) => f.name), contains('media/audio/${rec.id}.marks.json'));
+
+      final copy = (await service.importBytes(bytes)).noteId;
+      final marks = await audio.marksOf(copy);
+      // (the mark of an element the note no longer has is dropped)
+      expect(marks.keys.toSet(), {a.id, b.id, 'box-1'});
+      final timeline = SoundTimeline(rec.id, marks);
+      expect(timeline.isEmpty, isFalse);
+      expect(marks[b.id]!.offsetMs, 400);
+      expect((await audio.list(copy)).firstWhere((x) => x.id == rec.id).marksHlc, greaterThan(0));
+      expect(await audio.marksOfRecording(copy, speech.id), isEmpty);
+      // the original keeps its own, and a copy made by the sync (not on purpose) fills in the marks too, with the time of the recording
+      expect((await audio.marksOf(id)).length, 4);
+      final synced = (await service.importBytes(bytes, deliberate: false)).noteId;
+      expect((await audio.marksOf(synced)).keys.toSet(), {a.id, b.id, 'box-1'});
+      // restoring over the note replaces the set with a later version
+      final before = (await audio.list(id)).firstWhere((x) => x.id == rec.id).marksHlc;
+      await service.restoreDeliberately(id, bytes);
+      expect((await audio.list(id)).firstWhere((x) => x.id == rec.id).marksHlc, greaterThan(before));
+      expect((await audio.marksOf(id)).keys.toSet(), {a.id, b.id, 'box-1'});
+    });
+
+    test('a file from before the marks, and one with damaged marks, still opens', () async {
+      final audio = AudioRepository(db, root: () async => Directory('${support.path}/audio'));
+      service.audio = audio;
+      final id = await repo.createNote(title: 'Lecture');
+      final a = line(1);
+      await repo.saveNote((await repo.loadNote(id))!..strokes[0] = [a]);
+      final rec = await audio.add(id, wavFromMuLaw(Uint8List.fromList([1, 2, 3]), 8000), title: 'x');
+      await audio.saveMarks(id, rec.id, [SoundMark(a.id, 0, 10)]);
+      final archive = ZipDecoder().decodeBytes((await service.exportBytes(id))!);
+      Uint8List withMarks(Object? marks) {
+        final out = Archive();
+        for (final f in archive.files) {
+          if (f.name.endsWith('.marks.json')) {
+            if (marks != null) out.add(ArchiveFile.bytes(f.name, marks is Uint8List ? marks : utf8.encode(jsonEncode(marks))));
+          } else {
+            out.add(f);
+          }
+        }
+        return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+      }
+
+      expect(decodeNoteFile(withMarks(null)).audio.single.marks, isEmpty);
+      expect((await service.importBytes(withMarks(null))).warnings, isEmpty);
+      expect(decodeNoteFile(withMarks(Uint8List.fromList([1, 2, 3]))).audio.single.marks, isEmpty);
+      for (final bad in <Object?>[7, 'x', [], {'marks': 5}, {'marks': [1, 'a', [], ['a'], ['a', -1, 0], ['a', 0, -5], ['a', 0, 1e30], [3, 0, 0], ['', 0, 0], ['ok', 0, 5], ['ok', 0, 6]]}]) {
+        final marks = decodeNoteFile(withMarks(bad)).audio.single.marks;
+        expect(marks.length, bad is Map && bad['marks'] is List ? 1 : 0);
+      }
+      final big = {'marks': [for (var i = 0; i < maxMarksPerRecording + 500; i++) ['e$i', 0, i]]};
+      expect(decodeNoteFile(withMarks(big)).audio.single.marks.length, maxMarksPerRecording);
+      // unknown ids are dropped on the way in
+      final copy = (await service.importBytes(withMarks({'marks': [['nothing', 0, 5]]}))).noteId;
+      expect(await audio.marksOf(copy), isEmpty);
+    });
+
     test('a file with a sound missing from it opens with a warning', () async {
       final audio = AudioRepository(db, root: () async => Directory('${support.path}/audio'));
       service.audio = audio;
@@ -290,7 +366,7 @@ void main() {
 
     test('a note, with its PDF and pictures, can be saved to a file and opened again as a new note', () async {
       final id = await richNote();
-      final out = '${root.path}/week1.uninote';
+      final out = '${root.path}/week1.notation';
       expect(await service.exportTo(id, out), isTrue);
       expect(File('$out.part').existsSync(), isFalse); // written whole, then put in place
       expect(File(out).lengthSync(), greaterThan(100));
@@ -313,6 +389,24 @@ void main() {
       expect((await repo.loadNote(id))!.strokes[0]!.length, 2); // the original is as it was
     });
 
+    test('a file made now is a .notation file whose manifest still says "uninote", and an older .uninote file opens as before', () async {
+      final id = await richNote();
+      expect(noteFileExtension, 'notation');
+      expect(noteFileExtensions, containsAll(['notation', 'uninote']));
+      final fresh = '${root.path}/fresh.$noteFileExtension';
+      expect(await service.exportTo(id, fresh), isTrue);
+      final m = jsonDecode(utf8.decode(ZipDecoder().decodeBytes(File(fresh).readAsBytesSync()).first.content)) as Map;
+      expect(m['format'], 'uninote'); // an older app refuses any other value
+      expect(NoteFileService.fileNameFor('Week', 'abc-12345678'), endsWith('.notation'));
+      final old = '${root.path}/old.uninote';
+      File(fresh).copySync(old);
+      for (final path in [fresh, old]) {
+        final result = await service.importFile(path);
+        expect(result.warnings, isEmpty);
+        expect((await repo.loadNote(result.noteId))!.title, 'Physics / Week 1');
+      }
+    });
+
     test('a PDF that does not match its checksum is left out, with a warning', () async {
       final id = await richNote();
       final bytes = (await service.exportBytes(id))!;
@@ -327,9 +421,9 @@ void main() {
     });
 
     test('file names are safe and tell notes with one title apart', () {
-      expect(NoteFileService.fileNameFor('Physics / Week 1', 'abc-12345678'), 'Physics _ Week 1 (12345678).uninote');
-      expect(NoteFileService.fileNameFor('', 'xyz'), 'Untitled (xyz).uninote');
-      expect(NoteFileService.fileNameFor('..hidden', 'id12345678'), 'hidden (12345678).uninote');
+      expect(NoteFileService.fileNameFor('Physics / Week 1', 'abc-12345678'), 'Physics _ Week 1 (12345678).notation');
+      expect(NoteFileService.fileNameFor('', 'xyz'), 'Untitled (xyz).notation');
+      expect(NoteFileService.fileNameFor('..hidden', 'id12345678'), 'hidden (12345678).notation');
       expect(NoteFileService.fileNameFor('a' * 200, 'k').length, lessThan(100));
     });
 

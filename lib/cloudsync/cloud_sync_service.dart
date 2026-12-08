@@ -351,6 +351,7 @@ class CloudSyncService extends ChangeNotifier {
         encrypted: _encrypted,
         place: '${p.id}/$folderName',
         confirmBulkDelete: _devices.bulkDelete.allow,
+        layout: FolderLayout.shared,
       );
 
   /// The run under way (null when there is none).
@@ -420,7 +421,14 @@ class CloudSyncService extends ChangeNotifier {
   /// is wrong).
   Future<Map<String, String>?> _stamps(CloudFolder folder) async {
     try {
-      return await folder.stamps('');
+      final top = await folder.stamps('');
+      // the manifests of the shared layout are one level further down: what changed in the directory of each device there is asked for too
+      // (one more request, and only where that directory is)
+      if (top != null && top.containsKey(FolderSync.syncDir)) {
+        final inner = await folder.stamps(FolderSync.syncDir);
+        if (inner != null) return {...top, for (final e in inner.entries) if (e.key.isNotEmpty) '${FolderSync.syncDir}/${e.key}': e.value};
+      }
+      return top;
     } on CloudAccountMissing {
       rethrow;
     } catch (e) {
@@ -430,8 +438,12 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   /// The stamp of what the device [id] published: its directory in either kind of files ('-': there is none).
-  String _stampOf(FolderSync sync, Map<String, String> stamps, String id) =>
-      '${stamps[sync.dirOf(id, encrypted: true)] ?? '-'}|${stamps[sync.dirOf(id, encrypted: false)] ?? '-'}';
+  String _stampOf(FolderSync sync, Map<String, String> stamps, String id) {
+    // (where a device keeps its files now, and where one that is not updated yet still does)
+    String at(String dir) => stamps[dir] ?? '-';
+    final sealed = sync.dirOf(id, encrypted: true), plain = sync.dirOf(id, encrypted: false);
+    return '${at('${FolderSync.syncDir}/$sealed')}|${at('${FolderSync.syncDir}/$plain')}|${at(sealed)}|${at(plain)}';
+  }
 
   /// What the last run that went well saw, as long as it was for this folder and still counts.
   Future<({int at, Map<String, String> dirs})?> _lastSeen(String where) async {

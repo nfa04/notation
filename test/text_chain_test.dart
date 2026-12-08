@@ -144,7 +144,7 @@ void main() {
       expect(back.textBoxes[2]!.single.chainId, isNull);
     });
 
-    test('a chain survives a note file (.uninote)', () {
+    test('a chain survives a note file (.notation)', () {
       final n = NoteData(id: 'n');
       n.textBoxes[0] = [frame('a', chain: 'c', text: 'whole')];
       n.textBoxes[1] = [frame('b', chain: 'c', order: 1, page: 1)];

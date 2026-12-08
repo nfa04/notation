@@ -124,4 +124,55 @@ void main() {
     await folder.read('x1/m');
     expect(service.calls, 1, reason: 'the file only: the stamps were just asked');
   });
+
+  group('the directory of the shared layout', () {
+    setUp(() async {
+      await service.write('.notation-sync/x1/m', _b('shared manifest of 1'));
+      await service.write('.notation-sync/x2/m', _b('shared manifest of 2'));
+      service.calls = 0;
+      service.stampCalls = 0;
+    });
+
+    test('a manifest one level below it is kept by the stamps of that directory, which are asked once for all of them', () async {
+      expect(_s(await folder.read('.notation-sync/x1/m')), 'shared manifest of 1');
+      expect(service.calls, 2, reason: 'the stamps of the directory and the file');
+      expect(_s(await folder.read('.notation-sync/x1/m')), 'shared manifest of 1');
+      expect(_s(await folder.read('.notation-sync/x2/m')), 'shared manifest of 2');
+      expect(service.calls, 3);
+      expect(folder.hits, 1);
+      expect(service.stampCalls, 1);
+    });
+
+    test('a manifest there that another device changed is read again once the stamps are asked again', () async {
+      await folder.read('.notation-sync/x1/m');
+      await service.write('.notation-sync/x1/m', _b('changed'));
+      expect(_s(await folder.read('.notation-sync/x1/m')), 'shared manifest of 1');
+      pass(const Duration(seconds: 16));
+      expect(_s(await folder.read('.notation-sync/x1/m')), 'changed');
+    });
+
+    test('what this device writes there is not kept, and the old place at the top is still kept by the stamps of the top', () async {
+      await folder.read('.notation-sync/x1/m');
+      await folder.write('.notation-sync/x1/m', _b('mine'));
+      expect(_s(await folder.read('.notation-sync/x1/m')), 'mine');
+      service.calls = 0;
+      await folder.read('x1/m');
+      await folder.read('x1/m');
+      expect(service.calls, 2, reason: 'the stamps of the top and the file, once');
+    });
+
+    test('files deeper than one level below it are not kept', () async {
+      await service.write('.notation-sync/x1/b/blob', _b('a big file'));
+      await folder.read('.notation-sync/x1/b/blob');
+      await folder.read('.notation-sync/x1/b/blob');
+      expect(folder.hits, 0);
+    });
+
+    test('what the sync asked for itself of the directory is used by the reads that follow', () async {
+      await folder.stamps('.notation-sync');
+      service.calls = 0;
+      await folder.read('.notation-sync/x1/m');
+      expect(service.calls, 1, reason: 'the file only');
+    });
+  });
 }

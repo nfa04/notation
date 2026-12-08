@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, mapEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -27,6 +27,7 @@ import '../l10n/language.dart';
 import '../ai/fsrs.dart';
 import '../data/card_repository.dart';
 import 'card_sync.dart';
+import 'audio_sync.dart';
 import 'mastery_sync.dart';
 
 /// The settings that travel between the devices of a profile: how the app looks and behaves, not where it connects to or
@@ -289,6 +290,9 @@ class SyncManifest {
   /// it (an older version, a share): it is sent no rows, and no message it does not know.
   final Map<String, String>? mastery;
 
+  /// The lecture recordings and their marks: a digest of each note's. Null from a device that does not sync them (an older version, a share).
+  final Map<String, String>? audio;
+
   /// An incremental manifest holds only the lines the device it is sent to has not acknowledged (never the decks of cards, which are
   /// whole): what it does not list is unchanged, never gone (a deletion is a tombstone, as ever). [watermark] is the clock the receiver
   /// repeats when it has taken the manifest in. A manifest from a device of an older version has neither.
@@ -301,6 +305,7 @@ class SyncManifest {
     this.cards,
     this.cardPictures,
     this.mastery,
+    this.audio,
     this.incremental = false,
     this.watermark,
   });
@@ -318,6 +323,7 @@ class SyncManifest {
         'cards': ?cards,
         'cardPics': ?cardPictures,
         'mastery': ?mastery,
+        'audio': ?audio,
         if (incremental) 'inc': 1,
         if (watermark != null && watermark != 0) 'w': watermark,
       };
@@ -335,6 +341,7 @@ class SyncManifest {
         cards: j['cards'] is Map ? {for (final e in (j['cards'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         cardPictures: j['cardPics'] is List ? [for (final id in j['cardPics'] as List) if (id is String) id] : null,
         mastery: j['mastery'] is Map ? {for (final e in (j['mastery'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
+        audio: j['audio'] is Map ? {for (final e in (j['audio'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         incremental: j['inc'] == 1,
         watermark: j['w'] is int ? j['w'] as int : null,
       );
@@ -364,6 +371,10 @@ class SyncPlan {
   /// Notes whose evidence rows to ask for (see MasterySync).
   final List<String> masteryNotes = [];
 
+  /// Notes whose recordings and marks to ask for, and recordings the other device removed (`<note>/<recording>` -> when); see AudioSync.
+  final List<String> audioNotes = [];
+  final Map<String, int> deleteAudio = {};
+
   /// Lines (by the keys of `SyncPeers.sigsOf`) of the other device's manifest that were left alone because the note was open or being
   /// written here: they are not acknowledged, so that they are sent again.
   final Set<String> deferred = {};
@@ -373,6 +384,8 @@ class SyncPlan {
       deleteGraphs.isEmpty &&
       cardDecks.isEmpty &&
       masteryNotes.isEmpty &&
+      audioNotes.isEmpty &&
+      deleteAudio.isEmpty &&
       deleteCards.isEmpty;
 }
 
@@ -383,7 +396,7 @@ class _SyncState {
 }
 
 /// The notes, folders and settings of this device, for syncing: what there is ([manifest]), what to take from another device
-/// ([plan]), and taking it in. Notes travel as note files (`.uninote`), so everything in a note goes with it.
+/// ([plan]), and taking it in. Notes travel as note files (`.notation`), so everything in a note goes with it.
 ///
 /// A locked note is part of it as its sealed lock only (see [SealedLock] and docs/profile-sync.md): the content never leaves a device in
 /// plain. A note, folder or setting is replaced by the newer one; when a note was changed on
@@ -463,6 +476,76 @@ class SyncLibrary {
   /// The evidence of what is known.
   late final MasterySync mastery = MasterySync(_db);
 
+  /// The lecture recordings and their marks (the sounds are kept by [files]).
+  late final AudioSync audio = AudioSync(_db, () => files.audio);
+
+  /// The ids of the other devices of the profile that are on (set by the service that keeps the list of devices; none: nothing is known of
+  /// any, and the recordings are not put in the version of a note, see [_soundForOlderDevices]).
+  Set<String> Function() otherDevices = () => const {};
+
+  static const _kSoundPeers = 'sync_audio_peers';
+  static const _kSoundSeen = 'sync_sound_seen';
+  static const _kSoundNeeded = 'sync_sound_needed';
+
+  /// Notes that a device which does not sync the lecture recordings itself (an older version) gets them in the note file. Whether another
+  /// device does is learnt from its manifest ([rememberPeerSound], by a meeting or a run on a cloud folder); one that was never heard from
+  /// counts as one that does not.
+  Future<Map<String, bool>> _soundPeers() async {
+    try {
+      final text = await settings.get(_kSoundPeers);
+      if (text == null) return {};
+      return {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is bool) e.key as String: e.value as bool};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Notes down whether the device [peer] syncs the lecture recordings itself (its manifest has `audio`).
+  Future<void> rememberPeerSound(String peer, bool syncsSound) async {
+    final known = await _soundPeers();
+    if (known[peer] == syncsSound) return;
+    known[peer] = syncsSound;
+    await settings.set(_kSoundPeers, jsonEncode(known));
+  }
+
+  /// A recording that is added, renamed or removed is a change of the note file for a device that gets the sound inside it, but not of
+  /// anything the note's version says: the version stays and the older device would wait for the next edit. So when a note's recordings
+  /// changed (their ids, lengths and titles) and some other device does not sync them itself, the note's version is made later (its time
+  /// of editing is not touched), which sends the note file on - by a meeting and into a cloud folder. When every other device is known to
+  /// sync them nothing is changed, so two such devices send no note file for a recording. A device that turns up that does not sync them
+  /// has the note versions made later once, for every note with recordings.
+  Future<void> _soundForOlderDevices() async {
+    if (!audio.available) return;
+    final now = await audio.soundDigests();
+    if (now == null) return;
+    final others = otherDevices();
+    final known = await _soundPeers();
+    final needed = others.any((id) => known[id] != true);
+    final wasNeeded = await settings.get(_kSoundNeeded) == '1';
+    Map<String, String> seen;
+    try {
+      final text = await settings.get(_kSoundSeen);
+      seen = text == null ? {} : {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String};
+    } catch (_) {
+      seen = {};
+    }
+    if (needed) {
+      final changed = [
+        for (final e in now.entries)
+          if (!wasNeeded || seen[e.key] != e.value) e.key,
+        for (final id in seen.keys)
+          if (!now.containsKey(id)) id,
+      ];
+      for (final id in changed) {
+        final rows = await _db.query('notes', columns: ['hlc', 'updated_at'], where: 'id = ? AND lock_mode = 0', whereArgs: [id]);
+        if (rows.isEmpty) continue;
+        await _db.update('notes', {'hlc': Hlc.tick(_versionOf(rows.single))}, where: 'id = ?', whereArgs: [id]);
+      }
+    }
+    if (!mapEquals(seen, now)) await settings.set(_kSoundSeen, jsonEncode(now));
+    if (needed != wasNeeded) await settings.set(_kSoundNeeded, needed ? '1' : '0');
+  }
+
   /// What is known of the devices this one syncs with, and what each acknowledged (see [SyncPeers]).
   late final SyncPeers peers = SyncPeers(_db);
 
@@ -473,6 +556,7 @@ class SyncLibrary {
   bool get sendsIncremental => true;
 
   Future<SyncManifest> manifest() async {
+    await _soundForOlderDevices();
     final folders = [
       for (final r in await _db.query('folders'))
         SyncFolder(r['id'] as String, r['parent_id'] as String?, r['name'] as String, r['color'] as int?, r['sort_order'] as int, wholeNumber(r['updated_at']),
@@ -500,7 +584,7 @@ class SyncLibrary {
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
     return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
-      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests());
+      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), audio: await audio.digests());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
@@ -725,6 +809,8 @@ class SyncLibrary {
         }
       } else if (t.kind == 'card') {
         plan.deleteCards[t.id] = t.at;
+      } else if (t.kind == 'audio') {
+        plan.deleteAudio[t.id] = t.at;
       } else if (t.kind == 'folder') {
         final f = myFolders[t.id];
         if (f != null && Hlc.ms(f.hlc) <= t.at) {
@@ -814,6 +900,18 @@ class SyncLibrary {
       }
     }
 
+    // the recordings of the notes that differ (only of a note that is here, or comes in this meeting, and is not locked here; a browser
+    // that is here for a while takes none)
+    final myAudio = mine.audio, theirAudio = theirs.audio;
+    if (myAudio != null && theirAudio != null && !lazy) {
+      for (final MapEntry(key: noteId, value: digest) in theirAudio.entries) {
+        if (myAudio[noteId] == digest || myTombs.containsKey('note:$noteId')) continue;
+        final l = myNotes[noteId];
+        if (l != null ? l.locked : !plan.notes.containsKey(noteId)) continue;
+        plan.audioNotes.add(noteId);
+      }
+    }
+
     for (final r in theirs.settings) {
       final l = mySettings[r.key];
       if (l == null) {
@@ -867,7 +965,10 @@ class SyncLibrary {
     return _syncNote(rows.single, marks, await _lineageOf(id), locked: locked);
   }
 
-  Future<Uint8List?> noteBytes(String id) async {
+  /// The note file of [id] to send. The lecture recordings are left out of it - they travel on their own (see `AudioSync`), and the other
+  /// device would get them twice - unless the device it is for does not sync them ([withRecordings]: an older version, whose only way to
+  /// get the sound is the note file). What is remembered of the content never has them (the sounds do not count, see `noteContentDigest`).
+  Future<Uint8List?> noteBytes(String id, {bool withRecordings = false}) async {
     if (await isStub(id)) return null; // (a note that is only listed here has no content to give)
     if (await notes.locks.lockModeOf(id) != 0) {
       // a locked note gives its sealed lock and nothing else (an open one first has its encrypted copy brought up to its last save)
@@ -877,10 +978,11 @@ class SyncLibrary {
       return SealedLock.sendable(lock) ? SealedLock.encode(lock!) : null;
     }
     final before = await notes.noteHlc(id);
-    final bytes = await files.exportBytes(id);
+    final bytes = await files.exportBytes(id, recordings: false);
     // (the content is set down against the version only when the note did not change while it was read)
     if (bytes != null && before != null && before == await notes.noteHlc(id)) await _rememberContent(id, before, bytes);
-    return bytes;
+    if (bytes == null || !withRecordings || !await audio.hasRecordings(id)) return bytes;
+    return files.exportBytes(id);
   }
 
   /// How many versions of a note have their content remembered.
@@ -916,7 +1018,7 @@ class SyncLibrary {
     if (agreed == null) return false;
     final rows = await _db.query('sync_digest', where: 'id = ? AND version = ?', whereArgs: [id, agreed]);
     if (rows.isEmpty) return false;
-    final here = await files.exportBytes(id);
+    final here = await files.exportBytes(id, recordings: false);
     return here != null && noteContentDigest(here) == rows.single['digest'];
   }
 
@@ -1158,7 +1260,7 @@ class SyncLibrary {
     try {
       final base = await baseOf(peer, id);
       if (base == null) return null;
-      final local = await files.exportBytes(id);
+      final local = await files.exportBytes(id, recordings: false);
       if (local == null) return null;
       return NoteMerge.merge(base: base, local: local, theirs: theirs);
     } catch (e, st) {
@@ -1225,7 +1327,7 @@ class SyncLibrary {
     final copyId = SyncLibrary.copyId(info.id, info.version);
     if ((await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [copyId])).isNotEmpty) return;
     if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', copyId])).isNotEmpty) return;
-    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId);
+    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId, deliberate: false);
     final title = ((await _db.query('notes', columns: ['title'], where: 'id = ?', whereArgs: [copy.noteId])).single['title'] as String?) ?? '';
     await _db.update('notes', {'title': '${title.isEmpty ? tr('Untitled') : title} (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
     await notes.setTimes(copy.noteId,
@@ -1286,7 +1388,7 @@ class SyncLibrary {
 
   /// Whether the note [id] here is the same as the note file [bytes].
   Future<bool> _same(String id, Uint8List bytes) async {
-    final here = await files.exportBytes(id);
+    final here = await files.exportBytes(id, recordings: false);
     return here != null && sameNoteContent(here, bytes);
   }
 
@@ -1303,7 +1405,7 @@ class SyncLibrary {
     if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', copyId])).isNotEmpty) return;
     final bytes = await files.exportBytes(id);
     if (bytes == null) return;
-    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId);
+    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId, deliberate: false);
     final name = title.isEmpty ? tr('Untitled') : title;
     await _db.update('notes', {'title': '$name (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
     // its times are those of what it keeps: on every device that keeps it, it is the same note in the same version

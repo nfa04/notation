@@ -50,7 +50,7 @@ One setting for each brush, `brush:<id>`, holding the `.strokedesc` JSON and `"l
 
 *Listed* means in the brush menu. Every brush ever kept stays in the library, because notes are drawn with it: *Remove from the menu* only unlists it; *Delete* (after a question) takes it out for good. A deletion is kept as a setting `brush:<id>` = `{"removed": true}` (not a missing setting, which the next synced device would give back), so it travels with the profile; it does not count for the 500. Lines in notes drawn with a deleted brush are drawn as the pen until a note file or a live session with the brush brings it back (`adopt`, `keep`). A brush that comes from a note is kept **unlisted** until the person adds it (a note from someone else cannot fill the menu); the designer shows those under *Brushes that came with notes*. A library holds at most 500 brushes.
 
-## In a `.uninote` file
+## In a `.notation` file
 
 The note file is a ZIP (see the comment at the top of `note_file.dart`). `noteFileEntries` adds `brushes/<hex>.strokedesc` for every designed brush that the note's lines use and this device knows (`designedBrushesUsedBy`); the name is the id without `custom:`. Brushes the lines do not use are not taken along. `decodeNoteFile` reads every `brushes/*.strokedesc` into `ParsedNoteFile.brushes`: one that is damaged, too big or of a newer version is left out with a warning and the note opens; at most 200 are read. `NoteFileService` hands them to `BrushLibrary.adopt` when a note is opened from a file or arrives by sync, so the lines look as they were made to.
 

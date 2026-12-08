@@ -96,9 +96,9 @@ void main() {
         'Course/Week 1/Same.md',
       ]);
 
-      final notes = await bulk.run(items, BulkFormat.uninote, Directory('${dir.path}/files'));
+      final notes = await bulk.run(items, BulkFormat.notation, Directory('${dir.path}/files'));
       expect(notes.written, hasLength(5));
-      expect(_names(Directory('${dir.path}/files')).every((n) => n.endsWith('.uninote')), isTrue);
+      expect(_names(Directory('${dir.path}/files')).every((n) => n.endsWith('.notation')), isTrue);
       expect(ZipDecoder().decodeBytes(File(notes.written.first).readAsBytesSync()).files, isNotEmpty);
 
       final pdfs = await bulk.run(items, BulkFormat.pdf, Directory('${dir.path}/pdf'));
@@ -157,8 +157,8 @@ void main() {
 
     test('the note file is what the single-note save gives', () async {
       final id = await notebook('Keep', 'to keep');
-      final done = await bulk.run(await bulk.itemsOfNotes([id]), BulkFormat.uninote, Directory('${dir.path}/out'));
-      expect(done.written.single, endsWith('Keep.uninote'));
+      final done = await bulk.run(await bulk.itemsOfNotes([id]), BulkFormat.notation, Directory('${dir.path}/out'));
+      expect(done.written.single, endsWith('Keep.notation'));
       expect(File(done.written.single).readAsBytesSync(), isNotEmpty);
     });
 
@@ -228,7 +228,7 @@ void main() {
       expect(find.text('Export as PDF...'), findsOneWidget);
       expect(find.text('Export as one PDF...'), findsOneWidget);
       expect(find.text('Export as Markdown...'), findsOneWidget);
-      expect(find.text('Export as note files (.uninote)...'), findsNothing); // (no note files service here)
+      expect(find.text('Export as Notation files (.notation)...'), findsNothing); // (no note files service here)
     });
   });
 }

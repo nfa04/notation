@@ -601,7 +601,7 @@ class _ModelSettings extends StatelessWidget {
   }
 }
 
-/// Note files (.uninote): what they are, and opening one.
+/// Note files (.notation): what they are, and opening one.
 class _NoteFilesSettings extends StatelessWidget {
   final NoteFileService service;
   final ValueChanged<String>? onOpenNote;
@@ -613,7 +613,7 @@ class _NoteFilesSettings extends StatelessWidget {
         Text('Note files', style: PaperSection.style(context)),
         const SizedBox(height: 8),
         Text(
-          'A note can be saved as one file (.uninote, a ZIP with the text, the strokes, pictures and the PDF) to keep, '
+          'A note can be saved as one Notation file (.notation, a ZIP with the text, the strokes, pictures and the PDF) to keep, '
           'send, or open on another device: use "Save this note as a file" in the note, or the menu of a note. '
           'To have a file made by itself whenever a note was changed (into a folder that a sync program watches, '
           'say), add the automation "Save the note as a file" in the Automations tab.',

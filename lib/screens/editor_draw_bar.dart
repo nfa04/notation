@@ -70,10 +70,13 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
   /// What goes with picking another tool for the pen: the eyedropper and the bucket are put down and the lasso's path is let go. The
   /// editor is built only if one of them was on (picking a tool is nothing the whole editor has to be built again for).
   void _leaveSpecialTools({bool picking = true, bool bucket = true, bool clearLassoPath = true}) {
-    if (!((picking && _picking) || (bucket && _bucket) || (clearLassoPath && _lassoPath != null))) return;
+    if (!((picking && _picking) || (bucket && (_bucket || _gapTool)) || (clearLassoPath && _lassoPath != null))) return;
     setState(() {
       if (picking) _picking = false;
-      if (bucket) _bucket = false;
+      if (bucket) {
+        _bucket = false;
+        _gapTool = false;
+      }
       if (clearLassoPath) _lassoPath = null;
     });
   }
@@ -454,6 +457,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           DrawPreview.ellipse => ShapeTool.ellipse,
         };
         _bucket = false;
+        _gapTool = false;
         _lassoPath = null;
       }),
       itemBuilder: (context) => [
@@ -519,6 +523,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _shape = tool;
         _chosenDrawTool = null;
         _bucket = false;
+        _gapTool = false;
         _lassoPath = null;
       }),
       itemBuilder: (context) => [
@@ -709,6 +714,19 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         ),
         Pop(open: _bucketOn, child: Center(heightFactor: 1, child: _fillGapButton())),
       ],
+      if (_on(Feature.insertSpace))
+        Center(
+          heightFactor: 1,
+          child: IconButton.filledTonal(
+            key: const ValueKey('insert-space-button'),
+            isSelected: _gapOn,
+            style: toggleToolStyle(context),
+            selectedIcon: const Icon(Symbols.expand, size: 20, fill: 1),
+            icon: const Icon(Symbols.expand, size: 20),
+            tooltip: tr('Insert space: press on the page and drag down to push everything below down, or up to take space out (J)'),
+            onPressed: _toggleGapTool,
+          ),
+        ),
       const ToolGroupDivider(width: 32, height: 24),
       Center(
         heightFactor: 1,

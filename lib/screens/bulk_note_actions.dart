@@ -39,14 +39,14 @@ const exportKinds = <(String, String)>[
   ('pdf', 'Export as PDF...'),
   ('pdf-one', 'Export as one PDF...'),
   ('markdown', 'Export as Markdown...'),
-  ('uninote', 'Export as note files (.uninote)...'),
+  ('notation', 'Export as Notation files (.notation)...'),
 ];
 
 /// The format and whether it is one combined PDF, for a choice of [exportKinds].
 (BulkFormat, bool) exportKindOf(String kind) => switch (kind) {
   'pdf-one' => (BulkFormat.pdf, true),
   'markdown' => (BulkFormat.markdown, false),
-  'uninote' => (BulkFormat.uninote, false),
+  'notation' => (BulkFormat.notation, false),
   _ => (BulkFormat.pdf, false),
 };
 
@@ -57,7 +57,7 @@ Future<String?> pickExportKind(BuildContext context, {bool files = true}) => sho
     title: Text(tr('Export')),
     children: [
       for (final (kind, label) in exportKinds)
-        if (files || kind != 'uninote') SimpleDialogOption(key: ValueKey('export-kind-$kind'), onPressed: () => Navigator.pop(context, kind), child: Text(tr(label))),
+        if (files || kind != 'notation') SimpleDialogOption(key: ValueKey('export-kind-$kind'), onPressed: () => Navigator.pop(context, kind), child: Text(tr(label))),
     ],
   ),
 );
@@ -183,7 +183,7 @@ class SelectionBar extends StatefulWidget implements PreferredSizeWidget {
   /// Exports the selected notes as files (told one of the [exportKinds]); null: not offered.
   final ValueChanged<String>? onExport;
 
-  /// Whether the note file (`.uninote`) is among the export choices.
+  /// Whether the Notation file (`.notation`) is among the export choices.
   final bool exportFiles;
 
   const SelectionBar({
@@ -248,7 +248,7 @@ class _SelectionBarState extends State<SelectionBar> {
             onSelected: widget.onExport,
             itemBuilder: (context) => [
               for (final (kind, label) in exportKinds)
-                if (widget.exportFiles || kind != 'uninote') PopupMenuItem(key: ValueKey('selection-export-$kind'), value: kind, child: Text(tr(label))),
+                if (widget.exportFiles || kind != 'notation') PopupMenuItem(key: ValueKey('selection-export-$kind'), value: kind, child: Text(tr(label))),
             ],
           ),
         IconButton(

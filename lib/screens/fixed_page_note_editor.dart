@@ -340,6 +340,7 @@ part 'editor_shape_ops.dart';
 part 'editor_groups.dart';
 part 'editor_eyedropper.dart';
 part 'editor_fill_bucket.dart';
+part 'editor_insert_space.dart';
 part 'editor_onion_skin.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
@@ -552,6 +553,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Opens another note beside this one (a split view); null hides the button.
   final ValueChanged<String>? onOpenBeside;
 
+  /// Whether the second note would go below this one (a tall narrow window) and not beside it: the button's icon and tooltip say so.
+  final bool splitBelow;
+
   /// Set on the note that is shown beside another: closes it (the split view ends).
   final VoidCallback? onCloseSplit;
 
@@ -635,6 +639,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.locks,
     this.onLeave,
     this.onOpenBeside,
+    this.splitBelow = false,
     this.onCloseSplit,
     this.paneActive,
     this.initialFind,
@@ -1432,6 +1437,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The fill bucket is on (see `editor_fill_bucket.dart`), and how big a gap in the lines it still closes.
   bool _bucket = false;
+
+  /// The insert-space tool is on (see `editor_insert_space.dart`), and the drag that is under way (null when none).
+  bool _gapTool = false;
+  _GapDrag? _gapDrag;
+  final _gapGuide = ValueNotifier<({int page, double y, double delta, double x})?>(null);
   FillGap _fillGap = FillGap.medium;
 
   /// The onion skin (see `editor_onion_skin.dart`): how many earlier pages show through, and whether the next one does.
@@ -2586,6 +2596,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         actions: [
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
+          if (_openBesideButton() case final beside?) _focusGroup(2, beside),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
         bottom: phone && buttons.isNotEmpty

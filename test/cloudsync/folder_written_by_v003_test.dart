@@ -52,7 +52,8 @@ void main() {
       return (d, DirectoryCloudFolder(cloudDir), secret, old['id'] as String);
     }
 
-    FolderSync syncOf(Device d, DirectoryCloudFolder f, SyncSecret s) => FolderSync(
+    FolderSync syncOf(Device d, DirectoryCloudFolder f, SyncSecret s, {FolderLayout layout = FolderLayout.perDevice}) => FolderSync(
+          layout: layout,
           folder: f,
           library: d.library,
           book: d.book,
@@ -105,6 +106,21 @@ void main() {
         expect(j['v'], 1);
         expect((j['m'] as Map).keys, containsAll(['folders', 'notes', 'settings', 'tombs', 'cards']));
       }
+    });
+
+    test('a $mode folder written by 0.0.3 is taken in by a device of the shared layout, which writes only under .notation-sync and leaves 0.0.3 alone', () async {
+      final (d, folder, secret, oldId) = await setUpNew();
+      final oldDir = FolderSync.directory(secret.cloudKey, oldId, !plain);
+      final before = {for (final e in folder.snapshot().entries) if (e.key.startsWith('$oldDir/')) e.key: e.value};
+      final r = await syncOf(d, folder, secret, layout: FolderLayout.shared).run();
+      expect(r.problems, isEmpty);
+      expect({for (final n in await d.repo.listNotes()) n.title}, {'Plain note', 'Linear algebra #uni', 'From old'});
+      final after = folder.snapshot();
+      expect({for (final e in after.entries) if (e.key.startsWith('$oldDir/')) e.key: e.value}, before, reason: 'the files of the older device are as it left them');
+      final mine = FolderSync.directory(secret.cloudKey, d.identity.id, !plain);
+      expect(after.keys.where((k) => !k.startsWith('$oldDir/')).every((k) => k.startsWith('.notation-sync/')), isTrue);
+      expect(after.keys, contains('.notation-sync/$mine/${plain ? 'manifest.json' : 'm'}'));
+      expect(after.keys.where((k) => k.startsWith('$mine/')), isEmpty, reason: 'it never had a directory of the old kind, so no stub');
     });
   }
 }

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:notes/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
@@ -29,6 +30,19 @@ class TestProfile implements SyncProfile {
   }
 }
 
+/// A library of the version before lecture recordings were synced: its manifest has no `audio` (it may keep the sound all the same, as
+/// the note files of that version carried it).
+class _BeforeAudioSync extends SyncLibrary {
+  _BeforeAudioSync(super.db, super.notes, super.files, super.settings, {super.busy});
+
+  @override
+  Future<SyncManifest> manifest() async {
+    final m = await super.manifest();
+    return SyncManifest(m.folders, m.notes, m.settings, m.tombs,
+        lockedNotes: m.lockedNotes, graphs: m.graphs, cards: m.cards, cardPictures: m.cardPictures, mastery: m.mastery, incremental: m.incremental, watermark: m.watermark);
+  }
+}
+
 /// One device with its own database, files, device list and keys.
 class Device {
   final String name;
@@ -44,15 +58,25 @@ class Device {
   Set<String> busy = {};
   late final TestProfile profile;
 
+  /// The sounds kept with notes; only a device that was given them ([withAudio]) syncs lecture recordings.
+  AudioRepository? audio;
+
+  Device withAudio() {
+    audio = AudioRepository(db, root: () async => Directory('${dir.path}/audio'));
+    files.audio = audio;
+    return this;
+  }
+
   Device._(this.name, this.dir);
 
-  static Future<Device> create(String name, Directory root, {String profileId = '0000000000000000'}) async {
+  static Future<Device> create(String name, Directory root, {String profileId = '0000000000000000', bool hideAudioSync = false}) async {
     final d = Device._(name, await Directory('${root.path}/$name').create());
     d.db = await AppDatabase.open(path: '${d.dir.path}/n.db');
     d.repo = NoteRepository(d.db);
     d.settings = SettingsRepository(d.db);
     d.files = NoteFileService(d.repo, supportDirectory: () async => d.dir);
-    d.library = SyncLibrary(d.db, d.repo, d.files, d.settings, busy: () => d.busy);
+    d.library = hideAudioSync ? _BeforeAudioSync(d.db, d.repo, d.files, d.settings, busy: () => d.busy) : SyncLibrary(d.db, d.repo, d.files, d.settings, busy: () => d.busy);
+    d.library.otherDevices = () => {for (final x in d.book.active) if (x.id != d.identity.id) x.id};
     d.identity = await DeviceIdentity.create(random: Random(name.hashCode));
     d.profile = TestProfile(profileId, name);
     return d;

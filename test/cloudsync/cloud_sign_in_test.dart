@@ -482,6 +482,7 @@ void main() {
         deviceName: 'Phone',
         key: sa.profileSecret!.cloudKey,
         encrypted: true,
+        layout: FolderLayout.shared,
       );
       await CloudSignIn.learnRemovals(sync, sc.book);
       expect(sc.book.find(sa.deviceId!), isNotNull);

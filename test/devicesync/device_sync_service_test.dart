@@ -695,7 +695,7 @@ void main() {
     await ca.setEncrypted(false);
     await until(() => cloud.files.keys.any((p) => p.endsWith('manifest.json')), reason: 'no plain manifest');
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(cloud.files.keys.any((p) => p.endsWith('.uninote')), isTrue);
+    expect(cloud.files.keys.any((p) => p.endsWith('.notation')), isTrue);
     await a.edit(id, 'laptop text two');
     await ca.syncNow();
     await until(() => !ca.running);

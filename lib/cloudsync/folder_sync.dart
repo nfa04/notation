@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:math' show min;
 import 'dart:typed_data';
 
@@ -72,6 +73,10 @@ typedef _Theirs = ({
   /// The files of the evidence rows (note -> file).
   Map<String, String> masteryFiles,
 
+  /// The lecture recordings: note -> the file of the description (recordings and marks) and the ids of the recordings the device says are up
+  /// there (where they are is worked out from the description, see [FolderSync._recordingName]; the manifest says nothing a reader trusts).
+  Map<String, ({String file, Set<String> recordings})> audioFiles,
+
   /// The big files kept apart from a note file: note -> name in the note file -> where it is, its hash and its length.
   Map<String, Map<String, ({String file, String hash, int length})>> blobs,
 });
@@ -101,12 +106,22 @@ enum FolderLayout {
 /// publishes what changed here: new files first, the manifest last, old files after that.
 ///
 /// With [encrypted] every file is sealed with a key from the secret of the profile and the names say nothing: the cloud holds
-/// files nobody can read. Without it the files are plain: manifests are JSON and notes are `.uninote` files that can be opened
+/// files nobody can read. Without it the files are plain: manifests are JSON and notes are note files (named `.uninote`, as older versions look for that) that can be opened
 /// anywhere. A run reads either kind, so changing the choice on one device needs no care on the others.
 class FolderSync {
   static const _kPublished = 'cloud_published';
   static const _kPublishedMode = 'cloud_published_mode';
   static const _kPublishedHash = 'cloud_published_hash';
+
+  /// Which devices of the folder sync the lecture recordings themselves (their manifest has `audio`): device -> yes/no, as last read.
+  static const _kAudioDevices = 'cloud_audio_devices';
+
+  /// How big a piece of a recording is in the folder: a recording is up there as files of this size (the last one is shorter), each
+  /// sealed on its own, so that no more than one piece is in memory at a time, up or down.
+  static const audioPieceBytes = 4 * 1024 * 1024;
+
+  /// The most pieces one recording may have (2 GB, the most a recording is taken in at, see `AudioSync`).
+  static const maxAudioPieces = 2 * 1024 * 1024 * 1024 ~/ audioPieceBytes + 1;
   static const formatVersion = 1;
 
   /// What a manifest of the [FolderLayout.shared] layout says. An app that does not know it refuses the manifest ("update the app"),
@@ -191,6 +206,8 @@ class FolderSync {
     this.devicesByNewest = true,
     this.confirmBulkDelete,
     this.layout = FolderLayout.perDevice,
+    this.orphanGrace = const Duration(hours: 24),
+    this.clock = DateTime.now,
   }) : assert(book != null || peers != null, 'who takes part?');
 
   final FolderLayout layout;
@@ -250,8 +267,9 @@ class FolderSync {
 
   /// The names of the files of items. In the shared layout they are from the root of the folder and say nothing of the version: the file
   /// of an item is written over. (The name of a note is worked out here and nowhere else.)
+  // (the names of the perDevice layout keep `.uninote`: devices on an older version look for notes under that name)
   String _noteName(String id, int version) => _shared
-      ? (encrypted ? '$syncDir/n/${_mac('note:$id').substring(0, 24)}' : '$syncDir/n/${_safe(id)}.uninote')
+      ? (encrypted ? '$syncDir/n/${_mac('note:$id').substring(0, 24)}' : '$syncDir/n/${_safe(id)}.$noteFileExtension')
       : (encrypted ? 'n/${_mac('note:$id:$version').substring(0, 24)}' : 'n/${_safe(id)}.$version.uninote');
 
   /// The file of a graph: its picture as JSON (sealed, compressed first, like the manifest), named by the graph and the time it was made.
@@ -266,6 +284,22 @@ class FolderSync {
   String _masteryName(String noteId, String digest) => _shared
       ? (encrypted ? '$syncDir/m/${_mac('mastery:$noteId').substring(0, 24)}' : '$syncDir/m/${_mac('mastery:$noteId').substring(0, 16)}.json')
       : (encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json');
+  String _audioMetaName(String noteId, String digest) => _shared
+      ? (encrypted ? '$syncDir/a/${_mac('audio:$noteId').substring(0, 24)}' : '$syncDir/a/${_mac('audio:$noteId').substring(0, 16)}.json')
+      : (encrypted ? 'a/${_mac('audio:$noteId:$digest').substring(0, 24)}' : 'a/${_mac('audio:$noteId').substring(0, 16)}.$digest.json');
+  /// The directory the recordings are in: one for the whole folder, not one for each device, so that a recording is up there once
+  /// however many devices hold it. Its name is the same on every device of the profile (it comes from the key they share).
+  String get _recordingDir => _recordingDirFor(encrypted);
+  String _recordingDirFor(bool sealed) => sealed ? 'x${_mac('recdir').substring(0, 20)}' : 'r-shared';
+
+  /// The name of a recording in the folder, which every device that holds it works out the same: from the note, the recording and the
+  /// SHA-256 of its sound, under the key of the profile (the key is not the same for a profile and for a share, and never a hash of the
+  /// run). Its pieces are `<name>.<n>` and `<name>.i` says the pieces are all there (written last, see [_putRecording]).
+  String _recordingName(String noteId, String id, String sha) => _recordingNameIn(encrypted, noteId, id, sha);
+  String _recordingNameIn(bool sealed, String noteId, String id, String sha) => '${_recordingDirFor(sealed)}/${_mac('rec:$noteId:$id:$sha').substring(0, 24)}';
+
+  /// How many pieces a recording of [length] bytes has.
+  static int piecesOf(int length) => length <= 0 ? 1 : (length + audioPieceBytes - 1) ~/ audioPieceBytes;
   String _cardPictureName(String id) => encrypted ? 'q/${_mac('cardpic:$id').substring(0, 24)}' : 'q/$id.png';
 
   String _imageName(String id, int at, String ext) => _shared
@@ -368,6 +402,18 @@ class FolderSync {
         unreadable[d.id] = e;
       }
     }
+    // (which devices sync the lecture recordings, kept for the runs that do not read their manifests again)
+    final audioDevices = await _readAudioDevices();
+    var audioChanged = false;
+    for (final e in read.entries) {
+      final theirs = e.value;
+      if (theirs != null && audioDevices[e.key] != (theirs.manifest.audio != null)) {
+        audioDevices[e.key] = theirs.manifest.audio != null;
+        audioChanged = true;
+      }
+      if (theirs != null) await library.rememberPeerSound(e.key, theirs.manifest.audio != null);
+    }
+    if (audioChanged) await settings.set('$keyPrefix$_kAudioDevices', jsonEncode(audioDevices));
     int newest(String id) =>
         read[id]?.manifest.allNotes.fold<int>(
           0,
@@ -424,7 +470,7 @@ class FolderSync {
     final refs = theirs.blobs[noteId];
     if (refs == null || refs.isEmpty) return slim;
     final parts = <String, Uint8List>{};
-    final here = await library.noteInfo(noteId) == null ? null : await library.files.exportBytes(noteId);
+    final here = await library.noteInfo(noteId) == null ? null : await library.files.exportBytes(noteId, recordings: false);
     final lengths = {for (final r in refs.values) r.length};
     final Map<String, Uint8List> mine = here == null ? const {} : await _attachmentsApart(here, lengths);
     for (final e in refs.entries) {
@@ -446,6 +492,22 @@ class FolderSync {
 
   // ---- taking
 
+  /// Notes down that the note [info] was taken in from the shared file [file] as it is (its version here is the one the file says), so that
+  /// the publishing does not write the file again with the same bytes. Not for a note whose big files or recordings are kept apart: they
+  /// are in the other device's directory, and this device publishes its own. With [persist] it is kept in the list of what was published
+  /// at once (a look at one note is not followed by a publish of the same object).
+  Future<void> _adoptNote(_Theirs theirs, SyncNote info, String file, Uint8List raw, {bool persist = false}) async {
+    if (!theirs.rooted || !_shared) return;
+    if ((theirs.blobs[info.id]?.isNotEmpty ?? false) || (theirs.manifest.audio?.containsKey(info.id) ?? false)) return;
+    if ((await library.noteInfo(info.id))?.version != info.version) return; // (merged with a copy made here: a new version, to be written)
+    _adopted['n:${info.id}'] = {'v': info.version, 'f': file, 'h': await _hashOf(raw)};
+    if (persist) {
+      final published = await _readPublished();
+      published['n:${info.id}'] = _adopted['n:${info.id}']!;
+      await settings.set('$keyPrefix$_kPublished', jsonEncode(published));
+    }
+  }
+
   /// Looks whether another device published a newer copy of the note [noteId] and takes it in if so (only that note, and only if
   /// [allow] says yes at the moment it would be written, as the person may have started to change the note meanwhile). Reads one small
   /// file for each other device, and the note's file only when it is newer. True if the note was replaced.
@@ -461,12 +523,13 @@ class FolderSync {
         final want = (await library.plan(d.id, deviceId, theirs.manifest)).notes[noteId];
         if (want == null || !want.data) return false; // not newer
         final file = theirs.notes[noteId];
-        final raw = file == null ? null : await folder.read('${theirs.dir}/$file');
+        final raw = file == null ? null : await _readShared(theirs, file);
         if (raw == null) return false;
-        final slim = await _unwrap(raw, '${theirs.dir}/$file', sealed: theirs.sealed);
+        final slim = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
         final bytes = await _assemble(theirs, noteId, slim);
         if (bytes == null || !(allow?.call() ?? true)) return false;
         await library.applyNote(d.id, info, bytes, data: true, meta: want.meta);
+        await _adoptNote(theirs, info, file, raw, persist: true);
         return true;
       });
       if (taken) return true;
@@ -476,16 +539,21 @@ class FolderSync {
 
   Future<_Theirs?> _readManifest(String id) async {
     for (final enc in plainOnly ? [false] : [encrypted, !encrypted]) {
-      final dir = dirOf(id, encrypted: enc);
-      final raw = await folder.read('$dir/${_manifestName(enc)}');
-      if (raw == null) continue;
-      final Map<String, Object?> json;
-      try {
-        json = (jsonDecode(utf8.decode(await unpackMessage(await _unwrap(raw, '$dir/${_manifestName(enc)}', sealed: enc,)))) as Map).cast<String, Object?>();
-      } catch (_) {
-        throw StateError(tr('The manifest of the device {dir} cannot be read (is it from another profile?).', {'dir': dir}));
-      }
-      if (json['v'] != formatVersion && json['v'] != blobFormatVersion) throw StateError(tr('The other device writes a newer kind of sync files: update the app.'));
+      // (the shared layout: where it keeps its manifest now, then where the apps before it did - a device that did not move yet)
+      for (final moved in _shared ? [true, false] : [false]) {
+        final dir = moved ? _dirOfDevice(id, enc) : dirOf(id, encrypted: enc);
+        final raw = await folder.read('$dir/${_manifestName(enc)}');
+        if (raw == null) continue;
+        final Map<String, Object?> json;
+        try {
+          json = (jsonDecode(utf8.decode(await unpackMessage(await _unwrap(raw, '$dir/${_manifestName(enc)}', sealed: enc,)))) as Map).cast<String, Object?>();
+        } catch (_) {
+          throw StateError(tr('The manifest of the device {dir} cannot be read (is it from another profile?).', {'dir': dir}));
+        }
+        if (_shared && !moved && json['v'] == sharedFormatVersion && json['moved'] != null) continue; // (what a device that moved leaves for older apps to read: no manifest)
+        final v = json['v'];
+        if (v != formatVersion && v != blobFormatVersion && !(moved && _shared && v == sharedFormatVersion)) throw StateError(tr('The other device writes a newer kind of sync files: update the app.'));
+        final rooted = v == sharedFormatVersion;
       final manifest = SyncManifest.fromJson(json['m'] as Map);
       // (a manifest older than one seen before is refused: only for sealed files, which the profile's devices wrote; plain ones are not trusted anyway)
       if (enc) await ManifestWatermarks(settings.get, settings.set, prefix: keyPrefix).check(id, _nameOf(id), manifest);
@@ -511,6 +579,17 @@ class FolderSync {
           for (final e in (json['masteryFiles'] as Map? ?? const {}).entries)
             if (e.key is String && e.value is String) e.key as String: e.value as String,
         },
+        audioFiles: {
+          for (final e in (json['audioFiles'] as Map? ?? const {}).entries)
+            if (e.key is String && e.value is Map && (e.value as Map)['f'] is String)
+              e.key as String: (
+                file: (e.value as Map)['f'] as String,
+                recordings: {
+                  for (final r in (e.value as Map)['r'] as List? ?? const [])
+                    if (r is String) r,
+                },
+              ),
+        },
         blobs: {
           for (final e in (json['blobs'] as Map? ?? const {}).entries)
             e.key as String: {
@@ -522,7 +601,10 @@ class FolderSync {
         // the list of devices counts only from the manifest of the device itself, and only when the files are sealed with the key of
         // the profile (plain files can be written by anyone who reaches the folder)
         devices: enc && json['device'] == id ? <PairedDevice>[for (final j in (json['devices'] as List? ?? const [])) ?PairedDevice.fromJson(j)] : const <PairedDevice>[],
+        rooted: rooted,
+        hashes: {for (final e in (json['hashes'] as Map? ?? const {}).entries) if (e.key is String && e.value is String) e.key as String: e.value as String},
       );
+      }
     }
     return null;
   }
@@ -584,8 +666,11 @@ class FolderSync {
       ({String ext, Uint8List bytes})? image;
       final entry = theirs.images[f.id];
       if (entry != null) {
-        final raw = await folder.read('$dir/${entry.file}');
-        if (raw != null) image = (ext: entry.ext, bytes: await _unwrap(raw, '$dir/${entry.file}', sealed: theirs.sealed));
+        final raw = await _readShared(theirs, entry.file);
+        if (raw != null) {
+          image = (ext: entry.ext, bytes: await _unwrap(raw, _refPath(theirs, entry.file), sealed: theirs.sealed));
+          if (_shared && theirs.rooted) _adopted['i:${f.id}'] = {'v': f.updatedAt, 'f': entry.file, 'e': entry.ext, 'h': await _hashOf(raw)};
+        }
       }
       await library.applyFolder(f, image: image);
       taken++;
@@ -597,16 +682,17 @@ class FolderSync {
       final info = graphInfo[id], file = theirs.graphs[id];
       if (info == null) continue;
       try {
-        final raw = file == null ? null : await folder.read('$dir/$file');
+        final raw = file == null ? null : await _readShared(theirs, file);
         if (raw == null) {
           _incomplete = true; // not up there (yet): the next run
           continue;
         }
-        final plain = await _unwrap(raw, '$dir/$file', sealed: theirs.sealed);
+        final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
         await library.applyGraph(
           info,
           utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain),
         );
+        if (theirs.rooted) _adopted['g:$id'] = {'v': info.at, 'f': file, 'h': await _hashOf(raw)};
         taken++;
       } catch (err, st) {
         if (err is CloudAccountMissing) rethrow;
@@ -622,12 +708,12 @@ class FolderSync {
         if (stop?.call() ?? false) return taken;
         final file = theirs.cardDecks[source];
         try {
-          final raw = file == null ? null : await folder.read('$dir/$file');
+          final raw = file == null ? null : await _readShared(theirs, file);
           if (raw == null) {
             _incomplete = true; // not up there (yet): the next run
             continue;
           }
-          final plain = await _unwrap(raw, '$dir/$file', sealed: theirs.sealed);
+          final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
           final deck = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
           if (deck is! List) continue;
           for (final id in CardSync.picturesOf([for (final c in deck) if (c is Map) c.cast<String, Object?>()]).difference(have)) {
@@ -637,6 +723,7 @@ class FolderSync {
             if (await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height)) have.add(id);
           }
           await library.cards.applyDeck(source, deck);
+          if (theirs.rooted && theirs.manifest.cards?[source] != null) _adopted['k:$source'] = {'v': theirs.manifest.cards![source], 'f': file, 'h': await _hashOf(raw)};
           taken++;
         } catch (err, st) {
           if (err is CloudAccountMissing) rethrow;
@@ -650,15 +737,16 @@ class FolderSync {
       if (stop?.call() ?? false) return taken;
       final file = theirs.masteryFiles[noteId];
       try {
-        final raw = file == null ? null : await folder.read('$dir/$file');
+        final raw = file == null ? null : await _readShared(theirs, file);
         if (raw == null) {
           _incomplete = true; // not up there (yet): the next run
           continue;
         }
-        final plain = await _unwrap(raw, '$dir/$file', sealed: theirs.sealed);
+        final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
         final rows = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
         if (rows is! List) continue;
         await library.mastery.applyRows(noteId, rows);
+        if (theirs.rooted && theirs.manifest.mastery?[noteId] != null) _adopted['m:$noteId'] = {'v': theirs.manifest.mastery![noteId], 'f': file, 'h': await _hashOf(raw)};
         taken++;
       } catch (err, st) {
         if (err is CloudAccountMissing) rethrow;
@@ -676,12 +764,12 @@ class FolderSync {
         });
     // the files are fetched (and opened) a few at a time ahead of the one that is being taken in; taking them in is one by one
     final fetched = _ahead(wantedNotes, (e) async {
-      if (!e.value.data) return (bytes: null, missing: false);
+      if (!e.value.data) return (bytes: null, missing: false, file: null, raw: null);
       final file = theirs.notes[e.key];
-      final raw = file == null ? null : await folder.read('$dir/$file');
-      if (raw == null) return (bytes: null, missing: true); // not up there (yet): the next run
-      final whole = await _assemble(theirs, e.key, await _unwrap(raw, '$dir/$file', sealed: theirs.sealed));
-      return whole == null ? (bytes: null, missing: true) : (bytes: whole, missing: false);
+      final raw = file == null ? null : await _readShared(theirs, file);
+      if (raw == null) return (bytes: null, missing: true, file: null, raw: null); // not up there (yet): the next run
+      final whole = await _assemble(theirs, e.key, await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed));
+      return whole == null ? (bytes: null, missing: true, file: null, raw: null) : (bytes: whole, missing: false, file: file, raw: raw);
     });
     await for (final f in fetched) {
       if (stop?.call() ?? false) return taken;
@@ -695,6 +783,7 @@ class FolderSync {
           _incomplete = true; continue;
         }
         await library.applyNote(peer, info, got.bytes, data: e.value.data, meta: e.value.meta);
+        if (e.value.data && got.file != null) await _adoptNote(theirs, info, got.file!, got.raw!);
         taken++;
       } catch (err, st) {
         _trace('taking in ${info.id}', err, st);
@@ -707,11 +796,180 @@ class FolderSync {
         taken++;
       }
     }
+    taken += await _takeAudio(plan, theirs, dir, stop);
     await library.markAgreed(peer, theirs.manifest);
     return taken;
   }
 
+  /// The lecture recordings: what the other device removed, then the description and the recordings of the notes that differ (see AudioSync).
+  Future<int> _takeAudio(SyncPlan plan, _Theirs theirs, String dir, bool Function()? stop) async {
+    var taken = 0;
+    if (plan.deleteAudio.isNotEmpty) taken += await library.audio.applyDeletions(plan.deleteAudio);
+    if (plan.audioNotes.isEmpty) {
+      await library.audio.sweep();
+      return taken;
+    }
+    final intake = library.audio.intake();
+    try {
+      for (final noteId in plan.audioNotes) {
+        if (stop?.call() ?? false) break;
+        final files = theirs.audioFiles[noteId];
+        try {
+          final raw = files == null ? null : await _readShared(theirs, files.file);
+          if (files == null || raw == null) {
+            _incomplete = true; // not up there (yet): the next run
+            continue;
+          }
+          final plain = await _unwrap(raw, _refPath(theirs, files.file), sealed: theirs.sealed);
+          final desc = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
+          final need = await intake.meta(noteId, desc);
+          for (final id in need) {
+            final rec = desc is Map && desc['rec'] is List ? (desc['rec'] as List).whereType<Map>().where((r) => r['id'] == id).firstOrNull : null;
+            final sha = rec?['sha'], length = rec?['b'];
+            var whole = files.recordings.contains(id) && sha is String && length is int && length > 0;
+            // the recording counts only when its marker is there (written after the last piece) and says what the description says; then
+            // piece by piece: each is read, opened and written to the .part file before the next is read (one piece in memory), and the
+            // whole is checked by SHA-256 and length when the last is in
+            final name = whole ? _recordingNameIn(theirs.sealed, noteId, id, sha) : '';
+            final pieces = whole ? piecesOf(length) : 0;
+            if (whole && pieces <= maxAudioPieces && await _recordingUp(name, sealed: theirs.sealed, sha: sha, length: length, pieces: pieces)) {
+              for (var i = 0; i < pieces; i++) {
+                if (stop?.call() ?? false) {
+                  whole = false;
+                  break;
+                }
+                final path = '$name.$i';
+                final bytes = await folder.read(path);
+                if (bytes == null) {
+                  whole = false;
+                  break;
+                }
+                var body = await _unwrap(bytes, path, sealed: theirs.sealed);
+                if (theirs.sealed) body = await unpackMessage(body);
+                await intake.piece(noteId, id, body, last: i == pieces - 1);
+              }
+            } else {
+              whole = false;
+            }
+            if (!whole) {
+              await intake.abandon(noteId, id);
+              _incomplete = true; // not up there (yet): the next run
+            }
+          }
+          taken++;
+        } catch (err, st) {
+          if (err is CloudAccountMissing) rethrow;
+          _trace('taking in the recordings of $noteId', err, st);
+          _problems.add('${tr('Recording while you write')}: ${_why(err)}');
+        }
+      }
+    } finally {
+      await intake.close();
+    }
+    await library.audio.sweep(); // (a note taken in may have brought a recording that was removed here since)
+    return taken;
+  }
+
   // ---- publishing
+
+  /// Writes the file of a recording into the folder as pieces `<name>.<n>` of [audioPieceBytes], each sealed on its own (when sealing) -
+  /// the file is read as a stream and only one piece is ever in memory. Answers how many pieces, or null when [stop] said stop between two.
+  Future<int?> _putPieces(File file, String name, bool Function()? stop) async {
+    var n = 0;
+    final buffer = BytesBuilder(copy: false);
+    Future<bool> flush() async {
+      if (stop?.call() ?? false) return false;
+      final path = '$name.$n';
+      final piece = buffer.takeBytes();
+      await folder.write(path, await _wrap(encrypted ? await packMessage(piece) : piece, path));
+      n++;
+      return true;
+    }
+
+    await for (final read in file.openRead()) {
+      final chunk = read is Uint8List ? read : Uint8List.fromList(read);
+      var from = 0;
+      while (from < chunk.length) {
+        final take = min(chunk.length - from, audioPieceBytes - buffer.length);
+        buffer.add(Uint8List.sublistView(chunk, from, from + take));
+        from += take;
+        if (buffer.length >= audioPieceBytes && !await flush()) return null;
+      }
+    }
+    if (buffer.length > 0 || n == 0) {
+      if (!await flush()) return null;
+    }
+    return n;
+  }
+
+  /// Whether the recording at [name] is up there whole: its marker (`<name>.i`, written after the last piece) is there, opens, and says
+  /// the same SHA-256, length and number of pieces as the description of the recording. A copy whose pieces were being written when the
+  /// device stopped has no marker and does not count.
+  Future<bool> _recordingUp(String name, {required bool sealed, required String sha, required int length, required int pieces}) async {
+    try {
+      final path = '$name.i';
+      final raw = await folder.read(path);
+      if (raw == null) return false;
+      var body = await _unwrap(raw, path, sealed: sealed);
+      if (sealed) body = await unpackMessage(body);
+      final j = jsonDecode(utf8.decode(body));
+      return j is Map && j['v'] == 1 && j['sha'] == sha && j['b'] == length && j['n'] == pieces;
+    } catch (e) {
+      if (e is CloudAccountMissing) rethrow;
+      return false;
+    }
+  }
+
+  /// Puts the recording [file] (of [length] bytes, with the SHA-256 [sha]) up as [name] unless a whole copy is up there already - one put
+  /// there by this device or by any other: there is one copy of a recording in the folder. The pieces go first and the marker last, so
+  /// that a reader never takes a half-written copy for a whole one. Answers how many files were written (0: it was up already), or null
+  /// when [stop] said stop.
+  Future<int?> _putRecording(File file, String name, String sha, int length, bool Function()? stop) async {
+    final pieces = piecesOf(length);
+    if (await _recordingUp(name, sealed: encrypted, sha: sha, length: length, pieces: pieces)) return 0;
+    try {
+      final written = await _putPieces(file, name, stop);
+      if (written == null) {
+        await _noteOrphan(name);
+        return null;
+      }
+      if (written != pieces) throw StateError(tr('The recording changed while it was sent'));
+      final marker = Uint8List.fromList(utf8.encode(jsonEncode({'v': 1, 'sha': sha, 'b': length, 'n': pieces})));
+      await folder.write('$name.i', await _wrap(encrypted ? await packMessage(marker) : marker, '$name.i'));
+      return written + 1;
+    } catch (e) {
+      if (e is! CloudAccountMissing) await _noteOrphan(name); // (pieces may be up there without a marker: looked for by a later run)
+      rethrow;
+    }
+  }
+
+  /// Takes the recording [name] of [pieces] pieces out of the folder: the marker first (from then on nobody takes it for whole), then the pieces.
+  Future<void> _deleteRecording(String name, int pieces) async {
+    await folder.delete('$name.i');
+    final results = await _pool([for (var i = 0; i < pieces; i++) i], (i) => folder.delete('$name.$i'));
+    for (final r in results) {
+      if (r?.error != null) throw r!.error!;
+    }
+  }
+
+  /// Whether every other device of the folder is known to sync the lecture recordings (so that they need not be in the note files).
+  Future<bool> _recordingsApart(SyncManifest mine) async {
+    if (plainOnly || mine.audio == null) return false;
+    final others = _others;
+    if (others.isEmpty) return false;
+    final known = await _readAudioDevices();
+    return others.every((d) => known[d.id] == true);
+  }
+
+  Future<Map<String, bool>> _readAudioDevices() async {
+    try {
+      final text = await settings.get('$keyPrefix$_kAudioDevices');
+      if (text == null) return {};
+      return {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is bool) e.key as String: e.value as bool};
+    } catch (_) {
+      return {};
+    }
+  }
 
   Future<Map<String, Map<String, Object?>>> _readPublished() async {
     try {
@@ -726,7 +984,9 @@ class FolderSync {
   /// Puts what changed here in the folder. Returns how many files were written.
   Future<int> _publish(bool Function()? stop) async {
     final mode = encrypted ? 'enc' : 'plain';
-    final where = '$mode@$place';
+    // (the shared layout counts as another place: what was published in the files of the older layout is not where a manifest of this
+    // one points)
+    final where = '$mode@$place${_shared ? '#shared' : ''}';
     var published = await _readPublished();
     final was = await settings.get('$keyPrefix$_kPublishedMode');
     if (was != where) {
@@ -734,10 +994,25 @@ class FolderSync {
       if (was?.split('@').first != mode) await _removeAll(oldMode: !encrypted);
       published = {};
       await settings.set('$keyPrefix$_kPublishedHash', ''); // (the manifest is written whatever it says)
+      await settings.set('$keyPrefix$_kSweptBlobs', '');
+    }
+    // what was up there when this run began (what a file that is no longer needed is looked for in), and then what this run took in from
+    // the shared files and would have written itself
+    final before = {...published};
+    for (final e in _adopted.entries) {
+      published[e.key] = e.value;
     }
     final manifest = await library.manifest();
-    final dir = dirOf(deviceId);
+    final dir = _dirOfDevice(deviceId, encrypted);
     var put = 0;
+    /// The place of a file of an item: in the shared layout its name is from the root of the folder, otherwise it is in the directory of this device.
+    String shared(String ref) => _shared ? ref : '$dir/$ref';
+    /// Writes the file of an item under its name; its hash as it is stored (the shared layout only: a reader checks it).
+    Future<String?> putShared(String name, Uint8List body) async {
+      final stored = await _wrap(body, shared(name));
+      await folder.write(shared(name), stored);
+      return _shared ? await _hashOf(stored) : null;
+    }
 
     final noteFiles = <String, String>{};
     // the big files kept apart from the note files: note -> name in the note file -> {f: file, h: hash, n: length}
@@ -750,9 +1025,15 @@ class FolderSync {
     final failed = <String>{};
     final nextPublished = <String, Map<String, Object?>>{};
     final toWrite = <SyncNote>[];
+    // The lecture recordings go up on their own (pieces in r/); they are left out of the note files only when that is safe for every
+    // device that reads the folder: each of the other devices has said, in its manifest, that it syncs them. One that has not (an older
+    // version, one never heard from) could not get the sound any other way, so the note files keep it then. A note file published without
+    // them is written again with them when such a device turns up (`s` is false in what was published).
+    final soundApart = await _recordingsApart(manifest);
+    final recorded = manifest.audio?.keys.toSet() ?? const <String>{};
     for (final n in manifest.allNotes) {
       final have = published['n:${n.id}'];
-      if (have != null && have['v'] == n.version && have['f'] is String) {
+      if (have != null && have['v'] == n.version && have['f'] is String && !(have['s'] == false && !soundApart && recorded.contains(n.id))) {
         noteFiles[n.id] = have['f'] as String;
         nextPublished['n:${n.id}'] = have;
         if (have['b'] is Map) {
@@ -765,9 +1046,9 @@ class FolderSync {
       }
     }
     // (the first goes on its own: it makes the directories, which several uploads at once could each try to do)
-    Future<String?> upload(SyncNote n) async {
+    Future<({String name, String? hash})?> upload(SyncNote n) async {
       try {
-      final bytes = await library.noteBytes(n.id);
+      final bytes = await library.noteBytes(n.id, withRecordings: !soundApart);
       if (bytes == null) return null; // locked or gone meanwhile
       var body = bytes;
       if (encrypted && !plainOnly && !n.locked && bytes.length >= _splitMin) {
@@ -786,8 +1067,7 @@ class FolderSync {
         }
       }
       final name = _noteName(n.id, n.version);
-      await folder.write('$dir/$name', await _wrap(body, '$dir/$name'));
-      return name;
+      return (name: name, hash: await putShared(name, body));
     } catch (e, s) {
         _trace('publishing ${n.id}', e, s);
         rethrow;
@@ -811,8 +1091,8 @@ class FolderSync {
         _problems.add('${n.id}: ${_why(r.error!)}');
       } else if (r.value != null) {
         put++;
-        noteFiles[n.id] = r.value!;
-        nextPublished['n:${n.id}'] = {'v': n.version, 'f': r.value, if (blobRefs[n.id] != null) 'b': blobRefs[n.id]};
+        noteFiles[n.id] = r.value!.name;
+        nextPublished['n:${n.id}'] = {'v': n.version, 'f': r.value!.name, 'h': ?r.value!.hash, if (blobRefs[n.id] != null) 'b': blobRefs[n.id], if (soundApart && recorded.contains(n.id)) 's': false};
       }
     }
     // the graphs: one file each, written again when the graph was made again or renamed
@@ -834,16 +1114,10 @@ class FolderSync {
         }
         final name = _graphName(g.uid, g.at);
         final bytes = Uint8List.fromList(utf8.encode(got.payload));
-        await folder.write(
-          '$dir/$name',
-          await _wrap(
-            encrypted ? await packMessage(bytes) : bytes,
-            '$dir/$name',
-          ),
-        );
+        final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         graphFiles[g.uid] = name;
-        nextPublished['g:${g.uid}'] = {'v': g.at, 'f': name};
+        nextPublished['g:${g.uid}'] = {'v': g.at, 'f': name, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the graph ${g.uid}', e, st);
@@ -865,10 +1139,10 @@ class FolderSync {
       try {
         final name = _deckName(source, digest);
         final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.cards.deck(source))));
-        await folder.write('$dir/$name', await _wrap(encrypted ? await packMessage(bytes) : bytes, '$dir/$name'));
+        final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         cardFiles[source] = name;
-        nextPublished['k:$source'] = {'v': digest, 'f': name};
+        nextPublished['k:$source'] = {'v': digest, 'f': name, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the cards of $source', e, st);
@@ -912,15 +1186,117 @@ class FolderSync {
       try {
         final name = _masteryName(noteId, digest);
         final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.mastery.rows(noteId))));
-        await folder.write('$dir/$name', await _wrap(encrypted ? await packMessage(bytes) : bytes, '$dir/$name'));
+        final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
         put++;
         masteryFiles[noteId] = name;
-        nextPublished['m:$noteId'] = {'v': digest, 'f': name};
+        nextPublished['m:$noteId'] = {'v': digest, 'f': name, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the evidence of $noteId', e, st);
         failedMastery.add(noteId);
         _problems.add('${tr('Flashcards')}: ${_why(e)}');
+      }
+    }
+    // the lecture recordings: a description for each note (written again when its digest changes) and, for each recording, one copy in the
+    // folder's recordings directory (found there when another device put it up; written once otherwise, the marker last). What the manifest
+    // points to is all there. A recording that was removed (not one this device merely lets go of) is taken out of the folder.
+    final audioFiles = <String, Map<String, Object?>>{};
+    final failedAudio = <String>{};
+    final removals = <String, int>{
+      for (final e in published.entries)
+        if (e.key.startsWith('x:') && e.value['n'] is int) e.key.substring(2): e.value['n'] as int,
+    };
+    // (what this device put up or found up for a note, and is no longer in its recordings: gone for good, or only not held/shared here)
+    Future<void> noteRemoved(String noteId, Object? before, Map<String, Map<String, Object?>> now) async {
+      if (before is! Map) return;
+      for (final e in before.entries) {
+        final v = e.value;
+        if (e.key is! String || now.containsKey(e.key) || v is! Map || v['f'] is! String || v['n'] is! int) continue;
+        if (await library.audio.gone(noteId, e.key as String)) removals[v['f'] as String] = v['n'] as int;
+      }
+    }
+
+    for (final MapEntry(key: noteId, value: digest) in (manifest.audio ?? const <String, String>{}).entries) {
+      if (stop?.call() ?? false) break;
+      final have = published['a:$noteId'];
+      if (have != null && have['v'] == digest && have['f'] is String) {
+        audioFiles[noteId] = {'f': have['f'], 'r': have['r'] ?? const {}};
+        nextPublished['a:$noteId'] = have;
+        continue;
+      }
+      try {
+        final meta = await library.audio.meta(noteId);
+        if (meta == null) {
+          failedAudio.add(noteId);
+          continue;
+        }
+        final before = published['a:$noteId']?['r'];
+        final recs = <String, Map<String, Object?>>{
+          if (before is Map)
+            for (final e in before.entries)
+              if (e.key is String && e.value is Map) e.key as String: (e.value as Map).cast<String, Object?>(),
+        };
+        final now = <String, Map<String, Object?>>{};
+        var halted = false;
+        for (final r in meta['rec'] as List) {
+          final id = (r as Map)['id'] as String;
+          final sha = r['sha'] as String, length = r['b'] as int;
+          final name = _recordingName(noteId, id, sha);
+          final have = recs[id];
+          if (have != null && have['f'] == name && have['n'] is int) {
+            now[id] = have;
+            continue;
+          }
+          final file = await library.audio.fileOf(noteId, id);
+          if (file == null) continue;
+          final written = await _putRecording(file, name, sha, length, stop);
+          if (written == null) {
+            halted = true;
+            break;
+          }
+          put += written;
+          now[id] = {'f': name, 'n': piecesOf(length)};
+        }
+        if (halted) {
+          failedAudio.add(noteId); // (stopped between two pieces: the next run writes it again)
+          continue;
+        }
+        await noteRemoved(noteId, before, now);
+        final name = _audioMetaName(noteId, digest);
+        final body = Uint8List.fromList(utf8.encode(jsonEncode({'rec': [for (final r in meta['rec'] as List) if (now.containsKey((r as Map)['id'])) r], 'marks': meta['marks']})));
+        final h = await putShared(name, encrypted ? await packMessage(body) : body);
+        put++;
+        audioFiles[noteId] = {'f': name, 'r': now};
+        nextPublished['a:$noteId'] = {'v': digest, 'f': name, 'r': now, 'h': ?h};
+      } catch (e, st) {
+        if (e is CloudAccountMissing) rethrow;
+        _trace('publishing the recordings of $noteId', e, st);
+        failedAudio.add(noteId);
+        _problems.add('${tr('Recording while you write')}: ${_why(e)}');
+      }
+    }
+    // notes that have no recording to tell of any more: what they had up there goes if the recordings were removed (a locked note's stay)
+    for (final e in published.entries) {
+      if (!e.key.startsWith('a:') || (manifest.audio?.containsKey(e.key.substring(2)) ?? false) || (stop?.call() ?? false)) continue;
+      try {
+        await noteRemoved(e.key.substring(2), e.value['r'], const {});
+      } catch (err) {
+        if (err is CloudAccountMissing) rethrow;
+      }
+    }
+    if (removals.isNotEmpty) {
+      final names = removals.keys.toList();
+      final done = await _pool(names, (name) => _deleteRecording(name, removals[name]!));
+      for (var i = 0; i < names.length; i++) {
+        final result = done[i];
+        if (result?.error != null) {
+          _problems.add('${tr('Recording while you write')}: ${_why(result!.error!)}');
+          nextPublished['x:${names[i]}'] = {'n': removals[names[i]]}; // (taken away by the next run)
+        } else if (result == null) {
+          nextPublished['x:${names[i]}'] = {'n': removals[names[i]]};
+        } else {
+          put++;
+        }
       }
     }
     final images = <String, ({String file, String ext})>{};
@@ -938,10 +1314,10 @@ class FolderSync {
           continue;
         }
         final name = _imageName(f.id, f.updatedAt, image.ext);
-        await folder.write('$dir/$name', await _wrap(image.bytes, '$dir/$name'));
+        final h = await putShared(name, image.bytes);
         put++;
         images[f.id] = (file: name, ext: image.ext);
-        nextPublished['i:${f.id}'] = {'v': f.updatedAt, 'f': name, 'e': image.ext};
+        nextPublished['i:${f.id}'] = {'v': f.updatedAt, 'f': name, 'e': image.ext, 'h': ?h};
       } catch (e) {
         if (e is CloudAccountMissing) rethrow;
         _problems.add('${f.name}: ${_why(e)}');
@@ -955,12 +1331,18 @@ class FolderSync {
         nextPublished['b:${ref['f']}'] = const {};
       }
     }
+    // what a reader checks a shared file against: the hash of the bytes as this device stored them
+    final hashes = <String, String>{
+      if (_shared)
+        for (final e in nextPublished.entries)
+          if (e.value['f'] is String && e.value['h'] is String) e.value['f'] as String: e.value['h'] as String,
+    };
     final body = <String, Object?>{
-      'v': blobRefs.isEmpty ? formatVersion : blobFormatVersion,
+      'v': _shared ? sharedFormatVersion : (blobRefs.isEmpty ? formatVersion : blobFormatVersion),
       'device': deviceId,
       'name': deviceName,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
-      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)
@@ -968,13 +1350,16 @@ class FolderSync {
                       ],
                       cards: manifest.cards == null ? null : {for (final e in manifest.cards!.entries) if (!failedDecks.contains(e.key)) e.key: e.value},
                       cardPictures: manifest.cardPictures,
-                      mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value})).toJson(),
+                      mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value},
+                      audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
       'notes': noteFiles,
       if (graphFiles.isNotEmpty) 'graphs': graphFiles,
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,
       if (cardPicFiles.isNotEmpty) 'cardPicFiles': cardPicFiles,
       if (masteryFiles.isNotEmpty) 'masteryFiles': masteryFiles,
+      if (audioFiles.isNotEmpty) 'audioFiles': {for (final e in audioFiles.entries) e.key: {'f': e.value['f'], 'r': (e.value['r'] as Map).keys.toList()}},
       if (blobRefs.isNotEmpty) 'blobs': blobRefs,
+      if (hashes.isNotEmpty) 'hashes': hashes,
       'images': {for (final e in images.entries) e.key: {'f': e.value.file, 'e': e.value.ext}},
     };
     final text = jsonEncode(body);
@@ -985,39 +1370,192 @@ class FolderSync {
       await folder.write('$dir/${_manifestName(encrypted)}', await _wrap(encrypted ? await packMessage(bytes) : bytes, '$dir/${_manifestName(encrypted)}'));
       put++;
     }
+    if (_shared) {
+      // The shared files are written over, so nothing is listed to find old ones: a file goes when its item is gone from the library (or
+      // has a file of another name now: a picture of another kind), and is looked for by name. What could not be removed is tried again.
+      final present = {
+        for (final n in manifest.allNotes) 'n:${n.id}',
+        for (final g in manifest.graphs) 'g:${g.uid}',
+        for (final k in manifest.cards?.keys ?? const <String>[]) 'k:$k',
+        for (final k in manifest.mastery?.keys ?? const <String>[]) 'm:$k',
+        for (final k in manifest.audio?.keys ?? const <String>[]) 'a:$k',
+        for (final f in manifest.folders) 'i:${f.id}',
+      };
+      final live = {for (final e in nextPublished.values) if (e['f'] is String) e['f'] as String};
+      final gone = <String>{};
+      for (final e in before.entries) {
+        final f = e.value['f'];
+        if (f is! String || !f.startsWith('$syncDir/') || live.contains(f)) continue;
+        if (e.key.startsWith('d:')) {
+          gone.add(f); // (could not be removed before)
+        } else if (RegExp(r'^[ngkmai]:').hasMatch(e.key) && (!present.contains(e.key) || nextPublished[e.key] != null)) {
+          gone.add(f);
+        }
+      }
+      final removed = await _pool(gone.toList(), (path) => folder.delete(path));
+      final goneList = gone.toList();
+      for (var i = 0; i < goneList.length; i++) {
+        if (removed[i]?.error is CloudAccountMissing) throw removed[i]!.error!;
+        if (removed[i]?.error != null) {
+          _problems.add(_why(removed[i]!.error!));
+          nextPublished['d:${goneList[i]}'] = {'f': goneList[i]};
+        }
+      }
+    }
     await settings.set('$keyPrefix$_kPublished', jsonEncode(nextPublished));
     await settings.set('$keyPrefix$_kPublishedMode', where);
     await settings.set('$keyPrefix$_kPublishedHash', hash);
 
+    if (_shared) {
+      // What is this device's own - the big files of notes and the card pictures here, and the recordings (the folder's) - is named by
+      // what is in it and written once, so it is only looked for when what is referenced changed since the last look (or an upload that
+      // was cut left something to find).
+      final mine = {
+        for (final r in blobRefs.values) for (final ref in r.values) '$dir/${ref['f']}',
+        for (final p in cardPicFiles.values) '$dir/${p['f']}',
+      }.toList()
+        ..sort();
+      final audioUp = audioFiles.isNotEmpty || published.keys.any((k) => k.startsWith('a:') || k.startsWith('x:')) || (await _orphans()).isNotEmpty;
+      final stamp = sha256.convert(utf8.encode('${mine.join('|')}#${audioUp ? 1 : 0}')).toString();
+      if (await settings.get('$keyPrefix$_kSweptBlobs') != stamp || removals.isNotEmpty || (await _orphans()).isNotEmpty) {
+        try {
+          final cardsUp = cardPicFiles.isNotEmpty || published.keys.any((k) => k.startsWith('q:'));
+          final places = [
+            '$dir/b',
+            if (cardsUp) '$dir/q',
+            if (audioUp) _recordingDir,
+          ];
+          final listed = [
+            for (var i = 0; i < places.length; i += 4)
+              ...await Future.wait([for (final place in places.skip(i).take(4)) folder.list(place).then((names) => [for (final name in names) '$place/$name'])]),
+          ];
+          final keep = mine.toSet();
+          final stale = [for (final names in listed) for (final name in names) if (!name.startsWith('$_recordingDir/') && !keep.contains(name)) name];
+          final deleted = await _pool(stale, (name) => folder.delete(name));
+          var clean = true;
+          for (final d in deleted) {
+            if (d?.error != null) {
+              clean = false;
+              _problems.add(_why(d!.error!)); // (a file that stays is taken away by a later run)
+            }
+          }
+          if (audioUp) await _sweepRecordings([for (final names in listed) for (final name in names) if (name.startsWith('$_recordingDir/')) name]);
+          if (clean) await settings.set('$keyPrefix$_kSweptBlobs', stamp);
+        } catch (e) {
+          if (e is CloudAccountMissing) rethrow;
+          _problems.add(_why(e));
+        }
+      }
+      await _migrate();
+    }
+
     // files no manifest points to any more (older versions, deleted notes). Only looked for when something was written: the folder is
     // listed then, and an idle run - most of them - asks for nothing but the manifests of the others.
-    if (put > 0) {
+    if (put > 0 && !_shared) {
       final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values,
+        for (final a in audioFiles.values) a['f'] as String,
         for (final p in cardPicFiles.values) p['f'] as String,
         ...images.values.map((i) => i.file),
         for (final refs in blobRefs.values) for (final ref in refs.values) ref['f'] as String,};
       // (the folders of cards only where there are or were cards; at most four listed at once)
       final cardsUp = cardFiles.isNotEmpty || cardPicFiles.isNotEmpty || published.keys.any((k) => k.startsWith('k:') || k.startsWith('q:'));
       final masteryUp = masteryFiles.isNotEmpty || published.keys.any((k) => k.startsWith('m:'));
-      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm'];
+      // (and those of recordings only where there are or were recordings)
+      final audioUp = audioFiles.isNotEmpty || published.keys.any((k) => k.startsWith('a:') || k.startsWith('x:')) || (await _orphans()).isNotEmpty;
+      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm', if (audioUp) 'a'];
+      // (the recordings directory is the folder's, not this device's: it is listed with the others, at most four at once)
+      final places = [for (final sub in subs) '$dir/$sub', if (audioUp) _recordingDir];
       final listed = [
-        for (var i = 0; i < subs.length; i += 4)
-          ...await Future.wait([for (final sub in subs.skip(i).take(4)) folder.list('$dir/$sub').then((names) => [for (final name in names) '$sub/$name'])]),
+        for (var i = 0; i < places.length; i += 4)
+          ...await Future.wait([for (final place in places.skip(i).take(4)) folder.list(place).then((names) => [for (final name in names) '$place/$name'])]),
       ];
-      final stale = [for (final names in listed) for (final name in names) if (!keep.contains(name)) name];
-      final deleted = await _pool(stale, (name) => folder.delete('$dir/$name'));
+      final mine = {for (final k in keep) '$dir/$k'};
+      final stale = [for (final names in listed) for (final name in names) if (!name.startsWith('$_recordingDir/') && !mine.contains(name)) name];
+      final deleted = await _pool(stale, (name) => folder.delete(name));
       for (final d in deleted) {
         if (d?.error != null) _problems.add(_why(d!.error!)); // (a file that stays is taken away by the next run)
       }
+      if (audioUp) await _sweepRecordings([for (final names in listed) for (final name in names) if (name.startsWith('$_recordingDir/')) name]);
     }
     return put;
   }
 
-  /// Removes what this device published in the kind of files that is not used any more.
+  /// How long a recording that has pieces but no marker is left alone before it is taken away: the device that is writing it may be
+  /// slow, or the connection may be down for a while.
+  final Duration orphanGrace;
+
+  /// What time it is (a test sets it).
+  final DateTime Function() clock;
+
+  static const _kOrphans = 'cloud_audio_orphans';
+
+  /// Takes out of the recordings directory what an upload that was cut left: pieces of a recording that has no marker. They are noted the
+  /// first time they are seen and taken away when they are still there, still without a marker, after [orphanGrace] (the device that
+  /// writes the recording gets that long to finish it). A recording with a marker is whole and is never touched here: it goes only when the
+  /// recording is removed (see [_deleteRecording]).
+  Future<Map<String, int>> _orphans() async {
+    try {
+      final text = await settings.get('$keyPrefix$_kOrphans');
+      if (text != null) return {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is int) e.key as String: e.value as int};
+    } catch (_) {
+      // not readable: nothing noted
+    }
+    return {};
+  }
+
+  /// Notes down that a recording was being written and the writing did not end: the next run that writes looks in the recordings
+  /// directory for what it left (and does so only because of this, when nothing else says there are recordings).
+  Future<void> _noteOrphan(String name) async {
+    final seen = await _orphans();
+    seen.putIfAbsent(name, () => clock().millisecondsSinceEpoch);
+    await settings.set('$keyPrefix$_kOrphans', jsonEncode(seen));
+  }
+
+  Future<void> _sweepRecordings(List<String> names) async {
+    final groups = <String, List<String>>{};
+    final marked = <String>{};
+    for (final path in names) {
+      final cut = path.lastIndexOf('.');
+      if (cut < 0) continue;
+      final base = path.substring(0, cut);
+      (groups[base] ??= []).add(path);
+      if (path.substring(cut + 1) == 'i') marked.add(base);
+    }
+    final seen = await _orphans();
+    final now = clock().millisecondsSinceEpoch;
+    final next = <String, int>{};
+    final doomed = <String>[];
+    for (final base in groups.keys) {
+      if (marked.contains(base)) continue;
+      final first = seen[base] ?? now;
+      if (now - first >= orphanGrace.inMilliseconds) {
+        doomed.addAll(groups[base]!);
+      } else {
+        next[base] = first;
+      }
+    }
+    final deleted = await _pool(doomed, (path) => folder.delete(path));
+    for (var i = 0; i < doomed.length; i++) {
+      if (deleted[i]?.error != null) {
+        _problems.add(_why(deleted[i]!.error!));
+        final cut = doomed[i].lastIndexOf('.');
+        next[doomed[i].substring(0, cut)] = seen[doomed[i].substring(0, cut)] ?? now; // (tried again by the next run)
+      }
+    }
+    if (jsonEncode(next) != jsonEncode(seen)) await settings.set('$keyPrefix$_kOrphans', jsonEncode(next));
+  }
+
+  /// Removes what this device published in the kind of files that is not used any more. In the shared layout the shared files are left (the
+  /// other devices use them, and one that is still in the old kind would find them gone); this device's manifest, big files and card
+  /// pictures go.
   Future<void> _removeAll({required bool oldMode}) async {
-    final dir = dirOf(deviceId, encrypted: oldMode);
+    final dir = _dirOfDevice(deviceId, oldMode);
     await folder.delete('$dir/${_manifestName(oldMode)}');
-    final subs = ['n', 'f', 'g', 'b', 'k', 'q', 'm'];
+    final subs = _shared ? ['b', 'q'] : ['n', 'f', 'g', 'b', 'k', 'q', 'm', 'a']; // (the recordings are the folder's: other devices use them)
+    await _removeSubs(dir, subs);
+  }
+
+  Future<void> _removeSubs(String dir, List<String> subs) async {
     final listed = [
       for (var i = 0; i < subs.length; i += 4)
         ...await Future.wait([for (final sub in subs.skip(i).take(4)) folder.list('$dir/$sub').then((names) => [for (final name in names) '$sub/$name'])]),
@@ -1025,6 +1563,34 @@ class FolderSync {
     final results = await _pool([for (final names in listed) ...names], (name) => folder.delete('$dir/$name'));
     for (final r in results) {
       if (r?.error != null) throw r!.error!;
+    }
+  }
+
+  /// Once for each place, after the first publish in the shared layout: what this device had put in the folder the way the apps before
+  /// it did - a directory of its own at the top - is removed, and where its manifest was a stub is left that says a newer kind of files
+  /// is used, so that an app that is not updated yet says "update the app" and does not find nothing and write its files there again.
+  Future<void> _migrate() async {
+    if (await settings.get('$keyPrefix$_kMigrated') == place) return;
+    var stub = false;
+    try {
+      for (final enc in plainOnly ? [false] : [true, false]) {
+        final old = dirOf(deviceId, encrypted: enc);
+        final name = '$old/${_manifestName(enc)}';
+        final raw = await folder.read(name);
+        if (raw == null) continue;
+        await _removeSubs(old, ['n', 'f', 'g', 'b', 'k', 'q', 'm', 'a']);
+        await folder.delete(name);
+        if (enc == encrypted) stub = true;
+      }
+      if (stub) {
+        final name = '${dirOf(deviceId)}/${_manifestName(encrypted)}';
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode({'v': sharedFormatVersion, 'device': deviceId, 'name': deviceName, 'moved': syncDir})));
+        await folder.write(name, await _wrap(encrypted ? await packMessage(bytes) : bytes, name));
+      }
+      await settings.set('$keyPrefix$_kMigrated', place);
+    } catch (e) {
+      if (e is CloudAccountMissing) rethrow;
+      _problems.add(_why(e)); // (the next run tries again)
     }
   }
 }
