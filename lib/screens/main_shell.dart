@@ -298,7 +298,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   String? _focused = _homeKey;
   final List<String> _recent = []; // the tabs that had the keyboard, the last one first
   List<String> _visible = const []; // what the last layout had room for
-  int _maxPanes = 1; // how many fit next to each other
+  int _maxPanes = 1; // how many fit next to each other (or, on a tall narrow window, one above the other)
   final Map<String, double> _weights = {}; // the share of the width of a pane
   final Map<String, String> _titles = {}; // the titles of the tabs (a note that is open gives its own)
   final Map<String, GlobalKey> _graphWidgetKeys = {};
@@ -1788,6 +1788,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         child: LayoutBuilder(builder: (context, box) {
           // several tabs need room each; on a narrow window one is shown and the others wait
           _maxPanes = (box.maxWidth / 450).floor().clamp(1, 6);
+          // a portrait tablet has no room for two notes side by side but does for two above each other (slides on top, notes below);
+          // a phone (under 600 wide) stays at one, and each of the two needs about 440 dp of height
+          final stacked = _maxPanes < 2 && box.maxWidth >= 600 && box.maxHeight >= 900;
+          if (stacked) _maxPanes = 2;
           final visible = [..._shown];
           while (visible.length > _maxPanes) {
             visible.remove(visible.firstWhere((k) => k != _focused, orElse: () => visible.first));
@@ -1795,38 +1799,42 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           _visible = visible;
           if (visible.isEmpty) return Column(children: [_strip(null), const Expanded(child: Center(child: Text('Open a note from the dashboard or create a new one.')))]);
           const gap = 10.0;
-          final share = box.maxWidth - gap * (visible.length - 1);
+          final share = (stacked ? box.maxHeight : box.maxWidth) - gap * (visible.length - 1);
           final weights = [for (final k in visible) _weights[k] ?? 1.0];
           final total = weights.fold(0.0, (a, b) => a + b);
-          final row = Row(children: [
+          // the two panes next to the divider trade room; neither gets less than two fifths of the average
+          void drag(int i, double delta) {
+            final left = visible[i - 1], right = visible[i];
+            final move = delta / share * total;
+            final l = (_weights[left] ?? 1.0) + move, r = (_weights[right] ?? 1.0) - move;
+            final least = total / visible.length * 0.4;
+            if (l < least || r < least) return;
+            setState(() {
+              for (final k in visible) {
+                _weights[k] ??= 1.0;
+              }
+              _weights[left] = l;
+              _weights[right] = r;
+            });
+          }
+
+          final row = Flex(direction: stacked ? Axis.vertical : Axis.horizontal, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var i = 0; i < visible.length; i++) ...[
               if (i > 0)
                 MouseRegion(
-                  cursor: SystemMouseCursors.resizeColumn,
+                  cursor: stacked ? SystemMouseCursors.resizeRow : SystemMouseCursors.resizeColumn,
                   child: GestureDetector(
                     key: ValueKey('split-divider${i == 1 ? '' : '-$i'}'),
                     behavior: HitTestBehavior.opaque,
-                    onHorizontalDragUpdate: (d) {
-                      // the two panes next to the divider trade width; neither gets narrower than a fifth of the average
-                      final left = visible[i - 1], right = visible[i];
-                      final move = d.delta.dx / share * total;
-                      final l = (_weights[left] ?? 1.0) + move, r = (_weights[right] ?? 1.0) - move;
-                      final least = total / visible.length * 0.4;
-                      if (l < least || r < least) return;
-                      setState(() {
-                        for (final k in visible) {
-                          _weights[k] ??= 1.0;
-                        }
-                        _weights[left] = l;
-                        _weights[right] = r;
-                      });
-                    },
-                    child: Container(width: gap, color: Theme.of(context).dividerColor.withValues(alpha: 0.3), child: Center(child: Container(width: 3, height: 40, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2))))),
+                    onHorizontalDragUpdate: stacked ? null : (d) => drag(i, d.delta.dx),
+                    onVerticalDragUpdate: stacked ? (d) => drag(i, d.delta.dy) : null,
+                    child: Container(width: stacked ? null : gap, height: stacked ? gap : null, color: Theme.of(context).dividerColor.withValues(alpha: 0.3), child: Center(child: Container(width: stacked ? 40 : 3, height: stacked ? 3 : 40, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2))))),
                   ),
                 ),
               SizedBox(
                 key: ValueKey('pane-${visible[i]}'),
-                width: share * weights[i] / total,
+                width: stacked ? null : share * weights[i] / total,
+                height: stacked ? share * weights[i] / total : null,
                 child: _pane(visible[i], FadeOnChange(token: visible[i], child: _viewFor(visible[i]))),
               ),
             ],
