@@ -212,9 +212,10 @@ void main() {
       home: SettingsScreen(theme: AppTheme.inMemory(), mcp: s),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('settings-tab-Extensions')), warnIfMissed: false);
+    expect(find.byKey(const ValueKey('settings-tab-Extensions')), findsNothing, reason: 'a tab of only advanced settings is left out while they are hidden');
+    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('advanced-Advanced: connect an AI agent')));
+    await tester.tap(find.byKey(const ValueKey('settings-tab-Extensions')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('mcp-switch')), findsOneWidget);

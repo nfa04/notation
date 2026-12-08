@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/openai_provider.dart';
+import 'package:notes/screens/advanced_section.dart';
 import 'package:notes/screens/openai_providers_settings.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 
@@ -74,5 +75,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('openai-delete')));
     await tester.pumpAndSettle();
     expect(p.profiles.length, 1);
+  });
+
+  testWidgets('the pause between requests is an advanced setting: in the dialog only while advanced settings are shown', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = OpenAiProvider(secret: _Secret(), transport: (_, _, _, _) => const Stream.empty());
+    await tester.pumpWidget(MaterialApp(home: AdvancedScope(settings: null, child: Scaffold(body: SingleChildScrollView(child: OpenAiProvidersSection(provider: p))))));
+    await tester.tap(find.byKey(const ValueKey('openai-add-service')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('openai-pause')), findsNothing);
+    expect(find.byType(ExpansionTile), findsNothing, reason: 'nothing to unfold');
+    Navigator.of(tester.element(find.byType(AlertDialog))).pop();
+    await tester.pumpAndSettle();
+
+    // (outside the settings page's switch, as in the section on its own above: shown)
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: OpenAiProvidersSection(provider: p)))));
+    await tester.tap(find.byKey(const ValueKey('openai-add-service')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('openai-pause')), findsOneWidget);
   });
 }

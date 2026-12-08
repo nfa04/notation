@@ -22,7 +22,7 @@ void main() {
         return MaterialApp(theme: t, home: SettingsScreen(theme: app));
       },
     ));
-    await tester.tap(find.byKey(const ValueKey('advanced-Advanced')));
+    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byKey(const ValueKey('platform-look')), matching: find.text('iOS')));
     await tester.pump(const Duration(milliseconds: 100));

@@ -131,4 +131,7 @@ abstract class SelectableModels {
   List<ModelOption> get modelOptions;
   String get selectedModelId;
   Future<void> selectModel(String id);
+
+  /// The model that suits this device (marked in the settings); null: no advice.
+  String? get recommendedModelId;
 }

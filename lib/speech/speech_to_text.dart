@@ -9,6 +9,7 @@ import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../ai/device_memory.dart' show usableRamMb;
 import '../data/settings_repository.dart';
 import '../ink/ink_recognizer.dart' show HandwritingStatus;
 import '../llm/model_files.dart';
@@ -77,6 +78,10 @@ class WhisperSpec {
   );
 
   static const all = [base, tiny];
+
+  /// The size that suits a device with [ramMb] of usable memory (null: not known): the better one, unless memory is short (the same
+  /// line as the smallest chat models).
+  static WhisperSpec forDevice(int? ramMb) => ramMb != null && ramMb < 2500 ? tiny : base;
 }
 
 /// What turns one window of sound into text: the encoder and decoder of Whisper run by ONNX Runtime. Tests pass a fake.
@@ -271,20 +276,26 @@ class SpeechToText extends ModelFilesService {
   final Future<Directory> Function() _modelsRoot;
   final Future<WhisperEngine> Function(WhisperSpec spec, Directory dir)? _engineFactory;
   final Duration keepLoaded;
+  final Future<int?> Function() _ram;
 
   SpeechToText({
     SettingsRepository? settings,
     Future<Directory> Function()? modelsRoot,
     Future<WhisperEngine> Function(WhisperSpec spec, Directory dir)? engine,
+    Future<int?> Function()? ram,
     super.download,
     this.keepLoaded = const Duration(minutes: 3),
   })  : _settings = settings,
+        _ram = ram ?? usableRamMb,
         _modelsRoot = modelsRoot ?? (() async => Directory(p.join((await getApplicationSupportDirectory()).path, 'models'))),
         _engineFactory = engine,
         super(files: WhisperSpec.base.files, folderName: 'whisper');
 
   WhisperSpec _spec = WhisperSpec.base;
   WhisperSpec get spec => _spec;
+
+  /// The size recommended for this device, once [load] has read its memory (null before).
+  WhisperSpec? recommended;
   List<WhisperSpec> get specs => WhisperSpec.all;
 
   /// A language code, or null to find out what is spoken.
@@ -297,6 +308,11 @@ class SpeechToText extends ModelFilesService {
   Future<void> load() async {
     final saved = await _settings?.get(_modelKey);
     _spec = specs.where((s) => s.id == saved).firstOrNull ?? _spec;
+    // (only the badge in the settings: the size is never changed by itself. Not waited for, the start does not wait on it)
+    unawaited(_ram().then((mb) => WhisperSpec.forDevice(mb), onError: (_) => WhisperSpec.base).then((r) {
+      recommended = r;
+      notifyListeners();
+    }).catchError((_) {}));
     files = _spec.files;
     final l = await _settings?.get(_languageKey);
     language = l == null || l == 'auto' ? null : l;

@@ -112,6 +112,7 @@ import 'sync/device_calendar_service.dart';
 import 'sync/ics_service.dart';
 import 'app_services.dart';
 import 'navigation_requests.dart';
+import 'screens/advanced_section.dart';
 import 'screens/dashboard_view.dart' show welcomeNoteKey;
 import 'screens/main_shell.dart';
 import 'screens/share_storage_settings.dart' show storageAccountSection;
@@ -275,6 +276,7 @@ Future<void> _start() async {
     FirstWeekday.instance.load(),
     applyOnnxAcceleration(settings.get), // (cpu only, if the person chose that)
     applyOnnxPadding(settings.get),
+    AdvancedScope.preload(settings), // (whether the settings page shows its advanced settings: read here, not each time it opens)
     locks.startup().catchError((Object e) => debugPrint('Locked notes left open could not be put away: $e')),
   ]);
   mark('settings');

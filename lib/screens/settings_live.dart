@@ -55,7 +55,7 @@ class _LiveSettingsState extends State<_LiveSettings> {
         style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
       ),
       const SizedBox(height: 12),
-      AdvancedSection(label: 'Advanced: server and relay', initiallyOpen: _own, children: [
+      AdvancedSection(label: 'Server and relay', changed: _own, children: [
       if (service.hasBuiltInServer)
         SegmentedButton<bool>(
             showSelectedIcon: false,

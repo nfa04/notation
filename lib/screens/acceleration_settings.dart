@@ -197,6 +197,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
         'OPEN_VINO' => 'Intel graphics card / NPU (OpenVINO)',
         'WEB_GPU' => 'Graphics card (WebGPU)',
         'NNAPI' => 'Android NPU / GPU (NNAPI)',
+        'QNN' => 'Snapdragon NPU / GPU (QNN)',
         _ => provider,
       };
 

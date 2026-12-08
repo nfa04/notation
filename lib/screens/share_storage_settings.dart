@@ -9,6 +9,7 @@ import '../collab/dropbox_storage.dart';
 import '../collab/onedrive_storage.dart';
 import '../collab/oauth.dart';
 import '../collab/s3_storage.dart';
+import 'advanced_section.dart';
 import '../collab/share_storage.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -48,7 +49,7 @@ Widget storageAccountSection(ShareStorage s) =>
           listenable: s,
           builder: (context, _) => switch (s) {
             NextcloudStorage() => _NextcloudSection(storage: s),
-            S3Storage() => _S3Section(storage: s),
+            S3Storage() => AdvancedSection(changed: s.available, children: [_S3Section(storage: s)]),
             OAuthShareStorage() => _OAuthSection(storage: s),
             _ => _GenericSection(storage: s),
           },
