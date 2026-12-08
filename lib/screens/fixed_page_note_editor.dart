@@ -1441,7 +1441,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The insert-space tool is on (see `editor_insert_space.dart`), and the drag that is under way (null when none).
   bool _gapTool = false;
   _GapDrag? _gapDrag;
-  final _gapGuide = ValueNotifier<({int page, double y, double delta})?>(null);
+  final _gapGuide = ValueNotifier<({int page, double y, double delta, double x})?>(null);
   FillGap _fillGap = FillGap.medium;
 
   /// The onion skin (see `editor_onion_skin.dart`): how many earlier pages show through, and whether the next one does.

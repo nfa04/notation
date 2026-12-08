@@ -21,7 +21,9 @@ class _GapDrag {
 /// boxes, pictures, shapes, connectors that go with what they join) moves down with it, live, and a drag up takes the space out again
 /// (nothing goes above the line). Letting go is one step to take back. A thing is moved if its top is below the line (one that
 /// crosses it stays), and only if its layer can be worked on (as with the lasso). On a page of fixed size the drag stops where the
-/// lowest thing reaches the bottom of the page, so nothing is pushed off the page and lost; the infinite canvas has no such stop.
+/// lowest thing reaches the bottom of the page, so nothing is pushed off the page and lost; the infinite canvas has no page edge, only the end
+/// of the surface it is kept on. It works in the page's (or the canvas') own coordinates, so on a canvas that is zoomed, moved or turned the line is the
+/// canvas' horizontal (drawn turned with it) and the distance is the pen's along the canvas' vertical.
 extension _EditorInsertSpace on _FixedPageNoteEditorState {
   /// Whether the tool takes the touches of the pen now.
   bool get _gapOn => _gapTool && _mode == CanvasInteractionMode.draw && !_erasing && !_lassoing && _on(Feature.insertSpace);
@@ -48,7 +50,9 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
   void _gapDown(int pageIndex, Offset at) {
     final y = at.dy;
     final pageHeight = _heightOf(pageIndex);
-    final boxes = [for (final b in _textBoxesPerPage[pageIndex] ?? const <TextBoxWidgetModel>[]) if (!_inGutter(b) && _boxEditable(b) && b.position.dy >= y) b];
+    // (a comment box stays where it is, gutter or not: it hangs on a highlight of the PDF text, and that does not move)
+    final comments = _commentBoxIds();
+    final boxes = [for (final b in _textBoxesPerPage[pageIndex] ?? const <TextBoxWidgetModel>[]) if (!comments.contains(b.id) && _boxEditable(b) && b.position.dy >= y) b];
     final images = [for (final m in _imagesPerPage[pageIndex] ?? const <ImageItem>[]) if (_imageEditable(m) && m.position.dy >= y) m];
     final strokes = _strokesPerPage[pageIndex] ?? const <DrawingStroke>[];
     double top(DrawingStroke s) => s.points.map((p) => p.dy).reduce(math.min);
@@ -66,8 +70,7 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
       take(top(s), s.points.map((p) => p.dy).reduce(math.max));
     }
     for (final b in boxes) {
-      final r = _boxRect(b);
-      take(r.top, r.bottom);
+      take(b.position.dy, b.position.dy + _gapBoxHeight(b));
     }
     for (final m in images) {
       take(m.position.dy, m.position.dy + m.size.height);
@@ -81,9 +84,10 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
       [for (final b in boxes) (box: b, at: b.position)],
       [for (final m in images) (image: m, at: m.position)],
       empty ? 0 : -(minTop - y),
-      empty || _infinite ? double.infinity : math.max(0.0, pageHeight - maxBottom),
+      // (the infinite canvas has no page edge, only the end of the surface it is kept on)
+      empty ? 0 : math.max(0.0, (_infinite ? canvasExtent : pageHeight) - maxBottom),
     );
-    _gapGuide.value = (page: pageIndex, y: y, delta: 0);
+    _gapGuide.value = (page: pageIndex, y: y, delta: 0, x: at.dx);
   }
 
   /// The pen is at [at]: everything taken hold of is put the drag's distance below where it was.
@@ -91,9 +95,13 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
     final drag = _gapDrag;
     if (drag == null) return;
     final delta = (at.dy - drag.startY).clamp(drag.minDelta, drag.maxDelta).toDouble();
-    if (delta == drag.delta) return;
+    if (delta == drag.delta) {
+      final g = _gapGuide.value;
+      if (g != null && g.x != at.dx) _gapGuide.value = (page: g.page, y: g.y, delta: g.delta, x: at.dx);
+      return;
+    }
     _gapPlace(drag, delta);
-    _gapGuide.value = (page: drag.page, y: drag.y, delta: delta);
+    _gapGuide.value = (page: drag.page, y: drag.y, delta: delta, x: at.dx);
     _sel.changed(drag.page);
   }
 
@@ -115,6 +123,14 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
     for (final m in drag.images) {
       m.image.position = m.at + by;
     }
+  }
+
+  /// How tall [box] is: as it is laid out when it is on screen, else measured from its text as the live renderer would lay it out (a box that
+  /// is not built has no size to ask, and the height it was pulled to, [TextBoxWidgetModel.size], is only the least it keeps).
+  double _gapBoxHeight(TextBoxWidgetModel box) {
+    final shown = _laidOutHeight(box);
+    if (shown != null) return math.max(shown, 30.0);
+    return math.max(measuredBoxHeight(context, box), 30.0);
   }
 
   /// A free end of a connector goes with the line; one fixed to an item follows the item.
@@ -152,14 +168,14 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
   }
 
   /// The line the space opens from, and an arrow at the other edge of the space, over the page while the pen drags.
-  Widget _gapGuideLayer(int pageIndex, double pageHeight) => ValueListenableBuilder<({int page, double y, double delta})?>(
+  Widget _gapGuideLayer(int pageIndex, double pageHeight) => ValueListenableBuilder<({int page, double y, double delta, double x})?>(
         valueListenable: _gapGuide,
         builder: (context, g, _) => g == null || g.page != pageIndex
             ? const SizedBox.shrink()
             : IgnorePointer(
                 child: CustomPaint(
                   key: const ValueKey('gap-guide'),
-                  painter: _GapGuidePainter(g.y, g.delta, Theme.of(context).colorScheme.primary),
+                  painter: _GapGuidePainter(g.y, g.delta, g.x, Theme.of(context).colorScheme.primary),
                   size: Size(_paperWidth, pageHeight),
                 ),
               ),
@@ -167,9 +183,9 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
 }
 
 class _GapGuidePainter extends CustomPainter {
-  final double y, delta;
+  final double y, delta, x;
   final Color color;
-  _GapGuidePainter(this.y, this.delta, this.color);
+  _GapGuidePainter(this.y, this.delta, this.x, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -185,8 +201,7 @@ class _GapGuidePainter extends CustomPainter {
     canvas.drawLine(Offset(0, end), Offset(size.width, end), Paint()
       ..color = color.withValues(alpha: 0.5)
       ..strokeWidth = 1.5);
-    // an arrow from the line to the new edge, in the middle of the page
-    final x = size.width / 2;
+    // an arrow from the line to the new edge, where the pen is (the middle of a canvas that is 100000 wide would be out of sight)
     final dir = delta > 0 ? 1.0 : -1.0;
     canvas.drawLine(Offset(x, y), Offset(x, end), line);
     canvas.drawPath(
@@ -200,5 +215,16 @@ class _GapGuidePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GapGuidePainter old) => old.y != y || old.delta != delta || old.color != color;
+  bool shouldRepaint(_GapGuidePainter old) => old.y != y || old.delta != delta || old.x != x || old.color != color;
+}
+
+/// The height a text box has when it is laid out without being shown: its text measured at its width (less the padding and the border),
+/// never under the height it was pulled to. A frame of a chain of boxes has the height it was made with.
+double measuredBoxHeight(BuildContext context, TextBoxWidgetModel box) {
+  if (box.inChain) return box.size.height;
+  final border = box.style.borderWidth;
+  final inner = box.size.width - 2 * (boxPadding + border);
+  if (inner <= 0 || box.text.isEmpty) return box.size.height;
+  final text = measureChainText(context, box.text, box.attributes, box.fontSize, box.style.textColor, inner);
+  return math.max(box.size.height, text + 2 * (boxPadding + border));
 }

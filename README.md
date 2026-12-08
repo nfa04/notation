@@ -758,7 +758,17 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   connectors whose items all move) goes down by the drag, live, with a line, a band and an arrow showing it; dragging up takes space out
   and nothing goes above the line. A thing that crosses the line stays. Hidden or locked layers are left alone, as with the lasso. The
   drag stops where the lowest moved thing reaches the bottom of a fixed-size page (nothing is pushed off and lost; the infinite canvas has
-  no stop). Letting go is one undo step; the live move is always worked out from the positions at pen-down.
+  no page edge, only the end of its 100000-unit surface). Letting go is one undo step; the live move is always worked out from the
+  positions at pen-down. A text box's height comes from its laid-out size when it is on screen and otherwise from its text measured as
+  the live renderer lays it out (`measuredBoxHeight`), never from the least height it was pulled to. On the infinite canvas the tool
+  works in the canvas's own coordinates: zoomed or moved, the drag is in canvas units; turned, the line is the canvas's horizontal (drawn
+  turned with it) and only the part of the drag along the canvas's vertical counts, with the arrow at the pen. On a page with a PDF the
+  PDF does not move, and neither does what hangs on its text: highlights, comment boxes (also when the window is too narrow to put
+  them beside the page), PDF edit objects and form fields; the writing, boxes and pictures on it do. Sound marks and the saved readings
+  of handwriting follow their strokes by id and by a key that does not depend on where the writing lies, so nothing is re-read for a
+  block that moved whole; a block that was split (one line crossed the line) is read again as usual. Bookmarks, guides and the symmetry
+  axis are of the page, not of its contents, and stay. `test/insert_space_canvas_test.dart` covers the canvas, the PDF page and the
+  text box heights.
 - **SVG export** (`lib/export/svg_export.dart`, `lib/screens/editor_svg_export.dart`; `Feature.exportImages`, the button beside *Export as
   pictures*): a page as an SVG file (all pages: a ZIP; the paper can be left out). A pen line is a `<path>` with its colour, width, round
   ends and dashes; a closed shape has its fill (a gradient is written once into `<defs>`); a line drawn with pressure and a brush are
