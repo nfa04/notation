@@ -487,7 +487,8 @@ app (`libjsf.so` on Linux); under `flutter test` it is not there, so the tests t
   case and whole words. Across all notes it looks in titles, written documents, text boxes and the text of PDFs (read once, in
   the background, when the search is opened: `PdfIndexer`); inside a note it marks the places and steps between them. Patterns run
   on an isolate of their own and are given up on after a few seconds, so one that backtracks without end cannot freeze the app.
-  Handwriting is not searched (it is pictures until it is converted).
+  Handwriting is searched too, once it was read: a note's writing is read while the note is open (*Make handwriting searchable*
+  in the settings), and notes not opened since can be read all at once by an automation (`InkIndexer`).
 - **Favourites**: the star on a note (dashboard, folders, the note itself). They have a row of their own in the folders and come first.
 - **Templates**: "New note from a template" on the dashboard and in the folders, with a few pages that come with the app (an infinite canvas,
   lined and graph paper, lecture, Cornell, meeting, daily plan, to-do) and the notes you saved as templates ("Save as a template" in a

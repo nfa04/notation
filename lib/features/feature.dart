@@ -47,7 +47,7 @@ enum Feature {
   colorPicker(FeatureGroup.creative, 'Eyedropper', 'Pick a color from anything on the page (a drawing, a picture, a PDF) for the pen: tap the button or press I, then touch the color.', Symbols.colorize),
   freeTransform(FeatureGroup.creative, 'Free transform', 'Bend selected drawings: distort them by the corners, give them perspective, skew them, turn them by any angle or warp them with a net. The whole change is one step to take back.', Symbols.transform),
   fillBucket(FeatureGroup.creative, 'Fill bucket', 'Fill a closed area of a drawing with the pen color by touching it: the area is found from the lines round it, and small gaps in them can be closed. The fill is a shape under the lines, so it can be recolored or moved later.', Symbols.format_color_fill),
-  insertSpace(FeatureGroup.creative, 'Insert space', 'Press on a page at a height and drag down to push everything below it down, or up to take the space out again. Drawings, text boxes, pictures and shapes below the line move together, live, and letting go is one step to take back.', Symbols.expand),
+  insertSpace(FeatureGroup.writing, 'Insert space', 'Press on a page at a height and drag down to push everything below it down, or up to take the space out again. Drawings, text boxes, pictures and shapes below the line move together, live, and letting go is one step to take back.', Symbols.expand),
   stabiliser(FeatureGroup.creative, 'Line stabiliser', 'Smooths a shaky hand: the line follows the pen with a little delay, for clean lettering and line art.', Symbols.timeline),
 
   solve(FeatureGroup.maths, 'Calculate and solve', 'Calculate, solve, differentiate and integrate in text.', Symbols.functions),
@@ -160,7 +160,7 @@ class FeaturePresets {
   /// (lock, presenting, sounds, translation, dictation, reading aloud, the outline, the roller pen, note files) are a switch away.
   /// Working together is among them: a device without it takes no part in the live
   /// sessions of the person's own devices (its editor does not register), whatever the others do.
-  static const basics = {Feature.live, Feature.favorites, Feature.reminders, Feature.highlighter, Feature.lasso, Feature.images, Feature.pdf, Feature.spelling, Feature.history, Feature.calendar};
+  static const basics = {Feature.live, Feature.favorites, Feature.reminders, Feature.highlighter, Feature.lasso, Feature.insertSpace, Feature.images, Feature.pdf, Feature.spelling, Feature.history, Feature.calendar};
 
   /// Only what a notebook with a pen needs.
   static const minimal = <Feature>{Feature.pdf};
