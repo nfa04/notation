@@ -1430,6 +1430,30 @@ class SyncLibrary {
         }
       });
 
+  // ---- changes made outside the app (a note file in the cloud folder that was dropped in, edited, renamed or deleted in a web page)
+
+  /// Whether a note with this id was deleted here (so that a file that is left over in a folder does not bring it back).
+  Future<bool> hasTombstone(String id) async => (await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', id])).isNotEmpty;
+
+  /// Takes [bytes], a note file that was changed outside the app, in as the new content of the note [id]: as an edit made here (the note
+  /// gets a new version, so that it is published like any edit). False when the note is open in an editor (the file is looked at again later).
+  Future<bool> takeOutsideEdit(String id, Uint8List bytes) => _oneAtATime(id, () async {
+        if (_isBusy(id)) return false;
+        await files.restoreDeliberately(id, bytes);
+        await _db.update('notes', {'updated_at': DateTime.now().millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]); // (the trigger moves the version on)
+        RepoChanges.shared.announce(RepoKind.note, [id]);
+        return true;
+      });
+
+  /// Makes a note of [bytes], a note file found in the cloud folder. With [id] it keeps the id inside the file (null when a note, or a deleted
+  /// note, has it already); without, it is a copy with an id of its own. [stem], the file's name, is the title when the file has none.
+  Future<String?> importOutsideNote(Uint8List bytes, {String? id, String? folderId, String? stem}) async {
+    if (id != null && (await hasTombstone(id) || (await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [id])).isNotEmpty)) return null;
+    final r = await files.importBytes(bytes, folderId: folderId, id: id, deliberate: false);
+    if (r.title.trim().isEmpty && stem != null && stem.isNotEmpty) await notes.renameNote(r.noteId, stem);
+    return r.noteId;
+  }
+
   Future<void> deleteFolder(String id, {int? at}) async {
     _st.applying.add(id);
     try {

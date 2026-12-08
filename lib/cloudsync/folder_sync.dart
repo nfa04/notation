@@ -17,7 +17,8 @@ import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';
 import '../l10n/language.dart';
 import 'cloud_folder.dart';
-import 'outside_changes.dart' show isNoteFilePath;
+import 'outside_changes.dart';
+import 'outside_intake.dart';
 import 'readable_paths.dart';
 import '../devicesync/card_sync.dart';
 
@@ -133,6 +134,7 @@ class FolderSync {
   /// The directory at the top of the folder that holds everything of the shared layout.
   static const syncDir = kSyncDir;
   static const _kMigrated = 'cloud_layout_migrated';
+  static const _kOutside = 'cloud_outside_scan';
   static const _kSweptBlobs = 'cloud_swept_blobs';
 
   /// What a manifest says when notes in it are kept without their big files (see [_splitMin]): a device of an older version refuses it
@@ -457,6 +459,16 @@ class FolderSync {
         }
       } catch (e) {
         problems.add('${d.name}: ${'$e'.replaceFirst('Bad state: ', '')}');
+      }
+    }
+    // what was changed in the readable tree outside the app (only when the person asked for it): taken in before publishing, so that the
+    // publish writes the notes as they are now
+    if (publish && _shared && !encrypted && !(stop?.call() ?? false) && await takesOutsideChanges(settings)) {
+      try {
+        taken += await _takeOutside(read);
+      } catch (e) {
+        if (e is CloudAccountMissing) rethrow;
+        problems.add('$e'.replaceFirst('Bad state: ', ''));
       }
     }
     var put = 0;
@@ -1030,8 +1042,7 @@ class FolderSync {
     ReadablePaths? tree;
     var vacated = <String>{}, movesFailed = <String>{};
     if (_shared && !encrypted) {
-      final stubs = await library.stubIds();
-      tree = ReadablePaths.compute(folders: manifest.folders, notes: [for (final n in manifest.allNotes) if (!stubs.contains(n.id)) n], titles: await library.noteTitles());
+      tree = await _readableTree(manifest);
       final moved = await _moveNotes(published, tree, {for (final n in manifest.allNotes) n.id});
       vacated = moved.vacated;
       movesFailed = moved.failed;
@@ -1516,6 +1527,70 @@ class FolderSync {
       if (audioUp) await _sweepRecordings([for (final names in listed) for (final name in names) if (name.startsWith('$_recordingDir/')) name]);
     }
     return put;
+  }
+
+  /// The readable tree of the library: where each note that is not locked or in the trash goes (a note that is only listed here is left out,
+  /// its title is not known: devices that know it and devices that do not would otherwise work out other names).
+  Future<ReadablePaths> _readableTree(SyncManifest manifest) async {
+    final stubs = await library.stubIds();
+    return ReadablePaths.compute(folders: manifest.folders, notes: [for (final n in manifest.allNotes) if (!stubs.contains(n.id)) n], titles: await library.noteTitles());
+  }
+
+  /// Looks for what was done to the readable tree outside the app and takes it in (see [OutsideIntake]). The claims are what the manifests
+  /// of all the devices (and this device's own last publish) say about where each note is and what its file looked like.
+  Future<int> _takeOutside(Map<String, _Theirs?> read) async {
+    final manifest = await library.manifest();
+    final tree = await _readableTree(manifest);
+    final published = await _readPublished();
+    for (final e in _adopted.entries) {
+      published[e.key] = e.value;
+    }
+    final byNote = <String, List<({int version, String path, String? hash})>>{};
+    final own = <String, int>{};
+    for (final e in published.entries) {
+      final f = e.value['f'], v = e.value['v'];
+      if (!e.key.startsWith('n:') || f is! String || v is! int) continue;
+      final id = e.key.substring(2);
+      own[id] = v;
+      (byNote[id] ??= []).add((version: v, path: f, hash: e.value['h'] as String?));
+    }
+    for (final d in _others) {
+      // (a manifest that cannot be read leaves claims out: nothing is judged then)
+      final theirs = read[d.id] ?? await _readManifest(d.id);
+      if (theirs == null || !theirs.rooted) continue;
+      for (final n in theirs.manifest.allNotes) {
+        final f = theirs.notes[n.id];
+        if (f != null) (byNote[n.id] ??= []).add((version: n.version, path: f, hash: theirs.hashes[f]));
+      }
+    }
+    final claims = <String, NoteClaim>{};
+    final ignore = {for (final n in manifest.allNotes) if (n.locked || n.deletedAt != null) n.id};
+    for (final e in byNote.entries) {
+      final list = e.value;
+      var newest = list.first;
+      for (final c in list) {
+        if (c.version > newest.version) newest = c;
+      }
+      if (newest.path.startsWith('$syncDir/')) {
+        ignore.add(e.key); // (in the trash or locked on the device that changed it last: its old readable file is on its way out)
+        continue;
+      }
+      claims[e.key] = NoteClaim(
+        newest.path,
+        {for (final c in list) ?c.hash},
+        otherPaths: {for (final c in list) if (c.path != newest.path && !c.path.startsWith('$syncDir/')) c.path},
+      );
+    }
+    final intake = OutsideIntake(
+      folder: folder,
+      library: library,
+      settings: settings,
+      stateKey: '$keyPrefix$_kOutside',
+      place: place,
+      confirmBulkDelete: confirmBulkDelete,
+      from: folder.label,
+    );
+    return intake.run(claims: claims, ignoreIds: ignore, published: own, folders: tree.folders, titlePath: tree.notes);
   }
 
   /// Moves the files of the notes whose place in the readable [tree] is not the one this device last published them at (a title or folder

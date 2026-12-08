@@ -332,7 +332,14 @@ void main() {
   group('changes made in the cloud folder outside the app', () {
     Future<void> on(Device d, bool value) => setTakesOutsideChanges(d.settings, value);
 
-    /// Bytes of a note file as another program (the web page) would have them: the file of [source] with another text in it.
+    /// Two runs: a change is done when the second scan finds it still there (the first sight may be a device in the middle of publishing).
+    Future<void> settle(Device d, {Future<bool> Function(int, String)? confirm}) async {
+      await run(d, confirm: confirm);
+      await later();
+      await run(d, confirm: confirm);
+    }
+
+    /// The note file of a note made on [d] (which is then deleted): what a note file from somewhere else looks like.
     Future<Uint8List> noteFileWith(Device d, String title, String text) async {
       final id = await d.note(title, text);
       final bytes = (await d.library.noteBytes(id))!;
@@ -346,35 +353,56 @@ void main() {
       return (await d.library.noteBytes(id))!;
     }
 
-    test('on: a note file dropped into a folder becomes a note', () async {
+    Future<List<String>> titles(Device d) async => [for (final n in await d.repo.listNotes()) n.title]..sort();
+
+    test('on: a note file dropped into a folder becomes a note (in a folder made for it), once', () async {
       await on(a, true);
       await a.note('Mine', 'm');
       await run(a);
-      final dropped = await noteFileWith(b, 'Dropped', 'from the web');
-      memory.files['Uni/Dropped.notation'] = dropped;
+      memory.files['Uni/Dropped.notation'] = await noteFileWith(b, 'Dropped', 'from the web');
+      await run(a);
+      expect(await titles(a), ['Mine'], reason: 'not on first sight');
       await later();
       await run(a);
-      final titles = [for (final n in await a.repo.listNotes()) n.title]..sort();
-      expect(titles, ['Dropped', 'Mine']);
+      expect(await titles(a), ['Dropped', 'Mine']);
       final got = (await a.repo.listNotes()).firstWhere((n) => n.title == 'Dropped');
       expect(await a.text(got.id), 'from the web');
-      await run(a);
-      expect([for (final n in await a.repo.listNotes()) n.title]..sort(), ['Dropped', 'Mine'], reason: 'not imported again');
+      expect([for (final f in await a.repo.listFolders()) f.name], ['Uni']);
+      expect(got.folderId, isNotNull);
+      for (var i = 0; i < 3; i++) {
+        await later();
+        await run(a);
+      }
+      expect(await titles(a), ['Dropped', 'Mine'], reason: 'not taken in again');
+      expect(tree(), ['Mine.notation', 'Uni/Dropped.notation']);
+      await run(b);
+      expect(await titles(b), ['Dropped', 'Mine']);
     });
 
-    test('on: a rename in the web page is taken in as a rename, and the file is not moved back', () async {
+    test('on: a rename in the web page is taken in as a rename, and the file stays where it was put', () async {
       await on(a, true);
       final id = await a.note('Cells', 'one');
       await run(a);
       memory.files['Genetics.notation'] = memory.files.remove('Cells.notation')!;
-      await later();
-      cloud.reset();
-      await run(a);
+      await settle(a);
       expect((await a.repo.loadNote(id))!.title, 'Genetics');
       expect(tree(), ['Genetics.notation']);
-      expect(cloud.moved, isEmpty);
+      expect(await a.text(id), 'one');
+      expect(claimed(a)[id], 'Genetics.notation');
       await run(b);
       expect((await b.repo.loadNote(id))!.title, 'Genetics');
+    });
+
+    test('on: moving a file to another folder in the web page moves the note', () async {
+      await on(a, true);
+      final folder = await a.repo.createFolder('Biology');
+      final id = await a.note('Cells', 'one');
+      await run(a);
+      memory.files['Biology/Cells.notation'] = memory.files.remove('Cells.notation')!;
+      await settle(a);
+      expect((await a.repo.loadNote(id))!.title, 'Cells');
+      expect((await a.repo.listNotes()).single.folderId, folder);
+      expect(tree(), ['Biology/Cells.notation']);
     });
 
     test('on: an edit of the file in the web page is taken in as an edit of the note and travels on', () async {
@@ -383,36 +411,83 @@ void main() {
       await run(a);
       await run(b);
       memory.files['Cells.notation'] = await editedElsewhere(b, id, 'changed outside');
-      await later();
-      await run(a);
+      await settle(a);
       expect(await a.text(id), 'changed outside');
+      expect(await a.repo.listNotes(), hasLength(1));
       await later();
       await run(a);
       await run(b);
       expect(await b.text(id), 'changed outside');
+      expect(await b.repo.listNotes(), hasLength(1));
     });
 
-    test('on: a note deleted in the web page is deleted; many at once ask first and nothing goes when refused', () async {
+    test('on: an outside edit of a note that was also changed here since is kept as a note of its own, nothing is lost', () async {
       await on(a, true);
-      final ids = [for (var i = 0; i < 8; i++) await a.note('N$i', '$i')];
+      final id = await a.note('Cells', 'one');
       await run(a);
-      memory.files.remove('N0.notation');
+      await run(b);
+      memory.files['Cells.notation'] = await editedElsewhere(b, id, 'changed outside');
+      await run(a); // (first sight)
+      await later();
+      await a.edit(id, 'changed here');
       await later();
       await run(a);
-      expect((await a.repo.listNotes()).map((n) => n.id), isNot(contains(ids[0])));
-      for (final p in tree()) {
-        if (p != 'N7.notation') memory.files.remove(p);
+      expect(await a.text(id), 'changed here');
+      final texts = [for (final n in await a.repo.listNotes()) await a.text(n.id)]..sort();
+      expect(texts, ['changed here', 'changed outside']);
+    });
+
+    test('on: what this device wrote itself is no outside change', () async {
+      await on(a, true);
+      final id = await a.note('Cells', 'one');
+      await run(a);
+      for (var i = 0; i < 3; i++) {
+        await later();
+        await a.edit(id, 'text $i');
+        await run(a);
+        await later();
+        await run(a);
       }
+      expect(await a.repo.listNotes(), hasLength(1));
+      expect(await a.text(id), 'text 2');
       await later();
+      cloud.reset();
+      final r = await run(a);
+      expect(r.put, 0);
+      expect(r.taken, 0);
+    });
+
+    test('on: a note deleted in the web page goes to the trash', () async {
+      await on(a, true);
+      final id = await a.note('Cells', 'one');
+      await a.note('Keep', 'k');
+      await run(a);
+      memory.files.remove('Cells.notation');
+      await settle(a);
+      expect(await titles(a), ['Keep']);
+      expect(await a.repo.loadNote(id), isNotNull, reason: 'it is in the trash, not gone');
+    });
+
+    test('on: many notes deleted at once ask first, and nothing goes when the person says no', () async {
+      await on(a, true);
+      for (var i = 0; i < 60; i++) {
+        await a.note('N$i', '$i');
+      }
+      await run(a);
+      for (var i = 0; i < 55; i++) {
+        memory.files.remove('N$i.notation');
+      }
       var asked = 0;
-      await run(a, confirm: (n, from) async {
+      await settle(a, confirm: (n, from) async {
         asked++;
+        expect(n, 55);
         return false;
       });
       expect(asked, 1);
-      expect((await a.repo.listNotes()), hasLength(7), reason: 'refused: nothing was deleted');
+      expect(await a.repo.listNotes(), hasLength(60), reason: 'refused: nothing was deleted');
+      await later();
       await run(a, confirm: (n, from) async => true);
-      expect((await a.repo.listNotes()).map((n) => n.title), ['N7']);
+      expect(await a.repo.listNotes(), hasLength(5));
     });
 
     test('on: a listing that fails or comes back empty deletes nothing', () async {
@@ -420,15 +495,31 @@ void main() {
       await a.note('One', '1');
       await a.note('Two', '2');
       await run(a);
-      final saved = {...memory.files};
-      // the folder looks empty (but its own files are there): a note file listing of nothing
-      memory.files.removeWhere((k, v) => !k.startsWith('.notation-sync/'));
-      await later();
-      await run(a, confirm: (n, f) async => true);
+      // the folder cannot say what is in it
+      memory.canStamp = false;
+      for (final k in tree()) {
+        memory.files.remove(k);
+      }
+      await settle(a, confirm: (n, f) async => true);
       expect(await a.repo.listNotes(), hasLength(2));
-      memory.files
-        ..clear()
-        ..addAll(saved);
+      // the folder looks empty (the sync's own files are there)
+      memory.canStamp = true;
+      await settle(a, confirm: (n, f) async => true);
+      expect(await a.repo.listNotes(), hasLength(2));
+    });
+
+    test('on: a file of a note that was deleted here does not bring it back', () async {
+      await on(a, true);
+      final id = await a.note('Cells', 'one');
+      await a.note('Keep', 'k');
+      await run(a);
+      final file = memory.files['Cells.notation']!;
+      await a.repo.deleteNote(id);
+      await later();
+      await run(a);
+      memory.files['Cells.notation'] = file;
+      await settle(a);
+      expect(await titles(a), ['Keep']);
     });
 
     test('off: an outside edit is written over by the next publish, nothing is imported', () async {
@@ -437,8 +528,7 @@ void main() {
       await run(b);
       memory.files['Dropped.notation'] = await noteFileWith(b, 'Dropped', 'x');
       memory.files['Cells.notation'] = await editedElsewhere(b, id, 'changed outside');
-      await later();
-      await run(a);
+      await settle(a);
       expect(await a.text(id), 'one');
       expect(await a.repo.listNotes(), hasLength(1));
       await later();
@@ -448,4 +538,5 @@ void main() {
       expect(textOf('Cells.notation'), isNot(contains('changed outside')));
     });
   });
+
 }
