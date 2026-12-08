@@ -6,9 +6,16 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/llm/device_setup.dart';
 import 'package:notes/llm/onnx_runtime_packs.dart';
 import 'package:notes/screens/device_setup_card.dart';
+import 'package:notes/speech/speech_to_text.dart' show WhisperSpec;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  test('speech: the better model is recommended, the faster one where memory is short', () {
+    expect(WhisperSpec.forDevice(16000), WhisperSpec.base);
+    expect(WhisperSpec.forDevice(null), WhisperSpec.base);
+    expect(WhisperSpec.forDevice(2000), WhisperSpec.tiny);
+  });
+
   group('the advice', () {
     test('an accelerator in use with the right files: nothing to do', () {
       expect(adviseDevice(const DeviceFacts(available: [OrtProvider.CORE_ML], inUse: OrtProvider.CORE_ML)), DeviceStep.ready);
