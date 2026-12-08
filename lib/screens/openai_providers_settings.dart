@@ -6,6 +6,7 @@ import '../ai/openai_provider.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/platform_dialog.dart';
+import 'advanced_section.dart';
 
 /// The services that speak the OpenAI chat API, as a plain list: the one that answers is marked, a tap on another makes it the one,
 /// the pencil edits one, and "Add a service" sets up another. Everything about one service is in one dialog ([_ServiceEditor]).
@@ -21,6 +22,8 @@ class OpenAiProvidersSection extends StatelessWidget {
       listenable: provider,
       builder: (context, _) {
         final profiles = provider.profiles;
+        // (read here, not in the dialog's builder: that runs again while the dialog is open, also after this page is gone)
+        final advanced = AdvancedScope.shown(context);
         return Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -33,7 +36,7 @@ class OpenAiProvidersSection extends StatelessWidget {
                 active: p.id == provider.activeProfile.id,
                 hasKey: provider.profileHasKey(p.id),
                 onUse: () => provider.selectProfile(p.id),
-                onEdit: () => showDialog<void>(context: context, builder: (_) => _ServiceEditor(provider: provider, profile: p)),
+                onEdit: () => showDialog<void>(context: context, builder: (_) => _ServiceEditor(provider: provider, profile: p, advanced: advanced)),
               ),
             const SizedBox(height: 4),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -41,7 +44,7 @@ class OpenAiProvidersSection extends StatelessWidget {
                 key: const ValueKey('openai-add-service'),
                 icon: const Icon(Symbols.add, size: 18),
                 label: Text(tr('Add a service')),
-                onPressed: () => showDialog<void>(context: context, builder: (_) => _ServiceEditor(provider: provider)),
+                onPressed: () => showDialog<void>(context: context, builder: (_) => _ServiceEditor(provider: provider, advanced: advanced)),
               ),
               if (!provider.config.complete)
                 Text(tr('Set up a service to use it.'), style: TextStyle(color: scheme.error, fontSize: 12)),
@@ -112,7 +115,10 @@ class _ServiceEditor extends StatefulWidget {
   final OpenAiProvider provider;
   final OpenAiProfile? profile;
 
-  const _ServiceEditor({required this.provider, this.profile});
+  /// "Show advanced settings" was on where the dialog was opened (a dialog is outside the page's switch).
+  final bool advanced;
+
+  const _ServiceEditor({required this.provider, this.profile, this.advanced = true});
 
   @override
   State<_ServiceEditor> createState() => _ServiceEditorState();
@@ -280,29 +286,24 @@ class _ServiceEditorState extends State<_ServiceEditor> {
               ),
             ),
           ),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              key: const ValueKey('openai-advanced'),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: 8),
-              title: Text(tr('Advanced'), style: Theme.of(context).textTheme.labelLarge),
-              children: [
-                TextField(
-                  key: const ValueKey('openai-pause'),
-                  controller: _pause,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(
-                    labelText: tr('Pause between requests (seconds)'),
-                    helperText: tr('Empty: none. Raise it if the service says there were too many requests (the free plan of Gemini allows only a few a minute).'),
-                    helperMaxLines: 4,
-                    border: const OutlineInputBorder(),
-                  ),
+          // (a setting few need: shown with "Show advanced settings" on, or when a pause was set)
+          if (widget.advanced || (widget.profile?.config.pauseSeconds ?? 0) != 0)
+            AdvancedSection(label: 'Advanced', children: [
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('openai-pause'),
+                controller: _pause,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: tr('Pause between requests (seconds)'),
+                  helperText: tr('Empty: none. Raise it if the service says there were too many requests (the free plan of Gemini allows only a few a minute).'),
+                  helperMaxLines: 4,
+                  border: const OutlineInputBorder(),
                 ),
-              ],
-            ),
-          ),
+              ),
+              const SizedBox(height: 8),
+            ]),
           if (_result != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),

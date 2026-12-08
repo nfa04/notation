@@ -198,6 +198,7 @@ class SettingsScreen extends StatelessWidget {
   /// The sections of the settings, by category: each is a tab (a category with nothing in it is left out).
   List<({String label, IconData icon, List<Widget> sections})> _categories(BuildContext context) {
     Widget title(String text) => Text(text, style: PaperSection.style(context));
+    final advanced = AdvancedScope.shown(context);
     return [
       (
         label: 'General',
@@ -392,7 +393,7 @@ class SettingsScreen extends StatelessWidget {
         sections: [
           ..._spaced([
             if (extensions != null) ExtensionSettings(service: extensions!, ai: aiSwitch?.enabled ?? true ? ai : null, automations: automations),
-            if (mcp != null) AdvancedSection(label: 'Connect an AI agent', children: [const SizedBox(height: 8), _McpSettings(service: mcp!)]),
+            if (mcp != null) AdvancedSection(label: 'Connect an AI agent', changed: mcp!.enabled, children: [const SizedBox(height: 8), _McpSettings(service: mcp!)]),
           ]),
         ],
       ),
@@ -420,8 +421,13 @@ class SettingsScreen extends StatelessWidget {
           if (!kIsWeb && automations != null && automations!.exporter != null) MarkdownMirrorSettings(service: automations!),
         ],
       ),
-    ].where((c) => c.sections.isNotEmpty).toList();
+    ].where((c) => c.sections.any((w) => _seen(w, advanced))).toList();
   }
+
+  /// Whether [section] shows anything: space does not, nor an advanced block while advanced settings are hidden (so a tab of only
+  /// advanced settings is left out until "Show advanced settings" is on).
+  static bool _seen(Widget section, bool advanced) =>
+      section is! SizedBox && !(section is AdvancedSection && !advanced && !section.changed);
 
   /// [sections] with space between them.
   static List<Widget> _spaced(List<Widget> sections) => [
@@ -683,7 +689,13 @@ class _SpeechSettings extends StatelessWidget {
           SegmentedButton<String>(
           showSelectedIcon: false,
             key: const ValueKey('speech-model'),
-            segments: [for (final s in service.specs) ButtonSegment(value: s.id, label: Text.verbatim('${tr(s.label)} (${s.files.values.fold<int>(0, (a, f) => a + f.megabytes)} MB)'))],
+            segments: [
+              for (final s in service.specs)
+                ButtonSegment(
+                  value: s.id,
+                  label: withRecommended(Text.verbatim('${tr(s.label)} (${s.files.values.fold<int>(0, (a, f) => a + f.megabytes)} MB)'), s.id == service.recommended?.id),
+                ),
+            ],
             selected: {service.spec.id},
             onSelectionChanged: (v) => service.select(service.specs.firstWhere((s) => s.id == v.first)),
           ),
@@ -1217,6 +1229,13 @@ class _TabJumpState extends State<_TabJump> {
     final wanted = SettingsScreen.jumpTo.value;
     if (wanted == null || !mounted) return;
     final at = widget.labels.indexOf(wanted);
+    final advanced = AdvancedScope.of(context);
+    if (at < 0 && advanced != null && !advanced.value) {
+      // (a tab of only advanced settings is left out while they are hidden: show them, and turn to it once it is there)
+      advanced.value = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jump());
+      return;
+    }
     SettingsScreen.jumpTo.value = null;
     if (at >= 0) DefaultTabController.of(context).animateTo(at);
   }

@@ -28,7 +28,7 @@ Future<DeviceFacts> readDeviceFacts({required SettingsRepository settings, Handw
   }
   if (math != null && math.installed && math.model == FormulaModel.texteller && math.weights != math.recommendedWeights) {
     notRecommended.add('Formulas');
-    mb += math.recommendedWeights.megabytes;
+    if (!await math.hasEncoderOf(math.recommendedWeights)) mb += math.recommendedWeights.megabytes;
   }
   var plansMissing = false;
   if (inUse == OrtProvider.MIGRAPHX) {
@@ -151,7 +151,7 @@ class _DeviceSetupCardState extends State<DeviceSetupCard> {
       null => (tr('Looking at what this device can do…'), null),
       DeviceStep.ready => (tr('The models run on {card}, with the files that suit it.', {'card': tr(acceleratorName(f!.inUse!))}), null),
       DeviceStep.useFasterFiles => (
-          tr('The models run on {card}, but {models} still use the files for the processor. The files for it read as well and faster.', {'card': tr(acceleratorName(f!.inUse!)), 'models': f.notRecommended.map(tr).join(', ')}),
+          tr('The models run on {card}, but some still use the files made for the processor: {models}. The files made for the card read as well, and faster.', {'card': tr(acceleratorName(f!.inUse!)), 'models': f.notRecommended.map(tr).join(', ')}),
           FilledButton.icon(
             key: const ValueKey('device-faster-files'),
             onPressed: _useFasterFiles,
