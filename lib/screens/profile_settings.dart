@@ -1,5 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'advanced_section.dart';
 import '../widgets/paper.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
@@ -51,7 +52,8 @@ class _ProfileSettingsState extends State<ProfileSettings> {
           onSubmitted: widget.profile.setName,
           onTapOutside: (_) => widget.profile.setName(_name.text),
         ),
-        const SizedBox(height: 12),
+        AdvancedSection(children: [
+        const SizedBox(height: 4),
         Row(children: [
           Expanded(
             child: Text.verbatim(tr('Your id: {id}', {'id': widget.profile.id}), key: const ValueKey('profile-id'), style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
@@ -66,6 +68,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
           'Made for you the first time the app started and kept. It tells two people with the same name apart when you work on a note together. It is not a password.',
           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
         ),
+        ]),
         if (widget.onIntro != null) ...[
           const SizedBox(height: 12),
           OutlinedButton.icon(

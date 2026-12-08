@@ -181,6 +181,8 @@ void main() {
 
       expect(find.byKey(const ValueKey('profile-id')), findsNothing);
       await tap(tester, find.byKey(const ValueKey('settings-tab-Sync and sharing')));
+      expect(find.byKey(const ValueKey('profile-id')), findsNothing); // (an advanced setting)
+      await tap(tester, find.byKey(const ValueKey('settings-advanced')));
       expect(find.byKey(const ValueKey('profile-id')), findsOneWidget);
       expect(find.textContaining(profile.id), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('profile-name')), 'Platon');

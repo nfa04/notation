@@ -74,9 +74,7 @@ class OnnxChatProvider extends ModelFilesService implements TextModelProvider, S
     // without a choice: the biggest model that fits and is not a huge download, so that a
     // small device still gets an answer and nobody is sent off to fetch 10 GB. A device with 10 GB or more to use
     // (a 16 GB iPad, a laptop) starts with a 4B model (3 GB).
-    final limitMb = (_ramMb ?? 0) >= 10000 ? 3200 : 2200;
-    _spec = specs.where((s) => s.id == saved).firstOrNull ??
-        specs.lastWhere((s) => _fits(s) && s.downloadMb <= limitMb, orElse: () => specs.first);
+    _spec = specs.where((s) => s.id == saved).firstOrNull ?? _recommended;
     files = _spec.files;
     await _refreshInstalled();
     await super.load();
@@ -126,6 +124,16 @@ class OnnxChatProvider extends ModelFilesService implements TextModelProvider, S
 
   @override
   String get selectedModelId => _spec.id;
+
+  /// The biggest model that fits the memory and is not a huge download: what is used while nobody chose. A device with 10 GB or more
+  /// (a 16 GB iPad, a laptop) gets a 4B model (3 GB).
+  ChatModelSpec get _recommended {
+    final limitMb = (_ramMb ?? 0) >= 10000 ? 3200 : 2200;
+    return specs.lastWhere((s) => _fits(s) && s.downloadMb <= limitMb, orElse: () => specs.first);
+  }
+
+  @override
+  String? get recommendedModelId => _ramKnown ? _recommended.id : null;
 
   @override
   List<ModelOption> get modelOptions => [

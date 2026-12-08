@@ -36,6 +36,8 @@ import '../history/note_history.dart';
 import 'straighten_settings.dart';
 import 'refresh_rate_settings.dart';
 import 'acceleration_settings.dart';
+import 'device_setup_card.dart';
+import '../widgets/recommended_badge.dart';
 import '../ink/glm_vision_bench.dart';
 import '../ink/ink_recognizer.dart';
 import '../ink/math_service.dart';
@@ -288,12 +290,6 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 28),
-          Text(
-            'Colors, borders and emoji for the calendar itself are set in the Calendar tab, '
-            'with the palette button at the top.',
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-          ),
-          const SizedBox(height: 28),
           if (repository != null && MediaQuery.sizeOf(context).width < 600) ...[PhoneNavSettings(settings: repository!.settings), const SizedBox(height: 28)],
           const AboutSettings(),
         ],
@@ -308,7 +304,7 @@ class SettingsScreen extends StatelessWidget {
           ],
           if (repository != null) ...[
             AdvancedSection(children: [const SizedBox(height: 8), PdfQualitySettings(repository: repository!)]),
-            if (history != null) ...[const SizedBox(height: 28), AdvancedSection(label: 'Advanced: room for earlier versions', children: [const SizedBox(height: 8), HistorySettings(history: history!)])],
+            if (history != null) ...[const SizedBox(height: 28), AdvancedSection(label: 'Room for earlier versions', children: [const SizedBox(height: 8), HistorySettings(history: history!)])],
             const SizedBox(height: 28),
           ],
           if (repository != null && (features?.on(Feature.straighten) ?? true)) ...[
@@ -336,6 +332,8 @@ class SettingsScreen extends StatelessWidget {
         icon: Symbols.auto_awesome,
         sections: [
           ..._spaced([
+            if (repository != null && (handwriting != null || math != null))
+              DeviceSetupCard(settings: repository!.settings, handwriting: handwriting, math: math, prepare: _precompile),
             if (aiSwitch != null) _AiSwitchCard(aiSwitch: aiSwitch!),
             if (handwriting != null) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
             if (math != null) _MathSettings(service: math!),
@@ -349,39 +347,22 @@ class SettingsScreen extends StatelessWidget {
               ),
             if (ai != null) _AiSettings(ai: ai!),
             if (llm != null)
-              _ModelSettings(
+              AdvancedSection(changed: llm!.installed, children: [_ModelSettings(
                 service: llm!,
                 title: 'Titles for tasks from PDFs',
                 description: 'Writes short titles for the tasks that automations make from dates in a PDF '
                     '(Qwen3-0.6B, Apache-2.0 licence). It runs on this device and nothing is sent away; '
                     'it is loaded only while it works. It needs a fair amount of memory while it does.',
-              ),
+              ),]),
             if (embeddings != null) _EmbeddingSettings(service: embeddings!),
             if (speech != null) _SpeechSettings(service: speech!),
             if (_downloadedModels().isNotEmpty) ModelDiskUse(models: _downloadedModels()),
             if (repository != null && onnxPlatformAccelerators().isNotEmpty)
-              AdvancedSection(label: 'Advanced: speed and graphics card', children: [const SizedBox(height: 8),
+              AdvancedSection(label: 'Speed and graphics card', children: [const SizedBox(height: 8),
             AccelerationSettings(
                 repository: repository!,
                 benchmark: handwriting != null && handwriting!.glm.installed ? () => benchmarkGlmVision(handwriting!.glm) : null,
-                precompile: handwriting == null && math == null ? null : (progress, cancelled) async {
-                        // (decided when it is pressed: what is installed and which size is chosen is known only after the page opened. The
-                        // handwriting sizes first, then the one plan of the formula encoder)
-                        final reader = handwriting != null && handwriting!.glm.installed && handwriting!.glm.inUse == GlmWeights.gpu;
-                        final formulas = math != null && math!.installed && math!.weights == TellerWeights.gpu;
-                        if (!reader && !formulas) {
-                          throw StateError(tr('Plans can only be made for the "Graphics card" size of the handwriting or the formula model (see their settings), once it is installed.'));
-                        }
-                        final rows = handwriting?.quality.rows ?? 10; // (a plan is for exact sizes: the picture height of the chosen quality)
-                        final sizes = reader ? glmSizesToPrepare(rows: rows).length : 0;
-                        final total = sizes + (formulas ? 1 : 0);
-                        progress(0, total);
-                        if (reader) await precompileGlmSizes(handwriting!.glm, rows: rows, progress: (d, t) => progress(d, total), cancelled: cancelled);
-                        if (formulas && !cancelled()) {
-                          await math!.precompileEncoder();
-                          progress(total, total);
-                        }
-                      },
+                precompile: _precompile,
                 planStatus: handwriting == null && math == null ? null : () async {
                         final lines = <String>[];
                         if (handwriting != null) {
@@ -411,7 +392,7 @@ class SettingsScreen extends StatelessWidget {
         sections: [
           ..._spaced([
             if (extensions != null) ExtensionSettings(service: extensions!, ai: aiSwitch?.enabled ?? true ? ai : null, automations: automations),
-            if (mcp != null) AdvancedSection(label: 'Advanced: connect an AI agent', children: [const SizedBox(height: 8), _McpSettings(service: mcp!)]),
+            if (mcp != null) AdvancedSection(label: 'Connect an AI agent', children: [const SizedBox(height: 8), _McpSettings(service: mcp!)]),
           ]),
         ],
       ),
@@ -450,6 +431,27 @@ class SettingsScreen extends StatelessWidget {
         ],
       ];
 
+  /// Makes the graphics card's plans for the handwriting and formula models (null: neither is here).
+  Future<void> Function(void Function(int done, int total) progress, bool Function() cancelled)? get _precompile =>
+      handwriting == null && math == null ? null : (progress, cancelled) async {
+                        // (decided when it is pressed: what is installed and which size is chosen is known only after the page opened. The
+                        // handwriting sizes first, then the one plan of the formula encoder)
+                        final reader = handwriting != null && handwriting!.glm.installed && handwriting!.glm.inUse == GlmWeights.gpu;
+                        final formulas = math != null && math!.installed && math!.weights == TellerWeights.gpu;
+                        if (!reader && !formulas) {
+                          throw StateError(tr('Plans can only be made for the "Graphics card" size of the handwriting or the formula model (see their settings), once it is installed.'));
+                        }
+                        final rows = handwriting?.quality.rows ?? 10; // (a plan is for exact sizes: the picture height of the chosen quality)
+                        final sizes = reader ? glmSizesToPrepare(rows: rows).length : 0;
+                        final total = sizes + (formulas ? 1 : 0);
+                        progress(0, total);
+                        if (reader) await precompileGlmSizes(handwriting!.glm, rows: rows, progress: (d, t) => progress(d, total), cancelled: cancelled);
+                        if (formulas && !cancelled()) {
+                          await math!.precompileEncoder();
+                          progress(total, total);
+                        }
+                      };
+
   /// The models that are downloaded files (the sizes of the summary model count with the provider that has them).
   List<({String name, ModelFilesService service})> _downloadedModels() => [
         if (handwriting != null) (name: 'Handwriting', service: handwriting!.glm),
@@ -465,7 +467,9 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return AdvancedScope(
+      settings: repository?.settings,
+      child: ListenableBuilder(
       listenable: theme,
       builder: (context, _) {
         final categories = _categories(context);
@@ -480,6 +484,7 @@ class SettingsScreen extends StatelessWidget {
           child: Scaffold(
             appBar: AppBar(
               title: const Text('Settings'),
+              actions: const [AdvancedSwitch()],
               // (a single category needs no tabs)
               bottom: categories.length < 2
                   ? null
@@ -499,7 +504,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
-    );
+    ));
   }
 
   Widget _swatch(BuildContext context, Color color) {
@@ -764,10 +769,10 @@ class _HandwritingSettings extends StatelessWidget {
                   for (final r in readers)
                     ChoiceChip(
                       key: ValueKey('handwriting-reader-${r.name}'),
-                      label: Text.verbatim(switch (r) {
+                      label: withRecommended(Text.verbatim(switch (r) {
                         HandwritingReader.glm => 'GLM-OCR',
                         HandwritingReader.paddle => 'PaddleOCR-VL',
-                      }),
+                      }), r == HandwritingReader.glm),
                       selected: service.reader == r,
                       onSelected: busy ? null : (_) => service.setReader(r),
                     ),
@@ -841,19 +846,13 @@ class _HandwritingSettings extends StatelessWidget {
                         (defaultTargetPlatform == TargetPlatform.android ? (snap.data?.contains(OrtProvider.QNN) ?? false) : (snap.data?.isNotEmpty ?? false))))
                       ChoiceChip(
                         key: ValueKey('handwriting-weights-${w.name}'),
-                        label: Text(_glmWeightsLabel(w)),
+                        label: withRecommended(Text(_glmWeightsLabel(w)), w == service.recommendedWeights),
                         selected: service.weights == w,
                         onSelected: busy ? null : (_) => service.setWeights(w),
                       ),
                   ]),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  tr('Recommended on this device: {size}. It is used until you choose another.', {'size': _glmWeightsLabel(service.recommendedWeights)}),
-                  key: const ValueKey('handwriting-weights-recommended'),
-                  style: muted,
-                ),
-                const SizedBox(height: 6),
                 Text(
                   tr('Compact is a third smaller and reads about two points less exactly. In a browser it is the one the graphics card can run (WebGPU), and much faster there. Changing it downloads the other file.'),
                   style: muted,
@@ -1005,7 +1004,7 @@ class _MathSettings extends StatelessWidget {
               for (final m in FormulaModel.values)
                 ChoiceChip(
                   key: ValueKey('math-model-${m.name}'),
-                  label: Text.verbatim(m == FormulaModel.texteller ? 'TexTeller' : 'Pix2Text'),
+                  label: withRecommended(Text.verbatim(m == FormulaModel.texteller ? 'TexTeller' : 'Pix2Text'), m == FormulaModel.texteller),
                   selected: service.model == m,
                   onSelected: busy ? null : (_) => service.choose(m),
                 ),
@@ -1028,19 +1027,13 @@ class _MathSettings extends StatelessWidget {
                   for (final w in TellerWeights.values.where((w) => w != TellerWeights.gpu || service.weights == w || service.recommendedWeights == w || (snap.data?.isNotEmpty ?? false)))
                     ChoiceChip(
                       key: ValueKey('math-weights-${w.name}'),
-                      label: Text(_tellerWeightsLabel(w)),
+                      label: withRecommended(Text(_tellerWeightsLabel(w)), w == service.recommendedWeights),
                       selected: service.weights == w,
                       onSelected: busy ? null : (_) => service.setWeights(w),
                     ),
                 ]),
               ),
-              const SizedBox(height: 8),
-              Text(
-                tr('Recommended on this device: {size}. It is used until you choose another.', {'size': _tellerWeightsLabel(service.recommendedWeights)}),
-                key: const ValueKey('math-weights-recommended'),
-                style: muted,
-              ),
-              const SizedBox(height: 6),
+                const SizedBox(height: 8),
               Text(
                 tr('Graphics card is the encoder in 16 bits, for a graphics card runtime (AMD\'s cannot run the 8-bit one): twice the size, much quicker there, reads about as well. Changing it downloads the encoder. Full is the published encoder unchanged, in 32 bits: the largest, reads like the original, and the form a phone\'s accelerator can take most of.'),
                 style: muted,

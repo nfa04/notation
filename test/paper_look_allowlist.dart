@@ -88,7 +88,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/settings_ai.dart': 6,
     'lib/screens/settings_live.dart': 3,
     'lib/screens/settings_mcp.dart': 1,
-    'lib/screens/settings_screen.dart': 12,
+    'lib/screens/settings_screen.dart': 11,
     'lib/screens/share_people.dart': 4,
     'lib/screens/share_storage_settings.dart': 5,
     'lib/screens/shortcut_settings.dart': 5,

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/text.dart';
 import '../style/stylus_settings.dart';
+import 'advanced_section.dart';
 
 /// How the pen is used: pressure, the button on its side, what fingers do, and the ring where it hovers.
 class StylusSettingsCard extends StatelessWidget {
@@ -41,6 +42,7 @@ class StylusSettingsCard extends StatelessWidget {
             ),
           ]),
         if (settings.pressure) ...[
+          AdvancedSection(label: 'How the pen responds', changed: settings.curve != 0 || settings.tilt != 0, children: [
           Row(children: [
             const Text('Response'),
             Expanded(
@@ -69,6 +71,7 @@ class StylusSettingsCard extends StatelessWidget {
             ),
           ]),
           Text('A pen that reports how far it leans draws thicker lines when held flat, like the side of a pencil.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+          ]),
           const SizedBox(height: 8),
           PenTestPad(settings: settings),
         ],

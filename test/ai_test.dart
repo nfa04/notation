@@ -601,8 +601,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: SettingsScreen(theme: AppTheme.inMemory(), ai: ai)));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('advanced-Advanced: prompts')), 400, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.byKey(const ValueKey('advanced-Advanced: prompts')));
+    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const ValueKey('ai-system')), 400, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const ValueKey('ai-unavailable')), findsOneWidget);
@@ -642,8 +641,7 @@ void main() {
     final ai = AiService(settings: settings, providers: [_FakeProvider('a')]);
     await tester.pumpWidget(MaterialApp(home: SettingsScreen(theme: AppTheme.inMemory(), ai: ai)));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('advanced-Advanced: prompts')), 400, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.byKey(const ValueKey('advanced-Advanced: prompts')));
+    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.byKey(const ValueKey('ai-ask-system')), 400, scrollable: find.byType(Scrollable).first);
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('ai-ask-save'))).onPressed, isNull);
@@ -695,6 +693,9 @@ void main() {
     // the models under a billion parameters are out of sight, except the one in use, until asked for
     expect(find.byKey(const ValueKey('ai-model-qwen2.5-0.5b')), findsNothing);
     expect(find.byKey(const ValueKey('ai-model-qwen3-0.6b')), findsOneWidget); // (it is the chosen one)
+    expect(find.byKey(const ValueKey('ai-show-extra-small')), findsNothing); // (an advanced setting)
+    await tester.tap(find.byKey(const ValueKey('settings-advanced')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('ai-show-extra-small')));
     await tester.tap(find.byKey(const ValueKey('ai-show-extra-small')));
     await tester.pumpAndSettle();

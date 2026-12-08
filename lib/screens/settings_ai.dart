@@ -50,7 +50,7 @@ class _AiSettingsState extends State<_AiSettings> {
           ),
           const SizedBox(height: 12),
           for (final p in ai.providers) _provider(context, p, p.id == ai.provider?.id),
-          AdvancedSection(label: 'Advanced: prompts', children: [
+          AdvancedSection(label: 'Prompts', children: [
           const SizedBox(height: 16),
           Text('Prompt for "Summarize"', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
@@ -149,9 +149,12 @@ class _AiSettingsState extends State<_AiSettings> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(
-                      tr(o.label) + (o.installed ? tr('  (downloaded)') : ''),
-                      style: TextStyle(fontWeight: FontWeight.w500, color: o.supported ? null : scheme.outline),
+                    withRecommended(
+                      Text(
+                        tr(o.label) + (o.installed ? tr('  (downloaded)') : ''),
+                        style: TextStyle(fontWeight: FontWeight.w500, color: o.supported ? null : scheme.outline),
+                      ),
+                      o.id == models.recommendedModelId,
                     ),
                     Text(o.supported ? o.detail : (o.reason ?? o.detail),
                         key: o.supported ? null : ValueKey('ai-model-reason-${o.id}'),
@@ -161,7 +164,7 @@ class _AiSettingsState extends State<_AiSettings> {
               ]),
             ),
           ),
-        if (models.modelOptions.any((o) => o.extraSmall && !(_showExtraSmall || o.id == models.selectedModelId || o.installed)) || _showExtraSmall)
+        if (AdvancedScope.shown(context) && (models.modelOptions.any((o) => o.extraSmall && !(_showExtraSmall || o.id == models.selectedModelId || o.installed)) || _showExtraSmall))
           TextButton(
             key: const ValueKey('ai-show-extra-small'),
             onPressed: () => setState(() => _showExtraSmall = !_showExtraSmall),

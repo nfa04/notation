@@ -1,5 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'advanced_section.dart';
 import 'package:flutter/services.dart';
 
 import '../util/error_log.dart';
@@ -64,6 +65,7 @@ class AboutSettings extends StatelessWidget {
           messenger?.showSnackBar(SnackBar(content: Text('Copied')));
         },
       ),
+      AdvancedSection(children: [
       const SizedBox(height: 8),
       OutlinedButton.icon(
         key: const ValueKey('about-clear-log'),
@@ -75,6 +77,7 @@ class AboutSettings extends StatelessWidget {
           messenger?.showSnackBar(SnackBar(content: Text('The log was cleared.')));
         },
       ),
+      ]),
     ]);
   }
 }

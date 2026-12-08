@@ -83,7 +83,7 @@ class _ExtensionStoreSourceSettingsState extends State<ExtensionStoreSourceSetti
     final scheme = Theme.of(context).colorScheme;
     return AdvancedSection(
       label: 'Extension store',
-      initiallyOpen: !_saved.isBuiltIn,
+      changed: !_saved.isBuiltIn,
       children: [
         Text.verbatim(
           tr('The store the app browses. By default this is {host}. To use your own, enter its address and the public key (store.pub) its catalogue is signed with. Only use a store you trust.', {'host': Uri.parse(extensionStoreAddress).host}),
