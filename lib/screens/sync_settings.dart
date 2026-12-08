@@ -9,10 +9,13 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:share_plus/share_plus.dart';
 
 import '../cloudsync/cloud_sync_service.dart';
+import '../cloudsync/outside_changes.dart';
+import '../data/settings_repository.dart';
 import '../devicesync/device_sync_service.dart';
 import '../devicesync/sync_link.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import 'advanced_section.dart';
 import 'cloud_sign_in_ui.dart';
 import 'qr_code_view.dart';
 import 'scan_link_screen.dart';
@@ -154,7 +157,7 @@ class _SyncSettingsState extends State<SyncSettings> {
             ],
           if (!s.isSetUp && s.cloud != null) ...[
             const Divider(height: 28),
-            _CloudSyncCard(service: s.cloud!),
+            _CloudSyncCard(service: s.cloud!, settings: s.settings),
           ],
           if (s.isSetUp) ...[
             TextField(
@@ -246,7 +249,7 @@ class _SyncSettingsState extends State<SyncSettings> {
             if (s.problem != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text.verbatim(s.problem!, key: const ValueKey('sync-problem'), style: TextStyle(color: scheme.error, fontSize: 13))),
             if (s.cloud != null) ...[
               const Divider(height: 28),
-              _CloudSyncCard(service: s.cloud!),
+              _CloudSyncCard(service: s.cloud!, settings: s.settings),
             ],
             const SizedBox(height: 8),
             Align(
@@ -670,8 +673,9 @@ class _JoinDialogState extends State<_JoinDialog> {
 /// Settings: syncing through a folder on cloud storage that all the devices of the profile can reach.
 class _CloudSyncCard extends StatefulWidget {
   final CloudSyncService service;
+  final SettingsRepository settings;
 
-  const _CloudSyncCard({required this.service});
+  const _CloudSyncCard({required this.service, required this.settings});
 
   @override
   State<_CloudSyncCard> createState() => _CloudSyncCardState();
@@ -679,6 +683,20 @@ class _CloudSyncCard extends StatefulWidget {
 
 class _CloudSyncCardState extends State<_CloudSyncCard> {
   late final _folder = TextEditingController(text: widget.service.folderName);
+  bool _outside = false;
+
+  @override
+  void initState() {
+    super.initState();
+    takesOutsideChanges(widget.settings).then((v) {
+      if (mounted) setState(() => _outside = v);
+    });
+  }
+
+  Future<void> _setOutside(bool on) async {
+    setState(() => _outside = on);
+    await setTakesOutsideChanges(widget.settings, on);
+  }
 
   @override
   void dispose() {
@@ -755,6 +773,23 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
                 ),
               ]),
             ),
+            if (!c.encrypted) ...[
+              Text('In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.', key: const ValueKey('cloud-plain-hint'), style: muted),
+              AdvancedSection(label: 'Changes made in the folder', changed: _outside, children: [
+                SwitchListTile.adaptive(
+                  key: const ValueKey('cloud-outside'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Take in changes made in the cloud folder'),
+                  subtitle: Text(
+                    'Notes added, edited, renamed, moved or deleted in the folder (for example in the Nextcloud web page) are taken in on the next sync. '
+                    'When this is off, such changes are ignored and overwritten the next time the note is changed in the app.',
+                    style: muted,
+                  ),
+                  value: _outside,
+                  onChanged: _setOutside,
+                ),
+              ]),
+            ],
             const SizedBox(height: 4),
             Row(children: [
               FilledButton.icon(

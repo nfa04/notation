@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
+import 'package:notes/cloudsync/outside_changes.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
 import 'package:notes/devicesync/sync_devices.dart';
@@ -122,6 +123,32 @@ void main() {
     expect(switchOn(tester, 'cloud-on'), isFalse);
     folder.hold!.complete();
     folder.hold = null;
+    await close(tester);
+  });
+
+  testWidgets('taking in changes made in the folder is offered only with the cloud folder on and plain files, and the choice is stored', (tester) async {
+    await open(tester);
+    expect(find.byKey(const ValueKey('cloud-outside')), findsNothing); // (cloud folder off)
+    await tap(tester, 'cloud-on');
+    expect(find.byKey(const ValueKey('cloud-outside')), findsNothing); // (sealed files cannot be edited outside)
+    expect(find.byKey(const ValueKey('cloud-plain-hint')), findsNothing);
+    await tester.runAsync(() => cloud.idle);
+    await tester.runAsync(() => cloud.setEncrypted(false));
+    await tester.pump();
+    expect(cloud.encrypted, isFalse);
+    expect(find.byKey(const ValueKey('cloud-plain-hint')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-outside')), findsOneWidget);
+    expect(switchOn(tester, 'cloud-outside'), isFalse);
+    expect(await tester.runAsync(() => takesOutsideChanges(a.settings)), isFalse);
+    await tap(tester, 'cloud-outside');
+    expect(switchOn(tester, 'cloud-outside'), isTrue);
+    expect(await tester.runAsync(() => a.settings.get(kTakeOutsideChanges)), '1');
+    await tap(tester, 'cloud-outside');
+    expect(switchOn(tester, 'cloud-outside'), isFalse);
+    expect(await tester.runAsync(() => a.settings.get(kTakeOutsideChanges)), '0');
+    await tester.runAsync(() => cloud.setEncrypted(true));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('cloud-outside')), findsNothing);
     await close(tester);
   });
 

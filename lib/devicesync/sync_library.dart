@@ -54,6 +54,7 @@ bool syncedSetting(String key) =>
       'sync_cloud_on',
       'sync_cloud_provider',
       'sync_cloud_mode',
+      'sync_cloud_outside',
       'native_shares',
       'sync_cloud_folder',
       'sync_signin_verifier',
