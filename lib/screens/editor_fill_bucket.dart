@@ -14,6 +14,7 @@ extension _EditorFillBucket on _FixedPageNoteEditorState {
     setState(() {
       _bucket = !_bucket;
       if (_bucket) {
+        _gapTool = false;
         _picking = false;
         _erasing = false;
         _lassoing = false;

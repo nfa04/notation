@@ -789,6 +789,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     _eraseLast = null;
                     return _eraseAt(pageIndex, event.localPosition);
                   }
+                  if (_gapOn && !_lassosWith(event)) {
+                    // (insert space: the pen goes down on a line and drags what is below it; nothing is drawn)
+                    setState(() => _penDown = true);
+                    return _gapDown(pageIndex, event.localPosition);
+                  }
                   if (_bucketOn && !_lassosWith(event)) {
                     built();
                     return _fillAt(pageIndex, event.localPosition, Size(_paperWidth, pageHeight)); // (the bucket: a touch fills, nothing is drawn)
@@ -900,6 +905,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     }
                     return _eraseAt(pageIndex, event.localPosition);
                   }
+                  if (_gapDrag != null) return _gapMove(event.localPosition);
                   _travel = math.max(
                     _travel,
                     (event.localPosition - _downAt).distance,
@@ -952,6 +958,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     return;
                   }
                   _commitErase();
+                  if (_gapDrag != null) {
+                    _stylusDown = false;
+                    return _gapUp();
+                  }
                   if (_penGrab != null) {
                     _stylusDown = false;
                     if (_penDown && event.pointer == _penPointer) setState(() => _penDown = false);
@@ -1119,6 +1129,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 },
                 onPointerCancel: (_) {
                   _commitErase();
+                  _gapCancel();
                   _penGrab = null;
                   final cut = _currentActiveStroke; // what was being drawn stays, and can be taken back
                   final cutCopies = _symmetryCopies;
@@ -1203,6 +1214,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       ),
                     ),
             ),
+
+            _gapGuideLayer(pageIndex, pageHeight), // (the insert-space tool's line and arrow)
 
             _selectionOverlay(pageIndex),
 
