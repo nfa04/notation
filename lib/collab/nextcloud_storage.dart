@@ -93,7 +93,7 @@ class NextcloudStorage extends ShareStorage {
     });
 
     final r = Random.secure();
-    final name = '${List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.uninote.enc';
+    final name = '${List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.notation.enc';
     final mkcol = await dio.request<void>('$files/${Uri.encodeComponent(folder)}', options: Options(method: 'MKCOL', headers: auth));
     _check(mkcol, okIn: const [201, 405], step: 'MKCOL'); // 405: the folder is there already
     final put = await dio.put<void>(

@@ -5,4 +5,4 @@ Comment=Notes, PDF annotation and live collaboration
 Exec=@EXEC@ %u
 Terminal=false
 Categories=Office;Education;
-MimeType=x-scheme-handler/notation;application/x-notation;application/x-uninote;
+MimeType=x-scheme-handler/notation;application/x-notation;

@@ -91,7 +91,7 @@ Future<void> main() async {
   for (final name in ['ink', 'pdf']) {
     Uint8List? native;
     await step('native $name: fetch', () async {
-      final response = await globalContext.callMethod<JSPromise<JSObject>>('fetch'.toJS, '$name.uninote'.toJS).toDart;
+      final response = await globalContext.callMethod<JSPromise<JSObject>>('fetch'.toJS, '$name.notation'.toJS).toDart;
       native = (await response.callMethod<JSPromise<JSArrayBuffer>>('arrayBuffer'.toJS).toDart).toDart.asUint8List();
       return native!.length;
     });

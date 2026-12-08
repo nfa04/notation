@@ -117,7 +117,7 @@ void main() {
       final zip = ZipDecoder().decodeBytes(bytes);
       expect(zip.first.name, 'manifest.json');
       final m = jsonDecode(utf8.decode(zip.first.content)) as Map;
-      expect(m['format'], 'uninote');
+      expect(m['format'], 'notation');
       expect(m['version'], 1);
       expect((m['note'] as Map)['title'], 'Lecture: Analysis');
       expect((m['strokes'] as Map)['count'], 3);
@@ -149,7 +149,7 @@ void main() {
       expect(() => decodeNoteFile(empty), throwsA(predicate((e) => '$e'.contains('manifest'))));
       Uint8List withManifest(Map<String, Object?> m) => ZipEncoder().encodeBytes(Archive()..add(ArchiveFile.string('manifest.json', jsonEncode(m))));
       expect(() => decodeNoteFile(withManifest({'format': 'other', 'version': 1})), throwsA(isA<NoteFileException>()));
-      expect(() => decodeNoteFile(withManifest({'format': 'uninote', 'version': 99})), throwsA(predicate((e) => '$e'.contains('newer version'))));
+      expect(() => decodeNoteFile(withManifest({'format': 'notation', 'version': 99})), throwsA(predicate((e) => '$e'.contains('newer version'))));
     });
 
     test('a file from the future with extra fields is still read, and what is missing is named', () {
@@ -389,22 +389,18 @@ void main() {
       expect((await repo.loadNote(id))!.strokes[0]!.length, 2); // the original is as it was
     });
 
-    test('a file made now is a .notation file whose manifest still says "uninote", and an older .uninote file opens as before', () async {
+    test('a file made now is a .notation file whose manifest says notation, and it imports', () async {
       final id = await richNote();
       expect(noteFileExtension, 'notation');
-      expect(noteFileExtensions, containsAll(['notation', 'uninote']));
+      expect(noteFileExtensions, ['notation']);
       final fresh = '${root.path}/fresh.$noteFileExtension';
       expect(await service.exportTo(id, fresh), isTrue);
       final m = jsonDecode(utf8.decode(ZipDecoder().decodeBytes(File(fresh).readAsBytesSync()).first.content)) as Map;
-      expect(m['format'], 'uninote'); // an older app refuses any other value
+      expect(m['format'], 'notation');
       expect(NoteFileService.fileNameFor('Week', 'abc-12345678'), endsWith('.notation'));
-      final old = '${root.path}/old.uninote';
-      File(fresh).copySync(old);
-      for (final path in [fresh, old]) {
-        final result = await service.importFile(path);
-        expect(result.warnings, isEmpty);
-        expect((await repo.loadNote(result.noteId))!.title, 'Physics / Week 1');
-      }
+      final result = await service.importFile(fresh);
+      expect(result.warnings, isEmpty);
+      expect((await repo.loadNote(result.noteId))!.title, 'Physics / Week 1');
     });
 
     test('a PDF that does not match its checksum is left out, with a warning', () async {

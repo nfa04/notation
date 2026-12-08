@@ -506,7 +506,7 @@ class GoogleDriveStorage extends OAuthShareStorage {
     });
     final parent = await folderId('shared', create: true);
     final random = Random.secure();
-    final name = '${List.generate(12, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.uninote.enc';
+    final name = '${List.generate(12, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.notation.enc';
     final id = await putContent(parent: parent, name: name, bytes: sealed);
     await _ledger.add(id);
     final share = await call<dynamic>('POST', '$_api/drive/v3/files/$id/permissions',

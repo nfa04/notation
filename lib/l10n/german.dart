@@ -2271,7 +2271,7 @@ const germanTexts = <String, String>{
   'Folder name': 'Name des Ordners',
   'Every file is sealed with a key from your profile, and the names say nothing. The cloud holds files nobody can read; only your devices can.': 'Jede Datei wird mit einem Schlüssel aus deinem Profil versiegelt, und die Namen sagen nichts. Die Cloud enthält Dateien, die niemand lesen kann; nur deine Geräte können es.',
   'Not encrypted': 'Nicht verschlüsselt',
-  'Notes are normal .uninote files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.': 'Notizen sind normale .uninote-Dateien und die Liste ist lesbarer Text, du kannst sie also selbst aus der Cloud öffnen. Wer den Ordner sehen kann, kann deine Notizen lesen.',
+  'Notes are normal .notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.': 'Notizen sind normale .notation-Dateien und die Liste ist lesbarer Text, du kannst sie also selbst aus der Cloud öffnen. Wer den Ordner sehen kann, kann deine Notizen lesen.',
   'Sync through the folder now': 'Jetzt über den Ordner synchronisieren',
   'last run {when}': 'zuletzt {when}',
   'Before switching branch': 'Vor dem Wechsel des Zweigs',

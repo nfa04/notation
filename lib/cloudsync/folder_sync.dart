@@ -87,7 +87,7 @@ typedef _Theirs = ({
 /// publishes what changed here: new files first, the manifest last, old files after that.
 ///
 /// With [encrypted] every file is sealed with a key from the secret of the profile and the names say nothing: the cloud holds
-/// files nobody can read. Without it the files are plain: manifests are JSON and notes are note files (named `.uninote`, as older versions look for that) that can be opened
+/// files nobody can read. Without it the files are plain: manifests are JSON and notes are note files (named `.notation`) that can be opened
 /// anywhere. A run reads either kind, so changing the choice on one device needs no care on the others.
 class FolderSync {
   static const _kPublished = 'cloud_published';
@@ -204,8 +204,7 @@ class FolderSync {
 
   String _manifestName(bool encrypted) => encrypted ? 'm' : 'manifest.json';
 
-  // the object names keep `.uninote`: devices on an older version look for notes under that name
-  String _noteName(String id, int version) => encrypted ? 'n/${_mac('note:$id:$version').substring(0, 24)}' : 'n/${_safe(id)}.$version.uninote';
+  String _noteName(String id, int version) => encrypted ? 'n/${_mac('note:$id:$version').substring(0, 24)}' : 'n/${_safe(id)}.$version.notation';
 
   /// The file of a graph: its picture as JSON (sealed, compressed first, like the manifest), named by the graph and the time it was made.
   String _graphName(String uid, int at) => encrypted

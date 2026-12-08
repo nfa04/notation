@@ -2242,7 +2242,7 @@ const spanishTexts = <String, String>{
   'Folder name': 'Nombre de la carpeta',
   'Every file is sealed with a key from your profile, and the names say nothing. The cloud holds files nobody can read; only your devices can.': 'Cada archivo va cifrado con una clave de tu perfil, y los nombres no dicen nada. La nube guarda archivos que nadie puede leer; solo tus dispositivos pueden.',
   'Not encrypted': 'Sin cifrar',
-  'Notes are normal .uninote files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.': 'Las notas son archivos .uninote normales y la lista es texto legible, así que puedes abrirlos tú mismo desde la nube. Quien pueda ver la carpeta puede leer tus notas.',
+  'Notes are normal .notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.': 'Las notas son archivos .notation normales y la lista es texto legible, así que puedes abrirlos tú mismo desde la nube. Quien pueda ver la carpeta puede leer tus notas.',
   'Sync through the folder now': 'Sincronizar ahora a través de la carpeta',
   'last run {when}': 'última ejecución {when}',
   'Before switching branch': 'Antes de cambiar de rama',

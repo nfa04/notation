@@ -221,7 +221,7 @@ void main() {
       await s.handleRedirect(await signInAddress(s));
       final sealed = Uint8List.fromList(List.generate(500, (i) => i % 256));
       final url = await s.upload(sealed);
-      expect(fake.files.keys.single, matches(RegExp(r'^/shared/[0-9a-f]{24}\.uninote\.enc$')));
+      expect(fake.files.keys.single, matches(RegExp(r'^/shared/[0-9a-f]{24}\.notation\.enc$')));
       expect(url.queryParameters['dl'], '1');
       expect(url.queryParameters['rlkey'], 'k');
       expect(await downloadShared(url, allowInsecure: true), sealed);

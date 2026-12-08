@@ -347,7 +347,7 @@ class S3Storage extends ShareStorage {
       final r = await _send(c, secretKey, 'DELETE', key);
       return r.statusCode == 204 || r.statusCode == 200 || r.statusCode == 404;
     });
-    final key = 'shared/${_random()}.uninote.enc';
+    final key = 'shared/${_random()}.notation.enc';
     final put = await _send(c, secretKey, 'PUT', key, body: sealed);
     if (put.statusCode != 200) throw StateError(_why(put));
     await _ledger.add(key);

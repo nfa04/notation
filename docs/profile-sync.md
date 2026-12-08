@@ -209,7 +209,7 @@ name, encrypted or not - are settings of the profile and reach the other devices
   changed), and on "Sync through the folder now".
 * **Encrypted** (default): every file is sealed with a key from the secret of the profile (XChaCha20-Poly1305) and the names are
   keyed hashes, so the cloud holds files nobody can read and learns only how many and how large. **Not encrypted**: the manifest is
-  JSON and the notes are `.uninote` files (the cloud folder keeps that name so older versions find them), readable by anyone who can see the folder (but also openable by you). A run reads either kind;
+  JSON and the notes are `.notation` files, readable by anyone who can see the folder (but also openable by you). A run reads either kind;
   switching rewrites the files and removes the old kind. In the directory of a device that seals, a file that does not open with the key
   of the profile is refused: whoever can write to the folder cannot put notes (or devices) there. Each sealed file is also tied to the place it is stored at, so the storage provider cannot put one file under another's name (files from before this open without the tie and are tied when they are next written). Not covered: it can still give back an older complete state of the folder.
 * **Tries again.** A service that answers "slow down" (429, 503...) or a connection that drops for a moment does not end a run: each request

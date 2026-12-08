@@ -53,7 +53,7 @@ compare-and-swap:
 Notation Shares/Physics (3fa9c1)/        <- the folder shared at the service
   p/<participant id>                       who takes part (a name for the others to see)
   d-<participant id>/manifest.json         what this participant has: notes, folders, deletions, and when each changed
-  d-<participant id>/n/<note id>.<version>.uninote    the notes, one file per note and version
+  d-<participant id>/n/<note id>.<version>.notation    the notes, one file per note and version
   d-<participant id>/f/...                 pictures of folders
 ```
 

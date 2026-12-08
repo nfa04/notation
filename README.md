@@ -64,9 +64,7 @@ PDF, and `media/` for pictures. The exact layout is documented at the top of
 menu), open one from the dashboard or a folder's menu, or add the automation "Save the note as a
 file" (Automations tab) to have a file written by itself, into a folder, when a note was changed.
 
-The file is a Notation file (`.notation`). Files from earlier versions (`.uninote`) open the same way, and what is written now
-still carries `"format": "uninote"` in its manifest, so an older app opens it too (use "Open file"). Inside the cloud folder the
-notes keep the name `.uninote`, because devices on an older version look for them under it.
+The file is a Notation file (`.notation`).
 
 ### Backing up the whole library
 

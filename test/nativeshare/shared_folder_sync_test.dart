@@ -272,7 +272,7 @@ void main() {
       final out = given(ShareKind.folder, f), inn = received(ShareKind.folder, f);
       await run(alice, 'alice', out);
       final bytes = (await alice.library.noteBytes(n1))!;
-      await plant('mallory', notes: [noteLine(secret, folderId: f), noteLine('newnote', folderId: f)], files: {'$secret.1.uninote': bytes, 'newnote.1.uninote': bytes});
+      await plant('mallory', notes: [noteLine(secret, folderId: f), noteLine('newnote', folderId: f)], files: {'$secret.1.notation': bytes, 'newnote.1.notation': bytes});
       await run(bob, 'bob', inn);
       expect(await bob.text(secret), 'bob\'s own');
       expect((await bob.repo.noteInfo(secret))!.folderId, isNull, reason: 'it must not be pulled into the shared folder either');
@@ -288,7 +288,7 @@ void main() {
       await plant('mallory',
           notes: [noteLine('offside', folderId: 'not-in-the-share'), noteLine('toplevel')],
           settings: [{'k': 'app_accent', 'v': '123', 'at': DateTime.now().millisecondsSinceEpoch + 100000}],
-          files: {'offside.1.uninote': bytes, 'toplevel.1.uninote': bytes});
+          files: {'offside.1.notation': bytes, 'toplevel.1.notation': bytes});
       await run(bob, 'bob', inn);
       expect(await noteIds(bob), isNot(contains('offside')));
       expect(await noteIds(bob), isNot(contains('toplevel')));

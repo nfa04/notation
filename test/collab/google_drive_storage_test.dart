@@ -381,7 +381,7 @@ void main() {
       final stored = await storage.store(bytes([1, 2, 3]));
       final file = drive.files[stored.ref]!;
       expect(drive.at('Notation/shared/${file.name}'), same(file));
-      expect(file.name, endsWith('.uninote.enc'));
+      expect(file.name, endsWith('.notation.enc'));
       expect(drive.permissions[file.id], [
         {'role': 'reader', 'type': 'anyone', 'allowFileDiscovery': false},
       ]);

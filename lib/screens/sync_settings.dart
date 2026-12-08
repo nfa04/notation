@@ -751,7 +751,7 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
                   contentPadding: EdgeInsets.zero,
                   value: false,
                   title: const Text('Not encrypted'),
-                  subtitle: Text('Notes are normal .uninote files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.', style: muted),
+                  subtitle: Text('Notes are normal .notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.', style: muted),
                 ),
               ]),
             ),

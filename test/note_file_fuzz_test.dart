@@ -73,7 +73,7 @@ void main() {
       final junk = Uint8List.fromList([for (var i = 0; i < rnd.nextInt(2000); i++) rnd.nextInt(256)]);
       expect(outcome(junk), isNotNull);
     }
-    expect(outcome(Uint8List.fromList(utf8.encode('{"format":"uninote"}'))), isNotNull);
+    expect(outcome(Uint8List.fromList(utf8.encode('{"format":"notation"}'))), isNotNull);
   });
 
   group('a manifest and strokes with the wrong things in them', () {
@@ -85,9 +85,9 @@ void main() {
 
     test('a wrong format, a version of the wrong kind, a newer version', () {
       expect(outcome(zipWith({'format': 'other', 'version': 1})), contains('wrong format'));
-      expect(outcome(zipWith({'format': 'uninote', 'version': 'one'})), contains('version'));
-      expect(outcome(zipWith({'format': 'uninote', 'version': 0})), contains('version'));
-      expect(outcome(zipWith({'format': 'uninote', 'version': noteFileVersion + 1})), contains('newer version'));
+      expect(outcome(zipWith({'format': 'notation', 'version': 'one'})), contains('version'));
+      expect(outcome(zipWith({'format': 'notation', 'version': 0})), contains('version'));
+      expect(outcome(zipWith({'format': 'notation', 'version': noteFileVersion + 1})), contains('newer version'));
     });
 
     test('a manifest whose parts are of the wrong kind is read as far as it can be or refused, never another error', () {
@@ -95,7 +95,7 @@ void main() {
       final keys = ['title', 'background', 'landscape', 'pages', 'textBoxes', 'images', 'highlights', 'documentText', 'documentSpans', 'margins', 'pdf', 'created', 'updated'];
       final rnd = Random(3);
       for (var round = 0; round < 300; round++) {
-        final m = <String, Object?>{'format': 'uninote', 'version': noteFileVersion};
+        final m = <String, Object?>{'format': 'notation', 'version': noteFileVersion};
         for (final k in keys) {
           if (rnd.nextBool()) m[k] = kinds[rnd.nextInt(kinds.length)];
         }
@@ -113,12 +113,12 @@ void main() {
                 'texts': kinds[rnd.nextInt(kinds.length)],
                 'reads': kinds[rnd.nextInt(kinds.length)],
               };
-        final parsed = decodeNoteFile(zipWith({'format': 'uninote', 'version': noteFileVersion, 'note': {'title': 'T'}, 'ink': ink}));
+        final parsed = decodeNoteFile(zipWith({'format': 'notation', 'version': noteFileVersion, 'note': {'title': 'T'}, 'ink': ink}));
         expect(parsed.note.title, 'T');
       }
       // a block with a good key but a position that is not a number is left out, not made up
       final partly = decodeNoteFile(zipWith({
-        'format': 'uninote',
+        'format': 'notation',
         'version': noteFileVersion,
         'ink': {
           'texts': [

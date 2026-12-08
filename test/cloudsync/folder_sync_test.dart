@@ -359,12 +359,12 @@ void main() {
     expect(await b.text(n1) + await b.text(n2), contains('xyzzy'));
   });
 
-  test('plain: the manifest is JSON and the notes are .uninote files anyone can open', () async {
+  test('plain: the manifest is JSON and the notes are .notation files anyone can open', () async {
     final onA = await a.note('Readable', 'plain text qwerty');
     await run(a, encrypted: false);
     final manifest = cloud.files.entries.firstWhere((e) => e.key.endsWith('/manifest.json'));
     expect(jsonDecode(utf8.decode(manifest.value)), isA<Map>());
-    expect(cloud.files.keys.any((p) => p.endsWith('.uninote') && p.contains(onA)), isTrue);
+    expect(cloud.files.keys.any((p) => p.endsWith('.notation') && p.contains(onA)), isTrue);
     await run(b, encrypted: false);
     expect(await b.text(onA), 'plain text qwerty');
   });

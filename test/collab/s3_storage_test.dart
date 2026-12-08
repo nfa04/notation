@@ -166,7 +166,7 @@ void main() {
       expect(storage.available, isTrue);
       final sealed = Uint8List.fromList(List.generate(300, (i) => i % 256));
       final url = await storage.upload(sealed);
-      expect(s3.objects.keys.single, matches(RegExp(r'^shared/[0-9a-f]{24}\.uninote\.enc$')));
+      expect(s3.objects.keys.single, matches(RegExp(r'^shared/[0-9a-f]{24}\.notation\.enc$')));
       expect(url.queryParameters['X-Amz-Expires'], '${7 * 24 * 3600}');
       expect(url.toString(), isNot(contains('topsecret')));
 

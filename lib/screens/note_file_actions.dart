@@ -13,7 +13,7 @@ import '../l10n/language.dart';
 bool get _phone => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
 /// The file type and extensions to ask a picker for. A phone turns extensions into MIME types and refuses one it does not know
-/// ("notation", "uninote") with "Unsupported filter", so there anything can be chosen and what is read decides whether it is the right kind.
+/// ("notation") with "Unsupported filter", so there anything can be chosen and what is read decides whether it is the right kind.
 ({FileType type, List<String>? extensions}) pickerFilter(List<String> extensions) =>
     _phone ? (type: FileType.any, extensions: null) : (type: FileType.custom, extensions: extensions);
 

@@ -151,7 +151,7 @@ class DropboxStorage extends OAuthShareStorage {
       return r.statusCode == 200 || r.statusCode == 409; // 409: not there any more
     });
     final random = Random.secure();
-    final path = '/shared/${List.generate(12, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.uninote.enc';
+    final path = '/shared/${List.generate(12, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.notation.enc';
     final put = await _client.post<dynamic>(
       '$_content/2/files/upload',
       data: Stream.fromIterable([sealed]),

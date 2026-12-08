@@ -8,7 +8,7 @@ import 'package:notes/data/safe_zip.dart';
 Uint8List _bytes(int n, int seed) => Uint8List.fromList(List.generate(n, (i) => (i * 31 + seed + i ~/ 7) & 255));
 
 void main() {
-  final manifest = Uint8List.fromList('{"format":"uninote"}'.codeUnits);
+  final manifest = Uint8List.fromList('{"format":"notation"}'.codeUnits);
   final strokes = _bytes(2000, 1);
   final pdf = _bytes(300 * 1024, 2);
   final picture = _bytes(100 * 1024, 3);

@@ -153,7 +153,7 @@ class OneDriveStorage extends OAuthShareStorage {
     });
 
     final random = Random.secure();
-    final name = '${List.generate(12, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.uninote.enc';
+    final name = '${List.generate(12, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}.notation.enc';
     final itemId = await _putFile(dio, auth, name, sealed, 'rename');
     await _ledger.add(itemId);
 

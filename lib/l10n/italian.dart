@@ -2242,7 +2242,7 @@ const italianTexts = <String, String>{
   'Folder name': 'Nome della cartella',
   'Every file is sealed with a key from your profile, and the names say nothing. The cloud holds files nobody can read; only your devices can.': 'Ogni file è sigillato con una chiave del tuo profilo, e i nomi non dicono nulla. Il cloud contiene file che nessuno può leggere; solo i tuoi dispositivi possono.',
   'Not encrypted': 'Non cifrato',
-  'Notes are normal .uninote files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.': 'Le note sono normali file .uninote e la lista è testo leggibile, quindi puoi aprirli tu stesso dal cloud. Chiunque possa vedere la cartella può leggere le tue note.',
+  'Notes are normal .notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.': 'Le note sono normali file .notation e la lista è testo leggibile, quindi puoi aprirli tu stesso dal cloud. Chiunque possa vedere la cartella può leggere le tue note.',
   'Sync through the folder now': 'Sincronizza ora tramite la cartella',
   'last run {when}': 'ultima esecuzione {when}',
   'Before switching branch': 'Prima di cambiare ramo',
