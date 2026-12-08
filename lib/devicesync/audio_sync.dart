@@ -82,6 +82,18 @@ class AudioSync {
     return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
   }
 
+  /// A digest of what a note file would carry of each note's recordings (their ids, lengths, titles and times; not the marks, which no
+  /// note file has): it changes when a recording is added, renamed or removed. Null when this device keeps no sound.
+  Future<Map<String, String>?> soundDigests() async {
+    if (_repo() == null) return null;
+    final lines = <String, StringBuffer>{};
+    for (final r in await _recordings()) {
+      final a = r.audio;
+      (lines[a.noteId] ??= StringBuffer()).write('${a.id}|${r.length}|${a.createdAt.millisecondsSinceEpoch}|${jsonEncode(a.title)}\n');
+    }
+    return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
+  }
+
   /// Whether the note has a recording here (a row; the file is not looked for).
   Future<bool> hasRecordings(String noteId) async =>
       _repo() != null && (await _db.query('note_audio', columns: ['id'], where: "note_id = ? AND kind = 'recording'", whereArgs: [noteId], limit: 1)).isNotEmpty;
@@ -118,6 +130,14 @@ class AudioSync {
   Future<Map<String, int>> _tombs() async => {
         for (final r in await _db.query('sync_tombstones', where: 'kind = ?', whereArgs: [AudioRepository.tombKind])) r['id'] as String: r['deleted_at'] as int,
       };
+
+  /// Whether the recording [audioId] of [noteId] is gone for good: it was removed here or elsewhere (a tombstone), or its note was deleted
+  /// for good. A recording that is only not here (a note that is locked, a file that is missing) is not gone.
+  Future<bool> gone(String noteId, String audioId) async {
+    if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(noteId, audioId)])).isNotEmpty) return true;
+    if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', noteId])).isNotEmpty) return true;
+    return (await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [noteId])).isEmpty;
+  }
 
   /// Removes the recordings another device removed (by their tombstones); the answer is how many were here.
   Future<int> applyDeletions(Map<String, int> tombs) async {

@@ -416,7 +416,11 @@ rule: it needs this button. For a lecture, rules on *A note is closed* in a fold
 The recordings and their marks follow the note to the person's other devices (a lecture recorded on the tablet plays, with its lit lines, on the laptop),
 by device sync and through a cloud folder alike. A recording keeps its id, so it is the same on every device; its file comes over in pieces and is checked
 by SHA-256 and length, and only the files the other device lacks are sent. Through a cloud folder a recording is up there as pieces of 4 MB, each sealed
-on its own, read and written one at a time, so that neither end ever holds the whole file in memory. A title changed on another device (a rename) reaches
+on its own, read and written one at a time, so that neither end ever holds the whole file in memory, and it is up there once: the pieces and a small marker
+file (written last, so that a half-written copy is never taken for a whole one) are in one directory of the folder that all devices share, under a name
+every device works out the same from the note, the recording and its SHA-256 under the profile's key. A device that finds a whole copy there writes
+nothing; one that holds the same recording puts it up only when there is none. The copy is taken away when the recording is removed (a tombstone, or its
+note deleted for good), not when a device merely lets go of it, and the pieces of an upload that was cut (no marker) are taken away after a day. A title changed on another device (a rename) reaches
 the others: the later change wins, by the same clock the notes use. The marks of a recording are one set that is saved as a whole, and the later set wins
 as a whole - a mark left out when the marks were saved again does not come back from the other device - while two devices that record into one note at
 once keep both recordings, each with its own marks. Removing a recording on one device removes it on the others, unless it was put in again afterwards
@@ -424,7 +428,12 @@ once keep both recordings, each with its own marks. Removing a recording on one 
 device of an older version is sent nothing it would not understand (its manifest has no `audio`). The sound is not sent twice: the note files of a sync
 leave the recordings out when the other device syncs them itself, and a note file without a recording never removes the one that is here; a device of
 an older version gets the sound inside the note file as before, and in a cloud folder the note files keep it for as long as one device of the folder is
-not known to sync recordings (exports, shares and backups always carry it). (`lib/devicesync/audio_sync.dart`, tombstones of kind `audio`, tests in
+not known to sync recordings (exports, shares and backups always carry it). A recording added, renamed or removed in a note that did not change is a change of
+the note file for such a device, so the note's version is made later (its time of editing stays) while some other device of the profile is not known to sync
+recordings; between devices that all do, nothing about the note is sent for a recording. The real folder services (Nextcloud by WebDAV, S3, Dropbox,
+OneDrive, Google Drive) are tested with the pieces through fake HTTP adapters (`test/cloudsync/backend_pieces_test.dart`): a sealed piece (4194345 bytes)
+is under every service's limit for one request (Dropbox 150 MB, S3 5 GB, a proxy in front of Nextcloud commonly 100 MB, Drive 5 MB for a multipart upload,
+OneDrive 4 MB for a simple upload, which is why a piece goes up there in a session of fragments). (`lib/devicesync/audio_sync.dart`, tombstones of kind `audio`, tests in
 `test/devicesync/audio_sync_test.dart`.)
 
 ### Notes that say the same

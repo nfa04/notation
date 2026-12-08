@@ -427,6 +427,7 @@ class SyncSession {
       }
       final theirs = SyncManifest.fromJson((await _next('manifest'))['m'] as Map);
       _peerAudio = theirs.audio != null;
+      await library.rememberPeerSound(peerId, _peerAudio);
       library.deferredIds.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);

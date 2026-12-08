@@ -175,6 +175,7 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
               return room;
             }),
         makeLinker = makeLinker ?? ((room, me) => WebRtcLinker(room, me, iceServers: iceServers?.call() ?? defaultIceServers)) {
+    _library.otherDevices = () => {for (final d in book.active) if (d.id != ids.identity?.id) d.id};
     _changesSub = changes?.listen((id) {
       if (!_library.isApplying(id)) run.localChanged();
     });

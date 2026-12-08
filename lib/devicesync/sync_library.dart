@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, mapEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -479,6 +479,73 @@ class SyncLibrary {
   /// The lecture recordings and their marks (the sounds are kept by [files]).
   late final AudioSync audio = AudioSync(_db, () => files.audio);
 
+  /// The ids of the other devices of the profile that are on (set by the service that keeps the list of devices; none: nothing is known of
+  /// any, and the recordings are not put in the version of a note, see [_soundForOlderDevices]).
+  Set<String> Function() otherDevices = () => const {};
+
+  static const _kSoundPeers = 'sync_audio_peers';
+  static const _kSoundSeen = 'sync_sound_seen';
+  static const _kSoundNeeded = 'sync_sound_needed';
+
+  /// Notes that a device which does not sync the lecture recordings itself (an older version) gets them in the note file. Whether another
+  /// device does is learnt from its manifest ([rememberPeerSound], by a meeting or a run on a cloud folder); one that was never heard from
+  /// counts as one that does not.
+  Future<Map<String, bool>> _soundPeers() async {
+    try {
+      final text = await settings.get(_kSoundPeers);
+      if (text == null) return {};
+      return {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is bool) e.key as String: e.value as bool};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Notes down whether the device [peer] syncs the lecture recordings itself (its manifest has `audio`).
+  Future<void> rememberPeerSound(String peer, bool syncsSound) async {
+    final known = await _soundPeers();
+    if (known[peer] == syncsSound) return;
+    known[peer] = syncsSound;
+    await settings.set(_kSoundPeers, jsonEncode(known));
+  }
+
+  /// A recording that is added, renamed or removed is a change of the note file for a device that gets the sound inside it, but not of
+  /// anything the note's version says: the version stays and the older device would wait for the next edit. So when a note's recordings
+  /// changed (their ids, lengths and titles) and some other device does not sync them itself, the note's version is made later (its time
+  /// of editing is not touched), which sends the note file on - by a meeting and into a cloud folder. When every other device is known to
+  /// sync them nothing is changed, so two such devices send no note file for a recording. A device that turns up that does not sync them
+  /// has the note versions made later once, for every note with recordings.
+  Future<void> _soundForOlderDevices() async {
+    if (!audio.available) return;
+    final now = await audio.soundDigests();
+    if (now == null) return;
+    final others = otherDevices();
+    final known = await _soundPeers();
+    final needed = others.any((id) => known[id] != true);
+    final wasNeeded = await settings.get(_kSoundNeeded) == '1';
+    Map<String, String> seen;
+    try {
+      final text = await settings.get(_kSoundSeen);
+      seen = text == null ? {} : {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String};
+    } catch (_) {
+      seen = {};
+    }
+    if (needed) {
+      final changed = [
+        for (final e in now.entries)
+          if (!wasNeeded || seen[e.key] != e.value) e.key,
+        for (final id in seen.keys)
+          if (!now.containsKey(id)) id,
+      ];
+      for (final id in changed) {
+        final rows = await _db.query('notes', columns: ['hlc', 'updated_at'], where: 'id = ? AND lock_mode = 0', whereArgs: [id]);
+        if (rows.isEmpty) continue;
+        await _db.update('notes', {'hlc': Hlc.tick(_versionOf(rows.single))}, where: 'id = ?', whereArgs: [id]);
+      }
+    }
+    if (!mapEquals(seen, now)) await settings.set(_kSoundSeen, jsonEncode(now));
+    if (needed != wasNeeded) await settings.set(_kSoundNeeded, needed ? '1' : '0');
+  }
+
   /// What is known of the devices this one syncs with, and what each acknowledged (see [SyncPeers]).
   late final SyncPeers peers = SyncPeers(_db);
 
@@ -489,6 +556,7 @@ class SyncLibrary {
   bool get sendsIncremental => true;
 
   Future<SyncManifest> manifest() async {
+    await _soundForOlderDevices();
     final folders = [
       for (final r in await _db.query('folders'))
         SyncFolder(r['id'] as String, r['parent_id'] as String?, r['name'] as String, r['color'] as int?, r['sort_order'] as int, wholeNumber(r['updated_at']),

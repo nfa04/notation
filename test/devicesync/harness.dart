@@ -76,6 +76,7 @@ class Device {
     d.settings = SettingsRepository(d.db);
     d.files = NoteFileService(d.repo, supportDirectory: () async => d.dir);
     d.library = hideAudioSync ? _BeforeAudioSync(d.db, d.repo, d.files, d.settings, busy: () => d.busy) : SyncLibrary(d.db, d.repo, d.files, d.settings, busy: () => d.busy);
+    d.library.otherDevices = () => {for (final x in d.book.active) if (x.id != d.identity.id) x.id};
     d.identity = await DeviceIdentity.create(random: Random(name.hashCode));
     d.profile = TestProfile(profileId, name);
     return d;

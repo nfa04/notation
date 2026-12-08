@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -321,8 +322,8 @@ void main() {
 
       // the biggest file that crossed the folder, up or down: one piece (with its seal), whatever the folder (the note files and big files
       // of notes included: the sound is in none of them)
-      final pieces = cloud.files.keys.where((k) => k.contains('/r/')).length;
-      expect(pieces, 20, reason: '40 MB in pieces of 4 MB, up there from each of the two devices');
+      expect(cloud.recordingFiles.length, 11, reason: '40 MB in 10 pieces of 4 MB and the marker, up there once for the two devices');
+      expect(cloud.writeLog.where((w) => MemoryCloudFolder.isRecordingFile(w.path)).length, 11, reason: 'the second device found a whole copy and wrote nothing');
       expect(cloud.maxPayload, lessThan(FolderSync.audioPieceBytes + 64 * 1024), reason: 'peak buffered: ${cloud.maxPayload} bytes, by folder ${cloud.maxPayloadBy}');
       // ignore: avoid_print
       print('peak bytes of one request: ${cloud.maxPayload} (piece size ${FolderSync.audioPieceBytes}), by folder ${cloud.maxPayloadBy}');
@@ -334,7 +335,7 @@ void main() {
         await runCloud(cloud, d, encrypted: encrypted);
       }
       expect(await b.audio!.list(n), isEmpty);
-      expect(cloud.files.keys.where((k) => k.contains('/r/')), isEmpty);
+      expect(cloud.recordingFiles, isEmpty);
     });
   }
 
@@ -399,7 +400,7 @@ void main() {
         await runCloud(cloud, d);
       }
       final inNotes = [for (final e in cloud.files.entries) if (e.key.contains('/n/') || e.key.contains('/b/')) e.value.length];
-      expect(inNotes.any((l) => l >= big.length), oldDevice, reason: oldDevice ? 'the note file (or its big file) holds the sound' : 'the sound is only in r/');
+      expect(inNotes.any((l) => l >= big.length), oldDevice, reason: oldDevice ? 'the note file (or its big file) holds the sound' : 'the sound is only in the recordings');
       expect(await b.text(n), 'edited');
       expect(await b.audio!.list(n), hasLength(1), reason: 'oldDevice=$oldDevice');
     }
@@ -437,6 +438,178 @@ void main() {
     expect((await a.library.manifest()).audio, (await b.library.manifest()).audio);
     await bothWays();
     expect(await b.audio!.list(n), hasLength(1));
+  });
+
+  // ---- one copy of a recording in a cloud folder
+
+  Future<FolderSyncResult> runCloudAt(MemoryCloudFolder cloud, Device d, {DateTime? at, bool encrypted = true}) => FolderSync(
+        folder: cloud,
+        library: d.library,
+        book: d.book,
+        settings: d.settings,
+        deviceId: d.identity.id,
+        deviceName: d.name,
+        key: secret.cloudKey,
+        encrypted: encrypted,
+        clock: () => at ?? DateTime.now(),
+      ).run();
+
+  Iterable<({String path, int bytes})> recordingWrites(MemoryCloudFolder cloud) => cloud.writeLog.where((w) => MemoryCloudFolder.isRecordingFile(w.path));
+
+  for (final encrypted in [true, false]) {
+    test('two devices that hold the same recording put it in the folder once, and removing it takes the one copy away (${encrypted ? 'sealed' : 'plain'})', () async {
+      final cloud = MemoryCloudFolder();
+      final n = await a.note('Lecture', 'text');
+      for (final d in [a, b, a, b]) {
+        await runCloud(cloud, d, encrypted: encrypted);
+      }
+      final bytes = sound(3, 9 * 1024 * 1024); // (three pieces of 4 MB)
+      final rec = await a.audio!.add(n, bytes, title: 'Long', duration: const Duration(minutes: 9));
+      await bothWays(); // (both hold it before either has been to the folder)
+      expect((await b.audio!.list(n)).single.id, rec.id);
+      cloud.writeLog.clear();
+      // the tablet is first to the folder and puts it up; the laptop finds a whole copy and writes none
+      for (final d in [b, a, b, a]) {
+        await runCloud(cloud, d, encrypted: encrypted);
+      }
+      expect(recordingWrites(cloud).length, 4, reason: 'three pieces and the marker, once');
+      expect(cloud.recordingFiles.length, 4);
+      expect(recordingWrites(cloud).fold<int>(0, (s, w) => s + w.bytes), lessThan(bytes.length + 4096), reason: 'one copy of the bytes, plus the seals');
+      // removing it takes the copy away, and only then
+      expect(cloud.deleteLog.where(MemoryCloudFolder.isRecordingFile), isEmpty, reason: 'nothing was let go of until now');
+      await a.audio!.remove((await a.audio!.list(n)).single);
+      for (final d in [a, b, a, b]) {
+        await runCloud(cloud, d, encrypted: encrypted);
+      }
+      expect(await b.audio!.list(n), isEmpty);
+      expect(cloud.recordingFiles, isEmpty);
+    });
+  }
+
+  test('an upload that was cut is never read, and what it left is taken away after the grace period', () async {
+    final cloud = MemoryCloudFolder();
+    final n = await a.note('Lecture', 'text');
+    for (final d in [a, b, a, b]) {
+      await runCloud(cloud, d);
+    }
+    final rec = await a.audio!.add(n, sound(4, 9 * 1024 * 1024), title: 'Long', duration: const Duration(minutes: 9));
+    final t0 = DateTime(2030, 1, 1);
+    cloud.failWriteAfter = 1; // (the first piece goes up, the second does not)
+    final cut = await runCloudAt(cloud, a, at: t0);
+    expect(cut.problems, isNotEmpty);
+    expect(cloud.recordingFiles.length, 1);
+    expect(cloud.recordingFiles.single, endsWith('.0'));
+    // the other device does not take half a recording
+    expect((await runCloudAt(cloud, b, at: t0)).problems, isEmpty);
+    expect(await b.audio!.list(n), isEmpty);
+    // the laptop gives the recording up (removed) and writes something else: the pieces are noted, not taken yet
+    await a.audio!.remove(rec);
+    await a.edit(n, 'one');
+    await runCloudAt(cloud, a, at: t0.add(const Duration(hours: 1)));
+    expect(cloud.recordingFiles.length, 1);
+    await a.edit(n, 'two');
+    await runCloudAt(cloud, a, at: t0.add(const Duration(hours: 23)));
+    expect(cloud.recordingFiles.length, 1, reason: 'still inside the grace period');
+    await a.edit(n, 'three');
+    await runCloudAt(cloud, a, at: t0.add(const Duration(hours: 25)));
+    expect(cloud.recordingFiles, isEmpty);
+  });
+
+  test('a marker that does not say what the description says is not a copy', () async {
+    final cloud = MemoryCloudFolder();
+    final n = await a.note('Lecture', 'text');
+    await a.audio!.add(n, sound(6, 700 * 1024), title: 'x', duration: const Duration(seconds: 2));
+    for (final d in [a, b, a, b]) {
+      await runCloud(cloud, d, encrypted: false);
+    }
+    expect(await b.audio!.list(n), hasLength(1));
+    final marker = cloud.recordingFiles.firstWhere((k) => k.endsWith('.i'));
+    expect(utf8.decode(cloud.files[marker]!), contains('"n":1'));
+    // (a second note's recording, with its marker spoiled before the other device reads: it is not taken)
+    final n2 = await a.note('Other', 'text');
+    await a.audio!.add(n2, sound(7, 700 * 1024), title: 'y', duration: const Duration(seconds: 2));
+    await runCloud(cloud, a, encrypted: false);
+    final second = cloud.recordingFiles.firstWhere((k) => k.endsWith('.i') && k != marker);
+    cloud.files[second] = Uint8List.fromList(utf8.encode('{"v":1,"sha":"${'0' * 64}","b":1,"n":1}'));
+    final r = await FolderSync(folder: cloud, library: b.library, book: b.book, settings: b.settings, deviceId: b.identity.id, deviceName: b.name, key: secret.cloudKey, encrypted: false).run();
+    expect(r.problems, isEmpty);
+    expect(await b.audio!.list(n2), isEmpty);
+  });
+
+  // ---- a recording added to a note that did not change
+
+  Future<void> older() async {
+    await closeDevices();
+    await setUpDevices(bBeforeAudioSync: true);
+  }
+
+  test('a recording added to a note that did not change reaches an older device in a meeting, and the time of editing stays', () async {
+    await older();
+    final n = await a.note('Lecture', 'text');
+    await bothWays();
+    final edited = (await a.repo.noteTimes(n))!.edited;
+    final before = (await a.library.manifest()).notes.single.version;
+    final bytes = sound(1, 700 * 1024);
+    final rec = await a.audio!.add(n, bytes, title: 'Monday', duration: const Duration(seconds: 2));
+    await bothWays();
+    expect((await a.library.manifest()).notes.single.version, greaterThan(before), reason: 'the note file is a new version for a device that gets the sound in it');
+    expect((await a.repo.noteTimes(n))!.edited, edited);
+    final onB = (await b.audio!.list(n)).single;
+    expect((onB.id, onB.title), (rec.id, 'Monday'));
+    expect(await b.audio!.bytesOf(onB), bytes);
+    expect(await b.text(n), 'text');
+    // a rename is a new version of the note file as well (what the older device does with the title in it is its own business: the copy
+    // of the test keeps the title it has), and so is a removal
+    final named = (await a.library.manifest()).notes.single.version;
+    await a.audio!.rename((await a.audio!.list(n)).single, 'Tuesday');
+    expect((await a.library.manifest()).notes.single.version, greaterThan(named));
+    await bothWays();
+    // and nothing is sent again when nothing changed
+    final settled = (await a.library.manifest()).notes.single.version;
+    await bothWays();
+    expect((await a.library.manifest()).notes.single.version, settled);
+  });
+
+  test('a recording added to a note that did not change reaches an older device through a cloud folder', () async {
+    await older();
+    final cloud = MemoryCloudFolder();
+    final n = await a.note('Lecture', 'text');
+    for (final d in [a, b, a, b]) {
+      await runCloud(cloud, d);
+    }
+    final bytes = sound(2, 700 * 1024);
+    final rec = await a.audio!.add(n, bytes, title: 'Monday', duration: const Duration(seconds: 2));
+    for (final d in [a, b, a, b]) {
+      await runCloud(cloud, d);
+    }
+    final onB = (await b.audio!.list(n)).single;
+    expect((onB.id, onB.title), (rec.id, 'Monday'));
+    expect(await b.audio!.bytesOf(onB), bytes);
+    expect(await b.text(n), 'text');
+  });
+
+  test('between two devices that sync recordings a recording added to an unchanged note sends no note file', () async {
+    final n = await a.note('Lecture', 'text');
+    await bothWays(); // (each has now said it syncs recordings)
+    final before = (await a.library.manifest()).notes.single.version;
+    await a.audio!.add(n, sound(1, 700 * 1024), title: 'Monday', duration: const Duration(seconds: 2));
+    await a.audio!.rename((await a.audio!.list(n)).single, 'Tuesday');
+    await bothWays();
+    expect((await a.library.manifest()).notes.single.version, before);
+    expect((await b.library.manifest()).notes.single.version, before);
+    expect((await b.audio!.list(n)).single.title, 'Tuesday');
+
+    final cloud = MemoryCloudFolder();
+    for (final d in [a, b, a, b]) {
+      await runCloud(cloud, d);
+    }
+    cloud.writeLog.clear();
+    await a.audio!.add(n, sound(2, 700 * 1024), title: 'Wednesday', duration: const Duration(seconds: 2));
+    for (final d in [a, b, a, b]) {
+      await runCloud(cloud, d);
+    }
+    expect(cloud.writeLog.where((w) => w.path.contains('/n/')), isEmpty, reason: 'no note file written for a recording');
+    expect(await b.audio!.list(n), hasLength(2));
   });
 
   test('a database of schema 73 gets the version columns and keeps its sounds, with the time they were made as their version', () async {

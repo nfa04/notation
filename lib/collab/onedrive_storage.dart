@@ -175,19 +175,21 @@ class OneDriveStorage extends OAuthShareStorage {
   }
 
   /// Uploads [sealed] as the file [name] of the app's folder, in parts; returns the id of the item.
-  Future<String> _putFile(Dio dio, Map<String, String> auth, String name, Uint8List sealed, String conflict, {String folder = 'shared'}) =>
-      putAt(dio, auth, '$_graph/v1.0/me/drive/special/approot:/$folder/$name', sealed, conflict);
+  Future<String> _putFile(Dio dio, Map<String, String> auth, String name, Uint8List sealed, String conflict, {String folder = 'shared', bool withStatus = false}) =>
+      putAt(dio, auth, '$_graph/v1.0/me/drive/special/approot:/$folder/$name', sealed, conflict, withStatus: withStatus);
 
   /// Uploads [sealed] to the item address [itemUrl] (`.../items/<id>:/<path>` or `.../approot:/<path>`, no colon at the end), in parts;
-  /// returns the id of the item. Folders on the way are made.
-  Future<String> putAt(Dio dio, Map<String, String> auth, String itemUrl, Uint8List sealed, String conflict) async {
+  /// returns the id of the item. Folders on the way are made. With [withStatus] a refusal is a [CloudFolderException] that has the status of
+  /// the answer (so that a busy service, 429, is told from one that says no); otherwise it is a [StateError].
+  Future<String> putAt(Dio dio, Map<String, String> auth, String itemUrl, Uint8List sealed, String conflict, {bool withStatus = false}) async {
+    Never refused(Response<dynamic> r) => throw withStatus ? CloudFolderException(_error(r), r.statusCode) : StateError(_error(r));
     final session = await dio.post<dynamic>(
       '$itemUrl:/createUploadSession',
       data: jsonEncode({'item': {'@microsoft.graph.conflictBehavior': conflict}}),
       options: Options(headers: {...auth, 'Content-Type': 'application/json'}),
     );
     final uploadUrl = session.data is Map ? (session.data as Map)['uploadUrl'] as String? : null;
-    if (session.statusCode != 200 || uploadUrl == null) throw StateError(_error(session));
+    if (session.statusCode != 200 || uploadUrl == null) refused(session);
 
     String? itemId;
     for (var at = 0; at < sealed.length; at += _chunk) {
@@ -197,7 +199,7 @@ class OneDriveStorage extends OAuthShareStorage {
         data: Stream.fromIterable([Uint8List.sublistView(sealed, at, end)]),
         options: Options(headers: {'Content-Length': '${end - at}', 'Content-Range': 'bytes $at-${end - 1}/${sealed.length}'}),
       );
-      if (part.statusCode != 200 && part.statusCode != 201 && part.statusCode != 202) throw StateError(_error(part));
+      if (part.statusCode != 200 && part.statusCode != 201 && part.statusCode != 202) refused(part);
       if (part.data is Map && (part.data as Map)['id'] is String) itemId = (part.data as Map)['id'] as String;
     }
     if (itemId == null) throw StateError(tr('OneDrive answered with an error ({code}).', {'code': 0}));
@@ -310,7 +312,7 @@ class _OneDriveFolder implements CloudFolder, BrowsableFolder {
     final slash = path.lastIndexOf('/');
     final dir = slash < 0 ? _name : '$_name/${path.substring(0, slash)}';
     final name = slash < 0 ? path : path.substring(slash + 1);
-    await _storage._putFile(_storage._client, await _auth(), Uri.encodeComponent(name), bytes, 'replace', folder: _enc(dir));
+    await _storage._putFile(_storage._client, await _auth(), Uri.encodeComponent(name), bytes, 'replace', folder: _enc(dir), withStatus: true);
   }
 
   @override

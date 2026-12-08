@@ -2363,6 +2363,7 @@ const germanTexts = <String, String>{
   'This device is not part of a sync profile yet, so there is nothing to sync through the folder.': 'Dieses Gerät gehört noch zu keinem Sync-Profil, darum gibt es nichts über den Ordner zu synchronisieren.',
   'Waiting for the direct sync with your other device to end...': 'Warte, bis der direkte Abgleich mit deinem anderen Gerät fertig ist...',
   'The other device does not sync its notes now': 'Das andere Gerät gleicht seine Notizen gerade nicht ab',
+  'The recording changed while it was sent': 'Die Aufnahme hat sich beim Senden geändert',
   'A file in the folder is not sealed with the key of this profile; it was not taken.':
       'Eine Datei im Ordner ist nicht mit dem Schlüssel dieses Profils versiegelt; sie wurde nicht übernommen.',
   'Your notes are also kept in sync through the cloud folder below, also when your devices are not online at the same time.':
