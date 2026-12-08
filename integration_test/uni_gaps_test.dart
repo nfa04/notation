@@ -134,6 +134,7 @@ void main() {
     }
 
     final binderOnError = FlutterError.onError;
+    final binderBuilder = ErrorWidget.builder;
     app.main();
     while (identical(FlutterError.onError, binderOnError)) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
@@ -489,6 +490,7 @@ void main() {
       await closeAll();
     });
 
+    ErrorWidget.builder = binderBuilder;
     say('RESULTS');
     for (final e in results.entries) {
       say('${e.value.startsWith('PASS') ? 'PASS' : 'FAIL'}  ${e.key}${e.value.startsWith('PASS') ? '' : '  -> ${e.value}'}');
