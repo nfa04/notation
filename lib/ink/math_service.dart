@@ -176,6 +176,9 @@ class MathService extends ModelFilesService implements InkRecognizer {
   /// The encoder that suits this device (see [TellerWeights.deviceDefault]): used while nobody chose, and marked in the settings.
   TellerWeights get recommendedWeights => _recommended;
 
+  /// Whether the encoder of size [w] is downloaded already (switching to it then downloads nothing).
+  Future<bool> hasEncoderOf(TellerWeights w) => _hasEncoder(w);
+
   Future<bool> _hasEncoder(TellerWeights w) async {
     try {
       final dir = await _tellerDirectory();

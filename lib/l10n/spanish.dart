@@ -1205,7 +1205,7 @@ const spanishTexts = <String, String>{
   'Set up for this device': 'Configurar para este dispositivo',
   'That did not work: {why}': 'No ha funcionado: {why}',
   'The models run on the processor of this device. The sizes that suit it are picked for you.': 'Los modelos se ejecutan en el procesador de este dispositivo. Se eligen por ti los tamaños adecuados.',
-  'The models run on {card}, but {models} still use the files for the processor. The files for it read as well and faster.': 'Los modelos usan {card}, pero {models} aún usan los archivos para el procesador. Los adecuados leen igual de bien y más rápido.',
+  'The models run on {card}, but some still use the files made for the processor: {models}. The files made for the card read as well, and faster.': 'Los modelos usan {card}, pero algunos aún usan los archivos hechos para el procesador: {models}. Los hechos para la tarjeta leen igual de bien, y más rápido.',
   'The models run on {card}, with the files that suit it.': 'Los modelos usan {card}, con los archivos adecuados.',
   'The runtime for the graphics card could not be started: {why}. The models run on the processor.': 'No se pudo iniciar el entorno de la tarjeta gráfica: {why}. Los modelos se ejecutan en el procesador.',
   'The runtime for the graphics card is ready. Close the app and start it again to use it; this card then shows the next step.': 'El entorno de la tarjeta gráfica está listo. Cierra la app y vuelve a abrirla para usarlo; esta tarjeta mostrará luego el siguiente paso.',
