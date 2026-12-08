@@ -66,16 +66,14 @@ List<Flashcard> clozeCards(String text, {String extra = '', int? page}) => [for 
 
 /// The prompt that asks for [count] cards from the [passages] of a document. The cards come back as
 /// plain lines (`Q:` / `A:` / `Page:`), which small models keep to better than JSON.
-AiPrompt flashcardPrompt(String passages, int count) => AiPrompt(
-      system: 'You make flashcards for a student from the passages of their notes. Each card tests one fact, '
-          'definition or idea that is in the passages; do not invent anything. Keep the question short and the '
-          'answer to a sentence or two. Write in the language of the passages. Write each card exactly like this:\n'
-          'Q: the question\n'
-          'A: the answer\n'
-          'Page: the number of the page the card is from, taken from the [Page N] marks (leave the line out if there is none)\n'
-          'Put a blank line between cards. Write nothing else: no numbering, no introduction.',
-      user: 'Passages of the document:\n$passages\n\nMake $count flashcards.',
-    );
+AiPrompt flashcardPrompt(String passages, int count) => AiTask.flashcards.template.fill({'passages': passages, 'count': '$count'}, format: cardFormat);
+
+/// The form of the cards the app reads ([parseFlashcards]), added after the standing instructions the user may change.
+const cardFormat = 'Write each card exactly like this:\n'
+    'Q: the question\n'
+    'A: the answer\n'
+    'Page: the number of the page the card is from, taken from the [Page N] marks (leave the line out if there is none)\n'
+    'Put a blank line between cards. Write nothing else: no numbering, no introduction.';
 
 final _question = RegExp(r'^\s*(?:[-*]\s*)?(?:\d+[.)]\s*)?(?:Q(?:uestion)?|Front|Frage|Vorderseite)\s*\d*\s*[:.\-)]\s*(.*)$', caseSensitive: false);
 final _answer = RegExp(r'^\s*(?:[-*]\s*)?(?:A(?:nswer)?|Back|Antwort|R(?:ü|u)ckseite)\s*\d*\s*[:.\-)]\s*(.*)$', caseSensitive: false);

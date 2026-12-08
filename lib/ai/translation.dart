@@ -100,14 +100,11 @@ List<String> chunkForTranslation(String text, {int maxChars = 1200}) {
 String joinChunks(List<String> chunks) => chunks.join();
 
 /// The request to translate [masked] text into [language] (its English name).
-AiPrompt translationPrompt(String masked, String language) => AiPrompt(
-      system: 'You are a translator inside a note-taking app. Translate the text the user gives you into $language. '
-          'Keep the Markdown as it is: headings (#), lists, bold (**), tables (|), line breaks and blank lines. '
-          'Marks like §1§ stand for formulas, code or links: copy each one exactly once, in the right place. '
-          'Do not add anything: no introduction, no notes, no quotation marks around the answer. Answer with the translation only.',
-      user: masked,
-      exact: true,
-    );
+AiPrompt translationPrompt(String masked, String language) => AiTask.translate.template.fill({'text': masked, 'language': language},
+    format: 'Translate into $language. Keep the Markdown as it is: headings (#), lists, bold (**), tables (|), line breaks and blank lines. '
+        'Marks like §1§ stand for formulas, code or links: copy each one exactly once, in the right place. '
+        'Do not add anything: no introduction, no notes, no quotation marks around the answer. Answer with the translation only.',
+    exact: true);
 
 /// What a model wrote with the extras that models put around a translation taken off: a line that announces it, quotation marks or
 /// a code block around all of it, and the thinking of models that think aloud. The space at the start and end is that of [original].
@@ -235,13 +232,11 @@ class NoteTranslator {
 }
 
 /// The request to translate numbered lines of a page.
-AiPrompt linesPrompt(String numbered, String language) => AiPrompt(
-      system: 'You are a translator inside a note-taking app. The user gives you lines from a page of a document, each starting with a number and a bar ("3| text"). '
-          'Together they are running text, cut into lines where the page broke them: read them as one text. '
-          'Translate them into $language and answer with the same numbers, one line per number: "3| translated text". '
-          'Never merge lines, split a line, skip one or add one; spread the translation over the numbered lines in the order of the original, so each line is about as long as it was. '
-          'Marks like §101§ stand for formulas, code or links: copy each one exactly once, on the same line. '
-          'Do not add anything: no introduction, no notes. Answer with the numbered lines only.',
-      user: numbered,
-      exact: true,
-    );
+AiPrompt linesPrompt(String numbered, String language) => AiTask.translate.template.fill({'text': numbered, 'language': language},
+    format: 'The text comes as lines from a page of a document, each starting with a number and a bar ("3| text"). '
+        'Together they are running text, cut into lines where the page broke them: read them as one text. '
+        'Translate them into $language and answer with the same numbers, one line per number: "3| translated text". '
+        'Never merge lines, split a line, skip one or add one; spread the translation over the numbered lines in the order of the original, so each line is about as long as it was. '
+        'Marks like §101§ stand for formulas, code or links: copy each one exactly once, on the same line. '
+        'Do not add anything: no introduction, no notes. Answer with the numbered lines only.',
+    exact: true);

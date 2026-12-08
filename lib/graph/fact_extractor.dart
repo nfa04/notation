@@ -98,30 +98,10 @@ class FactExtractor {
   /// How many times a window the model gave nothing usable for is asked again.
   static const retries = 2;
 
-  /// The standing instructions: OpenKnowledgeBase's extraction prompt, with the answer in lines (small models keep to lines better
-  /// than to JSON).
-  static const system = '''You are an Ontological Knowledge Extractor: you turn messy, fragmented university slides and notes into atomic, abstract knowledge items. Every item must be an abstract, universally true academic principle, severed from the original document's context, order and examples.
-
-Leave out every visual formatting of the source (bullets, page numbers, strings of dots or dashes).
-
-1. WHAT TO EXTRACT. Only: definitions (what is X?), mechanisms and processes (how does X work?), causal relationships (why does X happen, what does it cause?), rules, axioms and formulas, categorizations (the types of X).
-
-2. WHAT TO IGNORE. Pedagogical fluff ("Agenda", "Today we will cover", "Let's review", "Summary", "Questions?"). Situational examples and hard-coded numbers that only illustrate a rule: extract the abstract rule itself. Relative pointers ("as seen on the next slide", "refer to theorem 3", "in the previous lecture"). Page numbers and other artifacts.
-
-3. HOW TO WRITE IT.
-- Title: 2 to 5 words, an exact index key in the form "Parent Concept: Specific Mechanism". Bad: "Heaps", "Memory". Good: "Heaps: Swim Function Mechanics", "Operating Systems: Paging vs. Segmentation".
-- Sentence: a standalone, abstract truth that is understood with no other context, like a flashcard. No pronouns ("it", "they") and no reference to the text ("the slide says", "this example shows"): use the noun. Bad: "It restores order by swapping with the parent." Good: "The Swim function restores the heap property by iteratively swapping a newly inserted node with its parent until the parent's value is larger."
-- If one concept is spread over several fragmented bullet points, write it as one cohesive fact, not as fragments.
-- Keep the language of the source (German stays German). Write mathematics in LaTeX (\$x^2\$).
-- Tag: one of Fact, Explanation, Data, Method, Result, Claim.
-- Keywords: 2 to 8 words to index the fact by.
-
-4. THE ANSWER. One item per line, exactly in this form, and nothing else (no introduction, no numbering):
-Title | Tag | Sentence | keyword, keyword, keyword
-If the text has nothing worth extracting, answer with an empty line.
-
-Example. Input: "Slide 14: Heaps - Today we look at the swim function - How does it work? - It fixes the heap if a new node is too big - Example: we insert 15 into [10, 8, 5]. 15 is larger than 10, so they swap. - See chapter 4 for proofs. ........"
-Answer: Heaps: Swim Function Purpose | Method | The Swim function restores the heap property when a newly inserted node is larger than its parent by swapping their positions. | heap, swim, insertion, heap property''';
+  /// The prompt for a window of a note: OpenKnowledgeBase's extraction prompt as the user may have changed it ([AiTask.factExtraction]),
+  /// with the form of the answer that [parseFacts] reads. A changed prompt applies to the notes read from then on: [version] stays, so
+  /// that an edit does not make every note be read again.
+  static AiPrompt promptFor(String text) => AiTask.factExtraction.template.fill({'text': text}, format: factExtractionFormat, exact: true);
 
   /// The length of a window of a note given to the model at once (characters), after what the provider can read: about 800 tokens
   /// for a small model on the device (as OpenKnowledgeBase uses), more for a service.
@@ -160,7 +140,7 @@ Answer: Heaps: Swim Function Purpose | Method | The Swim function restores the h
         for (var attempt = 0; attempt <= retries && found.isEmpty; attempt++) {
           if (cancel?.cancelled ?? false) return found;
           try {
-            final answer = await provider.complete(AiPrompt(system: system, user: 'DOCUMENT:\n${w.text}', exact: true), maxTokens: big ? 1500 : 700, cancel: cancel);
+            final answer = await provider.complete(promptFor(w.text), maxTokens: big ? 1500 : 700, cancel: cancel);
             found = parseFacts(answer);
             if (answer.trim().isEmpty) break; // nothing to take out of this window: not an error
           } catch (e) {
