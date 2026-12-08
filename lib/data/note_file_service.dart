@@ -313,6 +313,7 @@ class NoteFileService {
       pageFormat: note.pageFormat,
       landscape: note.landscape,
       nativePages: Set.of(note.nativePages),
+      documentPage: note.documentPage,
       formValues: note.formValues,
       layers: note.layers,
       marginLeft: note.marginLeft,

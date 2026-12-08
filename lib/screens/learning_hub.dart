@@ -802,7 +802,7 @@ Future<void> askRetention(BuildContext context, CardRepository cards) async {
               onChanged: (v) => setState(() => fresh = v.round()),
             ),
             Text('Of each deck. A big deck is learnt in pieces: the rest of its new cards come on the next days.',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),

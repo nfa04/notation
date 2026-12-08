@@ -43,6 +43,9 @@ class ExportScene {
 
   /// The pages (zero-based) of the PDF that are notebook pages.
   final Set<int> nativePages;
+
+  /// The page the note keeps for its written document (see `NoteData.documentPage`).
+  final int? keptDocumentPage;
   final Map<int, List<DrawingStroke>> strokes;
   final Map<int, List<TextBoxWidgetModel>> textBoxes;
   final Map<int, List<PdfHighlight>> highlights;
@@ -109,6 +112,7 @@ class ExportScene {
     required this.marginBottom,
     required this.document,
     required this.nativePages,
+    this.keptDocumentPage,
     required this.strokes,
     required this.textBoxes,
     required this.highlights,
@@ -142,7 +146,7 @@ class ExportScene {
   BuildContext context() => host() ?? (throw StateError(noHostMessage));
 
   /// The page the written document is on (see [documentPageOf]).
-  int? get documentPage => documentPageOf(isBlank: isBlank, infinite: infinite, nativePages: nativePages, pageCount: totalPages);
+  int? get documentPage => documentPageOf(isBlank: isBlank, infinite: infinite, nativePages: nativePages, pageCount: totalPages, kept: keptDocumentPage);
 
   /// Whether there is a written document: on the first page of a notebook, or on the pages added after a PDF.
   bool get hasDocument => documentPage != null && document.text.trim().isNotEmpty;
@@ -218,9 +222,11 @@ class ExportScene {
 
 /// The page a note's written document is on: the first page of a notebook; in a note made from a PDF, the first of the notebook pages
 /// ([nativePages]) that were added after the PDF's last page, of the [pageCount] there are (null when none was added). A canvas has none.
-int? documentPageOf({required bool isBlank, required bool infinite, required Set<int> nativePages, required int pageCount}) {
+/// [kept] is the page the note keeps for it (see `NoteData.documentPage`), which wins while it is a notebook page of the note.
+int? documentPageOf({required bool isBlank, required bool infinite, required Set<int> nativePages, required int pageCount, int? kept}) {
   if (infinite) return null;
   if (isBlank) return 0;
+  if (kept != null && kept >= 0 && kept < pageCount && nativePages.contains(kept)) return kept;
   var start = pageCount;
   while (start > 0 && nativePages.contains(start - 1)) {
     start--;

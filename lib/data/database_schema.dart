@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 74;
+const int schemaVersion = 75;
 
 const List<String> createStatements = [
   _createFolders,
@@ -50,6 +50,7 @@ const List<String> createStatements = [
     pdf_page_count  INTEGER,                      -- the pages of the note when it has several PDFs (see pdf_files); else of the one file
     pdf_files       TEXT,                         -- a note with several PDFs: JSON {files: [{name, path, sha256, pages}], layout: [[file, page], ...]} (NULL: the one file above); pdf_name/pdf_path/pdf_sha256 are its first file
     native_pages    TEXT NOT NULL DEFAULT '[]',   -- JSON [page, ...]: pages of the PDF that are notebook pages (added ones: the paper shows, not the file)
+    document_page   INTEGER,                      -- a note from a PDF: the notebook page its written document starts on (NULL: the first added after the PDF)
     form_values     TEXT,                         -- JSON {field key: [value, ...]}: what was filled into the form fields of the PDFs (NULL: nothing)
 
     page_width      REAL NOT NULL DEFAULT 800,
@@ -991,6 +992,8 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // a note from a PDF keeps the page its written document is on
+  74: ['ALTER TABLE notes ADD COLUMN document_page INTEGER'],
   // a recording has a version of its title and one of its set of marks, so that a rename and a removed mark reach the other devices
   // (made first if a database somehow lacks the table; then it has the columns already, and a database that has them skips them)
   73: [_createNoteAudio, 'ALTER TABLE note_audio ADD COLUMN hlc INTEGER', 'ALTER TABLE note_audio ADD COLUMN marks_hlc INTEGER'],

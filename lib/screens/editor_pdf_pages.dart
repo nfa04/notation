@@ -219,6 +219,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       _imagesPerPage.clear();
       _selectedImage = null;
       _nativePages = {};
+      _documentPageKept = null;
       _forgetPages();
       _dropSharp();
       _hiResPending.clear();

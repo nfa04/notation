@@ -151,8 +151,11 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   Future<void> _agentInsertAnywhere(String text) async {
     if (!_isBlank && !_infinite) {
       if (_documentController.readingView) throw ExtensionError('The note is shown for reading: it cannot be changed now.');
+      _flushMeta();
+      final mark = _undoStack.mark;
       if (await _documentPageAfterPdf()) {
         _appendToDocument(text, AddTarget.document);
+        _undoStack.joinSince(mark);
         return;
       }
     }
@@ -341,8 +344,12 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     if (!_isBlank) {
       // a note from a PDF: the written document is on the pages after the PDF (one is added when there is none)
       unawaited(() async {
+        // (the page added for it and the text are one step to take back)
+        _flushMeta();
+        final mark = _undoStack.mark;
         if (!await _documentPageAfterPdf()) return _addAnswerToNote(clean);
         _appendToDocument(clean, target, title: title);
+        _undoStack.joinSince(mark);
         final at = _documentAt;
         if (at != null) WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(at));
       }());
@@ -352,14 +359,11 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// Puts [text] at the end of the written document ([AddTarget.page]: after a page break), under [title] as a heading when there is one.
-  /// A document that starts on a page that already has something on it (a drawing on a page added after a PDF) starts on the sheet after.
   void _appendToDocument(String text, AddTarget target, {String? title}) {
     _flushMeta();
     final now = _documentController.text;
-    final at = _documentAt;
-    final crowded = now.trim().isEmpty && at != null && _blankPageHasContent(at);
     final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
-    final pageBreak = target == AddTarget.page && now.trim().isNotEmpty || crowded ? '\\pagebreak\n\n' : '';
+    final pageBreak = target == AddTarget.page && now.trim().isNotEmpty ? '\\pagebreak\n\n' : '';
     final heading = title == null || title.trim().isEmpty ? '' : '## ${title.trim()}\n\n';
     final all = '${now.trim().isEmpty ? '' : now}$gap$pageBreak$heading$text\n';
     setState(() {
@@ -371,13 +375,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     _showAdded(target == AddTarget.page && pageBreak.isNotEmpty || !_isBlank && now.trim().isEmpty ? tr('Added on a page of its own') : tr('Added to the written document'));
   }
 
-  /// In a note from a PDF: makes sure there is a page after the PDF for the written document (adds one at the end when there is none).
-  /// False when the PDF's pages cannot be changed here.
+  /// In a note from a PDF: makes sure there is a page for the written document (adds one at the end when there is none, or when the
+  /// document is empty and its page already has something on it, which the text would cover). False when the pages cannot be changed here.
   Future<bool> _documentPageAfterPdf() async {
-    if (_documentAt != null) return true;
+    final at = _documentAt;
+    if (at != null && (_documentController.text.trim().isNotEmpty || !_blankPageHasContent(at))) return true;
     if (!_canShapePages || _pdfEditBusy) return false;
-    await _insertPage(_pageCount);
-    return mounted && _documentAt != null;
+    await _insertPage(_pageCount, document: true);
+    return mounted && _documentAt != null && _documentAt != at;
   }
 
   /// Keeps [text] with the note and apart from it: not on a page and not in the written document, but in the store of what the AI made,
@@ -556,7 +561,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     // (a notebook always ends with a blank page: adding one at its end is having it)
     if (at == null && e._isBlank) return e._pageCount;
     final index = at == null ? e._pageCount : at - 1;
-    if (e._isDocumentPage(index)) throw ExtensionError('Page 1 holds the written document: add the page after it.');
+    if (e._isBlank && e._isDocumentPage(index)) throw ExtensionError('Page 1 holds the written document: add the page after it.');
     await e._insertPage(index);
     e._scheduleSave();
     return index + 1;
@@ -577,7 +582,8 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     final e = _editor;
     _shapable(page);
     _shapable(to);
-    if (e._isDocumentPage(page - 1) || e._isDocumentPage(to - 1)) throw ExtensionError('Page 1 holds the written document: it stays where it is.');
+    // (in a note from a PDF the written document goes with its page)
+    if (e._isBlank && (e._isDocumentPage(page - 1) || e._isDocumentPage(to - 1))) throw ExtensionError('Page 1 holds the written document: it stays where it is.');
     await e._movePageTo(page - 1, to - 1);
     e._scheduleSave();
   }

@@ -49,7 +49,7 @@ class StoredNoteApi extends ExtensionApi {
   /// (a note from a PDF has its written document on the pages added after the PDF: without one there, it has none to write in here)
   static bool _hasNoDocument(NoteData note) =>
       note.pageFormat.isInfinite && note.pdfPath == null ||
-      note.pdfPath != null && documentPageOf(isBlank: false, infinite: false, nativePages: note.nativePages, pageCount: NoteHeld.of(note).pages) == null;
+      note.pdfPath != null && documentPageOf(isBlank: false, infinite: false, nativePages: note.nativePages, pageCount: NoteHeld.of(note).pages, kept: note.documentPage) == null;
 
   /// The text of the note that can be changed, as the editor's assistant sees it (and calls it): the written document and the text
   /// boxes on layers that are not hidden or locked. [save] writes it back.

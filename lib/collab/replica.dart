@@ -322,6 +322,7 @@ class Replica {
             'fmt': n.pageFormat.name,
             'land': n.landscape,
             'nat': (n.nativePages.toList()..sort()),
+            'docp': n.documentPage,
             'ml': n.marginLeft,
             'mr': n.marginRight,
             'mt': n.marginTop,
@@ -332,7 +333,7 @@ class Replica {
       };
   static int _notePrint(NoteData n, String field) => switch (field) {
         'title' => n.title.hashCode,
-        'setup' => Object.hash(n.background, n.pageFormat, n.landscape, n.marginLeft, n.marginRight, n.marginTop, n.marginBottom, Object.hashAll(n.nativePages.toList()..sort()), n.layers.fingerprint),
+        'setup' => Object.hash(n.background, n.pageFormat, n.landscape, n.marginLeft, n.marginRight, n.marginTop, n.marginBottom, Object.hashAll(n.nativePages.toList()..sort()), n.documentPage, n.layers.fingerprint),
         _ => Object.hash(n.documentText, _hashSpans(n.documentSpans)),
       };
   static const noteFields = ['title', 'setup', 'doc'];
@@ -348,6 +349,7 @@ class Replica {
         n.landscape = d['land'] == true;
         final native = d['nat'];
         if (native is List) n.nativePages = {for (final i in native) if (i is num) i.toInt()};
+        if (d.containsKey('docp')) n.documentPage = (d['docp'] as num?)?.toInt(); // (a device from before it was kept does not say)
         n.marginLeft = (d['ml'] as num?)?.toDouble() ?? n.marginLeft;
         n.marginRight = (d['mr'] as num?)?.toDouble() ?? n.marginRight;
         n.marginTop = (d['mt'] as num?)?.toDouble() ?? n.marginTop;
@@ -1252,6 +1254,7 @@ class Replica {
       ..pageFormat = from.pageFormat
       ..landscape = from.landscape
       ..nativePages = Set.of(from.nativePages)
+      ..documentPage = from.documentPage
       ..marginLeft = from.marginLeft
       ..marginRight = from.marginRight
       ..marginTop = from.marginTop

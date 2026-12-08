@@ -68,6 +68,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
         _pageFormat = n.pageFormat;
         _landscape = n.landscape;
         _nativePages = Set.of(n.nativePages);
+        _documentPageKept = n.documentPage;
         _marginLeft = n.marginLeft;
         _marginRight = n.marginRight;
         _marginTop = n.marginTop;

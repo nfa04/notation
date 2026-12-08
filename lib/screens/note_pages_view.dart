@@ -87,7 +87,7 @@ class _NotePagesViewState extends State<NotePagesView> {
   }
   bool get _isPdf => widget.file.pdf != null;
   /// The page the written document is on (in a note from a PDF, the first page added after it; see [documentPageOf]).
-  int? get _documentAt => documentPageOf(isBlank: !_isPdf, infinite: _infinite, nativePages: _note.nativePages, pageCount: _pageCount);
+  int? get _documentAt => documentPageOf(isBlank: !_isPdf, infinite: _infinite, nativePages: _note.nativePages, pageCount: _pageCount, kept: _note.documentPage);
   bool get _hasDocument => _documentAt != null && _note.documentText.trim().isNotEmpty;
 
   int get _pageCount {

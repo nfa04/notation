@@ -1230,6 +1230,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The pages of the PDF that are notebook pages (added ones): the paper of the note shows on them, not the file.
   Set<int> _nativePages = {};
 
+  /// The page a note from a PDF keeps for its written document (see `NoteData.documentPage`); it moves with the pages.
+  int? _documentPageKept;
+
   /// The files the PDF was in before and after its pages were changed, kept for taking that back and doing it again.
   final Set<String> _pdfShaped = {};
 
@@ -1253,7 +1256,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The page the written document is on: the first page of a notebook; in a note made from a PDF, the first of the pages added after
   /// the PDF's last page (null: none was added; a canvas has none either). See [documentPageOf].
-  int? get _documentAt => documentPageOf(isBlank: _isBlank, infinite: _infinite, nativePages: _nativePages, pageCount: _isBlank ? 1 : _totalPages);
+  int? get _documentAt => documentPageOf(isBlank: _isBlank, infinite: _infinite, nativePages: _nativePages, pageCount: _isBlank ? 1 : _totalPages, kept: _documentPageKept);
 
   /// In a note made from a PDF: whether the page in view is one of the pages added after the PDF (where the written document is, and
   /// where the third mode writes it instead of changing the PDF). Followed as the pages scroll.
@@ -2097,6 +2100,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _folderThemeImage = note.folderThemeImage;
         _landscape = note.landscape;
         _nativePages = Set.of(note.nativePages);
+        _documentPageKept = note.documentPage;
         _marginLeft = note.marginLeft;
         _marginRight = note.marginRight;
         _marginTop = note.marginTop;
@@ -2291,6 +2295,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     pdfPageCount: _pdfFilePath == null ? null : _totalPages,
     pdfs: _pdfFilePath == null ? null : _pdfTable,
     nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
+    documentPage: _pdfFilePath == null ? null : _documentPageKept,
     formValues: _forms.values,
     strokes: _strokesPerPage,
     textBoxes: _textBoxesPerPage,
@@ -2319,6 +2324,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _totalPages,
     _forms.signature,
     ..._nativePages,
+    _documentPageKept,
     for (final e in _strokesPerPage.entries)
       for (final s in e.value)
         Object.hash(e.key, s.stamp),
