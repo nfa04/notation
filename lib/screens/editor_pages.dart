@@ -104,7 +104,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
     final order = await showPageArrangeDialog(
       context,
       count: count,
-      locked: _hasDocument ? 1 : 0,
+      locked: _isBlank && _hasDocument ? 1 : 0, // (a note from a PDF has its document after the PDF: no page is held)
       current: _visiblePage().$1 < count ? _visiblePage().$1 : null,
       aspect: (_isBlank ? basePageHeight : _heightOf(0)) / _paperWidth,
       thumbnail: (page) => _picturePage(page, ImagePreset.web, seeThrough: false, across: 240),

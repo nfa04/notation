@@ -141,10 +141,13 @@ class ExportScene {
   /// The place to draw things out of sight; says why when there is none.
   BuildContext context() => host() ?? (throw StateError(noHostMessage));
 
-  /// Whether a written document is on the first page (only a notebook has one).
-  bool get hasDocument => isBlank && !infinite && document.text.trim().isNotEmpty;
+  /// The page the written document is on (see [documentPageOf]).
+  int? get documentPage => documentPageOf(isBlank: isBlank, infinite: infinite, nativePages: nativePages, pageCount: totalPages);
 
-  bool isDocumentPage(int page) => page == 0 && hasDocument;
+  /// Whether there is a written document: on the first page of a notebook, or on the pages added after a PDF.
+  bool get hasDocument => documentPage != null && document.text.trim().isNotEmpty;
+
+  bool isDocumentPage(int page) => page == documentPage && hasDocument;
 
   /// Whether anything was placed on notebook page [i] (the document counts for the first page).
   bool blankPageHasContent(int i) =>
@@ -211,4 +214,17 @@ class ExportScene {
         for (final page in textBoxes.keys.toList()..sort())
           for (final box in textBoxes[page]!) box.controller.text,
       ].join('\n');
+}
+
+/// The page a note's written document is on: the first page of a notebook; in a note made from a PDF, the first of the notebook pages
+/// ([nativePages]) that were added after the PDF's last page, of the [pageCount] there are (null when none was added). A canvas has none.
+int? documentPageOf({required bool isBlank, required bool infinite, required Set<int> nativePages, required int pageCount}) {
+  if (infinite) return null;
+  if (isBlank) return 0;
+  var start = pageCount;
+  while (start > 0 && nativePages.contains(start - 1)) {
+    start--;
+  }
+  // (a note that is all added pages has no PDF page to come after: never so, but then the first one)
+  return start < pageCount ? start : null;
 }

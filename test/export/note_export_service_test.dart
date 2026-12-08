@@ -159,6 +159,36 @@ void main() {
         expect(made!.$2, made.$1, reason: 'the same pages with the same text, whoever makes the file');
       }
     });
+
+    testWidgets('the document is in the exported PDF in place of the empty page it is on, whoever makes the file', skip: !_pdfium.existsSync(), (tester) async {
+      Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late String id;
+      await tester.runAsync(() async {
+        final doc = pw.Document();
+        doc.addPage(pw.Page(build: (_) => pw.Text('slide one', style: const pw.TextStyle(fontSize: 24))));
+        doc.addPage(pw.Page(build: (_) => pw.SizedBox()));
+        final file = File('${dir.path}/s.pdf')..writeAsBytesSync(await doc.save());
+        id = await repo.createNote(title: 'Slides');
+        final note = (await repo.loadNote(id))!;
+        note.pdfName = 's.pdf';
+        note.pdfPath = file.path;
+        note.pdfPageCount = 2;
+        note.nativePages = {1};
+        note.documentText = '## Summary\n\nCells divide by mitosis.';
+        await repo.saveNote(note);
+      });
+      final out = '${dir.path}/$id-editor.pdf';
+      expect(await viaEditor(tester, id, out), isNull);
+      final made = await tester.runAsync(() async => (await _pagesOf(File(out).readAsBytesSync()), await _pagesOf((await service.exportPdf(id)).bytes)));
+      for (final pages in [made!.$1, made.$2]) {
+        expect(pages.length, 2);
+        expect(pages[0], contains('slide one'));
+        expect(pages[1], contains('Cells divide by mitosis.'));
+      }
+    });
   });
 
   group('an automation', () {

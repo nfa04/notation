@@ -86,7 +86,9 @@ class _NotePagesViewState extends State<NotePagesView> {
     ];
   }
   bool get _isPdf => widget.file.pdf != null;
-  bool get _hasDocument => !_isPdf && _note.documentText.trim().isNotEmpty;
+  /// The page the written document is on (in a note from a PDF, the first page added after it; see [documentPageOf]).
+  int? get _documentAt => documentPageOf(isBlank: !_isPdf, infinite: _infinite, nativePages: _note.nativePages, pageCount: _pageCount);
+  bool get _hasDocument => _documentAt != null && _note.documentText.trim().isNotEmpty;
 
   int get _pageCount {
     if (_isPdf) return _pdf?.pages.length ?? _note.pdfPageCount ?? 1;
@@ -180,7 +182,7 @@ class _NotePagesViewState extends State<NotePagesView> {
     if (_infinite) return _canvasPage(index);
     final h = _heightOf(index);
     final content = _content(index);
-    if (index == 0 && _hasDocument) {
+    if (_hasDocument && index == _documentAt) {
       // the written document: the page grows with it
       return Stack(key: ValueKey('preview-page-$index'), children: [
         DocumentSheet(

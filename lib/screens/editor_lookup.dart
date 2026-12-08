@@ -31,13 +31,13 @@ class _MenuOn {
 /// Links, the side panel for look-ups and web pages, the menus on selected text and solving equations in text.
 extension _EditorLookup on _FixedPageNoteEditorState {
   /// Whether the written document's formatting bar stands at the right of the page (not along the bottom).
-  bool get _documentBarAtSide => _mode == CanvasInteractionMode.document && _isBlank;
+  bool get _documentBarAtSide => _writesDocument;
 
   /// The formatting bar for whatever Markdown is being edited, with the notes
   /// to link to while an `@` is being typed. The document's own bar is at the right of the page, see [_documentSideBar].
   Widget? _bottomBar() {
     final TextEditingController? controller = _mode == CanvasInteractionMode.document
-        ? (_isBlank ? _documentController : null)
+        ? (_writesDocument ? _documentController : null)
         : _activeSelectedBox?.controller;
     if (controller == null) return null;
     // a table has its own tools above it: bold and the like do not apply to its whole text

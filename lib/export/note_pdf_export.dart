@@ -20,6 +20,7 @@ import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../painters/canvas_painters.dart';
+import '../pdf/pdf_content_editor.dart';
 import '../pdf/pdf_forms.dart';
 import '../pdf/pdf_links.dart';
 import '../pdf/pdf_page_loader.dart' show loadPdfLinks;
@@ -479,6 +480,28 @@ Future<void> keepExportReadings(NoteRepository repository, String noteId, PdfInk
 
 /// Fallback for PDFs [mergeOverlay] cannot handle (encrypted, damaged): every page is rendered to an image and the annotations are
 /// drawn on top.
+/// [pdf] (of [pages] pages) with page [at] taken out and the pages of [written] put in its place. A PDF that cannot be rearranged is
+/// given back as it is.
+Future<Uint8List> _withWrittenDocument(Uint8List pdf, Uint8List written, int at, int pages) async {
+  final PdfContentEditor editor;
+  try {
+    editor = await PdfContentEditor.open(pdf);
+  } catch (e) {
+    debugPrint('the written document could not be put in the PDF: $e');
+    return pdf;
+  }
+  try {
+    final added = await editor.insertPdf(written, at);
+    await editor.arrange([for (var i = 0; i < pages + added; i++) if (i != at + added) i], await editor.pageSize(0));
+    return await editor.save();
+  } catch (e) {
+    debugPrint('the written document could not be put in the PDF: $e');
+    return pdf;
+  } finally {
+    await editor.close().catchError((Object _) {});
+  }
+}
+
 Future<Uint8List> _exportPdfRasterized(ExportScene scene, PdfExportRun run, {String? reason}) async {
   String said(Object e) => '${reason != null ? '($reason) ' : ''}$e';
   if (scene.pdfPath == null) throw PdfExportException(said('there is no PDF'));
@@ -486,7 +509,7 @@ Future<Uint8List> _exportPdfRasterized(ExportScene scene, PdfExportRun run, {Str
     final doc = pw_widgets.Document();
     // the page images the editor shows are the backgrounds
     for (var i = 0; i < scene.totalPages; i++) {
-      final page = await buildOverlayPage(scene, i, run, background: await scene.pagePng(i));
+      final page = scene.isDocumentPage(i) ? await buildOverlayPage(scene, i, run, blank: true) : await buildOverlayPage(scene, i, run, background: await scene.pagePng(i));
       if (page != null) doc.addPage(page);
     }
     run.laidOut?.call();
@@ -614,7 +637,13 @@ Future<Uint8List> renderNotePdf(ExportScene scene, PdfExportRun run) async {
     // 1. overlay: one page per page that has annotations
     final overlay = pw_widgets.Document();
     final targets = <int>[];
+    // (the written document, on the pages added after the PDF: drawn as in a notebook, as tall as it is, and put in place of the empty
+    // page of the file it is on; where the file cannot be rearranged here, it is drawn on that page as far as it goes)
+    final documentAt = scene.hasDocument && pdfContentEditingSupported ? scene.documentPage : null;
+    final written = pw_widgets.Document();
+    if (documentAt != null) written.addPage((await buildOverlayPage(scene, documentAt, run, blank: true))!);
     for (var i = 0; i < scene.totalPages; i++) {
+      if (i == documentAt) continue;
       final page = await buildOverlayPage(scene, i, run, commentsAsAnnotations: true);
       if (page == null) continue;
       targets.add(i);
@@ -631,10 +660,11 @@ Future<Uint8List> renderNotePdf(ExportScene scene, PdfExportRun run) async {
 
     // 2. the handwriting, then merge onto the original
     await run.readInk();
-    return targets.isEmpty && comments.isEmpty && links.isEmpty && !formsChange
+    final merged = targets.isEmpty && comments.isEmpty && links.isEmpty && !formsChange
         ? original
         : mergeOverlay(original, targets.isEmpty ? null : await overlay.save(),
             targetPages: targets, comments: comments, links: links, formValues: forms.values, flattenForms: forms.flatten, formMarks: forms.marks);
+    return documentAt == null ? merged : await _withWrittenDocument(merged, await written.save(), documentAt, scene.totalPages);
   } on UnsupportedPdfException catch (e) {
     // encrypted / damaged: use the rasterising export instead (the pages are drawn as pictures)
     if (!scene.alive()) throw PdfExportException('the note was closed');

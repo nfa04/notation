@@ -53,7 +53,7 @@ extension _EditorOutline on _FixedPageNoteEditorState {
     }
     final written = buildOutline(
       documentText: _hasDocument ? _documentController.text : '',
-      documentPage: _hasDocument ? 0 : null,
+      documentPage: _hasDocument ? _documentAt : null,
       boxes: {
         for (final e in _textBoxesPerPage.entries)
           e.key: [for (final b in ([...e.value]..sort((a, b) => a.position.dy.compareTo(b.position.dy)))) b.controller.text],
