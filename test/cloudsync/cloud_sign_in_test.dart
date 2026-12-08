@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/cloudsync/cloud_folder.dart' show CloudFolderException;
+import 'package:notes/cloudsync/cloud_folder.dart' show CloudFolderException, kSyncDir;
 import 'package:notes/cloudsync/cloud_sign_in.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
@@ -159,7 +159,7 @@ void main() {
     test('where an endorsement is kept depends on the secret, the device and the time', () {
       final a = SyncSecret.create(), b = SyncSecret.create();
       final path = CloudSignIn.endorsementPath(a, 'dev1', 10);
-      expect(path, startsWith('_profile/j-'));
+      expect(path, startsWith('${CloudSignIn.dir}/j-'));
       expect(CloudSignIn.endorsementPath(a, 'dev1', 10), path);
       expect(CloudSignIn.endorsementPath(a, 'dev1', 11), isNot(path));
       expect(CloudSignIn.endorsementPath(a, 'dev2', 10), isNot(path));
@@ -280,6 +280,71 @@ void main() {
       expect(cb.signIn.enabled, isTrue);
       expect(cb.problem, isNull);
       expect(await b.text(id), 'hello');
+    });
+
+    /// What an older version left: every file under the top-level `_profile` instead of the hidden sync directory (an endorsement is
+    /// sealed to the place it is kept at, so it is sealed again for the old one).
+    Future<void> asAnOlderVersionKeptThem(MemoryCloudFolder f) async {
+      for (final path in f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')).toList()) {
+        final old = '${CloudSignIn.oldDir}/${path.substring(CloudSignIn.dir.length + 1)}';
+        var bytes = f.files.remove(path)!;
+        if (path.contains('/j-')) bytes = await sealApart(sa.profileSecret!.cloudKey, await openApart(sa.profileSecret!.cloudKey, bytes, aad: CloudSignIn.placeOf(path)), aad: CloudSignIn.placeOf(old));
+        f.files[old] = bytes;
+      }
+    }
+
+    test('the files land under the hidden sync directory and nowhere else', () async {
+      await laptopTurnsItOn();
+      final f = folder('Notation Sync');
+      expect(f.files.keys, contains(CloudSignIn.bootstrapPath));
+      expect(CloudSignIn.bootstrapPath, startsWith('$kSyncDir/'));
+      expect(f.files.keys.where((k) => k.contains('/j-')).every((k) => k.startsWith('${CloudSignIn.dir}/')), isTrue);
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.oldDir}/')), isEmpty);
+      accountB.value = true;
+      await cb.signInWith(providerOf(cb), 'Notation Sync', (await ca.signIn.regenerate()).text);
+      await cb.idle;
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.oldDir}/')), isEmpty, reason: 'the signing in device writes to the new place too');
+      expect(f.files.keys.where((k) => k.contains('/j-')).length, greaterThanOrEqualTo(2));
+    });
+
+    test('a folder an older version set up (files at the top) is still signed in to and read, and the next key moves it', () async {
+      final key = await laptopTurnsItOn();
+      final f = folder('Notation Sync');
+      await asAnOlderVersionKeptThem(f);
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')), isEmpty);
+      accountB.value = true;
+      await cb.signInWith(providerOf(cb), 'Notation Sync', key.text);
+      await cb.idle;
+      expect(sb.profileSecret!.bytes, sa.profileSecret!.bytes);
+      expect(sb.book.find(sa.deviceId!), isNotNull, reason: 'the endorsement of the laptop was read from the old place');
+      await ca.syncNow();
+      await ca.idle;
+      expect(sa.book.find(sb.deviceId!), isNotNull, reason: 'the tablet wrote its endorsement to the new place, the laptop reads both');
+
+      final fresh = await ca.signIn.regenerate();
+      expect(f.files.containsKey(CloudSignIn.oldBootstrapPath), isFalse, reason: 'the old file is opened by the old key: it goes');
+      expect(f.files.containsKey(CloudSignIn.bootstrapPath), isTrue);
+      expect(RecoveryKey.parse(fresh.text), isNotNull);
+    });
+
+    test('when both places hold a bootstrap file the new one wins', () async {
+      final key = await laptopTurnsItOn();
+      final f = folder('Notation Sync');
+      final other = RecoveryKey.create();
+      f.files[CloudSignIn.oldBootstrapPath] = await SignInFile.build(other, SyncSecret.create(), 'bbbbbbbbbbbbbbbb', 'Other');
+      accountB.value = true;
+      await expectLater(cb.signInWith(providerOf(cb), 'Notation Sync', other.text), throwsA(isA<WrongRecoveryKey>()));
+      await cb.signInWith(providerOf(cb), 'Notation Sync', key.text);
+      await cb.idle;
+      expect(sb.profileSecret!.bytes, sa.profileSecret!.bytes);
+    });
+
+    test('turning it off also takes out what an older version left', () async {
+      await laptopTurnsItOn();
+      final f = folder('Notation Sync');
+      await asAnOlderVersionKeptThem(f);
+      await ca.signIn.disable();
+      expect(f.files.keys.where((k) => k.contains('_profile/')), isEmpty);
     });
 
     test('the new device meets the others on the signalling server of the profile, which the sign-in file carries', () async {
@@ -508,9 +573,9 @@ void main() {
     test('turning it off takes the files out of the folder and the other devices stop looking', () async {
       final key = await laptopTurnsItOn();
       final f = folder('Notation Sync');
-      expect(f.files.keys.where((k) => k.startsWith('_profile/')).length, greaterThanOrEqualTo(2));
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')).length, greaterThanOrEqualTo(2));
       await ca.signIn.disable();
-      expect(f.files.keys.where((k) => k.startsWith('_profile/')), isEmpty);
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')), isEmpty);
       expect(ca.signIn.enabled, isFalse);
       accountB.value = true;
       await expectLater(cb.signInWith(providerOf(cb), 'Notation Sync', key.text), throwsA(isA<StateError>()));
@@ -519,18 +584,18 @@ void main() {
     test('turning it off with no account connected here fails and leaves it on (the recovery key would still open the folder)', () async {
       final key = await laptopTurnsItOn();
       final f = folder('Notation Sync');
-      final before = f.files.keys.where((k) => k.startsWith('_profile/')).toSet();
+      final before = f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')).toSet();
       accountA.value = false;
       await expectLater(ca.signIn.disable(), throwsA(isA<StateError>()));
       expect(ca.signIn.enabled, isTrue, reason: 'it did not take the files out, so it must not say it is off');
-      expect(f.files.keys.where((k) => k.startsWith('_profile/')).toSet(), before);
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')).toSet(), before);
       expect(await a.settings.get(CloudSignIn.kVerifier), isNotEmpty);
 
       // the account comes back: it can be turned off after all, and then the old key is of no use
       accountA.value = true;
       await ca.signIn.disable();
       expect(ca.signIn.enabled, isFalse);
-      expect(f.files.keys.where((k) => k.startsWith('_profile/')), isEmpty);
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')), isEmpty);
       accountB.value = true;
       await expectLater(cb.signInWith(providerOf(cb), 'Notation Sync', key.text), throwsA(isA<StateError>()));
     });
@@ -538,14 +603,14 @@ void main() {
     test('turning it off when the folder fails half way leaves it on, and doing it again finishes the job', () async {
       await laptopTurnsItOn();
       final f = folder('Notation Sync');
-      f.failDeletePrefix = '_profile/j-';
+      f.failDeletePrefix = '${CloudSignIn.dir}/j-';
       await expectLater(ca.signIn.disable(), throwsA(isA<CloudFolderException>()));
       expect(ca.signIn.enabled, isTrue);
       expect(f.files.containsKey(CloudSignIn.bootstrapPath), isFalse, reason: 'the file with the secret went first');
       f.failDeletePrefix = null;
       await ca.signIn.disable();
       expect(ca.signIn.enabled, isFalse);
-      expect(f.files.keys.where((k) => k.startsWith('_profile/')), isEmpty);
+      expect(f.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')), isEmpty);
     });
 
     test('what turns it on is a setting of the profile, so it reaches the other devices with the rest', () async {

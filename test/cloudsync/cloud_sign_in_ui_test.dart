@@ -123,14 +123,14 @@ void main() {
 
     expect(ca.signIn.enabled, isTrue);
     expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('cloud-signin-on'))).value, isTrue);
-    expect(folder.files.keys, contains('_profile/b'));
+    expect(folder.files.keys, contains('${CloudSignIn.dir}/b'));
 
     await tap(tester, 'cloud-signin-on');
     await tap(tester, 'signin-confirm');
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump();
     expect(ca.signIn.enabled, isFalse);
-    expect(folder.files.keys.where((k) => k.startsWith('_profile/')), isEmpty);
+    expect(folder.files.keys.where((k) => k.startsWith('${CloudSignIn.dir}/')), isEmpty);
     await tearDownDevices(tester);
   });
 

@@ -161,7 +161,7 @@ class Endorsement {
 }
 
 /// Signing in to the profile with the cloud folder instead of a link and a person's yes on another device. The folder holds, in a
-/// directory `_profile` of its own, the bootstrap file (the secret, sealed with the recovery key) and an [Endorsement] for each device
+/// directory `_profile` of its own inside the hidden sync directory (an older version kept it at the top of the folder: that is still read), the bootstrap file (the secret, sealed with the recovery key) and an [Endorsement] for each device
 /// (sealed with the key of the profile, so the service learns nothing from them).
 ///
 /// This is an opt-in setting of the profile ([enabled]); the link pairing stays what it was. It trades one thing: a device is let in
@@ -176,8 +176,13 @@ class CloudSignIn extends ChangeNotifier {
   static const _kVia = 'sync_signin_via';
   static const _kSeen = 'sync_signin_seen';
 
-  static const dir = '_profile';
+  /// Where the files are kept: in the hidden directory of the sync, like the rest of its bookkeeping.
+  static const dir = '$kSyncDir/_profile';
   static const bootstrapPath = '$dir/b';
+
+  /// Where an older version kept them (the top of the folder): still read, never written.
+  static const oldDir = '_profile';
+  static const oldBootstrapPath = '$oldDir/b';
 
   final SettingsRepository _settings;
   final DeviceSyncService _devices;
@@ -265,6 +270,18 @@ class CloudSignIn extends ChangeNotifier {
   static String endorsementPath(SyncSecret secret, String id, int at) =>
       '$dir/j-${hash.Hmac(hash.sha256, secret.cloudKey).convert(utf8.encode('join:$id:$at')).bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join().substring(0, 20)}';
 
+  /// The endorsement files in [folder] (name -> path), from the new place and from the old one; where both have the same name, the new
+  /// place wins. (A file is sealed to the place it is read from, so the path says which one opens it.)
+  static Future<Map<String, String>> _endorsementFiles(CloudFolder folder) async {
+    final out = <String, String>{};
+    for (final d in [oldDir, dir]) {
+      for (final n in await folder.list(d)) {
+        if (n.startsWith('j-')) out[n] = '$d/$n';
+      }
+    }
+    return out;
+  }
+
   /// What a sealed file in the folder is tied to: the place it is stored at.
   static List<int> placeOf(String path) => utf8.encode('notation-signin-file-v1|$path');
 
@@ -282,9 +299,16 @@ class CloudSignIn extends ChangeNotifier {
     return f;
   }
 
+  /// Takes the bootstrap file of an older version out, when there is one (not every service takes a delete of nothing quietly).
+  Future<void> _dropOldBootstrap(CloudFolder folder) async {
+    if (await folder.read(oldBootstrapPath) != null) await folder.delete(oldBootstrapPath);
+  }
+
   Future<void> _publish(CloudFolder folder, RecoveryKey key, SyncSecret secret) async {
     syncDiag('sign-in: publishing for the devices ${_devices.book.describe()}; server ${_devices.signalServer ?? '(none)'}');
     await folder.write(bootstrapPath, await SignInFile.build(key, secret, _devices.profileId, _devices.profileName, server: _devices.signalServer ?? ''));
+    // (the file an older version left at the top of the folder is opened by the old key: it goes, so that a new key makes the old one useless)
+    await _dropOldBootstrap(folder);
     for (final d in _devices.book.active) {
       await _writeEndorsement(folder, secret, await Endorsement.make(key, d));
     }
@@ -322,8 +346,11 @@ class CloudSignIn extends ChangeNotifier {
   Future<void> disable() async {
     final folder = _needFolder();
     await folder.delete(bootstrapPath);
-    for (final name in await folder.list(dir)) {
-      if (name.startsWith('j-')) await folder.delete('$dir/$name');
+    await _dropOldBootstrap(folder);
+    for (final d in [dir, oldDir]) {
+      for (final name in await folder.list(d)) {
+        if (name.startsWith('j-')) await folder.delete('$d/$name');
+      }
     }
     await _setVerifier(null);
   }
@@ -346,10 +373,11 @@ class CloudSignIn extends ChangeNotifier {
     final verifier = _verifier, secret = _devices.profileSecret;
     if (verifier == null || secret == null) return 0;
     var added = 0;
-    final names = [for (final n in await folder.list(dir)) if (n.startsWith('j-')) n];
+    final files = await _endorsementFiles(folder);
+    final names = files.keys.toList();
     for (final name in names) {
       if (_seen.contains(name)) continue;
-      final path = '$dir/$name';
+      final path = files[name]!;
       final raw = await folder.read(path);
       if (raw == null) continue;
       final Endorsement? e;
@@ -391,7 +419,7 @@ class CloudSignIn extends ChangeNotifier {
   Future<SignInProfile> signIn(CloudFolder folder, String keyText) async {
     final key = RecoveryKey.parse(keyText);
     if (key == null) throw StateError(tr('That is not a recovery key. It has 25 letters and digits, like ABCDE-FGHJK-MNPQR-STUVW-XY234.'));
-    final raw = await folder.read(bootstrapPath);
+    final raw = await folder.read(bootstrapPath) ?? await folder.read(oldBootstrapPath);
     if (raw == null) {
       throw StateError(tr('Nothing to sign in to was found in this folder. Is signing in turned on on your other device, and is the folder name the same?'));
     }
@@ -412,9 +440,8 @@ class CloudSignIn extends ChangeNotifier {
 
   Future<List<PairedDevice>> _readEndorsed(CloudFolder folder, SyncSecret secret, Uint8List verifier) async {
     final out = <PairedDevice>[];
-    for (final name in await folder.list(dir)) {
-      if (!name.startsWith('j-')) continue;
-      final path = '$dir/$name';
+    for (final entry in (await _endorsementFiles(folder)).entries) {
+      final name = entry.key, path = entry.value;
       final raw = await folder.read(path);
       if (raw == null) continue;
       try {
