@@ -592,8 +592,8 @@ mouse to pull the width and height on their own). The line width stays as it is;
 
 ## Two notes side by side
 
-The "open beside" button at the top of a note shows a second note next to it (windows wide enough for two, about 900 px). On a tall
-narrow window (at least 600 wide and 900 high, such as a tablet held upright) the two are stacked instead, one above the other, which
+The "open beside" button sits in the title bar of a note, next to undo and redo, outside the toolbar sections: it never scrolls out of sight and cannot be hidden by a profile (the second pane has its close button in the strip above it, which does not scroll either). It shows a second note next to it (windows wide enough for two, about 900 px), with a side-by-side icon and the tooltip "Open another note beside this one".
+narrow window (at least 600 wide and 900 high, such as a tablet held upright) the two are stacked instead (the icon and tooltip then say "below"), one above the other, which
 suits slides in a PDF above and handwritten notes below; each gets about 440 px of height or more (585 each on 820x1180). The bar
 between them is dragged to resize (sideways or up and down, the share is kept when the window is turned and both notes stay open,
 only the direction changes), and the keyboard shortcuts belong to the note last touched (marked by a line on top). The second

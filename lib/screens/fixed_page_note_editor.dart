@@ -553,6 +553,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Opens another note beside this one (a split view); null hides the button.
   final ValueChanged<String>? onOpenBeside;
 
+  /// Whether the second note would go below this one (a tall narrow window) and not beside it: the button's icon and tooltip say so.
+  final bool splitBelow;
+
   /// Set on the note that is shown beside another: closes it (the split view ends).
   final VoidCallback? onCloseSplit;
 
@@ -636,6 +639,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.locks,
     this.onLeave,
     this.onOpenBeside,
+    this.splitBelow = false,
     this.onCloseSplit,
     this.paneActive,
     this.initialFind,
@@ -2592,6 +2596,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         actions: [
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
+          if (_openBesideButton() case final beside?) _focusGroup(2, beside),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
         bottom: phone && buttons.isNotEmpty

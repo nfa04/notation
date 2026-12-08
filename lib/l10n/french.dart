@@ -1841,6 +1841,7 @@ const frenchTexts = <String, String>{
   'Close this note (end the split view)': 'Fermer cette note (terminer la vue partagée)',
   'Close this pane (end the split view)': 'Fermer ce volet (terminer la vue partagée)',
   'Open another note beside this one': 'Ouvrir une autre note à côté de celle-ci',
+  'Open another note below this one': 'Ouvrir une autre note sous celle-ci',
   'Open beside this note': 'Ouvrir à côté de cette note',
   'Find a note': 'Trouver une note',
   'No notes.': 'Aucune note.',

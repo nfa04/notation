@@ -298,6 +298,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   String? _focused = _homeKey;
   final List<String> _recent = []; // the tabs that had the keyboard, the last one first
   List<String> _visible = const []; // what the last layout had room for
+  bool _stacked = false; // the panes are one above the other (a tall narrow window)
   int _maxPanes = 1; // how many fit next to each other (or, on a tall narrow window, one above the other)
   final Map<String, double> _weights = {}; // the share of the width of a pane
   final Map<String, String> _titles = {}; // the titles of the tabs (a note that is open gives its own)
@@ -1792,6 +1793,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           // a phone (under 600 wide) stays at one, and each of the two needs about 440 dp of height
           final stacked = _maxPanes < 2 && box.maxWidth >= 600 && box.maxHeight >= 900;
           if (stacked) _maxPanes = 2;
+          _stacked = stacked;
           final visible = [..._shown];
           while (visible.length > _maxPanes) {
             visible.remove(visible.firstWhere((k) => k != _focused, orElse: () => visible.first));
@@ -2061,6 +2063,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           math: _aiOn && _f(Feature.mathInk) ? _app.math : null,
           onOpenNote: (other) => _go(note: other),
           onOpenBeside: _maxPanes < 2 ? null : _openBeside,
+          splitBelow: _stacked,
           onCloseSplit: _visible.length > 1 ? () => _unshow(id) : null,
           locks: _app.locks,
           onLeave: () => _closeTab(id),

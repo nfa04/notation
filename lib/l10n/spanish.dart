@@ -1841,6 +1841,7 @@ const spanishTexts = <String, String>{
   'Close this note (end the split view)': 'Cerrar esta nota (terminar la vista dividida)',
   'Close this pane (end the split view)': 'Cerrar este panel (terminar la vista dividida)',
   'Open another note beside this one': 'Abrir otra nota junto a esta',
+  'Open another note below this one': 'Abrir otra nota debajo de esta',
   'Open beside this note': 'Abrir junto a esta nota',
   'Find a note': 'Buscar una nota',
   'No notes.': 'No hay notas.',
