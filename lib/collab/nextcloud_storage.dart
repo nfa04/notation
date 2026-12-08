@@ -359,6 +359,24 @@ class _NextcloudFolder implements CloudFolder, BrowsableFolder {
     return names;
   }
 
+  /// WebDAV MOVE: one request for a file or a whole directory, the new directory on the way made first, an existing target replaced.
+  @override
+  Future<void> move(String from, String to) async {
+    if (from == to) return;
+    final l = await _login();
+    final slash = to.lastIndexOf('/');
+    await _ensure(l.base, l.auth, slash < 0 ? '' : to.substring(0, slash));
+    final r = await _storage._client.request<void>(
+      '${l.base}/${_enc('$_name/$from')}',
+      options: Options(method: 'MOVE', headers: {...l.auth, 'Destination': '${l.base}/${_enc('$_name/$to')}', 'Overwrite': 'T'}),
+    );
+    // (a directory that moved is not there under its old name any more: the next write there makes it again)
+    final old = '$_name/$from';
+    _made.removeWhere((k, _) => k == old || k.startsWith('$old/'));
+    if (r.statusCode == 404) return; // (nothing to move)
+    if (r.statusCode != 201 && r.statusCode != 204) throw _fail(r);
+  }
+
   @override
   Future<List<String>> subfolders(String path) async {
     final l = await _login();

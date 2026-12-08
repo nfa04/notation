@@ -24,6 +24,7 @@ class FakeNextcloud {
   bool down = false;
   int mkcols = 0;
   final deletes = <String>[];
+  final moves = <String>[];
   String? lastExpire;
 
   Future<void> start() async {
@@ -97,6 +98,32 @@ class FakeNextcloud {
       if (req.method == 'DELETE' && path.startsWith(base)) {
         deletes.add(path.substring(base.length - 1));
         return reply(files.remove(path.substring(base.length - 1)) == null ? 404 : 204);
+      }
+      if (req.method == 'MOVE' && path.startsWith(base)) {
+        // a file or a directory with what is below it; the directory of the target has to be there
+        final from = path.substring(base.length - 1);
+        final to = Uri.decodeFull(Uri.parse(req.headers.value('destination') ?? '').path).substring(base.length - 1);
+        moves.add('$from -> $to');
+        if (req.headers.value('overwrite') != 'T') return reply(412);
+        final slash = to.lastIndexOf('/');
+        if (strictParents && slash > 0 && !madeDirs.contains(to.substring(0, slash))) return reply(409);
+        final isDir = folders.contains(from);
+        if (!files.containsKey(from) && !isDir) return reply(404);
+        final replaced = files.containsKey(to);
+        for (final k in [for (final k in files.keys) if (k == from || k.startsWith('$from/')) k]) {
+          files[to + k.substring(from.length)] = files.remove(k)!;
+        }
+        if (isDir) {
+          for (final d in [for (final d in folders) if (d == from || d.startsWith('$from/')) d]) {
+            folders
+              ..remove(d)
+              ..add(to + d.substring(from.length));
+            madeDirs
+              ..remove(d)
+              ..add(to + d.substring(from.length));
+          }
+        }
+        return reply(replaced ? 204 : 201);
       }
       if (req.method == 'PUT' && path.startsWith(base)) {
         final file = path.substring(base.length - 1);

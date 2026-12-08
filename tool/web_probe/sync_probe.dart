@@ -35,6 +35,11 @@ class _Mem implements CloudFolder {
   Future<void> write(String path, Uint8List bytes) async => files[path] = bytes;
   @override
   Future<void> delete(String path) async => files.remove(path);
+  @override
+  Future<void> move(String from, String to) async {
+    final f = files.remove(from);
+    if (f != null) files[to] = f;
+  }
 }
 
 class _Dev {

@@ -110,6 +110,51 @@ class OneDriveStorage extends OAuthShareStorage {
   Future<Map<String, String>> authHeaders() async => {'Authorization': 'Bearer ${await oauth.accessToken()}'};
   String errorText(Response<dynamic> r) => _error(r);
 
+  /// Moves or renames the item at [from] to [to] (paths below a folder whose items are addressed by [item] and whose children by
+  /// [children], both from the names of a path; [root] is the names that lead to the folder itself), the folders on the way made. A
+  /// file or folder that is at [to] is replaced; nothing happens when there is nothing at [from]. Shared by the folder of the app folder
+  /// and by a folder that was shared with the person.
+  Future<void> moveItem({
+    required String Function(List<String> parts) item,
+    required String Function(List<String> parts) children,
+    List<String> root = const [],
+    required String from,
+    required String to,
+  }) async {
+    if (from == to) return;
+    List<String> split(String p) => [...root, ...p.split('/').where((s) => s.isNotEmpty)];
+    final src = split(from), dst = split(to);
+    final auth = await authHeaders();
+    final json = {...auth, 'Content-Type': 'application/json'};
+    final body = <String, Object?>{'name': dst.last, '@microsoft.graph.conflictBehavior': 'replace'};
+    final sameDir = src.length == dst.length && src.sublist(0, src.length - 1).join('/') == dst.sublist(0, dst.length - 1).join('/');
+    if (!sameDir) {
+      final dir = dst.sublist(0, dst.length - 1);
+      Future<Response<dynamic>> lookup() => _client.get<dynamic>('${item(dir)}?\$select=id', options: Options(headers: auth));
+      var parent = await lookup();
+      if (parent.statusCode == 404) {
+        // (the source is looked at before folders are made, so that a move of nothing leaves nothing behind)
+        final there = await _client.get<dynamic>('${item(src)}?\$select=id', options: Options(headers: auth));
+        if (there.statusCode == 404) return;
+        if (there.statusCode != 200) throw CloudFolderException(_error(there), there.statusCode);
+        for (var i = 0; i < dir.length; i++) {
+          // 409 is a folder that is there already
+          final made = await _client.post<dynamic>(children(dir.sublist(0, i)),
+              data: jsonEncode({'name': dir[i], 'folder': <String, Object?>{}, '@microsoft.graph.conflictBehavior': 'fail'}), options: Options(headers: json));
+          if (made.statusCode != 201 && made.statusCode != 200 && made.statusCode != 409) throw CloudFolderException(_error(made), made.statusCode);
+        }
+        parent = await lookup();
+      }
+      final data = parent.data;
+      final id = data is Map ? data['id'] : null;
+      if (parent.statusCode != 200 || id is! String) throw CloudFolderException(_error(parent), parent.statusCode);
+      body['parentReference'] = {'id': id};
+    }
+    final r = await _client.patch<dynamic>(item(src), data: jsonEncode(body), options: Options(headers: json));
+    if (r.statusCode == 404) return; // (nothing to move)
+    if (r.statusCode != 200 && r.statusCode != 201) throw CloudFolderException(_error(r), r.statusCode);
+  }
+
   /// A folder of the app folder for the sync of the library (see `FolderSync`).
   @override
   CloudFolder folderFor(String name) => _OneDriveFolder(this, name);
@@ -312,6 +357,15 @@ class _OneDriveFolder implements CloudFolder, BrowsableFolder {
     final name = slash < 0 ? path : path.substring(slash + 1);
     await _storage._putFile(_storage._client, await _auth(), Uri.encodeComponent(name), bytes, 'replace', folder: _enc(dir));
   }
+
+  @override
+  Future<void> move(String from, String to) => _storage.moveItem(
+        item: (parts) => '${_storage._graph}/v1.0/me/drive/special/approot${parts.isEmpty ? '' : ':/${_enc(parts.join('/'))}'}',
+        children: (parts) => '${_storage._graph}/v1.0/me/drive/special/approot${parts.isEmpty ? '' : ':/${_enc(parts.join('/'))}:'}/children',
+        root: _name.split('/').where((p) => p.isNotEmpty).toList(),
+        from: from,
+        to: to,
+      );
 
   @override
   Future<void> delete(String path) async {

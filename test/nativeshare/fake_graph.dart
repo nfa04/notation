@@ -256,6 +256,33 @@ class FakeGraph {
 
     if (target == null && !(req.method == 'GET' && tail == '/children')) return error(404, 'itemNotFound');
     if (target != null && !_may(who, target, write: write)) return error(403, 'accessDenied');
+    if (tail == '/children' && req.method == 'POST') {
+      // a folder is made; a name that is taken is a conflict
+      if (target == null || !target.isDir) return error(404, 'itemNotFound');
+      final name = (jsonDecode(utf8.decode(body)) as Map)['name'] as String;
+      if (_at(target.drive, '${target.path}/$name') != null) return error(409, 'nameAlreadyExists');
+      return send(201, {'id': _make(target.drive, '${target.path}/$name', dir: true).id});
+    }
+    if (tail.isEmpty && req.method == 'PATCH') {
+      // a rename and/or a move to the folder `parentReference.id`; with `replace` what is at the new name goes
+      final j = jsonDecode(utf8.decode(body)) as Map;
+      final parentId = (j['parentReference'] as Map?)?['id'];
+      final parent = parentId == null ? target!.path.substring(0, target.path.lastIndexOf('/')) : _nodes[parentId]?.path;
+      if (parent == null) return error(404, 'itemNotFound');
+      final newPath = '$parent/${j['name'] ?? target!.name}';
+      final taken = _at(target!.drive, newPath);
+      if (taken != null && taken.id != target.id) {
+        if (j['@microsoft.graph.conflictBehavior'] != 'replace') return error(409, 'nameAlreadyExists');
+        _remove(taken);
+      }
+      final old = target.path;
+      for (final x in [for (final x in _nodes.values) if (x.drive == target.drive && (x.path == old || x.path.startsWith('$old/'))) x]) {
+        _byPath.remove('${x.drive}|${x.path}');
+        x.path = newPath + x.path.substring(old.length);
+        _byPath['${x.drive}|${x.path}'] = x.id;
+      }
+      return send(200, {'id': target.id, 'name': target.name});
+    }
     if (tail == '/children') {
       if (target == null || !target.isDir) return error(404, 'itemNotFound');
       final prefixPath = '${target.path}/';

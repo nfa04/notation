@@ -302,6 +302,21 @@ class GoogleDriveStorage extends OAuthShareStorage {
     _resolving.clear();
   }
 
+  /// Forgets the ids of the folder at [path] and of the folders below it (it was moved or removed: its name leads somewhere else now).
+  void forgetFoldersUnder(String path) {
+    _folderIds.removeWhere((k, _) => k == path || k.startsWith('$path/'));
+    _resolving.clear();
+  }
+
+  /// Renames the file or folder [id] and/or moves it from the folder [oldParent] to [newParent] (a change in place: the content stays).
+  Future<void> rename(String id, {required String name, String? oldParent, String? newParent}) async {
+    final r = await call<dynamic>('PATCH', '$_api/drive/v3/files/$id',
+        body: () => jsonEncode({'name': name}),
+        headers: {'Content-Type': 'application/json'},
+        query: {'fields': 'id', if (newParent != null && newParent != oldParent) ...{'addParents': newParent, 'removeParents': ?oldParent}});
+    if (r.statusCode != 200) throw CloudFolderException(errorText(r), r.statusCode);
+  }
+
   static const _fileFields = 'id,name,createdTime,modifiedTime,md5Checksum,version,size';
 
   /// The oldest first: every device that sees the same duplicates picks the same one.
@@ -595,6 +610,34 @@ class _DriveFolder implements CloudFolder, BrowsableFolder {
         if (now.isNotEmpty && '${now.first['id']}' != made) {
           await _s.remove(made);
           await _s.putContent(fileId: '${now.first['id']}', bytes: bytes);
+        }
+      });
+
+  /// Changes the name and the parent of the file (or, when there is no file of that name, the folder: what is below it follows) in
+  /// place. What is at the target (a file, or a folder when a folder moves) goes to the bin first.
+  @override
+  Future<void> move(String from, String to) => _again(() async {
+        if (from == to) return;
+        final (fromDir, fromName) = _split(from);
+        final (toDir, toName) = _split(to);
+        final oldParent = await _s.folderId(_dir(fromDir), create: false);
+        if (oldParent == null) return;
+        var folder = false;
+        var found = await _s.findNamed(oldParent, fromName, folders: false);
+        if (found.isEmpty) {
+          folder = true;
+          found = await _s.findNamed(oldParent, fromName, folders: true);
+        }
+        if (found.isEmpty) return;
+        final id = '${found.first['id']}';
+        final newParent = (await _s.folderId(_dir(toDir), create: true))!;
+        for (final old in await _s.findNamed(newParent, toName, folders: folder)) {
+          if ('${old['id']}' != id) await _s.trash('${old['id']}');
+        }
+        await _s.rename(id, name: toName, oldParent: oldParent, newParent: newParent);
+        if (folder) {
+          _s.forgetFoldersUnder(_dir(from));
+          _s.forgetFoldersUnder(_dir(to));
         }
       });
 

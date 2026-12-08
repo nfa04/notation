@@ -93,6 +93,23 @@ class MemoryCloudFolder implements CloudFolder {
     files.remove(path);
   }
 
+  /// Moves a file, or every file below a directory; what is at the target is replaced, nothing happens when there is nothing at [from].
+  @override
+  Future<void> move(String from, String to) async {
+    await _wait();
+    final prefix = failDeletePrefix;
+    if (prefix != null && from.startsWith(prefix)) throw const CloudFolderException('the service said no');
+    moves++;
+    if (from == to) return;
+    for (final p in [for (final k in files.keys) if (k == from || k.startsWith('$from/')) k]) {
+      files[to + p.substring(from.length)] = files.remove(p)!;
+      _version[to + p.substring(from.length)] = ++_tick;
+    }
+  }
+
+  /// How many moves there were.
+  int moves = 0;
+
   /// A token for a directory that changes with anything below it, like the ETag of a Nextcloud.
   @override
   Future<Map<String, String>?> stamps(String dir) async {

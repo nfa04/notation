@@ -14,6 +14,8 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/sync/caldav_service.dart';
 
 import '../collab/fake_nextcloud.dart';
+import '../nativeshare/fake_graph.dart';
+import 'move_contract.dart';
 import '../support/temp_dir.dart';
 
 class _Secret implements SecretStore {
@@ -125,6 +127,20 @@ class _FakeDrive {
         return files.remove(p) == null ? json(409, {'error_summary': 'path_lookup/not_found/'}) : json(200, {});
       }
 
+      if (path == '/2/files/move_v2') {
+        // a file or a folder (everything below its path); an existing target is a conflict
+        final arg = jsonDecode(utf8.decode(body)) as Map;
+        final from = arg['from_path'] as String, to = arg['to_path'] as String;
+        final below = [for (final k in files.keys) if (k == from || k.startsWith('$from/')) k];
+        if (below.isEmpty) return json(409, {'error_summary': 'from_lookup/not_found/..'});
+        if (arg['autorename'] != false) return json(500, {'error_summary': 'autorename must be off'});
+        if (files.containsKey(to)) return json(409, {'error_summary': 'to/conflict/file/..'});
+        for (final k in below) {
+          files[to + k.substring(from.length)] = files.remove(k)!;
+        }
+        return json(200, {'metadata': {}});
+      }
+
       // ---- OneDrive
       const root = '/v1.0/me/drive/special/approot:';
       if (path.startsWith(root)) {
@@ -193,6 +209,7 @@ class _FakeS3 {
   final objects = <String, Uint8List>{};
   final signer = const SigV4(accessKey: 'AKID', secretKey: 'topsecret', region: 'auto');
   int rejected = 0;
+  int copies = 0;
 
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -221,7 +238,8 @@ class _FakeS3 {
       if (req.method == 'GET' && req.uri.queryParameters['list-type'] == '2') {
         final prefix = req.uri.queryParameters['prefix'] ?? '';
         final token = int.tryParse(req.uri.queryParameters['continuation-token'] ?? '') ?? 0;
-        final keys = [for (final k in objects.keys) if (k.startsWith(prefix) && !k.substring(prefix.length).contains('/')) k]..sort();
+        final flat = req.uri.queryParameters['delimiter'] == '/';
+        final keys = [for (final k in objects.keys) if (k.startsWith(prefix) && (!flat || !k.substring(prefix.length).contains('/'))) k]..sort();
         final page = keys.skip(token).take(2).toList();
         final more = keys.length > token + 2;
         return reply(200, '<ListBucketResult>${[for (final k in page) '<Contents><Key>${k.replaceAll('&', '&amp;')}</Key></Contents>'].join()}<IsTruncated>$more</IsTruncated>${more ? '<NextContinuationToken>${token + 2}</NextContinuationToken>' : ''}</ListBucketResult>');
@@ -229,6 +247,14 @@ class _FakeS3 {
       final key = Uri.decodeFull(req.uri.path.substring('/bucket/'.length));
       switch (req.method) {
         case 'PUT':
+          final copy = req.headers.value('x-amz-copy-source');
+          if (copy != null) {
+            copies++;
+            final source = objects[Uri.decodeFull(copy).substring('/bucket/'.length)];
+            if (source == null) return reply(404, '<Error><Code>NoSuchKey</Code></Error>');
+            objects[key] = source;
+            return reply(200, '<CopyObjectResult><ETag>x</ETag></CopyObjectResult>');
+          }
           objects[key] = body;
           return reply(200);
         case 'GET':
@@ -268,6 +294,10 @@ void main() {
     await caldav.save('${nextcloud.address}/remote.php/dav', 'alice', 'app-pw', taskCalendar: null, eventCalendars: {});
     final folder = NextcloudStorage(caldav).folderFor('Notation Sync');
     await contract(folder);
+    await moveContract(folder);
+    await moveDirContract(folder);
+    expect(nextcloud.moves, isNotEmpty);
+    expect(nextcloud.moves.first, '/Notation Sync/m/one -> /Notation Sync/m/renamed');
     // the wrong password is told
     nextcloud.password = 'changed';
     await expectLater(folder.read('n/x'), throwsA(isA<CloudFolderException>()));
@@ -299,7 +329,10 @@ void main() {
     await storage.save(S3Config(endpoint: 'http://127.0.0.1:${s3.server.port}', region: 'auto', bucket: 'bucket', accessKey: 'AKID'), 'topsecret');
     final folder = storage.folderFor('Notation Sync');
     await contract(folder);
-    expect(s3.rejected, 0);
+    await moveContract(folder);
+    await moveDirContract(folder);
+    expect(s3.copies, greaterThan(5));
+    expect(s3.rejected, 0, reason: 'the copy source is signed too');
     expect(s3.objects.keys.every((k) => k.startsWith('Notation Sync/')), isTrue);
   });
 
@@ -309,8 +342,25 @@ void main() {
     addTearDown(drive.stop);
     final storage = DropboxStorage(appKey: 'k', store: _Secret(signedIn), apiHost: drive.address, contentHost: drive.address);
     await storage.load();
-    await contract(storage.folderFor('Notation Sync'));
+    final folder = storage.folderFor('Notation Sync');
+    await contract(folder);
+    await moveContract(folder);
+    await moveDirContract(folder);
     expect(drive.files.keys.every((k) => k.startsWith('/Notation Sync/')), isTrue);
+  });
+
+  test('OneDrive: a move changes the item in place (name and parent folder), makes the folders on the way and replaces a target', () async {
+    final graph = FakeGraph();
+    await graph.start();
+    addTearDown(graph.stop);
+    final storage = OneDriveStorage(clientId: 'c', store: _Secret(), graphHost: graph.address, tokenUrl: '${graph.address}/token');
+    await storage.load();
+    await storage.oauth.adopt(graph.refreshTokenOf('alice'));
+    final folder = storage.folderFor('Notation Sync');
+    await moveContract(folder);
+    await moveDirContract(folder);
+    expect(graph.log.where((l) => l.startsWith('PATCH')), isNotEmpty);
+    expect(graph.log.where((l) => l.startsWith('PUT') && l.contains('top.bin')), hasLength(0), reason: 'nothing was uploaded again');
   });
 
   test('OneDrive: the file is fetched without passing the sign-in on to where the redirect leads', () async {

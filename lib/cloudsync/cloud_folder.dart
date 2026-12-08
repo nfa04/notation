@@ -22,6 +22,13 @@ abstract class CloudFolder {
   /// Removes the file at [path]; nothing happens when there is none.
   Future<void> delete(String path);
 
+  /// Moves (or renames) the file at [from] to [to] without reading or writing its content: the directories on the way to [to] are made, a
+  /// file already at [to] is replaced, and nothing happens when there is no file at [from] (so a move that was done before, or whose
+  /// source was removed by another device, is no error). A directory (everything below it) can be moved the same way where the service does
+  /// that in one request: Nextcloud (WebDAV MOVE), Dropbox, Google Drive and OneDrive (the folder is changed in place, what is below it
+  /// follows). An S3 bucket has no directories, so there the keys below the prefix are copied and removed one at a time (not in one step).
+  Future<void> move(String from, String to);
+
   /// One request that says what changed without reading it: a token for [dir] itself (under the key `''`) and one for every entry
   /// directly in it (directories too), each changing whenever anything in that file or directory does. A service that keeps this for
   /// directories as well (a Nextcloud does: the ETag of a directory follows what is below it) lets a sync see that nothing changed
@@ -104,6 +111,9 @@ class RetryingFolder implements CloudFolder {
 
   @override
   Future<void> delete(String path) => _try(() => inner.delete(path));
+
+  @override
+  Future<void> move(String from, String to) => _try(() => inner.move(from, to));
 
   @override
   Future<Map<String, String>?> stamps(String dir) =>
