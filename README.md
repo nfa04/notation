@@ -584,10 +584,13 @@ mouse to pull the width and height on their own). The line width stays as it is;
 
 ## Two notes side by side
 
-The "open beside" button at the top of a note shows a second note next to it (windows wide enough for two); the bar between them
-is dragged to resize, and the keyboard shortcuts belong to the note last touched (marked by a line on top). The second note's own
-button closes it again. This is a split view inside the window rather than a second operating-system window, so it works the same
-on tablets and computers.
+The "open beside" button at the top of a note shows a second note next to it (windows wide enough for two, about 900 px). On a tall
+narrow window (at least 600 wide and 900 high, such as a tablet held upright) the two are stacked instead, one above the other, which
+suits slides in a PDF above and handwritten notes below; each gets about 440 px of height or more (585 each on 820x1180). The bar
+between them is dragged to resize (sideways or up and down, the share is kept when the window is turned and both notes stay open,
+only the direction changes), and the keyboard shortcuts belong to the note last touched (marked by a line on top). The second
+note's own button closes it again. A phone stays with one note. This is a split view inside the window rather than a second
+operating-system window, so it works the same on tablets and computers.
 
 ## Accessibility
 
