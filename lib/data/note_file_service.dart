@@ -81,9 +81,11 @@ class NoteFileService {
   /// Whether the note is locked and not open now (what is in it cannot be written out).
   Future<bool> isLocked(String noteId) async => !await _notes.locks.isReadable(noteId);
 
-  /// The note file of [noteId] as bytes; null if there is no such note.
-  Future<Uint8List?> exportBytes(String noteId, {bool locked = false}) async {
-    final entries = await _entriesOf(noteId, locked: locked);
+  /// The note file of [noteId] as bytes; null if there is no such note. With [recordings] false the lecture recordings (not the sound of a
+  /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),
+  /// which are then not sent twice. Every other note file (a share, an export, a backup) carries them.
+  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true}) async {
+    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings);
     if (entries == null) return null;
     // packing is the slow part: away from the screen
     return runApart(() => zipNoteFile(entries));
@@ -105,7 +107,7 @@ class NoteFileService {
     return true;
   }
 
-  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy}) async {
+  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true}) async {
     // a locked note is not written out (until it is unlocked): there is nothing in it to write, or it is not for others
     if (!locked && !await _notes.locks.isReadable(noteId)) return null;
     final note = await _notes.loadNote(noteId);
@@ -145,17 +147,18 @@ class NoteFileService {
       imageExtensions: extensions,
       ai: await _notes.ai.of(noteId),
       ink: InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
-      audio: await _audioParts(noteId),
+      audio: await _audioParts(noteId, recordings),
       properties: await _notes.properties.forNote(noteId, includeRemoved: true),
     );
     return noteFileEntries(parts);
   }
 
-  Future<List<AudioPart>> _audioParts(String noteId) async {
+  Future<List<AudioPart>> _audioParts(String noteId, bool recordings) async {
     final repo = audio;
     if (repo == null) return const [];
     final parts = <AudioPart>[];
     for (final a in await repo.list(noteId)) {
+      if (!recordings && a.kind == AudioKind.recording) continue;
       final bytes = await repo.bytesOf(a);
       if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt));
     }
@@ -230,20 +233,30 @@ class NoteFileService {
   // ---- opening a file
 
   /// Makes a new note from a note file (the file stays as it is). The note is put in [folderId]; [id] is its id, a new one if not given.
-  Future<ImportResult> importBytes(Uint8List bytes, {String? folderId, String? id}) async {
+  ///
+  /// With [deliberate] (the default: a person opens a file) the recordings in the file count as put in on purpose: one that was removed
+  /// here before comes back and stays (see `AudioRepository.stage`). The sync makes copies of notes with it off.
+  Future<ImportResult> importBytes(Uint8List bytes, {String? folderId, String? id, bool deliberate = true}) async {
     final parsed = decodeNoteFile(bytes);
     id = await _notes.createNote(title: parsed.note.title, folderId: folderId, id: id);
-    final warnings = await _materialise(id, parsed);
+    final warnings = await _materialise(id, parsed, deliberate: deliberate);
     return ImportResult(id, parsed.note.title, warnings);
   }
 
   /// Puts the content of a note file into the note [noteId], which is there but empty (a locked note being opened again).
-  /// The note keeps its id, its folder and its dates.
-  Future<ImportResult> restoreInto(String noteId, Uint8List bytes) async {
+  /// The note keeps its id, its folder and its dates. The recordings in the file are not taken for put in on purpose: one that was removed
+  /// here is removed again by the clean-up after a sync (see [restoreDeliberately]).
+  Future<ImportResult> restoreInto(String noteId, Uint8List bytes) => _restore(noteId, bytes, deliberate: false);
+
+  /// Like [restoreInto], for a note file a person put back on purpose (a backup restored): the recordings in it count as put in by hand, as for
+  /// [importBytes].
+  Future<ImportResult> restoreDeliberately(String noteId, Uint8List bytes) => _restore(noteId, bytes, deliberate: true);
+
+  Future<ImportResult> _restore(String noteId, Uint8List bytes, {required bool deliberate}) async {
     final parsed = decodeNoteFile(bytes);
     final times = await _notes.noteTimes(noteId);
     final version = await _notes.noteHlc(noteId);
-    final warnings = await _materialise(noteId, parsed);
+    final warnings = await _materialise(noteId, parsed, deliberate: deliberate);
     if (times != null) await _notes.setTimes(noteId, created: times.created, edited: times.edited, hlc: version);
     return ImportResult(noteId, parsed.note.title, warnings);
   }
@@ -264,10 +277,10 @@ class NoteFileService {
   /// Writes the files of [parsed] to disk and its content into the note [id]. The files come first, under names of their own (a file
   /// that is left behind by a crash is only waste); then every row of the note is written in one transaction, so the note is either as
   /// it was or all of the new one; and only after the commit are the files of the old rows, that the new rows no longer use, deleted.
-  Future<List<String>> _materialise(String id, ParsedNoteFile parsed) async {
+  Future<List<String>> _materialise(String id, ParsedNoteFile parsed, {required bool deliberate}) async {
     final written = <File>[];
     try {
-      return await _materialiseFiles(id, parsed, written);
+      return await _materialiseFiles(id, parsed, written, deliberate: deliberate);
     } catch (_) {
       // nothing was committed: the files of this attempt are of no use to anyone
       for (final f in written) {
@@ -279,7 +292,7 @@ class NoteFileService {
     }
   }
 
-  Future<List<String>> _materialiseFiles(String id, ParsedNoteFile parsed, List<File> written) async {
+  Future<List<String>> _materialiseFiles(String id, ParsedNoteFile parsed, List<File> written, {required bool deliberate}) async {
     final warnings = [...parsed.warnings];
     final support = (await _support()).path;
     final note = parsed.note;
@@ -404,7 +417,9 @@ class NoteFileService {
               title: a.title,
               duration: Duration(milliseconds: a.durationMs),
               id: a.id,
-              createdAt: a.createdAt));
+              createdAt: a.createdAt,
+              deliberate: deliberate,
+              keepLocal: !deliberate));
         } on ArgumentError {
           warnings.add(tr('A sound with an unusable name was left out'));
         }
@@ -447,7 +462,7 @@ class NoteFileService {
       await _notes.inTransaction((txn) async {
         saved = await _notes.saveNoteIn(txn, copy);
         for (final a in staged) {
-          await sounds!.insertStaged(txn, a);
+          await sounds!.insertStaged(txn, a, forget: deliberate);
         }
         for (final a in parsed.ai) {
           await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt), txn);

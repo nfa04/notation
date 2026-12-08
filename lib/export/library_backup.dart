@@ -650,7 +650,7 @@ class LibraryBackup {
     final db = _db;
     if (!replace) await db.insert('notes', _noteRow(m, id, folder, title: ''), conflictAlgorithm: ConflictAlgorithm.abort);
     try {
-      await _files.restoreInto(id, bytes);
+      await _files.restoreDeliberately(id, bytes);
     } catch (_) {
       if (!replace) await db.delete('notes', where: 'id = ?', whereArgs: [id]);
       rethrow;

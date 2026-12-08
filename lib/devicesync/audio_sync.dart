@@ -8,17 +8,27 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../data/audio_repository.dart';
 import '../data/file_digest.dart';
 import '../data/safe_names.dart';
+import 'hlc.dart';
 
 /// The lecture recordings and their marks between devices, the recordings of one note at a time.
 ///
 /// What is compared is a digest of each note's recordings (their ids, lengths, times) and marks (which moment of which recording each
 /// stroke or text box was written at): a note whose digest differs is sent as a small description (the recordings and the marks) and the
 /// recordings the other device does not hold, which come over in pieces (one is never whole in memory on the line) and are checked by
-/// SHA-256 and length. The marks are merged as a union; of two moments for one element the earlier is kept, on both devices. A
-/// recording keeps its id from the device that made it, so it is the same on every device.
+/// SHA-256 and length. A recording keeps its id from the device that made it, so it is the same on every device.
 ///
-/// A recording that was removed leaves a tombstone ('audio', `<note>/<recording>`) like a note or a card; the devices that see it remove
-/// the recording, and a recording with a tombstone is not taken in again. Titles are not synced after a recording came over.
+/// What can change after a recording came over is merged by versions (hybrid logical clocks, see [Hlc]), the way notes and settings are:
+///  - the **title** (and the recording being there at all, see below) has a version, `hlc`: the later one wins, an equal one is settled
+///    by the larger title, so both devices end on the same;
+///  - the **marks** of a recording are one set with one version, `marks_hlc`: the later set wins as a whole and replaces the other. A union
+///    would bring back a mark that was left out when the marks were saved again (see `AudioRepository.saveMarks`, which replaces the set).
+///    The marks of two recordings never interfere: each has its own set, so two devices that record into one note at once keep both.
+///    (Per-mark tombstones would be more to carry for the same result: the set is written all at once, by whoever recorded it.)
+///
+/// A recording that was removed leaves a tombstone ('audio', `<note>/<recording>`, when) like a note or a card; the devices that see it
+/// remove the recording - unless the recording has a later version than the removal: a recording put in again on purpose (a backup
+/// restored, a note file opened by hand) is later, clears the tombstone and goes to the other devices, and a recording with a tombstone is
+/// otherwise not taken in again.
 ///
 /// A locked note is left out entirely: its sound never leaves a device in plain (a note that is locked has no sound kept, see
 /// `AudioRepository.removeAllFor`). A device whose manifest has no `audio` is an older version: it is sent nothing it does not know.
@@ -60,7 +70,7 @@ class AudioSync {
     final live = <String>{};
     for (final r in await _recordings()) {
       final a = r.audio;
-      (lines[a.noteId] ??= StringBuffer()).write('r|${a.id}|${a.duration.inMilliseconds}|${r.length}|${a.createdAt.millisecondsSinceEpoch}\n');
+      (lines[a.noteId] ??= StringBuffer()).write('r|${a.id}|${a.duration.inMilliseconds}|${r.length}|${a.createdAt.millisecondsSinceEpoch}|${a.hlc}|${a.marksHlc}|${jsonEncode(a.title)}\n');
       live.add('${a.noteId}/${a.id}');
     }
     if (lines.isNotEmpty) {
@@ -71,6 +81,10 @@ class AudioSync {
     }
     return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
   }
+
+  /// Whether the note has a recording here (a row; the file is not looked for).
+  Future<bool> hasRecordings(String noteId) async =>
+      _repo() != null && (await _db.query('note_audio', columns: ['id'], where: "note_id = ? AND kind = 'recording'", whereArgs: [noteId], limit: 1)).isNotEmpty;
 
   /// The ids of the recordings of [noteId] that are whole here (row and file).
   Future<Set<String>> held(String noteId) async => {for (final r in await _recordings(noteId: noteId)) r.audio.id};
@@ -89,7 +103,7 @@ class AudioSync {
       final a = r.audio;
       final f = await _repo()!.fileOf(a);
       if (f == null) continue;
-      out.add({'id': a.id, 't': a.title, 'd': a.duration.inMilliseconds, 'b': r.length, 'c': a.createdAt.millisecondsSinceEpoch, 'sha': await sha256OfFile(f.path)});
+      out.add({'id': a.id, 't': a.title, 'd': a.duration.inMilliseconds, 'b': r.length, 'c': a.createdAt.millisecondsSinceEpoch, 'h': a.hlc, 'mh': a.marksHlc, 'sha': await sha256OfFile(f.path)});
     }
     return {'rec': out, 'marks': marks};
   }
@@ -115,7 +129,9 @@ class AudioSync {
       if (cut <= 0 || cut == id.length - 1) continue;
       final noteId = id.substring(0, cut), audioId = id.substring(cut + 1);
       if (!isSafeId(noteId) || !isSafeId(audioId)) continue;
-      final here = await _db.query('note_audio', columns: ['id'], where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+      final here = await _db.query('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+      // (a recording put in again after the removal is later than it: the removal does not touch it)
+      if (here.isNotEmpty && Hlc.ms(AudioRepository.fromRow(here.single).hlc) > at) continue;
       await _db.insert('sync_tombstones', {'kind': AudioRepository.tombKind, 'id': id, 'deleted_at': at}, conflictAlgorithm: ConflictAlgorithm.ignore);
       if (here.isNotEmpty) {
         await repo.removeSynced(noteId, audioId);
@@ -133,13 +149,19 @@ class AudioSync {
   AudioIntake intake() => AudioIntake._(this);
 }
 
+class _Mark {
+  final String element;
+  final int page, offset;
+  const _Mark(this.element, this.page, this.offset);
+}
+
 class _Pending {
   final String noteId, id, title, sha;
-  final int duration, bytes, created;
+  final int duration, bytes, created, hlc, marksHlc;
   int got = 0;
   File? part;
   IOSink? sink;
-  _Pending(this.noteId, this.id, this.title, this.duration, this.bytes, this.created, this.sha);
+  _Pending(this.noteId, this.id, this.title, this.duration, this.bytes, this.created, this.sha, this.hlc, this.marksHlc);
 }
 
 /// What one meeting (or one run on a cloud folder) takes in: the description of a note's recordings, then the pieces of the files that
@@ -150,8 +172,8 @@ class AudioIntake {
 
   AudioIntake._(this._sync);
 
-  /// Takes in the marks of a note's description and notes down which of its recordings are to come (those not whole here).
-  /// Returns the ids of those.
+  /// Takes in a note's description: what changed of the recordings that are here (a newer title, a newer set of marks) and the marks of
+  /// those that are to come, and notes down which recordings are to come (those not whole here). Returns the ids of those.
   Future<List<String>> meta(String noteId, Object? json) async {
     final repo = _sync._repo();
     if (repo == null || !isSafeId(noteId) || json is! Map) return const [];
@@ -160,41 +182,91 @@ class AudioIntake {
     if (note.isEmpty || note.single['lock_mode'] != 0) return const [];
     if ((await db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', noteId])).isNotEmpty) return const [];
     final tombs = await _sync._tombs();
-    final held = await _sync.held(noteId);
+    final here = {for (final r in await _sync._recordings(noteId: noteId)) r.audio.id: r.audio};
     final recs = json['rec'], marks = json['marks'];
     if (recs is! List || marks is! List || recs.length > AudioSync._maxRecordings || marks.length > AudioSync._maxMarks) return const [];
+    // the marks by recording, as they came (checked one by one; one element has one moment in a set: of two the earlier)
+    final theirMarks = <String, List<_Mark>>{};
+    for (final m in marks) {
+      if (m is! List || m.length != 4) continue;
+      final a = m[0], e = m[1], p = m[2], o = m[3];
+      if (a is! String || e is! String || e.isEmpty || e.length > 300 || p is! int || p < 0 || o is! int || o < 0) continue;
+      final list = theirMarks.putIfAbsent(a, () => []);
+      final at = list.indexWhere((x) => x.element == e);
+      if (at < 0) {
+        list.add(_Mark(e, p, o));
+      } else if (o < list[at].offset) {
+        list[at] = _Mark(e, p, o);
+      }
+    }
     final need = <String>[];
-    final known = <String>{...held};
+    final forget = <String>[];
+    final changes = <Future<void> Function(Transaction txn)>[];
     for (final r in recs) {
       if (r is! Map) continue;
       final id = r['id'], title = r['t'], d = r['d'], b = r['b'], c = r['c'], sha = r['sha'];
       if (id is! String || !isSafeId(id) || title is! String || title.length > 1000 || d is! int || d < 0 || b is! int || b <= 0 || b > AudioSync._maxBytes) continue;
       if (c is! int || sha is! String || !AudioSync._hex.hasMatch(sha)) continue;
-      if (tombs.containsKey(AudioRepository.tombId(noteId, id))) continue;
-      known.add(id);
-      if (held.contains(id)) continue;
-      _pending['$noteId/$id'] = _Pending(noteId, id, title, d, b, c, sha);
-      need.add(id);
+      final h = r['h'] is int ? r['h'] as int : Hlc.fromMs(c);
+      final mh = r['mh'] is int && (r['mh'] as int) >= 0 ? r['mh'] as int : 0;
+      final tomb = tombs[AudioRepository.tombId(noteId, id)];
+      if (tomb != null) {
+        // removed here: it stays so, unless it was put in again after that (a later version than the removal)
+        if (Hlc.ms(h) <= tomb) continue;
+        forget.add(id);
+      }
+      final mine = here[id];
+      final set = theirMarks[id] ?? const <_Mark>[];
+      if (mine == null) {
+        _pending['$noteId/$id'] = _Pending(noteId, id, title, d, b, c, sha, h, mh);
+        need.add(id);
+        changes.add((txn) => _replaceMarks(txn, noteId, id, set));
+        continue;
+      }
+      // a recording that is here: the later title wins (an equal version: the larger title, so that both end on the same), the later set
+      // of marks wins as a whole
+      final order = Hlc.compare(h, mine.hlc);
+      if (order > 0 || (order == 0 && title.compareTo(mine.title) > 0)) {
+        changes.add((txn) async {
+          await txn.update('note_audio', {'title': title, 'hlc': h}, where: 'note_id = ? AND id = ?', whereArgs: [noteId, id]);
+        });
+      }
+      final marksOrder = Hlc.compare(mh, mine.marksHlc);
+      if (marksOrder > 0) {
+        changes.add((txn) async {
+          await _replaceMarks(txn, noteId, id, set);
+          await txn.update('note_audio', {'marks_hlc': mh}, where: 'note_id = ? AND id = ?', whereArgs: [noteId, id]);
+        });
+      } else if (marksOrder == 0) {
+        // the same version with other marks (two devices saved at once): the set with the larger text wins, on both
+        final mineSet = [
+          for (final m in await db.query('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, id])) _Mark(m['element_id'] as String, m['page_index'] as int, m['offset_ms'] as int),
+        ];
+        if (_canon(set).compareTo(_canon(mineSet)) > 0) changes.add((txn) => _replaceMarks(txn, noteId, id, set));
+      }
     }
-    // (marks of a recording that is here or is coming; one element has one moment, the earlier of two)
-    final mine = <String, int>{
-      for (final r in await db.query('audio_marks', columns: ['audio_id', 'element_id', 'offset_ms'], where: 'note_id = ?', whereArgs: [noteId]))
-        '${r['audio_id']}\n${r['element_id']}': r['offset_ms'] as int,
-    };
+    if (changes.isEmpty && forget.isEmpty) return need;
     await db.transaction((txn) async {
-      for (final m in marks) {
-        if (m is! List || m.length != 4) continue;
-        final a = m[0], e = m[1], p = m[2], o = m[3];
-        if (a is! String || !known.contains(a) || e is! String || e.isEmpty || e.length > 300 || p is! int || p < 0 || o is! int || o < 0) continue;
-        final key = '$a\n$e';
-        final was = mine[key];
-        if (was != null && was <= o) continue;
-        await txn.insert('audio_marks', {'note_id': noteId, 'audio_id': a, 'element_id': e, 'page_index': p, 'offset_ms': o}, conflictAlgorithm: ConflictAlgorithm.replace);
-        mine[key] = o;
+      for (final id in forget) {
+        await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(noteId, id)]);
+      }
+      for (final change in changes) {
+        await change(txn);
       }
     });
-    if (marks.isNotEmpty) repo.announceChanged();
+    repo.announceChanged();
     return need;
+  }
+
+  /// A set of marks as text, to tell two sets of one version apart in the same way on both devices.
+  static String _canon(List<_Mark> set) => ([for (final m in set) '${m.element}|${m.page}|${m.offset}']..sort()).join('\n');
+
+  /// Puts [set] in place of the marks of the recording.
+  static Future<void> _replaceMarks(Transaction txn, String noteId, String id, List<_Mark> set) async {
+    await txn.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, id]);
+    for (final m in set) {
+      await txn.insert('audio_marks', {'note_id': noteId, 'audio_id': id, 'element_id': m.element, 'page_index': m.page, 'offset_ms': m.offset}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   /// A piece of a recording that [meta] said was to come. When [last] is set the file is checked and taken; the answer is whether the
@@ -228,12 +300,15 @@ class AudioIntake {
       return false;
     }
     await repo.adoptPart(part,
-        noteId: noteId, id: id, title: p.title, duration: Duration(milliseconds: p.duration), createdAt: DateTime.fromMillisecondsSinceEpoch(p.created));
+        noteId: noteId, id: id, title: p.title, duration: Duration(milliseconds: p.duration), createdAt: DateTime.fromMillisecondsSinceEpoch(p.created), hlc: p.hlc, marksHlc: p.marksHlc);
     return true;
   }
 
-  /// A whole recording (from a cloud folder).
-  Future<bool> whole(String noteId, String id, Uint8List bytes) => piece(noteId, id, bytes, last: true);
+  /// Gives up a recording whose pieces did not all come (one is not up there yet): what was written of it is deleted.
+  Future<void> abandon(String noteId, String id) async {
+    final p = _pending['$noteId/$id'];
+    if (p != null) await _drop(p);
+  }
 
   Future<void> _drop(_Pending p) async {
     _pending.remove('${p.noteId}/${p.id}');

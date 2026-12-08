@@ -705,12 +705,16 @@ class _DigestSink implements Sink<Digest> {
   void close() {}
 }
 
-/// A digest of what a note file holds, the same for two files that [sameNoteContent] takes for the same; null for anything that is
-/// not a note file.
+/// Whether the entry [name] of a note file is a sound: those do not count when two note files are compared for the sync (the sounds are
+/// synced on their own, and a note file with them and one without are the same note: see `AudioSync`).
+bool _isSoundEntry(String name) => name.startsWith('media/audio/');
+
+/// A digest of what a note file holds, the same for two files that [sameNoteContent] takes for the same (the sounds are not counted);
+/// null for anything that is not a note file.
 String? noteContentDigest(Uint8List bytes) {
   try {
     final x = decodeZipLimited(bytes);
-    final files = {for (final f in x.files) if (f.isFile) f.name: f};
+    final files = {for (final f in x.files) if (f.isFile && !_isSoundEntry(f.name)) f.name: f};
     final out = _DigestSink();
     final sink = sha256.startChunkedConversion(out);
     for (final name in files.keys.toList()..sort()) {
@@ -720,6 +724,7 @@ String? noteContentDigest(Uint8List bytes) {
         final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
           ..remove('exportedAt')
           ..remove('ai')
+          ..remove('audio')
           ..remove('ink');
         final note = (m['note'] as Map?)?.cast<String, Object?>();
         if (note != null) {
@@ -747,13 +752,14 @@ String? noteContentDigest(Uint8List bytes) {
 bool sameNoteContent(Uint8List a, Uint8List b) {
   try {
     final x = decodeZipLimited(a), y = decodeZipLimited(b);
-    final xs = {for (final f in x.files) if (f.isFile) f.name: f}, ys = {for (final f in y.files) if (f.isFile) f.name: f};
+    final xs = {for (final f in x.files) if (f.isFile && !_isSoundEntry(f.name)) f.name: f}, ys = {for (final f in y.files) if (f.isFile && !_isSoundEntry(f.name)) f.name: f};
     if (xs.length != ys.length || !xs.keys.every(ys.containsKey)) return false;
     String manifest(ArchiveFile f) {
       final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
         ..remove('exportedAt')
         ..remove('ai')
-          ..remove('ink');
+        ..remove('audio')
+        ..remove('ink');
       final note = (m['note'] as Map?)?.cast<String, Object?>();
       if (note != null) {
         note

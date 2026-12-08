@@ -426,6 +426,7 @@ class SyncSession {
         return SyncOutcome(SyncEnd.done, peerId: peerId, peerName: peerName, rotated: true);
       }
       final theirs = SyncManifest.fromJson((await _next('manifest'))['m'] as Map);
+      _peerAudio = theirs.audio != null;
       library.deferredIds.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);
@@ -487,7 +488,7 @@ class SyncSession {
         if (info == null) continue;
         final wantsData = (e.value as Map)['data'] == true;
         final cut = sliced[e.key];
-        final bytes = wantsData ? (cut?.slim ?? await library.noteBytes(e.key)) : null;
+        final bytes = wantsData ? (cut?.slim ?? await library.noteBytes(e.key, withRecordings: !_peerAudio)) : null;
         if (wantsData && bytes == null) continue; // locked or gone meanwhile
         await _send({'t': 'note', 'n': info.toJson(), 'data': wantsData, 'meta': (e.value as Map)['meta'] == true, if (!wantsData) 'title': await library.noteTitle(e.key), if (bytes != null) 'bytes': base64.encode(bytes), if (cut != null) 'blobs': cut.refs});
         onProgress?.call(tr('Sending notes...'), wantNotes.isEmpty ? null : ++given / wantNotes.length);
@@ -642,6 +643,10 @@ class SyncSession {
 
   // ---- big files (see [BlobExchange])
 
+  /// Whether the other device syncs the lecture recordings itself (its manifest has `audio`): then they are not put in the note files
+  /// sent to it; an older device gets them in the note file, which is its only way to have the sound.
+  bool _peerAudio = false;
+
   /// What this meeting takes in of lecture recordings (see AudioSync).
   late final AudioIntake _audioIn = library.audio.intake();
 
@@ -692,7 +697,7 @@ class SyncSession {
     for (final e in wantNotes.entries) {
       if ((e.value as Map)['data'] != true) continue;
       if (await library.noteInfo(e.key) == null) continue;
-      final bytes = await library.noteBytes(e.key);
+      final bytes = await library.noteBytes(e.key, withRecordings: !_peerAudio);
       if (bytes == null || bytes.length < BlobExchange.splitMin) continue;
       final split = await splitApart(bytes);
       if (split == null) continue;
@@ -739,7 +744,7 @@ class SyncSession {
     for (final e in sliced.entries) {
       final todo = {for (final r in e.value.refs.values) if (needed.contains(r['h']) && !sent.contains(r['h'])) r['h']! as String};
       if (todo.isEmpty) continue;
-      final bytes = await library.noteBytes(e.key);
+      final bytes = await library.noteBytes(e.key, withRecordings: !_peerAudio);
       final split = bytes == null ? null : await splitApart(bytes);
       final have = {if (split != null) for (final b in split.blobs) b.hash: b.bytes};
       for (final h in todo) {

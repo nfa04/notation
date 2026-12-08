@@ -7,6 +7,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../audio/sound_marks.dart';
 import '../audio/wav.dart';
+import '../devicesync/hlc.dart';
+import '../util/whole_number.dart';
 import 'note_repository.dart';
 import 'repo_changes.dart';
 import 'safe_names.dart';
@@ -33,7 +35,10 @@ class NoteAudio {
   final int bytes;
   final DateTime createdAt;
 
-  const NoteAudio({required this.id, required this.noteId, required this.kind, required this.title, required this.file, required this.duration, required this.bytes, required this.createdAt});
+  /// The sync's versions (see `Hlc`) of the title together with the recording being there, and of the whole set of its marks (0: none was saved).
+  final int hlc, marksHlc;
+
+  const NoteAudio({required this.id, required this.noteId, required this.kind, required this.title, required this.file, required this.duration, required this.bytes, required this.createdAt, this.hlc = 0, this.marksHlc = 0});
 }
 
 /// A sound whose file is written and whose row is not yet in the database (see [AudioRepository.stage]).
@@ -84,6 +89,8 @@ class AudioRepository {
         duration: Duration(milliseconds: r['duration_ms'] as int),
         bytes: r['bytes'] as int,
         createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+        hlc: r['hlc'] == null ? Hlc.fromMs(r['created_at'] as int) : wholeNumber(r['hlc']),
+        marksHlc: r['marks_hlc'] == null ? 0 : wholeNumber(r['marks_hlc']),
       );
 
   /// The sounds of the note, the first made first.
@@ -107,7 +114,7 @@ class AudioRepository {
 
   /// Keeps [wav] (a WAV file) with the note. [id] is given when a note file brings its sounds along (the same id again replaces it).
   Future<NoteAudio> add(String noteId, Uint8List wav, {AudioKind kind = AudioKind.recording, String title = '', Duration? duration, String? id, DateTime? createdAt}) async {
-    final staged = await stage(noteId, wav, kind: kind, title: title, duration: duration, id: id, createdAt: createdAt);
+    final staged = await stage(noteId, wav, kind: kind, title: title, duration: duration, id: id, createdAt: createdAt, deliberate: id == null);
     await _db.insert('note_audio', staged.row, conflictAlgorithm: ConflictAlgorithm.replace);
     return announce(staged, fromFile: id != null);
   }
@@ -115,7 +122,14 @@ class AudioRepository {
   /// The first half of [add]: writes the file of the sound and gives its row (and the file, and whether it was there before), which is
   /// not in the database yet. A note file that is being opened writes all its sounds this way, and their rows in one transaction with
   /// the rest of the note.
-  Future<StagedAudio> stage(String noteId, Uint8List wav, {AudioKind kind = AudioKind.recording, String title = '', Duration? duration, String? id, DateTime? createdAt}) async {
+  ///
+  /// The row gets a version (`hlc`) of its title: a new sound, or one a person puts in on purpose ([deliberate]: a backup or a note file
+  /// opened by hand), gets one made now, which is later than the removal of a sound of the same id (the sound then comes back, see
+  /// `AudioSync`); a sound a sync note file brings along has the version of the time it was made, so that a removal of it still wins -
+  /// or, when this device holds the sound already and [keepLocal] is set (that is what the sync does), the version and the title it has,
+  /// so that a rename is not undone by an old file. A sound that replaces one of the same id otherwise is a change: a later version.
+  Future<StagedAudio> stage(String noteId, Uint8List wav,
+      {AudioKind kind = AudioKind.recording, String title = '', Duration? duration, String? id, DateTime? createdAt, bool deliberate = false, bool keepLocal = false}) async {
     final newId = id ?? NoteRepository.newId();
     // both become parts of a path, and a note file of somebody else names its sounds
     if (!isSafeId(noteId) || !isSafeId(newId)) throw ArgumentError('A sound needs a plain note id and sound id (letters, digits, - and _).');
@@ -126,21 +140,47 @@ class AudioRepository {
     await file.writeAsBytes(wav, flush: true);
     final length = duration ?? readWavInfo(wav)?.duration ?? Duration.zero;
     final at = createdAt ?? DateTime.now();
+    var version = deliberate ? Hlc.tick(null) : Hlc.fromMs(at.millisecondsSinceEpoch);
+    int? marksVersion;
+    var name0 = title;
+    if (id != null && existed) {
+      final was = await _db.query('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, newId]);
+      if (was.isNotEmpty) {
+        final old = fromRow(was.single);
+        marksVersion = old.marksHlc == 0 ? null : old.marksHlc;
+        if (keepLocal) {
+          version = old.hlc;
+          name0 = old.title;
+        } else {
+          version = Hlc.tick(old.hlc);
+        }
+      }
+    }
     final row = <String, Object?>{
       'id': newId,
       'note_id': noteId,
       'kind': kind.name,
-      'title': title,
+      'title': name0,
       'file': name,
       'duration_ms': length.inMilliseconds,
       'bytes': wav.length,
       'created_at': at.millisecondsSinceEpoch,
+      'hlc': version,
+      'marks_hlc': marksVersion,
     };
-    return StagedAudio(NoteAudio(id: newId, noteId: noteId, kind: kind, title: title, file: name, duration: length, bytes: wav.length, createdAt: at), row, file, existed);
+    return StagedAudio(NoteAudio(id: newId, noteId: noteId, kind: kind, title: name0, file: name, duration: length, bytes: wav.length, createdAt: at, hlc: version, marksHlc: marksVersion ?? 0), row, file, existed);
   }
 
   /// Writes the row of a [stage]d sound inside the transaction [txn] of the caller.
-  Future<void> insertStaged(DatabaseExecutor txn, StagedAudio staged) => txn.insert('note_audio', staged.row, conflictAlgorithm: ConflictAlgorithm.replace);
+  ///
+  /// With [forget] (a person put the note file in on purpose), a recording that was removed here before is no longer: its tombstone goes,
+  /// so that the clean-up after a sync keeps it and the other devices take it back (its version is later than the removal).
+  Future<void> insertStaged(DatabaseExecutor txn, StagedAudio staged, {bool forget = false}) async {
+    await txn.insert('note_audio', staged.row, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (forget && staged.audio.kind == AudioKind.recording) {
+      await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [tombKind, tombId(staged.audio.noteId, staged.audio.id)]);
+    }
+  }
 
   /// The second half of [add], once the row of a [stage]d sound is in the database: tells the screens.
   NoteAudio announce(StagedAudio staged, {required bool fromFile}) {
@@ -151,8 +191,15 @@ class AudioRepository {
   }
 
   /// Keeps which moment of the sound [audioId] each of [marks] (the strokes and text boxes written while it was recorded) belongs to.
+  ///
+  /// The marks of a recording are one set: saving them again replaces it, and the set has a version (`marks_hlc`) that the sync compares, so
+  /// that the newer set wins as a whole on every device (a mark left out of it does not come back from a device that still has it).
   Future<void> saveMarks(String noteId, String audioId, Iterable<SoundMark> marks) async {
+    final rows = await _db.query('note_audio', columns: ['marks_hlc'], where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
     final batch = _db.batch();
+    if (rows.isNotEmpty) {
+      batch.update('note_audio', {'marks_hlc': Hlc.tick(rows.single['marks_hlc'] == null ? null : wholeNumber(rows.single['marks_hlc']))}, where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+    }
     batch.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, audioId]);
     for (final m in marks) {
       batch.insert('audio_marks', {'note_id': noteId, 'audio_id': audioId, 'element_id': m.elementId, 'page_index': m.page, 'offset_ms': m.offsetMs},
@@ -179,7 +226,10 @@ class AudioRepository {
   Future<Uint8List?> bytesOf(NoteAudio audio) async => (await fileOf(audio))?.readAsBytes();
 
   Future<void> rename(NoteAudio audio, String title) async {
-    await _db.update('note_audio', {'title': title.trim()}, where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
+    final rows = await _db.query('note_audio', columns: ['hlc', 'created_at'], where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
+    if (rows.isEmpty) return;
+    final was = rows.single['hlc'] == null ? Hlc.fromMs(rows.single['created_at'] as int) : wholeNumber(rows.single['hlc']);
+    await _db.update('note_audio', {'title': title.trim(), 'hlc': Hlc.tick(was)}, where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
     _changed();
   }
 
@@ -223,13 +273,13 @@ class AudioRepository {
 
   /// Takes a sound that came from another device: [part] (made by [partFile]) becomes the file of the sound, and its row is written. The
   /// recording is not announced as new (it was not made here).
-  Future<NoteAudio> adoptPart(File part, {required String noteId, required String id, required String title, required Duration duration, required DateTime createdAt}) async {
+  Future<NoteAudio> adoptPart(File part, {required String noteId, required String id, required String title, required Duration duration, required DateTime createdAt, required int hlc, int marksHlc = 0}) async {
     final name = p.join(noteId, '$id.wav');
     final target = await _fileFor(name);
     if (target == null) throw ArgumentError('A sound needs a plain note id and sound id (letters, digits, - and _).');
     await part.rename(target.path);
     final length = await target.length();
-    final row = {'id': id, 'note_id': noteId, 'kind': AudioKind.recording.name, 'title': title, 'file': name, 'duration_ms': duration.inMilliseconds, 'bytes': length, 'created_at': createdAt.millisecondsSinceEpoch};
+    final row = {'id': id, 'note_id': noteId, 'kind': AudioKind.recording.name, 'title': title, 'file': name, 'duration_ms': duration.inMilliseconds, 'bytes': length, 'created_at': createdAt.millisecondsSinceEpoch, 'hlc': hlc, 'marks_hlc': marksHlc == 0 ? null : marksHlc};
     await _db.insert('note_audio', row, conflictAlgorithm: ConflictAlgorithm.replace);
     _changed();
     return fromRow(row);

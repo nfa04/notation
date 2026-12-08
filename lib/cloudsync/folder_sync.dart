@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:math' show min;
 import 'dart:typed_data';
 
@@ -67,8 +68,8 @@ typedef _Theirs = ({
   /// The files of the evidence rows (note -> file).
   Map<String, String> masteryFiles,
 
-  /// The lecture recordings: note -> the file of the description (recordings and marks) and the file of each recording (by its id).
-  Map<String, ({String file, Map<String, String> recordings})> audioFiles,
+  /// The lecture recordings: note -> the file of the description (recordings and marks) and the pieces of each recording (by its id).
+  Map<String, ({String file, Map<String, ({String file, int pieces})> recordings})> audioFiles,
 
   /// The big files kept apart from a note file: note -> name in the note file -> where it is, its hash and its length.
   Map<String, Map<String, ({String file, String hash, int length})>> blobs,
@@ -91,6 +92,16 @@ class FolderSync {
   static const _kPublished = 'cloud_published';
   static const _kPublishedMode = 'cloud_published_mode';
   static const _kPublishedHash = 'cloud_published_hash';
+
+  /// Which devices of the folder sync the lecture recordings themselves (their manifest has `audio`): device -> yes/no, as last read.
+  static const _kAudioDevices = 'cloud_audio_devices';
+
+  /// How big a piece of a recording is in the folder: a recording is up there as files of this size (the last one is shorter), each
+  /// sealed on its own, so that no more than one piece is in memory at a time, up or down.
+  static const audioPieceBytes = 4 * 1024 * 1024;
+
+  /// The most pieces one recording may have (2 GB, the most a recording is taken in at, see `AudioSync`).
+  static const maxAudioPieces = 2 * 1024 * 1024 * 1024 ~/ audioPieceBytes + 1;
   static const formatVersion = 1;
 
   /// What a manifest says when notes in it are kept without their big files (see [_splitMin]): a device of an older version refuses it
@@ -201,7 +212,8 @@ class FolderSync {
   String _deckName(String source, String digest) => encrypted ? 'k/${_mac('cards:$source:$digest').substring(0, 24)}' : 'k/${_mac('cards:$source').substring(0, 16)}.$digest.json';
   String _masteryName(String noteId, String digest) => encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json';
   String _audioMetaName(String noteId, String digest) => encrypted ? 'a/${_mac('audio:$noteId:$digest').substring(0, 24)}' : 'a/${_mac('audio:$noteId').substring(0, 16)}.$digest.json';
-  String _recordingName(String noteId, String id) => encrypted ? 'r/${_mac('rec:$noteId:$id').substring(0, 24)}' : 'r/${_mac('rec:$noteId:$id').substring(0, 24)}.wav';
+  /// The name of a recording in the folder; its pieces are `<name>.<n>` (written once: the sound of a recording does not change).
+  String _recordingName(String noteId, String id) => 'r/${_mac('rec:$noteId:$id').substring(0, 24)}';
   String _cardPictureName(String id) => encrypted ? 'q/${_mac('cardpic:$id').substring(0, 24)}' : 'q/$id.png';
 
   String _imageName(String id, int at, String ext) => encrypted ? 'f/${_mac('image:$id:$at').substring(0, 24)}' : 'f/${_safe(id)}.$at.${_safe(ext)}';
@@ -302,6 +314,17 @@ class FolderSync {
         unreadable[d.id] = e;
       }
     }
+    // (which devices sync the lecture recordings, kept for the runs that do not read their manifests again)
+    final audioDevices = await _readAudioDevices();
+    var audioChanged = false;
+    for (final e in read.entries) {
+      final theirs = e.value;
+      if (theirs != null && audioDevices[e.key] != (theirs.manifest.audio != null)) {
+        audioDevices[e.key] = theirs.manifest.audio != null;
+        audioChanged = true;
+      }
+    }
+    if (audioChanged) await settings.set('$keyPrefix$_kAudioDevices', jsonEncode(audioDevices));
     int newest(String id) =>
         read[id]?.manifest.allNotes.fold<int>(
           0,
@@ -358,7 +381,7 @@ class FolderSync {
     final refs = theirs.blobs[noteId];
     if (refs == null || refs.isEmpty) return slim;
     final parts = <String, Uint8List>{};
-    final here = await library.noteInfo(noteId) == null ? null : await library.files.exportBytes(noteId);
+    final here = await library.noteInfo(noteId) == null ? null : await library.files.exportBytes(noteId, recordings: false);
     final lengths = {for (final r in refs.values) r.length};
     final Map<String, Uint8List> mine = here == null ? const {} : await _attachmentsApart(here, lengths);
     for (final e in refs.entries) {
@@ -452,7 +475,8 @@ class FolderSync {
                 file: (e.value as Map)['f'] as String,
                 recordings: {
                   for (final r in ((e.value as Map)['r'] as Map? ?? const {}).entries)
-                    if (r.key is String && r.value is String) r.key as String: r.value as String,
+                    if (r.key is String && r.value is Map && (r.value as Map)['f'] is String && (r.value as Map)['n'] is int && ((r.value as Map)['n'] as int) > 0 && ((r.value as Map)['n'] as int) <= maxAudioPieces)
+                      r.key as String: (file: (r.value as Map)['f'] as String, pieces: (r.value as Map)['n'] as int),
                 },
               ),
         },
@@ -679,15 +703,28 @@ class FolderSync {
           final plain = await _unwrap(raw, '$dir/${files.file}', sealed: theirs.sealed);
           final need = await intake.meta(noteId, jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain)));
           for (final id in need) {
-            final file = files.recordings[id];
-            final bytes = file == null ? null : await folder.read('$dir/$file');
-            if (file == null || bytes == null) {
-              _incomplete = true;
-              continue;
+            final rec = files.recordings[id];
+            var whole = rec != null;
+            // piece by piece: each is read, opened and written to the .part file before the next is read (one piece in memory)
+            for (var i = 0; rec != null && i < rec.pieces; i++) {
+              if (stop?.call() ?? false) {
+                whole = false;
+                break;
+              }
+              final path = '$dir/${rec.file}.$i';
+              final bytes = await folder.read(path);
+              if (bytes == null) {
+                whole = false;
+                break;
+              }
+              var body = await _unwrap(bytes, path, sealed: theirs.sealed);
+              if (theirs.sealed) body = await unpackMessage(body);
+              await intake.piece(noteId, id, body, last: i == rec.pieces - 1);
             }
-            var body = await _unwrap(bytes, '$dir/$file', sealed: theirs.sealed);
-            if (theirs.sealed) body = await unpackMessage(body);
-            await intake.whole(noteId, id, body);
+            if (!whole) {
+              await intake.abandon(noteId, id);
+              _incomplete = true; // not up there (yet): the next run
+            }
           }
           taken++;
         } catch (err, st) {
@@ -704,6 +741,55 @@ class FolderSync {
   }
 
   // ---- publishing
+
+  /// Writes the file of a recording into the folder as pieces `<name>.<n>` of [audioPieceBytes], each sealed on its own (when sealing) -
+  /// the file is read as a stream and only one piece is ever in memory. Answers how many pieces, or null when [stop] said stop between two.
+  Future<int?> _putPieces(File file, String name, String dir, bool Function()? stop) async {
+    var n = 0;
+    final buffer = BytesBuilder(copy: false);
+    Future<bool> flush() async {
+      if (stop?.call() ?? false) return false;
+      final path = '$dir/$name.$n';
+      final piece = buffer.takeBytes();
+      await folder.write(path, await _wrap(encrypted ? await packMessage(piece) : piece, path));
+      n++;
+      return true;
+    }
+
+    await for (final read in file.openRead()) {
+      final chunk = read is Uint8List ? read : Uint8List.fromList(read);
+      var from = 0;
+      while (from < chunk.length) {
+        final take = min(chunk.length - from, audioPieceBytes - buffer.length);
+        buffer.add(Uint8List.sublistView(chunk, from, from + take));
+        from += take;
+        if (buffer.length >= audioPieceBytes && !await flush()) return null;
+      }
+    }
+    if (buffer.length > 0 || n == 0) {
+      if (!await flush()) return null;
+    }
+    return n;
+  }
+
+  /// Whether every other device of the folder is known to sync the lecture recordings (so that they need not be in the note files).
+  Future<bool> _recordingsApart(SyncManifest mine) async {
+    if (plainOnly || mine.audio == null) return false;
+    final others = _others;
+    if (others.isEmpty) return false;
+    final known = await _readAudioDevices();
+    return others.every((d) => known[d.id] == true);
+  }
+
+  Future<Map<String, bool>> _readAudioDevices() async {
+    try {
+      final text = await settings.get('$keyPrefix$_kAudioDevices');
+      if (text == null) return {};
+      return {for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && e.value is bool) e.key as String: e.value as bool};
+    } catch (_) {
+      return {};
+    }
+  }
 
   Future<Map<String, Map<String, Object?>>> _readPublished() async {
     try {
@@ -742,9 +828,15 @@ class FolderSync {
     final failed = <String>{};
     final nextPublished = <String, Map<String, Object?>>{};
     final toWrite = <SyncNote>[];
+    // The lecture recordings go up on their own (pieces in r/); they are left out of the note files only when that is safe for every
+    // device that reads the folder: each of the other devices has said, in its manifest, that it syncs them. One that has not (an older
+    // version, one never heard from) could not get the sound any other way, so the note files keep it then. A note file published without
+    // them is written again with them when such a device turns up (`s` is false in what was published).
+    final soundApart = await _recordingsApart(manifest);
+    final recorded = manifest.audio?.keys.toSet() ?? const <String>{};
     for (final n in manifest.allNotes) {
       final have = published['n:${n.id}'];
-      if (have != null && have['v'] == n.version && have['f'] is String) {
+      if (have != null && have['v'] == n.version && have['f'] is String && !(have['s'] == false && !soundApart && recorded.contains(n.id))) {
         noteFiles[n.id] = have['f'] as String;
         nextPublished['n:${n.id}'] = have;
         if (have['b'] is Map) {
@@ -759,7 +851,7 @@ class FolderSync {
     // (the first goes on its own: it makes the directories, which several uploads at once could each try to do)
     Future<String?> upload(SyncNote n) async {
       try {
-      final bytes = await library.noteBytes(n.id);
+      final bytes = await library.noteBytes(n.id, withRecordings: !soundApart);
       if (bytes == null) return null; // locked or gone meanwhile
       var body = bytes;
       if (encrypted && !plainOnly && !n.locked && bytes.length >= _splitMin) {
@@ -804,7 +896,7 @@ class FolderSync {
       } else if (r.value != null) {
         put++;
         noteFiles[n.id] = r.value!;
-        nextPublished['n:${n.id}'] = {'v': n.version, 'f': r.value, if (blobRefs[n.id] != null) 'b': blobRefs[n.id]};
+        nextPublished['n:${n.id}'] = {'v': n.version, 'f': r.value, if (blobRefs[n.id] != null) 'b': blobRefs[n.id], if (soundApart && recorded.contains(n.id)) 's': false};
       }
     }
     // the graphs: one file each, written again when the graph was made again or renamed
@@ -933,19 +1025,34 @@ class FolderSync {
           continue;
         }
         final before = published['a:$noteId']?['r'];
-        final recs = <String, String>{if (before is Map) for (final e in before.entries) if (e.key is String && e.value is String) e.key as String: e.value as String};
-        final now = <String, String>{};
+        final recs = <String, Map<String, Object?>>{
+          if (before is Map)
+            for (final e in before.entries)
+              if (e.key is String && e.value is Map) e.key as String: (e.value as Map).cast<String, Object?>(),
+        };
+        final now = <String, Map<String, Object?>>{};
+        var halted = false;
         for (final r in meta['rec'] as List) {
           final id = (r as Map)['id'] as String;
           final name = _recordingName(noteId, id);
-          if (recs[id] != name) {
-            final file = await library.audio.fileOf(noteId, id);
-            if (file == null) continue;
-            final bytes = await file.readAsBytes();
-            await folder.write('$dir/$name', await _wrap(encrypted ? await packMessage(bytes) : bytes, '$dir/$name'));
-            put++;
+          final have = recs[id];
+          if (have != null && have['f'] == name && have['n'] is int) {
+            now[id] = have;
+            continue;
           }
-          now[id] = name;
+          final file = await library.audio.fileOf(noteId, id);
+          if (file == null) continue;
+          final pieces = await _putPieces(file, name, dir, stop);
+          if (pieces == null) {
+            halted = true;
+            break;
+          }
+          put += pieces;
+          now[id] = {'f': name, 'n': pieces};
+        }
+        if (halted) {
+          failedAudio.add(noteId); // (stopped between two pieces: the next run writes it again)
+          continue;
         }
         final name = _audioMetaName(noteId, digest);
         final body = Uint8List.fromList(utf8.encode(jsonEncode({'rec': [for (final r in meta['rec'] as List) if (now.containsKey((r as Map)['id'])) r], 'marks': meta['marks']})));
@@ -1032,7 +1139,10 @@ class FolderSync {
     // listed then, and an idle run - most of them - asks for nothing but the manifests of the others.
     if (put > 0) {
       final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values,
-        for (final a in audioFiles.values) ...[a['f'] as String, ...(a['r'] as Map).values.cast<String>()],
+        for (final a in audioFiles.values) ...[
+          a['f'] as String,
+          for (final r in (a['r'] as Map).values) for (var i = 0; i < ((r as Map)['n'] as int); i++) '${r['f']}.$i',
+        ],
         for (final p in cardPicFiles.values) p['f'] as String,
         ...images.values.map((i) => i.file),
         for (final refs in blobRefs.values) for (final ref in refs.values) ref['f'] as String,};

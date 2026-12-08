@@ -415,10 +415,17 @@ rule: it needs this button. For a lecture, rules on *A note is closed* in a fold
 
 The recordings and their marks follow the note to the person's other devices (a lecture recorded on the tablet plays, with its lit lines, on the laptop),
 by device sync and through a cloud folder alike. A recording keeps its id, so it is the same on every device; its file comes over in pieces and is checked
-by SHA-256 and length, and only the files the other device lacks are sent. Removing a recording on one device removes it on the others. Recordings of a
-locked note are never sent, and a device of an older version is sent nothing it would not understand (its manifest has no `audio`). A title changed
-afterwards is not synced, and nothing is merged within one recording's marks but the union (the earlier moment of an element wins). (`lib/devicesync/audio_sync.dart`,
-tombstones of kind `audio`, tests in `test/devicesync/audio_sync_test.dart`.)
+by SHA-256 and length, and only the files the other device lacks are sent. Through a cloud folder a recording is up there as pieces of 4 MB, each sealed
+on its own, read and written one at a time, so that neither end ever holds the whole file in memory. A title changed on another device (a rename) reaches
+the others: the later change wins, by the same clock the notes use. The marks of a recording are one set that is saved as a whole, and the later set wins
+as a whole - a mark left out when the marks were saved again does not come back from the other device - while two devices that record into one note at
+once keep both recordings, each with its own marks. Removing a recording on one device removes it on the others, unless it was put in again afterwards
+(opening a note file or restoring a backup on purpose brings a removed recording back and sends it on). Recordings of a locked note are never sent, and a
+device of an older version is sent nothing it would not understand (its manifest has no `audio`). The sound is not sent twice: the note files of a sync
+leave the recordings out when the other device syncs them itself, and a note file without a recording never removes the one that is here; a device of
+an older version gets the sound inside the note file as before, and in a cloud folder the note files keep it for as long as one device of the folder is
+not known to sync recordings (exports, shares and backups always carry it). (`lib/devicesync/audio_sync.dart`, tombstones of kind `audio`, tests in
+`test/devicesync/audio_sync_test.dart`.)
 
 ### Notes that say the same
 

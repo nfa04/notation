@@ -34,6 +34,18 @@ class MemoryCloudFolder implements CloudFolder {
   int listings = 0;
   int inFlight = 0, maxInFlight = 0;
 
+  /// The largest file read or written so far (a file is whole in memory at both ends, so this is what one request buffers), and the
+  /// largest one under each top directory of the folder's paths (`dir/sub/name`: by `sub`).
+  int maxPayload = 0;
+  final Map<String, int> maxPayloadBy = {};
+
+  void _seen(String path, int length) {
+    if (length > maxPayload) maxPayload = length;
+    final parts = path.split('/');
+    final sub = parts.length > 2 ? parts[1] : '';
+    if (length > (maxPayloadBy[sub] ?? 0)) maxPayloadBy[sub] = length;
+  }
+
   /// How long every request takes (a service on the other side of the world).
   Duration latency = Duration.zero;
 
@@ -66,7 +78,9 @@ class MemoryCloudFolder implements CloudFolder {
   @override
   Future<Uint8List?> read(String path) async {
     await _wait();
-    return files[path];
+    final got = files[path];
+    if (got != null) _seen(path, got.length);
+    return got;
   }
 
   @override
@@ -81,6 +95,7 @@ class MemoryCloudFolder implements CloudFolder {
       failWriteAfter = left - 1;
     }
     writes++;
+    _seen(path, bytes.length);
     files[path] = Uint8List.fromList(bytes);
     _version[path] = ++_tick;
   }

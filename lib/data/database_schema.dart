@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 73;
+const int schemaVersion = 74;
 
 const List<String> createStatements = [
   _createFolders,
@@ -325,6 +325,8 @@ const String _createNoteAudio = '''
     duration_ms INTEGER NOT NULL DEFAULT 0,
     bytes       INTEGER NOT NULL DEFAULT 0,
     created_at  INTEGER NOT NULL,
+    hlc         INTEGER,                          -- the sync's version of the title and of the recording being there (see Hlc); NULL: created_at as an Hlc
+    marks_hlc   INTEGER,                          -- the sync's version of the whole set of its marks (audio_marks); NULL: none was ever saved
     PRIMARY KEY (note_id, id)
   )
   ''';
@@ -989,6 +991,9 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // a recording has a version of its title and one of its set of marks, so that a rename and a removed mark reach the other devices
+  // (made first if a database somehow lacks the table; then it has the columns already, and a database that has them skips them)
+  73: [_createNoteAudio, 'ALTER TABLE note_audio ADD COLUMN hlc INTEGER', 'ALTER TABLE note_audio ADD COLUMN marks_hlc INTEGER'],
   // the evidence log of what is known (quiz answers, mock exam marks)
   72: [_createMasteryLog, _indexMasteryLog],
   // typed properties of notes (the saved views are settings: `view:<id>`). (made if absent: a database that somehow lacks the notes table still gets it)

@@ -897,7 +897,10 @@ class SyncLibrary {
     return _syncNote(rows.single, marks, await _lineageOf(id), locked: locked);
   }
 
-  Future<Uint8List?> noteBytes(String id) async {
+  /// The note file of [id] to send. The lecture recordings are left out of it - they travel on their own (see `AudioSync`), and the other
+  /// device would get them twice - unless the device it is for does not sync them ([withRecordings]: an older version, whose only way to
+  /// get the sound is the note file). What is remembered of the content never has them (the sounds do not count, see `noteContentDigest`).
+  Future<Uint8List?> noteBytes(String id, {bool withRecordings = false}) async {
     if (await isStub(id)) return null; // (a note that is only listed here has no content to give)
     if (await notes.locks.lockModeOf(id) != 0) {
       // a locked note gives its sealed lock and nothing else (an open one first has its encrypted copy brought up to its last save)
@@ -907,10 +910,11 @@ class SyncLibrary {
       return SealedLock.sendable(lock) ? SealedLock.encode(lock!) : null;
     }
     final before = await notes.noteHlc(id);
-    final bytes = await files.exportBytes(id);
+    final bytes = await files.exportBytes(id, recordings: false);
     // (the content is set down against the version only when the note did not change while it was read)
     if (bytes != null && before != null && before == await notes.noteHlc(id)) await _rememberContent(id, before, bytes);
-    return bytes;
+    if (bytes == null || !withRecordings || !await audio.hasRecordings(id)) return bytes;
+    return files.exportBytes(id);
   }
 
   /// How many versions of a note have their content remembered.
@@ -946,7 +950,7 @@ class SyncLibrary {
     if (agreed == null) return false;
     final rows = await _db.query('sync_digest', where: 'id = ? AND version = ?', whereArgs: [id, agreed]);
     if (rows.isEmpty) return false;
-    final here = await files.exportBytes(id);
+    final here = await files.exportBytes(id, recordings: false);
     return here != null && noteContentDigest(here) == rows.single['digest'];
   }
 
@@ -1188,7 +1192,7 @@ class SyncLibrary {
     try {
       final base = await baseOf(peer, id);
       if (base == null) return null;
-      final local = await files.exportBytes(id);
+      final local = await files.exportBytes(id, recordings: false);
       if (local == null) return null;
       return NoteMerge.merge(base: base, local: local, theirs: theirs);
     } catch (e, st) {
@@ -1255,7 +1259,7 @@ class SyncLibrary {
     final copyId = SyncLibrary.copyId(info.id, info.version);
     if ((await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [copyId])).isNotEmpty) return;
     if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', copyId])).isNotEmpty) return;
-    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId);
+    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId, deliberate: false);
     final title = ((await _db.query('notes', columns: ['title'], where: 'id = ?', whereArgs: [copy.noteId])).single['title'] as String?) ?? '';
     await _db.update('notes', {'title': '${title.isEmpty ? tr('Untitled') : title} (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
     await notes.setTimes(copy.noteId,
@@ -1316,7 +1320,7 @@ class SyncLibrary {
 
   /// Whether the note [id] here is the same as the note file [bytes].
   Future<bool> _same(String id, Uint8List bytes) async {
-    final here = await files.exportBytes(id);
+    final here = await files.exportBytes(id, recordings: false);
     return here != null && sameNoteContent(here, bytes);
   }
 
@@ -1333,7 +1337,7 @@ class SyncLibrary {
     if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', copyId])).isNotEmpty) return;
     final bytes = await files.exportBytes(id);
     if (bytes == null) return;
-    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId);
+    final copy = await files.importBytes(bytes, folderId: folderId, id: copyId, deliberate: false);
     final name = title.isEmpty ? tr('Untitled') : title;
     await _db.update('notes', {'title': '$name (${tr('from before the sync')})'}, where: 'id = ?', whereArgs: [copy.noteId]);
     // its times are those of what it keeps: on every device that keeps it, it is the same note in the same version
