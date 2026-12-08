@@ -975,6 +975,7 @@ const frenchTexts = <String, String>{
   'The model did not make any flashcards. Try again.': 'Le modèle n’a créé aucune carte. Réessayez.',
   'Back to the conversation': 'Retour à la conversation',
   'Flashcards': 'Cartes mémoire',
+  'Recording while you write': "Enregistrement pendant l'écriture",
   'Make flashcards': 'Créer des cartes mémoire',
   'Flashcards from this document': 'Cartes mémoire de ce document',
   'The assistant reads the document and writes questions with answers to practise with. You turn each card over and say whether you knew it.': 'L’assistant lit le document et rédige des questions avec leurs réponses pour s’entraîner. Vous retournez chaque carte et indiquez si vous la connaissiez.',

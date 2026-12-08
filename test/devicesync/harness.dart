@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:notes/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
@@ -43,6 +44,15 @@ class Device {
   final Directory dir;
   Set<String> busy = {};
   late final TestProfile profile;
+
+  /// The sounds kept with notes; only a device that was given them ([withAudio]) syncs lecture recordings.
+  AudioRepository? audio;
+
+  Device withAudio() {
+    audio = AudioRepository(db, root: () async => Directory('${dir.path}/audio'));
+    files.audio = audio;
+    return this;
+  }
 
   Device._(this.name, this.dir);
 
