@@ -63,7 +63,7 @@ void main() {
     expect(planner.plans, isNotEmpty, reason: 'approved (before: $before)');
   }
 
-  Future<void> open(WidgetTester tester, {Size size = const Size(1000, 1400), bool withCards = true, bool outline = true}) async {
+  Future<void> open(WidgetTester tester, {Size size = const Size(1000, 1400), bool withCards = true, bool outline = true, bool nested = false}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -91,8 +91,9 @@ void main() {
           now: () => now);
       await planner.load();
     });
-    await tester.pumpWidget(MaterialApp(
-        home: StudyPlanScreen(planner: planner, repository: notes, clock: () => now, cards: cards, onOpenNoteAt: (id, page) => opened.add((id, page)))));
+    final screen = StudyPlanScreen(planner: planner, repository: notes, clock: () => now, cards: cards, onOpenNoteAt: (id, page) => opened.add((id, page)));
+    // (nested: inside a navigator of its own, as in the app's shell, where dialogs go to the root navigator above it)
+    await tester.pumpWidget(MaterialApp(home: nested ? Navigator(onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => screen)) : screen));
     await real(tester, 2);
   }
 
@@ -130,6 +131,54 @@ void main() {
     await until(tester, () => find.byKey(const ValueKey('study-summary')).evaluate().isNotEmpty);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a whole folder can be added: its notes and its subfolders\' notes, in title order, without the ones already there', (tester) async {
+    await open(tester, size: const Size(1000, 4000), nested: true);
+    late String course, lab, l2, l10, lab1, outside;
+    await tester.runAsync(() async {
+      course = await notes.createFolder('Biology');
+      lab = await notes.createFolder('Labs', parentId: course);
+      l10 = await notes.createNote(title: 'Lecture 10', folderId: course);
+      l2 = await notes.createNote(title: 'Lecture 2', folderId: course);
+      lab1 = await notes.createNote(title: 'Lab 1', folderId: lab);
+      outside = await notes.createNote(title: 'Chemistry');
+      await notes.moveNote(noteId, course);
+    });
+    await tester.tap(find.byKey(const ValueKey('new-study-plan')));
+    await tester.pump();
+    await real(tester, 4);
+    await tester.pumpAndSettle();
+
+    // one note by hand first: adding the folder does not add it twice
+    await tester.tap(find.byKey(const ValueKey('study-add-note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
+    await tester.pumpAndSettle();
+    await real(tester, 3);
+
+    await tester.tap(find.byKey(const ValueKey('study-add-folder')));
+    await until(tester, () => find.byKey(ValueKey('pick-folder-$course')).evaluate().isNotEmpty);
+    expect(find.byKey(const ValueKey('pick-folder-')), findsNothing, reason: 'no "top level" choice here');
+    await tester.tap(find.byKey(ValueKey('pick-folder-$course')));
+    await tester.pumpAndSettle();
+    await real(tester, 4);
+    expect(find.byType(SimpleDialog), findsNothing, reason: 'the folder list closed');
+    expect(find.byKey(const ValueKey('study-add-folder')), findsOneWidget, reason: 'the plan setup is still open');
+
+    double top(String id) => tester.getTopLeft(find.byKey(ValueKey('study-unit-$id#0'))).dy;
+    for (final id in [noteId, l2, l10, lab1]) {
+      expect(find.byKey(ValueKey('study-unit-$id#0')), findsOneWidget, reason: id);
+    }
+    expect(find.byKey(ValueKey('study-unit-$noteId#3')), findsNothing, reason: 'the note added by hand is not added twice');
+    expect([top(noteId), top(l2), top(l10), top(lab1)], orderedEquals([top(noteId), top(l2), top(l10), top(lab1)]..sort()),
+        reason: 'the note added by hand, then the folder by title (2 before 10), then the subfolder');
+    expect(find.byKey(ValueKey('study-unit-$outside#0')), findsNothing);
+  });
+
+  test('titles are ordered as a person reads them', () {
+    final titles = ['Lecture 10', 'lecture 2', 'Lecture 1b', 'Lecture 1', 'Appendix'];
+    expect(titles..sort(compareTitles), ['Appendix', 'Lecture 1', 'Lecture 1b', 'lecture 2', 'Lecture 10']);
+  });
 
   testWidgets('a new plan: the material, the time, the proposal; nothing is written before it is approved', (tester) async {
     await open(tester);
