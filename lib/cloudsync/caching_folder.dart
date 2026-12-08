@@ -203,6 +203,16 @@ class CachingFolder implements CloudFolder {
       _changed(path);
     }
   }
+
+  @override
+  Future<void> move(String from, String to) async {
+    try {
+      await inner.move(from, to);
+    } finally {
+      _changed(from);
+      _changed(to);
+    }
+  }
 }
 
 class _Look {

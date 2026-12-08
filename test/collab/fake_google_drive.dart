@@ -152,6 +152,16 @@ class FakeGoogleDrive implements HttpClientAdapter {
         bin[id] = files.remove(id)!; // (out of every listing, as the real one: they all ask for trashed = false)
         return _json(200, {'id': id});
       }
+      if (method == 'PATCH') {
+        // a rename and/or a move between folders (`addParents` / `removeParents`); what is below a folder follows it
+        final meta = jsonDecode(utf8.decode(bytes)) as Map;
+        final add = uri.queryParameters['addParents'];
+        if (add != null && !_exists(add)) return _json(404, {'error': {'code': 404, 'errors': [{'reason': 'notFound'}]}});
+        if (add != null && uri.queryParameters['removeParents'] != f.parent) return _json(400, {'error': {'code': 400, 'message': 'removeParents is not the parent'}});
+        if (meta['name'] != null) f.name = meta['name'] as String;
+        if (add != null) f.parent = add;
+        return _json(200, {'id': id});
+      }
     }
     if (p == '/upload/drive/v3/files' && method == 'POST') return _upload(uri, method, null, bytes, header, upload!);
     return _json(404, {'error': {'code': 404, 'message': 'no such address in the fake: $tag'}});
@@ -250,7 +260,8 @@ class _Session {
 }
 
 class FakeDriveFile {
-  final String id, name, parent, mime, created;
+  final String id, mime, created;
+  String name, parent;
   Uint8List bytes;
   int version = 1;
   FakeDriveFile(this.id, this.name, this.parent, this.mime, this.bytes, this.created);

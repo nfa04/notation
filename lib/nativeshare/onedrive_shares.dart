@@ -332,6 +332,14 @@ class _OneDriveItemFolder implements CloudFolder {
   }
 
   @override
+  Future<void> move(String from, String to) => _storage.moveItem(
+        item: (parts) => _at(parts.join('/')),
+        children: (parts) => '${_at(parts.join('/'))}${parts.isEmpty ? '' : ':'}/children',
+        from: from,
+        to: to,
+      );
+
+  @override
   Future<void> delete(String path) async {
     final r = await _storage.http.delete<dynamic>(_at(path), options: Options(headers: await _storage.authHeaders()));
     if (r.statusCode != 204 && r.statusCode != 200 && r.statusCode != 404) throw _fail(r);

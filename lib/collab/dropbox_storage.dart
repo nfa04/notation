@@ -248,11 +248,27 @@ class _DropboxFolder implements CloudFolder, BrowsableFolder {
     return names..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
-  bool _notFound(Response<dynamic> r) {
-    if (r.statusCode != 409) return false;
+  String _text(Response<dynamic> r) {
     final data = r.data;
-    final text = data is Map ? '${data['error_summary'] ?? ''}' : (data is List<int> ? utf8.decode(data, allowMalformed: true) : '$data');
-    return text.contains('not_found');
+    return data is Map ? '${data['error_summary'] ?? ''}' : (data is List<int> ? utf8.decode(data, allowMalformed: true) : '$data');
+  }
+
+  bool _notFound(Response<dynamic> r) => r.statusCode == 409 && _text(r).contains('not_found');
+
+  /// `files/move_v2`: a file or a whole folder in one request. A target that is there is removed and the move tried once more (the
+  /// service looks at the source first, so a move of nothing never removes what is at the target).
+  @override
+  Future<void> move(String from, String to) async {
+    if (from == to) return;
+    Future<Response<dynamic>> go() async => _storage._client.post<dynamic>('${_storage._api}/2/files/move_v2',
+        data: jsonEncode({'from_path': _path(from), 'to_path': _path(to), 'autorename': false}), options: Options(headers: {...await _auth(), 'Content-Type': 'application/json'}));
+    var r = await go();
+    if (r.statusCode == 409 && _text(r).contains('to/conflict')) {
+      await delete(to);
+      r = await go();
+    }
+    if (r.statusCode == 200 || _notFound(r)) return; // (not found: there is nothing at [from])
+    throw CloudFolderException(_storage._error(r), r.statusCode);
   }
 
   @override

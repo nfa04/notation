@@ -12,6 +12,7 @@ import 'package:notes/nativeshare/share_model.dart';
 import 'package:notes/sync/caldav_service.dart';
 
 import '../devicesync/harness.dart';
+import '../cloudsync/move_contract.dart';
 import '../support/temp_dir.dart';
 import 'fake_graph.dart';
 
@@ -160,6 +161,21 @@ void main() {
       expect((await bobOd.incoming()).single.id, inn.id, reason: 'it is listed from now on');
       await aliceOd.unshare((await aliceOd.sharesOf(place)).single);
       expect(await bobOd.incoming(), isEmpty, reason: 'withdrawn: the link opens nothing any more');
+    });
+
+    test('an editor renames and moves files in the shared folder in place; a viewer may not', () async {
+      await putDoc();
+      final given = await aliceOd.share(place, bobP, ShareRole.viewer);
+      final theirs = bobOd.folderAt((await bobOd.addLink(given.link!)).place);
+      await expectLater(theirs.move('hello.txt', 'moved.txt'), throwsA(isA<CloudFolderException>()), reason: 'view only');
+      expect(await theirs.read('hello.txt'), [1, 2, 3]);
+
+      await aliceOd.changeRole((await aliceOd.sharesOf(place)).single, ShareRole.editor);
+      await moveContract(theirs);
+      await moveDirContract(theirs);
+      await theirs.move('hello.txt', 'in/new/dir/hello.txt');
+      expect(await aliceOd.folderAt(place).read('in/new/dir/hello.txt'), [1, 2, 3], reason: 'the owner sees it at the new place');
+      expect(await aliceOd.folderAt(place).read('hello.txt'), isNull);
     });
 
     test('a link that was meant for somebody else, or for no folder of Notation, is not taken', () async {

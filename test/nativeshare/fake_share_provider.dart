@@ -184,6 +184,12 @@ class _Guarded implements CloudFolder {
   }
 
   @override
+  Future<void> move(String from, String to) async {
+    _check(write: true);
+    return inner.move(from, to);
+  }
+
+  @override
   Future<Map<String, String>?> stamps(String dir) async {
     _check(write: false);
     return inner.stamps(dir);

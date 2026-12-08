@@ -261,13 +261,13 @@ class S3Storage extends ShareStorage {
 
   String _hostHeader(Uri uri) => uri.hasPort && uri.port != (uri.scheme == 'https' ? 443 : 80) ? '${uri.host}:${uri.port}' : uri.host;
 
-  Future<Response<List<int>>> _send(S3Config c, String secretKey, String method, String key, {Uint8List? body}) {
+  Future<Response<List<int>>> _send(S3Config c, String secretKey, String method, String key, {Uint8List? body, Map<String, String> extra = const {}}) {
     final uri = _objectUri(c, key);
     final signer = SigV4(accessKey: c.accessKey, secretKey: secretKey, region: c.region);
     final headers = signer.sign(
       method: method,
       path: _wirePath(uri),
-      headers: {'host': _hostHeader(uri), if (body != null) 'content-length': '${body.length}'},
+      headers: {'host': _hostHeader(uri), if (body != null) 'content-length': '${body.length}', ...extra},
       payloadHash: SigV4.sha256Hex(body ?? const []),
       now: _now(),
     )..remove('host')..remove('content-length');
@@ -410,12 +410,12 @@ class _S3Folder implements CloudFolder, BrowsableFolder {
   }
 
   /// Asks for the keys below [prefix] (one level, `/` as the delimiter) page by page; [onPage] gets the XML of each.
-  Future<void> _listPages(String prefix, void Function(String xml) onPage) async {
+  Future<void> _listPages(String prefix, void Function(String xml) onPage, {bool flat = true}) async {
     final a = _account();
     String? token;
     do {
       final base = _storage._objectUri(a.c, '');
-      final query = {'list-type': '2', 'prefix': prefix, 'delimiter': '/', 'continuation-token': ?token};
+      final query = {'list-type': '2', 'prefix': prefix, if (flat) 'delimiter': '/', 'continuation-token': ?token};
       final signer = SigV4(accessKey: a.c.accessKey, secretKey: a.secret, region: a.c.region);
       final host = _storage._hostHeader(base);
       final path = _storage._wirePath(base);
@@ -446,6 +446,37 @@ class _S3Folder implements CloudFolder, BrowsableFolder {
     final a = _account();
     final r = await _storage._send(a.c, a.secret, 'PUT', '$_name/$path', body: bytes);
     if (r.statusCode != 200) throw _fail(r);
+  }
+
+  /// CopyObject, then DeleteObject. A [from] that is no object but a prefix (a directory) is moved key by key: every key below it is
+  /// copied and removed in turn (not in one step: a run that stops half way leaves some below each name).
+  @override
+  Future<void> move(String from, String to) async {
+    if (from == to) return;
+    final a = _account();
+    Future<bool> copy(String fromKey, String toKey) async {
+      final source = '/${a.c.bucket}/${SigV4.encode('$_name/$fromKey', keepSlash: true)}';
+      final r = await _storage._send(a.c, a.secret, 'PUT', '$_name/$toKey', extra: {'x-amz-copy-source': source});
+      if (r.statusCode == 404) return false;
+      // (a copy that failed after it was started is answered with 200 and an error document)
+      if (r.statusCode != 200 || utf8.decode(r.data ?? const [], allowMalformed: true).contains('<Error>')) throw _fail(r);
+      final d = await _storage._send(a.c, a.secret, 'DELETE', '$_name/$fromKey');
+      if (d.statusCode != 204 && d.statusCode != 200 && d.statusCode != 404) throw _fail(d);
+      return true;
+    }
+
+    if (await copy(from, to)) return;
+    final prefix = '$_name/$from/';
+    final keys = <String>[];
+    await _listPages(prefix, (text) {
+      for (final m in RegExp(r'<Key>([^<]*)</Key>').allMatches(text)) {
+        final key = _unescape(m.group(1)!);
+        if (key.startsWith(prefix) && key.length > prefix.length) keys.add(key.substring(prefix.length));
+      }
+    }, flat: false);
+    for (final k in keys) {
+      await copy('$from/$k', '$to/$k');
+    }
   }
 
   @override

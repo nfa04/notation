@@ -43,6 +43,22 @@ class DirectoryCloudFolder implements CloudFolder {
   }
 
   @override
+  Future<void> move(String from, String to) async {
+    if (from == to) return;
+    final f = _file(from);
+    final dir = Directory('${root.path}/$from');
+    final target = _file(to);
+    if (f.existsSync()) {
+      target.parent.createSync(recursive: true);
+      f.renameSync(target.path);
+    } else if (dir.existsSync()) {
+      target.parent.createSync(recursive: true);
+      if (Directory(target.path).existsSync()) Directory(target.path).deleteSync(recursive: true);
+      dir.renameSync(target.path);
+    }
+  }
+
+  @override
   Future<Map<String, String>?> stamps(String dir) async => null;
 
   /// Every file below the root (relative path) with the hash of its bytes, for comparing a folder before and after.

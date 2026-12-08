@@ -634,6 +634,9 @@ class _NoAccountFolder implements CloudFolder {
 
   @override
   Future<void> delete(String path) async => throw _fail();
+
+  @override
+  Future<void> move(String from, String to) async => throw _fail();
 }
 
 /// The library of a device that writes down the order in which the notes of the others are taken in.
