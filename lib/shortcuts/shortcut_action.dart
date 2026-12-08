@@ -80,7 +80,7 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
     ShortcutAction('note.readAloud', 'Read the note aloud or stop reading', note, [cmd(LogicalKeyboardKey.keyR, shift: true)]),
     ShortcutAction('note.translate', 'Translate the note', note),
     ShortcutAction('note.remind', 'Remind me about this note', note),
-    ShortcutAction('note.beside', 'Open another note beside this one', note),
+    ShortcutAction('note.beside', 'Open another note beside or below this one', note),
     ShortcutAction('automation.trigger1', 'Run the automations of trigger 1 ("You press a trigger")', note),
     ShortcutAction('automation.trigger2', 'Run the automations of trigger 2', note),
     ShortcutAction('automation.trigger3', 'Run the automations of trigger 3', note),

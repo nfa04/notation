@@ -1866,6 +1866,7 @@ const germanTexts = <String, String>{
   'Close this pane (end the split view)': 'Diesen Bereich schliessen (geteilte Ansicht beenden)',
   'Open another note beside this one': 'Eine andere Notiz daneben öffnen',
   'Open another note below this one': 'Eine andere Notiz darunter öffnen',
+  'Open another note beside or below this one': 'Eine andere Notiz daneben oder darunter öffnen',
   'Open beside this note': 'Neben dieser Notiz öffnen',
   'Find a note': 'Notiz suchen',
   'No notes.': 'Keine Notizen.',

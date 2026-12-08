@@ -1842,6 +1842,7 @@ const italianTexts = <String, String>{
   'Close this pane (end the split view)': 'Chiudi questo riquadro (termina la vista divisa)',
   'Open another note beside this one': 'Apri un’altra nota accanto a questa',
   'Open another note below this one': 'Apri un’altra nota sotto a questa',
+  'Open another note beside or below this one': 'Apri un’altra nota accanto o sotto a questa',
   'Open beside this note': 'Apri accanto a questa nota',
   'Find a note': 'Trova una nota',
   'No notes.': 'Nessuna nota.',
