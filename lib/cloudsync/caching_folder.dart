@@ -21,7 +21,7 @@ import 'cloud_folder.dart';
 /// * a kept file is dropped after [maxAge] whatever the stamps say (a safety net for a service whose stamps are wrong), and one that
 ///   this device writes or removes is dropped at once;
 /// * a service that cannot give stamps is not cached at all: every read goes through.
-class CachingFolder implements CloudFolder {
+class CachingFolder implements CloudFolder, ConditionalFolder {
   /// The folder that is read from and written to. A new one may be put here for each run (the account may have changed): what is kept
   /// stays, and holds only while the stamps say so.
   CloudFolder inner;
@@ -190,6 +190,20 @@ class CachingFolder implements CloudFolder {
   Future<void> write(String path, Uint8List bytes) async {
     try {
       await inner.write(path, bytes);
+    } finally {
+      _changed(path);
+    }
+  }
+
+  @override
+  Future<void> writeIfMatch(String path, Uint8List bytes, String etag) async {
+    try {
+      final i = inner;
+      if (i is ConditionalFolder) {
+        await (i as ConditionalFolder).writeIfMatch(path, bytes, etag);
+      } else {
+        await i.write(path, bytes);
+      }
     } finally {
       _changed(path);
     }

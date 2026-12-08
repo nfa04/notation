@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:notes/cloudsync/cloud_folder.dart';
 
 /// A cloud folder in memory, with a way to make writes fail (the network drops).
-class MemoryCloudFolder implements CloudFolder {
+class MemoryCloudFolder implements CloudFolder, ConditionalFolder {
   final Map<String, Uint8List> files = {};
   int writes = 0;
 
@@ -109,6 +109,24 @@ class MemoryCloudFolder implements CloudFolder {
     _seen(path, bytes.length);
     files[path] = Uint8List.fromList(bytes);
     _version[path] = ++_tick;
+  }
+
+  /// What [stamps] gives for the file at [path] (its ETag).
+  String etagOf(String path) => '${'$path@${_version[path]}'.hashCode}-1';
+
+  /// How many conditional writes were refused, and what runs just before one is checked (a test changes the file there: an edit made
+  /// outside between a scan and the write).
+  int conflicts = 0;
+  FutureOr<void> Function(String path)? beforeConditionalWrite;
+
+  @override
+  Future<void> writeIfMatch(String path, Uint8List bytes, String etag) async {
+    await beforeConditionalWrite?.call(path);
+    if (files.containsKey(path) && etagOf(path) != etag) {
+      conflicts++;
+      throw const CloudWriteConflict();
+    }
+    await write(path, bytes);
   }
 
   @override

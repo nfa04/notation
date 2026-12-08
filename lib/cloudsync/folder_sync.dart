@@ -463,9 +463,14 @@ class FolderSync {
     }
     // what was changed in the readable tree outside the app (only when the person asked for it): taken in before publishing, so that the
     // publish writes the notes as they are now
+    _deferred = {};
+    _etags = {};
     if (publish && _shared && !encrypted && !(stop?.call() ?? false) && await takesOutsideChanges(settings)) {
       try {
-        taken += await _takeOutside(read);
+        final got = await _takeOutside(read);
+        taken += got.taken;
+        _deferred = got.deferred;
+        _etags = got.etags;
       } catch (e) {
         if (e is CloudAccountMissing) rethrow;
         problems.add('$e'.replaceFirst('Bad state: ', ''));
@@ -1043,7 +1048,7 @@ class FolderSync {
     var vacated = <String>{}, movesFailed = <String>{};
     if (_shared && !encrypted) {
       tree = await _readableTree(manifest);
-      final moved = await _moveNotes(published, tree, {for (final n in manifest.allNotes) n.id});
+      final moved = await _moveNotes(published, tree, {for (final n in manifest.allNotes) n.id}, _deferred);
       vacated = moved.vacated;
       movesFailed = moved.failed;
     }
@@ -1052,7 +1057,13 @@ class FolderSync {
     /// Writes the file of an item under its name; its hash as it is stored (the shared layout only: a reader checks it).
     Future<String?> putShared(String name, Uint8List body) async {
       final stored = await _wrap(body, shared(name));
-      await folder.write(shared(name), stored);
+      // (a readable file that a scan saw is replaced only while it still is what the scan saw: an edit made outside since is not lost)
+      final etag = _shared ? _etags[name] : null;
+      if (etag != null && folder is ConditionalFolder) {
+        await (folder as ConditionalFolder).writeIfMatch(shared(name), stored, etag);
+      } else {
+        await folder.write(shared(name), stored);
+      }
       return _shared ? await _hashOf(stored) : null;
     }
 
@@ -1075,6 +1086,13 @@ class FolderSync {
     final recorded = manifest.audio?.keys.toSet() ?? const <String>{};
     for (final n in manifest.allNotes) {
       final have = published['n:${n.id}'];
+      if (_deferred.contains(n.id)) {
+        // its file was changed outside the app and that is not taken in yet: not written now, and left out of the manifest like a note
+        // that could not be written (what was published for it stays on record, so the next scan still knows the file)
+        failed.add(n.id);
+        if (have != null) nextPublished['n:${n.id}'] = have;
+        continue;
+      }
       if (have != null && have['v'] == n.version && have['f'] is String && (tree == null || have['f'] == _noteName(n.id, n.version, tree: tree)) && !(have['s'] == false && !soundApart && recorded.contains(n.id))) {
         noteFiles[n.id] = have['f'] as String;
         nextPublished['n:${n.id}'] = have;
@@ -1111,7 +1129,7 @@ class FolderSync {
       final name = _noteName(n.id, n.version, tree: tree);
       return (name: name, hash: await putShared(name, body));
     } catch (e, s) {
-        _trace('publishing ${n.id}', e, s);
+        if (e is! CloudWriteConflict) _trace('publishing ${n.id}', e, s);
         rethrow;
       }
     }
@@ -1127,7 +1145,12 @@ class FolderSync {
     for (var i = 0; i < toWrite.length; i++) {
       final n = toWrite[i], r = results[i];
       if (r == null) continue;
-      if (r.error != null) {
+      if (r.error is CloudWriteConflict) {
+        // the file was changed outside since the scan: not written over, and seen as an outside change by the next scan
+        failed.add(n.id);
+        final have = published['n:${n.id}'];
+        if (have != null) nextPublished['n:${n.id}'] = have;
+      } else if (r.error != null) {
         // this note stays out of the manifest for now (the others are not held back by it) and is tried again next run
         failed.add(n.id);
         _problems.add('${n.id}: ${_why(r.error!)}');
@@ -1536,9 +1559,15 @@ class FolderSync {
     return ReadablePaths.compute(folders: manifest.folders, notes: [for (final n in manifest.allNotes) if (!stubs.contains(n.id)) n], titles: await library.noteTitles());
   }
 
+  /// The notes whose file was changed outside the app and not taken in yet, and the ETags the files of the readable tree had in the scan
+  /// that found that (both from the last run's intake; empty when it did not run). A deferred note is not written or moved: the outside
+  /// change would be written over before the next scan could take it in. A file whose ETag is known is replaced only if it still has it.
+  Set<String> _deferred = {};
+  Map<String, String?> _etags = {};
+
   /// Looks for what was done to the readable tree outside the app and takes it in (see [OutsideIntake]). The claims are what the manifests
   /// of all the devices (and this device's own last publish) say about where each note is and what its file looked like.
-  Future<int> _takeOutside(Map<String, _Theirs?> read) async {
+  Future<IntakeResult> _takeOutside(Map<String, _Theirs?> read) async {
     final manifest = await library.manifest();
     final tree = await _readableTree(manifest);
     final published = await _readPublished();
@@ -1598,7 +1627,7 @@ class FolderSync {
   /// moved is one directory move ([ReadablePaths.planMoves]); a note the cloud service no longer has at its old place (another device moved it
   /// first) is no error. Returns the old places that were left ([vacated]) and those of notes whose move failed ([failed]: the note is
   /// written at its new place and the old file taken away).
-  Future<({Set<String> vacated, Set<String> failed})> _moveNotes(Map<String, Map<String, Object?>> published, ReadablePaths tree, Set<String> ids) async {
+  Future<({Set<String> vacated, Set<String> failed})> _moveNotes(Map<String, Map<String, Object?>> published, ReadablePaths tree, Set<String> ids, [Set<String> hold = const {}]) async {
     bool inSync(String f) => f.startsWith('$syncDir/');
     final oldFolders = <String, String>{};
     if (published['p:folders']?['m'] case final Map m) {
@@ -1632,6 +1661,7 @@ class FolderSync {
     final bad = <String>{};
     final touched = <String>{};
     Future<void> go(PathMove m, Iterable<String> ids) async {
+      if (!m.isDirectory && hold.contains(m.id)) return; // (its file was changed outside: not touched until that is taken in)
       touched.addAll(ids);
       try {
         await folder.move(m.from, m.to);

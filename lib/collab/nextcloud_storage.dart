@@ -267,7 +267,7 @@ class NextcloudStorage extends ShareStorage {
 }
 
 /// The folder of the sync through a cloud folder, by WebDAV.
-class _NextcloudFolder implements CloudFolder, BrowsableFolder {
+class _NextcloudFolder implements CloudFolder, BrowsableFolder, ConditionalFolder {
   final NextcloudStorage _storage;
   final String _name;
   final Map<String, Future<void>> _made = {};
@@ -463,15 +463,23 @@ class _NextcloudFolder implements CloudFolder, BrowsableFolder {
   }
 
   @override
-  Future<void> write(String path, Uint8List bytes) async {
+  Future<void> write(String path, Uint8List bytes) => _put(path, bytes, null);
+
+  /// Replaces the file only when its ETag is still [etag] (`If-Match`); a file that changed meanwhile answers 412 and is left alone.
+  @override
+  Future<void> writeIfMatch(String path, Uint8List bytes, String etag) => _put(path, bytes, etag);
+
+  /// ([ifMatch] is an ETag as [stamps] gave it: the XML of the answer wrote its quotes as `&quot;`.)
+  Future<void> _put(String path, Uint8List bytes, String? ifMatch) async {
     final l = await _login();
     final slash = path.lastIndexOf('/');
     await _ensure(l.base, l.auth, slash < 0 ? '' : path.substring(0, slash));
     final r = await _storage._client.put<void>(
       '${l.base}/${_enc('$_name/$path')}',
       data: Stream.fromIterable([bytes]),
-      options: Options(headers: {...l.auth, 'Content-Type': 'application/octet-stream', 'Content-Length': '${bytes.length}'}),
+      options: Options(headers: {...l.auth, 'Content-Type': 'application/octet-stream', 'Content-Length': '${bytes.length}', 'If-Match': ?ifMatch?.replaceAll('&quot;', '"')}),
     );
+    if (r.statusCode == 412) throw const CloudWriteConflict();
     if (r.statusCode != 201 && r.statusCode != 204 && r.statusCode != 200) throw _fail(r);
   }
 

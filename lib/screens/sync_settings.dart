@@ -769,14 +769,17 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
                   contentPadding: EdgeInsets.zero,
                   value: false,
                   title: const Text('Not encrypted'),
-                  subtitle: Text('Notes are normal .uninote files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.', style: muted),
+                  subtitle: Text('Notes are normal Notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.', style: muted),
                 ),
               ]),
             ),
             if (!c.encrypted) ...[
               Text('In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.', key: const ValueKey('cloud-plain-hint'), style: muted),
-              AdvancedSection(label: 'Changes made in the folder', changed: _outside, children: [
-                SwitchListTile.adaptive(
+              AdvancedSection(label: 'Changes made in the folder', changed: _outside && (c.provider?.seesFolderChanges ?? false), children: [
+                if (!(c.provider?.seesFolderChanges ?? false))
+                  Text('Taking in changes made in the folder works with Nextcloud for now.', key: const ValueKey('cloud-outside-unavailable'), style: muted)
+                else
+                  SwitchListTile.adaptive(
                   key: const ValueKey('cloud-outside'),
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Take in changes made in the cloud folder'),

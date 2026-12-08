@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
+import 'package:notes/cloudsync/outside_intake.dart';
 import 'package:notes/cloudsync/outside_changes.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
@@ -536,6 +537,104 @@ void main() {
       await run(a);
       expect(await a.text(id), 'two');
       expect(textOf('Cells.notation'), isNot(contains('changed outside')));
+    });
+
+    Future<List<String>> texts(Device d) async => [for (final n in await d.repo.listNotes()) await d.text(n.id)]..sort();
+
+    test('on: a note changed here and edited outside in the same run: the file is not written over, the outside edit is kept as a note of its own and the local one is published', () async {
+      await on(a, true);
+      final id = await a.note('Cells', 'one');
+      await run(a);
+      await run(b);
+      final outside = await editedElsewhere(b, id, 'from the web');
+      await memory.write('Cells.notation', outside);
+      await later();
+      await a.edit(id, 'local two');
+      cloud.reset();
+      await run(a); // (first sight of the outside edit: the note is held back)
+      expect(memory.files['Cells.notation'], outside, reason: 'not written over');
+      expect(cloud.written.keys, isNot(contains('Cells.notation')));
+      expect(await texts(a), ['local two']);
+      await later();
+      await run(a); // (confirmed: kept as a note of its own, the local one is published)
+      expect(await texts(a), ['from the web', 'local two']);
+      await later();
+      await run(a);
+      expect(memory.files['Cells.notation'], isNot(outside));
+      expect(await a.text(id), 'local two');
+      expect(tree().where((k) => k.endsWith('.notation')), hasLength(2));
+    });
+
+    test('on: a note is held back for three runs at most when the file changes again before every scan, then the file as it is comes in as a note of its own', () async {
+      await on(a, true);
+      final id = await a.note('Cells', 'one');
+      await run(a);
+      await run(b);
+      await later();
+      await a.edit(id, 'local two');
+      for (var i = 1; i <= deferLimit; i++) {
+        await memory.write('Cells.notation', await editedElsewhere(b, id, 'outside $i'));
+        await later();
+        await run(a);
+        expect(await texts(a), ['local two'], reason: 'run $i: held back');
+        expect(textOf('Cells.notation'), isNot(contains('local two')));
+      }
+      await memory.write('Cells.notation', await editedElsewhere(b, id, 'outside last'));
+      await later();
+      await run(a);
+      expect(await texts(a), ['local two', 'outside last']);
+      await later();
+      await run(a);
+      expect(await texts(a), ['local two', 'outside last']);
+      expect(await a.text(id), 'local two');
+      expect(tree().where((k) => k.endsWith('.notation')), hasLength(2));
+    });
+
+    test('on: a file edited outside between the scan and the write is not written over, and the next runs keep both', () async {
+      await on(a, true);
+      final id = await a.note('Cells', 'one');
+      await run(a);
+      await run(b);
+      await later();
+      await a.edit(id, 'local two');
+      final outside = await editedElsewhere(b, id, 'from the web');
+      memory.beforeConditionalWrite = (path) async {
+        memory.beforeConditionalWrite = null;
+        await memory.write(path, outside);
+      };
+      await run(a);
+      expect(memory.conflicts, 1);
+      expect(memory.files['Cells.notation'], outside);
+      expect(await texts(a), ['local two']);
+      await later();
+      await run(a); // (first sight)
+      expect(await texts(a), ['local two']);
+      await later();
+      await run(a);
+      expect(await texts(a), ['from the web', 'local two'], reason: 'the outside edit is seen as one by the next scans');
+      await later();
+      await run(a);
+      expect(await texts(a), ['from the web', 'local two']);
+      expect(tree().where((k) => k.endsWith('.notation')), hasLength(2));
+    });
+
+    test('on: a file removed outside does not hold back the note: a note changed here is written again, one not changed is trashed after the second scan', () async {
+      await on(a, true);
+      final changed = await a.note('Changed', 'one');
+      final kept = await a.note('Untouched', 'u');
+      await a.note('Other', 'o');
+      await run(a);
+      memory.files.remove('Changed.notation');
+      memory.files.remove('Untouched.notation');
+      await later();
+      await a.edit(changed, 'two');
+      await run(a);
+      expect(tree(), contains('Changed.notation'), reason: 'written again at once');
+      await later();
+      await run(a);
+      final notes = {for (final n in await a.repo.listNotes()) n.id: n};
+      expect(notes[changed], isNotNull);
+      expect(notes[kept], isNull, reason: 'in the trash');
     });
   });
 

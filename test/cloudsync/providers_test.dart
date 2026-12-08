@@ -303,6 +303,37 @@ void main() {
     await expectLater(folder.read('n/x'), throwsA(isA<CloudFolderException>()));
   });
 
+  test('Nextcloud: a write with If-Match replaces the file only while it still has that ETag (412 is a conflict, not tried again)', () async {
+    final nextcloud = FakeNextcloud()..etags = true;
+    await nextcloud.start();
+    addTearDown(nextcloud.stop);
+    final db = await AppDatabase.open(path: '${dir.path}/n3.db');
+    addTearDown(db.close);
+    final caldav = CalDavService(SettingsRepository(db), TaskRepository(db), secret: _Secret());
+    await caldav.save('${nextcloud.address}/remote.php/dav', 'alice', 'app-pw', taskCalendar: null, eventCalendars: {});
+    final folder = NextcloudStorage(caldav).folderFor('Notation Sync');
+    Uint8List b(int v) => Uint8List.fromList([v]);
+    await folder.write('Cells.notation', b(1));
+    final seen = (await folder.stamps(''))!['Cells.notation']!;
+    expect(seen, isNotEmpty);
+    final conditional = folder as ConditionalFolder;
+    // as scanned: written
+    await conditional.writeIfMatch('Cells.notation', b(2), seen);
+    expect((await folder.read('Cells.notation'))!.single, 2);
+    // the file was edited outside meanwhile: the old ETag does not match any more, nothing is written
+    nextcloud.editOutside('/Notation Sync/Cells.notation', b(9));
+    await expectLater(conditional.writeIfMatch('Cells.notation', b(3), seen), throwsA(isA<CloudWriteConflict>()));
+    expect((await folder.read('Cells.notation'))!.single, 9);
+    expect(nextcloud.conflicts, 1);
+    // a conflict is no hiccup: the retrying folder asks once
+    final retrying = RetryingFolder(folder, delays: const [Duration.zero, Duration.zero]) as ConditionalFolder;
+    await expectLater(retrying.writeIfMatch('Cells.notation', b(4), seen), throwsA(isA<CloudWriteConflict>()));
+    expect(nextcloud.conflicts, 2);
+    // the current ETag works again
+    await retrying.writeIfMatch('Cells.notation', b(5), (await folder.stamps(''))!['Cells.notation']!);
+    expect((await folder.read('Cells.notation'))!.single, 5);
+  });
+
   test('Nextcloud: files written at once into a directory that is not there yet wait for it, which is made once', () async {
     final nextcloud = FakeNextcloud()
       ..strictParents = true

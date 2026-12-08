@@ -26,8 +26,11 @@ class CloudProvider {
   /// What connects the account (its login), for the screen that signs in to a profile on a device that has no account yet.
   final Widget Function(BuildContext context)? setup;
 
+  /// Whether the service says what changed in a folder ([CloudFolder.stamps]), which taking in changes made outside the app needs.
+  final bool seesFolderChanges;
+
   const CloudProvider({required this.id, required this.label, required this.available, required this.folderFor, required this.changes,
-    this.setup,});
+    this.setup, this.seesFolderChanges = false,});
 }
 
 /// The sync of the library through a folder on cloud storage (see [FolderSync]), for devices that are not online at the same time.

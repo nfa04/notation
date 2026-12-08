@@ -44,6 +44,14 @@ abstract interface class BrowsableFolder {
   Future<List<String>> subfolders(String path);
 }
 
+/// A cloud folder that can replace a file only if it is still the one that was seen (the ETag the service gave for it), so that a change
+/// made by someone else in between is not written over.
+abstract interface class ConditionalFolder {
+  /// Like [CloudFolder.write], but only when the file at [path] still has [etag]; otherwise nothing is written and [CloudWriteConflict] is
+  /// thrown.
+  Future<void> writeIfMatch(String path, Uint8List bytes, String etag);
+}
+
 /// A cloud folder that did not do what was asked, with words for the person.
 class CloudFolderException implements Exception {
   final String message;
@@ -60,6 +68,11 @@ class CloudFolderException implements Exception {
   String toString() => message;
 }
 
+/// A write that was refused because the file is not the one that was seen any more (HTTP 412). Trying again does not help.
+class CloudWriteConflict extends CloudFolderException {
+  const CloudWriteConflict([String message = 'The file was changed meanwhile.']) : super(message, 412);
+}
+
 /// The account the folder needs is not usable on this device (no login, no password in the keystore): every request would fail the same
 /// way, so a run stops at the first one and says so once, instead of once for every file.
 class CloudAccountMissing extends CloudFolderException {
@@ -68,7 +81,7 @@ class CloudAccountMissing extends CloudFolderException {
 
 /// A folder that tries again when the service is busy or the connection hiccups (a big sync is many small requests, and a service
 /// that answers "slow down" or a connection that drops for a second should not end it). Gives up after the [delays] have passed.
-class RetryingFolder implements CloudFolder {
+class RetryingFolder implements CloudFolder, ConditionalFolder {
   final CloudFolder inner;
   final List<Duration> delays;
 
@@ -108,6 +121,13 @@ class RetryingFolder implements CloudFolder {
 
   @override
   Future<void> write(String path, Uint8List bytes) => _try(() => inner.write(path, bytes));
+
+  /// A conflict is no hiccup: it is not tried again.
+  @override
+  Future<void> writeIfMatch(String path, Uint8List bytes, String etag) {
+    final i = inner;
+    return _try(() => i is ConditionalFolder ? (i as ConditionalFolder).writeIfMatch(path, bytes, etag) : i.write(path, bytes));
+  }
 
   @override
   Future<void> delete(String path) => _try(() => inner.delete(path));

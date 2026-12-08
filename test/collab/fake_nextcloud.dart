@@ -27,6 +27,24 @@ class FakeNextcloud {
   final moves = <String>[];
   String? lastExpire;
 
+  /// When true PROPFIND gives the ETag of every file (it changes with each write) and of every directory (it changes with anything below
+  /// it), and a PUT with `If-Match` is refused with 412 when the file's ETag is another one (or the file is not there).
+  bool etags = false;
+  final _versions = <String, int>{};
+  int _tick = 0;
+  int conflicts = 0;
+
+  /// The ETag the file at [path] (as in [files]) has now, quoted as a server writes it.
+  String etagOf(String path) => '"f${_versions[path] ?? 0}"';
+
+  /// Changes the file at [path] as if somebody did it outside (a web page): its ETag changes.
+  void editOutside(String path, Uint8List bytes) {
+    files[path] = bytes;
+    _versions[path] = ++_tick;
+  }
+
+  String _dirEtag(String folder) => '"d${files.keys.where((k) => k.startsWith('$folder/')).map((k) => '$k${_versions[k]}').join('|').hashCode}"';
+
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((req) async {
@@ -81,10 +99,11 @@ class FakeNextcloud {
         return reply(201);
       }
       if (req.method == 'PROPFIND' && path.startsWith(base)) {
-        final folder = '/${path.substring(base.length)}';
-        if (!folders.contains(folder)) return reply(404);
+        var folder = '/${path.substring(base.length)}';
+        if (etags && folder.length > 1 && folder.endsWith('/')) folder = folder.substring(0, folder.length - 1);
+        if (!folders.contains(folder) && !(etags && madeDirs.contains(folder))) return reply(404);
         final entries = ['$folder/', ...files.keys.where((k) => k.startsWith('$folder/'))];
-        final xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${[for (final e in entries) '<d:response><d:href>/remote.php/dav/files/$user${Uri.encodeFull(e)}</d:href></d:response>'].join()}</d:multistatus>';
+        final xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${[for (final e in entries) '<d:response><d:href>/remote.php/dav/files/$user${Uri.encodeFull(e)}</d:href>${etags ? '<d:propstat><d:prop><d:getetag>${e.endsWith('/') ? _dirEtag(folder) : etagOf(e)}</d:getetag></d:prop></d:propstat>' : ''}</d:response>'].join()}</d:multistatus>';
         return reply(207, xml, 'application/xml');
       }
       if (req.method == 'GET' && path.startsWith(base)) {
@@ -128,7 +147,13 @@ class FakeNextcloud {
       if (req.method == 'PUT' && path.startsWith(base)) {
         final file = path.substring(base.length - 1);
         if (strictParents && file.lastIndexOf('/') > 0 && !madeDirs.contains(file.substring(0, file.lastIndexOf('/')))) return reply(409);
+        final ifMatch = req.headers.value('if-match');
+        if (ifMatch != null && (!files.containsKey(file) || ifMatch != etagOf(file))) {
+          conflicts++;
+          return reply(412);
+        }
         files[file] = Uint8List.fromList(bytes);
+        _versions[file] = ++_tick;
         return reply(201);
       }
       if (req.method == 'POST' && path == '/ocs/v2.php/apps/files_sharing/api/v1/shares') {

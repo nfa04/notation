@@ -4,7 +4,7 @@ import 'package:notes/cloudsync/cloud_folder.dart';
 
 /// A cloud folder that counts what is written and removed, path by path (what a service shows as "created", "changed" and "deleted"),
 /// and passes everything on to [inner].
-class RecordingCloudFolder implements CloudFolder {
+class RecordingCloudFolder implements CloudFolder, ConditionalFolder {
   final CloudFolder inner;
   RecordingCloudFolder(this.inner);
 
@@ -33,6 +33,17 @@ class RecordingCloudFolder implements CloudFolder {
   @override
   Future<void> write(String path, Uint8List bytes) async {
     await inner.write(path, bytes);
+    written[path] = (written[path] ?? 0) + 1;
+  }
+
+  @override
+  Future<void> writeIfMatch(String path, Uint8List bytes, String etag) async {
+    final i = inner;
+    if (i is ConditionalFolder) {
+      await (i as ConditionalFolder).writeIfMatch(path, bytes, etag);
+    } else {
+      await i.write(path, bytes);
+    }
     written[path] = (written[path] ?? 0) + 1;
   }
 

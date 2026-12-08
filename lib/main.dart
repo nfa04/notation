@@ -404,7 +404,7 @@ Future<void> _start() async {
     settings,
     sync,
     [
-      CloudProvider(id: 'nextcloud', label: 'Nextcloud', available: () => nextcloud.available, folderFor: nextcloud.folderFor, changes: nextcloud,
+      CloudProvider(id: 'nextcloud', label: 'Nextcloud', available: () => nextcloud.available, folderFor: nextcloud.folderFor, changes: nextcloud, seesFolderChanges: true,
       setup: (_) => storageAccountSection(nextcloud),),
       CloudProvider(id: 's3', label: tr('S3 storage'), available: () => s3.available, folderFor: s3.folderFor, changes: s3,
       setup: (_) => storageAccountSection(s3),),

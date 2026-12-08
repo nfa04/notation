@@ -14,6 +14,23 @@ import 'readable_paths.dart';
 
 Future<String> _sha(Uint8List bytes) => bytes.length > 64 * 1024 ? runApart(() => sha256.convert(bytes).toString()) : Future.value(sha256.convert(bytes).toString());
 
+/// What one scan of [OutsideIntake] found.
+class IntakeResult {
+  /// How many changes were taken in.
+  final int taken;
+
+  /// The ids of the notes whose file was changed outside the app and not taken in yet: their files must not be written (or moved) now.
+  final Set<String> deferred;
+
+  /// The files of the readable tree as the service had them in this scan: path -> etag (null where the service gave none).
+  final Map<String, String?> etags;
+
+  const IntakeResult(this.taken, this.deferred, this.etags);
+}
+
+/// How many runs in a row a note is held back for a change made outside that is not confirmed.
+const deferLimit = 3;
+
 /// Taking in what was changed in the readable tree of the cloud folder outside the app (a web page, a file manager): a note file dropped in
 /// becomes a note, an edited one an edit of its note, a renamed or moved one a rename or move, a removed one a note in the trash.
 ///
@@ -103,8 +120,11 @@ class OutsideIntake {
   /// files in the tree are not looked at (locked, in the trash, or a copy a device no longer claims there); [published] is the version this
   /// device last published for a note (an outside edit of a note that was changed here since is kept as a copy, never written over it);
   /// [folders] is folder id -> its path in the tree and [titlePath] is note id -> its path there, as the library says they are now.
-  /// Returns how many changes were taken in.
-  Future<int> run({
+  ///
+  /// Returns how many changes were taken in, the notes whose file was changed outside but not taken in yet ([IntakeResult.deferred]: the
+  /// caller must not write their files this run, or the outside change would be written over before the next scan can take it in), and the
+  /// etag each file of the tree had in this scan ([IntakeResult.etags], for a write that must not replace a newer file).
+  Future<IntakeResult> run({
     required Map<String, NoteClaim> claims,
     required Set<String> ignoreIds,
     required Map<String, int> published,
@@ -115,7 +135,7 @@ class OutsideIntake {
     final state = text == null || text.isEmpty ? <String, Object?>{} : _load(text);
     Map<String, String?> stored(Object? o) => o is Map ? {for (final e in o.entries) if (e.key is String) e.key as String: e.value as String?} : {};
     final listed = await _list(stored(state['files']), {for (final e in stored(state['dirs']).entries) e.key: e.value ?? ''});
-    if (listed == null) return 0;
+    if (listed == null) return const IntakeResult(0, {}, {});
     final seenBefore = <String, SeenFile>{
       if (state['seen'] is Map)
         for (final e in (state['seen'] as Map).entries)
@@ -147,6 +167,7 @@ class OutsideIntake {
       },
     );
     last = null;
+    lastPath = null; // (the file just read is not kept: what is read after the scan is read again)
 
     // (nothing is deleted on a listing that came back empty: it is more likely a mistake than a person who removed every note)
     final changes = [for (final c in scan.changes) if (c is! Missing || listed.files.isNotEmpty) c];
@@ -162,6 +183,16 @@ class OutsideIntake {
     final keys = {for (final c in changes) keyOf(c)};
     final nextDone = <String>{for (final k in done) if (keys.contains(k)) k};
     final retry = <String>{}; // (paths that could not be taken in now: looked at again)
+
+    // Notes with a change seen but not taken in: their files are not written this run. A note is held back for at most [deferLimit] runs in
+    // a row (a file that changes again before every scan is never confirmed): then the file as it is now comes in as a note of its own and
+    // the note is written as usual.
+    final deferCounts = <String, int>{
+      if (state['deferred'] is Map)
+        for (final e in (state['deferred'] as Map).entries)
+          if (e.key is String && e.value is int) e.key as String: e.value as int,
+    };
+    final deferred = <String>{};
 
     final inverse = {for (final e in folders.entries) e.value.toLowerCase(): e.key};
     Future<String?> folderOf(String dir) async {
@@ -194,21 +225,49 @@ class OutsideIntake {
 
     var taken = 0;
     final missing = <Missing>[];
+
+    /// Holds the note of a change back, or - when it was held back [deferLimit] times already - keeps the file as a note of its own.
+    Future<void> hold(OutsideChange c, String key) async {
+      final id = switch (c) { NewFile() => c.copyOf == null ? c.noteId : null, Edited() => c.noteId, Moved() => c.noteId, Missing() => null };
+      if (id == null) return;
+      if ((deferCounts[id] ?? 0) < deferLimit) {
+        deferred.add(id);
+        return;
+      }
+      final path = switch (c) { NewFile() => c.path, Edited() => c.path, Moved() => c.to, Missing() => c.path };
+      if (c is Moved) return;
+      try {
+        final bytes = await read(path);
+        if (bytes == null || await library.importOutsideNote(bytes, folderId: await folderOf(_dirOf(path)), stem: _stem(path)) == null) return;
+        nextDone.add(key);
+        taken++;
+      } on CloudAccountMissing {
+        rethrow;
+      } catch (e) {
+        debugPrint('[cloud] a file changed outside could not be kept as a note ($key): $e');
+      }
+    }
+
     for (final c in changes) {
       final key = keyOf(c);
       if (done.contains(key)) continue;
-      if (!before.contains(key)) continue; // (first sight: see above)
+      if (!before.contains(key)) {
+        await hold(c, key); // (first sight: see above)
+        continue;
+      }
       try {
         switch (c) {
           case NewFile():
             final bytes = await read(c.path);
             if (bytes == null || await _sha(bytes) != hashAt(c.path)) {
               retry.add(c.path);
+              await hold(c, key);
               continue;
             }
             if (c.copyOf == null && await library.noteInfo(c.noteId) != null) {
               if (!await takeEdit(c.noteId, c.path)) {
                 retry.add(c.path);
+                await hold(c, key);
                 continue;
               }
             } else if (await library.importOutsideNote(bytes, id: c.copyOf == null ? c.noteId : null, folderId: await folderOf(_dirOf(c.path)), stem: _stem(c.path)) == null && c.copyOf == null) {
@@ -219,6 +278,7 @@ class OutsideIntake {
           case Edited():
             if (!await takeEdit(c.noteId, c.path)) {
               retry.add(c.path);
+              await hold(c, key);
               continue;
             }
           case Moved():
@@ -234,6 +294,7 @@ class OutsideIntake {
       } catch (e, st) {
         debugPrint('[cloud] an outside change was not taken in ($key): $e\n$st');
         retry.add(switch (c) { NewFile() => c.path, Edited() => c.path, Moved() => c.to, Missing() => c.path });
+        await hold(c, key);
       }
     }
 
@@ -259,9 +320,10 @@ class OutsideIntake {
         'seen': {for (final e in seen.entries) e.key: [e.value.etag, e.value.hash, e.value.noteId]},
         'pending': keys.toList(),
         'done': nextDone.toList(),
+        'deferred': {for (final id in deferred) id: (deferCounts[id] ?? 0) + 1},
       }),
     );
-    return taken;
+    return IntakeResult(taken, deferred, listed.files);
   }
 
   /// A file that was moved or renamed outside: the note gets the name of the file for its title (unless the name is what its title makes

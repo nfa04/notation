@@ -29,7 +29,7 @@ void main() {
   late MemoryCloudFolder folder;
 
   /// A device that is part of a profile, with an account for the cloud folder; the settings on the screen.
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {bool seesFolderChanges = true}) async {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -52,7 +52,7 @@ void main() {
       cloud = CloudSyncService(
         a.settings,
         service,
-        [CloudProvider(id: 'memory', label: 'Memory', available: () => true, folderFor: (_) => folder, changes: ValueNotifier(0))],
+        [CloudProvider(id: 'memory', label: 'Memory', available: () => true, folderFor: (_) => folder, changes: ValueNotifier(0), seesFolderChanges: seesFolderChanges)],
         retryDelays: const [],
       );
       service.cloud = cloud;
@@ -149,6 +149,30 @@ void main() {
     await tester.runAsync(() => cloud.setEncrypted(true));
     await tester.pump();
     expect(find.byKey(const ValueKey('cloud-outside')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('a service that cannot say what changed in a folder gets a line instead of the switch for taking in changes', (tester) async {
+    await open(tester, seesFolderChanges: false);
+    await tap(tester, 'cloud-on');
+    await tester.runAsync(() => cloud.idle);
+    await tester.runAsync(() => cloud.setEncrypted(false));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('cloud-plain-hint')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-outside')), findsNothing);
+    expect(find.byKey(const ValueKey('cloud-outside-unavailable')), findsOneWidget);
+    expect(find.text('Taking in changes made in the folder works with Nextcloud for now.'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('with a service that can, the switch is there and no line', (tester) async {
+    await open(tester);
+    await tap(tester, 'cloud-on');
+    await tester.runAsync(() => cloud.idle);
+    await tester.runAsync(() => cloud.setEncrypted(false));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('cloud-outside')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-outside-unavailable')), findsNothing);
     await close(tester);
   });
 
