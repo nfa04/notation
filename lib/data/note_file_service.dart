@@ -160,7 +160,7 @@ class NoteFileService {
     for (final a in await repo.list(noteId)) {
       if (!recordings && a.kind == AudioKind.recording) continue;
       final bytes = await repo.bytesOf(a);
-      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt));
+      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: a.kind == AudioKind.recording ? await repo.marksOfRecording(noteId, a.id) : const []));
     }
     return parts;
   }
@@ -408,6 +408,9 @@ class NoteFileService {
     // the sounds, the theme picture: their files, before any row
     final sounds = audio;
     final staged = <StagedAudio>[];
+    // the marks of the recordings (the elements the note has: strokes and text boxes; a mark of one that is gone is dropped)
+    final elements = {for (final l in copy.strokes.values) for (final x in l) x.id, for (final l in copy.textBoxes.values) for (final x in l) x.id};
+    final marksFor = {for (final a in parsed.audio) a.id: [for (final m in a.marks) if (elements.contains(m.elementId)) m]};
     try {
       for (final a in parsed.audio) {
         if (sounds == null) break;
@@ -463,6 +466,8 @@ class NoteFileService {
         saved = await _notes.saveNoteIn(txn, copy);
         for (final a in staged) {
           await sounds!.insertStaged(txn, a, forget: deliberate);
+          final marks = marksFor[a.audio.id];
+          if (marks != null && marks.isNotEmpty) await sounds.putFileMarks(txn, a, marks, deliberate: deliberate);
         }
         for (final a in parsed.ai) {
           await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt), txn);

@@ -7,7 +7,10 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/text_provider.dart' show AiCancel;
+import 'package:notes/audio/sound_marks.dart';
+import 'package:notes/audio/wav.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/audio_repository.dart';
 import 'package:notes/data/note_file.dart' show sameNoteContent;
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
@@ -175,6 +178,24 @@ void main() {
     expect((await b.repo.loadNote('note-l'))!.documentText, secretPhrase);
     // nothing is left of the work: no .part file, no unsealed copy
     expect(Directory('${root.path}/out').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last), ['all.notationbackup']);
+  });
+
+  test('a backup keeps the marks of a recording: the follow-along works after a restore', () async {
+    final a = await _Lib.make('a', root);
+    final b = await _Lib.make('b', root);
+    final audioA = AudioRepository(a.db, root: () async => Directory('${a.dir.path}/audio'));
+    final audioB = AudioRepository(b.db, root: () async => Directory('${b.dir.path}/audio'));
+    a.files.audio = audioA;
+    b.files.audio = audioB;
+    await a.repo.createNote(title: 'Lecture', id: 'note-r');
+    await a.repo.saveNote((await a.repo.loadNote('note-r'))!..strokes[0] = [DrawingStroke(id: 's1', color: Colors.red, width: 3, points: [const Offset(1, 1), const Offset(20, 30)])]);
+    final rec = await audioA.add('note-r', wavFromMuLaw(Uint8List.fromList(List.generate(800, (i) => 0x80 + i % 40)), 8000), title: 'L');
+    await audioA.saveMarks('note-r', rec.id, [const SoundMark('s1', 0, 250)]);
+    final summary = await a.backup.write('${root.path}/out/rec.notationbackup');
+    await b.backup.restore(summary.path);
+    final marks = await audioB.marksOf('note-r');
+    expect(marks['s1']!.offsetMs, 250);
+    expect(SoundTimeline(rec.id, marks).isEmpty, isFalse);
   });
 
   test('a locked note is never written out in plain', () async {

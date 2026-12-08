@@ -82,8 +82,8 @@ class AudioSync {
     return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
   }
 
-  /// A digest of what a note file would carry of each note's recordings (their ids, lengths, titles and times; not the marks, which no
-  /// note file has): it changes when a recording is added, renamed or removed. Null when this device keeps no sound.
+  /// A digest of what a note file would carry of each note's recordings (their ids, lengths, titles and times; not the marks, which a note
+  /// file carries but an older device only takes when it has none for the recording): it changes when a recording is added, renamed or removed. Null when this device keeps no sound.
   Future<Map<String, String>?> soundDigests() async {
     if (_repo() == null) return null;
     final lines = <String, StringBuffer>{};

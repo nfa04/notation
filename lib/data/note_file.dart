@@ -18,6 +18,7 @@ import '../models/brush_desc.dart';
 import '../models/gradient.dart';
 import '../models/stroke_label.dart';
 import '../models/layers.dart';
+import '../audio/sound_marks.dart';
 import '../search/search_query.dart' show InkText;
 import 'note_data.dart';
 import 'note_pdfs.dart';
@@ -52,7 +53,9 @@ import '../l10n/language.dart';
 /// What the handwriting reader made of the strokes is `ink`: `texts` (`key`, `page`, `text`, `l`, `t`, `r`, `b`: the text of a block of strokes
 /// and where it lies) and `reads` (`key`, `ids`, `text`, `latex`: formulas and conversions of selections). The keys name the strokes as
 /// they are, so a device that gets the note does not read it again. It is not part of what makes two note files the same note.
-/// `audio` lists the sounds kept with the note: `id`, `kind` ("recording" or "speech"), `title`, `file`, `durationMs` and `createdAt`.
+/// `audio` lists the sounds kept with the note: `id`, `kind` ("recording" or "speech"), `title`, `file`, `durationMs` and `createdAt`, and for a
+/// recording that has them `marks`: the entry (`media/audio/<id>.marks.json`, `{"marks": [[element id, page, offset in ms], ...]}`) that says at which
+/// moment of the sound each stroke or text box was written, for the follow-along. A reader that does not know `marks` ignores it.
 /// A reader must ignore fields it does not know; a change that breaks readers
 /// raises `version`.
 const noteFileExtension = 'uninote';
@@ -78,7 +81,10 @@ class AudioPart {
   final int durationMs;
   final DateTime createdAt;
 
-  const AudioPart({required this.id, required this.kind, required this.title, required this.bytes, required this.durationMs, required this.createdAt});
+  /// Which moment of the sound each stroke or text box was written at (see `SoundMark`): the follow-along of a recording.
+  final List<SoundMark> marks;
+
+  const AudioPart({required this.id, required this.kind, required this.title, required this.bytes, required this.durationMs, required this.createdAt, this.marks = const []});
 }
 
 /// What goes into a note file: the note, and the bytes of the files it refers to
@@ -192,6 +198,32 @@ class ParsedNoteFile {
       this.images = const {},
       this.documentImages = const {},
       this.warnings = const []});
+}
+
+/// The most marks a note file may bring for one recording (what is written while a recording runs is far less).
+const maxMarksPerRecording = 100000;
+
+/// The marks of a recording out of its entry in a note file. The entry is untrusted: what is not well formed is left out, the rest is kept,
+/// and there is a cap on how many.
+List<SoundMark> _readMarks(Uint8List? bytes) {
+  if (bytes == null) return const [];
+  try {
+    final j = jsonDecode(utf8.decode(bytes));
+    final list = j is Map ? j['marks'] : null;
+    if (list is! List) return const [];
+    final seen = <String>{};
+    final out = <SoundMark>[];
+    for (final m in list) {
+      if (out.length >= maxMarksPerRecording) break;
+      if (m is! List || m.length != 3) continue;
+      final e = m[0], pg = m[1], o = m[2];
+      if (e is! String || e.isEmpty || e.length > 300 || pg is! int || pg < 0 || pg > 100000 || o is! int || o < 0 || o > 1000 * 3600 * 48) continue;
+      if (seen.add(e)) out.add(SoundMark(e, pg, o));
+    }
+    return out;
+  } catch (_) {
+    return const [];
+  }
 }
 
 /// The strokes as one binary block: `UNST`, the version (2), the number of strokes (all
@@ -520,7 +552,12 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
   for (final a in parts.audio) {
     final file = 'media/audio/${a.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}.wav';
     add(file, a.bytes); // (a mu-law sound is not compressed as much as a picture, a little still)
-    audio.add({'id': a.id, 'kind': a.kind, 'title': a.title, 'file': file, 'durationMs': a.durationMs, 'createdAt': a.createdAt.millisecondsSinceEpoch});
+    String? marksFile;
+    if (a.marks.isNotEmpty) {
+      marksFile = '${file.substring(0, file.length - 4)}.marks.json';
+      add(marksFile, Uint8List.fromList(utf8.encode(jsonEncode({'marks': [for (final m in a.marks) [m.elementId, m.page, m.offsetMs]]}))));
+    }
+    audio.add({'id': a.id, 'kind': a.kind, 'title': a.title, 'file': file, 'durationMs': a.durationMs, 'createdAt': a.createdAt.millisecondsSinceEpoch, 'marks': ?marksFile});
   }
   final hasPdf = n.pdfName != null;
   if (hasPdf && parts.pdf != null) add('source.pdf', parts.pdf!, compress: false);
@@ -1055,6 +1092,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
       continue;
     }
     audio.add(AudioPart(
+      marks: _readMarks(fileBytes(a['marks'])),
       id: id,
       kind: _str(a['kind']) ?? 'recording',
       title: _str(a['title']) ?? '',

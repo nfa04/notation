@@ -413,6 +413,9 @@ playing sound shows ticks where lines were written. (`lib/audio/lecture_recorder
 `lib/screens/editor_lecture.dart`, ticks in `audio_panel.dart`.) The microphone is never started by a
 rule: it needs this button. For a lecture, rules on *A note is closed* in a folder can make flashcards, an outline and a summary afterwards.
 
+A note file (`.uninote`) and a library backup carry a recording together with its marks (`media/audio/<id>.marks.json`), so a note exported and opened again, or
+restored from a backup, keeps the follow-along (marks of lines that are no longer in the note are dropped; an older app ignores the entry).
+
 The recordings and their marks follow the note to the person's other devices (a lecture recorded on the tablet plays, with its lit lines, on the laptop),
 by device sync and through a cloud folder alike. A recording keeps its id, so it is the same on every device; its file comes over in pieces and is checked
 by SHA-256 and length, and only the files the other device lacks are sent. Through a cloud folder a recording is up there as pieces of 4 MB, each sealed

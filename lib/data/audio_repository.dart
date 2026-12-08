@@ -209,6 +209,28 @@ class AudioRepository {
     _changed();
   }
 
+  /// The marks of one recording (see [saveMarks]), for a note file.
+  Future<List<SoundMark>> marksOfRecording(String noteId, String audioId) async {
+    final rows = await _db.query('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, audioId], orderBy: 'offset_ms, element_id');
+    return [for (final r in rows) SoundMark(r['element_id'] as String, r['page_index'] as int, r['offset_ms'] as int)];
+  }
+
+  /// Puts the marks a note file brought for a [stage]d recording into [txn], after [insertStaged]. A note file put in on purpose
+  /// ([deliberate]) replaces the set with a new version (later than any the other devices have, like the recording's own); one the sync
+  /// brings only fills in a recording that has no marks here, with the version of the time the recording was made, so that a set another
+  /// device saved is later than it and wins.
+  Future<void> putFileMarks(DatabaseExecutor txn, StagedAudio staged, List<SoundMark> marks, {required bool deliberate}) async {
+    final a = staged.audio;
+    if (a.kind != AudioKind.recording) return;
+    if (!deliberate && a.marksHlc != 0) return;
+    await txn.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [a.noteId, a.id]);
+    for (final m in marks) {
+      await txn.insert('audio_marks', {'note_id': a.noteId, 'audio_id': a.id, 'element_id': m.elementId, 'page_index': m.page, 'offset_ms': m.offsetMs}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    final version = deliberate ? Hlc.tick(a.marksHlc == 0 ? null : a.marksHlc) : Hlc.fromMs(a.createdAt.millisecondsSinceEpoch);
+    await txn.update('note_audio', {'marks_hlc': version}, where: 'note_id = ? AND id = ?', whereArgs: [a.noteId, a.id]);
+  }
+
   /// Where each element of the note was written, by the element's id; an element that was written in two recordings has the later one.
   Future<Map<String, SoundPoint>> marksOf(String noteId) async {
     final rows = await _db.rawQuery('''
