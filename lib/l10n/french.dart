@@ -4945,4 +4945,8 @@ const frenchTexts = <String, String>{
   'Under way': 'En cours',
   'New practice exam': 'Nouvel examen blanc',
   'Which course?': 'Quel cours ?',
+  'Take in changes made in the cloud folder': 'Prendre en compte les modifications faites dans le dossier cloud',
+  'Changes made in the folder': 'Modifications faites dans le dossier',
+  'In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.': 'Dans le dossier, vos notes sont des fichiers Notation ordinaires, sous leur titre et dans des dossiers comme les vôtres : vous pouvez donc les ouvrir depuis le cloud.',
+  'Notes added, edited, renamed, moved or deleted in the folder (for example in the Nextcloud web page) are taken in on the next sync. When this is off, such changes are ignored and overwritten the next time the note is changed in the app.': 'Les notes ajoutées, modifiées, renommées, déplacées ou supprimées dans le dossier (par exemple sur la page web de Nextcloud) sont prises en compte à la prochaine synchronisation. Désactivé, ces changements sont ignorés et écrasés la prochaine fois que la note est modifiée dans l\'app.',
 };

@@ -4945,4 +4945,8 @@ const spanishTexts = <String, String>{
   'Under way': 'En curso',
   'New practice exam': 'Nuevo examen de práctica',
   'Which course?': '¿Qué curso?',
+  'Take in changes made in the cloud folder': 'Aceptar los cambios hechos en la carpeta de la nube',
+  'Changes made in the folder': 'Cambios hechos en la carpeta',
+  'In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.': 'En la carpeta tus notas son archivos normales de Notation con su título, en carpetas como las tuyas, así que puedes abrirlas desde la nube.',
+  'Notes added, edited, renamed, moved or deleted in the folder (for example in the Nextcloud web page) are taken in on the next sync. When this is off, such changes are ignored and overwritten the next time the note is changed in the app.': 'Las notas añadidas, editadas, renombradas, movidas o eliminadas en la carpeta (por ejemplo en la página web de Nextcloud) se aceptan en la próxima sincronización. Si está desactivado, esos cambios se ignoran y se sobrescriben la próxima vez que se cambie la nota en la app.',
 };

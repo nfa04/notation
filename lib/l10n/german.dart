@@ -4975,4 +4975,8 @@ const germanTexts = <String, String>{
   'Under way': 'Läuft',
   'New practice exam': 'Neue Probeprüfung',
   'Which course?': 'Welcher Kurs?',
+  'Take in changes made in the cloud folder': 'Änderungen aus dem Cloud-Ordner übernehmen',
+  'Changes made in the folder': 'Im Ordner gemachte Änderungen',
+  'In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.': 'Im Ordner liegen deine Notizen als normale Notation-Dateien unter ihren Titeln, in Ordnern wie deinen, du kannst sie also in der Cloud öffnen.',
+  'Notes added, edited, renamed, moved or deleted in the folder (for example in the Nextcloud web page) are taken in on the next sync. When this is off, such changes are ignored and overwritten the next time the note is changed in the app.': 'Im Ordner hinzugefügte, bearbeitete, umbenannte, verschobene oder gelöschte Notizen (zum Beispiel auf der Nextcloud-Webseite) werden bei der nächsten Synchronisierung übernommen. Ist das aus, werden solche Änderungen ignoriert und beim nächsten Ändern der Notiz in der App überschrieben.',
 };
