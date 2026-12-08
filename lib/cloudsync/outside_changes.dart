@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../data/note_file.dart' show noteFileExtensions;
 import '../data/safe_zip.dart';
 import '../data/settings_repository.dart';
 
@@ -18,14 +19,10 @@ Future<void> setTakesOutsideChanges(SettingsRepository settings, bool on) => set
 /// The folder the sync keeps its own files in; nothing below it is a note of the person's.
 const bookkeepingFolder = '.notation-sync';
 
-/// The file endings of a note file, without the dot: the readable tree uses `notation`; `uninote` is the older name and is read too.
-/// (Compared without case.)
-const outsideNoteExtensions = ['notation', 'uninote'];
-
 bool isNoteFilePath(String path) {
   final p = path.toLowerCase();
   if (p == bookkeepingFolder || p.startsWith('$bookkeepingFolder/')) return false;
-  return !p.endsWith('/') && outsideNoteExtensions.any((e) => p.endsWith('.$e'));
+  return !p.endsWith('/') && noteFileExtensions.any((e) => p.endsWith('.$e'));
 }
 
 /// The id of the note inside the bytes of a note file (`manifest.json`, `note.id`), or null when the bytes are not a note file (also a file

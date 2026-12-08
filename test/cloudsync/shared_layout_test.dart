@@ -72,26 +72,23 @@ void main() {
   Future<void> later() => Future<void>.delayed(const Duration(milliseconds: 5)); // (the sync tells "newer" by the millisecond)
   Future<List<String>> texts(Device d) async => [for (final n in await d.repo.listNotes()) await d.text(n.id)]..sort();
 
-  for (final encrypted in [true, false]) {
-    final mode = encrypted ? 'sealed' : 'plain';
-
-    test('$mode: an edited note is written over in place: each run writes the note file and the manifest, and removes nothing', () async {
-      final id = await a.note('Cells', 'one');
-      await run(a, encrypted: encrypted);
-      final noteFiles = filesUnder('.notation-sync/n/').toList();
-      expect(noteFiles, hasLength(1));
-      expect(memory.files.keys.where((k) => !k.startsWith('.notation-sync/')), isEmpty, reason: 'everything is in the sync directory');
-      for (final text in ['two', 'three', 'four']) {
-        await later();
-        await a.edit(id, text);
-        cloud.reset();
-        await run(a, encrypted: encrypted);
-        expect(cloud.written.keys.toSet(), {noteFiles.single, manifestOf(a, encrypted: encrypted)}, reason: 'the note and the manifest');
-        expect(cloud.removed, isEmpty);
-        expect(filesUnder('.notation-sync/n/').toList(), noteFiles, reason: 'the same name every time');
-      }
-    });
-  }
+  // (plain notes are at their readable place, see readable_tree_test.dart)
+  test('sealed: an edited note is written over in place: each run writes the note file and the manifest, and removes nothing', () async {
+    final id = await a.note('Cells', 'one');
+    await run(a);
+    final noteFiles = filesUnder('.notation-sync/n/').toList();
+    expect(noteFiles, hasLength(1));
+    expect(memory.files.keys.where((k) => !k.startsWith('.notation-sync/')), isEmpty, reason: 'everything is in the sync directory');
+    for (final text in ['two', 'three', 'four']) {
+      await later();
+      await a.edit(id, text);
+      cloud.reset();
+      await run(a);
+      expect(cloud.written.keys.toSet(), {noteFiles.single, manifestOf(a)}, reason: 'the note and the manifest');
+      expect(cloud.removed, isEmpty);
+      expect(filesUnder('.notation-sync/n/').toList(), noteFiles, reason: 'the same name every time');
+    }
+  });
 
   test('a note taken in from the shared file is not written again by the device that took it; when that one edits it, the same file is written', () async {
     final id = await a.note('Cells', 'one');
@@ -193,9 +190,9 @@ void main() {
       await a.edit(id, 'two');
       await run(a, encrypted: encrypted);
       expect(filesUnder('$old/').toList(), ['$old/${encrypted ? 'm' : 'manifest.json'}'], reason: 'only the stub is left');
-      expect(filesUnder('.notation-sync/n/'), hasLength(1));
+      expect(filesUnder('.notation-sync/n/'), hasLength(encrypted ? 1 : 0), reason: 'a plain note is at its readable place');
       final others = FolderSync.directory(secret.cloudKey, b.identity.id, encrypted);
-      expect(memory.files.keys.where((k) => !k.startsWith('.notation-sync/') && !k.startsWith('$old/') && !k.startsWith('$others/')), isEmpty);
+      expect(memory.files.keys.where((k) => !k.startsWith('.notation-sync/') && !k.startsWith('$old/') && !k.startsWith('$others/')), encrypted ? isEmpty : ['Cells.notation']);
       if (!encrypted) {
         final stub = jsonDecode(utf8.decode(memory.files['$old/manifest.json']!)) as Map;
         expect(stub, {'v': 3, 'device': a.identity.id, 'name': 'Laptop', 'moved': '.notation-sync'});
@@ -245,7 +242,7 @@ void main() {
     final j = jsonDecode(utf8.decode(memory.files[manifestOf(a, encrypted: false)]!)) as Map;
     expect(j['v'], 3);
     final file = (j['notes'] as Map).values.single as String;
-    expect(file, startsWith('.notation-sync/n/'));
+    expect(file, 'Cells.notation');
     expect((j['hashes'] as Map)[file], sha256.convert(memory.files[file]!).toString());
   });
 }

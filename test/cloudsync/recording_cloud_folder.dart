@@ -11,10 +11,14 @@ class RecordingCloudFolder implements CloudFolder {
   final Map<String, int> written = {};
   final Map<String, int> removed = {};
 
+  /// Every move, in order, as `from -> to`.
+  final List<String> moved = [];
+
   /// Forgets what was counted so far.
   void reset() {
     written.clear();
     removed.clear();
+    moved.clear();
   }
 
   @override
@@ -36,6 +40,12 @@ class RecordingCloudFolder implements CloudFolder {
   Future<void> delete(String path) async {
     await inner.delete(path);
     removed[path] = (removed[path] ?? 0) + 1;
+  }
+
+  @override
+  Future<void> move(String from, String to) async {
+    await inner.move(from, to);
+    moved.add('$from -> $to');
   }
 
   @override
