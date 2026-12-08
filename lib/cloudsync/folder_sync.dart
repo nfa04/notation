@@ -54,6 +54,11 @@ class FolderSyncResult {
 typedef _Theirs = ({
   String dir,
   bool sealed,
+
+  /// A manifest of the shared layout (format 3): the files of notes, graphs, decks, evidence and folder pictures are named from the root
+  /// of the folder and have a hash each; the big files and card pictures are still named from [dir].
+  bool rooted,
+  Map<String, String> hashes,
   SyncManifest manifest,
   Map<String, String> notes,
   Map<String, ({String file, String ext})> images,
@@ -70,6 +75,20 @@ typedef _Theirs = ({
   /// The big files kept apart from a note file: note -> name in the note file -> where it is, its hash and its length.
   Map<String, Map<String, ({String file, String hash, int length})>> blobs,
 });
+
+/// How a [FolderSync] lays its files out. Which one is chosen for the profile's own cloud sync and which for a shared folder is not a
+/// matter of taste: a shared folder must keep the kind of files the other participants' apps write and read.
+enum FolderLayout {
+  /// Every device has a directory of its own at the top of the folder, and every new version of a note is a new file in it (what a
+  /// shared folder does, and what the apps before the shared layout did).
+  perDevice,
+
+  /// One file for every note, graph, deck, evidence file and folder picture, named from what it is and not from the version, shared
+  /// by all the devices and written over in place (so the service shows "changed" and not a created and a deleted file with every
+  /// edit); what is a device's own - its manifest, the big files of notes, the card pictures - sits in a directory of its own in
+  /// [FolderSync.syncDir]. A reader takes a shared file only if its bytes are the ones a manifest claims (see [SyncManifest] 'hashes').
+  shared,
+}
 
 /// Syncing the library through a folder on cloud storage that all the devices of the profile can reach, for when they are not
 /// online at the same time.
@@ -89,6 +108,15 @@ class FolderSync {
   static const _kPublishedMode = 'cloud_published_mode';
   static const _kPublishedHash = 'cloud_published_hash';
   static const formatVersion = 1;
+
+  /// What a manifest of the [FolderLayout.shared] layout says. An app that does not know it refuses the manifest ("update the app"),
+  /// and the one that migrated leaves such a stub where the old manifest was, so that an older app says so instead of finding nothing.
+  static const sharedFormatVersion = 3;
+
+  /// The directory at the top of the folder that holds everything of the shared layout.
+  static const syncDir = kSyncDir;
+  static const _kMigrated = 'cloud_layout_migrated';
+  static const _kSweptBlobs = 'cloud_swept_blobs';
 
   /// What a manifest says when notes in it are kept without their big files (see [_splitMin]): a device of an older version refuses it
   /// ("update the app") instead of taking in a note without its PDF.
@@ -162,7 +190,15 @@ class FolderSync {
     this.parallel = 4,
     this.devicesByNewest = true,
     this.confirmBulkDelete,
+    this.layout = FolderLayout.perDevice,
   }) : assert(book != null || peers != null, 'who takes part?');
+
+  final FolderLayout layout;
+  bool get _shared => layout == FolderLayout.shared;
+
+  /// What this run took in from a shared file and would have written itself: the entry of the published list for the item, so that the
+  /// publishing that follows does not write the same bytes again under the same name just because they were read here.
+  final Map<String, Map<String, Object?>> _adopted = {};
 
   /// Whether the device whose newest note is the newest is taken in first (the notes within a device always are).
   final bool devicesByNewest;
@@ -187,19 +223,54 @@ class FolderSync {
 
   String _manifestName(bool encrypted) => encrypted ? 'm' : 'manifest.json';
 
-  String _noteName(String id, int version) => encrypted ? 'n/${_mac('note:$id:$version').substring(0, 24)}' : 'n/${_safe(id)}.$version.uninote';
+  /// Where the device [id] keeps what is its own (its manifest, big files and card pictures) in the kind of files [enc].
+  String _dirOfDevice(String id, bool enc) => _shared ? '$syncDir/${dirOf(id, encrypted: enc)}' : dirOf(id, encrypted: enc);
+
+  /// The place of a file the manifest names [ref]: in the shared layout the name is from the root of the folder, otherwise from the
+  /// directory of the device that published it. A name from a manifest that is not under [syncDir] is not followed (anyone who reaches
+  /// a plain folder can write a manifest).
+  String _refPath(_Theirs t, String ref) {
+    if (!t.rooted) return '${t.dir}/$ref';
+    if (!ref.startsWith('$syncDir/') || ref.contains('..')) throw StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
+    return ref;
+  }
+
+  static Future<String> _hashOf(Uint8List bytes) => bytes.length > 64 * 1024 ? _hashApart(bytes) : Future.value(sha256.convert(bytes).toString());
+
+  /// The shared file [ref] of [t] as it is stored, or null when it is not up there or is not the one the manifest claims: another
+  /// device wrote it over after this manifest was written, and its own manifest will say so - like a file that is not up there yet.
+  Future<Uint8List?> _readShared(_Theirs t, String ref) async {
+    final path = _refPath(t, ref);
+    final raw = await folder.read(path);
+    if (raw == null) return null;
+    final want = t.hashes[path];
+    if (want != null && await _hashOf(raw) != want) return null;
+    return raw;
+  }
+
+  /// The names of the files of items. In the shared layout they are from the root of the folder and say nothing of the version: the file
+  /// of an item is written over. (The name of a note is worked out here and nowhere else.)
+  String _noteName(String id, int version) => _shared
+      ? (encrypted ? '$syncDir/n/${_mac('note:$id').substring(0, 24)}' : '$syncDir/n/${_safe(id)}.uninote')
+      : (encrypted ? 'n/${_mac('note:$id:$version').substring(0, 24)}' : 'n/${_safe(id)}.$version.uninote');
 
   /// The file of a graph: its picture as JSON (sealed, compressed first, like the manifest), named by the graph and the time it was made.
-  String _graphName(String uid, int at) => encrypted
-      ? 'g/${_mac('graph:$uid:$at').substring(0, 24)}'
-      : 'g/${_safe(uid)}.$at.json';
+  String _graphName(String uid, int at) => _shared
+      ? (encrypted ? '$syncDir/g/${_mac('graph:$uid').substring(0, 24)}' : '$syncDir/g/${_safe(uid)}.json')
+      : (encrypted ? 'g/${_mac('graph:$uid:$at').substring(0, 24)}' : 'g/${_safe(uid)}.$at.json');
 
   /// The file of a deck of cards as its digest says it is, and the file of a card picture (named by its bytes: written once).
-  String _deckName(String source, String digest) => encrypted ? 'k/${_mac('cards:$source:$digest').substring(0, 24)}' : 'k/${_mac('cards:$source').substring(0, 16)}.$digest.json';
-  String _masteryName(String noteId, String digest) => encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json';
+  String _deckName(String source, String digest) => _shared
+      ? (encrypted ? '$syncDir/k/${_mac('cards:$source').substring(0, 24)}' : '$syncDir/k/${_mac('cards:$source').substring(0, 16)}.json')
+      : (encrypted ? 'k/${_mac('cards:$source:$digest').substring(0, 24)}' : 'k/${_mac('cards:$source').substring(0, 16)}.$digest.json');
+  String _masteryName(String noteId, String digest) => _shared
+      ? (encrypted ? '$syncDir/m/${_mac('mastery:$noteId').substring(0, 24)}' : '$syncDir/m/${_mac('mastery:$noteId').substring(0, 16)}.json')
+      : (encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json');
   String _cardPictureName(String id) => encrypted ? 'q/${_mac('cardpic:$id').substring(0, 24)}' : 'q/$id.png';
 
-  String _imageName(String id, int at, String ext) => encrypted ? 'f/${_mac('image:$id:$at').substring(0, 24)}' : 'f/${_safe(id)}.$at.${_safe(ext)}';
+  String _imageName(String id, int at, String ext) => _shared
+      ? (encrypted ? '$syncDir/f/${_mac('image:$id').substring(0, 24)}' : '$syncDir/f/${_safe(id)}.${_safe(ext)}')
+      : (encrypted ? 'f/${_mac('image:$id:$at').substring(0, 24)}' : 'f/${_safe(id)}.$at.${_safe(ext)}');
 
   // ---- sealing
 
