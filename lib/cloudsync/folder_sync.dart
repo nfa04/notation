@@ -67,6 +67,9 @@ typedef _Theirs = ({
   /// The files of the evidence rows (note -> file).
   Map<String, String> masteryFiles,
 
+  /// The lecture recordings: note -> the file of the description (recordings and marks) and the file of each recording (by its id).
+  Map<String, ({String file, Map<String, String> recordings})> audioFiles,
+
   /// The big files kept apart from a note file: note -> name in the note file -> where it is, its hash and its length.
   Map<String, Map<String, ({String file, String hash, int length})>> blobs,
 });
@@ -197,6 +200,8 @@ class FolderSync {
   /// The file of a deck of cards as its digest says it is, and the file of a card picture (named by its bytes: written once).
   String _deckName(String source, String digest) => encrypted ? 'k/${_mac('cards:$source:$digest').substring(0, 24)}' : 'k/${_mac('cards:$source').substring(0, 16)}.$digest.json';
   String _masteryName(String noteId, String digest) => encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json';
+  String _audioMetaName(String noteId, String digest) => encrypted ? 'a/${_mac('audio:$noteId:$digest').substring(0, 24)}' : 'a/${_mac('audio:$noteId').substring(0, 16)}.$digest.json';
+  String _recordingName(String noteId, String id) => encrypted ? 'r/${_mac('rec:$noteId:$id').substring(0, 24)}' : 'r/${_mac('rec:$noteId:$id').substring(0, 24)}.wav';
   String _cardPictureName(String id) => encrypted ? 'q/${_mac('cardpic:$id').substring(0, 24)}' : 'q/$id.png';
 
   String _imageName(String id, int at, String ext) => encrypted ? 'f/${_mac('image:$id:$at').substring(0, 24)}' : 'f/${_safe(id)}.$at.${_safe(ext)}';
@@ -440,6 +445,17 @@ class FolderSync {
           for (final e in (json['masteryFiles'] as Map? ?? const {}).entries)
             if (e.key is String && e.value is String) e.key as String: e.value as String,
         },
+        audioFiles: {
+          for (final e in (json['audioFiles'] as Map? ?? const {}).entries)
+            if (e.key is String && e.value is Map && (e.value as Map)['f'] is String)
+              e.key as String: (
+                file: (e.value as Map)['f'] as String,
+                recordings: {
+                  for (final r in ((e.value as Map)['r'] as Map? ?? const {}).entries)
+                    if (r.key is String && r.value is String) r.key as String: r.value as String,
+                },
+              ),
+        },
         blobs: {
           for (final e in (json['blobs'] as Map? ?? const {}).entries)
             e.key as String: {
@@ -636,7 +652,54 @@ class FolderSync {
         taken++;
       }
     }
+    taken += await _takeAudio(plan, theirs, dir, stop);
     await library.markAgreed(peer, theirs.manifest);
+    return taken;
+  }
+
+  /// The lecture recordings: what the other device removed, then the description and the recordings of the notes that differ (see AudioSync).
+  Future<int> _takeAudio(SyncPlan plan, _Theirs theirs, String dir, bool Function()? stop) async {
+    var taken = 0;
+    if (plan.deleteAudio.isNotEmpty) taken += await library.audio.applyDeletions(plan.deleteAudio);
+    if (plan.audioNotes.isEmpty) {
+      await library.audio.sweep();
+      return taken;
+    }
+    final intake = library.audio.intake();
+    try {
+      for (final noteId in plan.audioNotes) {
+        if (stop?.call() ?? false) break;
+        final files = theirs.audioFiles[noteId];
+        try {
+          final raw = files == null ? null : await folder.read('$dir/${files.file}');
+          if (files == null || raw == null) {
+            _incomplete = true; // not up there (yet): the next run
+            continue;
+          }
+          final plain = await _unwrap(raw, '$dir/${files.file}', sealed: theirs.sealed);
+          final need = await intake.meta(noteId, jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain)));
+          for (final id in need) {
+            final file = files.recordings[id];
+            final bytes = file == null ? null : await folder.read('$dir/$file');
+            if (file == null || bytes == null) {
+              _incomplete = true;
+              continue;
+            }
+            var body = await _unwrap(bytes, '$dir/$file', sealed: theirs.sealed);
+            if (theirs.sealed) body = await unpackMessage(body);
+            await intake.whole(noteId, id, body);
+          }
+          taken++;
+        } catch (err, st) {
+          if (err is CloudAccountMissing) rethrow;
+          _trace('taking in the recordings of $noteId', err, st);
+          _problems.add('${tr('Recording while you write')}: ${_why(err)}');
+        }
+      }
+    } finally {
+      await intake.close();
+    }
+    await library.audio.sweep(); // (a note taken in may have brought a recording that was removed here since)
     return taken;
   }
 
@@ -852,6 +915,51 @@ class FolderSync {
         _problems.add('${tr('Flashcards')}: ${_why(e)}');
       }
     }
+    // the lecture recordings: a description for each note (written again when its digest changes) and a file for each recording (once)
+    final audioFiles = <String, Map<String, Object?>>{};
+    final failedAudio = <String>{};
+    for (final MapEntry(key: noteId, value: digest) in (manifest.audio ?? const <String, String>{}).entries) {
+      if (stop?.call() ?? false) break;
+      final have = published['a:$noteId'];
+      if (have != null && have['v'] == digest && have['f'] is String) {
+        audioFiles[noteId] = {'f': have['f'], 'r': have['r'] ?? const {}};
+        nextPublished['a:$noteId'] = have;
+        continue;
+      }
+      try {
+        final meta = await library.audio.meta(noteId);
+        if (meta == null) {
+          failedAudio.add(noteId);
+          continue;
+        }
+        final before = published['a:$noteId']?['r'];
+        final recs = <String, String>{if (before is Map) for (final e in before.entries) if (e.key is String && e.value is String) e.key as String: e.value as String};
+        final now = <String, String>{};
+        for (final r in meta['rec'] as List) {
+          final id = (r as Map)['id'] as String;
+          final name = _recordingName(noteId, id);
+          if (recs[id] != name) {
+            final file = await library.audio.fileOf(noteId, id);
+            if (file == null) continue;
+            final bytes = await file.readAsBytes();
+            await folder.write('$dir/$name', await _wrap(encrypted ? await packMessage(bytes) : bytes, '$dir/$name'));
+            put++;
+          }
+          now[id] = name;
+        }
+        final name = _audioMetaName(noteId, digest);
+        final body = Uint8List.fromList(utf8.encode(jsonEncode({'rec': [for (final r in meta['rec'] as List) if (now.containsKey((r as Map)['id'])) r], 'marks': meta['marks']})));
+        await folder.write('$dir/$name', await _wrap(encrypted ? await packMessage(body) : body, '$dir/$name'));
+        put++;
+        audioFiles[noteId] = {'f': name, 'r': now};
+        nextPublished['a:$noteId'] = {'v': digest, 'f': name, 'r': now};
+      } catch (e, st) {
+        if (e is CloudAccountMissing) rethrow;
+        _trace('publishing the recordings of $noteId', e, st);
+        failedAudio.add(noteId);
+        _problems.add('${tr('Recording while you write')}: ${_why(e)}');
+      }
+    }
     final images = <String, ({String file, String ext})>{};
     for (final f in manifest.folders) {
       final have = published['i:${f.id}'];
@@ -889,7 +997,7 @@ class FolderSync {
       'device': deviceId,
       'name': deviceName,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
-      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)
@@ -897,12 +1005,14 @@ class FolderSync {
                       ],
                       cards: manifest.cards == null ? null : {for (final e in manifest.cards!.entries) if (!failedDecks.contains(e.key)) e.key: e.value},
                       cardPictures: manifest.cardPictures,
-                      mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value})).toJson(),
+                      mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value},
+                      audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
       'notes': noteFiles,
       if (graphFiles.isNotEmpty) 'graphs': graphFiles,
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,
       if (cardPicFiles.isNotEmpty) 'cardPicFiles': cardPicFiles,
       if (masteryFiles.isNotEmpty) 'masteryFiles': masteryFiles,
+      if (audioFiles.isNotEmpty) 'audioFiles': audioFiles,
       if (blobRefs.isNotEmpty) 'blobs': blobRefs,
       'images': {for (final e in images.entries) e.key: {'f': e.value.file, 'e': e.value.ext}},
     };
@@ -922,13 +1032,16 @@ class FolderSync {
     // listed then, and an idle run - most of them - asks for nothing but the manifests of the others.
     if (put > 0) {
       final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values,
+        for (final a in audioFiles.values) ...[a['f'] as String, ...(a['r'] as Map).values.cast<String>()],
         for (final p in cardPicFiles.values) p['f'] as String,
         ...images.values.map((i) => i.file),
         for (final refs in blobRefs.values) for (final ref in refs.values) ref['f'] as String,};
       // (the folders of cards only where there are or were cards; at most four listed at once)
       final cardsUp = cardFiles.isNotEmpty || cardPicFiles.isNotEmpty || published.keys.any((k) => k.startsWith('k:') || k.startsWith('q:'));
       final masteryUp = masteryFiles.isNotEmpty || published.keys.any((k) => k.startsWith('m:'));
-      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm'];
+      // (and those of recordings only where there are or were recordings)
+      final audioUp = audioFiles.isNotEmpty || published.keys.any((k) => k.startsWith('a:'));
+      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm', if (audioUp) ...['a', 'r']];
       final listed = [
         for (var i = 0; i < subs.length; i += 4)
           ...await Future.wait([for (final sub in subs.skip(i).take(4)) folder.list('$dir/$sub').then((names) => [for (final name in names) '$sub/$name'])]),
@@ -946,7 +1059,7 @@ class FolderSync {
   Future<void> _removeAll({required bool oldMode}) async {
     final dir = dirOf(deviceId, encrypted: oldMode);
     await folder.delete('$dir/${_manifestName(oldMode)}');
-    final subs = ['n', 'f', 'g', 'b', 'k', 'q', 'm'];
+    final subs = ['n', 'f', 'g', 'b', 'k', 'q', 'm', 'a', 'r'];
     final listed = [
       for (var i = 0; i < subs.length; i += 4)
         ...await Future.wait([for (final sub in subs.skip(i).take(4)) folder.list('$dir/$sub').then((names) => [for (final name in names) '$sub/$name'])]),

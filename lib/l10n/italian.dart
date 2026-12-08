@@ -975,6 +975,7 @@ const italianTexts = <String, String>{
   'The model did not make any flashcards. Try again.': 'Il modello non ha creato schede. Riprova.',
   'Back to the conversation': 'Torna alla conversazione',
   'Flashcards': 'Schede',
+  'Recording while you write': 'Registrazione mentre scrivi',
   'Make flashcards': 'Crea schede',
   'Flashcards from this document': 'Schede da questo documento',
   'The assistant reads the document and writes questions with answers to practise with. You turn each card over and say whether you knew it.': 'L’assistente legge il documento e scrive domande con risposte per esercitarti. Giri ogni scheda e dici se la sapevi.',

@@ -65,13 +65,17 @@ class AudioRepository {
     RepoChanges.shared.announce(RepoKind.audio);
   }
 
+  /// Tells the screens that sounds or marks changed (a sync took some in).
+  void announceChanged() => _changed();
+
   final _added = StreamController<NoteAudio>.broadcast();
 
   /// The recordings as they are kept here (what the person recorded or dictated; not a note read aloud, and not the sounds a note file
   /// brings along).
   Stream<NoteAudio> get recorded => _added.stream;
 
-  static NoteAudio _audio(Map<String, Object?> r) => NoteAudio(
+  /// A sound from its row.
+  static NoteAudio fromRow(Map<String, Object?> r) => NoteAudio(
         id: r['id'] as String,
         noteId: r['note_id'] as String,
         kind: AudioKind.values.where((k) => k.name == r['kind']).firstOrNull ?? AudioKind.recording,
@@ -85,7 +89,7 @@ class AudioRepository {
   /// The sounds of the note, the first made first.
   Future<List<NoteAudio>> list(String noteId) async {
     final rows = await _db.query('note_audio', where: 'note_id = ?', whereArgs: [noteId], orderBy: 'created_at, id');
-    return rows.map(_audio).toList();
+    return rows.map(fromRow).toList();
   }
 
   /// How many sounds each note has (only notes that have any).
@@ -179,12 +183,56 @@ class AudioRepository {
     _changed();
   }
 
+  /// Removes a sound. A recording leaves a tombstone ('audio', `<note>/<sound>`), so that the other devices of the profile remove it too.
   Future<void> remove(NoteAudio audio) async {
-    await _db.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
-    await _db.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [audio.noteId, audio.id]);
+    await _db.transaction((txn) async {
+      await txn.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [audio.noteId, audio.id]);
+      await txn.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [audio.noteId, audio.id]);
+      if (audio.kind == AudioKind.recording) {
+        await txn.insert('sync_tombstones', {'kind': tombKind, 'id': tombId(audio.noteId, audio.id), 'deleted_at': DateTime.now().millisecondsSinceEpoch},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
     final f = await _fileFor(audio.file);
     if (f != null && await f.exists()) await f.delete();
     _changed();
+  }
+
+  /// The kind and id of the tombstone of a recording that was removed (see `AudioSync`).
+  static const tombKind = 'audio';
+  static String tombId(String noteId, String audioId) => '$noteId/$audioId';
+
+  /// Removes a sound that another device removed (no tombstone is made: it is there already).
+  Future<void> removeSynced(String noteId, String audioId) async {
+    final rows = await _db.query('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+    await _db.delete('note_audio', where: 'note_id = ? AND id = ?', whereArgs: [noteId, audioId]);
+    await _db.delete('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, audioId]);
+    for (final r in rows) {
+      final f = await _fileFor(r['file'] as String);
+      if (f != null && await f.exists()) await f.delete();
+    }
+    if (rows.isNotEmpty) _changed();
+  }
+
+  /// Where a sound that is coming over is written until it is whole (never a name that counts: a cut leaves nothing that looks like a sound).
+  Future<File> partFile(String noteId, String audioId) async {
+    if (!isSafeId(noteId) || !isSafeId(audioId)) throw ArgumentError('A sound needs a plain note id and sound id (letters, digits, - and _).');
+    final dir = await Directory(p.join((await _root()).path, noteId)).create(recursive: true);
+    return File(p.join(dir.path, '$audioId.wav.part'));
+  }
+
+  /// Takes a sound that came from another device: [part] (made by [partFile]) becomes the file of the sound, and its row is written. The
+  /// recording is not announced as new (it was not made here).
+  Future<NoteAudio> adoptPart(File part, {required String noteId, required String id, required String title, required Duration duration, required DateTime createdAt}) async {
+    final name = p.join(noteId, '$id.wav');
+    final target = await _fileFor(name);
+    if (target == null) throw ArgumentError('A sound needs a plain note id and sound id (letters, digits, - and _).');
+    await part.rename(target.path);
+    final length = await target.length();
+    final row = {'id': id, 'note_id': noteId, 'kind': AudioKind.recording.name, 'title': title, 'file': name, 'duration_ms': duration.inMilliseconds, 'bytes': length, 'created_at': createdAt.millisecondsSinceEpoch};
+    await _db.insert('note_audio', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    _changed();
+    return fromRow(row);
   }
 
   /// Removes every sound of a note, rows and files (the note is encrypted, or its sounds were put into its sealed block).

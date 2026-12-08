@@ -15,6 +15,7 @@ import 'sync_devices.dart';
 import 'sync_diag.dart';
 import 'sync_keys.dart';
 import 'sync_library.dart';
+import 'audio_sync.dart';
 import 'card_sync.dart';
 import 'device_trust.dart';
 import 'blob_exchange.dart';
@@ -449,6 +450,9 @@ class SyncSession {
 
       if (!deferDeletes) await applyDeletes();
       if (plan.deleteCards.isNotEmpty) changes += await library.cards.applyDeletions(plan.deleteCards);
+      if (plan.deleteAudio.isNotEmpty) changes += await library.audio.applyDeletions(plan.deleteAudio);
+      // (a recording is asked for with the ids of those that are whole here: only the others are sent)
+      final wantAudio = <String, List<String>>{if (theirs.audio != null) for (final id in plan.audioNotes) id: [...await library.audio.held(id)]};
       await _send({
         't': 'want',
         'folders': plan.folders,
@@ -457,6 +461,7 @@ class SyncSession {
         if (theirs.cards != null) 'cards': plan.cardDecks,
         // (likewise: the key is only there for a device that syncs the evidence log)
         if (theirs.mastery != null) 'mastery': plan.masteryNotes,
+        if (theirs.audio != null) 'audio': wantAudio,
         'notes': {for (final e in plan.notes.entries) e.key: {'data': e.value.data, 'meta': e.value.meta}},
         'settings': plan.settings,
       });
@@ -521,12 +526,13 @@ class SyncSession {
           await _send({'t': 'mastery', 'note': noteId, 'rows': await library.mastery.rows(noteId)});
         }
       }
+      if (want['audio'] is Map && mine.audio != null) await _giveAudio((want['audio'] as Map).cast<Object?, Object?>());
       await _send({'t': 'end'});
 
       // taking
       var taken = 0;
       final expected = plan.folders.length + plan.notes.length + plan.settings.length +
-          plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length;
+          plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.audioNotes.length;
       while (true) {
         final m = await _nextAny();
         final t = m['t'];
@@ -567,6 +573,12 @@ class SyncSession {
           }
         } else if (t == 'mastery') {
           if (m['note'] is String && m['rows'] is List) await library.mastery.applyRows(m['note'] as String, m['rows'] as List);
+        } else if (t == 'audio') {
+          if (m['note'] is String && m['meta'] is Map && !lazyNotes) await _audioIn.meta(m['note'] as String, m['meta']);
+        } else if (t == 'audiofile') {
+          final d = m['d'];
+          if (m['note'] is String && m['id'] is String && d is String && !lazyNotes) await _audioIn.piece(m['note'] as String, m['id'] as String, Uint8List.fromList(base64.decode(d)), last: m['last'] == true);
+          continue;
         } else if (t == 'setting') {
           await library.applySetting(SyncSettingValue.fromJson(m['s'] as Map));
         } else {
@@ -575,6 +587,7 @@ class SyncSession {
         changes++;
         onProgress?.call(tr('Receiving...'), expected == 0 ? null : (++taken / expected).clamp(0.0, 1.0));
       }
+      await library.audio.sweep(); // (a note taken in may have brought a recording that was removed here since)
       // what is the same on both now counts as agreed (what was taken in counts already, see `applyNote`); a note that was not exchanged
       // - it was open in an editor on one side - does not, or a later change on top of it would be taken for no change at all
       await library.markAgreed(peerId, theirs);
@@ -617,6 +630,7 @@ class SyncSession {
       return SyncOutcome(SyncEnd.failed, problem: '$e', peerId: peerId, peerName: peerName, paired: paired, changes: changes);
     } finally {
       await _blobStore.abandonParts();
+      await _audioIn.close();
       if (!_handedOver) {
         await _sub?.cancel();
         await channel.close();
@@ -627,6 +641,42 @@ class SyncSession {
   bool _handedOver = false;
 
   // ---- big files (see [BlobExchange])
+
+  /// What this meeting takes in of lecture recordings (see AudioSync).
+  late final AudioIntake _audioIn = library.audio.intake();
+
+  /// Sends what the other device asked for of recordings: the description of each note's recordings and marks, then the files of the
+  /// recordings it does not hold, in pieces (a file is never whole in memory).
+  Future<void> _giveAudio(Map<Object?, Object?> want) async {
+    for (final e in want.entries) {
+      final noteId = e.key;
+      if (noteId is! String) continue;
+      final has = {for (final id in (e.value is List ? e.value as List : const [])) if (id is String) id};
+      final meta = await library.audio.meta(noteId);
+      if (meta == null) continue;
+      await _send({'t': 'audio', 'note': noteId, 'meta': meta});
+      for (final r in meta['rec'] as List) {
+        final id = (r as Map)['id'] as String;
+        if (has.contains(id)) continue;
+        final file = await library.audio.fileOf(noteId, id);
+        if (file == null) continue;
+        final total = r['b'] as int;
+        var sent = 0;
+        final buffer = BytesBuilder(copy: false);
+        Future<void> flush({required bool last}) async {
+          await _send({'t': 'audiofile', 'note': noteId, 'id': id, 'd': base64.encode(buffer.takeBytes()), 'last': last});
+        }
+
+        await for (final chunk in file.openRead()) {
+          buffer.add(chunk);
+          sent += chunk.length;
+          if (sent >= total) break;
+          if (buffer.length >= BlobExchange.pieceSize) await flush(last: false);
+        }
+        if (sent >= total) await flush(last: true);
+      }
+    }
+  }
 
   late final BlobStore _blobStore = BlobStore(library.files.supportDirectory);
 

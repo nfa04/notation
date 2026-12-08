@@ -413,6 +413,13 @@ playing sound shows ticks where lines were written. (`lib/audio/lecture_recorder
 `lib/screens/editor_lecture.dart`, ticks in `audio_panel.dart`.) The microphone is never started by a
 rule: it needs this button. For a lecture, rules on *A note is closed* in a folder can make flashcards, an outline and a summary afterwards.
 
+The recordings and their marks follow the note to the person's other devices (a lecture recorded on the tablet plays, with its lit lines, on the laptop),
+by device sync and through a cloud folder alike. A recording keeps its id, so it is the same on every device; its file comes over in pieces and is checked
+by SHA-256 and length, and only the files the other device lacks are sent. Removing a recording on one device removes it on the others. Recordings of a
+locked note are never sent, and a device of an older version is sent nothing it would not understand (its manifest has no `audio`). A title changed
+afterwards is not synced, and nothing is merged within one recording's marks but the union (the earlier moment of an element wins). (`lib/devicesync/audio_sync.dart`,
+tombstones of kind `audio`, tests in `test/devicesync/audio_sync_test.dart`.)
+
 ### Notes that say the same
 
 While you write, a small note at the bottom ("Also in *Linear algebra 3*") names other notes whose facts (those of the graph view) have the same terms: two

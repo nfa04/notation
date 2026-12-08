@@ -990,6 +990,7 @@ const germanTexts = <String, String>{
   'The model did not make any flashcards. Try again.': 'Das Modell hat keine Karteikarten gemacht. Versuche es noch einmal.',
   'Back to the conversation': 'Zurück zum Gespräch',
   'Flashcards': 'Karteikarten',
+  'Recording while you write': 'Aufnahme beim Schreiben',
   'Make flashcards': 'Karteikarten erstellen',
   'Flashcards from this document': 'Karteikarten aus diesem Dokument',
   'The assistant reads the document and writes questions with answers to practise with. You turn each card over and say whether you knew it.': 'Der Assistent liest das Dokument und schreibt Fragen mit Antworten zum Üben. Du drehst jede Karte um und sagst, ob du sie wusstest.',
