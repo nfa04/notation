@@ -109,20 +109,42 @@ class _DocumentSheetState extends State<DocumentSheet> {
     return widget.editing && c is LiveMarkdownController ? c : null;
   }
 
-  /// Until then a caret that is not on the screen is not scrolled to: the text takes the focus by itself when document mode opens,
-  /// and the page must not run off to wherever the caret was left.
-  DateTime _quietUntil = DateTime.now().add(const Duration(milliseconds: 800));
+  /// Until the person touches the sheet or presses a key, a caret that is not on the screen is not scrolled to: the text takes the
+  /// focus by itself when document mode opens, and the page must not run off to wherever the caret was left. (It is not a time
+  /// that is waited: on a slow device the first frames can come long after the mode was opened.)
+  bool _acted = false;
+
+  bool _keyed(KeyEvent event) {
+    if (event is KeyDownEvent) _acted = true;
+    return false;
+  }
+
+  /// The text as it was last seen: typing on a screen keyboard sends no key, but it changes the text (the focus only moves the selection).
+  late String _text = widget.controller.text;
+
+  void _textMoved() {
+    final text = widget.controller.text;
+    if (text != _text) _acted = true;
+    _text = text;
+  }
 
   @override
   void initState() {
     super.initState();
     _focus.addListener(_focusChanged);
+    HardwareKeyboard.instance.addHandler(_keyed);
+    widget.controller.addListener(_textMoved);
   }
 
   @override
   void didUpdateWidget(DocumentSheet old) {
     super.didUpdateWidget(old);
-    if (old.editing != widget.editing) _quietUntil = DateTime.now().add(const Duration(milliseconds: 800));
+    if (old.editing != widget.editing) _acted = false;
+    if (!identical(old.controller, widget.controller)) {
+      old.controller.removeListener(_textMoved);
+      widget.controller.addListener(_textMoved);
+      _text = widget.controller.text;
+    }
   }
 
   void _focusChanged() => scheduleMicrotask(() {
@@ -131,6 +153,8 @@ class _DocumentSheetState extends State<DocumentSheet> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_keyed);
+    widget.controller.removeListener(_textMoved);
     _focus.removeListener(_focusChanged);
     _focus.dispose();
     _citations.dispose();
@@ -277,7 +301,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
               ),
             ),
           ),
-        Padding(padding: EdgeInsets.fromLTRB(w.marginLeft, w.marginTop, w.marginRight, w.marginBottom), child: _QuietReveal(quiet: () => DateTime.now().isBefore(_quietUntil), child: _content())),
+        Padding(padding: EdgeInsets.fromLTRB(w.marginLeft, w.marginTop, w.marginRight, w.marginBottom), child: Listener(onPointerDown: (_) => _acted = true, child: _QuietReveal(quiet: () => !_acted, child: _content()))),
       ]),
     );
   }

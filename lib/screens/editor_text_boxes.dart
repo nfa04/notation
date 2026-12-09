@@ -23,10 +23,11 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
   /// Counts the clicks of a mouse in about the same place, quick after each other;
   /// true on the third, which makes a text box. (A double click selects a word
   /// and a triple click a paragraph, so it takes three to mean "a box here".)
-  /// Touch and pen are not counted: they keep the double tap and the long press.
+  /// Touch and pen are not counted: they keep the double tap and the long press. (The clicks are timed by when the pointer came
+  /// down, not by when it was handled: a busy device would else take quick clicks for slow ones.)
   bool _tripleClick(PointerDownEvent e) {
     if (e.kind != PointerDeviceKind.mouse || (e.buttons & kPrimaryMouseButton) == 0) return false;
-    return _boxes.click(e.localPosition, DateTime.now());
+    return _boxes.click(e.localPosition, DateTime.fromMicrosecondsSinceEpoch(e.timeStamp.inMicroseconds));
   }
 
   // ---- pasting (the keys that ask for it are in editor_shortcuts.dart)

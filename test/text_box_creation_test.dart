@@ -8,6 +8,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -31,12 +33,18 @@ void main() {
   /// How many new boxes are on the page.
   int boxes(WidgetTester tester) => find.text('Type text...').evaluate().length;
 
-  Future<void> clicks(WidgetTester tester, Offset at, int n, {PointerDeviceKind kind = PointerDeviceKind.mouse, int gap = 80}) async {
+  /// The time of the last click made (the clicks are timed by when the pointer came down, so the test sets it, not the machine).
+  var now = Duration.zero;
+  var pointers = 100;
+
+  Future<void> clicks(WidgetTester tester, Offset at, int n, {PointerDeviceKind kind = PointerDeviceKind.mouse, int gap = 80, bool wait = true}) async {
     for (var i = 0; i < n; i++) {
-      final g = await tester.startGesture(at, kind: kind, buttons: kind == PointerDeviceKind.mouse ? kPrimaryMouseButton : 0);
-      await g.up();
-      // (the clicks are timed by the clock, which the test's pumping does not move)
-      await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: gap)));
+      final pointer = TestPointer(pointers++, kind, null, kind == PointerDeviceKind.mouse ? kPrimaryMouseButton : 0);
+      await tester.sendEventToBinding(pointer.down(at, timeStamp: now));
+      await tester.sendEventToBinding(pointer.up(timeStamp: now));
+      now += Duration(milliseconds: gap);
+      // (the box that is made is left alone for a moment by the clock of the machine: a test that leaves it be gives it that)
+      if (wait) await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: gap)));
       await tester.pump(Duration(milliseconds: gap));
     }
   }
@@ -67,9 +75,10 @@ void main() {
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
     final origin = tester.getTopLeft(find.byKey(const ValueKey('page-0')));
-    await clicks(tester, origin + const Offset(300, 300), 3);
+    await clicks(tester, origin + const Offset(300, 300), 3, wait: false);
     await tester.pumpAndSettle();
     expect(boxes(tester), 1);
+    await closeEditor(tester); // (the note is saved as it closes: no timer is left running)
   });
 
   testWidgets('touch keeps the double tap', (tester) async {

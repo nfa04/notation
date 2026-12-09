@@ -296,6 +296,35 @@ void main() {
     expect(tester.state<ScrollableState>(scroll).position.pixels, 0, reason: 'the page stays at the top');
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('text typed on a screen keyboard in a document just opened is scrolled to', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      id = await repo.createNote();
+      await repo.saveNote((await repo.loadNote(id))!..documentText = [for (var i = 0; i < 150; i++) 'Paragraph $i of the long document, with some words in it.\n'].join('\n'));
+    });
+    final full = [for (var i = 0; i < 150; i++) 'Paragraph $i of the long document, with some words in it.\n'].join('\n');
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    final scroll = find.descendant(of: find.byType(CustomScrollView).first, matching: find.byType(Scrollable)).first;
+    await tester.tap(find.text('Document').first);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.state<ScrollableState>(scroll).position.pixels, 0, reason: 'the page stays at the top');
+    // (no tap and no key: the keyboard of a phone sends the text only)
+    tester.testTextInput.updateEditingValue(TextEditingValue(text: '${full}x', selection: TextSelection.collapsed(offset: full.length + 1)));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.state<ScrollableState>(scroll).position.pixels, greaterThan(1000), reason: 'the typed text is shown');
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('what is under a bar that has come is reached through it, and the buttons of the bar work', (tester) async {
     tester.view.physicalSize = const Size(1200, 1300);
     tester.view.devicePixelRatio = 1;
