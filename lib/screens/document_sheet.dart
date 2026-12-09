@@ -119,17 +119,32 @@ class _DocumentSheetState extends State<DocumentSheet> {
     return false;
   }
 
+  /// The text as it was last seen: typing on a screen keyboard sends no key, but it changes the text (the focus only moves the selection).
+  late String _text = widget.controller.text;
+
+  void _textMoved() {
+    final text = widget.controller.text;
+    if (text != _text) _acted = true;
+    _text = text;
+  }
+
   @override
   void initState() {
     super.initState();
     _focus.addListener(_focusChanged);
     HardwareKeyboard.instance.addHandler(_keyed);
+    widget.controller.addListener(_textMoved);
   }
 
   @override
   void didUpdateWidget(DocumentSheet old) {
     super.didUpdateWidget(old);
     if (old.editing != widget.editing) _acted = false;
+    if (!identical(old.controller, widget.controller)) {
+      old.controller.removeListener(_textMoved);
+      widget.controller.addListener(_textMoved);
+      _text = widget.controller.text;
+    }
   }
 
   void _focusChanged() => scheduleMicrotask(() {
@@ -139,6 +154,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_keyed);
+    widget.controller.removeListener(_textMoved);
     _focus.removeListener(_focusChanged);
     _focus.dispose();
     _citations.dispose();
