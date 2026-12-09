@@ -122,11 +122,12 @@ class OneDriveStorage extends OAuthShareStorage {
     required String to,
   }) async {
     if (from == to) return;
+    if (movesIntoItself(from, to)) throw ArgumentError('A path cannot be moved into itself or onto the directory that holds it: $from -> $to');
     List<String> split(String p) => [...root, ...p.split('/').where((s) => s.isNotEmpty)];
     final src = split(from), dst = split(to);
     final auth = await authHeaders();
     final json = {...auth, 'Content-Type': 'application/json'};
-    final body = <String, Object?>{'name': dst.last, '@microsoft.graph.conflictBehavior': 'replace'};
+    final body = <String, Object?>{'name': dst.last};
     final sameDir = src.length == dst.length && src.sublist(0, src.length - 1).join('/') == dst.sublist(0, dst.length - 1).join('/');
     if (!sameDir) {
       final dir = dst.sublist(0, dst.length - 1);
@@ -150,7 +151,25 @@ class OneDriveStorage extends OAuthShareStorage {
       if (parent.statusCode != 200 || id is! String) throw CloudFolderException(_error(parent), parent.statusCode);
       body['parentReference'] = {'id': id};
     }
-    final r = await _client.patch<dynamic>(item(src), data: jsonEncode(body), options: Options(headers: json));
+    // The documentation of "@microsoft.graph.conflictBehavior" says it is for actions that create an item and belongs in the URL; for a
+    // PATCH nothing is promised, so it is not relied on: a name that is taken answers 409 (nameAlreadyExists), and then the item at the
+    // target is deleted (after the source was seen again) and the move is tried once more.
+    Future<Response<dynamic>> go() => _client.patch<dynamic>('${item(src)}?@microsoft.graph.conflictBehavior=replace', data: jsonEncode(body), options: Options(headers: json));
+    var r = await go();
+    if (r.statusCode == 409) {
+      final there = await _client.get<dynamic>('${item(src)}?\$select=id', options: Options(headers: auth));
+      if (there.statusCode == 404) return;
+      if (src.join('/').toLowerCase() == dst.join('/').toLowerCase()) {
+        // only the case of the name changes: the item is the one "in the way", so it goes through a name of its own
+        final aside = [...dst.sublist(0, dst.length - 1), '${dst.last}.moving-${DateTime.now().microsecondsSinceEpoch}'];
+        await moveItem(item: item, children: children, from: src.join('/'), to: aside.join('/'));
+        await moveItem(item: item, children: children, from: aside.join('/'), to: dst.join('/'));
+        return;
+      }
+      final gone = await _client.delete<dynamic>(item(dst), options: Options(headers: auth));
+      if (gone.statusCode != 204 && gone.statusCode != 200 && gone.statusCode != 404) throw CloudFolderException(_error(gone), gone.statusCode);
+      r = await go();
+    }
     if (r.statusCode == 404) return; // (nothing to move)
     if (r.statusCode != 200 && r.statusCode != 201) throw CloudFolderException(_error(r), r.statusCode);
   }

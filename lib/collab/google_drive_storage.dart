@@ -313,7 +313,7 @@ class GoogleDriveStorage extends OAuthShareStorage {
     final r = await call<dynamic>('PATCH', '$_api/drive/v3/files/$id',
         body: () => jsonEncode({'name': name}),
         headers: {'Content-Type': 'application/json'},
-        query: {'fields': 'id', if (newParent != null && newParent != oldParent) ...{'addParents': newParent, 'removeParents': ?oldParent}});
+        query: {'fields': 'id', if (newParent != null && newParent != oldParent) ...{'addParents': newParent, 'removeParents': ?oldParent}, 'supportsAllDrives': true});
     if (r.statusCode != 200) throw CloudFolderException(errorText(r), r.statusCode);
   }
 
@@ -618,6 +618,7 @@ class _DriveFolder implements CloudFolder, BrowsableFolder {
   @override
   Future<void> move(String from, String to) => _again(() async {
         if (from == to) return;
+        if (movesIntoItself(from, to)) throw ArgumentError('A path cannot be moved into itself or onto the directory that holds it: $from -> $to');
         final (fromDir, fromName) = _split(from);
         final (toDir, toName) = _split(to);
         final oldParent = await _s.folderId(_dir(fromDir), create: false);
@@ -631,10 +632,13 @@ class _DriveFolder implements CloudFolder, BrowsableFolder {
         if (found.isEmpty) return;
         final id = '${found.first['id']}';
         final newParent = (await _s.folderId(_dir(toDir), create: true))!;
-        for (final old in await _s.findNamed(newParent, toName, folders: folder)) {
+        // The item is changed first and what was at the target goes to the bin after: Drive allows two of the same name, and a move that
+        // fails halfway has not lost the target. (The oldest of equal names is read, so the old target stays "the" file until it is gone.)
+        final replaced = await _s.findNamed(newParent, toName, folders: folder);
+        await _s.rename(id, name: toName, oldParent: oldParent, newParent: newParent);
+        for (final old in replaced) {
           if ('${old['id']}' != id) await _s.trash('${old['id']}');
         }
-        await _s.rename(id, name: toName, oldParent: oldParent, newParent: newParent);
         if (folder) {
           _s.forgetFoldersUnder(_dir(from));
           _s.forgetFoldersUnder(_dir(to));

@@ -158,6 +158,10 @@ class FakeGoogleDrive implements HttpClientAdapter {
         final add = uri.queryParameters['addParents'];
         if (add != null && !_exists(add)) return _json(404, {'error': {'code': 404, 'errors': [{'reason': 'notFound'}]}});
         if (add != null && uri.queryParameters['removeParents'] != f.parent) return _json(400, {'error': {'code': 400, 'message': 'removeParents is not the parent'}});
+        // a folder cannot go below itself (nor into a folder of its own tree)
+        for (var up = add; up != null && up != 'root'; up = files[up]?.parent) {
+          if (up == id) return _json(403, {'error': {'code': 403, 'errors': [{'reason': 'cannotAddParent'}]}});
+        }
         if (meta['name'] != null) f.name = meta['name'] as String;
         if (add != null) f.parent = add;
         return _json(200, {'id': id});
@@ -169,7 +173,8 @@ class FakeGoogleDrive implements HttpClientAdapter {
 
   bool _exists(String id) => id == 'root' || files.containsKey(id);
 
-  static String _unq(String s) => s.replaceAll(r"\'", "'").replaceAll(r'\\', r'\');
+  /// A value of a query as Drive reads it: a backslash makes the next character an ordinary one.
+  static String _unq(String s) => s.replaceAllMapped(RegExp(r'\\(.)'), (m) => m.group(1)!);
 
   ResponseBody _list(Uri uri) {
     final q = uri.queryParameters['q']!;

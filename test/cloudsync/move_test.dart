@@ -99,6 +99,40 @@ void main() {
       expect(await folder.read('b/two'), [1]);
     });
 
+    test('names with spaces, umlauts, quotes and the signs of URLs and queries come back as they went in, and the case of a name can change', () async {
+      await namesContract(folder);
+      await caseRenameContract(folder);
+      await folder.write(r"Anna's notes \ v2/it's.bin", Uint8List.fromList([6]));
+      await folder.move(r"Anna's notes \ v2/it's.bin", r"Anna's notes \ v3/it's too.bin");
+      expect(await folder.read(r"Anna's notes \ v3/it's too.bin"), [6]);
+      expect(await folder.read(r"Anna's notes \ v2/it's.bin"), isNull);
+    });
+
+    test('Drive allows two of one name: a move onto them leaves one, and the target stays if the move fails', () async {
+      await folder.write('a/one', Uint8List.fromList([1]));
+      await folder.write('b/seed', Uint8List.fromList([0]));
+      final b = drive.at('Notation/library/b')!;
+      drive.add('two', parent: b.id, bytes: Uint8List.fromList([2]));
+      drive.add('two', parent: b.id, bytes: Uint8List.fromList([3]));
+      await folder.move('a/one', 'b/two');
+      expect(drive.named('two', parent: b.id), hasLength(1));
+      expect(await folder.read('b/two'), [1]);
+      expect(drive.bin, hasLength(2));
+      await folder.write('c/three', Uint8List.fromList([4]));
+      drive.failNext('PATCH', 400);
+      await expectLater(folder.move('c/three', 'b/two'), throwsA(isA<CloudFolderException>()));
+      expect(await folder.read('b/two'), [1]);
+      expect(await folder.read('c/three'), [4]);
+    });
+
+    test('a directory cannot go into itself or onto the directory that holds it (nothing is trashed)', () async {
+      await folder.write('d/e/f', Uint8List.fromList([1]));
+      await expectLater(folder.move('d', 'd/e/x'), throwsArgumentError);
+      await expectLater(folder.move('d/e', 'd'), throwsArgumentError);
+      expect(await folder.read('d/e/f'), [1]);
+      expect(drive.bin, isEmpty);
+    });
+
     test('a move of nothing makes no folders', () async {
       await folder.write('a/one', Uint8List.fromList([1]));
       final before = drive.files.length;

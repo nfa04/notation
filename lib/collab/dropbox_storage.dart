@@ -255,19 +255,38 @@ class _DropboxFolder implements CloudFolder, BrowsableFolder {
 
   bool _notFound(Response<dynamic> r) => r.statusCode == 409 && _text(r).contains('not_found');
 
-  /// `files/move_v2`: a file or a whole folder in one request. A target that is there is removed and the move tried once more (the
-  /// service looks at the source first, so a move of nothing never removes what is at the target).
+  /// `files/move_v2`: a file or a whole folder in one request; the folders of the target that are not there are made by the service (as
+  /// for an upload). A target that is there ("to/conflict") is removed and the move tried once more, but only after the source was seen:
+  /// the documentation does not say which of the two errors comes first, and a move of nothing must never remove the target. Dropbox
+  /// does not tell upper from lower case, and "does not support case-only renaming": a rename of "biology" to "Biology" would find the
+  /// item itself in the way (and the removal of the target would remove the source), so it goes through a name of its own.
   @override
   Future<void> move(String from, String to) async {
     if (from == to) return;
+    if (movesIntoItself(from.toLowerCase(), to.toLowerCase())) throw ArgumentError('A path cannot be moved into itself or onto the directory that holds it: $from -> $to');
+    if (from.toLowerCase() == to.toLowerCase()) {
+      final aside = '$to.moving-${DateTime.now().microsecondsSinceEpoch}';
+      await move(from, aside);
+      if (await _exists(aside)) await move(aside, to);
+      return;
+    }
     Future<Response<dynamic>> go() async => _storage._client.post<dynamic>('${_storage._api}/2/files/move_v2',
         data: jsonEncode({'from_path': _path(from), 'to_path': _path(to), 'autorename': false}), options: Options(headers: {...await _auth(), 'Content-Type': 'application/json'}));
     var r = await go();
     if (r.statusCode == 409 && _text(r).contains('to/conflict')) {
+      if (!await _exists(from)) return;
       await delete(to);
       r = await go();
     }
     if (r.statusCode == 200 || _notFound(r)) return; // (not found: there is nothing at [from])
+    throw CloudFolderException(_storage._error(r), r.statusCode);
+  }
+
+  Future<bool> _exists(String path) async {
+    final r = await _storage._client.post<dynamic>('${_storage._api}/2/files/get_metadata',
+        data: jsonEncode({'path': _path(path)}), options: Options(headers: {...await _auth(), 'Content-Type': 'application/json'}));
+    if (r.statusCode == 200) return true;
+    if (_notFound(r)) return false;
     throw CloudFolderException(_storage._error(r), r.statusCode);
   }
 

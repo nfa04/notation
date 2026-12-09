@@ -54,6 +54,8 @@ Future<void> contract(CloudFolder f) async {
 class _FakeDrive {
   late HttpServer server;
   final files = <String, Uint8List>{};
+  final dirs = <String>{}; // Dropbox folders, also the empty ones
+  final moves = <String>[];
   String address = '';
   final _uploads = <String, String>{};
   final _pending = <String, BytesBuilder>{};
@@ -86,57 +88,108 @@ class _FakeDrive {
       final path = Uri.decodeFull(req.uri.path);
       if (req.headers.value('authorization') != 'Bearer AT' && !path.startsWith('/dl/') && !path.startsWith('/upload/')) return json(401, {'error_summary': 'expired_access_token'});
 
-      // ---- Dropbox
       List<String> childrenOf(String dir) => [
             for (final p in files.keys)
               if (p.startsWith('$dir/') && !p.substring(dir.length + 1).contains('/')) p.substring(dir.length + 1),
           ];
+      // ---- Dropbox, as its documentation says: paths do not tell upper from lower case, a write or a move makes the folders on the
+      // way, a file in the way of a folder is "file_ancestor", an item in the way of the target is "to/conflict/file" or ".../folder".
+      String? keyOf(String p) => [for (final k in files.keys) if (k.toLowerCase() == p.toLowerCase()) k].firstOrNull;
+      bool isDir(String p) => dirs.any((d) => d.toLowerCase() == p.toLowerCase()) || files.keys.any((k) => k.toLowerCase().startsWith('${p.toLowerCase()}/'));
+      String? fileAncestor(String p) {
+        final parts = p.split('/');
+        for (var i = 2; i < parts.length; i++) {
+          final up = parts.sublist(0, i).join('/');
+          if (keyOf(up) != null) return up;
+        }
+        return null;
+      }
+
+      void makeDirs(String p) {
+        final parts = p.split('/');
+        for (var i = 2; i < parts.length; i++) {
+          final up = parts.sublist(0, i).join('/');
+          if (!isDir(up)) dirs.add(up);
+        }
+      }
+
+      Map<String, Object?> pathArg() => (jsonDecode(utf8.decode(body)) as Map).cast<String, Object?>();
+      List<String> folderNamesOf(String dir) => {
+            for (final d in dirs)
+              if (d.toLowerCase().startsWith('${dir.toLowerCase()}/') && !d.substring(dir.length + 1).contains('/')) d.substring(dir.length + 1),
+            for (final k in files.keys)
+              if (k.toLowerCase().startsWith('${dir.toLowerCase()}/') && k.substring(dir.length + 1).contains('/')) k.substring(dir.length + 1).split('/').first,
+          }.toList();
+      List<Map<String, String>> entriesOf(String dir) => [
+            for (final n in childrenOf(keyOf(dir) ?? dir)) {'.tag': 'file', 'name': n},
+            for (final n in folderNamesOf(dir)) {'.tag': 'folder', 'name': n},
+          ];
       if (path == '/2/files/list_folder') {
-        final arg = jsonDecode(utf8.decode(body)) as Map;
-        final names = childrenOf(arg['path'] as String);
-        if (names.isEmpty) return json(409, {'error_summary': 'path/not_found/..'});
-        return json(200, {
-          'entries': [for (final n in names.take(1)) {'.tag': 'file', 'name': n}],
-          'has_more': names.length > 1,
-          'cursor': '${arg['path']}|1',
-        });
+        final dir = pathArg()['path'] as String;
+        if (dir.isNotEmpty && !isDir(dir)) return json(409, {'error_summary': 'path/not_found/..'});
+        final entries = entriesOf(dir);
+        return json(200, {'entries': entries.take(2).toList(), 'has_more': entries.length > 2, 'cursor': '$dir|2'});
       }
       if (path == '/2/files/list_folder/continue') {
-        final cursor = ((jsonDecode(utf8.decode(body)) as Map)['cursor'] as String).split('|');
-        final names = childrenOf(cursor[0]).skip(int.parse(cursor[1])).toList();
-        return json(200, {
-          'entries': [for (final n in names.take(1)) {'.tag': 'file', 'name': n}],
-          'has_more': names.length > 1,
-          'cursor': '${cursor[0]}|${int.parse(cursor[1]) + 1}',
-        });
+        final cursor = (pathArg()['cursor'] as String).split('|');
+        final entries = entriesOf(cursor[0]).skip(int.parse(cursor[1])).toList();
+        return json(200, {'entries': entries.take(2).toList(), 'has_more': entries.length > 2, 'cursor': '${cursor[0]}|${int.parse(cursor[1]) + 2}'});
       }
       if (path == '/2/files/download') {
-        final f = files[(jsonDecode(req.headers.value('dropbox-api-arg')!) as Map)['path']];
-        if (f == null) return json(409, {'error_summary': 'path/not_found/'});
+        final k = keyOf((jsonDecode(req.headers.value('dropbox-api-arg')!) as Map)['path'] as String);
+        if (k == null) return json(409, {'error_summary': 'path/not_found/'});
         req.response
           ..statusCode = 200
-          ..add(f);
+          ..add(files[k]!);
         return req.response.close();
       }
       if (path == '/2/files/upload') {
-        files[(jsonDecode(req.headers.value('dropbox-api-arg')!) as Map)['path'] as String] = body;
+        final target = (jsonDecode(req.headers.value('dropbox-api-arg')!) as Map)['path'] as String;
+        if (isDir(target)) return json(409, {'error_summary': 'path/conflict/folder/.'});
+        if (fileAncestor(target) != null) return json(409, {'error_summary': 'path/conflict/file_ancestor/.'});
+        makeDirs(target);
+        files.remove(keyOf(target));
+        files[target] = body;
         return json(200, {});
       }
+      if (path == '/2/files/get_metadata') {
+        final p = pathArg()['path'] as String;
+        if (keyOf(p) == null && !isDir(p)) return json(409, {'error_summary': 'path/not_found/.'});
+        return json(200, {'.tag': keyOf(p) != null ? 'file' : 'folder'});
+      }
       if (path == '/2/files/delete_v2') {
-        final p = (jsonDecode(utf8.decode(body)) as Map)['path'] as String;
-        return files.remove(p) == null ? json(409, {'error_summary': 'path_lookup/not_found/'}) : json(200, {});
+        final p = pathArg()['path'] as String;
+        if (keyOf(p) == null && !isDir(p)) return json(409, {'error_summary': 'path_lookup/not_found/'});
+        files.removeWhere((k, _) => k.toLowerCase() == p.toLowerCase() || k.toLowerCase().startsWith('${p.toLowerCase()}/'));
+        dirs.removeWhere((d) => d.toLowerCase() == p.toLowerCase() || d.toLowerCase().startsWith('${p.toLowerCase()}/'));
+        return json(200, {'metadata': {}});
       }
 
       if (path == '/2/files/move_v2') {
-        // a file or a folder (everything below its path); an existing target is a conflict
-        final arg = jsonDecode(utf8.decode(body)) as Map;
+        final arg = pathArg();
         final from = arg['from_path'] as String, to = arg['to_path'] as String;
-        final below = [for (final k in files.keys) if (k == from || k.startsWith('$from/')) k];
-        if (below.isEmpty) return json(409, {'error_summary': 'from_lookup/not_found/..'});
         if (arg['autorename'] != false) return json(500, {'error_summary': 'autorename must be off'});
-        if (files.containsKey(to)) return json(409, {'error_summary': 'to/conflict/file/..'});
-        for (final k in below) {
-          files[to + k.substring(from.length)] = files.remove(k)!;
+        moves.add('$from -> $to');
+        final fromKey = keyOf(from);
+        if (fromKey == null && !isDir(from)) return json(409, {'error_summary': 'from_lookup/not_found/..'});
+        if (from.toLowerCase() == to.toLowerCase()) return json(409, {'error_summary': 'to/conflict/${fromKey != null ? 'file' : 'folder'}/..'});
+        if (to.toLowerCase().startsWith('${from.toLowerCase()}/')) return json(409, {'error_summary': 'cant_move_folder_into_itself/'});
+        if (keyOf(to) != null) return json(409, {'error_summary': 'to/conflict/file/..'});
+        if (isDir(to)) return json(409, {'error_summary': 'to/conflict/folder/..'});
+        if (fileAncestor(to) != null) return json(409, {'error_summary': 'to/conflict/file_ancestor/..'});
+        makeDirs(to);
+        if (fromKey != null) {
+          files[to] = files.remove(fromKey)!;
+        } else {
+          for (final k in [for (final k in files.keys) if (k.toLowerCase().startsWith('${from.toLowerCase()}/')) k]) {
+            files[to + k.substring(from.length)] = files.remove(k)!;
+          }
+          final moved = [for (final d in dirs) if (d.toLowerCase() == from.toLowerCase() || d.toLowerCase().startsWith('${from.toLowerCase()}/')) d];
+          dirs.removeAll(moved);
+          for (final d in moved) {
+            dirs.add(to + d.substring(from.length));
+          }
+          dirs.add(to);
         }
         return json(200, {'metadata': {}});
       }
@@ -203,6 +256,9 @@ class _FakeDrive {
   Future<void> stop() => server.close(force: true);
 }
 
+/// A key in a listing, escaped as S3 does.
+String _xml(String k) => k.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll("'", '&apos;').replaceAll('"', '&quot;');
+
 /// An S3 that checks signatures, with listing.
 class _FakeS3 {
   late HttpServer server;
@@ -242,7 +298,7 @@ class _FakeS3 {
         final keys = [for (final k in objects.keys) if (k.startsWith(prefix) && (!flat || !k.substring(prefix.length).contains('/'))) k]..sort();
         final page = keys.skip(token).take(2).toList();
         final more = keys.length > token + 2;
-        return reply(200, '<ListBucketResult>${[for (final k in page) '<Contents><Key>${k.replaceAll('&', '&amp;')}</Key></Contents>'].join()}<IsTruncated>$more</IsTruncated>${more ? '<NextContinuationToken>${token + 2}</NextContinuationToken>' : ''}</ListBucketResult>');
+        return reply(200, '<ListBucketResult>${[for (final k in page) '<Contents><Key>${_xml(k)}</Key></Contents>'].join()}<IsTruncated>$more</IsTruncated>${more ? '<NextContinuationToken>${token + 2}</NextContinuationToken>' : ''}</ListBucketResult>');
       }
       final key = Uri.decodeFull(req.uri.path.substring('/bucket/'.length));
       switch (req.method) {
@@ -250,7 +306,10 @@ class _FakeS3 {
           final copy = req.headers.value('x-amz-copy-source');
           if (copy != null) {
             copies++;
-            final source = objects[Uri.decodeFull(copy).substring('/bucket/'.length)];
+            // as documented, the source is URL-encoded (a space, a '#' or a letter with an accent is no header value as it is)
+            if (copy != SigV4.encode(Uri.decodeComponent(copy), keepSlash: true)) return reply(400, '<Error><Code>InvalidArgument</Code><Message>x-amz-copy-source must be URL-encoded</Message></Error>');
+            if (Uri.decodeComponent(copy) == '/bucket/$key') return reply(400, '<Error><Code>InvalidRequest</Code></Error>'); // (a copy onto itself)
+            final source = objects[Uri.decodeComponent(copy).substring('/bucket/'.length)];
             if (source == null) return reply(404, '<Error><Code>NoSuchKey</Code></Error>');
             objects[key] = source;
             return reply(200, '<CopyObjectResult><ETag>x</ETag></CopyObjectResult>');
@@ -296,6 +355,7 @@ void main() {
     await contract(folder);
     await moveContract(folder);
     await moveDirContract(folder);
+    await namesContract(folder);
     expect(nextcloud.moves, isNotEmpty);
     expect(nextcloud.moves.first, '/Notation Sync/m/one -> /Notation Sync/m/renamed');
     // the wrong password is told
@@ -362,6 +422,16 @@ void main() {
     await contract(folder);
     await moveContract(folder);
     await moveDirContract(folder);
+    await namesContract(folder);
+    await caseRenameContract(folder);
+    // keys with the signs of URLs and XML, and a folder marker of a console that moves with its folder
+    await folder.write('What\'s <new> & "quoted"/100%41 a+b#1 ü😀 (x).bin', bytes([4]));
+    expect(await folder.list("What's <new> & \"quoted\""), ['100%41 a+b#1 ü😀 (x).bin']);
+    expect(s3.objects.containsKey('Notation Sync/What\'s <new> & "quoted"/100%41 a+b#1 ü😀 (x).bin'), isTrue);
+    s3.objects['Notation Sync/Marked/'] = Uint8List(0);
+    await folder.write('Marked/one', bytes([1]));
+    await folder.move('Marked', 'Moved & Marked');
+    expect(s3.objects.keys.where((k) => k.contains('Marked')).toSet(), {'Notation Sync/Moved & Marked/', 'Notation Sync/Moved & Marked/one'});
     expect(s3.copies, greaterThan(5));
     expect(s3.rejected, 0, reason: 'the copy source is signed too');
     expect(s3.objects.keys.every((k) => k.startsWith('Notation Sync/')), isTrue);
@@ -377,7 +447,13 @@ void main() {
     await contract(folder);
     await moveContract(folder);
     await moveDirContract(folder);
+    await namesContract(folder);
+    await caseRenameContract(folder);
     expect(drive.files.keys.every((k) => k.startsWith('/Notation Sync/')), isTrue);
+    expect(drive.moves.where((m) => m.contains('.moving-')), isNotEmpty, reason: 'a rename of the case goes through a name of its own');
+    // folders on the way are made by the service
+    await folder.move('Cases/Dir', 'New/Deeper/Dir');
+    expect(await folder.read('New/Deeper/Dir/inner'), bytes([4]));
   });
 
   test('OneDrive: a move changes the item in place (name and parent folder), makes the folders on the way and replaces a target', () async {
@@ -390,6 +466,18 @@ void main() {
     final folder = storage.folderFor('Notation Sync');
     await moveContract(folder);
     await moveDirContract(folder);
+    await namesContract(folder);
+    await caseRenameContract(folder);
+    // a name that is taken is a 409 on a PATCH (nothing promises more): the target is deleted and the move tried again
+    final deletes = graph.log.where((l) => l.startsWith('DELETE')).length;
+    await folder.write('Over/target', bytes([1]));
+    await folder.write('Over/source', bytes([2]));
+    await folder.move('Over/source', 'Over/target');
+    expect(await folder.read('Over/target'), bytes([2]));
+    expect(graph.log.where((l) => l.startsWith('DELETE')).length, deletes + 1);
+    await folder.move('Over/gone', 'Over/target'); // nothing at the source: the target stays
+    expect(await folder.read('Over/target'), bytes([2]));
+    await expectLater(folder.move('Over', 'Over/in/side'), throwsArgumentError);
     expect(graph.log.where((l) => l.startsWith('PATCH')), isNotEmpty);
     expect(graph.log.where((l) => l.startsWith('PUT') && l.contains('top.bin')), hasLength(0), reason: 'nothing was uploaded again');
   });

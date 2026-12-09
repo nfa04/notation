@@ -155,3 +155,7 @@ class RetryingFolder implements CloudFolder, ConditionalFolder {
 
 /// The directory at the top of a synced folder that holds the files of the shared layout (see `FolderLayout.shared`).
 const kSyncDir = '.notation-sync';
+
+/// Whether a move from [from] to [to] cannot be done because one path is inside the other (a directory into itself, or onto a directory
+/// that holds it, where replacing the target would remove the source with it).
+bool movesIntoItself(String from, String to) => to.startsWith('$from/') || from.startsWith('$to/');
