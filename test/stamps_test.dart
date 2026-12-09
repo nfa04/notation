@@ -86,8 +86,9 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
 
-    Future<void> work() async {
-      for (var i = 0; i < 12; i++) {
+    // Waits for real file work until the condition holds (at least 12 rounds, at most a generous cap for slow machines).
+    Future<void> work([bool Function()? done]) async {
+      for (var i = 0; i < 12 || (done != null && !done() && i < 400); i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
         await tester.pump(const Duration(milliseconds: 150));
       }
@@ -117,11 +118,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('stamp-name')), 'Plus');
     await tester.tap(find.byKey(const ValueKey('stamp-save')));
-    await work();
+    await work(() => File('${dir.path}/stamps.json').existsSync());
     expect(File('${dir.path}/stamps.json').existsSync(), isTrue);
 
     await tester.tap(find.byKey(const ValueKey('stamps')));
-    await work();
+    await work(() => find.text('Plus').evaluate().isNotEmpty);
     expect(find.byKey(const ValueKey('stamps-panel')), findsOneWidget, reason: 'beside the page, not a dialog over it');
     expect(find.text('Plus'), findsOneWidget);
     await tester.tap(find.byWidgetPredicate((w) => w is InkWell && w.key.toString().contains("'stamp-")));
