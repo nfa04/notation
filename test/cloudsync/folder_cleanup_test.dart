@@ -327,5 +327,109 @@ void main() {
       expect(memory.files.keys.where((k) => k.startsWith('.notation-sync/')), isEmpty);
       expect(await a.settings.get('cloud_mode_cleanup'), isNull);
     });
+
+    group('lecture recordings', () {
+      bool plainRec(String k) => k.startsWith('r-shared/');
+      bool sealedRec(String k) => RegExp(r'^x[0-9a-f]{20}/').hasMatch(k);
+      Uint8List sound(int seed, [int length = 3000]) => Uint8List.fromList([for (var i = 0; i < length; i++) (i * 31 + seed) & 255]);
+
+      Future<String> recorded({bool both = true}) async {
+        a.withAudio();
+        if (both) b.withAudio();
+        final n = await a.note('Lecture', 'text');
+        await a.audio!.add(n, sound(1), title: 'Monday', duration: const Duration(minutes: 3));
+        await run(a);
+        await run(b);
+        await run(a);
+        return n;
+      }
+
+      test('plain to sealed takes the plain recordings away once the sealed ones are up, and keeps what nothing claims', () async {
+        await recorded();
+        expect(memory.files.keys.where(plainRec), isNotEmpty);
+        await memory.write('r-shared/stranger.0', Uint8List.fromList([9]));
+        await memory.write(profile, Uint8List.fromList([7]));
+        await later();
+        await run(a, encrypted: true);
+        expect(memory.files.keys.where(sealedRec), isNotEmpty, reason: 'the recording is up in the new kind');
+        expect(memory.files.keys.where(plainRec).toList(), ['r-shared/stranger.0']);
+        expect(memory.files.containsKey(profile), isTrue);
+        expect(await a.settings.get('cloud_mode_cleanup'), isEmpty);
+        await later();
+        await run(b, encrypted: true);
+        expect(await b.audio!.counts(), isNotEmpty, reason: 'the other device keeps its copy');
+        expect(memory.files.keys.where(plainRec).toList(), ['r-shared/stranger.0']);
+      });
+
+      test('with nothing else in the directory it goes away with the recordings', () async {
+        await recorded();
+        await later();
+        await run(a, encrypted: true);
+        expect(memory.files.keys.where(plainRec), isEmpty);
+        expect(dirOf('r-shared'), isFalse);
+      });
+
+      test('sealed to plain takes the sealed pieces away, and an unclaimed file in their directory stays', () async {
+        await recorded();
+        await later();
+        await run(a, encrypted: true);
+        await later();
+        await run(b, encrypted: true);
+        await run(a, encrypted: true);
+        final dir = memory.files.keys.firstWhere(sealedRec).split('/').first;
+        await memory.write('$dir/stranger.0', Uint8List.fromList([9]));
+        await later();
+        await run(a);
+        expect(memory.files.keys.where(plainRec), isNotEmpty);
+        expect(memory.files.keys.where(sealedRec).toList(), ['$dir/stranger.0']);
+        await later();
+        await run(b);
+        expect(await b.audio!.counts(), isNotEmpty);
+      });
+
+      test('a recording that this device does not hold stays in the old kind until some device has put it up in the new one', () async {
+        await recorded(both: false); // B keeps no sound: it cannot put the recording up
+        await later();
+        await run(b, encrypted: true);
+        expect(memory.files.keys.where(plainRec), isNotEmpty, reason: 'the only copy stays');
+        expect(memory.files.keys.where(sealedRec), isEmpty);
+        expect(memory.files.keys.any((k) => k.startsWith('.notation-sync/a/') && k.endsWith('.json')), isTrue, reason: 'the description that names it stays too');
+        expect(await b.settings.get('cloud_mode_cleanup'), isNotEmpty, reason: 'the cleanup is still to be done');
+        await later();
+        await run(a, encrypted: true); // A holds the file and puts it up, and finishes the cleanup itself
+        expect(memory.files.keys.where(sealedRec), isNotEmpty);
+        expect(memory.files.keys.where(plainRec), isEmpty);
+        await later();
+        await run(b, encrypted: true);
+        expect(await b.settings.get('cloud_mode_cleanup'), isEmpty);
+        expect(memory.files.keys.where(sealedRec), isNotEmpty);
+        expect(memory.files.keys.where(plainRec), isEmpty);
+      });
+
+      test('a recording whose marker was changed outside stays (it is not the one that was claimed)', () async {
+        await recorded();
+        final pieces = memory.files.keys.where(plainRec).toList()..sort();
+        final marker = pieces.firstWhere((k) => k.endsWith('.i'));
+        memory.files[marker] = Uint8List.fromList([1, 2, 3]); // not the marker that was written
+        await later();
+        await run(a, encrypted: true);
+        expect(memory.files.keys.where(plainRec).length, pieces.length, reason: 'nothing of it is taken away');
+        expect(await a.settings.get('cloud_mode_cleanup'), isEmpty);
+      });
+
+      test('two devices that change at different times: the second finds nothing left to remove and loses nothing', () async {
+        await recorded();
+        await later();
+        await run(a, encrypted: true);
+        expect(memory.files.keys.where(plainRec), isEmpty);
+        await later();
+        await run(b, encrypted: true);
+        await run(a, encrypted: true);
+        expect(memory.files.keys.where(plainRec), isEmpty);
+        expect(memory.files.keys.where(sealedRec), isNotEmpty);
+        expect(await b.audio!.counts(), isNotEmpty);
+        expect(await a.audio!.counts(), isNotEmpty);
+      });
+    });
   });
 }

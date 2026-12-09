@@ -1833,6 +1833,7 @@ class FolderSync {
       }
     }
     final deviceDirs = <String>{};
+    final oldManifests = <_Theirs>[];
     var complete = true;
     for (final id in [deviceId, for (final d in _others) d.id]) {
       try {
@@ -1840,6 +1841,7 @@ class FolderSync {
         if (t == null) continue;
         if (!t.rooted || !t.dir.startsWith('$syncDir/')) continue; // (a manifest of the older layout: not this layout's files)
         deviceDirs.add(t.dir);
+        oldManifests.add(t);
         for (final e in t.hashes.entries) {
           (claims[e.key] ??= {}).add(e.value);
         }
@@ -1850,9 +1852,22 @@ class FolderSync {
         _problems.add(_why(e));
       }
     }
-    final paths = [for (final p in claims.keys) if (_cleanable(p)) p];
     var changedOutside = 0, errors = 0;
     final removedDirs = <String>{};
+    // the lecture recordings of the old kind, before the files that say where they are (their descriptions) go
+    final kept = <String>{};
+    try {
+      final done = await _cleanOldRecordings(oldManifests, claims, oldSealed, kept);
+      errors += done.errors;
+      if (done.kept) complete = false;
+      removedDirs.addAll(done.dirs);
+    } on CloudAccountMissing {
+      rethrow;
+    } catch (e) {
+      errors++;
+      _problems.add(_why(e));
+    }
+    final paths = [for (final p in claims.keys) if (_cleanable(p) && !kept.contains(p)) p];
     final results = await _pool(paths, (path) async {
       final raw = await folder.read(path);
       if (raw == null) return 0;
@@ -1896,6 +1911,83 @@ class FolderSync {
       await settings.set('$keyPrefix$_kSwitch', '');
       await settings.set('$keyPrefix$_kOutside', ''); // (what the scan saw of the readable tree is not true any more)
     }
+  }
+
+  /// The lecture recordings of the old kind (see [_cleanOldKind]): a recording is the one a description in a manifest of the old kind names
+  /// (the description is read only while it still has the hash the manifest claims, and the name of the recording is worked out from what it
+  /// says: the note, the recording and its SHA-256, so it is the recording that was claimed and nothing else in the directory). It goes only
+  /// when (a) its marker, if it still is there, says the SHA-256, length and number of pieces of the description, and (b) the recording is
+  /// whole in the new kind as well: a device that lacks the file (not taken in yet, or not shared there) cannot have put it up, and until
+  /// some device has, the old copy may be the only one. Then the description stays too (in [kept], the path of it) and so do the old
+  /// manifests, and the next run looks again. A recording that was cut while it was taken away (marker gone, pieces left) is finished by
+  /// the next run, the description being still there. Pieces without a marker that nothing claims are never touched here.
+  Future<({int errors, bool kept, Set<String> dirs})> _cleanOldRecordings(List<_Theirs> manifests, Map<String, Set<String>> claims, bool oldSealed, Set<String> kept) async {
+    final doomed = <String, int>{}; // old name -> number of pieces
+    final owner = <String, Set<String>>{}; // old name -> the descriptions that name it
+    var errors = 0;
+    for (final t in manifests) {
+      for (final MapEntry(key: noteId, value: files) in t.audioFiles.entries) {
+        if (files.recordings.isEmpty) continue;
+        final String path;
+        try {
+          path = _refPath(t, files.file);
+        } on StateError {
+          continue; // (a name that is not one of the sync's own)
+        }
+        if (!_cleanable(path)) continue;
+        final raw = await folder.read(path);
+        if (raw == null || !(claims[path]?.contains(await _hashOf(raw)) ?? false)) continue; // (not what the manifest claims: nothing is known of its recordings)
+        final Object? desc;
+        try {
+          final plain = await _unwrap(raw, path, sealed: oldSealed);
+          desc = jsonDecode(utf8.decode(oldSealed ? await unpackMessage(plain) : plain));
+        } on CloudAccountMissing {
+          rethrow;
+        } catch (_) {
+          continue;
+        }
+        for (final r in desc is Map && desc['rec'] is List ? (desc['rec'] as List).whereType<Map>() : const <Map>[]) {
+          final id = r['id'], sha = r['sha'], length = r['b'];
+          if (id is! String || sha is! String || length is! int || length <= 0 || !files.recordings.contains(id)) continue;
+          final pieces = piecesOf(length);
+          if (pieces > maxAudioPieces) continue;
+          final old = _recordingNameIn(oldSealed, noteId, id, sha);
+          if (doomed.containsKey(old)) {
+            owner[old]!.add(path);
+            continue;
+          }
+          try {
+            // (a marker that is there must be the claimed recording's; one that is gone is what a cut removal leaves)
+            final marker = await folder.read('$old.i');
+            if (marker != null && !await _recordingUp(old, sealed: oldSealed, sha: sha, length: length, pieces: pieces)) continue;
+            if (!await _recordingUp(_recordingNameIn(encrypted, noteId, id, sha), sealed: encrypted, sha: sha, length: length, pieces: pieces)) {
+              kept.add(path); // (not up in the new kind yet: the old copy stays, and so does what names it)
+              continue;
+            }
+            doomed[old] = pieces;
+            owner[old] = {path};
+          } on CloudAccountMissing {
+            rethrow;
+          } catch (e) {
+            errors++;
+            kept.add(path);
+            _problems.add('${tr('Recording while you write')}: ${_why(e)}');
+          }
+        }
+      }
+    }
+    final names = doomed.keys.toList();
+    final results = await _pool(names, (name) => _deleteRecording(name, doomed[name]!));
+    for (var i = 0; i < names.length; i++) {
+      final r = results[i];
+      if (r?.error is CloudAccountMissing) throw r!.error!;
+      if (r == null || r.error != null) {
+        errors++;
+        kept.addAll(owner[names[i]]!);
+        if (r?.error != null) _problems.add('${tr('Recording while you write')}: ${_why(r!.error!)}');
+      }
+    }
+    return (errors: errors, kept: kept.isNotEmpty, dirs: {if (names.isNotEmpty) _recordingDirFor(oldSealed)});
   }
 
   /// How long a recording that has pieces but no marker is left alone before it is taken away: the device that is writing it may be
