@@ -130,21 +130,24 @@ class ReadablePaths {
   /// helper for it and a dependency was not wanted; two spellings of one accented letter stay two names.)
   static String _fold(String name) => name.toLowerCase();
 
-  /// One name made safe for every provider and desktop client: characters that are illegal somewhere (`/ \ : * ? " < > |`) become `_`; control
+  /// One name made safe for every provider and desktop client: characters that are illegal somewhere (`/ \ : * ? " < > |`, and `#` and `%`, which
+  /// OneDrive and SharePoint for work or school refuse unless an administrator allows them) become `_`; control
   /// characters and invisible direction marks are dropped; runs of whitespace become one space; the ends are trimmed and trailing dots and
-  /// spaces removed (Windows loses them); a name that starts with a dot gets `_` before it (so nothing hides, and nothing can be the
-  /// bookkeeping folder `.notation-sync`); a Windows device name (`CON`, `NUL`, `COM1`, ... with or without an extension) gets `_` before it;
+  /// spaces removed (Windows loses them); a name that starts with a dot or a tilde gets `_` before it (so nothing hides, nothing can be the
+  /// bookkeeping folder `.notation-sync` and nothing looks like an Office temporary file `~$...`); a Windows device name (`CON`, `NUL`, `COM0` to
+  /// `COM9`, `LPT0` to `LPT9`, ... with or without an extension) and `desktop.ini` get `_` before them; `_vti_` anywhere (reserved by SharePoint) becomes `_vti-`;
   /// the result is cut to [maxUnits] UTF-16 units without splitting a surrogate pair; an empty result is [fallback]. With [dropExtension], a
   /// trailing `.ext` is taken off first, so a note titled `Plan.notation` does not become `Plan.notation.notation` and clashes with `Plan`
   /// instead.
   static String cleanName(String raw, {required String fallback, int maxUnits = maxSegment, String? dropExtension}) {
     // Tabs and line breaks count as whitespace (one space), the other control characters and the invisible marks are dropped.
-    var s = raw.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').replaceAll(RegExp(r'[\t\n\r\f\v]+'), ' ').replaceAll(RegExp(r'[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]'), '');
+    var s = raw.replaceAll(RegExp(r'[\\/:*?"<>|#%]'), '_').replaceAll(RegExp(r'[\t\n\r\f\v]+'), ' ').replaceAll(RegExp(r'[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]'), '');
     s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (dropExtension != null && s.toLowerCase().endsWith('.${dropExtension.toLowerCase()}')) s = s.substring(0, s.length - dropExtension.length - 1);
     s = _trimEnd(s);
     if (s.isEmpty) s = fallback;
-    if (s.startsWith('.')) s = '_$s';
+    if (s.startsWith('.') || s.startsWith('~')) s = '_$s';
+    s = s.replaceAll(RegExp('_vti_', caseSensitive: false), '_vti-');
     if (s.length > maxUnits) {
       var cut = maxUnits;
       // Never cut between the two halves of a surrogate pair (an emoji): a lone half is not valid text.
@@ -153,7 +156,7 @@ class ReadablePaths {
       if (s.isEmpty) s = fallback;
     }
     final stem = _trimEnd(s.split('.').first).toUpperCase();
-    if (_windowsDevices.contains(stem)) s = '_$s';
+    if (_windowsDevices.contains(stem) || s.toLowerCase() == 'desktop.ini') s = '_$s';
     return s;
   }
 
@@ -167,7 +170,7 @@ class ReadablePaths {
     return s.substring(0, end);
   }
 
-  static final _windowsDevices = <String>{'CON', 'PRN', 'AUX', 'NUL', for (var i = 1; i <= 9; i++) ...['COM$i', 'LPT$i']};
+  static final _windowsDevices = <String>{'CON', 'PRN', 'AUX', 'NUL', for (var i = 0; i <= 9; i++) ...['COM$i', 'LPT$i']};
 
   /// The moves that turn what is in the cloud folder ([before]) into the new tree ([after]), in an order that can be carried out one after
   /// another: only notes in both are moved (a note that is new has to be written and one that is gone deleted, which is not a move).

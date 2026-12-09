@@ -380,6 +380,47 @@ void main() {
       expect(await titles(b), ['Dropped', 'Mine']);
     });
 
+    test('on: a title with a hash is not taken as an outside rename of its file', () async {
+      await on(a, true);
+      final id = await a.note('C# basics', 'one');
+      await run(a);
+      expect(tree(), ['C_ basics.notation']);
+      await settle(a);
+      await settle(a);
+      expect((await a.repo.loadNote(id))!.title, 'C# basics');
+      expect(tree(), ['C_ basics.notation']);
+    });
+
+    test('on: a note synced under the old rule (100% sure) is moved once to its new name, with no outside-change confusion', () async {
+      await on(a, true);
+      final id = await a.note('100% sure', 'one');
+      await run(a);
+      // Put the cloud folder in the state the old rule left: the file and the claim under the name with the percent sign.
+      memory.files['100% sure.notation'] = memory.files.remove('100_ sure.notation')!;
+      final published = (jsonDecode((await a.settings.get('cloud_published'))!) as Map).cast<String, Object?>();
+      final entry = (published['n:$id'] as Map).cast<String, Object?>();
+      final hash = entry['h'];
+      entry['f'] = '100% sure.notation';
+      published['n:$id'] = entry;
+      await a.settings.set('cloud_published', jsonEncode(published));
+      await a.settings.set('cloud_published_hash', '');
+      final m = manifestJson(a);
+      (m['notes'] as Map)[id] = '100% sure.notation';
+      (m['hashes'] as Map)
+        ..clear()
+        ..['100% sure.notation'] = hash;
+      memory.files[manifestOf(a)] = Uint8List.fromList(utf8.encode(jsonEncode(m)));
+      await later();
+      cloud.reset();
+      await settle(a);
+      expect(cloud.moved, ['100% sure.notation -> 100_ sure.notation']);
+      expect(cloud.removed.keys.where((k) => !k.startsWith('.notation-sync/')), isEmpty);
+      expect(tree(), ['100_ sure.notation']);
+      expect(claimed(a)[id], '100_ sure.notation');
+      expect((await a.repo.loadNote(id))!.title, '100% sure');
+      expect(await a.text(id), 'one');
+    });
+
     test('on: a rename in the web page is taken in as a rename, and the file stays where it was put', () async {
       await on(a, true);
       final id = await a.note('Cells', 'one');

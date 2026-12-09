@@ -57,6 +57,25 @@ void main() {
     test('control and invisible characters go, whitespace collapses, ends are trimmed', () {
       expect(clean('a\u200bb\u202ec\ufeffd'), 'abcd');
     });
+    test('hash and percent become underscores, for every provider', () {
+      expect(clean('C# basics'), 'C_ basics');
+      expect(clean('100% sure'), '100_ sure');
+    });
+    test('a leading tilde is escaped and _vti_ goes from anywhere, in any case', () {
+      expect(clean('~\$draft'), '_~\$draft');
+      expect(clean('~notes'), '_~notes');
+      expect(clean('a_VTI_b'), 'a_vti-b');
+      expect(clean('a#vti#b'), 'a_vti-b');
+      expect(clean('_vti_'), '_vti-');
+    });
+    test('reserved names are escaped in any case, also COM0 and LPT0 and desktop.ini', () {
+      expect(clean('com0'), '_com0');
+      expect(clean('LPT0.txt'), '_LPT0.txt');
+      expect(clean('Desktop.INI'), '_Desktop.INI');
+      expect(clean('.lock'), '_.lock');
+      expect(clean('NUL'), '_NUL');
+      expect(clean('desktop.ini notes'), 'desktop.ini notes');
+    });
     test('trailing dots and spaces are stripped', () {
       expect(clean('Chapter 1. . '), 'Chapter 1');
       expect(clean('...', fallback: 'Folder'), 'Folder');
@@ -75,10 +94,10 @@ void main() {
       }
     });
     test('Windows device names, with or without extension', () {
-      for (final n in ['CON', 'con', 'PRN', 'AUX', 'NUL', 'COM1', 'com9', 'LPT1', 'LPT9', 'CON.txt', 'nul.tar.gz', 'CON .x']) {
+      for (final n in ['CON', 'con', 'PRN', 'AUX', 'NUL', 'COM0', 'COM1', 'com9', 'LPT1', 'LPT9', 'CON.txt', 'nul.tar.gz', 'CON .x']) {
         expect(clean(n).startsWith('_'), isTrue, reason: n);
       }
-      for (final n in ['COM0', 'CONSOLE', 'COM10', 'my CON', 'LPT']) {
+      for (final n in ['CONSOLE', 'COM10', 'my CON', 'LPT']) {
         expect(clean(n), n);
       }
       final p = build([], [note('n')], {'n': 'aux'});
