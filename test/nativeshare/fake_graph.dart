@@ -57,7 +57,7 @@ class FakeGraph {
   // ---- the tree
 
   _Node? _at(String drive, String path) {
-    final id = _byPath['$drive|$path'];
+    final id = _byPath['$drive|${path.toLowerCase()}'];
     return id == null ? null : _nodes[id];
   }
 
@@ -68,7 +68,7 @@ class FakeGraph {
     if (slash > 0) _make(drive, path.substring(0, slash), dir: true);
     final n = _Node('I${_next++}', drive, path, dir);
     _nodes[n.id] = n;
-    _byPath['$drive|$path'] = n.id;
+    _byPath['$drive|${path.toLowerCase()}'] = n.id;
     return n;
   }
 
@@ -76,7 +76,7 @@ class FakeGraph {
     final gone = [for (final x in _nodes.values) if (x.drive == n.drive && (x.path == n.path || x.path.startsWith('${n.path}/'))) x];
     for (final x in gone) {
       _nodes.remove(x.id);
-      _byPath.remove('${x.drive}|${x.path}');
+      _byPath.remove('${x.drive}|${x.path.toLowerCase()}');
     }
   }
 
@@ -271,15 +271,14 @@ class FakeGraph {
       if (parent == null) return error(404, 'itemNotFound');
       final newPath = '$parent/${j['name'] ?? target!.name}';
       final taken = _at(target!.drive, newPath);
-      if (taken != null && taken.id != target.id) {
-        if (j['@microsoft.graph.conflictBehavior'] != 'replace') return error(409, 'nameAlreadyExists');
-        _remove(taken);
-      }
+      // As documented, "@microsoft.graph.conflictBehavior" is for actions that create an item: on a PATCH a name that is taken is a conflict.
+      if (taken != null && taken.id != target.id) return error(409, 'nameAlreadyExists');
+      if (newPath.toLowerCase().startsWith('${target.path.toLowerCase()}/')) return error(400, 'invalidRequest', 'cannot move into itself');
       final old = target.path;
       for (final x in [for (final x in _nodes.values) if (x.drive == target.drive && (x.path == old || x.path.startsWith('$old/'))) x]) {
-        _byPath.remove('${x.drive}|${x.path}');
+        _byPath.remove('${x.drive}|${x.path.toLowerCase()}');
         x.path = newPath + x.path.substring(old.length);
-        _byPath['${x.drive}|${x.path}'] = x.id;
+        _byPath['${x.drive}|${x.path.toLowerCase()}'] = x.id;
       }
       return send(200, {'id': target.id, 'name': target.name});
     }

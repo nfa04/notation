@@ -257,22 +257,30 @@ class S3Storage extends ShareStorage {
     return base.replace(path: '$prefix/${c.bucket}/$key', query: '');
   }
 
+  /// The path of [key] as it is signed and as it goes on the wire, encoded from the key itself: going through a `Uri` would read a `%41` in
+  /// a name as the letter A (and `%2F` as a slash), where it is three characters of the name.
+  String _wireKey(S3Config c, String key) {
+    final prefix = Uri.parse(c.endpoint).path.replaceAll(RegExp(r'/+$'), '');
+    return '${SigV4.encode(Uri.decodeFull(prefix), keepSlash: true)}/${SigV4.encode(c.bucket)}/${SigV4.encode(key, keepSlash: true)}';
+  }
+
   String _wirePath(Uri uri) => SigV4.encode(Uri.decodeFull(uri.path), keepSlash: true); // (the path as it is signed and as it goes on the wire)
 
   String _hostHeader(Uri uri) => uri.hasPort && uri.port != (uri.scheme == 'https' ? 443 : 80) ? '${uri.host}:${uri.port}' : uri.host;
 
   Future<Response<List<int>>> _send(S3Config c, String secretKey, String method, String key, {Uint8List? body, Map<String, String> extra = const {}}) {
     final uri = _objectUri(c, key);
+    final wire = _wireKey(c, key);
     final signer = SigV4(accessKey: c.accessKey, secretKey: secretKey, region: c.region);
     final headers = signer.sign(
       method: method,
-      path: _wirePath(uri),
+      path: wire,
       headers: {'host': _hostHeader(uri), if (body != null) 'content-length': '${body.length}', ...extra},
       payloadHash: SigV4.sha256Hex(body ?? const []),
       now: _now(),
     )..remove('host')..remove('content-length');
     return _client.requestUri<List<int>>(
-      Uri.parse('${uri.scheme}://${_hostHeader(uri)}${_wirePath(uri)}'),
+      Uri.parse('${uri.scheme}://${_hostHeader(uri)}$wire'),
       data: body == null ? null : Stream.fromIterable([body]),
       options: Options(
         method: method,
@@ -302,10 +310,11 @@ class S3Storage extends ShareStorage {
   /// A signed address that downloads [key] without keys until [lifetime] has passed.
   Uri presignedUrl(S3Config c, String secretKey, String key) {
     final uri = _objectUri(c, key);
+    final wire = _wireKey(c, key);
     final signer = SigV4(accessKey: c.accessKey, secretKey: secretKey, region: c.region);
-    final query = signer.presignedQuery(method: 'GET', host: _hostHeader(uri), path: _wirePath(uri), expires: lifetime, now: _now());
+    final query = signer.presignedQuery(method: 'GET', host: _hostHeader(uri), path: wire, expires: lifetime, now: _now());
     final q = (query.keys.toList()..sort()).map((k) => '${SigV4.encode(k)}=${SigV4.encode(query[k]!)}').join('&');
-    return Uri.parse('${uri.scheme}://${_hostHeader(uri)}${_wirePath(uri)}?$q');
+    return Uri.parse('${uri.scheme}://${_hostHeader(uri)}$wire?$q');
   }
 
   /// Tries the account: puts a small file in the bucket, downloads it through a signed address, and removes it.
@@ -449,7 +458,10 @@ class _S3Folder implements CloudFolder, BrowsableFolder {
   }
 
   /// CopyObject, then DeleteObject. A [from] that is no object but a prefix (a directory) is moved key by key: every key below it is
-  /// copied and removed in turn (not in one step: a run that stops half way leaves some below each name).
+  /// copied and removed in turn (not in one step: a run that stops half way leaves some below each name), and so is the empty object
+  /// `from/` that a console makes for a folder. The source of a copy is written URL-encoded, as the documentation says, and it is a header
+  /// that is signed. One CopyObject takes an object of up to 5 GB; `write` sends an object in one PUT, which has the same limit, so nothing
+  /// that was written here is too big to be moved (a multipart copy would be needed for more).
   @override
   Future<void> move(String from, String to) async {
     if (from == to) return;
@@ -477,6 +489,7 @@ class _S3Folder implements CloudFolder, BrowsableFolder {
     for (final k in keys) {
       await copy('$from/$k', '$to/$k');
     }
+    await copy('$from/', '$to/'); // (the folder marker, if there is one)
   }
 
   @override
