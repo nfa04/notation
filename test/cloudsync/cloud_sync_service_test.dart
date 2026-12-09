@@ -464,6 +464,70 @@ void main() {
     });
   });
 
+  group('Sync now during a run', () {
+    MemoryCloudFolder shared() => folder(CloudSyncService.defaultFolder);
+
+    /// Counts the runs that start from now on.
+    int Function() countRuns(CloudSyncService c) {
+      var n = 0, was = c.running;
+      c.addListener(() {
+        if (c.running && !was) n++;
+        was = c.running;
+      });
+      return () => n;
+    }
+
+    test('is not lost: one more run follows, and the call returns after it', () async {
+      await bothOn();
+      final runs = countRuns(ca);
+      shared().hold = Completer<void>();
+      unawaited(ca.syncNow());
+      await until(() => ca.running);
+      var returned = false;
+      final asked = ca.syncNow().then((_) => returned = true);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(returned, isFalse);
+      shared().hold!.complete();
+      shared().hold = null;
+      await asked.timeout(const Duration(seconds: 8));
+      expect(runs(), 2);
+      expect(ca.running, isFalse);
+    });
+
+    test('several calls during one run share one follow-up run', () async {
+      await bothOn();
+      final runs = countRuns(ca);
+      shared().hold = Completer<void>();
+      unawaited(ca.syncNow());
+      await until(() => ca.running);
+      final asked = Future.wait([ca.syncNow(), ca.syncNow(), ca.syncNow()]);
+      ca.syncNow(quick: true); // (a quick call during a run is dropped)
+      shared().hold!.complete();
+      shared().hold = null;
+      await asked.timeout(const Duration(seconds: 8));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(runs(), 2);
+    });
+
+    test('dispose while waiting completes the callers and starts no run', () async {
+      await bothOn();
+      final runs = countRuns(ca);
+      shared().hold = Completer<void>();
+      unawaited(ca.syncNow());
+      await until(() => ca.running);
+      final asked = ca.syncNow();
+      final gone = ca;
+      ca = cloudFor(a, sa, accountA); // (the tear down disposes the one it finds)
+      gone.dispose();
+      await asked.timeout(const Duration(seconds: 2));
+      shared().hold!.complete();
+      shared().hold = null;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(runs(), 1);
+      sa.cloud = ca;
+    });
+  });
+
   group('the signalling server', () {
     test('the folder sync itself never goes to it', () async {
       await bothOn();

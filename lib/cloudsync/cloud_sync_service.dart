@@ -304,8 +304,16 @@ class CloudSyncService extends ChangeNotifier {
   /// Takes in what the other devices put in the folder and puts what changed here there. With [quick] (the runs nobody asked for) the
   /// manifest of a device whose directory did not change since the last run is not read again; without it everything is read, as
   /// a person who presses "Sync now" expects.
+  ///
+  /// A call that is not [quick] made while a run is on is not lost: one more run follows the one under way (any number of calls
+  /// share it) and the returned future completes when that run has ended, so the changes made before the call are in it. A quick
+  /// call during a run is dropped (a change made meanwhile has its own follow-up, see [_dirty]).
   Future<void> syncNow({bool quick = false}) async {
-    if (_running || !_on || _disposed) return;
+    if (!_on || _disposed) return;
+    if (_running) {
+      if (quick) return;
+      return (_followUp ??= Completer<void>()).future;
+    }
     final secret = _devices.profileSecret, id = _devices.deviceId;
     final p = provider;
     if (secret == null || id == null) {
@@ -356,6 +364,9 @@ class CloudSyncService extends ChangeNotifier {
         confirmBulkDelete: _devices.bulkDelete.allow,
         layout: FolderLayout.shared,
       );
+
+  /// Completes when the run that follows the one under way has ended (null when no call asked for one).
+  Completer<void>? _followUp;
 
   /// The run under way (null when there is none).
   Future<void>? _current;
@@ -410,7 +421,18 @@ class CloudSyncService extends ChangeNotifier {
       _current = null;
       done.complete();
       if (!_disposed) notifyListeners();
-      if (_dirty && _on && !_disposed) {
+      final followUp = _followUp;
+      _followUp = null;
+      if (followUp != null) {
+        // somebody asked for a run while this one was on: it starts now, and the callers wait for it (it also takes the changes
+        // that made the dirty timer necessary)
+        _dirty = false;
+        if (_on && !_disposed) {
+          unawaited(syncNow().whenComplete(followUp.complete));
+        } else {
+          followUp.complete();
+        }
+      } else if (_dirty && _on && !_disposed) {
         _dirty = false;
         _changeTimer?.cancel();
         _changeTimer = Timer(const Duration(seconds: 5), () => unawaited(syncNow(quick: true)));
@@ -518,6 +540,9 @@ class CloudSyncService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    final followUp = _followUp;
+    _followUp = null;
+    if (followUp != null && !followUp.isCompleted) followUp.complete();
     _timer?.cancel();
     _changeTimer?.cancel();
     _changesSub?.cancel();
