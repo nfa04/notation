@@ -50,6 +50,11 @@ abstract interface class ConditionalFolder {
   /// Like [CloudFolder.write], but only when the file at [path] still has [etag]; otherwise nothing is written and [CloudWriteConflict] is
   /// thrown.
   Future<void> writeIfMatch(String path, Uint8List bytes, String etag);
+
+  /// Removes the file or directory at [path] only when it still has [etag] (as [CloudFolder.stamps] gave it: under the key `''` for a
+  /// directory); otherwise nothing is removed and [CloudWriteConflict] is thrown. A directory that has got a file since is no longer the
+  /// one that was seen, so removing it (on WebDAV that removes everything below it) is refused.
+  Future<void> deleteIfMatch(String path, String etag);
 }
 
 /// A cloud folder that did not do what was asked, with words for the person.
@@ -127,6 +132,14 @@ class RetryingFolder implements CloudFolder, ConditionalFolder {
   Future<void> writeIfMatch(String path, Uint8List bytes, String etag) {
     final i = inner;
     return _try(() => i is ConditionalFolder ? (i as ConditionalFolder).writeIfMatch(path, bytes, etag) : i.write(path, bytes));
+  }
+
+  /// A conflict is no hiccup: it is not tried again. Where the inner folder cannot remove conditionally, nothing is removed.
+  @override
+  Future<void> deleteIfMatch(String path, String etag) {
+    final i = inner;
+    if (i is! ConditionalFolder) throw const CloudFolderException('The service cannot remove a folder that is still the one that was seen.');
+    return _try(() => (i as ConditionalFolder).deleteIfMatch(path, etag));
   }
 
   @override

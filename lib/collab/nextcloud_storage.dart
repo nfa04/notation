@@ -483,6 +483,16 @@ class _NextcloudFolder implements CloudFolder, BrowsableFolder, ConditionalFolde
     if (r.statusCode != 201 && r.statusCode != 204 && r.statusCode != 200) throw _fail(r);
   }
 
+  /// Removes the file or collection only while its ETag is still [etag] (`If-Match`; a collection's ETag follows what is below it, so one
+  /// that got a file meanwhile is refused with 412 and kept).
+  @override
+  Future<void> deleteIfMatch(String path, String etag) async {
+    final l = await _login();
+    final r = await _storage._client.delete<void>('${l.base}/${_enc('$_name/$path')}', options: Options(headers: {...l.auth, 'If-Match': etag.replaceAll('&quot;', '"')}));
+    if (r.statusCode == 412) throw const CloudWriteConflict();
+    if (r.statusCode != 204 && r.statusCode != 200 && r.statusCode != 404) throw _fail(r);
+  }
+
   @override
   Future<void> delete(String path) async {
     final l = await _login();

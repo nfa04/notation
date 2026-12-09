@@ -2272,6 +2272,8 @@ const spanishTexts = <String, String>{
   'Syncing through {service}...': 'Sincronizando a través de {service}...',
   'One change taken in': 'Un cambio incorporado',
   '{n} changes taken in': '{n} cambios incorporados',
+  'One file of the earlier kind of sync files was left in the cloud folder, because it was changed outside Notation. Delete it there if you do not need it.': 'Se dejó un archivo del tipo anterior de archivos de sincronización en la carpeta de la nube, porque se modificó fuera de Notation. Bórralo allí si no lo necesitas.',
+  '{n} files of the earlier kind of sync files were left in the cloud folder, because they were changed outside Notation. Delete them there if you do not need them.': 'Se dejaron {n} archivos del tipo anterior de archivos de sincronización en la carpeta de la nube, porque se modificaron fuera de Notation. Bórralos allí si no los necesitas.',
   'Your Nextcloud is full.': 'Tu Nextcloud está lleno.',
   'Sync through a cloud folder': 'Sincronizar a través de una carpeta en la nube',
   'No cloud account is connected on this device. Connect one (Nextcloud in the settings under Sync and sharing, or S3, Dropbox, OneDrive or Google Drive under sharing), or sync directly with the device that has one.': 'No hay ninguna cuenta en la nube conectada en este dispositivo. Conecta una (Nextcloud en los ajustes, en Sincronización y uso compartido, o S3, Dropbox, OneDrive o Google Drive en Compartir), o sincroniza directamente con el dispositivo que tiene una.',

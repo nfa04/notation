@@ -210,6 +210,17 @@ class CachingFolder implements CloudFolder, ConditionalFolder {
   }
 
   @override
+  Future<void> deleteIfMatch(String path, String etag) async {
+    try {
+      final i = inner;
+      if (i is! ConditionalFolder) throw const CloudFolderException('The service cannot remove a folder that is still the one that was seen.');
+      await (i as ConditionalFolder).deleteIfMatch(path, etag);
+    } finally {
+      _changed(path);
+    }
+  }
+
+  @override
   Future<void> delete(String path) async {
     try {
       await inner.delete(path);

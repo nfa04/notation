@@ -2299,6 +2299,8 @@ const germanTexts = <String, String>{
   'Syncing through {service}...': 'Synchronisiere über {service} ...',
   'One change taken in': 'Eine Änderung übernommen',
   '{n} changes taken in': '{n} Änderungen übernommen',
+  'One file of the earlier kind of sync files was left in the cloud folder, because it was changed outside Notation. Delete it there if you do not need it.': 'Eine Datei der früheren Art von Sync-Dateien wurde im Cloud-Ordner belassen, weil sie außerhalb von Notation geändert wurde. Lösche sie dort, wenn du sie nicht brauchst.',
+  '{n} files of the earlier kind of sync files were left in the cloud folder, because they were changed outside Notation. Delete them there if you do not need them.': '{n} Dateien der früheren Art von Sync-Dateien wurden im Cloud-Ordner belassen, weil sie außerhalb von Notation geändert wurden. Lösche sie dort, wenn du sie nicht brauchst.',
   'Your Nextcloud is full.': 'Deine Nextcloud ist voll.',
   'Sync through a cloud folder': 'Über einen Cloud-Ordner synchronisieren',
   'For devices that are not online at the same time: each puts what changed in a folder on your cloud storage and takes in what the others put there, without the signalling server. Two things still need it: handing the cloud accounts to your other devices (when two of them sync directly; or connect the account on each device yourself), and working on one note on two devices at the same time.':

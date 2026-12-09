@@ -137,6 +137,10 @@ class FolderSync {
   static const _kOutside = 'cloud_outside_scan';
   static const _kSweptBlobs = 'cloud_swept_blobs';
 
+  /// Set on this device when the kind of files was changed (sealed or plain) and what the old kind left in the folder is not taken away
+  /// yet: which kind, and what this device had published in it (path -> hash). Kept until the cleanup went through (see [_cleanOldKind]).
+  static const _kSwitch = 'cloud_mode_cleanup';
+
   /// What a manifest says when notes in it are kept without their big files (see [_splitMin]): a device of an older version refuses it
   /// ("update the app") instead of taking in a note without its PDF.
   static const blobFormatVersion = 2;
@@ -574,8 +578,8 @@ class FolderSync {
     return false;
   }
 
-  Future<_Theirs?> _readManifest(String id) async {
-    for (final enc in plainOnly ? [false] : [encrypted, !encrypted]) {
+  Future<_Theirs?> _readManifest(String id, {List<bool>? kinds}) async {
+    for (final enc in kinds ?? (plainOnly ? [false] : [encrypted, !encrypted])) {
       // (the shared layout: where it keeps its manifest now, then where the apps before it did - a device that did not move yet)
       for (final moved in _shared ? [true, false] : [false]) {
         final dir = moved ? _dirOfDevice(id, enc) : dirOf(id, encrypted: enc);
@@ -1028,7 +1032,18 @@ class FolderSync {
     final was = await settings.get('$keyPrefix$_kPublishedMode');
     if (was != where) {
       // the kind of files changed, or the folder: everything is written again (and the old kind is taken away below)
-      if (was?.split('@').first != mode) await _removeAll(oldMode: !encrypted);
+      if (was?.split('@').first != mode) {
+        if (_shared && was != null) {
+          // (the files of the shared layout are other devices' too: they are taken away at the end of this run, by what the manifests
+          // claim, see [_cleanOldKind]; what this device had published is kept for that)
+          await settings.set('$keyPrefix$_kSwitch', jsonEncode({
+            'old': encrypted ? 'plain' : 'enc',
+            'claims': {for (final e in published.entries) if (e.value['f'] is String && e.value['h'] is String) e.value['f'] as String: e.value['h'] as String},
+          }));
+        } else {
+          await _removeAll(oldMode: !encrypted);
+        }
+      }
       published = {};
       await settings.set('$keyPrefix$_kPublishedHash', ''); // (the manifest is written whatever it says)
       await settings.set('$keyPrefix$_kSweptBlobs', '');
@@ -1466,17 +1481,25 @@ class FolderSync {
       }
       final removed = await _pool(gone.toList(), (path) => folder.delete(path));
       final goneList = gone.toList();
+      final left = <String>{};
       for (var i = 0; i < goneList.length; i++) {
         if (removed[i]?.error is CloudAccountMissing) throw removed[i]!.error!;
         if (removed[i]?.error != null) {
           _problems.add(_why(removed[i]!.error!));
           nextPublished['d:${goneList[i]}'] = {'f': goneList[i]};
+        } else if (!goneList[i].startsWith('$syncDir/')) {
+          left.add(goneList[i]);
         }
+      }
+      // the directories the notes left (moved, deleted, locked or put in the trash) and the ones above them, when nothing is in them any more
+      if (tree != null && !(stop?.call() ?? false)) {
+        await _removeEmptyDirs({for (final f in [...vacated, ...left]) if (!f.startsWith('$syncDir/')) _dirOf(f)}, _mappedDirs(tree));
       }
     }
     await settings.set('$keyPrefix$_kPublished', jsonEncode(nextPublished));
     await settings.set('$keyPrefix$_kPublishedMode', where);
     await settings.set('$keyPrefix$_kPublishedHash', hash);
+    if (_shared && !(stop?.call() ?? false)) await _cleanOldKind();
 
     if (_shared) {
       // What is this device's own - the big files of notes and the card pictures here, and the recordings (the folder's) - is named by
@@ -1712,6 +1735,167 @@ class FolderSync {
       published['n:$id'] = {...have, 'f': wanted[id]!};
     }
     return (vacated: vacated, failed: failed);
+  }
+
+  static String _dirOf(String path) {
+    final i = path.lastIndexOf('/');
+    return i < 0 ? '' : path.substring(0, i);
+  }
+
+  /// The directories the library puts a note in, and the ones above them: they are never taken away, empty or not.
+  Set<String> _mappedDirs(ReadablePaths tree) {
+    final out = <String>{};
+    void add(String dir) {
+      for (var d = dir; d.isNotEmpty && out.add(d); d = _dirOf(d)) {}
+    }
+
+    for (final path in tree.notes.values) {
+      add(_dirOf(path));
+    }
+    return out;
+  }
+
+  /// Takes away the directories in [dirs], and those above them, that have nothing in them (the files that notes were moved or removed
+  /// from leave their directory behind). Never the root, never [syncDir], never one in [keep] (where the library puts a note).
+  ///
+  /// A directory is removed only when the service lists nothing at all in it (a file somebody put there, a directory below it: all count) and
+  /// only if it still is the directory that was listed ([ConditionalFolder.deleteIfMatch], the ETag of the directory the listing gave): on
+  /// WebDAV removing a directory removes what is below it, so a file that another device writes into it at that moment must not be lost
+  /// with it, and a directory that changed since the listing is refused and left. A service that cannot list directories ([CloudFolder.stamps]
+  /// null) or cannot remove one conditionally gets no removal at all, and a request that fails is no problem for the run: the directory stays
+  /// (nothing is reported, and nothing in the folder is lost by it).
+  ///
+  /// This does not disturb the scan of outside changes ([OutsideIntake]): it keeps files and the stamps of directories, and a directory that
+  /// is gone is not a change of a file; the stamp of its parent changed, so the parent is looked at again.
+  Future<void> _removeEmptyDirs(Iterable<String> dirs, Set<String> keep) async {
+    final all = <String>{};
+    for (final d in dirs) {
+      for (var p = d; p.isNotEmpty && p != syncDir; p = _dirOf(p)) {
+        all.add(p);
+      }
+    }
+    final order = [for (final d in all) if (!keep.contains(d)) d]..sort((x, y) => '/'.allMatches(y).length.compareTo('/'.allMatches(x).length));
+    final f = folder;
+    if (order.isEmpty || f is! ConditionalFolder) return;
+    for (final dir in order) {
+      try {
+        final seen = await folder.stamps(dir);
+        if (seen == null) return; // (the service cannot say what is in a directory)
+        final etag = seen[''];
+        if (etag == null || seen.length > 1) continue; // (not there, or something is in it)
+        await (f as ConditionalFolder).deleteIfMatch(dir, etag);
+      } on CloudAccountMissing {
+        rethrow;
+      } catch (e) {
+        debugPrint('[cloud] a directory was not removed ($dir): $e');
+      }
+    }
+  }
+
+  /// Whether [path] may be taken away by [_cleanOldKind]: a note file of the readable tree, or a shared file of one of the sync's own
+  /// directories. Never a manifest, the recordings, the files of a device, or what belongs to the cloud sign-in.
+  bool _cleanable(String path) {
+    final parts = path.split('/');
+    if (path.isEmpty || path.contains('\\') || parts.any((s) => s.isEmpty || s == '.' || s == '..')) return false;
+    if (parts.first == syncDir) return parts.length >= 3 && const {'n', 'g', 'k', 'm', 'a', 'f'}.contains(parts[1]);
+    if (!isNoteFilePath(path)) return false;
+    return parts.first != _recordingDirFor(false) && parts.first != _recordingDirFor(true) && !RegExp(r'^x[0-9a-f]{20}$').hasMatch(parts.first);
+  }
+
+  /// After the kind of files was changed on this device (plain notes and sealed files): takes away what the kind it left has put in the folder,
+  /// as far as the manifests of the devices (this one's and the others', as they are up there) and what this device itself had published say.
+  /// A file is removed only while it still is what was written (the hash the manifest says), so a file that was changed outside the app since
+  /// stays, and is told to the person once. The manifests, big files and card pictures of the old kind go last, once the files are gone, so
+  /// that a run that was cut is done again by the next one (nothing is done twice that matters: a file that is gone is no error).
+  ///
+  /// A device that has not heard of the change yet and writes files of the old kind again does the same itself when it learns of it: this runs
+  /// once on each device after its own switch, so the tree does not come back for good. The folder of the cloud sign-in (`_profile`) and files
+  /// nobody claims are never touched.
+  Future<void> _cleanOldKind() async {
+    final text = await settings.get('$keyPrefix$_kSwitch');
+    if (text == null || text.isEmpty) return;
+    final Map<String, Object?> plan;
+    try {
+      plan = (jsonDecode(text) as Map).cast<String, Object?>();
+    } catch (_) {
+      await settings.set('$keyPrefix$_kSwitch', '');
+      return;
+    }
+    final oldSealed = plan['old'] == 'enc';
+    if (oldSealed == encrypted) {
+      await settings.set('$keyPrefix$_kSwitch', ''); // (switched back before this ran: that kind is the one in use)
+      return;
+    }
+    final claims = <String, Set<String>>{};
+    if (plan['claims'] is Map) {
+      for (final e in (plan['claims'] as Map).entries) {
+        if (e.key is String && e.value is String) (claims[e.key as String] ??= {}).add(e.value as String);
+      }
+    }
+    final deviceDirs = <String>{};
+    var complete = true;
+    for (final id in [deviceId, for (final d in _others) d.id]) {
+      try {
+        final t = await _readManifest(id, kinds: [oldSealed]);
+        if (t == null) continue;
+        if (!t.rooted || !t.dir.startsWith('$syncDir/')) continue; // (a manifest of the older layout: not this layout's files)
+        deviceDirs.add(t.dir);
+        for (final e in t.hashes.entries) {
+          (claims[e.key] ??= {}).add(e.value);
+        }
+      } on CloudAccountMissing {
+        rethrow;
+      } catch (e) {
+        complete = false; // (its files stay, and are looked for again)
+        _problems.add(_why(e));
+      }
+    }
+    final paths = [for (final p in claims.keys) if (_cleanable(p)) p];
+    var changedOutside = 0, errors = 0;
+    final removedDirs = <String>{};
+    final results = await _pool(paths, (path) async {
+      final raw = await folder.read(path);
+      if (raw == null) return 0;
+      if (!claims[path]!.contains(await _hashOf(raw))) return 1; // (not what was written: left)
+      await folder.delete(path);
+      return 2;
+    });
+    for (var i = 0; i < paths.length; i++) {
+      final r = results[i];
+      if (r?.error is CloudAccountMissing) throw r!.error!;
+      if (r == null || r.error != null) {
+        errors++;
+        if (r?.error != null) _problems.add(_why(r!.error!));
+      } else if (r.value == 1) {
+        changedOutside++;
+      } else if (r.value == 2 && !paths[i].startsWith('$syncDir/')) {
+        removedDirs.add(_dirOf(paths[i]));
+      }
+    }
+    if (errors == 0 && complete) {
+      try {
+        for (final dir in deviceDirs) {
+          await folder.delete('$dir/${_manifestName(oldSealed)}');
+          await _removeSubs(dir, ['b', 'q']);
+        }
+      } catch (e) {
+        if (e is CloudAccountMissing) rethrow;
+        errors++;
+        _problems.add(_why(e));
+      }
+    }
+    await _removeEmptyDirs({...removedDirs, ...deviceDirs}, const {});
+    if (changedOutside > 0) {
+      _problems.add(trCount(
+        changedOutside,
+        'One file of the earlier kind of sync files was left in the cloud folder, because it was changed outside Notation. Delete it there if you do not need it.',
+        '{n} files of the earlier kind of sync files were left in the cloud folder, because they were changed outside Notation. Delete them there if you do not need them.',
+      ));
+    }
+    if (errors == 0 && complete) {
+      await settings.set('$keyPrefix$_kSwitch', '');
+      await settings.set('$keyPrefix$_kOutside', ''); // (what the scan saw of the readable tree is not true any more)
+    }
   }
 
   /// How long a recording that has pieces but no marker is left alone before it is taken away: the device that is writing it may be

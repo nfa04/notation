@@ -48,6 +48,12 @@ class RecordingCloudFolder implements CloudFolder, ConditionalFolder {
   }
 
   @override
+  Future<void> deleteIfMatch(String path, String etag) async {
+    await (inner as ConditionalFolder).deleteIfMatch(path, etag);
+    removed[path] = (removed[path] ?? 0) + 1;
+  }
+
+  @override
   Future<void> delete(String path) async {
     await inner.delete(path);
     removed[path] = (removed[path] ?? 0) + 1;
