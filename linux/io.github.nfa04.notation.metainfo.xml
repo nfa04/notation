@@ -52,6 +52,11 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="0.2.1" date="2026-12-09" type="development">
+      <description>
+        <p>Cloud sync keeps notes as readable files at their folder and title, overwritten in place instead of a new file at every change, so the cloud folder can be browsed and its activity makes sense; changes made in the cloud folder can be taken in (off at first). Note files are now .notation. Lecture recordings sync between devices. New: an insert-space tool, opening a note beside or below another, one measure of how well each topic is known across plans, cards and graphs, deletable study plans and decks, and AI prompts that can be changed. Settings hide advanced options behind one switch.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-06" type="development">
       <description>
         <p>Locked notes are now encrypted, and the whole library can be backed up and restored. Sync merges what two devices changed instead of making copies, keeps its records from growing without end, and can go through Google Drive. New: a command palette, note properties with table and board views, embedded notes and block links, a canvas board, a zoom writing box, links and form filling in imported PDFs, text boxes that show Markdown as you type and continue on the next page, publishing a note as a web page, a Markdown mirror of your notes, and image occlusion cards. Screen readers, the keyboard and right-to-left languages are better supported.</p>
