@@ -27,8 +27,9 @@ const script = '''
 ''';
 
 /// Lets things that wait for the disk or for the script go on: each step needs the real clock and then the test's own.
-Future<void> settle(WidgetTester tester, {int rounds = 12}) async {
-  for (var i = 0; i < rounds; i++) {
+/// With [until] it goes on after [rounds] until the condition holds (a generous cap), so a slow machine does not end it early.
+Future<void> settle(WidgetTester tester, {int rounds = 12, bool Function()? until}) async {
+  for (var i = 0; i < rounds || (until != null && !until() && i < 400); i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
     await tester.pump(const Duration(milliseconds: 30));
   }
@@ -79,30 +80,30 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('extension-manifest')), manifest);
     await tester.enterText(find.byKey(const ValueKey('extension-script')), script);
     await tester.tap(find.byKey(const ValueKey('extension-save')));
-    await settle(tester);
+    await settle(tester, until: () => find.byKey(const ValueKey('extension-review')).evaluate().isNotEmpty);
     // what it asks for is shown first; nothing is installed until the person says so
     expect(find.byKey(const ValueKey('extension-review')), findsOneWidget);
     expect(find.byKey(const ValueKey('asks-note.read')), findsOneWidget);
     expect(service.installed, isEmpty);
     await tester.tap(find.byKey(const ValueKey('extension-review-install')));
-    await settle(tester);
+    await settle(tester, until: () => find.byKey(const ValueKey('extension-shout')).evaluate().isNotEmpty);
     expect(find.byKey(const ValueKey('extension-shout')), findsOneWidget);
     expect(tester.widget<Switch>(find.byKey(const ValueKey('extension-on-shout'))).value, isFalse, reason: 'off to begin with');
     expect(service.tools, isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('extension-on-shout')));
-    await settle(tester);
+    await settle(tester, until: () => service.tools.length == 3);
     expect(service.tools, hasLength(3));
 
     await tester.tap(find.text('Shout  ·  1.0.0'));
     await tester.pumpAndSettle();
     expect(find.text('Read the text and the title of the note it is used on'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('extension-shout-note.read')));
-    await settle(tester);
+    await settle(tester, until: () => service.byId('shout')!.granted.isNotEmpty);
     expect(service.byId('shout')!.granted, isNotEmpty);
 
     await tester.tap(find.byKey(const ValueKey('extension-remove-shout')));
-    await settle(tester);
+    await settle(tester, until: () => service.installed.isEmpty);
     expect(service.installed, isEmpty);
   });
 
