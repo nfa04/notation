@@ -211,7 +211,7 @@ void main() {
         0: [...word('l1', 100, 100), ...word('l2', 100, 130), ...word('l3', 100, 160)],
       };
       final p = make(t: text);
-      await until(() => text.calls.isNotEmpty);
+      await until(() => p.readings().length == 1 && p.readings().single.text != null);
       expect(p.readings().single.text, 'one\ntwo\nthree');
       for (final s in page[0]!.where((s) => s.id.startsWith('l3'))) {
         for (var i = 0; i < s.points.length; i++) {
