@@ -51,6 +51,12 @@ class StudyUnit {
   /// topics instead (see study_topics.dart).
   final bool plain;
 
+  /// Changed by hand (title, minutes, cut or put together, written by hand): reading the material again keeps it as it is.
+  final bool edited;
+
+  /// The headings of the written document it was made of, when its title no longer says them (see [textOfSection]).
+  final List<String> sections;
+
   const StudyUnit({
     required this.id,
     required this.noteId,
@@ -61,7 +67,12 @@ class StudyUnit {
     this.difficulty = Difficulty.medium,
     this.included = true,
     this.plain = false,
+    this.edited = false,
+    this.sections = const [],
   });
+
+  /// Written by hand: it has no note.
+  bool get manual => noteId.isEmpty;
 
   bool get hasPages => fromPage != null && toPage != null;
 
@@ -73,16 +84,18 @@ class StudyUnit {
   /// Minutes the later going-over is given.
   int get reviewMinutes => math.max(5, (learnMinutes * reviewShare).round());
 
-  StudyUnit copyWith({Difficulty? difficulty, bool? included}) => StudyUnit(
+  StudyUnit copyWith({String? title, int? minutes, Difficulty? difficulty, bool? included, bool? plain, bool? edited, List<String>? sections}) => StudyUnit(
         id: id,
         noteId: noteId,
-        title: title,
+        title: title ?? this.title,
         fromPage: fromPage,
         toPage: toPage,
-        minutes: minutes,
+        minutes: minutes ?? this.minutes,
         difficulty: difficulty ?? this.difficulty,
         included: included ?? this.included,
-        plain: plain,
+        plain: plain ?? this.plain,
+        edited: edited ?? this.edited,
+        sections: sections ?? this.sections,
       );
 
   Map<String, Object?> toJson() => {
@@ -95,6 +108,8 @@ class StudyUnit {
         'diff': difficulty.name,
         if (!included) 'off': true,
         if (plain) 'plain': true,
+        if (edited) 'edited': true,
+        if (sections.isNotEmpty) 'sec': sections,
       };
 
   static StudyUnit? fromJson(Object? j) {
@@ -108,7 +123,9 @@ class StudyUnit {
       fromPage: from,
       toPage: to,
       // (kept before this was: a title that is its pages)
-      plain: j['plain'] == true || from != null && to != null && title == pagesTitle(from, to),
+      plain: j['plain'] == true || j['edited'] != true && from != null && to != null && title == pagesTitle(from, to),
+      edited: j['edited'] == true,
+      sections: [for (final s in (j['sec'] as List?) ?? const []) if (s is String) s],
       minutes: math.max(1, (j['min'] as num?)?.toInt() ?? 10),
       difficulty: Difficulty.byName(j['diff']),
       included: j['off'] != true,

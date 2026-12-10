@@ -8,6 +8,7 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
 import 'package:notes/review/study_calendar.dart';
+import 'package:notes/review/study_edits.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -238,5 +239,24 @@ void main() {
     await a.planner.refresh();
     expect((await a.openTasks()).containsKey(gone), isFalse);
     expect(a.planner.attentionOf(id).dropped, 1);
+  });
+  test('parts changed on one device are not undone by a plan approved on the other without them', () async {
+    await approve(a, await biology(a, const CalendarTarget.calendar('srv/study')));
+    await _send(a, b);
+    final first = a.plan.units.first, second = a.plan.units[1];
+    var edited = applyEdit(a.plan, UnitEdit.set('e1', 1, first.id, title: 'The cell'));
+    edited = applyEdit(edited, UnitEdit.add('e2', 2, const StudyUnit(id: 'manual#1', noteId: '', title: 'Lab report', minutes: 30, edited: true)));
+    edited = applyEdit(edited, UnitEdit.split('e3', 3, second.id, 'n1#m1', page: second.fromPage! + 5));
+    await approve(a, edited);
+    // b has not heard of it, and its plan, made again there, is the newer one
+    now = now.add(const Duration(minutes: 5));
+    await approve(b, b.plan);
+    await _send(b, a);
+    expect(a.plan.unit(first.id)!.title, 'The cell');
+    expect(a.plan.unit('manual#1'), isNotNull);
+    expect(a.plan.unit('n1#m1'), isNotNull);
+    await _send(a, b);
+    expect(b.plan.unit(first.id)!.title, 'The cell');
+    expect([for (final u in b.plan.units) u.id], [for (final u in a.plan.units) u.id]);
   });
 }

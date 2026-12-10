@@ -218,6 +218,65 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('on a phone: a plan of parts written by hand, and their change from the plan\'s page is approved like any other', (tester) async {
+    await open(tester, size: const Size(400, 800), withCards: false);
+    await tester.tap(find.byKey(const ValueKey('new-study-plan')));
+    await until(tester, () => find.byKey(const ValueKey('study-add-part')).evaluate().isNotEmpty);
+    await tester.enterText(find.byKey(const ValueKey('study-name')), 'Lab');
+    Future<void> write(String button, String title) async {
+      await tester.ensureVisible(find.byKey(ValueKey(button)));
+      await tester.tap(find.byKey(ValueKey(button)));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('part-title')), title);
+      await tester.enterText(find.byKey(const ValueKey('part-minutes')), '60');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('part-save')));
+      await tester.pumpAndSettle();
+    }
+
+    await write('study-add-part', 'Read the protocol');
+    expect(find.text('Your own parts'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('study-see')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const ValueKey('study-see')));
+    await until(tester, () => find.byKey(const ValueKey('study-approve')).evaluate().isNotEmpty);
+    await approve(tester);
+    final plan = planner.plans.single;
+    expect(plan.units.single.manual, isTrue);
+    expect(plan.sessions, isNotEmpty);
+
+    await tester.tap(find.byKey(ValueKey('study-detail-${plan.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('plan-tab-parts')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('plan-edit-parts')));
+    await tester.pumpAndSettle();
+    await write('part-add', 'Write it up');
+    Future<void> menu(String id, String entry) async {
+      await tester.tap(find.byKey(ValueKey('part-menu-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(entry)));
+      await tester.pumpAndSettle();
+    }
+
+    final first = plan.units.single.id;
+    await menu(first, 'part-split');
+    await tester.tap(find.byKey(const ValueKey('split-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Read the protocol (2)'), findsOneWidget);
+    await menu(first, 'part-merge');
+    expect(find.text('Read the protocol'), findsOneWidget);
+    await menu(first, 'part-down');
+    await menu(first, 'part-done');
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await until(tester, () => find.byKey(const ValueKey('study-approve')).evaluate().isNotEmpty);
+    expect(planner.plans.single.units.length, 1, reason: 'nothing is written before it is approved');
+    await approve(tester);
+    final after = planner.plans.single;
+    expect([for (final u in after.units) u.title], ['Write it up', 'Read the protocol']);
+    expect(after.progress[first]?.learned, 1);
+  });
+
   testWidgets('a plan need not go in a calendar: its sessions are to-dos only, and it can be deleted from its own page', (tester) async {
     await open(tester);
     await makePlan(tester, inCalendar: false);

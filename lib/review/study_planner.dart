@@ -15,6 +15,7 @@ import '../sync/caldav_remote.dart';
 import 'mastery.dart';
 import 'mastery_service.dart';
 import 'study_calendar.dart';
+import 'study_edits.dart';
 import 'study_generate.dart';
 import 'study_material.dart';
 import 'study_plan.dart';
@@ -268,6 +269,9 @@ class StudyPlanEntry {
   /// fading is read from what is known ([StudyPlanner.mastery]); it is kept so that plans from other devices keep their shape.
   final Set<String> gaps;
 
+  /// What the person changed about the parts, so that a sync keeps it (see study_edits.dart).
+  final List<UnitEdit> edits;
+
   const StudyPlanEntry({
     required this.id,
     required this.name,
@@ -292,6 +296,7 @@ class StudyPlanEntry {
     this.strays = const [],
     this.material = const {},
     this.gaps = const {},
+    this.edits = const [],
   });
 
   StudyTime get time => StudyTime.daily(StudyWindow(windowStart, windowEnd), daysOff: daysOff, maxPerDay: maxPerDay, sessionLength: sessionLength);
@@ -329,6 +334,7 @@ class StudyPlanEntry {
     List<StrayEvent>? strays,
     Map<String, UnitMaterial>? material,
     Set<String>? gaps,
+    List<UnitEdit>? edits,
   }) =>
       StudyPlanEntry(
         id: id,
@@ -354,6 +360,7 @@ class StudyPlanEntry {
         strays: strays ?? this.strays,
         material: material ?? this.material,
         gaps: gaps ?? this.gaps,
+        edits: edits ?? this.edits,
       );
 
   Map<String, Object?> toJson() => {
@@ -381,6 +388,7 @@ class StudyPlanEntry {
         if (strays.isNotEmpty) 'strays': _straysJson(strays),
         if (material.isNotEmpty) 'material': {for (final e in material.entries) e.key: e.value.toJson()},
         if (gaps.isNotEmpty) 'gaps': gaps.toList()..sort(),
+        if (edits.isNotEmpty) 'edits': [for (final x in edits) x.toJson()],
       };
 
   /// A plan as it was kept; one kept before sessions had times (only flashcards, a to-do a day) is read with its to-dos kept aside.
@@ -424,6 +432,7 @@ class StudyPlanEntry {
           '${e.key}': ?UnitMaterial.fromJson(e.value),
       },
       gaps: {for (final g in (j['gaps'] as List?) ?? const []) if (g is String) g},
+      edits: [for (final x in (j['edits'] as List?) ?? const []) ?UnitEdit.fromJson(x)],
     );
   }
 }
@@ -761,6 +770,7 @@ class StudyPlanner extends ChangeNotifier {
     } else {
       final tasks = {for (final t in await _tasks.listTasks()) t.id: t};
       final e = _credit(mine == null ? theirs : _merge(mine, theirs), tasks);
+      await _followRunning(mine, e);
       _plans = [...[for (final p in _plans) if (p.id != id) p], e]..sort((a, b) => a.id.compareTo(b.id));
       // the session being studied here may have been moved there: it is followed by its to-do
       final r = _running;
@@ -785,9 +795,16 @@ class StudyPlanner extends ChangeNotifier {
     final keepMine = of(mine.approval) != of(theirs.approval) && mine.approvedAfter != null && mine.approvedAfter == of(theirs.approval);
     final (win, lose) = keepMine ? (mine, theirs) : (theirs, mine);
     final reports = {for (final s in lose.sessions) if (s.report != null && s.taskId != null) s.taskId!: s.report!};
-    var e = win;
+    // the parts changed on the side that lost are changed here too
+    var e = replayEdits(win, lose);
     if (reports.isNotEmpty) {
-      e = e.copyWith(sessions: [for (final s in e.sessions) s.report == null && reports[s.taskId] != null ? s.copyWith(report: reports[s.taskId]) : s]);
+      final items = {for (final s in lose.sessions) if (s.taskId != null) s.taskId!: s.session.items};
+      SessionReport on(BookedSession s) {
+        final r = reports[s.taskId]!;
+        return SessionReport(spent: r.spent, done: tickedAfter(items[s.taskId]!, s.session.items, r.done), feeling: r.feeling);
+      }
+
+      e = e.copyWith(sessions: [for (final s in e.sessions) s.report == null && reports[s.taskId] != null ? s.copyWith(report: on(s)) : s]);
     }
     final extra = {for (final x in lose.material.entries) if (!e.material.containsKey(x.key) && e.unit(x.key) != null) x.key: x.value};
     if (extra.isNotEmpty) e = e.copyWith(material: {...e.material, ...extra});
@@ -1024,7 +1041,7 @@ class StudyPlanner extends ChangeNotifier {
   /// (when an AI model is set up: on its facts in the knowledge graphs, else the points of its summary, else its flashcards).
   Future<Map<String, UnitPractice>> _practice(StudyPlanEntry e) async {
     final cards = <ReviewCard>[];
-    for (final id in {for (final u in e.units) if (u.included) u.noteId}) {
+    for (final id in {for (final u in e.units) if (u.included && !u.manual) u.noteId}) {
       cards.addAll(await _cards.all(source: id));
     }
     final spots = await _factSpots();
@@ -1052,7 +1069,7 @@ class StudyPlanner extends ChangeNotifier {
   }
 
   /// The maths mistakes of [u] to do again (see [mistakesIn]).
-  Future<List<ReviewCard>> mistakesOf(StudyUnit u) async => mistakesIn(u, await _cards.all(source: u.noteId));
+  Future<List<ReviewCard>> mistakesOf(StudyUnit u) async => u.manual ? const [] : mistakesIn(u, await _cards.all(source: u.noteId));
 
   /// What a quiz of [u] is made of: its facts in the knowledge graphs, or else the points of its [material], or else its flashcards
   /// ([cardFactsIn]); the first of them that has enough for a quiz.
@@ -1069,6 +1086,7 @@ class StudyPlanner extends ChangeNotifier {
   /// The facts of the graphs come weakest first: those whose place is known and has the lowest recall today, then those never tested
   /// (a fact known to be weak is the surest use of a quiz; one nothing is known of comes next, in the order of the graph).
   Future<List<StudyFact>> factsOf(StudyUnit u, {UnitMaterial? material, double from = 0, double to = 1}) async {
+    if (u.manual) return const [];
     final graph = weakestFirst(spotsIn(u, await _factSpots()), masteryIndex, _now());
     if (!(facts?.canQuiz ?? false)) return quizStep(graph, from, to);
     return quizStep(_quizFacts(u, graph, material, await _cards.all(source: u.noteId)), from, to);
@@ -1112,7 +1130,7 @@ class StudyPlanner extends ChangeNotifier {
     if (m == null || !m.ready) throw StateError(tr('No AI model is ready.'));
     m.forget();
     final shares = _shares(e);
-    final todo = [for (final u in e.units) if (u.included && (again || !e.material.containsKey(u.id))) u];
+    final todo = [for (final u in e.units) if (u.included && !u.manual && (again || !e.material.containsKey(u.id))) u];
     final material = {...e.material};
     var cards = 0, made = 0, skipped = 0;
     for (final (i, u) in todo.indexed) {
@@ -1253,6 +1271,7 @@ class StudyPlanner extends ChangeNotifier {
     }
     next.sort((a, b) => a.session.start.compareTo(b.session.start));
     final before = _plans.where((x) => x.id == e.id).firstOrNull;
+    await _followRunning(before, e);
     e = e.copyWith(sessions: next, legacyTasks: const {}, strays: strays, approval: NoteRepository.newId(), approvedAfter: before?.approval ?? '', gaps: const {});
     _gapsAtApproval[e.id] = gapUnits(e, _day(_now()));
     await _settings.set('$gapsSeenPrefix${e.id}', jsonEncode(_gapsAtApproval[e.id]!.toList()..sort()));
@@ -1264,6 +1283,18 @@ class StudyPlanner extends ChangeNotifier {
     await _save();
     notifyListeners();
     return e;
+  }
+
+  /// Moves the ticks of the session being studied along when [now] cut items of it in two.
+  Future<void> _followRunning(StudyPlanEntry? was, StudyPlanEntry now) async {
+    final r = _running;
+    if (r == null || r.planId != now.id || r.checked.isEmpty) return;
+    final before = was?.sessions.where((s) => s.key == r.key).firstOrNull, after = now.sessions.where((s) => s.key == r.key).firstOrNull;
+    if (before == null || after == null) return;
+    final checked = tickedAfter(before.session.items, after.session.items, r.checked);
+    if (identical(checked, r.checked)) return;
+    _running = r._with(checked: checked);
+    await _saveRunning();
   }
 
   /// Takes the plan away, with its sessions that are still to come (their events and their to-dos; what was done stays).

@@ -250,7 +250,7 @@ class MasteryIndex {
   }
 
   /// The places of a plan unit: each of its pages, or its note as a whole when it has no pages (a section of the written document).
-  static List<Place> placesOfUnit(StudyUnit u) => u.hasPages ? [for (var p = u.fromPage!; p <= u.toPage!; p++) Place(u.noteId, p)] : [Place(u.noteId)];
+  static List<Place> placesOfUnit(StudyUnit u) => u.manual ? const [] : u.hasPages ? [for (var p = u.fromPage!; p <= u.toPage!; p++) Place(u.noteId, p)] : [Place(u.noteId)];
 
   /// The places of a topic (graph cluster): those of its facts in a graph of facts (a fact with no page is its note as a whole), its notes
   /// in a graph of notes.

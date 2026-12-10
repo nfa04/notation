@@ -130,6 +130,7 @@ class StudyMaterialMaker {
   /// The text of [u] as passages for the model, a page after the other with "[Page n]" marks; shortened evenly when it is long.
   /// Empty when nothing was read of it.
   Future<String> passagesOf(StudyUnit u) async {
+    if (u.manual) return '';
     if (u.hasPages) {
       final texts = _pageCache[u.noteId] ??= await pageTexts(u.noteId);
       final pages = [for (var p = u.fromPage!; p <= u.toPage!; p++) if ((texts[p]?.trim() ?? '').isNotEmpty) p];
@@ -137,7 +138,8 @@ class StudyMaterialMaker {
       final each = math.max(150, _charsPerRequest ~/ pages.length);
       return [for (final p in pages) '[Page ${p + 1}]\n${_start(texts[p]!, each)}'].join('\n\n');
     }
-    final text = textOfSection(await documentText(u.noteId), u.title).trim();
+    final document = await documentText(u.noteId);
+    final text = {for (final s in u.sections.isEmpty ? [u.title] : u.sections) textOfSection(document, s).trim()}.join('\n\n');
     return _start(text, _charsPerRequest);
   }
 

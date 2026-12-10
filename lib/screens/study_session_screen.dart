@@ -253,7 +253,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
           onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudySummaryPage(title: unit.title, points: summary.points))));
     }
     Widget? open;
-    if (unit != null && widget.onOpenNoteAt != null && (item.kind == WorkKind.learn || item.kind == WorkKind.review)) {
+    if (unit != null && !unit.manual && widget.onOpenNoteAt != null && (item.kind == WorkKind.learn || item.kind == WorkKind.review)) {
       open = IconButton(
           key: ValueKey('session-open-$i'), tooltip: tr('Open the note'), icon: const Icon(Symbols.open_in_new), onPressed: () => _openNote(unit.noteId, pageOf(item, unit)));
     }

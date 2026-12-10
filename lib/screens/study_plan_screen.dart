@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -6,6 +7,7 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/study_calendar.dart';
+import '../review/study_edits.dart';
 import '../review/study_material.dart';
 import '../review/study_planner.dart';
 import '../review/study_schedule.dart';
@@ -20,6 +22,7 @@ import '../review/study_progress.dart';
 import 'study_plan_detail.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_screen.dart';
+import 'study_unit_editor.dart';
 
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -348,7 +351,9 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     return null;
   }
 
-  List<String> get _noteIds => <String>{for (final u in _e.units) u.noteId}.toList();
+  List<String> get _noteIds => <String>{for (final u in _e.units) if (!u.manual) u.noteId}.toList();
+
+  bool _toMake(StudyUnit u) => u.included && !u.manual && !_e.material.containsKey(u.id);
 
   /// The notes whose cards are studied with "the cards of these notes": the plan's notes, or (for an old plan of cards only, which
   /// has no notes) the notes it took its cards from.
@@ -474,7 +479,26 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     }
   }
 
-  void _setUnit(StudyUnit u) => setState(() => _e = _e.copyWith(units: [for (final x in _e.units) x.id == u.id ? u : x]));
+  void _edit(UnitEdit edit) => setState(() => _e = applyEdit(_e, edit));
+
+  void _setUnit(String id, {Difficulty? difficulty, bool? included}) =>
+      _edit(UnitEdit.set(NoteRepository.newId(), (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, id, difficulty: difficulty, included: included));
+
+  Future<void> _addPart() async {
+    final edit = await askForPart(context, clock: widget.clock);
+    if (edit != null && mounted) _edit(edit);
+  }
+
+  /// Reads the note again: the parts changed by hand stay as they are.
+  Future<void> _reread(String noteId) async {
+    final fresh = await widget.planner.unitsOf(noteId);
+    if (!mounted) return;
+    if (fresh.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing to study was found in that note.')));
+      return;
+    }
+    setState(() => _e = _e.copyWith(units: rereadUnits(_e.units, noteId, fresh, () => '$noteId#m${NoteRepository.newId()}')));
+  }
 
   Set<String>? get _cardSources => switch (_cards) { _Cards.all => null, _Cards.none => const {}, _Cards.notes => _cardNotes.toSet() };
 
@@ -489,7 +513,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
   Future<void> _see() async {
     setState(() => _busy = true);
     try {
-      if (_autoMake && widget.planner.canMakeMaterial && _e.units.any((u) => u.included && !_e.material.containsKey(u.id))) await _make();
+      if (_autoMake && widget.planner.canMakeMaterial && _e.units.any(_toMake)) await _make();
       if (!mounted) return;
       final draft = _e.copyWith(name: _name.text.trim(), cardSources: () => _cardSources);
       final proposal = await widget.planner.propose(draft);
@@ -575,12 +599,24 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   if (_e.units.isEmpty)
                     Text('Add the notes and PDFs for this exam, one by one or a whole folder at once. Each is cut into parts by its chapters and headings (or into runs of pages); leave out what is not needed and say what is hard.'),
                   for (final id in _noteIds) _noteBlock(id),
+                  if (_e.units.any((u) => u.manual)) _noteBlock(''),
                   const SizedBox(height: 8),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
                       OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
                       OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
+                      OutlinedButton.icon(key: const ValueKey('study-add-part'), onPressed: _addPart, icon: const Icon(Symbols.edit_note), label: Text('Write a part')),
+                      if (_e.units.isNotEmpty)
+                        OutlinedButton.icon(
+                          key: const ValueKey('study-edit-parts'),
+                          onPressed: _splitting != null || _making
+                              ? null
+                              : () => openUnitEditor(context, _e,
+                                  onChanged: (e) => setState(() => _e = e), noteTitles: {for (final n in _notes.values) n.id: n.shownTitle}, clock: widget.clock),
+                          icon: const Icon(Symbols.edit),
+                          label: Text('Edit the parts'),
+                        ),
                     ]),
                   ),
                   const SizedBox(height: 12),
@@ -597,7 +633,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                     onChanged: (v) => setState(() => _cards = v ?? _cards),
                   ),
 
-                  if (_e.units.isNotEmpty) ...[
+                  if (_noteIds.isNotEmpty) ...[
                     _heading(tr('Summaries and flashcards')),
                     Text(
                       'Made from the pages with the AI: a summary and flashcards for each part, as many as its length and the time until the exam call for. The sessions use them, and the parts get a quiz.',
@@ -621,9 +657,9 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                           key: const ValueKey('study-make'),
                           onPressed: widget.planner.canMakeMaterial && _splitting == null ? () => _make() : null,
                           icon: const Icon(Symbols.auto_awesome),
-                          label: Text(_e.units.any((u) => u.included && !_e.material.containsKey(u.id)) ? 'Make them' : 'Make them again'),
+                          label: Text(_e.units.any(_toMake) ? 'Make them' : 'Make them again'),
                         ),
-                      if (!_making && _e.material.isNotEmpty && !_e.units.any((u) => u.included && !_e.material.containsKey(u.id)))
+                      if (!_making && _e.material.isNotEmpty && !_e.units.any(_toMake))
                         TextButton(key: const ValueKey('study-make-again'), onPressed: widget.planner.canMakeMaterial ? () => _make(again: true) : null, child: Text('Make all new')),
                     ]),
                     if (_making) Padding(padding: const EdgeInsets.only(top: 8), child: LinearProgressIndicator(value: _madeDone)),
@@ -731,7 +767,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
 
   Widget _noteBlock(String noteId) {
     final units = [for (final u in _e.units) if (u.noteId == noteId) u];
-    final title = _notes[noteId]?.shownTitle ?? tr('A note that is gone');
+    final title = noteId.isEmpty ? tr('Your own parts') : _notes[noteId]?.shownTitle ?? tr('A note that is gone');
     final minutes = units.where((u) => u.included).fold<int>(0, (n, u) => n + u.learnMinutes);
     return Card(
       key: ValueKey('study-note-$noteId'),
@@ -756,6 +792,13 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                 icon: const Icon(Symbols.auto_awesome),
                 onPressed: _splitting == null ? () => _split(noteId) : null,
               ),
+            if (_notes[noteId]?.locked == false)
+              IconButton(
+                key: ValueKey('study-reread-$noteId'),
+                tooltip: tr('Read the note again'),
+                icon: const Icon(Symbols.refresh),
+                onPressed: _splitting == noteId ? null : () => _reread(noteId),
+              ),
             IconButton(
               key: ValueKey('study-drop-note-$noteId'),
               tooltip: tr('Take this note out'),
@@ -769,7 +812,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
               Checkbox(
                 key: ValueKey('study-unit-on-${u.id}'),
                 value: u.included,
-                onChanged: (v) => _setUnit(u.copyWith(included: v ?? true)),
+                onChanged: (v) => _setUnit(u.id, included: v ?? true),
               ),
               Expanded(
                 child: Text.verbatim(
@@ -793,7 +836,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   DropdownMenuItem(value: Difficulty.medium, child: Text('Medium')),
                   DropdownMenuItem(value: Difficulty.hard, child: Text('Hard')),
                 ],
-                onChanged: u.included ? (d) => _setUnit(u.copyWith(difficulty: d)) : null,
+                onChanged: u.included ? (d) => _setUnit(u.id, difficulty: d) : null,
               ),
             ]),
         ]),
@@ -894,7 +937,10 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
     }.toList()
       ..sort();
     final unitNames = [for (final id in s.unitsLeftOver) e.unit(id)?.title ?? ''].where((t) => t.isNotEmpty).toList();
-    final canApprove = !_existing || _p.hasChanges || e.target.make != null;
+    // (a part renamed or marked as done may leave every session as it is, and still has to be kept)
+    final stored = widget.planner.plans.where((x) => x.id == e.id).firstOrNull;
+    final partsChanged = stored != null && !listEquals([for (final x in stored.edits) x.key], [for (final x in e.edits) x.key]);
+    final canApprove = !_existing || _p.hasChanges || partsChanged || e.target.make != null;
     return Scaffold(
       appBar: AppBar(title: Text.verbatim(tr('The plan for {name}', {'name': e.name}))),
       body: Align(
@@ -924,7 +970,7 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
                   scheme.surfaceContainerHighest, scheme.onSurface),
             if (_p.calendarUnread)
               _note('study-unread', tr('The calendars could not be read, so their events were not taken into account.'), scheme.tertiaryContainer, scheme.onTertiaryContainer),
-            if (_existing && !_p.hasChanges) _note('study-unchanged', tr('Nothing changes.'), scheme.surfaceContainerHighest, scheme.onSurface),
+            if (_existing && !_p.hasChanges && !partsChanged) _note('study-unchanged', tr('Nothing changes.'), scheme.surfaceContainerHighest, scheme.onSurface),
             for (final d in days) ..._dayBlock(context, d),
           ]),
         ),

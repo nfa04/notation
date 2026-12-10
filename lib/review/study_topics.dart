@@ -91,7 +91,7 @@ List<TopicPart> _cut(TopicPart p, int maxPages) {
 List<List<StudyUnit>> plainRuns(List<StudyUnit> units, String noteId) {
   final out = <List<StudyUnit>>[];
   for (final u in units) {
-    if (u.noteId != noteId || !u.plain || !u.hasPages) continue;
+    if (u.noteId != noteId || !u.plain || u.edited || !u.hasPages) continue;
     if (out.isNotEmpty && out.last.last.toPage! + 1 == u.fromPage) {
       out.last.add(u);
     } else {

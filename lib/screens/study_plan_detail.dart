@@ -22,6 +22,7 @@ import 'mastery_widgets.dart';
 import 'practise.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_screen.dart';
+import 'study_unit_editor.dart';
 
 String _clock(BuildContext context, DateTime t) =>
     MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
@@ -201,6 +202,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
           if (sessions.isEmpty) Padding(padding: const EdgeInsets.only(top: 16), child: Text('There are no sessions yet. Approve the plan to get them.', key: const ValueKey('plan-detail-no-sessions'))),
         ],
         if (_tab == _Tab.parts) ...[
+          EditPartsButton(planner: planner, plan: e, clock: clock),
           if (parts.isEmpty) Text('This plan has no parts: it goes by the flashcards.'),
           for (final u in parts) _part(context, e, u),
         ],
@@ -528,7 +530,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                             : tr('{n} % learnt', {'n': (p.learned * 100).round()}),
                 style: theme.textTheme.labelSmall,
               ),
-              _partRecall(context, e, u),
+              if (!u.manual) _partRecall(context, e, u),
               _partSessions(context, e, u),
             ]),
           ),
@@ -539,7 +541,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
               icon: const Icon(Symbols.summarize),
               onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudySummaryPage(title: u.title, points: points))),
             ),
-          if (onOpenNoteAt != null)
+          if (onOpenNoteAt != null && !u.manual)
             IconButton(
               tooltip: tr('Open the note'),
               icon: const Icon(Symbols.open_in_new),
