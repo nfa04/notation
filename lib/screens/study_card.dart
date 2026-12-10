@@ -323,7 +323,8 @@ class _CardFaceTextState extends State<CardFaceText> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
-    final size = (widget.body ? Theme.of(context).textTheme.bodyLarge?.fontSize : null) ?? widget.fontSize;
+    final reading = widget.body ? Theme.of(context).textTheme.bodyLarge : null;
+    final size = reading?.fontSize ?? widget.fontSize;
     if (c == null) return Text.verbatim(widget.text, textAlign: TextAlign.center, style: TextStyle(fontSize: size, color: widget.color));
     return Semantics(label: widget.text, child: MarkdownView(controller: c, fontSize: size * 0.9, textColor: widget.color));
   }

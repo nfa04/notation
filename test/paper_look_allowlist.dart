@@ -37,7 +37,9 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/editor_pdf_pages.dart': 2,
     'lib/screens/editor_selection.dart': 1,
     'lib/screens/editor_text_boxes.dart': 3,
+    'lib/screens/editor_text_chains.dart': 1,
     'lib/screens/editor_toolbar.dart': 1,
+    'lib/screens/editor_zoom_box.dart': 1,
     'lib/screens/event_dialogs.dart': 2,
     'lib/screens/extension_docs_dialog.dart': 1,
     'lib/screens/extension_review.dart': 1,
@@ -54,7 +56,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/history_settings.dart': 1,
     'lib/screens/intro_look.dart': 2,
     'lib/screens/intro_screen.dart': 12,
-    'lib/screens/learning_hub.dart': 1,
     'lib/screens/library_backup_settings.dart': 1,
     'lib/screens/lock_dialogs.dart': 1,
     'lib/screens/lookup_panel.dart': 1,
@@ -71,9 +72,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/page_arrange_dialog.dart': 3,
     'lib/screens/page_scrollbar.dart': 2,
     'lib/screens/pdf_form_layer.dart': 4,
-    'lib/screens/editor_zoom_box.dart': 1, // (a text box's own size on the page, magnified)
-    'lib/screens/editor_text_chains.dart': 1, // (a frame keeps its box's own size on the page)
-    'lib/screens/text_chain.dart': 1, // (the export copy of a frame keeps its box's size)
     'lib/screens/pdf_quality_settings.dart': 1,
     'lib/screens/phone_nav_settings.dart': 1,
     'lib/screens/picture_edit_dialog.dart': 2,
@@ -103,6 +101,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/table_editor.dart': 1,
     'lib/screens/tag_dialogs.dart': 3,
     'lib/screens/text_box_style_dialog.dart': 1,
+    'lib/screens/text_chain.dart': 1,
     'lib/screens/tool_list.dart': 1,
     'lib/screens/transcript_import.dart': 1,
     'lib/screens/truth_table_dialog.dart': 8,
@@ -137,6 +136,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/editor_pen_tool.dart': 1,
     'lib/screens/editor_selection.dart': 1,
     'lib/screens/editor_text_boxes.dart': 2,
+    'lib/screens/editor_zoom_box.dart': 1,
     'lib/screens/folder_view.dart': 2,
     'lib/screens/graph_study.dart': 1,
     'lib/screens/history_panel.dart': 3,
@@ -148,7 +148,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/page_arrange_dialog.dart': 7,
     'lib/screens/page_scrollbar.dart': 1,
     'lib/screens/pdf_form_layer.dart': 6,
-    'lib/screens/editor_zoom_box.dart': 1, // (the white paper under a PDF page in the strip)
     'lib/screens/plot_painter.dart': 1,
     'lib/screens/presence.dart': 1,
     'lib/screens/presentation_view.dart': 6,
