@@ -50,7 +50,7 @@ class Device {
   late final NoteRepository repo;
   late final SettingsRepository settings;
   late final NoteFileService files;
-  late final SyncLibrary library;
+  late SyncLibrary library;
   late final DeviceIdentity identity;
   final Map<String, String> store = {};
   late final DeviceBook book = DeviceBook((k) async => store[k], (k, v) async => store[k] = v);

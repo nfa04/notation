@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 75;
+const int schemaVersion = 76;
 
 const List<String> createStatements = [
   _createFolders,
@@ -189,6 +189,9 @@ const List<String> createStatements = [
   _indexNoteProperties,
   _createMasteryLog,
   _indexMasteryLog,
+  _createLearningItems,
+  _indexLearningItems,
+  _createCardMeta,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -284,6 +287,34 @@ const String _createMasteryLog = '''
   )
   ''';
 const String _indexMasteryLog = 'CREATE INDEX IF NOT EXISTS idx_mastery_log_note ON mastery_log(note_id)';
+
+/// Study content the person makes and changes by hand (see `LearningRepository`): decks, quizzes with their questions and attempts, and
+/// edits of graphs, a row each in a group ([grp]: `decks`, `q:<quizId>`, `g:<graphUid>`) with the content as JSON in [data]. Each row has
+/// its own version ([hlc], see Hlc) and is merged on its own between devices (see `LearningSync`); a removed one stays as a row.
+const String _createLearningItems = '''
+  CREATE TABLE IF NOT EXISTS learning_items (
+    id         TEXT PRIMARY KEY,
+    grp        TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    data       TEXT NOT NULL DEFAULT '{}',
+    hlc        INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    removed    INTEGER NOT NULL DEFAULT 0
+  )
+  ''';
+const String _indexLearningItems = 'CREATE INDEX IF NOT EXISTS idx_learning_items_grp ON learning_items(grp)';
+
+/// What is set on a flashcard besides the card (see `CardMeta`): the deck it was moved to and whether it is suspended. Apart from
+/// `review_cards`, so that devices of older versions see the same decks. No foreign key: it may come from another device before its card.
+const String _createCardMeta = '''
+  CREATE TABLE IF NOT EXISTS card_meta (
+    card_id    TEXT PRIMARY KEY,
+    deck_id    TEXT,
+    suspended  INTEGER NOT NULL DEFAULT 0,
+    hlc        INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )
+  ''';
 
 /// Pages of a note the person marked (see `BookmarkRepository`). [page_index] is zero-based; [label] is empty when the page has no name.
 const String _createPageBookmarks = '''
@@ -992,6 +1023,8 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // study content made by hand (decks, quizzes, graph edits) and what is set on single cards
+  75: [_createLearningItems, _indexLearningItems, _createCardMeta],
   // a note from a PDF keeps the page its written document is on
   74: ['ALTER TABLE notes ADD COLUMN document_page INTEGER'],
   // a recording has a version of its title and one of its set of marks, so that a rename and a removed mark reach the other devices
