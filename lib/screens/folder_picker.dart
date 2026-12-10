@@ -5,9 +5,12 @@ import '../data/note_data.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 
+/// What [pickFolder] answers when "New folder" was chosen (see its `offerNew`): the caller makes the folder.
+const newFolderChoice = '\u0000new';
+
 /// Lets the person pick a folder (or "no folder"). The result is wrapped, so that "no folder" (null inside) can be told apart from
 /// cancelling (null outside). [exclude] are folders that cannot be chosen (and what is below them); [current] is marked; [offerTopLevel] false leaves
-/// out the "no folder" row.
+/// out the "no folder" row; [offerNew] adds a "New folder" row, answered with [newFolderChoice].
 Future<(String?,)?> pickFolder(
   BuildContext context, {
   required List<FolderEntry> folders,
@@ -15,6 +18,7 @@ Future<(String?,)?> pickFolder(
   Set<String> exclude = const {},
   String? current,
   bool offerTopLevel = true,
+  bool offerNew = false,
 }) {
   // (the dialog's own context closes it: the caller's may be in a nested navigator, where a pop would close the caller's page instead)
   Widget tile(BuildContext dialog, String? id, String name, int depth) => ListTile(
@@ -40,7 +44,12 @@ Future<(String?,)?> pickFolder(
         SizedBox(
           width: 360,
           height: 360,
-          child: ListView(children: [if (offerTopLevel) tile(dialog, null, 'No folder (top level)', 0), ...branch(dialog, null, offerTopLevel ? 1 : 0)]),
+          child: ListView(children: [
+            if (offerNew)
+              ListTile(key: const ValueKey('pick-folder-new'), dense: true, leading: const Icon(Symbols.create_new_folder, size: 20), title: Text.verbatim(tr('New folder')), onTap: () => Navigator.pop(dialog, (newFolderChoice,))),
+            if (offerTopLevel) tile(dialog, null, 'No folder (top level)', 0),
+            ...branch(dialog, null, offerTopLevel ? 1 : 0),
+          ]),
         ),
       ],
     ),

@@ -1736,6 +1736,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             defaultGraphId: () => _lastGraph != null && _tabs.contains(_lastGraph) ? _graphIdOf(_lastGraph!) : null,
             onShowInGraph: _aiOn ? _showPlanInGraph : null,
             onShowTopicInGraph: _aiOn ? _showTopicInGraph : null,
+            onOpenGraph: _aiOn ? (id) => _go(tab: 'graph:$id') : null,
+            onNewGraph: _aiOn ? () => _go(tab: _graphKey) : null,
             exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
             examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
             onOpenNoteAt: (id, page) => _openAtPage(id, page));

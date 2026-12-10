@@ -19,6 +19,35 @@ class GraphLibraryResult {
   const GraphLibraryResult(this.action, this.graphId, [this.versionId]);
 }
 
+Future<bool> _confirmDelete(BuildContext context, String title, String text) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text(title),
+        content: Text.verbatim(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          FilledButton(key: const ValueKey('graph-library-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Delete'))),
+        ],
+      ),
+    ) ==
+    true;
+
+/// Asks for a new name of the kept graph [g] and gives it that name; whether it was renamed.
+Future<bool> renameGraphWithDialog(BuildContext context, GraphService service, SavedGraph g) async {
+  final name = await showDialog<String>(context: context, builder: (context) => _RenameDialog(g.name));
+  if (name == null) return false;
+  await service.rename(g.id, name);
+  return true;
+}
+
+/// Asks whether to delete the kept graph [g] and deletes it when the answer is yes; whether it was deleted.
+Future<bool> deleteGraphWithDialog(BuildContext context, GraphService service, SavedGraph g) async {
+  if (!await _confirmDelete(context, tr('Delete the graph?'), tr('"{name}" is removed. The notes and their facts stay; the graph can be made again.', {'name': g.name}))) return false;
+  await service.remove(g.id);
+  return true;
+}
+
 /// Every graph that is kept, with the earlier pictures of each (what it was before it was made again): to open, rename, delete, compare
 /// and go back to. The graph view has the graphs as tabs; this is the whole shelf, with what the tabs do not show.
 class GraphLibrary extends StatefulWidget {
@@ -62,31 +91,14 @@ class _GraphLibraryState extends State<GraphLibrary> {
 
   String _scope(SavedGraph g) => g.folderId == null ? tr('All notes') : (_folders[g.folderId] ?? tr('All notes'));
 
-  Future<bool> _sure(String title, String text) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => PlatformAlertDialog(
-          title: Text(title),
-          content: Text.verbatim(text),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
-            FilledButton(key: const ValueKey('graph-library-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Delete'))),
-          ],
-        ),
-      ) ==
-      true;
+  Future<bool> _sure(String title, String text) => _confirmDelete(context, title, text);
 
   Future<void> _rename(SavedGraph g) async {
-    final name = await showDialog<String>(context: context, builder: (context) => _RenameDialog(g.name));
-    if (name == null) return;
-    await _service.rename(g.id, name);
-    await _load();
+    if (await renameGraphWithDialog(context, _service, g)) await _load();
   }
 
   Future<void> _delete(SavedGraph g) async {
-    if (!await _sure(tr('Delete the graph?'), tr('"{name}" is removed. The notes and their facts stay; the graph can be made again.', {'name': g.name}))) return;
-    await _service.remove(g.id);
-    await _load();
+    if (await deleteGraphWithDialog(context, _service, g)) await _load();
   }
 
   Future<void> _deleteVersion(GraphVersion v) async {

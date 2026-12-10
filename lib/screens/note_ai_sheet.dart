@@ -511,6 +511,29 @@ Future<Uint8List> renderSlide(Slide slide, String? deckTitle, int number, int co
   return data!.buffer.asUint8List();
 }
 
+/// A saved quiz on its own (from the Learning hub): the questions are answered as in the note's assistant; no AI is needed.
+Future<void> showSavedQuiz(BuildContext context, {required String title, required List<QuizQuestion> questions}) => showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        clipBehavior: Clip.antiAlias,
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720, maxHeight: 640),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+              child: Row(children: [
+                Expanded(child: Text.verbatim(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+                IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => Navigator.pop(context)),
+              ]),
+            ),
+            const Divider(height: 1),
+            Expanded(child: _QuizView(questions: questions)),
+          ]),
+        ),
+      ),
+    );
+
 class _QuizView extends StatefulWidget {
   final List<QuizQuestion> questions;
   const _QuizView({required this.questions});
