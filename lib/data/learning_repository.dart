@@ -190,6 +190,24 @@ class LearningRepository {
     return out;
   }
 
+  /// Writes a row with the version [hlc] the caller chose, only when there is no row [id] yet (not even a removed one): for rows made from
+  /// content that other devices have too (an import), with ids and versions derived from it, so that every device makes the same row and a
+  /// later edit or removal wins over it. True when it was written. Throws as [put] does.
+  Future<bool> insertIfAbsent(String grp, String kind, Map<String, Object?> data, {required String id, required int hlc}) async {
+    if (!kindsOf(grp).contains(kind)) throw ArgumentError('$kind does not belong to $grp');
+    if (id.isEmpty || id.length > maxId) throw ArgumentError.value(id, 'id');
+    final text = encodeData(data);
+    if (text == null) throw ArgumentError('the content cannot be kept');
+    var written = false;
+    await _db.transaction((txn) async {
+      if ((await txn.query('learning_items', columns: ['id'], where: 'id = ?', whereArgs: [id])).isNotEmpty) return;
+      await txn.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 0});
+      written = true;
+    });
+    if (written) announce(_db, {grp});
+    return written;
+  }
+
   /// Changes some keys of the content of the row [id] (a null value removes the key); the keys that are not named stay, also the ones this
   /// version does not know. Null: there is no such row that is not removed.
   Future<LearningItem?> update(String id, Map<String, Object?> changed) async {
