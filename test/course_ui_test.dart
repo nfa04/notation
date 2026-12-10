@@ -126,7 +126,9 @@ void main() {
     });
     await tester.pumpWidget(MaterialApp(home: LearningHub(repository: repo, cards: cards, courses: courses)));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('hub-tab-courses')));
+    await tester.tap(find.byKey(const ValueKey('hub-course-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hub-filter-manage')));
     await settle(tester);
     expect(find.text('Linear Algebra'), findsOneWidget);
     expect(find.text('Algorithms'), findsOneWidget);

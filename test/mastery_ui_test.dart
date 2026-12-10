@@ -279,8 +279,12 @@ void main() {
       expect(find.text('Weakest before Biology exam'), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-weakest-u1')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-weakest-u2')), findsNothing, reason: 'nothing is known of it: not weak');
+      await tester.tap(find.byKey(const ValueKey('hub-tab-cards')));
+      await settle(tester);
       final line = tester.widget<app.Text>(find.byKey(ValueKey('deck-line-$noteId'))).data!;
       expect(line, matches(RegExp(r'^2 cards · 2 due · recall \d+ %$')));
+      await tester.tap(find.byKey(const ValueKey('hub-tab-today')));
+      await settle(tester);
 
       await tester.tap(find.byKey(const ValueKey('hub-weakest-practise-u1')));
       await settle(tester);
@@ -295,6 +299,8 @@ void main() {
       await tester.pumpWidget(hub());
       await settle(tester);
       expect(find.byKey(const ValueKey('hub-weakest')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hub-tab-cards')));
+      await settle(tester);
       expect(tester.widget<app.Text>(find.byKey(ValueKey('deck-line-$noteId'))).data, '2 cards · 2 due');
       mastery.dispose();
     });

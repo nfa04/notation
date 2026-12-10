@@ -27,6 +27,15 @@ class NoteAiRepository {
     ];
   }
 
+  /// Everything of one [kind], of every note, the latest first.
+  Future<List<NoteAiRow>> ofKind(String kind) async {
+    final rows = await _db.query('note_ai', where: 'kind = ?', whereArgs: [kind], orderBy: 'created_at DESC');
+    return [
+      for (final r in rows)
+        NoteAiRow(noteId: r['note_id'] as String, kind: kind, key: r['key'] as String, content: r['content'] as String, sourceHash: wholeNumber(r['source_hash']), model: r['model'] as String, createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int)),
+    ];
+  }
+
   Future<NoteAiRow?> get(String noteId, String kind, [String key = '']) async =>
       (await of(noteId, kind: kind)).where((r) => r.key == key).firstOrNull;
 

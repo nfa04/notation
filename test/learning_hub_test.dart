@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/graph/graph_service.dart';
+import 'package:notes/review/course.dart';
+import 'package:notes/review/mock_exam.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/learning_hub.dart';
 import 'package:notes/screens/review_export.dart' show ankiSourcePrefix;
@@ -19,10 +23,11 @@ void main() {
   late TaskRepository tasks;
   late SettingsRepository settings;
   final now = DateTime(2026, 6, 1, 8);
+  const quizText = 'Q: What makes ATP in a cell?\nA) The mitochondrion\nB) The nucleus\nC) The ribosome\nD) The membrane\nAnswer: A\nWhy: it does.';
 
   Future<void> data(WidgetTester tester, Future<void> Function() fill) => tester.runAsync(() async {
         final db = await AppDatabase.open(path: inMemoryDatabasePath);
-        for (final t in ['settings', 'tasks', 'review_cards', 'review_log', 'notes']) {
+        for (final t in ['settings', 'tasks', 'review_cards', 'review_log', 'notes', 'folders', 'note_ai']) {
           await db.delete(t);
         }
         notes = NoteRepository(db);
@@ -40,6 +45,141 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openTab(WidgetTester tester, String name) async {
+    await tester.ensureVisible(find.byKey(ValueKey('hub-tab-$name')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('hub-tab-$name')));
+    await settle(tester);
+  }
+
+  void size(WidgetTester tester, double width, [double height = 800]) {
+    tester.view.physicalSize = Size(width, height);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  for (final width in [320.0, 400.0]) {
+    testWidgets('every tab fits and scrolls at $width px, with no courses and no AI', (tester) async {
+      size(tester, width, 640);
+      late StudyPlanner planner;
+      late String lecture;
+      final courses = <CourseRepository>[];
+      await data(tester, () async {
+        planner = StudyPlanner(settings, cards, tasks, now: () => now);
+        await planner.load();
+        courses.add(CourseRepository(settings));
+        lecture = await notes.createNote(title: 'A lecture with a title that is far too long for a narrow phone screen');
+        await cards.addAll(lecture, const [Flashcard('Q1', 'A1')], now: now);
+        await notes.ai.put(NoteAiRow(noteId: lecture, kind: 'quiz', content: quizText, createdAt: now));
+      });
+      final graphs = GraphService(notes);
+      final opened = <int>[];
+      var made = 0;
+      await tester.pumpWidget(MaterialApp(
+          home: LearningHub(repository: notes, cards: cards, planner: planner, courses: courses.single, graphs: graphs, exams: MockExamRepository(settings), onOpenGraph: opened.add, onNewGraph: () => made++, clock: () => now)));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('hub-course-filter')), findsNothing, reason: 'no courses: no filter');
+      expect(find.byKey(const ValueKey('hub-new-course')), findsOneWidget);
+      for (final tab in ['today', 'cards', 'quizzes', 'exams', 'maps']) {
+        await openTab(tester, tab);
+        expect(tester.takeException(), isNull, reason: tab);
+      }
+      expect(find.byKey(const ValueKey('hub-no-maps')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hub-new-map')));
+      expect(made, 1);
+
+      await openTab(tester, 'quizzes');
+      await tester.tap(find.byKey(ValueKey('hub-quiz-$lecture')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('quiz-choice-0')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a course narrows every tab to what is in its folder', (tester) async {
+    size(tester, 400, 900);
+    late StudyPlanner planner;
+    late CourseRepository courses;
+    late String folder, sub, inside, outside;
+    await data(tester, () async {
+      planner = StudyPlanner(settings, cards, tasks, now: () => now);
+      await planner.load();
+      courses = CourseRepository(settings);
+      folder = await notes.createFolder('Biology');
+      sub = await notes.createFolder('Cells', parentId: folder);
+      inside = await notes.createNote(title: 'Mitochondria', folderId: sub);
+      outside = await notes.createNote(title: 'Poetry');
+      await cards.addAll(inside, const [Flashcard('Q1', 'A1')], now: now);
+      await cards.addAll(outside, const [Flashcard('Q2', 'A2'), Flashcard('Q3', 'A3')], now: now);
+      await cards.addAll(CardRepository.graphSource, const [Flashcard('Q4', 'A4')], now: now);
+      await notes.ai.put(NoteAiRow(noteId: inside, kind: 'quiz', content: quizText, createdAt: now));
+      await notes.ai.put(NoteAiRow(noteId: outside, kind: 'quiz', content: quizText, createdAt: now));
+      await courses.save(Course(folderId: folder));
+    });
+    await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, planner: planner, courses: courses, clock: () => now)));
+    await settle(tester);
+    expect(find.text('4 cards to review'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('hub-course-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('hub-filter-$folder')));
+    await settle(tester);
+    expect(find.text('1 card to review'), findsOneWidget);
+    await openTab(tester, 'cards');
+    expect(find.byKey(ValueKey('deck-$inside')), findsOneWidget);
+    expect(find.byKey(ValueKey('deck-$outside')), findsNothing);
+    expect(find.byKey(const ValueKey('deck-${CardRepository.graphSource}')), findsNothing, reason: 'unassigned: only under All');
+    await openTab(tester, 'quizzes');
+    expect(find.byKey(ValueKey('hub-quiz-$inside')), findsOneWidget);
+    expect(find.byKey(ValueKey('hub-quiz-$outside')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('hub-course-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hub-filter-all')));
+    await settle(tester);
+    expect(find.byKey(ValueKey('hub-quiz-$outside')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('hub-search-quizzes')), 'mito');
+    await tester.pump();
+    expect(find.byKey(ValueKey('hub-quiz-$inside')), findsOneWidget);
+    expect(find.byKey(ValueKey('hub-quiz-$outside')), findsNothing);
+  });
+
+  testWidgets('a course is made from the hub with a new folder, and one without its folder is only removed by hand', (tester) async {
+    size(tester, 400, 900);
+    late CourseRepository courses;
+    await data(tester, () async {
+      courses = CourseRepository(settings);
+      await courses.save(const Course(folderId: 'not-here-yet'));
+    });
+    await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, courses: courses, clock: () => now)));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('hub-course-filter')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('hub-filter-not-here-yet')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('hub-filter-new')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('pick-folder-new')));
+    await settle(tester);
+    await tester.enterText(find.byKey(const ValueKey('course-folder-name')), 'Chemistry');
+    await tester.tap(find.byKey(const ValueKey('course-folder-create')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('course-save')));
+    await settle(tester);
+    expect(courses.courses.length, 2);
+
+    await tester.tap(find.byKey(const ValueKey('hub-course-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hub-filter-manage')));
+    await settle(tester);
+    expect(find.text('Chemistry'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hub-course-remove-not-here-yet')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('course-remove-confirm')));
+    await settle(tester);
+    expect(courses.courses.keys, isNot(contains('not-here-yet')));
+  });
+
   group('the learning hub', () {
     testWidgets('lists the cards by where they came from, with what is due, and reviews one source', (tester) async {
       tester.view.physicalSize = const Size(1000, 1200);
@@ -54,15 +194,17 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, clock: () => now)));
       await settle(tester);
 
+      expect(find.text('3 cards to review'), findsOneWidget, reason: 'today: every card that is due');
+      expect(find.text('Lecture 3'), findsNothing, reason: 'the decks are in their own tab');
+      expect(find.byKey(const ValueKey('hub-tab-exams')), findsNothing, reason: 'no calendar, no plans');
+      expect(find.byKey(const ValueKey('hub-tab-maps')), findsNothing, reason: 'no graph');
+      expect(find.byKey(const ValueKey('hub-course-filter')), findsNothing);
+      await openTab(tester, 'cards');
       expect(find.text('Lecture 3'), findsOneWidget);
       expect(find.text('Anki: Verbs'), findsOneWidget);
       expect(find.text('Facts of the graph (older cards)'), findsOneWidget);
       expect(find.text('2 cards · 2 due'), findsOneWidget);
       expect(find.text('1 card · none due'), findsOneWidget, reason: 'the Anki card is due in three days');
-      expect(find.text('3 cards to review'), findsOneWidget, reason: 'today: every card that is due');
-      expect(find.text('Exams'), findsNothing, reason: 'no calendar, no plans');
-      expect(find.byKey(const ValueKey('hub-tabs')), findsNothing, reason: 'only the cards: a heading, no tabs');
-      expect(find.text('Cards'), findsOneWidget);
 
       final lecture = (await tester.runAsync(() => notes.listNotes()))!.single.id;
       await tester.tap(find.byKey(ValueKey('deck-$lecture')));
@@ -82,6 +224,7 @@ void main() {
       });
       await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, clock: () => now)));
       await settle(tester);
+      await openTab(tester, 'cards');
 
       await tester.tap(find.byKey(ValueKey('deck-menu-$lecture')));
       await tester.pumpAndSettle();
@@ -112,6 +255,7 @@ void main() {
       await data(tester, () async {});
       await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, clock: () => now)));
       await settle(tester);
+      await openTab(tester, 'cards');
       await tester.tap(find.byKey(const ValueKey('hub-retention')));
       await settle(tester);
       expect(find.text('Remembered: 90 %'), findsOneWidget);
@@ -139,14 +283,11 @@ void main() {
       });
       await tester.pumpWidget(MaterialApp(home: LearningHub(repository: notes, cards: cards, planner: planner, clock: () => now)));
       await settle(tester);
-      expect(find.byKey(const ValueKey('hub-no-cards')), findsOneWidget);
       expect(find.byKey(const ValueKey('hub-nothing-due')), findsOneWidget);
-      expect(find.byKey(const ValueKey('hub-tabs')), findsOneWidget, reason: 'cards and exams: two tabs under Today');
-      expect(find.byKey(const ValueKey('study-plans-empty')), findsNothing, reason: 'the cards tab is shown first');
-
-      await tester.tap(find.byKey(const ValueKey('hub-tab-exams')));
-      await settle(tester);
-      expect(find.byKey(const ValueKey('hub-nothing-due')), findsOneWidget, reason: 'Today stays on top');
+      expect(find.byKey(const ValueKey('study-plans-empty')), findsNothing, reason: 'today is shown first');
+      await openTab(tester, 'cards');
+      expect(find.byKey(const ValueKey('hub-no-cards')), findsOneWidget);
+      await openTab(tester, 'exams');
       expect(find.byKey(const ValueKey('hub-no-cards')), findsNothing);
       expect(find.byKey(const ValueKey('study-plans-empty')), findsOneWidget);
       expect(find.byKey(const ValueKey('new-study-plan')), findsOneWidget);
