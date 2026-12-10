@@ -1,0 +1,266 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../devicesync/hlc.dart';
+import '../review/mastery_repository.dart' show MasteryEntry;
+import '../util/whole_number.dart';
+
+/// One piece of study content the person made or changed: a deck, a quiz, one of its questions or attempts, or an edit of a graph (table
+/// `learning_items`). Each row is merged on its own between devices (see `LearningSync`).
+class LearningItem {
+  final String id;
+
+  /// What it belongs to: [LearningRepository.decksGroup], a quiz (`q:<quizId>`) or a graph (`g:<graphUid>`).
+  final String grp;
+
+  /// What it is: one of the kinds [LearningRepository.kindsOf] allows in its group.
+  final String kind;
+
+  /// The content. Keys this version does not know are kept (see [LearningRepository.update]). Empty when [removed].
+  final Map<String, Object?> data;
+  final int hlc;
+
+  /// When it was last changed, in milliseconds (the time part of [hlc]).
+  final int updatedAt;
+
+  /// A tombstone: the row stays so that the removal reaches the other devices.
+  final bool removed;
+
+  const LearningItem({required this.id, required this.grp, required this.kind, required this.data, required this.hlc, required this.updatedAt, this.removed = false});
+
+  static LearningItem fromRow(Map<String, Object?> r) => LearningItem(
+        id: r['id'] as String,
+        grp: r['grp'] as String,
+        kind: r['kind'] as String,
+        data: LearningRepository.decodeData(r['data']),
+        hlc: wholeNumber(r['hlc']),
+        updatedAt: wholeNumber(r['updated_at']),
+        removed: wholeNumber(r['removed']) != 0,
+      );
+}
+
+/// What is set on a flashcard besides the card itself (table `card_meta`): the deck it was moved to and whether it is suspended. Kept apart
+/// from `review_cards`, so that the digests of the decks stay the same on devices of older versions.
+class CardMeta {
+  final String cardId;
+
+  /// The deck the card was moved to; null: the deck of its source.
+  final String? deckId;
+  final bool suspended;
+  final int hlc;
+  final int updatedAt;
+
+  const CardMeta({required this.cardId, this.deckId, this.suspended = false, required this.hlc, required this.updatedAt});
+
+  static CardMeta fromRow(Map<String, Object?> r) => CardMeta(
+        cardId: r['card_id'] as String,
+        deckId: r['deck_id'] as String?,
+        suspended: wholeNumber(r['suspended']) != 0,
+        hlc: wholeNumber(r['hlc']),
+        updatedAt: wholeNumber(r['updated_at']),
+      );
+}
+
+/// The study content of the tables `learning_items` and `card_meta`: read and written by group, with a version (see [Hlc]) on every row.
+/// A row is never deleted, only marked removed.
+class LearningRepository {
+  final Database _db;
+
+  LearningRepository(this._db);
+
+  /// The group of the decks.
+  static const decksGroup = 'decks';
+  static String quizGroup(String quizId) => 'q:$quizId';
+  static String graphGroup(String graphUid) => 'g:$graphUid';
+
+  /// The group the [CardMeta] of the card [cardId] travels in: `cm:` and the first hex digit of the id; `cm:_` for an id that does not
+  /// start with one.
+  static String cardGroup(String cardId) {
+    final c = cardId.isEmpty ? '' : cardId[0].toLowerCase();
+    return 'cm:${RegExp(r'^[0-9a-f]$').hasMatch(c) ? c : '_'}';
+  }
+
+  /// The kinds of rows a group of `learning_items` holds; empty: not a group of that table.
+  static Set<String> kindsOf(String grp) {
+    if (grp == decksGroup) return const {'deck'};
+    if (grp.length <= 2 || grp.length > 102) return const {};
+    if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
+    if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
+    return const {};
+  }
+
+  /// The longest id, deck id and content (in bytes of the text it is kept as) a row may have.
+  static const maxId = 200;
+  static const maxData = 64 * 1024;
+
+  static const _maxDepth = 32;
+
+  /// A random id for a new row.
+  static String newId() => MasteryEntry.newId();
+
+  static final _feeds = Expando<StreamController<Set<String>>>();
+
+  static StreamController<Set<String>> _feedOf(Database db) => _feeds[db] ??= StreamController<Set<String>>.broadcast();
+
+  /// Says that rows of [groups] of [db] changed (card meta: the `cm:` groups), also when it was not through a repository (a sync, a restore).
+  static void announce(Database db, Set<String> groups) {
+    if (groups.isNotEmpty) _feedOf(db).add(groups);
+  }
+
+  /// The groups that changed, after every write to this database.
+  Stream<Set<String>> get changes => _feedOf(_db).stream;
+
+  // ---- the text a row's content is kept as
+
+  /// [value] with the keys of every map in order and whole numbers written as such, so that every platform makes the same text of the same
+  /// content. Throws for what JSON cannot hold, and for content that is too deep.
+  static Object? _canonical(Object? value, int depth) {
+    if (depth > _maxDepth) throw const FormatException('too deep');
+    if (value == null || value is bool || value is String) return value;
+    if (value is num) {
+      if (!value.isFinite) throw const FormatException('not a number');
+      return value == value.truncateToDouble() && value.abs() < 9007199254740992 ? value.toInt() : value;
+    }
+    if (value is List) return [for (final v in value) _canonical(v, depth + 1)];
+    if (value is Map) {
+      final keys = [for (final k in value.keys) k is String ? k : throw const FormatException('not a key')]..sort();
+      return {for (final k in keys) k: _canonical(value[k], depth + 1)};
+    }
+    throw const FormatException('not JSON');
+  }
+
+  /// The text [data] is kept as; null: it is not content a row can have (not JSON, too deep, or over [maxData]).
+  static String? encodeData(Object? data) {
+    if (data is! Map) return null;
+    try {
+      final text = jsonEncode(_canonical(data, 0));
+      return text.length > maxData || utf8.encode(text).length > maxData ? null : text;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Map<String, Object?> decodeData(Object? text) {
+    try {
+      final j = jsonDecode(text as String);
+      return j is Map ? j.cast<String, Object?>() : <String, Object?>{};
+    } catch (_) {
+      return <String, Object?>{};
+    }
+  }
+
+  // ---- items
+
+  /// The row [id]; null: there is none, or it is removed and [includeRemoved] is not set.
+  Future<LearningItem?> get(String id, {bool includeRemoved = false}) async {
+    final rows = await _db.query('learning_items', where: includeRemoved ? 'id = ?' : 'id = ? AND removed = 0', whereArgs: [id]);
+    return rows.isEmpty ? null : LearningItem.fromRow(rows.single);
+  }
+
+  /// The rows of [grp] (of one [kind]), by id. Removed ones only with [includeRemoved].
+  Future<List<LearningItem>> list(String grp, {String? kind, bool includeRemoved = false}) async => [
+        for (final r in await _db.query('learning_items',
+            where: 'grp = ?${kind == null ? '' : ' AND kind = ?'}${includeRemoved ? '' : ' AND removed = 0'}', whereArgs: [grp, ?kind], orderBy: 'id'))
+          LearningItem.fromRow(r),
+      ];
+
+  /// The groups that have a row that is not removed and start with [prefix] (`q:`: the quizzes).
+  Future<List<String>> groups({String prefix = ''}) async => [
+        for (final r in await _db.query('learning_items', distinct: true, columns: ['grp'], where: 'removed = 0 AND substr(grp, 1, ?) = ?', whereArgs: [prefix.length, prefix], orderBy: 'grp'))
+          r['grp'] as String,
+      ];
+
+  /// Writes a row (a new one without [id]), replacing its content as a whole; a removed one is back. Throws [ArgumentError] for a kind that
+  /// does not belong to the group, or content over the caps.
+  Future<LearningItem> put(String grp, String kind, Map<String, Object?> data, {String? id}) async {
+    final key = id ?? newId();
+    if (!kindsOf(grp).contains(kind)) throw ArgumentError('$kind does not belong to $grp');
+    if (key.isEmpty || key.length > maxId) throw ArgumentError.value(key, 'id');
+    final text = encodeData(data);
+    if (text == null) throw ArgumentError('the content cannot be kept');
+    late LearningItem out;
+    await _db.transaction((txn) async {
+      final old = await txn.query('learning_items', columns: ['grp', 'hlc'], where: 'id = ?', whereArgs: [key]);
+      if (old.isNotEmpty && old.single['grp'] != grp) throw ArgumentError.value(key, 'id', 'is a row of another group');
+      out = await _write(txn, key, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
+    });
+    announce(_db, {grp});
+    return out;
+  }
+
+  /// Changes some keys of the content of the row [id] (a null value removes the key); the keys that are not named stay, also the ones this
+  /// version does not know. Null: there is no such row that is not removed.
+  Future<LearningItem?> update(String id, Map<String, Object?> changed) async {
+    LearningItem? out;
+    await _db.transaction((txn) async {
+      final rows = await txn.query('learning_items', where: 'id = ? AND removed = 0', whereArgs: [id]);
+      if (rows.isEmpty) return;
+      final old = LearningItem.fromRow(rows.single);
+      final data = {...old.data, ...changed}..removeWhere((k, v) => v == null && changed.containsKey(k));
+      final text = encodeData(data);
+      if (text == null) throw ArgumentError('the content cannot be kept');
+      out = await _write(txn, id, old.grp, old.kind, text, old.hlc, false);
+    });
+    if (out != null) announce(_db, {out!.grp});
+    return out;
+  }
+
+  /// Marks the row [id] removed (its content is let go).
+  Future<void> remove(String id) => _remove('id = ?', [id]);
+
+  /// Marks every row of [grp] removed (a quiz that is deleted).
+  Future<void> removeGroup(String grp) => _remove('grp = ?', [grp]);
+
+  Future<void> _remove(String where, List<Object?> args) async {
+    final groups = <String>{};
+    await _db.transaction((txn) async {
+      for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: '$where AND removed = 0', whereArgs: args)) {
+        await _write(txn, r['id'] as String, r['grp'] as String, r['kind'] as String, '{}', wholeNumber(r['hlc']), true);
+        groups.add(r['grp'] as String);
+      }
+    });
+    announce(_db, groups);
+  }
+
+  Future<LearningItem> _write(Transaction txn, String id, String grp, String kind, String text, int? previous, bool removed) async {
+    final hlc = Hlc.tick(previous);
+    final row = <String, Object?>{'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': removed ? 1 : 0};
+    await txn.insert('learning_items', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    return LearningItem.fromRow(row);
+  }
+
+  // ---- card meta
+
+  Future<CardMeta?> cardMeta(String cardId) async {
+    final rows = await _db.query('card_meta', where: 'card_id = ?', whereArgs: [cardId]);
+    return rows.isEmpty ? null : CardMeta.fromRow(rows.single);
+  }
+
+  /// Every card that has something set (card id -> what).
+  Future<Map<String, CardMeta>> allCardMeta() async => {for (final r in await _db.query('card_meta')) r['card_id'] as String: CardMeta.fromRow(r)};
+
+  /// Moves the cards [cardIds] to the deck [deckId] (null: back to the deck of their source).
+  Future<void> setDeck(Iterable<String> cardIds, String? deckId) {
+    if (deckId != null && (deckId.isEmpty || deckId.length > maxId)) throw ArgumentError.value(deckId, 'deckId');
+    return _setMeta(cardIds, {'deck_id': deckId});
+  }
+
+  /// Suspends the cards [cardIds], or takes them back.
+  Future<void> setSuspended(Iterable<String> cardIds, bool suspended) => _setMeta(cardIds, {'suspended': suspended ? 1 : 0});
+
+  Future<void> _setMeta(Iterable<String> cardIds, Map<String, Object?> set) async {
+    final ids = [for (final id in cardIds) if (id.isNotEmpty && id.length <= maxId) id];
+    if (ids.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final id in ids) {
+        final old = await txn.query('card_meta', where: 'card_id = ?', whereArgs: [id]);
+        final hlc = Hlc.tick(old.isEmpty ? null : wholeNumber(old.single['hlc']));
+        await txn.insert('card_meta', {'card_id': id, 'deck_id': null, 'suspended': 0, if (old.isNotEmpty) ...old.single, ...set, 'hlc': hlc, 'updated_at': Hlc.ms(hlc)},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+    announce(_db, {for (final id in ids) cardGroup(id)});
+  }
+}

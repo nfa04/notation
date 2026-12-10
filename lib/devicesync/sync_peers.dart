@@ -95,6 +95,7 @@ class SyncPeers {
       cards: full.cards,
       cardPictures: full.cardPictures,
       mastery: full.mastery,
+      learn: full.learn,
       audio: full.audio,
       incremental: true,
       watermark: mark,
@@ -103,7 +104,7 @@ class SyncPeers {
   }
 
   static SyncManifest _marked(SyncManifest m, int watermark, {required bool incremental}) => SyncManifest(m.folders, m.notes, m.settings, m.tombs,
-      lockedNotes: m.lockedNotes, graphs: m.graphs, cards: m.cards, cardPictures: m.cardPictures, mastery: m.mastery, audio: m.audio, incremental: incremental, watermark: watermark);
+      lockedNotes: m.lockedNotes, graphs: m.graphs, cards: m.cards, cardPictures: m.cardPictures, mastery: m.mastery, learn: m.learn, audio: m.audio, incremental: incremental, watermark: watermark);
 
   /// [peer] says it took in [sent] (all of it, but the lines whose keys are in [skip]: those were not taken now, for a note open in an
   /// editor, say, and are sent again). What it was told is remembered; a full manifest also counts as the last full one.

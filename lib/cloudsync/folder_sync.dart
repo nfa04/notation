@@ -76,6 +76,9 @@ typedef _Theirs = ({
   /// The files of the evidence rows (note -> file).
   Map<String, String> masteryFiles,
 
+  /// The files of the study content (group -> file, see LearningSync).
+  Map<String, String> learnFiles,
+
   /// The lecture recordings: note -> the file of the description (recordings and marks) and the ids of the recordings the device says are up
   /// there (where they are is worked out from the description, see [FolderSync._recordingName]; the manifest says nothing a reader trusts).
   Map<String, ({String file, Set<String> recordings})> audioFiles,
@@ -265,7 +268,7 @@ class FolderSync {
     if (ref.isEmpty || ref.contains('\\') || parts.any((s) => s.isEmpty || s == '.' || s == '..')) throw refused;
     if (parts.first == syncDir) {
       // (only the directories of shared files, never one of a device's own: its manifest and big files are not notes)
-      if (parts.length < 3 || !const {'n', 'g', 'k', 'm', 'a', 'f'}.contains(parts[1])) throw refused;
+      if (parts.length < 3 || !const {'n', 'g', 'k', 'm', 'l', 'a', 'f'}.contains(parts[1])) throw refused;
       return ref;
     }
     if (!note || !isNoteFilePath(ref)) throw refused;
@@ -309,6 +312,9 @@ class FolderSync {
   String _masteryName(String noteId, String digest) => _shared
       ? (encrypted ? '$syncDir/m/${_mac('mastery:$noteId').substring(0, 24)}' : '$syncDir/m/${_mac('mastery:$noteId').substring(0, 16)}.json')
       : (encrypted ? 'm/${_mac('mastery:$noteId:$digest').substring(0, 24)}' : 'm/${_mac('mastery:$noteId').substring(0, 16)}.$digest.json');
+  String _learnName(String grp, String digest) => _shared
+      ? (encrypted ? '$syncDir/l/${_mac('learn:$grp').substring(0, 24)}' : '$syncDir/l/${_mac('learn:$grp').substring(0, 16)}.json')
+      : (encrypted ? 'l/${_mac('learn:$grp:$digest').substring(0, 24)}' : 'l/${_mac('learn:$grp').substring(0, 16)}.$digest.json');
   String _audioMetaName(String noteId, String digest) => _shared
       ? (encrypted ? '$syncDir/a/${_mac('audio:$noteId').substring(0, 24)}' : '$syncDir/a/${_mac('audio:$noteId').substring(0, 16)}.json')
       : (encrypted ? 'a/${_mac('audio:$noteId:$digest').substring(0, 24)}' : 'a/${_mac('audio:$noteId').substring(0, 16)}.$digest.json');
@@ -620,6 +626,10 @@ class FolderSync {
           for (final e in (json['masteryFiles'] as Map? ?? const {}).entries)
             if (e.key is String && e.value is String) e.key as String: e.value as String,
         },
+        learnFiles: {
+          for (final e in (json['learnFiles'] as Map? ?? const {}).entries)
+            if (e.key is String && e.value is String) e.key as String: e.value as String,
+        },
         audioFiles: {
           for (final e in (json['audioFiles'] as Map? ?? const {}).entries)
             if (e.key is String && e.value is Map && (e.value as Map)['f'] is String)
@@ -793,6 +803,28 @@ class FolderSync {
         if (err is CloudAccountMissing) rethrow;
         _trace('taking in the evidence of $noteId', err, st);
         _problems.add('${tr('Flashcards')}: ${_why(err)}');
+      }
+    }
+    // the study content: the groups that differ, merged row by row (see LearningSync)
+    for (final grp in plan.learnGroups) {
+      if (stop?.call() ?? false) return taken;
+      final file = theirs.learnFiles[grp];
+      try {
+        final raw = file == null ? null : await _readShared(theirs, file);
+        if (raw == null) {
+          _incomplete = true; // not up there (yet): the next run
+          continue;
+        }
+        final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
+        final rows = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
+        if (rows is! List) continue;
+        await library.learning.applyRows(grp, rows);
+        if (theirs.rooted && theirs.manifest.learn?[grp] != null) _adopted['l:$grp'] = {'v': theirs.manifest.learn![grp], 'f': file, 'h': await _hashOf(raw)};
+        taken++;
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the study content of $grp', err, st);
+        _problems.add('${tr('Learning hub')}: ${_why(err)}');
       }
     }
     final notes = {for (final n in theirs.manifest.allNotes) n.id: n};
@@ -1041,7 +1073,7 @@ class FolderSync {
             'claims': {for (final e in published.entries) if (e.value['f'] is String && e.value['h'] is String) e.value['f'] as String: e.value['h'] as String},
           }));
         } else {
-          await _removeAll(oldMode: !encrypted);
+          await _removeAll(oldMode: !encrypted, learnUp: published.keys.any((k) => k.startsWith('l:')));
         }
       }
       published = {};
@@ -1278,6 +1310,31 @@ class FolderSync {
         _problems.add('${tr('Flashcards')}: ${_why(e)}');
       }
     }
+    // the study content made by hand: a file for each group (written again when its digest changes)
+    final learnFiles = <String, String>{};
+    final failedLearn = <String>{};
+    for (final MapEntry(key: grp, value: digest) in (manifest.learn ?? const <String, String>{}).entries) {
+      if (stop?.call() ?? false) break;
+      final have = published['l:$grp'];
+      if (have != null && have['v'] == digest && have['f'] is String) {
+        learnFiles[grp] = have['f'] as String;
+        nextPublished['l:$grp'] = have;
+        continue;
+      }
+      try {
+        final name = _learnName(grp, digest);
+        final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await library.learning.rows(grp))));
+        final h = await putShared(name, encrypted ? await packMessage(bytes) : bytes);
+        put++;
+        learnFiles[grp] = name;
+        nextPublished['l:$grp'] = {'v': digest, 'f': name, 'h': ?h};
+      } catch (e, st) {
+        if (e is CloudAccountMissing) rethrow;
+        _trace('publishing the study content of $grp', e, st);
+        failedLearn.add(grp);
+        _problems.add('${tr('Learning hub')}: ${_why(e)}');
+      }
+    }
     // the lecture recordings: a description for each note (written again when its digest changes) and, for each recording, one copy in the
     // folder's recordings directory (found there when another device put it up; written once otherwise, the marker last). What the manifest
     // points to is all there. A recording that was removed (not one this device merely lets go of) is taken out of the folder.
@@ -1423,7 +1480,7 @@ class FolderSync {
       'device': deviceId,
       'name': deviceName,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
-      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)
@@ -1432,12 +1489,14 @@ class FolderSync {
                       cards: manifest.cards == null ? null : {for (final e in manifest.cards!.entries) if (!failedDecks.contains(e.key)) e.key: e.value},
                       cardPictures: manifest.cardPictures,
                       mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value},
+                      learn: manifest.learn == null ? null : {for (final e in manifest.learn!.entries) if (!failedLearn.contains(e.key)) e.key: e.value},
                       audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
       'notes': noteFiles,
       if (graphFiles.isNotEmpty) 'graphs': graphFiles,
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,
       if (cardPicFiles.isNotEmpty) 'cardPicFiles': cardPicFiles,
       if (masteryFiles.isNotEmpty) 'masteryFiles': masteryFiles,
+      if (learnFiles.isNotEmpty) 'learnFiles': learnFiles,
       if (audioFiles.isNotEmpty) 'audioFiles': {for (final e in audioFiles.entries) e.key: {'f': e.value['f'], 'r': (e.value['r'] as Map).keys.toList()}},
       if (blobRefs.isNotEmpty) 'blobs': blobRefs,
       if (hashes.isNotEmpty) 'hashes': hashes,
@@ -1459,6 +1518,7 @@ class FolderSync {
         for (final g in manifest.graphs) 'g:${g.uid}',
         for (final k in manifest.cards?.keys ?? const <String>[]) 'k:$k',
         for (final k in manifest.mastery?.keys ?? const <String>[]) 'm:$k',
+        for (final k in manifest.learn?.keys ?? const <String>[]) 'l:$k',
         for (final k in manifest.audio?.keys ?? const <String>[]) 'a:$k',
         for (final f in manifest.folders) 'i:${f.id}',
       };
@@ -1475,7 +1535,7 @@ class FolderSync {
         }
         if (e.key.startsWith('d:')) {
           gone.add(f); // (could not be removed before)
-        } else if (RegExp(r'^[ngkmai]:').hasMatch(e.key) && (!present.contains(e.key) || nextPublished[e.key] != null)) {
+        } else if (RegExp(r'^[ngkmlai]:').hasMatch(e.key) && (!present.contains(e.key) || nextPublished[e.key] != null)) {
           gone.add(f);
         }
       }
@@ -1547,7 +1607,7 @@ class FolderSync {
     // files no manifest points to any more (older versions, deleted notes). Only looked for when something was written: the folder is
     // listed then, and an idle run - most of them - asks for nothing but the manifests of the others.
     if (put > 0 && !_shared) {
-      final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values,
+      final keep = {...noteFiles.values, ...graphFiles.values, ...cardFiles.values, ...masteryFiles.values, ...learnFiles.values,
         for (final a in audioFiles.values) a['f'] as String,
         for (final p in cardPicFiles.values) p['f'] as String,
         ...images.values.map((i) => i.file),
@@ -1555,9 +1615,10 @@ class FolderSync {
       // (the folders of cards only where there are or were cards; at most four listed at once)
       final cardsUp = cardFiles.isNotEmpty || cardPicFiles.isNotEmpty || published.keys.any((k) => k.startsWith('k:') || k.startsWith('q:'));
       final masteryUp = masteryFiles.isNotEmpty || published.keys.any((k) => k.startsWith('m:'));
+      final learnUp = learnFiles.isNotEmpty || published.keys.any((k) => k.startsWith('l:'));
       // (and those of recordings only where there are or were recordings)
       final audioUp = audioFiles.isNotEmpty || published.keys.any((k) => k.startsWith('a:') || k.startsWith('x:')) || (await _orphans()).isNotEmpty;
-      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm', if (audioUp) 'a'];
+      final subs = ['n', 'f', 'g', 'b', if (cardsUp) ...['k', 'q'], if (masteryUp) 'm', if (learnUp) 'l', if (audioUp) 'a'];
       // (the recordings directory is the folder's, not this device's: it is listed with the others, at most four at once)
       final places = [for (final sub in subs) '$dir/$sub', if (audioUp) _recordingDir];
       final listed = [
@@ -1797,7 +1858,7 @@ class FolderSync {
   bool _cleanable(String path) {
     final parts = path.split('/');
     if (path.isEmpty || path.contains('\\') || parts.any((s) => s.isEmpty || s == '.' || s == '..')) return false;
-    if (parts.first == syncDir) return parts.length >= 3 && const {'n', 'g', 'k', 'm', 'a', 'f'}.contains(parts[1]);
+    if (parts.first == syncDir) return parts.length >= 3 && const {'n', 'g', 'k', 'm', 'l', 'a', 'f'}.contains(parts[1]);
     if (!isNoteFilePath(path)) return false;
     return parts.first != _recordingDirFor(false) && parts.first != _recordingDirFor(true) && !RegExp(r'^x[0-9a-f]{20}$').hasMatch(parts.first);
   }
@@ -2058,10 +2119,10 @@ class FolderSync {
   /// Removes what this device published in the kind of files that is not used any more. In the shared layout the shared files are left (the
   /// other devices use them, and one that is still in the old kind would find them gone); this device's manifest, big files and card
   /// pictures go.
-  Future<void> _removeAll({required bool oldMode}) async {
+  Future<void> _removeAll({required bool oldMode, bool learnUp = false}) async {
     final dir = _dirOfDevice(deviceId, oldMode);
     await folder.delete('$dir/${_manifestName(oldMode)}');
-    final subs = _shared ? ['b', 'q'] : ['n', 'f', 'g', 'b', 'k', 'q', 'm', 'a']; // (the recordings are the folder's: other devices use them)
+    final subs = _shared ? ['b', 'q'] : ['n', 'f', 'g', 'b', 'k', 'q', 'm', if (learnUp) 'l', 'a']; // (the recordings are the folder's: other devices use them)
     await _removeSubs(dir, subs);
   }
 

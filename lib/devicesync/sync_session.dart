@@ -463,6 +463,7 @@ class SyncSession {
         if (theirs.cards != null) 'cards': plan.cardDecks,
         // (likewise: the key is only there for a device that syncs the evidence log)
         if (theirs.mastery != null) 'mastery': plan.masteryNotes,
+        if (theirs.learn != null) 'learn': plan.learnGroups,
         if (theirs.audio != null) 'audio': wantAudio,
         'notes': {for (final e in plan.notes.entries) e.key: {'data': e.value.data, 'meta': e.value.meta}},
         'settings': plan.settings,
@@ -528,13 +529,18 @@ class SyncSession {
           await _send({'t': 'mastery', 'note': noteId, 'rows': await library.mastery.rows(noteId)});
         }
       }
+      if (want['learn'] is List && mine.learn != null && theirs.learn != null) {
+        for (final grp in [for (final g in want['learn'] as List) if (g is String) g]) {
+          await _send({'t': 'learn', 'grp': grp, 'rows': await library.learning.rows(grp)});
+        }
+      }
       if (want['audio'] is Map && mine.audio != null) await _giveAudio((want['audio'] as Map).cast<Object?, Object?>());
       await _send({'t': 'end'});
 
       // taking
       var taken = 0;
       final expected = plan.folders.length + plan.notes.length + plan.settings.length +
-          plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.audioNotes.length;
+          plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.learnGroups.length + plan.audioNotes.length;
       while (true) {
         final m = await _nextAny();
         final t = m['t'];
@@ -575,6 +581,8 @@ class SyncSession {
           }
         } else if (t == 'mastery') {
           if (m['note'] is String && m['rows'] is List) await library.mastery.applyRows(m['note'] as String, m['rows'] as List);
+        } else if (t == 'learn') {
+          if (m['grp'] is String && m['rows'] is List) await library.learning.applyRows(m['grp'] as String, m['rows'] as List);
         } else if (t == 'audio') {
           if (m['note'] is String && m['meta'] is Map && !lazyNotes) await _audioIn.meta(m['note'] as String, m['meta']);
         } else if (t == 'audiofile') {

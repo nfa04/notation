@@ -12,6 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../ai/text_provider.dart' show AiCancel;
 import '../app_version.dart';
 import '../data/content_store.dart';
+import '../data/learning_repository.dart';
 import '../data/lock_repository.dart';
 import '../data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
@@ -110,6 +111,8 @@ const _tables = <_Table>[
   _Table('review_cards', ['id'], time: ['last_review', 'created_at']),
   _Table('review_log', ['card_id', 'at']),
   _Table('mastery_log', ['id']),
+  _Table('learning_items', ['id'], time: ['updated_at']),
+  _Table('card_meta', ['card_id'], time: ['updated_at']),
   _Table('card_pictures', ['id']),
   _Table('saved_graphs', ['uid'], time: ['updated_at'], skip: ['id']),
   _Table('local_calendars', ['id'], time: ['updated_at']),
@@ -626,6 +629,11 @@ class LibraryBackup {
     }
 
     rowCount += await applyTables(true);
+    // (the study content was written into its tables directly: what shows it is told)
+    LearningRepository.announce(db, {
+      if (tables.any((t) => t.name == 'learning_items')) for (final r in await db.query('learning_items', distinct: true, columns: ['grp'])) r['grp'] as String,
+      if (tables.any((t) => t.name == 'card_meta')) for (final r in await db.query('card_meta', columns: ['card_id'])) LearningRepository.cardGroup(r['card_id'] as String),
+    });
     return RestoreSummary(notes: notes, lockedNotes: lockedNotes, keptLocal: keptLocal, conflictCopies: copies, rows: rowCount, warnings: warnings);
   }
 
