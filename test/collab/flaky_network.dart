@@ -41,6 +41,9 @@ class Link implements JoinTransport {
   final List<PeerChannel> _open = [];
   int connects = 0;
 
+  /// Counts the cuts: a link that was being made while the network was cut is cut as well (see [connect]).
+  int _cuts = 0;
+
   /// The guest whose link is being made right now.
   static Link? connecting;
 
@@ -52,6 +55,7 @@ class Link implements JoinTransport {
   @override
   Future<PeerChannel> connect() async {
     if (down) throw StateError('no network');
+    final cutsBefore = _cuts;
     // (the host's end of this link is made inside this call, and asks who is connecting: both ends of a real link see the same route)
     connecting = this;
     final PeerChannel inner;
@@ -63,15 +67,19 @@ class Link implements JoinTransport {
     connects++;
     final c = SlowChannel(inner, this, 12);
     _open.add(c);
+    unawaited(inner.closed.then((_) => _open.remove(c)));
+    // (a link that was being made when the network was cut is cut too: it would otherwise be one that nobody can ever cut, and that may
+    // have swallowed what was sent while the guest was silent - nothing would make the guest notice and send it again)
+    if (_cuts != cutsBefore) unawaited(c.close());
     return c;
   }
 
-  /// Closes every link of this guest.
+  /// Closes every link of this guest, also one that is being made right now.
   Future<void> cut() async {
+    _cuts++;
     for (final c in List.of(_open)) {
       await c.close();
     }
-    _open.clear();
   }
 }
 
