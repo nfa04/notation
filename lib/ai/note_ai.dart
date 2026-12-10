@@ -25,6 +25,24 @@ enum NoteAiKind {
   static NoteAiKind? byId(String id) => values.where((k) => k.id == id).firstOrNull;
 }
 
+/// Now, and in any case later than [before]: a newer text must win over the one it was made from, also when another device's clock was ahead.
+DateTime laterThan(DateTime? before) {
+  final now = DateTime.now();
+  return before == null || now.isAfter(before) ? now : before.add(const Duration(milliseconds: 1));
+}
+
+/// Keeps [row] with its text changed by hand to [text] (see [NoteRepository.keepAi]); what it was made from stays, to tell that the note
+/// changed since.
+Future<void> editNoteAi(NoteRepository notes, NoteAiRow row, String text) => notes.keepAi(NoteAiRow(
+      noteId: row.noteId,
+      kind: row.kind,
+      key: row.key,
+      content: text.trim(),
+      sourceHash: row.sourceHash,
+      model: row.byHand || row.kind == 'saved' ? row.model : '${NoteAiRow.editedPrefix}${row.model}',
+      createdAt: laterThan(row.createdAt),
+    ));
+
 /// Makes and keeps what the AI makes of a note.
 class NoteAi {
   final NoteRepository _notes;
@@ -72,17 +90,31 @@ class NoteAi {
     final problem = _check(kind, text);
     if (problem != null) throw StateError(problem);
 
+    final before = await saved(noteId, kind);
     final row = NoteAiRow(
       noteId: noteId,
       kind: kind.id,
       content: text,
       sourceHash: hash,
       model: provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id,
-      createdAt: DateTime.now(),
+      createdAt: laterThan(before?.createdAt),
     );
-    await _notes.ai.put(row);
+    // (over a text of the person's the new one is an edit too, or the other devices would keep theirs)
+    if (before != null && before.byHand) {
+      await _notes.keepAi(row);
+    } else {
+      await _notes.ai.put(row);
+    }
     return row;
   }
+
+  /// Keeps [row] with its text changed by hand (an answer that was kept, which has no kind of its own).
+  Future<void> edit(NoteAiRow row, String text) => editNoteAi(_notes, row, text);
+
+  /// Keeps what the person wrote as the [kind] of the note, over [from] (null: written where there was nothing).
+  Future<void> write(String noteId, NoteAiKind kind, String text, {NoteAiRow? from}) => from != null
+      ? editNoteAi(_notes, from, text)
+      : _notes.keepAi(NoteAiRow(noteId: noteId, kind: kind.id, content: text.trim(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
 
   static (AiPrompt, int) _prompt(NoteAiKind kind, String passages) {
     final values = {'passages': passages, 'count': '6'};

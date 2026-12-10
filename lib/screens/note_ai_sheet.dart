@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 
 import 'add_to_note.dart';
+import 'markdown_editor_page.dart';
 import '../ai/note_ai.dart';
 import '../ai/text_provider.dart';
 import '../data/note_data.dart';
@@ -18,7 +19,8 @@ import '../l10n/text.dart';
 
 /// What the AI can make of the whole note, listed: made once, kept with the note, shown from then on (made again on request).
 /// [prepare] runs before something is made, to have the note as it is now in the database. [onAddText] puts a text on the note,
-/// [onAddTask] adds a task to the calendar.
+/// [onAddTask] adds a task to the calendar. [onEdited] is told when something here was an edit of the note (written by hand, or made over
+/// a text written by hand).
 Future<void> showNoteAiSheet(
   BuildContext context, {
   required NoteAi noteAi,
@@ -28,6 +30,7 @@ Future<void> showNoteAiSheet(
   required Future<void> Function() prepare,
   AddToNote? onAddText,
   Future<void> Function(String title, DateTime? due)? onAddTask,
+  VoidCallback? onEdited,
 }) =>
     showDialog<void>(
       context: context,
@@ -36,7 +39,7 @@ Future<void> showNoteAiSheet(
         insetPadding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask),
+          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited),
         ),
       ),
     );
@@ -50,8 +53,9 @@ class _NoteAiSheet extends StatefulWidget {
   final Future<void> Function() prepare;
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
+  final VoidCallback? onEdited;
 
-  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, required this.prepare, this.onAddText, this.onAddTask});
+  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, required this.prepare, this.onAddText, this.onAddTask, this.onEdited});
 
   @override
   State<_NoteAiSheet> createState() => _NoteAiSheetState();
@@ -93,6 +97,25 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
 
   bool _started = false;
 
+  /// Writes the [kind] of the note by hand: from nothing, or over what is there.
+  Future<void> _write(NoteAiKind kind) async {
+    await widget.prepare();
+    if (!mounted) return;
+    final row = _rows[kind];
+    final text = await editMarkdown(context, title: tr(kind.label), initial: row?.content ?? '', help: writeHelp(kind));
+    if (text == null || text == row?.content) return;
+    await widget.noteAi.write(widget.noteId, kind, text, from: row);
+    widget.onEdited?.call();
+    await _refresh();
+    if (mounted) setState(() => _open = kind);
+  }
+
+  Future<void> _delete(NoteAiKind kind) async {
+    if (_rows[kind]?.byHand == true && !await confirmReplaceOwn(context, title: tr('Delete your text?'), action: tr('Delete'))) return;
+    await widget.noteAi.delete(widget.noteId, kind);
+    await _refresh();
+  }
+
   Future<void> _make(NoteAiKind kind, {bool again = false}) async {
     if (_working != null) return;
     final provider = widget.noteAi.ai.provider;
@@ -100,17 +123,22 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       setState(() => _problem = provider?.reason ?? tr('The AI is not ready: choose and download a model in the Settings.'));
       return;
     }
+    if (again && _rows[kind]?.byHand == true && !await confirmReplaceOwn(context, title: tr('Replace your text?'), action: tr('Make it again'))) return;
+    if (!mounted || _working != null) return;
     final cancel = _cancel = AiCancel();
     setState(() {
+      _open = null;
       _working = kind;
       _partial = '';
       _problem = null;
     });
     try {
+      final overOwn = _rows[kind]?.byHand == true;
       await widget.prepare();
       final row = await widget.noteAi.get(widget.noteId, kind, again: again, cancel: cancel, onPartial: (p) {
         if (mounted) setState(() => _partial = p);
       });
+      if (overOwn) widget.onEdited?.call();
       _rows[kind] = row;
       _stale[kind] = false;
       if (mounted) setState(() => _open = kind);
@@ -144,10 +172,8 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         row: _rows[open]!,
         title: widget.title,
         onBack: () => setState(() => _open = null),
-        onAgain: () {
-          setState(() => _open = null);
-          _make(open, again: true);
-        },
+        onAgain: () => _make(open, again: true),
+        onEdit: () => _write(open),
         onAddText: widget.onAddText,
         onAddTask: widget.onAddTask,
       );
@@ -215,9 +241,13 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         NoteAiKind.actions => Symbols.checklist,
       }),
       title: Text(kind.label),
-      subtitle: Text.verbatim(row == null ? tr(kind.description) : '${tr('Made')} ${_ago(row.createdAt)}${stale ? ' - ${tr('the note has changed since')}' : ''}'),
+      subtitle: Text.verbatim(row == null ? tr(kind.description) : '${row.byHand ? tr('Edited') : tr('Made')} ${_ago(row.createdAt)}${stale ? ' - ${tr('the note has changed since')}' : ''}'),
       trailing: row == null
-          ? FilledButton.tonal(key: ValueKey('note-ai-make-${kind.id}'), onPressed: busy ? null : () => _make(kind), child: const Text('Make'))
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
+              if (kind != NoteAiKind.quiz)
+                IconButton(key: ValueKey('note-ai-write-${kind.id}'), tooltip: tr('Write my own'), icon: const Icon(Symbols.edit_note), onPressed: busy ? null : () => _write(kind)),
+              FilledButton.tonal(key: ValueKey('note-ai-make-${kind.id}'), onPressed: busy ? null : () => _make(kind), child: const Text('Make')),
+            ])
           : PopupMenuButton<String>(
               key: ValueKey('note-ai-menu-${kind.id}'),
               enabled: !busy,
@@ -226,8 +256,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
                 if (v == 'again') {
                   _make(kind, again: true);
                 } else {
-                  await widget.noteAi.delete(widget.noteId, kind);
-                  await _refresh();
+                  await _delete(kind);
                 }
               },
               itemBuilder: (_) => [
@@ -240,17 +269,24 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   }
 }
 
+/// What the editor shows where a text of [kind] is written by hand.
+String writeHelp(NoteAiKind kind) => switch (kind) {
+      NoteAiKind.presentation => tr('# Title, then "## Slide title", "- bullet" and "> what to say" for each slide.'),
+      NoteAiKind.actions => tr('One task per line, like "- Hand in the report (due: 2026-05-31)".'),
+      _ => tr(r'Markdown, with formulas between $ signs.'),
+    };
+
 // ---- the viewers ----------------------------------------------------------------------
 
 class _Viewer extends StatelessWidget {
   final NoteAiKind kind;
   final NoteAiRow row;
   final String title;
-  final VoidCallback onBack, onAgain;
+  final VoidCallback onBack, onAgain, onEdit;
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
 
-  const _Viewer({required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, this.onAddText, this.onAddTask});
+  const _Viewer({required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
 
   @override
   Widget build(BuildContext context) {
@@ -260,16 +296,21 @@ class _Viewer extends StatelessWidget {
         child: Row(children: [
           IconButton(key: const ValueKey('note-ai-back'), tooltip: tr('Back'), icon: const Icon(Symbols.arrow_back), onPressed: onBack),
           Expanded(child: Text(kind.label, style: Theme.of(context).textTheme.titleSmall)),
-          TextButton.icon(key: const ValueKey('note-ai-again'), onPressed: onAgain, icon: const Icon(Symbols.refresh, size: 18), label: const Text('Make it again')),
+          if (kind != NoteAiKind.quiz) IconButton(key: const ValueKey('note-ai-edit'), tooltip: tr('Edit'), icon: const Icon(Symbols.edit), onPressed: onEdit),
+          if (MediaQuery.sizeOf(context).width < 500)
+            IconButton(key: const ValueKey('note-ai-again'), tooltip: tr('Make it again'), onPressed: onAgain, icon: const Icon(Symbols.refresh))
+          else
+            TextButton.icon(key: const ValueKey('note-ai-again'), onPressed: onAgain, icon: const Icon(Symbols.refresh, size: 18), label: const Text('Make it again')),
           IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => Navigator.pop(context)),
         ]),
       ),
       const Divider(height: 1),
       Expanded(
         child: switch (kind) {
-          NoteAiKind.presentation => _SlidesView(presentation: parseSlides(row.content), fileName: title),
+          // (a text written by hand that has no slide or no task is shown as it is)
+          NoteAiKind.presentation when parseSlides(row.content).slides.isNotEmpty => _SlidesView(presentation: parseSlides(row.content), fileName: title),
           NoteAiKind.quiz => _QuizView(questions: parseQuiz(row.content)),
-          NoteAiKind.actions => _ActionsView(items: parseActions(row.content), onAddTask: onAddTask),
+          NoteAiKind.actions when parseActions(row.content).isNotEmpty => _ActionsView(items: parseActions(row.content), onAddTask: onAddTask),
           _ => _TextView(text: row.content, title: kind.label, onAddText: onAddText),
         },
       ),
@@ -288,7 +329,7 @@ class _TextView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: SelectableText(text, key: const ValueKey('note-ai-text')))),
+      Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: WrittenText(text, key: const ValueKey('note-ai-text')))),
       Padding(
         padding: const EdgeInsets.all(8),
         child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [

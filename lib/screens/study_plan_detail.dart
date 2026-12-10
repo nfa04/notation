@@ -22,6 +22,7 @@ import 'mastery_widgets.dart';
 import 'practise.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_screen.dart';
+import 'study_summary_page.dart';
 import 'study_unit_editor.dart';
 
 String _clock(BuildContext context, DateTime t) =>
@@ -534,13 +535,14 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
               _partSessions(context, e, u),
             ]),
           ),
-          if (points.isNotEmpty)
-            IconButton(
-              key: ValueKey('plan-summary-${u.id}'),
-              tooltip: tr('Read the summary'),
-              icon: const Icon(Symbols.summarize),
-              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudySummaryPage(title: u.title, points: points))),
-            ),
+          IconButton(
+            key: ValueKey('plan-summary-${u.id}'),
+            tooltip: points.isEmpty ? tr('Write a summary') : tr('Read the summary'),
+            icon: Icon(points.isEmpty ? Symbols.edit_note : Symbols.summarize),
+            onPressed: () => points.isEmpty
+                ? editStudySummary(context, planner, e.id, u.id)
+                : Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudySummaryPage(planner: planner, planId: e.id, unitId: u.id))),
+          ),
           if (onOpenNoteAt != null && !u.manual)
             IconButton(
               tooltip: tr('Open the note'),

@@ -73,6 +73,15 @@ class NoteAiRow {
   final DateTime createdAt;
 
   const NoteAiRow({required this.noteId, required this.kind, this.key = '', required this.content, this.sourceHash = 0, this.model = '', required this.createdAt});
+
+  /// The [model] of a text the person wrote from nothing, and the start of the [model] of one made by the AI and changed by hand.
+  static const handModel = 'hand', editedPrefix = 'edited:';
+
+  /// Written or changed by the person: making it again asks first.
+  bool get byHand => model == handModel || model.startsWith(editedPrefix);
+
+  /// What only the person can bring back if it is lost: written or changed by hand, or an answer they kept ('saved').
+  bool get userMade => byHand || kind == 'saved';
 }
 
 /// A fact taken from a note, for the graph view.

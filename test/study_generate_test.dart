@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/text_provider.dart';
@@ -166,6 +167,28 @@ void main() {
       expect(again.units, 1);
       expect(again.cards, 0, reason: 'the same cards are not kept twice');
       expect((await cards.all(source: 'n')).length, 3);
+    });
+
+    test('a summary changed by hand is kept when all is made new, and when the plan comes from another device without it', () async {
+      final first = await planner.makeMaterial(draft().copyWith(cardSources: () => const {}));
+      await planner.approve(await planner.propose(first.entry));
+      final id = first.entry.id;
+      final before = planner.plans.single;
+      await planner.setSummary(id, 'n#0', ['My own point.']);
+      final mine = planner.plans.single.material['n#0']!;
+      expect(mine.points, ['My own point.']);
+      expect((mine.cards, mine.edited), (3, true));
+      final again = await planner.makeMaterial(planner.plans.single, again: true);
+      expect(again.entry.material['n#0']!.points, ['My own point.']);
+      expect(again.entry.material['n#0']!.edited, isTrue);
+      // the other device's copy, without the change, comes in: the change stays
+      await SettingsRepository(db).set('${StudyPlanner.planPrefix}$id', jsonEncode(before.toJson()));
+      await planner.takeSynced(id);
+      expect(planner.plans.single.material['n#0']!.points, ['My own point.']);
+      expect(StudyPlanEntry.fromJson(planner.plans.single.toJson())!.material['n#0']!.edited, isTrue);
+      // emptied by hand: it stays empty
+      await planner.setSummary(id, 'n#0', const []);
+      expect(UnitMaterial.fromJson(planner.plans.single.material['n#0']!.toJson())!.points, isEmpty);
     });
 
     test('less time to the exam gives fewer cards (the request says how many)', () async {

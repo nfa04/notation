@@ -17,6 +17,7 @@ import 'study_progress_widgets.dart';
 import '../review/study_schedule.dart';
 import 'review_view.dart';
 import 'study_plan_screen.dart';
+import 'study_summary_page.dart';
 
 /// Opens the note [noteId] at [page] (null: where it was left).
 typedef OpenNoteAt = void Function(String noteId, int? page);
@@ -250,7 +251,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
           key: ValueKey('session-summary-$i'),
           tooltip: tr('Read the summary'),
           icon: const Icon(Symbols.summarize),
-          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudySummaryPage(title: unit.title, points: summary.points))));
+          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudySummaryPage(planner: widget.planner, planId: plan.id, unitId: unit.id))));
     }
     Widget? open;
     if (unit != null && !unit.manual && widget.onOpenNoteAt != null && (item.kind == WorkKind.learn || item.kind == WorkKind.review)) {
@@ -498,35 +499,6 @@ class _MistakesPageState extends State<_MistakesPage> {
                   ),
               ],
             ),
-    );
-  }
-}
-
-/// The summary of a part: its points.
-class StudySummaryPage extends StatelessWidget {
-  final String title;
-  final List<String> points;
-
-  const StudySummaryPage({super.key, required this.title, required this.points});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text.verbatim(title, maxLines: 2)),
-      body: ListView(
-        key: const ValueKey('summary-list'),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          for (final p in points)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsetsDirectional.only(top: 2, end: 8), child: Text.verbatim('•')),
-                Expanded(child: Text.verbatim(p)),
-              ]),
-            ),
-        ],
-      ),
     );
   }
 }

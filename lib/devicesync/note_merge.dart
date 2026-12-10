@@ -162,7 +162,16 @@ class NoteMerge {
     // the properties go key by key, the newer version of each wins (what both devices set for the same key is not a conflict)
     final properties = mergeProperties(onLocal ? l.properties : t.properties, onLocal ? t.properties : l.properties);
     final propertiesChanged = !_sameProperties(properties, start.properties);
-    if (ops.isEmpty && !propertiesChanged) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
+    // what the AI made goes one by one, the newer of each wins
+    final ai = {for (final r in start.ai) (r.kind, r.key): r};
+    var aiChanged = false;
+    for (final r in other.ai) {
+      final there = ai[(r.kind, r.key)];
+      if (there != null ? !r.createdAt.isAfter(there.createdAt) : !(onLocal || r.userMade)) continue;
+      ai[(r.kind, r.key)] = r;
+      aiChanged = true;
+    }
+    if (ops.isEmpty && !propertiesChanged && !aiChanged) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
     final raw = Replica('merge');
     for (final op in ops) {
       raw.apply(start.note, op,
@@ -197,7 +206,7 @@ class NoteMerge {
       images: images,
       imageExtensions: extensions,
       documentImages: {...other.documentImages, ...start.documentImages},
-      ai: start.ai,
+      ai: [...ai.values],
       ink: start.ink,
       audio: start.audio,
       properties: properties,
