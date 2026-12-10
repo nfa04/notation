@@ -33,7 +33,7 @@ Future<void> askRetention(BuildContext context, CardRepository cards) async {
               onChanged: (v) => setState(() => r = (v * 100).round() / 100),
             ),
             Text(percent > 93 ? 'Many reviews: worth it in the last weeks before an exam.' : (percent < 85 ? 'Few reviews: for cards you only want to keep in mind.' : 'The usual choice (90 %).'),
-                key: const ValueKey('retention-hint'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                key: const ValueKey('retention-hint'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 20),
             Text.verbatim(tr('New cards a day: {n}', {'n': fresh}), key: const ValueKey('new-per-day-value'), style: Theme.of(context).textTheme.titleMedium),
             Slider.adaptive(

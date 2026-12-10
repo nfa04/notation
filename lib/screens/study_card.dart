@@ -281,8 +281,10 @@ class CardFaceText extends StatefulWidget {
   final String text;
   final Color color;
   final double fontSize;
+  /// Read as running text: the theme's body size instead of a card face's.
+  final bool body;
 
-  const CardFaceText(this.text, {super.key, required this.color, this.fontSize = 20});
+  const CardFaceText(this.text, {super.key, required this.color, this.fontSize = 20, this.body = false});
 
   @override
   State<CardFaceText> createState() => _CardFaceTextState();
@@ -321,8 +323,9 @@ class _CardFaceTextState extends State<CardFaceText> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
-    if (c == null) return Text.verbatim(widget.text, textAlign: TextAlign.center, style: TextStyle(fontSize: widget.fontSize, color: widget.color));
-    return Semantics(label: widget.text, child: MarkdownView(controller: c, fontSize: widget.fontSize * 0.9, textColor: widget.color));
+    final size = (widget.body ? Theme.of(context).textTheme.bodyLarge?.fontSize : null) ?? widget.fontSize;
+    if (c == null) return Text.verbatim(widget.text, textAlign: TextAlign.center, style: TextStyle(fontSize: size, color: widget.color));
+    return Semantics(label: widget.text, child: MarkdownView(controller: c, fontSize: size * 0.9, textColor: widget.color));
   }
 }
 

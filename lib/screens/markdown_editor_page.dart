@@ -145,7 +145,7 @@ class WrittenText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!looksLikeMarkdown(text)) return selectable ? SelectableText(text) : Text.verbatim(text);
-    final face = Align(alignment: AlignmentDirectional.topStart, child: CardFaceText(text, color: Theme.of(context).colorScheme.onSurface, fontSize: 16));
+    final face = Align(alignment: AlignmentDirectional.topStart, child: CardFaceText(text, color: Theme.of(context).colorScheme.onSurface, body: true));
     return selectable ? SelectionArea(child: face) : face;
   }
 }
