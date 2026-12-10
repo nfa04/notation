@@ -789,7 +789,8 @@ class StudyPlanner extends ChangeNotifier {
     if (reports.isNotEmpty) {
       e = e.copyWith(sessions: [for (final s in e.sessions) s.report == null && reports[s.taskId] != null ? s.copyWith(report: reports[s.taskId]) : s]);
     }
-    final extra = {for (final x in lose.material.entries) if (!e.material.containsKey(x.key) && e.unit(x.key) != null) x.key: x.value};
+    // what only one has, and the summaries written by hand later than the winner's
+    final extra = {for (final x in lose.material.entries) if (e.unit(x.key) != null && (!e.material.containsKey(x.key) || (x.value.editedAt ?? 0) > (e.material[x.key]!.editedAt ?? 0))) x.key: x.value};
     if (extra.isNotEmpty) e = e.copyWith(material: {...e.material, ...extra});
     final blocked = [...e.blocked, for (final b in lose.blocked) if (!e.blocked.any((x) => x.start == b.start && x.end == b.end)) b];
     if (blocked.length != e.blocked.length) e = e.copyWith(blocked: blocked);
@@ -1101,6 +1102,18 @@ class StudyPlanner extends ChangeNotifier {
     );
   }
 
+  /// Keeps [points] as the summary of the part [unitId] of the plan [planId], written or changed by hand.
+  Future<void> setSummary(String planId, String unitId, List<String> points) async {
+    final e = _plans.where((p) => p.id == planId).firstOrNull;
+    if (e == null || e.unit(unitId) == null) return;
+    final was = e.material[unitId];
+    final at = math.max(_now().millisecondsSinceEpoch, (was?.editedAt ?? 0) + 1);
+    final next = e.copyWith(material: {...e.material, unitId: UnitMaterial(points: points, cards: was?.cards ?? 0, editedAt: at)});
+    _plans = [for (final p in _plans) p.id == planId ? next : p];
+    await _save();
+    notifyListeners();
+  }
+
   /// [e] with the summary and the flashcards made of the parts that have none yet (all parts with [again]), as much of each as the
   /// words of the part and the time to the exam call for ([materialBudget]). The cards are kept with the note's other cards (they
   /// are part of the plan's cards from then on) and the summaries go in the plan, which is kept once it is approved. A part with too
@@ -1112,7 +1125,9 @@ class StudyPlanner extends ChangeNotifier {
     if (m == null || !m.ready) throw StateError(tr('No AI model is ready.'));
     m.forget();
     final shares = _shares(e);
-    final todo = [for (final u in e.units) if (u.included && (again || !e.material.containsKey(u.id))) u];
+    // (a summary written by hand is never replaced: only its cards are made, when it has none yet or all is made new)
+    bool wanted(UnitMaterial? m) => again || m == null || m.edited && m.cards == 0;
+    final todo = [for (final u in e.units) if (u.included && wanted(e.material[u.id])) u];
     final material = {...e.material};
     var cards = 0, made = 0, skipped = 0;
     for (final (i, u) in todo.indexed) {
@@ -1124,15 +1139,18 @@ class StudyPlanner extends ChangeNotifier {
         reviewMinutes: u.reviewMinutes,
         minutesAvailable: shares[u.id] ?? 0,
       );
-      if (budget.points == 0 && budget.cards == 0) {
-        skipped++;
+      final mine = e.material[u.id];
+      final own = mine != null && mine.edited ? mine : null;
+      final asked = own == null ? budget : (points: 0, cards: budget.cards);
+      if (asked.points == 0 && asked.cards == 0) {
+        if (own == null) skipped++;
       } else {
-        final r = await m.make(u, passages, budget, cancel: cancel);
+        final r = await m.make(u, passages, asked, cancel: cancel);
         if (cancel?.cancelled ?? false) break;
         if (r.material.isEmpty) {
-          skipped++;
+          if (own == null) skipped++;
         } else {
-          material[u.id] = r.material;
+          material[u.id] = own == null ? r.material : UnitMaterial(points: own.points, cards: r.material.cards, editedAt: own.editedAt);
           made++;
           if (r.cards.isNotEmpty) cards += await _cards.addAll(u.noteId, r.cards);
         }

@@ -1193,6 +1193,7 @@ class SyncLibrary {
       // what is put in, and the version it has: the other's as it is, or - when the two were changed and could be merged - a version of its own
       var content = bytes;
       var version = info.version;
+      var agreed = 0; // when this and [peer] last agreed (ms), 0: never
       if (existing.isEmpty) {
         // (version 0, one that can never be agreed on: a note whose content did not come in - the app was closed in between - is asked for again by the next sync; its real version is written last)
         await _db.insert('notes', {'id': info.id, 'title': '', 'created_at': info.created, 'updated_at': 0});
@@ -1201,6 +1202,7 @@ class SyncLibrary {
       } else {
         final here = hereVersion!;
         final b = await mark(peer, info.id);
+        if (b != null) agreed = Hlc.ms(b.version);
         // changed here since the two last agreed - unless the other's note grew from this one (it says it had it), or the two are the
         // same anyway (worked on together, and saved at different times)
         final changedHere = !stub && (b == null || here > b.version) && !info.knows(here) && (lockedHere || (!await _same(info.id, bytes) && !await _unchangedSince(info.id, b?.version)));
@@ -1227,6 +1229,12 @@ class SyncLibrary {
         } else {
           ancestors = _bounded([...info.ancestors, here, ...?line?.anc]);
         }
+      }
+      // what was written here of what the AI made, and the other's note does not have: it stays (see [NoteFileService.restoreInto]), and the
+      // note gets a version of its own that grew from the other's, so that the other device takes it in turn
+      if (existing.isNotEmpty && hereVersion != 0 && identical(content, bytes) && await _aiAhead(info.id, content, since: agreed)) {
+        version = Hlc.tick(Hlc.receive(hereVersion!, info.version));
+        ancestors = _bounded([info.version, hereVersion, ...ancestors]);
       }
       if (lockedHere) {
         // The lock was taken off on the other device. It is marked open first: if the app stops between the content coming in and the lock
@@ -1274,6 +1282,18 @@ class SyncLibrary {
       debugPrint('[sync] the note $id could not be merged: $e\n$st');
       return null;
     }
+  }
+
+  /// Whether the note here has something of the AI's that the note file [bytes] of another device lacks: the same text written later here, or
+  /// something the person wrote here after the two last agreed ([since]; a text removed there after that is not brought back).
+  Future<bool> _aiAhead(String id, Uint8List bytes, {required int since}) async {
+    final mine = await notes.ai.of(id);
+    if (mine.isEmpty) return false;
+    final theirs = {for (final r in decodeNoteFile(bytes).ai) (r.kind, r.key): r.createdAt.millisecondsSinceEpoch};
+    return mine.any((r) {
+      final at = r.createdAt.millisecondsSinceEpoch, other = theirs[(r.kind, r.key)];
+      return other != null ? at > other : r.userMade && at > since;
+    });
   }
 
   /// Takes in the sealed lock of a note ([bytes], see [SealedLock]) as the note's state here: the note is locked, its content out of the

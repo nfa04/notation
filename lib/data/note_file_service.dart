@@ -470,7 +470,13 @@ class NoteFileService {
           final marks = marksFor[a.audio.id];
           if (marks != null && marks.isNotEmpty) await sounds.putFileMarks(txn, a, marks, deliberate: deliberate);
         }
+        // (the sync never puts an older copy over a newer one: what was written here after it stays; a person who opens a file or restores a
+        // backup gets what is in it)
+        final newer = deliberate
+            ? const <(String, String), int>{}
+            : {for (final r in await txn.query('note_ai', columns: ['kind', 'key', 'created_at'], where: 'note_id = ?', whereArgs: [id])) (r['kind'] as String, r['key'] as String): r['created_at'] as int};
         for (final a in parsed.ai) {
+          if ((newer[(a.kind, a.key)] ?? 0) > a.createdAt.millisecondsSinceEpoch) continue;
           await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt), txn);
         }
         if (inkTexts != null || inkReads != null) {

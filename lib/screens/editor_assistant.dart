@@ -247,6 +247,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       },
       onAddText: _addGenerated,
       onAddTask: widget.onAddTask,
+      onEdited: () => unawaited(_adoptStamp()),
     );
     _generatedTick.value++; // (something may have been made, or made again)
   }
@@ -283,7 +284,15 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         onAdd: onAdd ?? _addGenerated,
         onOpen: (kind) => _openNoteAi(kind),
         onClose: onClose,
+        onEdited: () => unawaited(_adoptStamp()),
       );
+
+  /// What the person wrote of what the AI made moved the note's time on (that is how the sync hears of it): it is this editor's own
+  /// change, not a newer copy to be read again (see [refreshFromStore]).
+  Future<void> _adoptStamp() async {
+    final t = await widget.repository.noteTimes(widget.noteId);
+    if (mounted && t != null && _dbStamp != null) _dbStamp = t.edited;
+  }
 
   /// Goes to [page] and lights up [quote], a few words of an answer's source, there (the assistant stays open).
   void _showPassage(int page, String quote) {
@@ -389,7 +398,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// which goes with the note (also in its file) and shows in the "Made by the AI" panel.
   Future<void> _keepWithNote(String text, String? title) async {
     final kept = title == null || title.trim().isEmpty ? text : '${title.trim()}\n\n$text';
-    await widget.repository.ai.put(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now()));
+    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now()));
+    await _adoptStamp();
     _generatedTick.value++;
     if (!mounted) return;
     final wide = MediaQuery.of(context).size.width >= _sidePanelFrom;

@@ -10,6 +10,8 @@ import '../l10n/language.dart';
 import '../l10n/dates.dart';
 import '../l10n/text.dart';
 import 'add_to_note.dart';
+import 'markdown_editor_page.dart';
+import 'note_ai_sheet.dart' show writeHelp;
 
 /// What the AI made of this note and kept with it (a summary, a study guide, slides, a quiz, action items), beside the page: read it
 /// here, put it in the note (a text box, the written document, a page of its own), copy it, or open it where it can be used (slides,
@@ -29,7 +31,10 @@ class GeneratedPanel extends StatefulWidget {
   final void Function(NoteAiKind kind) onOpen;
   final VoidCallback? onClose;
 
-  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose});
+  /// Told when the person wrote or changed something here (it is an edit of the note).
+  final VoidCallback? onEdited;
+
+  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose, this.onEdited});
 
   /// The kinds whose result is text, which can be read in the panel and put in the note.
   static bool isText(NoteAiKind kind) => kind == NoteAiKind.summary || kind == NoteAiKind.studyGuide;
@@ -71,6 +76,22 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
       list.add((row: r, stale: stale));
     }
     if (mounted && token == _reading) setState(() => _rows = list);
+  }
+
+  /// Writes by hand: over [row], or a new [kind] where there is none.
+  Future<void> _write(NoteAiKind? kind, {NoteAiRow? row}) async {
+    final ai = widget.noteAi;
+    if (ai == null) return;
+    final text = await editMarkdown(context,
+        title: tr(kind?.label ?? 'Edit'), initial: row?.content ?? '', help: kind == null ? null : writeHelp(kind));
+    if (text == null || text == row?.content) return;
+    if (kind != null) {
+      await ai.write(widget.noteId, kind, text, from: row);
+    } else {
+      await ai.edit(row!, text);
+    }
+    widget.onEdited?.call();
+    await _read();
   }
 
   static IconData _icon(NoteAiKind kind) => switch (kind) {
@@ -115,7 +136,18 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
                           key: const ValueKey('generated-none'), style: TextStyle(color: scheme.onSurfaceVariant)),
                     ),
                   const Padding(padding: EdgeInsets.fromLTRB(8, 16, 8, 4), child: Text('Make')),
-                  Wrap(spacing: 8, children: [
+                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (widget.noteAi != null && NoteAiKind.values.any((k) => k != NoteAiKind.quiz && !made.contains(k)))
+                      PopupMenuButton<NoteAiKind>(
+                        key: const ValueKey('generated-write'),
+                        tooltip: tr('Write my own'),
+                        onSelected: _write,
+                        itemBuilder: (_) => [
+                          for (final kind in NoteAiKind.values)
+                            if (kind != NoteAiKind.quiz && !made.contains(kind)) PopupMenuItem(key: ValueKey('generated-write-${kind.id}'), value: kind, child: Text(kind.label)),
+                        ],
+                        child: const Chip(avatar: Icon(Symbols.edit_note, size: 16), label: Text('Write my own')),
+                      ),
                     for (final kind in NoteAiKind.values)
                       if (!made.contains(kind))
                         ActionChip(
@@ -157,11 +189,13 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
         if (open)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SelectableText(row.content, key: ValueKey('generated-kept-text-$id')),
+            child: WrittenText(row.content, key: ValueKey('generated-kept-text-$id')),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+            if (widget.noteAi != null)
+              IconButton(key: ValueKey('generated-edit-$id'), tooltip: tr('Edit'), visualDensity: VisualDensity.compact, icon: const Icon(Symbols.edit, size: 16), onPressed: () => _write(null, row: row)),
             IconButton(
               key: ValueKey('generated-copy-$id'),
               tooltip: tr('Copy'),
@@ -208,11 +242,13 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
         if (text && open)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SelectableText(row.content, key: ValueKey('generated-text-${kind.id}')),
+            child: WrittenText(row.content, key: ValueKey('generated-text-${kind.id}')),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+            if (widget.noteAi != null && kind != NoteAiKind.quiz)
+              IconButton(key: ValueKey('generated-edit-${kind.id}'), tooltip: tr('Edit'), visualDensity: VisualDensity.compact, icon: const Icon(Symbols.edit, size: 16), onPressed: () => _write(kind, row: row)),
             if (text)
               IconButton(
                 key: ValueKey('generated-copy-${kind.id}'),

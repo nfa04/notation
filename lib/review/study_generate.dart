@@ -13,20 +13,25 @@ class UnitMaterial {
   final List<String> points;
   final int cards;
 
-  const UnitMaterial({this.points = const [], this.cards = 0});
+  /// When the person last changed the points by hand (ms since 1970); null: they are as the AI made them. Making all new keeps these.
+  final int? editedAt;
+
+  const UnitMaterial({this.points = const [], this.cards = 0, this.editedAt});
+
+  bool get edited => editedAt != null;
 
   bool get isEmpty => points.isEmpty && cards == 0;
 
-  Map<String, Object?> toJson() => {'p': points, 'c': cards};
+  Map<String, Object?> toJson() => {'p': points, 'c': cards, 'e': ?editedAt};
 
   static UnitMaterial? fromJson(Object? j) {
     if (j is! Map) return null;
-    final m = UnitMaterial(points: [for (final p in (j['p'] as List?) ?? const []) if (p is String && p.trim().isNotEmpty) p], cards: (j['c'] as num?)?.toInt() ?? 0);
-    return m.isEmpty ? null : m;
+    final m = UnitMaterial(points: [for (final p in (j['p'] as List?) ?? const []) if (p is String && p.trim().isNotEmpty) p], cards: (j['c'] as num?)?.toInt() ?? 0, editedAt: (j['e'] as num?)?.toInt());
+    return m.isEmpty && !m.edited ? null : m; // (a summary the person emptied stays empty)
   }
 
   @override
-  bool operator ==(Object other) => other is UnitMaterial && other.cards == cards && other.points.length == points.length && [for (final (i, p) in points.indexed) other.points[i] == p].every((x) => x);
+  bool operator ==(Object other) => other is UnitMaterial && other.cards == cards && other.editedAt == editedAt && other.points.length == points.length && [for (final (i, p) in points.indexed) other.points[i] == p].every((x) => x);
 
   @override
   int get hashCode => Object.hash(cards, points.length);

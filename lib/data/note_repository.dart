@@ -83,6 +83,19 @@ class NoteRepository {
     return '${_now().toRadixString(36)}-$hex';
   }
 
+  /// Keeps what the person wrote or changed of what the AI made (see [NoteAiRepository]). It is an edit of the note, unlike something the
+  /// AI just made: the note's version moves on, which is what makes the sync between the devices and the cloud folder carry it. Nothing is
+  /// kept for a note that is locked and closed (its text must not lie about in the open) or that is not there.
+  Future<void> keepAi(NoteAiRow row) async {
+    if (!await locks.isReadable(row.noteId)) return;
+    final written = await _db.transaction((txn) async {
+      if (await txn.update('notes', {'updated_at': _now()}, where: 'id = ?', whereArgs: [row.noteId]) == 0) return false;
+      await ai.put(row, txn);
+      return true;
+    });
+    if (written) _changed(row.noteId);
+  }
+
   /// The banner image of a note (null removes it). Kept apart from [saveNote]:
   /// it is not part of what the editor autosaves.
   Future<void> setNoteThemeImage(String id, String? path, [DatabaseExecutor? within]) =>
