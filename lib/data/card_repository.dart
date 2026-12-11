@@ -59,6 +59,9 @@ class CardRepository {
   /// Where the retention the person chose is kept (synced to their other devices); null: always the default.
   final SettingsRepository? settings;
 
+  /// The database the cards are in, for what shows them with their notes.
+  Database get database => _db;
+
   CardRepository(this._db, {this.settings}) {
     _changedElsewhere.stream.listen((_) => _changed());
     // (a card suspended or moved, a deck made, also by a sync)
@@ -432,11 +435,15 @@ class CardRepository {
     return png;
   }
 
-  /// Takes away the pictures no card shows any more.
+  /// Takes away the pictures nothing shows any more (see [_prunePictures]).
+  Future<void> prunePictures() => _prunePictures();
+
+  /// Takes away the pictures no card shows any more, nor a question that a practice exam keeps to make its card again.
   Future<void> _prunePictures() async {
     final used = <String>{
       for (final r in await _db.query('review_cards', columns: ['media'], where: 'kind = ?', whereArgs: [CardKind.region]))
         if (_media(r['media'])?['picture'] case final String id) id,
+      ...await _examPictures(),
     };
     for (final r in await _db.query('card_pictures', columns: ['id'])) {
       final id = r['id'] as String;
@@ -447,6 +454,25 @@ class CardRepository {
         _pictures.remove(id);
       }
     }
+  }
+
+  /// The pictures of the questions the practice exams keep (see `MockExam.inline`).
+  Future<Set<String>> _examPictures() async {
+    final out = <String>{};
+    for (final r in await _db.query('settings', columns: ['value'], where: 'substr(key, 1, 10) = ?', whereArgs: ['mock_exam:'])) {
+      try {
+        final exam = jsonDecode(r['value'] as String);
+        final questions = exam is Map ? exam['q'] : null;
+        if (questions is! Map) continue;
+        for (final q in questions.values) {
+          final media = q is Map ? q['m'] : null;
+          if (media is Map && media['picture'] is String) out.add(media['picture'] as String);
+        }
+      } on FormatException {
+        // (a broken line holds nothing)
+      }
+    }
+    return out;
   }
 
   /// The cards of [source] that cover parts of [picture], by the cover each asks for (the picture cards with no cover are left out).
@@ -615,6 +641,9 @@ class CardRepository {
     if (ids.isNotEmpty) _changed();
     return ids;
   }
+
+  /// Writes [cards] into [source] as new cards with random ids (also ones whose text there was before); the answer is their ids.
+  Future<List<String>> insertNew(String source, List<Flashcard> cards, {DateTime? now}) => _insert(source, cards, now);
 
   /// Writes a new question and answer into [source] (a note, or `hand:<deck>`); the answer is the card's id.
   Future<String> createCard(String source, String front, String back, {int? page, DateTime? now}) async =>

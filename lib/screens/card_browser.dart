@@ -55,7 +55,11 @@ class CardBrowser extends StatefulWidget {
   final void Function(String noteId, int? page)? onOpenNoteAt;
   final DateTime Function()? clock;
 
-  const CardBrowser({super.key, required this.repository, required this.cards, required this.scope, this.deck, this.onOpenNoteAt, this.clock});
+  /// Picks cards instead of managing them: these are ticked at first, "Done" gives back the ids that are ticked, and the suspended
+  /// cards are not shown.
+  final Set<String>? picking;
+
+  const CardBrowser({super.key, required this.repository, required this.cards, required this.scope, this.deck, this.onOpenNoteAt, this.clock, this.picking});
 
   @override
   State<CardBrowser> createState() => _CardBrowserState();
@@ -67,7 +71,8 @@ class _CardBrowserState extends State<CardBrowser> {
   List<DeckChoice> _empty = const [], _targets = const [];
   late String? _deck = widget.deck;
   var _query = '';
-  final _selected = <String>{};
+  late final _selected = <String>{...?widget.picking};
+  bool get _picking => widget.picking != null;
   StreamSubscription<void>? _sub;
   var _loading = 0;
 
@@ -104,7 +109,7 @@ class _CardBrowserState extends State<CardBrowser> {
       final deck = names[group] ??= lost ? tr('Deleted notes') : deckName(group, titles, info);
       final gone = group.startsWith(CardRepository.handPrefix) && !info.containsKey(group);
       if (!lost && !gone && CardRepository.deckRowId(group) != null) targets[group] = deck;
-      if (!widget.scope.hasDeck(group, info[group])) continue;
+      if (!widget.scope.hasDeck(group, info[group]) || (_picking && (meta[c.id]?.suspended ?? false))) continue;
       final title = MasteryIndex.isNoteSource(c.source) ? titles[c.source] : null;
       final (front, back) = c.card.faces;
       final region = RegionCard.of(c.card);
@@ -210,7 +215,9 @@ class _CardBrowserState extends State<CardBrowser> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: PopupMenuButton<String>(
+      trailing: _picking
+          ? null
+          : PopupMenuButton<String>(
         key: ValueKey('card-menu-$id'),
         tooltip: tr('More'),
         onSelected: (v) => switch (v) {
@@ -228,7 +235,7 @@ class _CardBrowserState extends State<CardBrowser> {
           const PopupMenuItem(key: ValueKey('card-delete'), value: 'delete', child: Text('Delete')),
         ],
       ),
-      onTap: () => _selected.isEmpty ? _edit(l) : setState(() => _selected.contains(id) ? _selected.remove(id) : _selected.add(id)),
+      onTap: () => _selected.isEmpty && !_picking ? _edit(l) : setState(() => _selected.contains(id) ? _selected.remove(id) : _selected.add(id)),
       onLongPress: () => setState(() => _selected.add(id)),
     );
   }
@@ -246,16 +253,21 @@ class _CardBrowserState extends State<CardBrowser> {
     final deckValue = _deck == null || (_deck == CardBrowser.deletedNotes ? hasLost : decks.any((d) => d.key == _deck)) ? _deck : null;
     return Scaffold(
       appBar: AppBar(
-        leading: _selected.isEmpty ? null : IconButton(key: const ValueKey('browser-unselect'), tooltip: tr('Cancel'), icon: const Icon(Symbols.close), onPressed: () => setState(_selected.clear)),
-        title: Text.verbatim(_selected.isEmpty ? tr('All cards') : tr('{n} selected', {'n': _selected.length}), overflow: TextOverflow.ellipsis),
+        leading: _selected.isEmpty || _picking ? null : IconButton(key: const ValueKey('browser-unselect'), tooltip: tr('Cancel'), icon: const Icon(Symbols.close), onPressed: () => setState(_selected.clear)),
+        title: Text.verbatim(_selected.isEmpty ? (_picking ? tr('Pick cards') : tr('All cards')) : tr('{n} selected', {'n': _selected.length}), overflow: TextOverflow.ellipsis),
         actions: [
-          if (_selected.isEmpty) IconButton(key: const ValueKey('browser-new-card'), tooltip: tr('New card'), icon: const Icon(Symbols.add), onPressed: _new),
+          if (_selected.isEmpty && !_picking) IconButton(key: const ValueKey('browser-new-card'), tooltip: tr('New card'), icon: const Icon(Symbols.add), onPressed: _new),
           IconButton(
               key: const ValueKey('browser-select-all'),
               tooltip: tr('Select all'),
               icon: const Icon(Symbols.select_all),
               onPressed: shown.isEmpty ? null : () => setState(() => _selected.addAll([for (final l in shown) l.card.id]))),
-          if (_selected.isNotEmpty) ...[
+          if (_picking)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: FilledButton(key: const ValueKey('browser-pick-done'), onPressed: () => Navigator.pop(context, {..._selected}), child: const Text('Done')),
+            ),
+          if (_selected.isNotEmpty && !_picking) ...[
             IconButton(
                 key: const ValueKey('browser-suspend'),
                 tooltip: allSuspended ? tr('Unsuspend') : tr('Suspend'),
@@ -289,7 +301,7 @@ class _CardBrowserState extends State<CardBrowser> {
                   ],
                   onChanged: (v) => setState(() {
                     _deck = v;
-                    _selected.clear(); // (what is not shown is not acted on)
+                    if (!_picking) _selected.clear(); // (what is not shown is not acted on)
                   }),
                 ),
               ]),

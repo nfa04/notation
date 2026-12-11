@@ -66,6 +66,9 @@ class CourseHeader extends StatefulWidget {
 
 class _CourseHeaderState extends State<CourseHeader> {
   int? _due;
+
+  /// How many cards a practice exam could ask.
+  int _cards = 0;
   Set<String> _decks = const {};
   DayEvent? _lecture;
   StreamSubscription<void>? _sub;
@@ -93,11 +96,12 @@ class _CourseHeaderState extends State<CourseHeader> {
 
   Future<void> _load() async {
     final cards = widget.cards;
-    var due = 0;
+    var due = 0, count = 0;
     var decks = const <String>{};
     if (cards != null) {
       decks = await _decksHere(cards);
       due = await cards.dueCount(now: _now(), decks: decks);
+      if (widget.exams != null) count = (await examPool(cards, noteIds: widget.noteIds, decks: decks)).length;
     }
     DayEvent? lecture;
     final events = widget.events;
@@ -114,20 +118,14 @@ class _CourseHeaderState extends State<CourseHeader> {
     if (!mounted) return;
     setState(() {
       _due = due;
+      _cards = count;
       _decks = decks;
       _lecture = lecture;
     });
   }
 
-  /// The decks of this course, as the learning hub has them: the decks given to it, and those of its notes that were given to no other.
-  Future<Set<String>> _decksHere(CardRepository cards) async {
-    final info = await cards.decks();
-    final course = widget.course.folderId;
-    return {
-      for (final id in widget.noteIds) if (info[id]?.course == null) id,
-      for (final MapEntry(:key, :value) in info.entries) if (value.course == course) key,
-    };
-  }
+  /// The decks of this course, as the learning hub has them.
+  Future<Set<String>> _decksHere(CardRepository cards) async => courseDecks(await cards.decks(), widget.course.folderId, widget.noteIds);
 
   /// How well the notes of the course are known today, or that nothing was tested yet; follows the index as it is made again.
   Widget _recall(BuildContext context, TextStyle quiet) => ListenableBuilder(
@@ -206,26 +204,28 @@ class _CourseHeaderState extends State<CourseHeader> {
                 ]),
               ),
             // the cards
-            if (widget.cards != null && (_due ?? 0) > 0)
+            if (widget.cards != null && ((_due ?? 0) > 0 || (widget.exams != null && _cards > 0)))
               SizedBox(
                 width: math.min(200, box.maxWidth),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Cards', style: quiet),
-                  Text.verbatim(trCount(_due!, '{n} card to review', '{n} cards to review'), key: const ValueKey('course-cards-due')),
-                  const SizedBox(height: 4),
-                  FilledButton.tonal(
-                    key: const ValueKey('course-review'),
-                    onPressed: () async {
-                      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, decks: _decks, clock: widget.clock)));
-                      _load();
-                    },
-                    child: const Text('Review'),
-                  ),
+                  if ((_due ?? 0) > 0) ...[
+                    Text.verbatim(trCount(_due!, '{n} card to review', '{n} cards to review'), key: const ValueKey('course-cards-due')),
+                    const SizedBox(height: 4),
+                    FilledButton.tonal(
+                      key: const ValueKey('course-review'),
+                      onPressed: () async {
+                        await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, decks: _decks, clock: widget.clock)));
+                        _load();
+                      },
+                      child: const Text('Review'),
+                    ),
+                  ],
                   if (widget.exams != null)
                     TextButton(
                       key: const ValueKey('course-mock-exam'),
                       onPressed: () => startMockExam(context,
-                          course: c, title: tr('Practice exam: {name}', {'name': widget.name}), noteIds: widget.noteIds, cards: widget.cards!, exams: widget.exams!, courses: widget.courses, tools: widget.examTools, clock: widget.clock),
+                          course: c, title: tr('Practice exam: {name}', {'name': widget.name}), noteIds: widget.noteIds, decks: _decks, cards: widget.cards!, exams: widget.exams!, courses: widget.courses, tools: widget.examTools, clock: widget.clock),
                       child: const Text('Practice exam'),
                     ),
                 ]),

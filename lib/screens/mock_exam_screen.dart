@@ -6,6 +6,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../ai/flashcards.dart';
 import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
+import '../data/learning_repository.dart';
+import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/course.dart';
@@ -15,6 +17,7 @@ import '../review/mastery.dart' show MasteryIndex;
 import '../review/mastery_repository.dart';
 import '../review/mock_paper.dart';
 import '../review/study_generate.dart' show StudyMaterialMaker;
+import 'exam_questions.dart';
 import 'card_picture.dart';
 import 'study_card.dart' show CardFaceText;
 
@@ -56,14 +59,16 @@ Future<T?> _busy<T>(BuildContext context, String message, Future<T> work) async 
   }
 }
 
-/// Asks where the questions of a practice exam come from and how long it is, and starts one for the notes [noteIds] (the notes of a
-/// course): its cards (the weak and overdue ones are the most likely), the pages of a past paper (a PDF note of the course), or
-/// questions an AI model writes from the notes. Nothing is started when there is nothing to ask.
+/// Asks where the questions of a practice exam come from and how long it is, and starts one for the notes [noteIds] (the notes of
+/// the course [course]) and the decks [decks]: their cards (the weak and overdue ones are the most likely), the pages of a past paper
+/// (a PDF note), questions an AI model writes from the notes, or cards picked and written by hand. When there is nothing to choose
+/// from, the questions are chosen by hand.
 Future<void> startMockExam(
   BuildContext context, {
-  required Course course,
+  Course? course,
   required String title,
-  required List<String> noteIds,
+  List<String> noteIds = const [],
+  Set<String> decks = const {},
   required CardRepository cards,
   required MockExamRepository exams,
   required CourseRepository courses,
@@ -71,7 +76,7 @@ Future<void> startMockExam(
   DateTime Function()? clock,
 }) async {
   final now = (clock ?? DateTime.now)();
-  final all = [for (final id in noteIds) ...await cards.all(source: id, suspended: false)];
+  final all = await examPool(cards, noteIds: noteIds, decks: decks);
   final papers = tools.papers == null ? const <PaperNote>[] : await tools.papers!.pdfNotes(noteIds);
   final maker = tools.maker != null && tools.maker!.ready ? tools.maker : null;
   if (!context.mounted) return;
@@ -80,10 +85,8 @@ Future<void> startMockExam(
     if (papers.isNotEmpty) ExamSource.paper,
     if (maker != null && noteIds.isNotEmpty) ExamSource.assistant,
   ];
-  if (sources.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('A practice exam needs at least two cards from the notes of this course.'))));
-    return;
-  }
+  Future<void> byHand() => editExamQuestions(context, cards: cards, exams: exams, courses: courses, tools: tools, courseId: course?.folderId, title: title, clock: clock);
+  if (sources.isEmpty) return byHand();
   var source = sources.first;
   int defaultCount(ExamSource x) => x == ExamSource.cards ? [5, 10, 20, 30].lastWhere((n) => n <= all.length, orElse: () => all.length.clamp(2, 5)) : 5;
   var count = defaultCount(source);
@@ -102,6 +105,7 @@ Future<void> startMockExam(
   }
 
   if (source == ExamSource.paper) usePaper(paper);
+  var picking = false;
   final go = await showDialog<bool>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -134,7 +138,7 @@ Future<void> startMockExam(
           ],
           Text(
               switch (source) {
-                ExamSource.cards => 'Questions are cards of this course, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.',
+                ExamSource.cards => 'Questions are cards you already have, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.',
                 ExamSource.paper => 'Each page of the paper is a question. You answer with a clock running (on paper, or type notes), then mark each page yourself against the mark scheme. The pages you miss stay as cards.',
                 ExamSource.assistant => 'The assistant writes exam questions from the notes of this course, with a model answer for each. The ones you miss stay as cards.',
               },
@@ -180,6 +184,15 @@ Future<void> startMockExam(
             max: 180,
             onChanged: (v) => setState(() => minutes = v.round()),
           ),
+          TextButton.icon(
+            key: const ValueKey('exam-by-hand'),
+            icon: const Icon(Symbols.edit_note),
+            label: const Text('Choose or write the questions'),
+            onPressed: () {
+              picking = true;
+              Navigator.pop(context, false);
+            },
+          ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -188,6 +201,7 @@ Future<void> startMockExam(
       ),
     ),
   );
+  if (picking && context.mounted) return byHand();
   if (go != true || !context.mounted) return;
 
   final ids = <String>[];
@@ -231,19 +245,86 @@ Future<void> startMockExam(
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': e})), duration: const Duration(seconds: 8)));
     return;
   }
-  if (!context.mounted) return;
+  // (what was made for the exam is kept in it too: a retake makes it again after the right ones were taken away)
+  final inline = {for (final c in (await cards.byIds(made)).values) c.id: ExamQuestion(c.source, c.card)};
   final exam = MockExam(
-    id: now.microsecondsSinceEpoch.toRadixString(36),
-    courseId: course.folderId,
+    id: LearningRepository.newId(),
+    courseId: course?.folderId,
     title: title,
     minutes: minutes,
     cardIds: ids,
     made: made,
+    inline: inline,
     startedAt: now,
   );
   await exams.save(exam);
   if (!context.mounted) return;
-  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, mastery: tools.mastery, clock: clock)));
+  await openMockExam(context, exam: exam, cards: cards, exams: exams, courses: courses, tools: tools, clock: clock);
+}
+
+/// Opens an exam that is under way, to be marked, or marked.
+Future<void> openMockExam(BuildContext context,
+        {required MockExam exam, required CardRepository cards, required MockExamRepository exams, required CourseRepository courses, ExamTools tools = const ExamTools(), DateTime Function()? clock}) =>
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => MockExamScreen(exam: exam, cards: cards, exams: exams, courses: courses, mastery: tools.mastery, clock: clock)));
+
+/// Draws the page of a picture question again, when its picture is not on this device (null: it cannot be).
+Future<Flashcard?> _redraw(ExamTools tools, CardRepository cards, RegionCard region) async {
+  final note = region.note, page = region.page;
+  if (tools.papers == null || note == null || page == null) return null;
+  final drawn = await tools.papers!.pages(note, page, page);
+  if (drawn.isEmpty) return null;
+  final p = drawn.single;
+  final picture = await cards.putPicture(p.png, width: p.width, height: p.height);
+  return RegionCard(picture: picture, width: p.width, height: p.height, note: note, page: page).card(answer: tr('Check your answer against the mark scheme.'));
+}
+
+/// Takes the same questions again (those of [exam], which keeps its result) and opens the new exam.
+Future<void> retakeMockExam(BuildContext context,
+    {required MockExam exam, required CardRepository cards, required MockExamRepository exams, required CourseRepository courses, ExamTools tools = const ExamTools(), DateTime Function()? clock}) async {
+  final again = await composeExam(cards, exams,
+      from: exam,
+      picks: await examPicks(cards, exam),
+      title: exam.title,
+      minutes: exam.minutes,
+      writtenDeck: tr('Practice exam questions'),
+      now: (clock ?? DateTime.now)(),
+      redraw: (region) => _redraw(tools, cards, region));
+  if (!context.mounted) return;
+  if (again == null) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('None of the questions of this exam are left.'))));
+    return;
+  }
+  await openMockExam(context, exam: again, cards: cards, exams: exams, courses: courses, tools: tools, clock: clock);
+}
+
+/// Picks and writes the questions of [exam], or of a new one (for the course [courseId], titled [title]), and opens a new one. An
+/// exam not handed in is changed; one handed in stays as it is and a new one is taken.
+Future<void> editExamQuestions(BuildContext context,
+    {MockExam? exam,
+    required CardRepository cards,
+    required MockExamRepository exams,
+    required CourseRepository courses,
+    ExamTools tools = const ExamTools(),
+    String? courseId,
+    String title = '',
+    DateTime Function()? clock}) async {
+  final picks = exam == null ? const <ExamPick>[] : await examPicks(cards, exam);
+  if (!context.mounted) return;
+  final inPlace = exam != null && !exam.finished;
+  final chosen = await Navigator.push<({List<ExamPick> picks, int minutes})>(context,
+      MaterialPageRoute(builder: (_) => ExamQuestionsScreen(repository: NoteRepository(cards.database), cards: cards, picks: picks, minutes: exam?.minutes, start: !inPlace)));
+  if (chosen == null || !context.mounted) return;
+  final out = await composeExam(cards, exams,
+      from: exam,
+      picks: chosen.picks,
+      title: exam?.title ?? title,
+      minutes: chosen.minutes,
+      courseId: courseId,
+      writtenDeck: tr('Practice exam questions'),
+      now: (clock ?? DateTime.now)(),
+      redraw: (region) => _redraw(tools, cards, region));
+  if (out == null || inPlace || !context.mounted) return;
+  await openMockExam(context, exam: out, cards: cards, exams: exams, courses: courses, tools: tools, clock: clock);
 }
 
 /// A practice exam: first the questions with the clock, then marking each answer against its card, then the result. The cards you got
@@ -272,6 +353,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
   final _left = ValueNotifier<Duration>(Duration.zero);
   final _answer = TextEditingController();
   bool _applied = false;
+  bool _loaded = false;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -297,6 +379,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
     if (!mounted) return;
     setState(() {
       _byId = {for (final c in all) if (wanted.contains(c.id)) c.id: c};
+      _loaded = true;
       _answer.text = _exam.answers[_id] ?? '';
     });
   }
@@ -359,9 +442,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
       await widget.cards.review(card, mark == Mark.wrong ? Recall.again : Recall.hard, now: now);
     }
     // (questions made for this exam that were right need no card: only the mistakes stay)
-    for (final id in _exam.made) {
-      if (_exam.marks[id] == Mark.right) await widget.cards.remove(id);
-    }
+    await removeRightQuestions(widget.cards, _exam);
     final course = widget.courses.of(_exam.courseId);
     if (course != null) {
       final part = Assessment(
@@ -398,7 +479,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final n = _exam.cardIds.length;
-    if (_byId.isEmpty && n > 0) return Scaffold(appBar: AppBar(title: Text.verbatim(_exam.title)), body: const Center(child: CircularProgressIndicator.adaptive()));
+    if (!_loaded && n > 0) return Scaffold(appBar: AppBar(title: Text.verbatim(_exam.title)), body: const Center(child: CircularProgressIndicator.adaptive()));
     if (_exam.marked) return _result(context);
     final marking = _exam.finished;
     final card = _byId[_id];
@@ -447,13 +528,18 @@ class _MockExamScreenState extends State<MockExamScreen> {
             decoration: InputDecoration(labelText: tr('Your answer'), border: const OutlineInputBorder()),
           ),
           Row(children: [
-            TextButton.icon(
-              key: const ValueKey('exam-flag'),
-              icon: Icon(_exam.flagged.contains(_id) ? Symbols.flag : Symbols.outlined_flag),
-              label: const Text('Come back to this'),
-              onPressed: () => setState(() => _exam = _exam.copyWith(flagged: _exam.flagged.contains(_id) ? ({..._exam.flagged}..remove(_id)) : {..._exam.flagged, _id})),
+            // (the button gives way to the arrows on a narrow phone)
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const ValueKey('exam-flag'),
+                  icon: Icon(_exam.flagged.contains(_id) ? Symbols.flag : Symbols.outlined_flag),
+                  label: const Text('Come back to this'),
+                  onPressed: () => setState(() => _exam = _exam.copyWith(flagged: _exam.flagged.contains(_id) ? ({..._exam.flagged}..remove(_id)) : {..._exam.flagged, _id})),
+                ),
+              ),
             ),
-            const Spacer(),
             IconButton(tooltip: tr('Previous'), icon: const Icon(Symbols.chevron_left), onPressed: _at > 0 ? () => _go(_at - 1) : null),
             IconButton(tooltip: tr('Next'), icon: const Icon(Symbols.chevron_right), onPressed: _at < n - 1 ? () => _go(_at + 1) : null),
           ]),
@@ -508,7 +594,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(switch (_exam.marks[id]!) { Mark.right => Symbols.check_circle, Mark.partly => Symbols.contrast, Mark.wrong => Symbols.cancel }),
-            title: Text.verbatim(_byId[id]?.card.faces.$1.replaceAll(RegExp(r'[*_`]'), '') ?? tr('This card was deleted.'), maxLines: 2, overflow: TextOverflow.ellipsis),
+            title: Text.verbatim((_byId[id]?.card ?? _exam.inline[id]?.card)?.faces.$1.replaceAll(RegExp(r'[*_`]'), '') ?? tr('This card was deleted.'), maxLines: 2, overflow: TextOverflow.ellipsis),
           ),
         const SizedBox(height: 16),
         FilledButton(key: const ValueKey('exam-done'), onPressed: () => Navigator.pop(context), child: const Text('Done')),
