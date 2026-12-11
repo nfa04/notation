@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../data/card_repository.dart';
+import '../../data/learning_repository.dart';
 import '../../data/note_repository.dart';
 import '../../graph/graph_service.dart';
 import '../../graph/study.dart';
@@ -13,12 +14,14 @@ import '../../review/kept_graphs.dart';
 import '../../review/mastery.dart';
 import '../../review/mastery_repository.dart';
 import '../../review/mastery_service.dart';
+import '../../review/routine.dart';
 import '../../review/study_planner.dart';
 import '../../review/topic_places.dart';
 import '../graph_study.dart';
 import '../mastery_widgets.dart';
 import '../practise.dart';
 import '../review_view.dart';
+import '../routine_editor.dart';
 import '../study_session_screen.dart';
 import 'common.dart';
 
@@ -135,6 +138,10 @@ class _HubTodayTabState extends State<HubTodayTab> {
         ),
       ..._weakest(context),
       if (due == 0 && session == null && (widget.cards == null || decks != null)) HubQuiet(tr('Nothing is due today.'), key: const ValueKey('hub-nothing-due')),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(key: const ValueKey('hub-routines'), onPressed: () => openRoutines(context, RoutineRepository(LearningRepository(widget.repository.database))), icon: const Icon(Symbols.checklist), label: Text('Routines')),
+      ),
     ];
   }
 
