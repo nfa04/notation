@@ -50,6 +50,8 @@ class NoteAi {
 
   NoteAi(this._notes, this.ai);
 
+  NoteRepository get notes => _notes;
+
   /// A fingerprint of the text of the note now, to tell that it changed after something was made from it.
   Future<int> currentHash(String noteId) async => NoteSorter.hashOf((await chunksOfNote(_notes, noteId)).map((c) => c.text).join('\n'));
 
@@ -136,19 +138,7 @@ class NoteAi {
       case NoteAiKind.studyGuide:
         return (AiTask.studyGuide.template.fill(values), 900);
       case NoteAiKind.quiz:
-        return (
-          AiTask.noteQuiz.template.fill(values,
-              format: 'Write each question exactly like this:\n'
-                  'Q: the question\n'
-                  'A) first choice\n'
-                  'B) second choice\n'
-                  'C) third choice\n'
-                  'D) fourth choice\n'
-                  'Answer: the letter of the right choice\n'
-                  'Why: one sentence\n'
-                  'Put a blank line between questions. Only one choice is right. Write nothing else.'),
-          900,
-        );
+        return (noteQuizPrompt(passages, 6), 900);
       case NoteAiKind.actions:
         return (
           AiTask.noteTasks.template.fill(values,
@@ -231,6 +221,18 @@ Presentation parseSlides(String text) {
 }
 
 // ---- quiz ----------------------------------------------------------------------------
+
+/// The request for [count] multiple-choice questions on [passages] (the answer is read by [parseQuiz]).
+AiPrompt noteQuizPrompt(String passages, int count) => AiTask.noteQuiz.template.fill({'passages': passages, 'count': '$count'},
+    format: 'Write each question exactly like this:\n'
+        'Q: the question\n'
+        'A) first choice\n'
+        'B) second choice\n'
+        'C) third choice\n'
+        'D) fourth choice\n'
+        'Answer: the letter of the right choice\n'
+        'Why: one sentence\n'
+        'Put a blank line between questions. Only one choice is right. Write nothing else.');
 
 /// A multiple-choice question of a generated quiz, with the reason the right choice is right.
 class QuizQuestion {

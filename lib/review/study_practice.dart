@@ -20,9 +20,15 @@ abstract class StudyFactSource {
   /// The facts of every kept graph that has them, with where each is from.
   Future<List<FactSpot>> facts();
 
-  /// Opens the quiz on [facts] (called [title]).
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery});
+  /// Whether the quiz of [key] was made before and can be opened again.
+  Future<bool> kept(String key);
+
+  /// Opens the quiz on [facts] (called [title]); with a [key] the one made for it before, and one made now is kept for it.
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery, String? key});
 }
+
+/// What a quiz of the step [from]..[to] of the part [unitId] of the plan [planId] is kept for.
+String quizKeyOf(String planId, String unitId, [double from = 0, double to = 1]) => 'plan:$planId:$unitId:${from.toStringAsFixed(4)}:${to.toStringAsFixed(4)}';
 
 /// A part needs at least this many facts for a quiz.
 const quizFacts = 3;

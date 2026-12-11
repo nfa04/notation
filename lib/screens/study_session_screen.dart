@@ -7,10 +7,12 @@ import 'package:flutter_math_fork/flutter_math.dart' show Math;
 
 import '../algebra/mistake_card.dart';
 import '../data/card_repository.dart';
+import '../graph/study.dart' show StudyFact;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/study_generate.dart';
 import '../review/study_material.dart';
+import '../review/study_practice.dart';
 import '../review/study_planner.dart';
 import '../review/study_progress.dart';
 import 'study_progress_widgets.dart';
@@ -127,14 +129,17 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   /// The quiz of the step [item] of [unit]'s quiz (see [SessionItem.from]).
   Future<void> _quiz(StudyUnit unit, UnitMaterial? material, SessionItem item) async {
     if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
-    final facts = await _planner.factsOf(unit, material: material, from: item.from, to: item.to);
+    final key = quizKeyOf(widget.planId, unit.id, item.from, item.to);
+    // (a quiz made for this step before is taken again, also when none could be made now)
+    final kept = await _planner.facts!.kept(key);
+    final facts = kept ? const <StudyFact>[] : await _planner.factsOf(unit, material: material, from: item.from, to: item.to);
     if (!mounted) return;
-    if (facts.isEmpty) {
+    if (!kept && facts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('There is nothing to make a quiz of now: it needs a summary of this part, its flashcards or its facts in a knowledge graph, and an AI model.')));
       return;
     }
-    await _planner.facts!.quiz(context, itemText(item, unit), facts, cards: widget.cards);
+    await _planner.facts!.quiz(context, itemText(item, unit), facts, cards: widget.cards, key: key);
   }
 
   ({double before, double now, PlanProgress progress})? _gain;

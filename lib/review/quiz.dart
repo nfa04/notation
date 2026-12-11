@@ -21,7 +21,7 @@ String _text(Object? v) => v is String ? v : '';
 
 /// A saved quiz (the header row of its group `q:<id>`).
 class Quiz {
-  static const hand = 'hand', fromNote = 'note', generated = 'generated', imported = 'import';
+  static const hand = 'hand', fromNote = 'note', generated = 'generated', imported = 'import', plan = 'plan', graph = 'graph';
 
   final String id;
   final String name;
@@ -29,15 +29,18 @@ class Quiz {
   /// The folder of the course it belongs to; null: none named (it then counts for the courses of the notes of its questions).
   final String? courseId;
 
-  /// Where it came from: [hand], [fromNote], [generated] or [imported].
+  /// Where it came from: [hand], [fromNote], [generated], [imported], a study [plan] or a knowledge [graph].
   final String origin;
+
+  /// What it was made for (a step of a study session), so that opening that again finds it; null: nothing of the kind.
+  final String? key;
 
   /// Whether a question got wrong becomes a flashcard (only for questions that name a note).
   final bool wrongToCards;
 
-  const Quiz({required this.id, required this.name, this.courseId, this.origin = hand, this.wrongToCards = true});
+  const Quiz({required this.id, required this.name, this.courseId, this.origin = hand, this.key, this.wrongToCards = true});
 
-  Map<String, Object?> toData() => {'name': name, 'course': ?courseId, 'origin': origin, 'wrongToCards': wrongToCards};
+  Map<String, Object?> toData() => {'name': name, 'course': ?courseId, 'origin': origin, 'key': ?key, 'wrongToCards': wrongToCards};
 
   static Quiz fromItem(LearningItem i) {
     final d = i.data;
@@ -46,6 +49,7 @@ class Quiz {
       name: _text(d['name']),
       courseId: d['course'] is String ? d['course'] as String : null,
       origin: d['origin'] is String ? d['origin'] as String : hand,
+      key: d['key'] is String ? d['key'] as String : null,
       wrongToCards: d['wrongToCards'] != false,
     );
   }
@@ -202,11 +206,23 @@ class QuizRepository {
     return SavedQuiz(Quiz.fromItem(header), questions, attempts);
   }
 
+  /// The quiz made for [key] (see [Quiz.key]), the one taken last when there are several; null: none.
+  Future<String?> findByKey(String key) async {
+    final found = [for (final q in await all()) if (q.quiz.key == key && q.questions.isNotEmpty) q];
+    if (found.isEmpty) return null;
+    int taken(SavedQuiz q) => q.attempts.firstOrNull?.at.millisecondsSinceEpoch ?? 0;
+    found.sort((a, b) {
+      final c = taken(b).compareTo(taken(a));
+      return c != 0 ? c : a.quiz.id.compareTo(b.quiz.id);
+    });
+    return found.first.quiz.id;
+  }
+
   /// Makes a quiz with [questions] in the order given; the answer is its id.
-  Future<String> create({required String name, String? courseId, String origin = Quiz.hand, bool wrongToCards = true, List<QuizItem> questions = const []}) async {
+  Future<String> create({required String name, String? courseId, String origin = Quiz.hand, String? key, bool wrongToCards = true, List<QuizItem> questions = const []}) async {
     final id = LearningRepository.newId();
     final grp = LearningRepository.quizGroup(id);
-    await store.put(grp, 'quiz', Quiz(id: id, name: name, courseId: courseId, origin: origin, wrongToCards: wrongToCards).toData(), id: id);
+    await store.put(grp, 'quiz', Quiz(id: id, name: name, courseId: courseId, origin: origin, key: key, wrongToCards: wrongToCards).toData(), id: id);
     for (final (i, q) in questions.indexed) {
       await store.put(grp, 'question', _clean(q.copyWith(order: i + 1.0).toData()));
     }

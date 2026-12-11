@@ -42,10 +42,13 @@ class _Facts implements StudyFactSource {
   bool get canQuiz => true;
 
   @override
+  Future<bool> kept(String key) async => false;
+
+  @override
   Future<List<FactSpot>> facts() async => [(noteId: noteId, page: 2, fact: StudyFact('ATP', 'ATP carries energy', noteId: noteId, page: 2))];
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) async => quizzes.add(title);
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery, String? key}) async => quizzes.add(title);
 }
 
 void main() {

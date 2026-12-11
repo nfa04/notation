@@ -3,25 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../../ai/note_ai.dart';
 import '../../data/card_repository.dart';
 import '../../data/learning_repository.dart';
-import '../../data/note_data.dart';
 import '../../data/note_repository.dart';
 import '../../graph/graph_service.dart';
-import '../../graph/study.dart' show Grade, gradePrompt, parseGrade;
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
 import '../../review/course.dart';
 import '../../review/mastery_repository.dart';
 import '../../review/quiz.dart';
-import '../note_ai_sheet.dart';
+import '../../review/quiz_import.dart';
 import '../quiz_editor.dart';
+import '../quiz_generate_dialog.dart';
+import '../quiz_launch.dart';
 import '../quiz_runner.dart';
 import 'common.dart';
 
-/// The saved quizzes (written or taken over), and below them the ones kept with the notes by their assistant. Writing and answering them
-/// needs no AI.
+/// The saved quizzes (written, generated, or taken over from the ones the notes' assistant keeps); those made for study sessions and maps
+/// are folded away below the others. Writing and answering them needs no AI.
 class HubQuizzesTab extends StatefulWidget {
   final NoteRepository repository;
   final HubScope scope;
@@ -41,8 +40,8 @@ class HubQuizzesTab extends StatefulWidget {
 
 class _HubQuizzesTabState extends State<HubQuizzesTab> {
   late final _quizzes = QuizRepository(LearningRepository(widget.repository.database));
-  List<NoteAiRow>? _rows;
   List<SavedQuiz>? _saved;
+  var _imported = false;
   StreamSubscription<void>? _changes;
   var _query = '';
 
@@ -51,7 +50,6 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
     super.initState();
     _changes = _quizzes.changes.listen((_) => unawaited(_loadSaved()));
     unawaited(_load());
-    unawaited(_loadSaved());
   }
 
   @override
@@ -60,9 +58,15 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
     super.dispose();
   }
 
+  /// Takes over the quizzes kept with notes first, so that they are in the list.
   Future<void> _load() async {
-    final rows = await widget.repository.ai.ofKind(NoteAiKind.quiz.id);
-    if (mounted) setState(() => _rows = rows);
+    try {
+      await importNoteQuizzes(_quizzes, widget.repository);
+    } catch (e) {
+      debugPrint('taking over the quizzes of the notes failed: $e'); // (the saved ones are listed all the same)
+    }
+    _imported = true;
+    await _loadSaved();
   }
 
   Future<void> _loadSaved() async {
@@ -82,16 +86,11 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
     return q.questions.any((x) => x.noteId != null && widget.scope.hasNote(x.noteId!));
   }
 
-  QuizMarker? get _marker {
-    final graphs = widget.graphs;
-    if (graphs == null || !graphs.canStudy) return null;
-    return (question, expected, answer) async {
-      Grade? grade;
-      for (var i = 0; i < 2 && grade == null; i++) {
-        grade = parseGrade(await graphs.studyComplete(gradePrompt(question, expected, answer), maxTokens: 300));
-      }
-      return grade;
-    };
+  QuizMarker? get _marker => widget.graphs?.canStudy == true ? quizMarker(widget.graphs!.studyComplete) : null;
+
+  Future<void> _generate() async {
+    final id = await showQuizGenerator(context, repository: widget.repository, graphs: widget.graphs!, scope: widget.scope, cards: widget.cards);
+    if (id != null && mounted) await _edit(id);
   }
 
   Future<void> _write() async {
@@ -129,66 +128,66 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
         HubToolbar(
           name: 'quizzes',
           onSearch: (q) => setState(() => _query = q),
-          newButton: HubNewButton(name: 'quizzes', ways: [(key: 'hub-new-quiz', icon: Symbols.edit, label: tr('New quiz'), onPressed: _write)]),
+          newButton: HubNewButton(name: 'quizzes', ways: [
+            (key: 'hub-new-quiz', icon: Symbols.edit, label: tr('New quiz'), onPressed: _write),
+            if (widget.graphs?.canStudy == true) (key: 'hub-generate-quiz', icon: Symbols.auto_awesome, label: tr('Generate a quiz'), onPressed: _generate),
+          ]),
         ),
         ..._list(context),
       ]);
 
   List<Widget> _list(BuildContext context) {
-    final rows = _rows, saved = _saved;
-    if (!widget.scope.loaded || rows == null || saved == null) return const [Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator.adaptive()))];
-    // (a locked note shows nothing of itself, and a deleted one is not in the list)
-    final titles = {for (final n in widget.scope.notes) if (!n.locked) n.id: n.shownTitle};
-    final fromNotes = [
-      for (final r in rows)
-        if (titles.containsKey(r.noteId) && widget.scope.hasNote(r.noteId)) (row: r, title: titles[r.noteId]!, questions: parseQuiz(r.content)),
-    ]..removeWhere((q) => q.questions.isEmpty);
-    final mine = [for (final q in saved) if (_inScope(q)) q];
-    if (mine.isEmpty && fromNotes.isEmpty) {
-      return [HubQuiet(tr('No saved quizzes yet. Write one, or make one with Quiz in the assistant of a note.'), key: const ValueKey('hub-no-quizzes'))];
-    }
-    final shownMine = [for (final q in mine) if (hubMatches(q.quiz.name, _query)) q];
-    final shownNotes = [for (final q in fromNotes) if (hubMatches(q.title, _query)) q];
-    if (shownMine.isEmpty && shownNotes.isEmpty) return [HubQuiet(tr('Nothing matches'))];
-    final quiet = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final saved = _saved;
+    if (!widget.scope.loaded || !_imported || saved == null) return const [Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator.adaptive()))];
+    // (a locked note shows nothing of itself: not what was made of it either)
+    final locked = {for (final n in widget.scope.notes) if (n.locked) n.id};
+    final mine = [
+      for (final q in saved)
+        if (_inScope(q) && (q.quiz.origin == Quiz.hand || !q.questions.any((x) => locked.contains(x.noteId)))) q,
+    ];
+    if (mine.isEmpty) return [HubQuiet(tr('No saved quizzes yet. Write one, or make one with Quiz in the assistant of a note.'), key: const ValueKey('hub-no-quizzes'))];
+    final shown = [for (final q in mine) if (hubMatches(q.quiz.name, _query)) q];
+    if (shown.isEmpty) return [HubQuiet(tr('Nothing matches'))];
+    bool made(SavedQuiz q) => q.quiz.origin == Quiz.plan || q.quiz.origin == Quiz.graph;
+    final sessions = [for (final q in shown) if (made(q)) q];
     return [
-      for (final q in shownMine)
-        ListTile(
-          key: ValueKey('hub-saved-${q.quiz.id}'),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: const Icon(Symbols.quiz),
-          title: Text.verbatim(q.quiz.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text.verbatim(
-              [
-                trCount(q.questions.length, '{n} question', '{n} questions'),
-                if (q.attempts.isNotEmpty) tr('{right} of {total} right', {'right': q.attempts.first.right, 'total': q.attempts.first.total}),
-              ].join(' · '),
-              maxLines: 2,
-              style: quiet),
-          trailing: PopupMenuButton<String>(
-            key: ValueKey('hub-saved-menu-${q.quiz.id}'),
-            tooltip: tr('This quiz'),
-            onSelected: (v) => unawaited(_menu(v, q.quiz)),
-            itemBuilder: (context) => [
-              PopupMenuItem(key: const ValueKey('hub-quiz-edit'), value: 'edit', child: Text(tr('Edit'))),
-              PopupMenuItem(key: const ValueKey('hub-quiz-rename'), value: 'rename', child: Text(tr('Rename'))),
-              PopupMenuItem(key: const ValueKey('hub-quiz-delete'), value: 'delete', child: Text(tr('Delete'))),
-            ],
-          ),
-          onTap: () => _take(q.quiz.id),
-        ),
-      if (shownMine.isNotEmpty && shownNotes.isNotEmpty)
-        Padding(padding: const EdgeInsets.only(top: 16, bottom: 4), child: Text.verbatim(tr('Kept with notes'), style: Theme.of(context).textTheme.titleSmall)),
-      for (final q in shownNotes)
-        ListTile(
-          key: ValueKey('hub-quiz-${q.row.noteId}'),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: const Icon(Symbols.note_alt),
-          title: Text.verbatim(q.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text.verbatim('${trCount(q.questions.length, '{n} question', '{n} questions')} · ${MaterialLocalizations.of(context).formatMediumDate(q.row.createdAt)}', style: quiet),
-          trailing: const Icon(Symbols.chevron_right),
-          onTap: () => showSavedQuiz(context, title: q.title, questions: q.questions),
+      for (final q in shown)
+        if (!made(q)) _tile(context, q),
+      if (sessions.isNotEmpty)
+        ExpansionTile(
+          // (open while searching, so that what was found shows)
+          key: ValueKey('hub-quizzes-made-${_query.trim().isNotEmpty}'),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+          shape: const Border(),
+          initiallyExpanded: _query.trim().isNotEmpty,
+          title: Text.verbatim('${tr('From study sessions and maps')} (${sessions.length})', style: Theme.of(context).textTheme.titleSmall),
+          children: [for (final q in sessions) _tile(context, q)],
         ),
     ];
   }
+
+  Widget _tile(BuildContext context, SavedQuiz q) => ListTile(
+        key: ValueKey('hub-saved-${q.quiz.id}'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: const Icon(Symbols.quiz),
+        title: Text.verbatim(q.quiz.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text.verbatim(
+            [
+              trCount(q.questions.length, '{n} question', '{n} questions'),
+              if (q.attempts.isNotEmpty) tr('{right} of {total} right', {'right': q.attempts.first.right, 'total': q.attempts.first.total}),
+            ].join(' · '),
+            maxLines: 2,
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        trailing: PopupMenuButton<String>(
+          key: ValueKey('hub-saved-menu-${q.quiz.id}'),
+          tooltip: tr('This quiz'),
+          onSelected: (v) => unawaited(_menu(v, q.quiz)),
+          itemBuilder: (context) => [
+            PopupMenuItem(key: const ValueKey('hub-quiz-edit'), value: 'edit', child: Text(tr('Edit'))),
+            PopupMenuItem(key: const ValueKey('hub-quiz-rename'), value: 'rename', child: Text(tr('Rename'))),
+            PopupMenuItem(key: const ValueKey('hub-quiz-delete'), value: 'delete', child: Text(tr('Delete'))),
+          ],
+        ),
+        onTap: () => _take(q.quiz.id),
+      );
 }

@@ -51,6 +51,9 @@ class GraphService extends ChangeNotifier {
     _editChanges = edits.learning.changes.listen(_edited);
   }
 
+  /// The notes the graphs are made of.
+  NoteRepository get notes => _notes;
+
   /// What the person changed in the graphs (see graph_edits.dart). Its calls take the [doc] of a graph.
   final GraphEditStore edits;
   late final StreamSubscription<Set<String>> _editChanges;

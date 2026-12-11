@@ -648,9 +648,12 @@ class _Facts implements StudyFactSource {
   bool get canQuiz => true;
 
   @override
+  Future<bool> kept(String key) async => false;
+
+  @override
   Future<List<FactSpot>> facts() async => spots;
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) async => asked.add((title, facts.length));
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery, String? key}) async => asked.add((title, facts.length));
 
 }

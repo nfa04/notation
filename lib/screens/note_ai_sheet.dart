@@ -9,9 +9,11 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 
 import 'add_to_note.dart';
+import 'quiz_launch.dart';
 import 'markdown_editor_page.dart';
 import '../ai/note_ai.dart';
 import '../ai/text_provider.dart';
+import '../data/card_repository.dart';
 import '../data/note_data.dart';
 import '../l10n/language.dart';
 import '../l10n/dates.dart';
@@ -20,7 +22,7 @@ import '../l10n/text.dart';
 /// What the AI can make of the whole note, listed: made once, kept with the note, shown from then on (made again on request).
 /// [prepare] runs before something is made, to have the note as it is now in the database. [onAddText] puts a text on the note,
 /// [onAddTask] adds a task to the calendar. [onEdited] is told when something here was an edit of the note (written by hand, or made over
-/// a text written by hand).
+/// a text written by hand). A quiz is opened in the quiz runner; with [cards] wrong answers become flashcards.
 Future<void> showNoteAiSheet(
   BuildContext context, {
   required NoteAi noteAi,
@@ -31,6 +33,7 @@ Future<void> showNoteAiSheet(
   AddToNote? onAddText,
   Future<void> Function(String title, DateTime? due)? onAddTask,
   VoidCallback? onEdited,
+  CardRepository? cards,
 }) =>
     showDialog<void>(
       context: context,
@@ -39,7 +42,7 @@ Future<void> showNoteAiSheet(
         insetPadding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited),
+          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards),
         ),
       ),
     );
@@ -54,8 +57,9 @@ class _NoteAiSheet extends StatefulWidget {
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
   final VoidCallback? onEdited;
+  final CardRepository? cards;
 
-  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, required this.prepare, this.onAddText, this.onAddTask, this.onEdited});
+  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards});
 
   @override
   State<_NoteAiSheet> createState() => _NoteAiSheetState();
@@ -88,7 +92,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
     if (first != null && !_started) {
       _started = true;
       if (_rows[first] != null) {
-        setState(() => _open = first);
+        _show(first);
       } else {
         _make(first);
       }
@@ -96,6 +100,17 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   }
 
   bool _started = false;
+
+  /// Shows what was made of [kind]: a quiz in the quiz runner, the others here.
+  void _show(NoteAiKind kind) {
+    final row = _rows[kind];
+    if (row == null) return;
+    if (kind == NoteAiKind.quiz) {
+      unawaited(openNoteQuiz(context, notes: widget.noteAi.notes, row: row, title: widget.title, cards: widget.cards, ai: widget.noteAi.ai));
+    } else {
+      setState(() => _open = kind);
+    }
+  }
 
   /// Writes the [kind] of the note by hand: from nothing, or over what is there.
   Future<void> _write(NoteAiKind kind) async {
@@ -141,7 +156,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       if (overOwn) widget.onEdited?.call();
       _rows[kind] = row;
       _stale[kind] = false;
-      if (mounted) setState(() => _open = kind);
+      if (mounted) _show(kind);
     } catch (e) {
       if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
     } finally {
@@ -264,7 +279,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
                 PopupMenuItem(value: 'delete', child: Text('Delete')),
               ],
             ),
-      onTap: row == null || busy ? null : () => setState(() => _open = kind),
+      onTap: row == null || busy ? null : () => _show(kind),
     );
   }
 }
@@ -296,7 +311,7 @@ class _Viewer extends StatelessWidget {
         child: Row(children: [
           IconButton(key: const ValueKey('note-ai-back'), tooltip: tr('Back'), icon: const Icon(Symbols.arrow_back), onPressed: onBack),
           Expanded(child: Text(kind.label, style: Theme.of(context).textTheme.titleSmall)),
-          if (kind != NoteAiKind.quiz) IconButton(key: const ValueKey('note-ai-edit'), tooltip: tr('Edit'), icon: const Icon(Symbols.edit), onPressed: onEdit),
+          IconButton(key: const ValueKey('note-ai-edit'), tooltip: tr('Edit'), icon: const Icon(Symbols.edit), onPressed: onEdit),
           if (MediaQuery.sizeOf(context).width < 500)
             IconButton(key: const ValueKey('note-ai-again'), tooltip: tr('Make it again'), onPressed: onAgain, icon: const Icon(Symbols.refresh))
           else
@@ -309,7 +324,6 @@ class _Viewer extends StatelessWidget {
         child: switch (kind) {
           // (a text written by hand that has no slide or no task is shown as it is)
           NoteAiKind.presentation when parseSlides(row.content).slides.isNotEmpty => _SlidesView(presentation: parseSlides(row.content), fileName: title),
-          NoteAiKind.quiz => _QuizView(questions: parseQuiz(row.content)),
           NoteAiKind.actions when parseActions(row.content).isNotEmpty => _ActionsView(items: parseActions(row.content), onAddTask: onAddTask),
           _ => _TextView(text: row.content, title: kind.label, onAddText: onAddText),
         },
@@ -509,118 +523,6 @@ Future<Uint8List> renderSlide(Slide slide, String? deckTitle, int number, int co
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   return data!.buffer.asUint8List();
-}
-
-/// A saved quiz on its own (from the Learning hub): the questions are answered as in the note's assistant; no AI is needed.
-Future<void> showSavedQuiz(BuildContext context, {required String title, required List<QuizQuestion> questions}) => showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        clipBehavior: Clip.antiAlias,
-        insetPadding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720, maxHeight: 640),
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-              child: Row(children: [
-                Expanded(child: Text.verbatim(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
-                IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => Navigator.pop(context)),
-              ]),
-            ),
-            const Divider(height: 1),
-            Expanded(child: _QuizView(questions: questions)),
-          ]),
-        ),
-      ),
-    );
-
-class _QuizView extends StatefulWidget {
-  final List<QuizQuestion> questions;
-  const _QuizView({required this.questions});
-
-  @override
-  State<_QuizView> createState() => _QuizViewState();
-}
-
-class _QuizViewState extends State<_QuizView> {
-  int _i = 0;
-  int? _chosen;
-  int _right = 0;
-  bool _done = false;
-
-  void _again() => setState(() {
-        _i = 0;
-        _chosen = null;
-        _right = 0;
-        _done = false;
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    if (_done) {
-      return Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text.verbatim(tr('{right} of {total} right', {'right': _right, 'total': widget.questions.length}), key: const ValueKey('quiz-score'), style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 12),
-          FilledButton(key: const ValueKey('quiz-again'), onPressed: _again, child: const Text('Try again')),
-        ]),
-      );
-    }
-    final q = widget.questions[_i];
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text.verbatim(tr('Question {n} of {total}', {'n': _i + 1, 'total': widget.questions.length}), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-        const SizedBox(height: 8),
-        Text.verbatim(q.question, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 12),
-        Expanded(
-          child: ListView(children: [
-            for (var c = 0; c < q.choices.length; c++)
-              Card(
-                key: ValueKey('quiz-choice-$c'),
-                color: _chosen == null
-                    ? null
-                    : c == q.answer
-                        ? Colors.green.withValues(alpha: 0.25)
-                        : c == _chosen
-                            ? Colors.red.withValues(alpha: 0.2)
-                            : null,
-                child: ListTile(
-                  leading: Text.verbatim(String.fromCharCode(65 + c), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  title: Text.verbatim(q.choices[c]),
-                  onTap: _chosen != null
-                      ? null
-                      : () => setState(() {
-                            _chosen = c;
-                            if (c == q.answer) _right++;
-                          }),
-                ),
-              ),
-            if (_chosen != null && q.why.isNotEmpty)
-              Padding(padding: const EdgeInsets.all(8), child: Text.verbatim(q.why, key: const ValueKey('quiz-why'), style: TextStyle(fontStyle: FontStyle.italic, color: scheme.onSurfaceVariant))),
-          ]),
-        ),
-        if (_chosen != null)
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: FilledButton(
-              key: const ValueKey('quiz-next'),
-              onPressed: () => setState(() {
-                if (_i + 1 >= widget.questions.length) {
-                  _done = true;
-                } else {
-                  _i++;
-                  _chosen = null;
-                }
-              }),
-              child: Text(_i + 1 >= widget.questions.length ? 'Finish' : 'Next'),
-            ),
-          ),
-      ]),
-    );
-  }
 }
 
 class _ActionsView extends StatefulWidget {

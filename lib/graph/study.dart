@@ -119,55 +119,12 @@ Grade? parseGrade(String text) {
   return Grade(n, correct == null ? n >= 7 : const {'yes', 'true', 'ja'}.contains(correct), n >= 10 ? '' : feedback);
 }
 
-/// A question of a quiz, with how well it is known.
+/// A question and the answer it is judged against.
 class QuizQuestion {
   final String question;
   final String expected;
-  double weight = 0;
-  bool mastered = false;
 
   /// The fact the question was made from, when known.
   final StudyFact? fact;
   QuizQuestion(this.question, this.expected, {this.fact});
-}
-
-/// A quiz being taken: the weakest question that is not mastered comes next, and a grade raises the weight of its question
-/// (as in OpenKnowledgeBase: by half of the score, a correct answer or a weight over 0.95 masters it).
-class QuizSession {
-  final List<QuizQuestion> questions;
-  QuizQuestion? current;
-
-  QuizSession(List<Flashcard> made) : questions = [for (final c in made) QuizQuestion(c.front, c.back)] {
-    current = next();
-  }
-
-  QuizSession.cited(List<CitedCard> made) : questions = [for (final c in made) QuizQuestion(c.card.front, c.card.back, fact: c.fact)] {
-    current = next();
-  }
-
-  /// The question to ask after [current], or null when all are mastered.
-  QuizQuestion? next() {
-    QuizQuestion? best;
-    for (final q in questions) {
-      if (q.mastered || identical(q, current)) continue;
-      if (best == null || q.weight < best.weight) best = q;
-    }
-    return best ?? (current != null && !current!.mastered ? current : null);
-  }
-
-  /// Takes a grade for [q].
-  void record(QuizQuestion q, Grade g) {
-    q.weight = (q.weight + 0.5 * g.score / 10).clamp(0, 1).toDouble();
-    if (g.correct || q.weight > 0.95) {
-      q.mastered = true;
-      q.weight = 1;
-    }
-  }
-
-  void advance() => current = next();
-
-  /// How well the topic is known, 0 to 1.
-  double get overall => questions.isEmpty ? 0 : questions.map((q) => q.weight).reduce((a, b) => a + b) / questions.length;
-  int get masteredCount => questions.where((q) => q.mastered).length;
-  bool get done => questions.every((q) => q.mastered);
 }

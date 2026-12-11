@@ -1,7 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
-import '../ai/ai_prompt.dart';
 import '../ai/flashcards.dart';
 import '../data/card_repository.dart';
 import '../ai/text_provider.dart';
@@ -9,10 +8,14 @@ import '../graph/graph_model.dart';
 import '../graph/graph_service.dart';
 import '../graph/study.dart';
 import '../review/mastery_repository.dart';
+import '../review/quiz.dart';
+import '../review/quiz_generate.dart';
 import '../review/study_practice.dart';
 import '../ai/spaced_repetition.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import 'quiz_launch.dart';
+import 'quiz_runner.dart';
 import 'review_view.dart';
 
 /// The facts of the kept graphs (those made of facts), for the quizzes of study sessions. They are read again only when a graph changed.
@@ -52,8 +55,22 @@ class GraphStudyFacts implements StudyFactSource {
   }
 
   @override
-  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery}) =>
-      showGraphStudy(context, service: service, title: title, facts: facts, tool: StudyTool.quiz, cards: cards ?? this.cards, mastery: mastery ?? this.mastery);
+  Future<bool> kept(String key) async => await QuizRepository(service.edits.learning).findByKey(key) != null;
+
+  @override
+  Future<void> quiz(BuildContext context, String title, List<StudyFact> facts, {CardRepository? cards, MasteryRepository? mastery, String? key}) async {
+    var id = key == null ? null : await QuizRepository(service.edits.learning).findByKey(key);
+    if (!context.mounted) return;
+    if (id == null) {
+      if (!service.canStudy) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Studying needs an AI model: set one up in the Settings (on this device, or a service).'))));
+        return;
+      }
+      id = await makeQuiz(context, service, title, facts, count: facts.length <= 5 ? 5 : 8, origin: Quiz.plan, key: key);
+    }
+    if (id == null || !context.mounted) return;
+    await _runQuiz(Navigator.of(context), service, id, cards: cards ?? this.cards, mastery: mastery ?? this.mastery);
+  }
 }
 
 /// What a graded quiz answer leaves behind: a row of evidence at the place of the fact the question was made from (the score as a share of
@@ -149,27 +166,12 @@ class GraphStudy extends StatelessWidget {
                   ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text.verbatim(tr('Studying needs an AI model: set one up in the Settings (on this device, or a service).'))))
                   : TabBarView(physics: const NeverScrollableScrollPhysics(), children: [
                       if (withCards) _CardsTab(service: service, facts: facts, cards: cards!),
-                      _QuizTab(service: service, facts: facts, cards: cards, mastery: mastery),
+                      _QuizTab(service: service, title: title, facts: facts, cards: cards, mastery: mastery),
                     ]),
         ),
       ]),
     );
   }
-}
-
-/// What the AI wrote, for the facts in batches: the answers of each batch, in order, without a card twice, each with the fact it cites.
-Future<List<CitedCard>> _writeCards(GraphService service, List<StudyFact> facts, int count, AiPrompt Function(List<StudyFact>, int) prompt, AiCancel cancel) async {
-  final out = <CitedCard>[];
-  final batches = <List<StudyFact>>[for (var i = 0; i < facts.length; i += studyBatch) facts.sublist(i, i + studyBatch > facts.length ? facts.length : i + studyBatch)];
-  final per = (count / batches.length).ceil().clamp(1, 12);
-  for (final b in batches) {
-    if (cancel.cancelled || out.length >= count) break;
-    final answer = await service.studyComplete(prompt(b, per), maxTokens: 140 * per + 150, cancel: cancel);
-    for (final c in parseCitedCards(answer, b)) {
-      if (!out.any((o) => o.card.front == c.card.front)) out.add(c);
-    }
-  }
-  return out.take(count).toList();
 }
 
 class _CardsTab extends StatefulWidget {
@@ -204,7 +206,7 @@ class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin
       _error = null;
     });
     try {
-      final made = await _writeCards(widget.service, widget.facts, _count, cardsFromFactsPrompt, cancel);
+      final made = await writeCited(widget.service.studyComplete, widget.facts, _count, cardsFromFactsPrompt, cancel, budget: widget.service.ai?.contextChars ?? 6000);
       if (!mounted || cancel.cancelled) return;
       if (made.isEmpty) {
         setState(() {
@@ -269,182 +271,68 @@ class _Working extends StatelessWidget {
       );
 }
 
+/// Makes a quiz of the facts: written answers, which the runner can have the model check. It is kept as a saved quiz and opened.
 class _QuizTab extends StatefulWidget {
   final GraphService service;
+  final String title;
   final List<StudyFact> facts;
   final CardRepository? cards;
   final MasteryRepository? mastery;
-  const _QuizTab({required this.service, required this.facts, this.cards, this.mastery});
+  const _QuizTab({required this.service, required this.title, required this.facts, this.cards, this.mastery});
 
   @override
   State<_QuizTab> createState() => _QuizTabState();
 }
 
 class _QuizTabState extends State<_QuizTab> with AutomaticKeepAliveClientMixin {
-  QuizSession? _quiz;
-  bool _busy = false;
-  String? _error;
-  // (a quiz of a few facts, a step of a study plan, asks as many questions as it has facts)
+  // (a quiz of a few facts asks as many questions as it has facts)
   late int _count = widget.facts.length <= 5 ? 5 : 8;
-  AiCancel? _cancel;
-  final _answer = TextEditingController();
-  Grade? _grade;
-  bool _grading = false;
 
   @override
   bool get wantKeepAlive => true;
 
-  @override
-  void dispose() {
-    _cancel?.cancel();
-    _answer.dispose();
-    super.dispose();
-  }
-
   Future<void> _make() async {
-    final cancel = _cancel = AiCancel();
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final made = await _writeCards(widget.service, widget.facts, _count, quizPrompt, cancel);
-      if (!mounted || cancel.cancelled) return;
-      setState(() {
-        _busy = false;
-        if (made.isEmpty) {
-          _error = tr('The AI did not write any usable questions. Try again.');
-        } else {
-          _quiz = QuizSession.cited(made);
-          _grade = null;
-        }
-      });
-    } catch (e) {
-      if (mounted && !cancel.cancelled) {
-        setState(() {
-          _busy = false;
-          _error = '$e'.replaceFirst('Bad state: ', '');
-        });
-      }
-    }
-  }
-
-  Future<void> _submit() async {
-    final quiz = _quiz, q = quiz?.current;
-    if (quiz == null || q == null || _answer.text.trim().isEmpty) return;
-    setState(() {
-      _grading = true;
-      _error = null;
-    });
-    try {
-      Grade? g;
-      for (var i = 0; i < 2 && g == null; i++) {
-        g = parseGrade(await widget.service.studyComplete(gradePrompt(q.question, q.expected, _answer.text.trim()), maxTokens: 300));
-      }
-      if (!mounted) return;
-      if (g == null) {
-        setState(() {
-          _grading = false;
-          _error = tr('The AI did not give a grade. Try sending the answer again.');
-        });
-        return;
-      }
-      quiz.record(q, g);
-      try {
-        await recordQuizAnswer(q, g, cards: widget.cards, mastery: widget.mastery);
-      } catch (err) {
-        debugPrint('keeping what a quiz answer showed failed: $err'); // (the quiz goes on without it)
-      }
-      if (!mounted) return;
-      setState(() {
-        _grading = false;
-        _grade = g;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _grading = false;
-          _error = '$e'.replaceFirst('Bad state: ', '');
-        });
-      }
-    }
-  }
-
-  void _next() {
-    _quiz!.advance();
-    _answer.clear();
-    setState(() => _grade = null);
+    final navigator = Navigator.of(context);
+    final made = await makeQuiz(context, widget.service, widget.title, widget.facts, count: _count, origin: Quiz.graph);
+    if (made == null || !mounted) return;
+    // (the dialog is done: the quiz is in the hub now)
+    if (ModalRoute.of(context) is PopupRoute) navigator.pop();
+    await _runQuiz(navigator, widget.service, made, cards: widget.cards, mastery: widget.mastery);
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final scheme = Theme.of(context).colorScheme;
-    if (_busy) {
-      return _Working(onStop: () {
-        _cancel?.cancel();
-        setState(() => _busy = false);
-      });
-    }
-    final quiz = _quiz;
-    if (quiz == null) {
-      return ListView(padding: const EdgeInsets.all(20), children: [
-        Text('The AI writes questions about the facts. You answer in your own words, the AI grades the answer, and questions you know less well come back first.', style: TextStyle(color: scheme.onSurfaceVariant)),
-        const SizedBox(height: 14),
-        Wrap(spacing: 8, children: [
-          for (final n in const [5, 8, 12]) ChoiceChip(key: ValueKey('quiz-count-$n'), label: Text.verbatim('$n'), selected: _count == n, onSelected: (_) => setState(() => _count = n)),
-        ]),
-        if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text.verbatim(_error!, key: const ValueKey('study-error'), style: TextStyle(color: scheme.error))),
-        const SizedBox(height: 14),
-        Align(alignment: AlignmentDirectional.centerStart, child: FilledButton.icon(key: const ValueKey('quiz-make'), onPressed: _make, icon: const Icon(Symbols.quiz, size: 18), label: const Text('Make a quiz'))),
-      ]);
-    }
-    final q = quiz.current;
-    final g = _grade;
     return ListView(padding: const EdgeInsets.all(20), children: [
-      Row(children: [
-        Expanded(child: LinearProgressIndicator(value: quiz.overall, key: const ValueKey('quiz-progress'))),
-        const SizedBox(width: 12),
-        Text.verbatim(tr('{done} of {total} mastered', {'done': quiz.masteredCount, 'total': quiz.questions.length}), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-      ]),
-      const SizedBox(height: 16),
-      if (q == null || (quiz.done && g == null)) ...[
-        Icon(Symbols.emoji_events, size: 28, color: scheme.onSurfaceVariant),
-        const SizedBox(height: 8),
-        Text('You have mastered every question.', key: const ValueKey('quiz-done')),
-      ] else ...[
-        Text.verbatim(q.question, key: const ValueKey('quiz-question'), style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('quiz-answer'),
-          controller: _answer,
-          enabled: g == null && !_grading,
-          minLines: 2,
-          maxLines: 6,
-          decoration: InputDecoration(border: const OutlineInputBorder(), hintText: tr('Your answer')),
-        ),
-        const SizedBox(height: 10),
-        if (g == null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton(key: const ValueKey('quiz-send'), onPressed: _grading ? null : _submit, child: _grading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2,)) : const Text('Check my answer')),
-          )
-        else ...[
-          Row(children: [
-            Icon(g.correct ? Symbols.check_circle : Symbols.cancel, color: g.correct ? Colors.green : scheme.error),
-            const SizedBox(width: 8),
-            Text.verbatim(tr('Score {n} of 10', {'n': g.score}), key: const ValueKey('quiz-score'), style: Theme.of(context).textTheme.titleSmall),
-          ]),
-          if (g.feedback.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text.verbatim(g.feedback, key: const ValueKey('quiz-feedback'))),
-          const SizedBox(height: 8),
-          Text.verbatim('${tr('Expected answer')}: ${q.expected}', key: const ValueKey('quiz-expected'), style: TextStyle(color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 10),
-          Align(alignment: AlignmentDirectional.centerStart, child: FilledButton(key: const ValueKey('quiz-next'), onPressed: _next, child: const Text('Next question'))),
-        ],
-      ],
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text.verbatim(_error!, key: const ValueKey('study-error'), style: TextStyle(color: scheme.error))),
+      Text('The AI writes questions about the facts. You answer in your own words and can have the AI check each answer. The quiz is kept in the Learning hub.', style: TextStyle(color: scheme.onSurfaceVariant)),
       const SizedBox(height: 14),
-      TextButton.icon(onPressed: () => setState(() => _quiz = null), icon: const Icon(Symbols.refresh, size: 18), label: const Text('Make a new quiz')),
+      Wrap(spacing: 8, children: [
+        for (final n in const [5, 8, 12]) ChoiceChip(key: ValueKey('quiz-count-$n'), label: Text.verbatim('$n'), selected: _count == n, onSelected: (_) => setState(() => _count = n)),
+      ]),
+      const SizedBox(height: 14),
+      Align(alignment: AlignmentDirectional.centerStart, child: FilledButton.icon(key: const ValueKey('quiz-make'), onPressed: _make, icon: const Icon(Symbols.quiz, size: 18), label: const Text('Make a quiz'))),
     ]);
   }
+}
+
+/// Writes [count] written-answer questions about [facts] behind a dialog and keeps them as a quiz; the answer is its id (null: stopped, or
+/// nothing could be made, which was said). Facts of locked notes are left out.
+Future<String?> makeQuiz(BuildContext context, GraphService service, String title, List<StudyFact> facts, {required int count, required String origin, String? key}) =>
+    runQuizWork<String>(context, (cancel) async {
+      final open = await unlockedFacts(service.notes, facts);
+      if (open.isEmpty) throw StateError(tr('A quiz is not made of a locked note: it would be kept unencrypted.'));
+      final questions = await generateQuestions(service.studyComplete, open, count, const {QuizType.free}, cancel, budget: service.ai?.contextChars ?? 6000);
+      if (cancel.cancelled) throw StateError(tr('(stopped)'));
+      if (questions.isEmpty) throw StateError(tr('The AI did not write any usable questions. Try again.'));
+      return QuizRepository(service.edits.learning).create(name: title, origin: origin, key: key, questions: questions);
+    });
+
+/// Opens the saved quiz [quizId] with the model of [service] to check written answers.
+Future<void> _runQuiz(NavigatorState navigator, GraphService service, String quizId, {CardRepository? cards, MasteryRepository? mastery}) async {
+  final titles = await service.noteTitles();
+  if (!navigator.mounted) return;
+  await navigator.push(MaterialPageRoute<void>(
+      builder: (_) => QuizRunnerScreen(
+          quizzes: QuizRepository(service.edits.learning), quizId: quizId, cards: cards, mastery: mastery, noteTitles: titles, marker: quizMarker(service.canStudy ? service.studyComplete : null))));
 }

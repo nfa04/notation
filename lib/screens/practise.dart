@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/card_repository.dart';
+import '../graph/study.dart' show StudyFact;
 import '../l10n/text.dart';
 import '../review/mastery.dart';
 import '../review/study_planner.dart';
 import '../review/study_material.dart';
+import '../review/study_practice.dart';
 import 'review_view.dart';
 
 /// Practises one part of a plan: goes through the cards that are due at its places (those of its pages, as [index] knows them), then,
@@ -13,7 +15,10 @@ import 'review_view.dart';
 Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, required StudyPlanEntry plan, required StudyUnit unit, required MasteryIndex index, CardRepository? cards, DateTime Function()? clock}) async {
   final now = (clock ?? DateTime.now)();
   final ids = cards == null ? const <String>{} : index.dueCardIds(MasteryIndex.placesOfUnit(unit), now);
-  final canQuiz = planner.facts?.canQuiz ?? false;
+  final key = quizKeyOf(plan.id, unit.id);
+  final kept = await planner.facts?.kept(key) ?? false;
+  if (!context.mounted) return;
+  final canQuiz = kept || (planner.facts?.canQuiz ?? false);
   if (ids.isEmpty && !canQuiz) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing is due in this part.')));
     return;
@@ -34,13 +39,13 @@ Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, 
     ),
   );
   if (quiz != true || !context.mounted) return;
-  final facts = await planner.factsOf(unit, material: plan.material[unit.id]);
+  final facts = kept ? const <StudyFact>[] : await planner.factsOf(unit, material: plan.material[unit.id]);
   if (!context.mounted) return;
-  if (facts.isEmpty) {
+  if (!kept && facts.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('There is nothing to make a quiz of now: it needs a summary of this part, its flashcards or its facts in a knowledge graph, and an AI model.')));
     return;
   }
-  await planner.facts!.quiz(context, unit.title, facts, cards: cards);
+  await planner.facts!.quiz(context, unit.title, facts, cards: cards, key: key);
 }
 
 /// Practises a topic or a note: goes through the cards that are due at [places] (as [index] knows them). With none due it says so.

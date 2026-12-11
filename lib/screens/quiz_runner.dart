@@ -32,7 +32,10 @@ class QuizRunnerScreen extends StatefulWidget {
   final QuizMarker? marker;
   final DateTime Function()? clock;
 
-  const QuizRunnerScreen({super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock});
+  /// A quiz that is only taken (of a locked note): nothing of it or of how it went is kept. [quizId] is not looked up then.
+  final SavedQuiz? unsaved;
+
+  const QuizRunnerScreen({super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved});
 
   @override
   State<QuizRunnerScreen> createState() => _QuizRunnerScreenState();
@@ -76,7 +79,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
   }
 
   Future<void> _load() async {
-    final quiz = await widget.quizzes.load(widget.quizId);
+    final quiz = widget.unsaved ?? await widget.quizzes.load(widget.quizId);
     if (mounted) {
       setState(() {
         _quiz = quiz;
@@ -237,7 +240,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
       _phase = _Phase.done;
       _busy = false;
     });
-    await widget.quizzes.addAttempt(widget.quizId, QuizAttempt(at: widget.clock?.call() ?? DateTime.now(), answers: [for (final q in _run) ?_answers[q.id]]));
+    if (widget.unsaved == null) await widget.quizzes.addAttempt(widget.quizId, QuizAttempt(at: widget.clock?.call() ?? DateTime.now(), answers: [for (final q in _run) ?_answers[q.id]]));
     await _load();
   }
 

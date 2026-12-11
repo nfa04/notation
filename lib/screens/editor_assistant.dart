@@ -248,6 +248,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       onAddText: _addGenerated,
       onAddTask: widget.onAddTask,
       onEdited: () => unawaited(_adoptStamp()),
+      cards: widget.cards,
     );
     _generatedTick.value++; // (something may have been made, or made again)
   }

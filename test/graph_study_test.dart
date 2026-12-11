@@ -4,12 +4,13 @@ import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/graph/graph_service.dart';
 import 'package:notes/graph/study.dart';
-import 'package:notes/ai/flashcards.dart';
 import 'package:notes/ai/spaced_repetition.dart';
 import 'package:notes/review/mastery_repository.dart';
+import 'package:notes/review/quiz.dart';
 import 'package:notes/screens/graph_study.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -50,25 +51,6 @@ void main() {
       expect(parseGrade('no idea'), isNull);
     });
 
-    test('a quiz asks the weakest question next and drops the ones that are mastered', () {
-      final quiz = QuizSession([const Flashcard('a?', 'a'), const Flashcard('b?', 'b'), const Flashcard('c?', 'c')]);
-      final a = quiz.current!;
-      quiz.record(a, const Grade(4, false, 'x'));
-      expect(a.weight, closeTo(0.2, 1e-9));
-      quiz.advance();
-      expect(quiz.current!.question, 'b?', reason: 'the others are less known than a');
-      quiz.record(quiz.current!, const Grade(10, true, ''));
-      expect(quiz.masteredCount, 1);
-      quiz.advance();
-      expect(quiz.current!.question, 'c?');
-      quiz.record(quiz.current!, const Grade(9, true, ''));
-      quiz.advance();
-      expect(quiz.current, a, reason: 'only the one that was missed is left');
-      quiz.record(a, const Grade(8, true, ''));
-      expect(quiz.done, isTrue);
-      expect(quiz.overall, 1);
-    });
-
     test('a card cites its fact as [n]; the tag is taken off, and without a valid one the words decide', () {
       final cited = parseCitedCards('Q: What holds the DNA?\nA: The nucleus. [2]\n\nQ: Odd?\nA: Mitochondria make energy [9]\n\nQ: Which part makes ATP?\nA: The mitochondria', facts);
       expect(cited.map((c) => c.card.back), ['The nucleus.', 'Mitochondria make energy', 'The mitochondria']);
@@ -86,11 +68,6 @@ void main() {
       expect(cardsFromFactsPrompt(facts, 4).user, allOf(contains('1. Cell: Mitochondria: Mitochondria make ATP'), contains('2. Cell: Nucleus'), contains('4 flashcards')));
       expect(cardsFromFactsPrompt(facts, 4).system, contains('[n]'));
       expect(quizPrompt(facts, 4).system, contains('[n]'));
-    });
-
-    test('a cited quiz keeps the fact of each question', () {
-      final quiz = QuizSession.cited(parseCitedCards('Q: Where is the DNA kept?\nA: In the nucleus [2]', facts));
-      expect(quiz.current!.fact, facts[1]);
     });
 
     test('the prompts carry the facts and the rules', () {
@@ -142,68 +119,63 @@ void main() {
     expect(find.byKey(const ValueKey('quiz-make')), findsOneWidget);
   });
 
-  testWidgets('a graded quiz and a question from the facts', (tester) async {
-    tester.view.physicalSize = const Size(1000, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    late _Service service;
-    await tester.runAsync(() async => service = _Service(NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath))));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GraphStudy(service: service, title: 'Cell', facts: facts))));
-
-    // quiz
-    await tester.tap(find.byKey(const ValueKey('quiz-make')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('quiz-question')), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('quiz-answer')), 'They make ATP');
-    await tester.tap(find.byKey(const ValueKey('quiz-send')));
-    await tester.pumpAndSettle();
-    expect(find.text('Score 4 of 10'), findsOneWidget);
-    expect(find.text('The nucleus is missing.'), findsOneWidget);
-    expect(find.byKey(const ValueKey('quiz-expected')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('quiz-next')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('quiz-feedback')), findsNothing);
-  });
-
-  testWidgets('a graded answer is kept as evidence at the place of its fact; one that was not correct also becomes a card, answered again', (tester) async {
+  testWidgets('a quiz of the facts is kept as a saved quiz; an answer checked by the model is evidence and, when not correct, a card', (tester) async {
     tester.view.physicalSize = const Size(1000, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     late _Service service;
     late CardRepository cards;
     late MasteryRepository mastery;
+    late QuizRepository quizzes;
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      for (final t in ['review_cards', 'review_log', 'mastery_log']) {
+      for (final t in ['review_cards', 'review_log', 'mastery_log', 'learning_items', 'notes']) {
         await db.delete(t);
       }
-      service = _Service(NoteRepository(db));
+      final notes = NoteRepository(db);
+      await notes.createNote(id: 'n1', title: 'Mitochondria');
+      await notes.createNote(id: 'n2', title: 'Nucleus');
+      service = _Service(notes);
       cards = CardRepository(db);
       mastery = MasteryRepository(db);
+      quizzes = QuizRepository(LearningRepository(db));
     });
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GraphStudy(service: service, title: 'Cell', facts: facts, initial: StudyTool.quiz, cards: cards, mastery: mastery))));
-    await tester.tap(find.byKey(const ValueKey('quiz-make')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('quiz-question')), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('quiz-answer')), 'They make ATP');
-    await tester.tap(find.byKey(const ValueKey('quiz-send')));
-    for (var i = 0; i < 40 && find.byKey(const ValueKey('quiz-score')).evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pump(const Duration(milliseconds: 50));
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
     }
+
+    Future<void> tap(String key) async {
+      await tester.ensureVisible(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await settle();
+    }
+
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) => TextButton(onPressed: () => showGraphStudy(context, service: service, title: 'Cell', facts: facts, tool: StudyTool.quiz, cards: cards, mastery: mastery), child: const Text('open')))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tap('quiz-make');
+    final made = (await tester.runAsync(() => quizzes.all()))!.single;
+    expect((made.quiz.name, made.quiz.origin), ('Cell', Quiz.graph));
+    expect(made.questions.map((q) => q.type), [QuizType.free, QuizType.free]);
+    expect(find.byKey(const ValueKey('quiz-make')), findsNothing, reason: 'the dialog is gone, the runner is open');
+    await tap('quiz-start');
+    await tester.enterText(find.byKey(const ValueKey('quiz-answer')), 'They make ATP');
+    await tap('quiz-ai');
     expect(find.text('Score 4 of 10'), findsOneWidget);
+    expect(find.text('The nucleus is missing.'), findsOneWidget);
     final log = (await tester.runAsync(() => mastery.all()))!;
-    expect(log, hasLength(1));
     expect((log.single.noteId, log.single.page, log.single.kind), ('n1', 2, MasteryEntry.quiz));
     expect(log.single.score, closeTo(0.4, 1e-9));
-    expect(log.single.ref, 'Why does a cell need mitochondria?');
     final kept = (await tester.runAsync(() => cards.all(source: 'n1')))!;
     expect(kept.single.card.front, 'Why does a cell need mitochondria?');
     expect(kept.single.card.back, 'They make ATP, which is its energy.');
-    expect(kept.single.card.page, 2);
-    expect(kept.single.schedule.lastReview, isNotNull, reason: 'answered again once');
-    final reviews = (await tester.runAsync(() => cards.log(kept.single.id)))!;
-    expect(reviews.map((r) => r.$2), [Recall.again]);
+    expect((await tester.runAsync(() => cards.log(kept.single.id)))!.map((r) => r.$2), [Recall.again]);
   });
 
   test('a correct answer is evidence only; without a place for cards or evidence nothing is written and nothing fails', () async {

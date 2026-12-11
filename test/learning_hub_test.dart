@@ -10,6 +10,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/graph/graph_service.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/mock_exam.dart';
+import 'package:notes/review/quiz_import.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/learning_hub.dart';
 import 'package:notes/screens/review_export.dart' show ankiSourcePrefix;
@@ -89,8 +90,10 @@ void main() {
       expect(made, 1);
 
       await openTab(tester, 'quizzes');
-      await tester.tap(find.byKey(ValueKey('hub-quiz-$lecture')));
-      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('hub-saved-${noteQuizId(lecture, quizText)}')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('quiz-start')));
+      await settle(tester);
       expect(find.byKey(const ValueKey('quiz-choice-0')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -130,18 +133,18 @@ void main() {
     expect(find.byKey(ValueKey('deck-$outside')), findsNothing);
     expect(find.byKey(const ValueKey('deck-${CardRepository.graphSource}')), findsNothing, reason: 'unassigned: only under All');
     await openTab(tester, 'quizzes');
-    expect(find.byKey(ValueKey('hub-quiz-$inside')), findsOneWidget);
-    expect(find.byKey(ValueKey('hub-quiz-$outside')), findsNothing);
+    expect(find.byKey(ValueKey('hub-saved-${noteQuizId(inside, quizText)}')), findsOneWidget);
+    expect(find.byKey(ValueKey('hub-saved-${noteQuizId(outside, quizText)}')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('hub-course-filter')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('hub-filter-all')));
     await settle(tester);
-    expect(find.byKey(ValueKey('hub-quiz-$outside')), findsOneWidget);
+    expect(find.byKey(ValueKey('hub-saved-${noteQuizId(outside, quizText)}')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('hub-search-quizzes')), 'mito');
     await tester.pump();
-    expect(find.byKey(ValueKey('hub-quiz-$inside')), findsOneWidget);
-    expect(find.byKey(ValueKey('hub-quiz-$outside')), findsNothing);
+    expect(find.byKey(ValueKey('hub-saved-${noteQuizId(inside, quizText)}')), findsOneWidget);
+    expect(find.byKey(ValueKey('hub-saved-${noteQuizId(outside, quizText)}')), findsNothing);
   });
 
   testWidgets('a course is made from the hub with a new folder, and one without its folder is only removed by hand', (tester) async {
