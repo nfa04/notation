@@ -71,7 +71,7 @@ Future<void> startMockExam(
   DateTime Function()? clock,
 }) async {
   final now = (clock ?? DateTime.now)();
-  final all = [for (final id in noteIds) ...await cards.all(source: id)];
+  final all = [for (final id in noteIds) ...await cards.all(source: id, suspended: false)];
   final papers = tools.papers == null ? const <PaperNote>[] : await tools.papers!.pdfNotes(noteIds);
   final maker = tools.maker != null && tools.maker!.ready ? tools.maker : null;
   if (!context.mounted) return;

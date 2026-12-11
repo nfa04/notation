@@ -6,10 +6,12 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../ai/cloze.dart';
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
 import 'content_store.dart';
+import 'learning_repository.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
 import '../review/study_plan.dart';
@@ -47,7 +49,20 @@ class CardRepository {
 
   CardRepository(this._db, {this.settings}) {
     _changedElsewhere.stream.listen((_) => _changed());
+    // (a card suspended or moved, a deck made, also by a sync)
+    learning.changes.listen((groups) {
+      if (groups.any((g) => g == LearningRepository.decksGroup || g.startsWith('cm:'))) _changed();
+    });
   }
+
+  /// The decks and what is set on single cards (suspended, moved to a deck).
+  late final LearningRepository learning = LearningRepository(_db);
+
+  /// The source of a card written by hand into the deck whose row id follows (see [handDeck]).
+  static const handPrefix = 'hand:';
+
+  /// What leaves the suspended cards out of a query of `review_cards`.
+  static const _active = 'id NOT IN (SELECT card_id FROM card_meta WHERE suspended = 1)';
 
   /// The setting of the retention, as a number such as "0.9".
   static const retentionKey = 'card_retention';
@@ -228,7 +243,7 @@ class CardRepository {
     final at = now ?? DateTime.now();
     final rows = await _db.query(
       'review_cards',
-      where: source == null ? 'due <= ?' : 'due <= ? AND source = ?',
+      where: source == null ? 'due <= ? AND $_active' : 'due <= ? AND source = ? AND $_active',
       whereArgs: [at.millisecondsSinceEpoch, ?source],
       orderBy: 'due, created_at',
       limit: allNew ? limit : null,
@@ -244,7 +259,7 @@ class CardRepository {
     final all = ids.toList();
     for (var i = 0; i < all.length; i += 400) {
       final part = all.sublist(i, i + 400 > all.length ? all.length : i + 400);
-      rows.addAll(await _db.query('review_cards', where: 'due <= ? AND id IN (${List.filled(part.length, '?').join(',')})', whereArgs: [at.millisecondsSinceEpoch, ...part]));
+      rows.addAll(await _db.query('review_cards', where: 'due <= ? AND $_active AND id IN (${List.filled(part.length, '?').join(',')})', whereArgs: [at.millisecondsSinceEpoch, ...part]));
     }
     rows.sort((a, b) {
       final byDue = (a['due'] as int).compareTo(b['due'] as int);
@@ -260,10 +275,28 @@ class CardRepository {
     return all - await dueCount(now: at, source: source, newLimit: newLimit);
   }
 
-  /// Every card, or those of [source], in the order they were made.
-  Future<List<ReviewCard>> all({String? source}) async {
-    final rows = await _db.query('review_cards', where: source == null ? null : 'source = ?', whereArgs: [?source], orderBy: 'created_at, rowid');
+  /// Every card, or those of [source], in the order they were made; the suspended ones only when [suspended] is.
+  Future<List<ReviewCard>> all({String? source, bool suspended = true}) async {
+    final where = [if (source != null) 'source = ?', if (!suspended) _active].join(' AND ');
+    final rows = await _db.query('review_cards', where: where.isEmpty ? null : where, whereArgs: [?source], orderBy: 'created_at, rowid');
     return rows.map(_card).toList();
+  }
+
+  /// The cards among [ids] that are here, by id.
+  Future<Map<String, ReviewCard>> byIds(Iterable<String> ids) async {
+    final out = <String, ReviewCard>{};
+    for (final part in _parts(ids.toList())) {
+      for (final r in await _db.query('review_cards', where: 'id IN (${List.filled(part.length, '?').join(',')})', whereArgs: part)) {
+        out[r['id'] as String] = _card(r);
+      }
+    }
+    return out;
+  }
+
+  static Iterable<List<String>> _parts(List<String> ids) sync* {
+    for (var i = 0; i < ids.length; i += 400) {
+      yield ids.sublist(i, math.min(i + 400, ids.length));
+    }
   }
 
   /// How many cards [due] gives.
@@ -271,7 +304,7 @@ class CardRepository {
     final at = now ?? DateTime.now();
     final rows = await _db.rawQuery(
       'SELECT source, SUM(CASE WHEN due = created_at AND reps = 0 AND lapses = 0 THEN 1 ELSE 0 END) AS fresh, COUNT(*) AS n '
-      'FROM review_cards WHERE due <= ?${source == null ? '' : ' AND source = ?'} GROUP BY source',
+      'FROM review_cards WHERE due <= ? AND $_active${source == null ? '' : ' AND source = ?'} GROUP BY source',
       [at.millisecondsSinceEpoch, ?source],
     );
     var total = 0;
@@ -300,16 +333,16 @@ class CardRepository {
              SUM(CASE WHEN due = created_at AND reps = 0 AND lapses = 0 THEN 0 ELSE 1 END) AS seen,
              SUM(CASE WHEN due <= ? THEN 1 ELSE 0 END) AS due,
              SUM(CASE WHEN NOT (due = created_at AND reps = 0 AND lapses = 0) AND (lapses >= 2 OR (difficulty IS NOT NULL AND difficulty >= 7) OR (difficulty IS NULL AND ease <= 1.9)) THEN 1 ELSE 0 END) AS weak
-        FROM review_cards${source == null ? '' : ' WHERE source = ?'}
+        FROM review_cards WHERE $_active${source == null ? '' : ' AND source = ?'}
     ''', [(now ?? DateTime.now()).millisecondsSinceEpoch, ?source]);
     final r = rows.first;
     int n(String k) => (r[k] as num?)?.toInt() ?? 0;
     return CardStats(unseen: n('unseen'), seen: n('seen'), due: n('due'), weak: n('weak'));
   }
 
-  /// How many cards each source has, the sources with the most first.
-  Future<Map<String, int>> sourceCounts() async {
-    final rows = await _db.rawQuery('SELECT source, COUNT(*) AS n FROM review_cards GROUP BY source ORDER BY n DESC');
+  /// How many cards each source has, the sources with the most first; the suspended ones are left out when [suspended] is not.
+  Future<Map<String, int>> sourceCounts({bool suspended = true}) async {
+    final rows = await _db.rawQuery('SELECT source, COUNT(*) AS n FROM review_cards${suspended ? '' : ' WHERE $_active'} GROUP BY source ORDER BY n DESC');
     return {for (final r in rows) r['source'] as String: r['n'] as int};
   }
 
@@ -427,6 +460,136 @@ class CardRepository {
     if (gone.isNotEmpty) await _prunePictures();
     _changed();
     return (added: added, updated: updated, removed: gone.length);
+  }
+
+  // ---- decks, and cards written or changed by hand
+
+  /// The hand-made decks (row id -> name), by name.
+  Future<Map<String, String>> handDecks() async {
+    final decks = [for (final d in await learning.list(LearningRepository.decksGroup, kind: 'deck')) (d.id, '${d.data['name'] ?? ''}')]
+      ..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+    return {for (final (id, name) in decks) id: name};
+  }
+
+  /// The id of the deck called [name] (letters in any case), made when there is none.
+  Future<String> handDeck(String name) async {
+    final wanted = name.trim();
+    for (final MapEntry(:key, :value) in (await handDecks()).entries) {
+      if (value.toLowerCase() == wanted.toLowerCase()) return key;
+    }
+    return (await learning.put(LearningRepository.decksGroup, 'deck', {'name': wanted})).id;
+  }
+
+  /// The deck a card is in as a person sees it: `hand:<deck>` when it was moved to a deck that is there, else its source.
+  static String groupOf(ReviewCard card, Map<String, CardMeta> meta, Map<String, String> decks) {
+    final deck = meta[card.id]?.deckId;
+    return deck != null && decks.containsKey(deck) ? '$handPrefix$deck' : card.source;
+  }
+
+  /// A card written by hand has a random id: its text may be changed, or the same written twice.
+  static String _newCardId() => sha1.convert(utf8.encode(LearningRepository.newId())).toString();
+
+  Future<List<String>> _insert(String source, List<Flashcard> cards, DateTime? now) async {
+    final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final ids = <String>[];
+    await _db.transaction((txn) async {
+      for (final c in cards) {
+        final id = _newCardId();
+        await txn.insert('review_cards', {..._row(source, c), 'id': id, 'due': at, 'created_at': at});
+        ids.add(id);
+      }
+    });
+    if (ids.isNotEmpty) _changed();
+    return ids;
+  }
+
+  /// Writes a new question and answer into [source] (a note, or `hand:<deck>`); the answer is the card's id.
+  Future<String> createCard(String source, String front, String back, {int? page, DateTime? now}) async =>
+      (await _insert(source, [Flashcard(front, back, page: page)], now)).single;
+
+  /// Writes the cloze cards of [text] into [source], one for each part it hides (none when it hides nothing).
+  Future<List<String>> createCloze(String source, String text, {String extra = '', int? page, DateTime? now}) =>
+      _insert(source, clozeCards(text.trim(), extra: extra.trim(), page: page), now);
+
+  /// Changes the texts of the basic card [id]. The card keeps its id, so its history; `media['rev']` goes up, so that the change wins
+  /// over the old text on the other devices (see `CardSync`). False when nothing was changed.
+  Future<bool> editCard(String id, String front, String back) async {
+    final card = (await byIds([id]))[id];
+    if (card == null || card.card.kind != CardKind.basic || (card.card.front == front.trim() && card.card.back == back.trim())) return false;
+    final media = {...?card.card.media, 'rev': _revOf(card) + 1};
+    await _db.update('review_cards', {'front': front.trim(), 'back': back.trim(), 'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
+    _changed();
+    return true;
+  }
+
+  static int _revOf(ReviewCard c) => (c.card.media?['rev'] as num?)?.toInt() ?? 0;
+
+  /// The cards of the text [card] is one of: the cloze cards of its source with the same text. When the same text was written twice
+  /// (a number is there twice), only those made together with [card].
+  Future<List<ReviewCard>> clozeSiblings(ReviewCard card) async => [for (final r in await _siblingRows(card)) _card(r)];
+
+  Future<List<Map<String, Object?>>> _siblingRows(ReviewCard card) async {
+    final rows = await _db.query('review_cards', where: 'source = ? AND kind = ? AND front = ?', whereArgs: [card.source, CardKind.cloze, card.card.front], orderBy: 'created_at, rowid');
+    if ({for (final r in rows) _card(r).card.clozeNumber}.length == rows.length) return rows;
+    final made = rows.where((r) => r['id'] == card.id).firstOrNull?['created_at'];
+    return [for (final r in rows) if (r['created_at'] == made) r];
+  }
+
+  /// Changes the text of a cloze card and of its siblings: each number that stays keeps its card (and history), a number that is new
+  /// gets a card (in the deck of [card]), and the card of a number that is gone is removed. Nothing happens when [text] hides nothing.
+  Future<({int added, int updated, int removed})> editCloze(ReviewCard card, String text, {String extra = '', DateTime? now}) async {
+    const nothing = (added: 0, updated: 0, removed: 0);
+    final front = text.trim(), back = extra.trim();
+    final numbers = clozeNumbers(front);
+    final rows = await _siblingRows(card);
+    final siblings = [for (final r in rows) _card(r)];
+    if (numbers.isEmpty || siblings.isEmpty) return nothing;
+    final byNumber = <int, ReviewCard>{for (final s in siblings) s.card.clozeNumber: s};
+    if (front == siblings.first.card.front && back == siblings.first.card.back && numbers.length == siblings.length && numbers.every(byNumber.containsKey)) return nothing;
+    // (a new number is made "when the others were", so that they are told from the same text written again)
+    final at = rows.where((r) => r['id'] == card.id).firstOrNull?['created_at'] as int? ?? (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final rev = siblings.fold<int>(0, (m, c) => math.max(m, _revOf(c))) + 1;
+    final gone = [for (final s in siblings) if (!numbers.contains(s.card.clozeNumber) || byNumber[s.card.clozeNumber]!.id != s.id) s.id];
+    final fresh = <String>[];
+    var updated = 0;
+    await _db.transaction((txn) async {
+      for (final n in numbers) {
+        final old = byNumber[n];
+        final row = {'front': front, 'back': back, 'media': jsonEncode({...?old?.card.media, 'n': n, 'rev': rev})};
+        if (old != null) {
+          updated += await txn.update('review_cards', row, where: 'id = ?', whereArgs: [old.id]);
+        } else {
+          // (a random id: one made of the text could be the id of a number that was taken away before, which stays deleted)
+          final id = _newCardId();
+          await txn.insert('review_cards', {...row, 'id': id, 'source': card.source, 'page': card.card.page, 'kind': CardKind.cloze, 'due': at, 'created_at': at});
+          fresh.add(id);
+        }
+      }
+    });
+    final deck = (await learning.cardMeta(card.id))?.deckId;
+    if (deck != null) await learning.setDeck(fresh, deck);
+    if (gone.isNotEmpty) await removeAll(gone);
+    _changed();
+    return (added: fresh.length, updated: updated, removed: gone.length);
+  }
+
+  /// Suspends the cards [ids] (they are not asked and not counted as due), or takes them back.
+  Future<void> setSuspended(Iterable<String> ids, bool suspended) => learning.setSuspended(ids, suspended);
+
+  /// Deletes the cards [ids] with what was answered on them.
+  Future<void> removeAll(Iterable<String> ids) async {
+    final all = ids.toList();
+    if (all.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final part in _parts(all)) {
+        final marks = List.filled(part.length, '?').join(',');
+        await txn.delete('review_cards', where: 'id IN ($marks)', whereArgs: part);
+        await txn.delete('review_log', where: 'card_id IN ($marks)', whereArgs: part);
+      }
+    });
+    await _tomb(all);
+    await _prunePictures();
+    _changed();
   }
 
   /// Tells the other devices that these cards were deleted (see `CardSync`).

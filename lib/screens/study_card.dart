@@ -166,40 +166,13 @@ class _StudyCardState extends State<StudyCard> {
                 child: FlipCard(
                   key: ValueKey(widget.cardKey),
                   front: front,
-                  face: (front) {
-                    final on = front ? scheme.onPrimaryContainer : scheme.onTertiaryContainer;
-                    return Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(color: front ? scheme.primaryContainer : scheme.tertiaryContainer, borderRadius: BorderRadius.circular(8)),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(front ? 'Question' : 'Answer', style: TextStyle(fontSize: 12, letterSpacing: 0.6, color: on.withValues(alpha: 0.7))),
-                        const SizedBox(height: 8),
-                        Expanded(
-                          child: Center(
-                            child: SingleChildScrollView(
-                              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                if (widget.picture?.call(front) case final picture?) ...[
-                                  ConstrainedBox(constraints: const BoxConstraints(maxHeight: 420), child: picture),
-                                  if ((front ? widget.front : widget.back).trim().isNotEmpty) const SizedBox(height: 12),
-                                ],
-                                CardFaceText(
-                                  front ? widget.front : widget.back,
-                                  key: ValueKey(front ? 'flashcard-front' : 'flashcard-back'),
-                                  color: on,
-                                ),
-                              ]),
-                            ),
-                          ),
-                        ),
-                        Row(children: [
-                          if (widget.corner != null) widget.corner!,
-                          const Spacer(),
-                          if (front) Text('Tap to see the answer', style: TextStyle(fontSize: 12, color: on.withValues(alpha: 0.7))),
-                        ]),
-                      ]),
-                    );
-                  },
+                  face: (front) => CardFace(
+                    front: front,
+                    text: front ? widget.front : widget.back,
+                    picture: widget.picture?.call(front),
+                    corner: widget.corner,
+                    hint: front ? 'Tap to see the answer' : null,
+                  ),
                 ),
               ),
             ),
@@ -270,6 +243,54 @@ class _StudyCardState extends State<StudyCard> {
         TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => false,
         _ => true,
       };
+}
+
+/// One side of a card as it is studied (also the preview of the card editor). It fills the height it is given.
+class CardFace extends StatelessWidget {
+  final bool front;
+  final String text;
+
+  /// A picture above the text, and a chip in the corner; null: none.
+  final Widget? picture, corner;
+
+  /// A word in the other corner (that a tap turns the card); null: none.
+  final String? hint;
+
+  const CardFace({super.key, required this.front, required this.text, this.picture, this.corner, this.hint});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final on = front ? scheme.onPrimaryContainer : scheme.onTertiaryContainer;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: front ? scheme.primaryContainer : scheme.tertiaryContainer, borderRadius: BorderRadius.circular(8)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(front ? 'Question' : 'Answer', style: TextStyle(fontSize: 12, letterSpacing: 0.6, color: on.withValues(alpha: 0.7))),
+        const SizedBox(height: 8),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (picture case final picture?) ...[
+                  ConstrainedBox(constraints: const BoxConstraints(maxHeight: 420), child: picture),
+                  if (text.trim().isNotEmpty) const SizedBox(height: 12),
+                ],
+                CardFaceText(text, key: ValueKey(front ? 'flashcard-front' : 'flashcard-back'), color: on),
+              ]),
+            ),
+          ),
+        ),
+        Row(children: [
+          ?corner,
+          Expanded(
+            child: hint == null ? const SizedBox.shrink() : Text(hint!, textAlign: TextAlign.end, style: TextStyle(fontSize: 12, color: on.withValues(alpha: 0.7))),
+          ),
+        ]),
+      ]),
+    );
+  }
 }
 
 /// Whether [text] has anything that Markdown draws otherwise than as it is typed: formulas, bold, italics, code, lists, tables, headings.

@@ -69,6 +69,81 @@ void main() {
     expect([replayed.stability, replayed.difficulty, replayed.due], [s.stability, s.difficulty, s.due]);
   });
 
+  test('an edited card stays edited after a sync, in both directions, and keeps its history', () async {
+    final a = await _Device.open(), b = await _Device.open();
+    await a.cards.addAll('n1', const [Flashcard('Aaa', 'A')], now: t0);
+    final id = (await a.cards.all()).single.id;
+    await a.cards.review((await a.cards.all()).single, Recall.good, now: t0);
+    await _meet(a, b);
+    // (the new text comes after the old one as JSON: only the higher rev makes it win)
+    expect(await b.cards.editCard(id, 'Zzz', 'edited'), true);
+    expect(await b.cards.editCard(id, 'Zzz', 'edited'), false);
+    await _meet(a, b);
+    await _meet(b, a);
+    for (final d in [a, b]) {
+      final c = (await d.cards.all()).single;
+      expect([c.id, c.card.front, c.card.back, c.card.media!['rev'], c.schedule.reps], [id, 'Zzz', 'edited', 1, 1]);
+    }
+    await a.cards.editCard(id, 'Zzzz', 'again');
+    await _meet(b, a);
+    expect((await b.cards.all()).single.card.front, 'Zzzz');
+    expect(await a.sync.digests(), await b.sync.digests());
+    await a.db.close();
+    await b.db.close();
+  });
+
+  test('an edited cloze text changes its siblings and adds and removes cards, on both devices', () async {
+    final a = await _Device.open(), b = await _Device.open();
+    final made = await a.cards.createCloze('n1', '{{c1::one}} {{c2::two}}', now: t0);
+    expect(made, hasLength(2));
+    final first = (await a.cards.byIds(made))[made.first]!;
+    await a.cards.review(first, Recall.good, now: t0);
+    await _meet(a, b);
+    final result = await a.cards.editCloze(first, '{{c1::uno}} {{c3::three}}', extra: 'more');
+    expect(result, (added: 1, updated: 1, removed: 1));
+    await _meet(a, b);
+    await _meet(b, a);
+    for (final d in [a, b]) {
+      final cards = await d.cards.all();
+      expect(cards.map((c) => c.card.clozeNumber), unorderedEquals([1, 3]));
+      expect(cards.every((c) => c.card.front == '{{c1::uno}} {{c3::three}}' && c.card.back == 'more'), true);
+      final kept = cards.firstWhere((c) => c.id == first.id);
+      expect([kept.schedule.reps, kept.card.media!['rev']], [1, 1]);
+    }
+    expect(await a.sync.digests(), await b.sync.digests());
+    await a.db.close();
+    await b.db.close();
+  });
+
+  test('editing one of two cards with the same cloze text leaves the other alone', () async {
+    final a = await _Device.open();
+    final one = await a.cards.createCloze('hand:d', '{{c1::x}}', now: t0);
+    final two = await a.cards.createCloze('hand:d', '{{c1::x}}', now: t0.add(const Duration(seconds: 1)));
+    final card = (await a.cards.byIds(one)).values.single;
+    expect(await a.cards.editCloze(card, '{{c1::x}} {{c2::y}}'), (added: 1, updated: 1, removed: 0));
+    expect((await a.cards.byIds(two)).values.single.card.front, '{{c1::x}}');
+    expect(await a.cards.count(), 3);
+    await a.db.close();
+  });
+
+  test('a suspended card is not due, not counted and not new, and comes back when taken back', () async {
+    final a = await _Device.open();
+    await a.cards.addAll('n1', const [Flashcard('Q1', 'A1'), Flashcard('Q2', 'A2')], now: t0);
+    final ids = [for (final c in await a.cards.all()) c.id];
+    await a.cards.setSuspended([ids.first], true);
+    expect((await a.cards.due(now: t0)).map((c) => c.id), [ids.last]);
+    expect((await a.cards.dueIds(ids, now: t0)).map((c) => c.id), [ids.last]);
+    expect([await a.cards.dueCount(now: t0), await a.cards.newWaiting(now: t0)], [1, 0]);
+    final stats = await a.cards.stats(now: t0);
+    expect([stats.unseen, stats.due], [1, 1]);
+    expect(await a.cards.sourceCounts(suspended: false), {'n1': 1});
+    expect(await a.cards.sourceCounts(), {'n1': 2});
+    expect((await a.cards.all(suspended: false)).map((c) => c.id), [ids.last]);
+    await a.cards.setSuspended([ids.first], false);
+    expect(await a.cards.dueCount(now: t0), 2);
+    await a.db.close();
+  });
+
   test('cards made on one device come to the other with their answers, and the two agree after', () async {
     final a = await _Device.open(), b = await _Device.open();
     await a.cards.addAll('n1', const [Flashcard('Q1', 'A1'), Flashcard('Q2', 'A2')], now: t0);

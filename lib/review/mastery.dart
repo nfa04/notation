@@ -114,7 +114,7 @@ class MasteryIndex {
   final Map<String, _NoteBucket> _notes = {};
 
   /// Whether a card's source is a note (not the graph's old cards, pictures, or an Anki deck: those have no place).
-  static bool isNoteSource(String source) => source != CardRepository.graphSource && source != CardRepository.pictureSource && !source.startsWith('anki:');
+  static bool isNoteSource(String source) => source != CardRepository.graphSource && source != CardRepository.pictureSource && !source.startsWith('anki:') && !source.startsWith(CardRepository.handPrefix);
 
   MasteryIndex.of(Iterable<ReviewCard> cards, Iterable<MasteryEntry> log, {Fsrs? fsrs}) : _fsrs = fsrs ?? Fsrs() {
     for (final c in cards) {

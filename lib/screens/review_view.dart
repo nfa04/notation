@@ -9,6 +9,7 @@ import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../review/study_planner.dart';
+import 'card_editor.dart';
 import 'card_picture.dart';
 import 'occlusion_editor.dart';
 import 'review_export.dart';
@@ -166,6 +167,19 @@ class _ReviewScreenState extends State<ReviewScreen> {
     });
   }
 
+  /// Edits the text of [card] and shows it as it is now (a cloze number that was taken away takes its card out of the round).
+  Future<void> _editCard(ReviewCard card) async {
+    if (_answering || !await openCardEditor(context, widget.cards, repository: widget.repository, existing: card) || !mounted) return;
+    final now = await widget.cards.byIds([for (final c in _queue!) c.id]);
+    if (!mounted) return;
+    setState(() {
+      final before = _queue!.length;
+      _queue = [for (final c in _queue!) ?now[c.id]];
+      _total -= before - _queue!.length;
+      _turn++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final queue = _queue;
@@ -183,6 +197,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 final edited = await openOcclusionEditor(context, widget.cards, source: c.source, existing: RegionCard.of(c.card));
                 if (edited != null && mounted) _load();
               },
+            ),
+          if (queue != null && queue.isNotEmpty && RegionCard.of(queue.first.card) == null)
+            IconButton(
+              key: const ValueKey('review-edit-card'),
+              tooltip: tr('Edit this card'),
+              icon: const Icon(Symbols.edit),
+              onPressed: () => _editCard(queue.first),
             ),
           if (queue != null && queue.isNotEmpty)
             IconButton(

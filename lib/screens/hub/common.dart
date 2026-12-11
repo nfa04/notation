@@ -6,25 +6,56 @@ import '../../data/note_data.dart';
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
 import '../../review/course.dart';
+import '../../review/mastery.dart';
 import '../../review/study_planner.dart';
 import '../review_export.dart' show ankiSourcePrefix;
 
-/// The name of a source of cards as a person reads it: the note's title, "Facts of the graph", or the Anki deck.
-String cardSourceName(String source, Map<String, String> titles) {
+/// The name of a source of cards as a person reads it: the note's title, "Facts of the graph", the Anki deck, or the deck made by
+/// hand ([decks]: see `CardRepository.handDecks`).
+String cardSourceName(String source, Map<String, String> titles, [Map<String, String> decks = const {}]) {
+  if (source.startsWith(CardRepository.handPrefix)) return decks[source.substring(CardRepository.handPrefix.length)] ?? tr('A deleted deck');
   if (source == CardRepository.graphSource) return tr('Facts of the graph (older cards)');
   if (source == CardRepository.pictureSource) return tr('Pictures');
   if (source.startsWith(ankiSourcePrefix)) return tr('Anki: {deck}', {'deck': source.substring(ankiSourcePrefix.length)});
   return titles[source] ?? tr('A deleted note');
 }
 
-/// One source of cards in the hub: how many it has and how many are due.
-typedef HubDeck = ({String source, int count, int due});
+/// Whether the cards of [source] belong to a note that is not there any more.
+bool isDeletedSource(String source, Map<String, String> titles) => MasteryIndex.isNoteSource(source) && !titles.containsKey(source);
 
-Future<List<HubDeck>> loadHubDecks(CardRepository cards, DateTime now) async {
-  final counts = await cards.sourceCounts();
-  return [
-    for (final MapEntry(key: source, value: count) in counts.entries) (source: source, count: count, due: await cards.dueCount(now: now, source: source)),
-  ];
+/// One deck of cards in the hub (the cards of a source, or of a deck made by hand): how many it has and how many are due. [ids] are
+/// its cards when they are not simply those of the source [source] (cards were moved).
+typedef HubDeck = ({String source, int count, int due, Set<String>? ids});
+
+/// The decks there are and the names of those made by hand.
+Future<({List<HubDeck> decks, Map<String, String> names})> loadHubDecks(CardRepository cards, DateTime now) async {
+  final names = await cards.handDecks();
+  final meta = await cards.learning.allCardMeta();
+  // (without a card moved to a deck, the sources are counted without reading every card)
+  if (!meta.values.any((m) => names.containsKey(m.deckId))) {
+    final counts = await cards.sourceCounts();
+    return (
+      decks: [for (final MapEntry(key: source, value: count) in counts.entries) (source: source, count: count, due: await cards.dueCount(now: now, source: source), ids: null)],
+      names: names,
+    );
+  }
+  final groups = <String, List<String>>{};
+  final mixed = <String>{}; // (the decks that are not just the cards of one source)
+  for (final c in await cards.all()) {
+    final group = CardRepository.groupOf(c, meta, names);
+    (groups[group] ??= []).add(c.id);
+    if (group != c.source) mixed.addAll([group, c.source]);
+  }
+  return (
+    decks: [
+      for (final MapEntry(key: group, value: ids) in groups.entries)
+        if (mixed.contains(group))
+          (source: group, count: ids.length, due: (await cards.dueIds(ids, now: now)).length, ids: ids.toSet())
+        else
+          (source: group, count: ids.length, due: await cards.dueCount(now: now, source: group), ids: null),
+    ],
+    names: names,
+  );
 }
 
 /// The notes and folders the hub reads, and the course it is narrowed to (none: everything). What belongs to a course is what is in its

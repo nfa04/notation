@@ -25,12 +25,19 @@ Future<void> exportCardsToAnki(BuildContext context, CardRepository cards, {Note
       return;
     }
     final names = <String, String>{};
-    for (final id in {for (final c in all) c.source}) {
+    final decks = await cards.handDecks();
+    final meta = await cards.learning.allCardMeta();
+    final groups = {for (final c in all) c.id: CardRepository.groupOf(c, meta, decks)};
+    for (final id in groups.values.toSet()) {
+      if (id.startsWith(CardRepository.handPrefix)) {
+        names[id] = decks[id.substring(CardRepository.handPrefix.length)] ?? tr('A deleted deck');
+        continue;
+      }
       final info = id == CardRepository.graphSource || id == CardRepository.pictureSource || id.startsWith(ankiSourcePrefix) || repository == null ? null : await repository.noteInfo(id);
       final title = info?.title.trim() ?? '';
       names[id] = id.startsWith(ankiSourcePrefix) ? id.substring(ankiSourcePrefix.length) : id == CardRepository.graphSource ? tr('Facts of all notes') : id == CardRepository.pictureSource ? tr('Pictures') : (title.isEmpty ? tr('Untitled') : title);
     }
-    final bytes = await ankiPackage([for (final c in all) await ankiCardOf(c, deck: names[c.source]!, cards: cards)], workDirectory: await getTemporaryDirectory());
+    final bytes = await ankiPackage([for (final c in all) await ankiCardOf(c, deck: names[groups[c.id]]!, cards: cards)], workDirectory: await getTemporaryDirectory());
     final path = await saveWithDialog(dialogTitle: tr('Export to Anki'), fileName: 'Notation cards.apkg', extension: 'apkg', bytes: bytes);
     if (path == null) return;
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Exported {n} cards to {path}', {'n': all.length, 'path': path}))));
