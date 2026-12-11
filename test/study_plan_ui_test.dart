@@ -71,7 +71,7 @@ void main() {
     opened.clear();
     await tester.runAsync(() async {
       final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      for (final t in ['settings', 'tasks', 'review_cards', 'notes']) {
+      for (final t in ['settings', 'tasks', 'review_cards', 'notes', 'learning_items']) {
         await db.delete(t);
       }
       notes = NoteRepository(db);
@@ -95,6 +95,14 @@ void main() {
     // (nested: inside a navigator of its own, as in the app's shell, where dialogs go to the root navigator above it)
     await tester.pumpWidget(MaterialApp(home: nested ? Navigator(onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => screen)) : screen));
     await real(tester, 2);
+  }
+
+  /// A session opens step by step: its plain list is one tap away.
+  Future<void> asList(WidgetTester tester) async {
+    await until(tester, () => find.byKey(const ValueKey('guided-list')).evaluate().isNotEmpty && find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guided-list')));
+    await tester.pumpAndSettle();
   }
 
   Future<void> makePlan(WidgetTester tester, {bool inCalendar = true}) async {
@@ -477,7 +485,8 @@ void main() {
     await tester.runAsync(planner.refresh); // (the list is shown anew at the new time)
     await tester.pump();
     await tester.tap(find.byKey(ValueKey('study-open-${plan.id}')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await asList(tester);
     expect(find.text('00:00'), findsOneWidget);
     expect(find.byKey(const ValueKey('session-start')), findsOneWidget);
 
@@ -497,6 +506,7 @@ void main() {
     expect(find.text('Go on with the session'), findsOneWidget);
     await tester.tap(find.byKey(ValueKey('study-open-${plan.id}')));
     await tester.pumpAndSettle();
+    // (the list was asked for: it comes back as the list)
     expect(tester.widget<CheckboxListTile>(find.byKey(ValueKey('session-item-$learn'))).value, isTrue, reason: 'the tick is kept');
 
     now = now.add(const Duration(minutes: 33));
@@ -544,7 +554,8 @@ void main() {
       ),
     ));
     await tester.tap(find.text('go'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await asList(tester);
     expect(find.text('Do the lines you got wrong again: Cells'), findsOneWidget);
     expect(find.text('Quiz yourself: Cells'), findsOneWidget);
 
@@ -584,7 +595,8 @@ void main() {
     expect(find.text('Studying for 12 min'), findsOneWidget);
     expect(find.text('Go on'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('study-session-open')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await asList(tester);
     expect(find.byKey(const ValueKey('session-clock')), findsOneWidget);
     // a day without sessions: no card
     await tester.runAsync(() => planner.abandon());
@@ -671,7 +683,8 @@ void main() {
     await tester.tap(find.text('plans'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('study-open-${plan.id}')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await asList(tester);
     expect(find.byKey(ValueKey('session-summary-$i')), findsOneWidget);
     await tester.tap(find.byKey(ValueKey('session-summary-$i')));
     await tester.pumpAndSettle();

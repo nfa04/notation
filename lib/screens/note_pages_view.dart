@@ -21,54 +21,29 @@ class NotePagesView extends StatefulWidget {
   State<NotePagesView> createState() => _NotePagesViewState();
 }
 
-class _NotePagesViewState extends State<NotePagesView> {
-  NotePdfDocument? _pdf;
-  final List<PdfDocument> _docs = [];
-  final Map<int, ui.Image> _rendered = {};
-  final Map<int, Future<ui.Image?>> _rendering = {};
-  late final RichInlineTextController _document = RichInlineTextController()
-    ..text = widget.file.note.documentText
-    ..attributes.addAll(widget.file.note.documentSpans);
-
-  @override
-  void initState() {
-    super.initState();
-    final bytes = widget.file.pdf;
-    if (bytes != null) {
-      final table = widget.file.note.pdfs;
-      final all = [bytes, if (table != null && widget.file.morePdfs.length == table.files.length - 1) ...widget.file.morePdfs];
-      Future.wait([for (final b in all) PdfDocument.openData(b)]).then((docs) {
-        if (mounted) {
-          _docs.addAll(docs);
-          setState(() => _pdf = table != null && docs.length == table.files.length ? NotePdfDocument.table(docs, table.layout) : NotePdfDocument.single(docs.first));
-        } else {
-          for (final d in docs) {
-            d.dispose();
-          }
-        }
-      }, onError: (Object _) {});
-    }
-  }
-
-  @override
-  void dispose() {
-    for (final i in _rendered.values) {
-      i.dispose();
-    }
-    _pdf?.dispose();
-    for (final d in _docs) {
-      d.dispose();
-    }
-    _document.dispose();
-    super.dispose();
-  }
-
+class _NotePagesViewState extends State<NotePagesView> implements NotePageMarks {
   NoteData get _note => widget.file.note;
 
-  /// The width of a page in the page space: that of the paper, and 800 for the pages of a PDF.
-  double get _pageWidth => _isPdf ? _pdfPageWidth : _note.pageFormat.widthUnits(landscape: _note.landscape);
-
   late final List<String> _authorNames = [for (final p in NoteAuthors.of(widget.file.note).people) p.name];
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: NotePagesBuilder(
+        file: widget.file,
+        marks: this,
+        builder: (context, shown) => ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+          itemCount: shown.count,
+          itemBuilder: (context, i) => notePageSlot(shown.page(i)),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Iterable<int> get pages => [for (final e in widget.diff?.elements ?? const <ElementChange>[]) e.page];
 
   /// The text boxes, pictures and highlights of page [index] with their authors, to frame in their colours.
   List<({Rect rect, Color color})> _framesOn(int index) {
@@ -85,211 +60,50 @@ class _NotePagesViewState extends State<NotePagesView> {
       for (final h in _note.highlights[index] ?? const <PdfHighlight>[]) (rect: h.rect, color: colorOf(ElementKind.mark, h.id, h.author)),
     ];
   }
-  bool get _isPdf => widget.file.pdf != null;
-  /// The page the written document is on (in a note from a PDF, the first page added after it; see [documentPageOf]).
-  int? get _documentAt => documentPageOf(isBlank: !_isPdf, infinite: _infinite, nativePages: _note.nativePages, pageCount: _pageCount, kept: _note.documentPage);
-  bool get _hasDocument => _documentAt != null && _note.documentText.trim().isNotEmpty;
 
-  int get _pageCount {
-    if (_isPdf) return _pdf?.pages.length ?? _note.pdfPageCount ?? 1;
-    var last = 0;
-    for (final m in [_note.strokes, _note.textBoxes, _note.images, _note.highlights]) {
-      for (final page in m.keys) {
-        if ((m[page] as List).isNotEmpty && page > last) last = page;
-      }
-    }
-    for (final e in widget.diff?.elements ?? const <ElementChange>[]) {
-      if (e.page > last) last = e.page;
-    }
-    return last + 1;
-  }
-
-  double _heightOf(int index) {
-    final pdf = _pdf;
-    if (pdf != null && index < pdf.pages.length) {
-      final page = pdf.pages[index];
-      return _pdfPageWidth * page.height / page.width;
-    }
-    return _pageWidth * _note.pageFormat.aspect(landscape: _note.landscape);
-  }
-
-  Future<ui.Image?> _render(int index) => _rendering[index] ??= () async {
-        final pdf = _pdf;
-        if (pdf == null || index >= pdf.pages.length) return null;
-        final image = await renderPageImage(pdf.pages[index], 1200);
-        if (!mounted) {
-          image.dispose();
-          return null;
-        }
-        _rendered[index] = image;
-        return image;
-      }();
-
+  /// With a comparison, what did not change is faded.
   @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-        itemCount: _pageCount,
-        itemBuilder: (context, i) => Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: FittedBox(fit: BoxFit.fitWidth, child: _page(i)),
-            ),
-          ),
-        ),
-      ),
-    );
+  Widget faded(int index, String key, Widget child) {
+    final diff = widget.diff;
+    return diff == null || diff.onPage(index).any((c) => '${c.kind.name}:${c.id}' == key) ? child : Opacity(opacity: 0.35, child: child);
   }
 
-  /// An infinite canvas: not a page but the part of the surface that has something on it, as big as it is.
-  bool get _infinite => !_isPdf && _note.pageFormat.isInfinite;
-
-  late final Rect _canvasView = canvasWindow(canvasContentBounds(
-    strokes: _note.strokes.values.expand((e) => e),
-    boxes: _note.textBoxes.values.expand((e) => e),
-    images: _note.images.values.expand((e) => e),
-  ));
-
-  Widget _canvasPage(int index) {
-    final view = _canvasView;
-    return Container(
-      key: ValueKey('preview-page-$index'),
-      width: view.width,
-      height: view.height,
-      decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 12, offset: const Offset(0, 3))]),
-      child: ClipRect(
-        child: Stack(children: [
-          Positioned(
-            left: -view.left,
-            top: -view.top,
-            width: canvasExtent,
-            height: canvasExtent,
-            child: Stack(children: [
-              Positioned.fill(child: CustomPaint(painter: CanvasBackgroundPainter(_note.background, () => (rect: view, scale: 1.0)))),
-              Positioned.fill(child: _content(index)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _page(int index) {
-    if (_infinite) return _canvasPage(index);
-    final h = _heightOf(index);
-    final content = _content(index);
-    if (_hasDocument && index == _documentAt) {
-      // the written document: the page grows with it
-      return Stack(key: ValueKey('preview-page-$index'), children: [
-        DocumentSheet(
-          controller: _document,
-          editing: false,
-          width: _pageWidth,
-          minHeight: h,
-          background: _note.background,
-          marginLeft: _note.marginLeft,
-          marginRight: _note.marginRight,
-          marginTop: _note.marginTop,
-          marginBottom: _note.marginBottom,
-        ),
-        Positioned.fill(child: content),
-      ]);
-    }
-    return Container(
-      key: ValueKey('preview-page-$index'),
-      width: _pageWidth,
-      height: h,
-      decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 12, offset: const Offset(0, 3))]),
-      child: ClipRect(
-        child: Stack(children: [
-          // (a page added to a PDF shows the paper, not the file)
-          if (_isPdf && !_note.nativePages.contains(index))
-            Positioned.fill(
-              child: FutureBuilder<ui.Image?>(
-                future: _pdf == null ? null : _render(index),
-                builder: (context, snap) => snap.data == null ? const SizedBox.shrink() : RawImage(image: snap.data, fit: BoxFit.fill),
-              ),
-            )
-          else
-            Positioned.fill(child: CustomPaint(painter: PageBackgroundPainter(_note.background))),
-          Positioned.fill(child: content),
-        ]),
-      ),
-    );
-  }
-
-  /// What is on page [index]. With a comparison, what did not change is faded, drawings that changed are drawn in
-  /// colour (as they were, and as they are), and the other things that changed are framed.
-  Widget _content(int index) {
+  /// Drawings that changed are drawn in colour (as they were, and as they are).
+  @override
+  Widget ink(int index, List<DrawingStroke> strokes) {
     final diff = widget.diff;
     final changes = diff?.onPage(index) ?? const <ElementChange>[];
-    final changed = {for (final c in changes) '${c.kind.name}:${c.id}'};
-    Widget faded(String key, Widget child) => diff == null || changed.contains(key) ? child : Opacity(opacity: 0.35, child: child);
-    final strokes = _note.strokes[index] ?? const <DrawingStroke>[];
-    return IgnorePointer(
-      child: Stack(clipBehavior: Clip.hardEdge, children: [
-        for (final m in _note.images[index] ?? const [])
-          if (_note.layers.byId(m.layer).visible)
-          if (widget.file.images[m.id] case final picture?)
-            Positioned(
-              left: m.position.dx,
-              top: m.position.dy,
-              width: m.size.width,
-              height: m.size.height,
-              child: faded('image:${m.id}', Image.memory(picture.bytes, fit: BoxFit.fill, errorBuilder: (_, _, _) => const SizedBox.shrink())),
-            ),
-        Positioned.fill(child: CustomPaint(painter: HighlightsPainter(highlights: _note.highlights[index] ?? const [], behindText: _isPdf))),
+    return CustomPaint(
+      key: widget.blame != null
+          ? ValueKey('blame-ink-$index')
+          : widget.byAuthor
+              ? ValueKey('author-ink-$index')
+              : (diff == null ? null : ValueKey('diff-ink-$index')),
+      painter: widget.blame != null
+          ? _ColouredInkPainter(strokes, (s) => _VersionViewState.blameColor(widget.blame!.origin['stroke:${s.id}'] ?? widget.blame!.versions.length, widget.blame!.versions.length))
+          : widget.byAuthor
+              ? _ColouredInkPainter(strokes, (s) => NoteAuthors.colorOf(s.author, _authorNames))
+              : diff == null
+                  ? UnifiedInkPainter(strokes: strokes, layers: _note.layers)
+                  : _DiffInkPainter(strokes, [for (final c in changes) if (c.kind == ElementKind.stroke) c]),
+    );
+  }
+
+  /// The other things that changed are framed, and so is what each person or version added.
+  @override
+  List<Widget> over(int index) {
+    final changes = widget.diff?.onPage(index) ?? const <ElementChange>[];
+    return [
+      if (widget.byAuthor || widget.blame != null)
+        Positioned.fill(child: CustomPaint(key: ValueKey('${widget.blame != null ? 'blame' : 'author'}-marks-$index'), painter: _ColouredFramesPainter(_framesOn(index)))),
+      if (changes.any((c) => c.kind != ElementKind.stroke))
         Positioned.fill(
           child: CustomPaint(
-            key: widget.blame != null
-                ? ValueKey('blame-ink-$index')
-                : widget.byAuthor
-                    ? ValueKey('author-ink-$index')
-                    : (diff == null ? null : ValueKey('diff-ink-$index')),
-            painter: widget.blame != null
-                ? _ColouredInkPainter(strokes, (s) => _VersionViewState.blameColor(widget.blame!.origin['stroke:${s.id}'] ?? widget.blame!.versions.length, widget.blame!.versions.length))
-                : widget.byAuthor
-                ? _ColouredInkPainter(strokes, (s) => NoteAuthors.colorOf(s.author, _authorNames))
-                : diff == null
-                    ? UnifiedInkPainter(strokes: strokes, layers: _note.layers)
-                    : _DiffInkPainter(strokes, [for (final c in changes) if (c.kind == ElementKind.stroke) c]),
+            key: ValueKey('diff-marks-$index'),
+            painter: _ChangesPainter([for (final c in changes) if (c.kind != ElementKind.stroke) c], shownIsNewer: widget.newer),
           ),
         ),
-        for (final box in _note.textBoxes[index] ?? const <TextBoxWidgetModel>[])
-          if (_note.layers.byId(box.layer).visible)
-          Positioned(
-            left: box.position.dx,
-            top: box.position.dy,
-            child: faded(
-              'box:${box.id}',
-              Container(
-                width: box.size.width,
-                constraints: BoxConstraints(minHeight: box.size.height),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: box.style.fill,
-                  borderRadius: BorderRadius.circular(box.style.radius),
-                  border: box.style.borderWidth > 0 ? Border.all(color: box.style.borderColor, width: box.style.borderWidth) : null,
-                ),
-                child: MarkdownView(controller: box.controller, fontSize: box.fontSize, textColor: box.style.textColor),
-              ),
-            ),
-          ),
-        if (widget.byAuthor || widget.blame != null)
-          Positioned.fill(child: CustomPaint(key: ValueKey('${widget.blame != null ? 'blame' : 'author'}-marks-$index'), painter: _ColouredFramesPainter(_framesOn(index)))),
-        if (changes.any((c) => c.kind != ElementKind.stroke))
-          Positioned.fill(
-            child: CustomPaint(
-              key: ValueKey('diff-marks-$index'),
-              painter: _ChangesPainter([for (final c in changes) if (c.kind != ElementKind.stroke) c], shownIsNewer: widget.newer),
-            ),
-          ),
-      ]),
-    );
+    ];
   }
 }
 

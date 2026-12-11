@@ -14,6 +14,7 @@ import '../l10n/language.dart';
 import '../sync/caldav_remote.dart';
 import 'mastery.dart';
 import 'mastery_service.dart';
+import 'routine.dart';
 import 'study_calendar.dart';
 import 'study_edits.dart';
 import 'study_generate.dart';
@@ -72,10 +73,24 @@ class RunningSession {
   /// The items (by their place in the session) ticked off so far.
   final Set<int> checked;
 
-  const RunningSession(this.planId, this.key, this.started, {this.pausedAt, this.pausedSeconds = 0, this.checked = const {}});
+  /// Where the guided session is: the step in front and those gone through (see `sessionFlow`), the routine switched to (null: the
+  /// plan's), and whether the plain list is shown instead.
+  final String? step, routine;
+  final Set<String> gone;
+  final bool list;
 
-  RunningSession _with({DateTime? Function()? pausedAt, int? pausedSeconds, Set<int>? checked}) => RunningSession(planId, key, started,
-      pausedAt: pausedAt == null ? this.pausedAt : pausedAt(), pausedSeconds: pausedSeconds ?? this.pausedSeconds, checked: checked ?? this.checked);
+  const RunningSession(this.planId, this.key, this.started,
+      {this.pausedAt, this.pausedSeconds = 0, this.checked = const {}, this.step, this.gone = const {}, this.routine, this.list = false});
+
+  RunningSession _with({String? key, DateTime? Function()? pausedAt, int? pausedSeconds, Set<int>? checked, String? step, Set<String>? gone, String? routine, bool? list}) =>
+      RunningSession(planId, key ?? this.key, started,
+          pausedAt: pausedAt == null ? this.pausedAt : pausedAt(),
+          pausedSeconds: pausedSeconds ?? this.pausedSeconds,
+          checked: checked ?? this.checked,
+          step: step ?? this.step,
+          gone: gone ?? this.gone,
+          routine: routine ?? this.routine,
+          list: list ?? this.list);
 
   bool get paused => pausedAt != null;
 
@@ -91,6 +106,10 @@ class RunningSession {
         if (pausedAt != null) 'paused': pausedAt!.toIso8601String(),
         'pauses': pausedSeconds,
         if (checked.isNotEmpty) 'checked': checked.toList()..sort(),
+        if (step != null) 'step': step,
+        if (gone.isNotEmpty) 'gone': gone.toList()..sort(),
+        if (routine != null) 'routine': routine,
+        if (list) 'list': true,
       };
 
   static RunningSession? fromJson(Object? j) {
@@ -100,7 +119,11 @@ class RunningSession {
     return RunningSession(j['plan'] as String, j['key'] as String, start,
         pausedAt: j['paused'] == null ? null : DateTime.tryParse('${j['paused']}'),
         pausedSeconds: (j['pauses'] as num?)?.toInt() ?? 0,
-        checked: {for (final i in (j['checked'] as List?) ?? const []) if (i is int) i});
+        checked: {for (final i in (j['checked'] as List?) ?? const []) if (i is int) i},
+        step: j['step'] is String ? j['step'] as String : null,
+        gone: {for (final g in (j['gone'] is List ? j['gone'] as List : const [])) if (g is String) g},
+        routine: j['routine'] is String ? j['routine'] as String : null,
+        list: j['list'] == true);
   }
 }
 
@@ -288,6 +311,11 @@ class StudyPlanEntry {
   /// What the person changed about the parts, so that a sync keeps it (see study_edits.dart).
   final List<UnitEdit> edits;
 
+  /// The routine its sessions are gone through with (null: the default one, see `RoutineRepository`), and when it was chosen (ms since
+  /// 1970; the later choice wins between devices).
+  final String? routine;
+  final int routineAt;
+
   const StudyPlanEntry({
     required this.id,
     required this.name,
@@ -313,6 +341,8 @@ class StudyPlanEntry {
     this.material = const {},
     this.gaps = const {},
     this.edits = const [],
+    this.routine,
+    this.routineAt = 0,
   });
 
   StudyTime get time => StudyTime.daily(StudyWindow(windowStart, windowEnd), daysOff: daysOff, maxPerDay: maxPerDay, sessionLength: sessionLength);
@@ -351,6 +381,8 @@ class StudyPlanEntry {
     Map<String, UnitMaterial>? material,
     Set<String>? gaps,
     List<UnitEdit>? edits,
+    String? Function()? routine,
+    int? routineAt,
   }) =>
       StudyPlanEntry(
         id: id,
@@ -377,6 +409,8 @@ class StudyPlanEntry {
         material: material ?? this.material,
         gaps: gaps ?? this.gaps,
         edits: edits ?? this.edits,
+        routine: routine == null ? this.routine : routine(),
+        routineAt: routineAt ?? this.routineAt,
       );
 
   Map<String, Object?> toJson() => {
@@ -405,6 +439,8 @@ class StudyPlanEntry {
         if (material.isNotEmpty) 'material': {for (final e in material.entries) e.key: e.value.toJson()},
         if (gaps.isNotEmpty) 'gaps': gaps.toList()..sort(),
         if (edits.isNotEmpty) 'edits': [for (final x in edits) x.toJson()],
+        if (routine != null) 'routine': routine,
+        if (routineAt != 0) 'routineAt': routineAt,
       };
 
   /// A plan as it was kept; one kept before sessions had times (only flashcards, a to-do a day) is read with its to-dos kept aside.
@@ -449,6 +485,8 @@ class StudyPlanEntry {
       },
       gaps: {for (final g in (j['gaps'] as List?) ?? const []) if (g is String) g},
       edits: [for (final x in (j['edits'] as List?) ?? const []) ?UnitEdit.fromJson(x)],
+      routine: j['routine'] is String ? j['routine'] as String : null,
+      routineAt: j['routineAt'] is int ? j['routineAt'] as int : 0,
     );
   }
 }
@@ -571,6 +609,12 @@ class StudyPlanner extends ChangeNotifier {
 
   /// Why the last approval could not write everything (null: it did).
   String? problem;
+
+  /// The saved routines the sessions are gone through with.
+  late final RoutineRepository routines = RoutineRepository(_cards.learning);
+
+  /// The notes, to show the pages of a part in a session (null: they cannot be shown there).
+  NoteRepository? noteRepository;
 
   /// The facts of the knowledge graphs, for the quizzes of the sessions (null: none; set once the graphs are there).
   StudyFactSource? facts;
@@ -899,7 +943,7 @@ class StudyPlanner extends ChangeNotifier {
       if (r != null && r.planId == id && find(id, r.key) == null) {
         final was = mine?.sessions.where((s) => s.key == r.key).firstOrNull;
         final now = was?.taskId == null ? null : e.sessions.where((s) => s.taskId == was!.taskId).firstOrNull;
-        _running = now == null ? null : RunningSession(id, now.key, r.started, pausedAt: r.pausedAt, pausedSeconds: r.pausedSeconds, checked: r.checked);
+        _running = now == null ? null : r._with(key: now.key);
         await _saveRunning();
       }
       await _save();
@@ -929,6 +973,7 @@ class StudyPlanner extends ChangeNotifier {
 
       e = e.copyWith(sessions: [for (final s in e.sessions) s.report == null && reports[s.taskId] != null ? s.copyWith(report: on(s)) : s]);
     }
+    if (lose.routineAt > e.routineAt) e = e.copyWith(routine: () => lose.routine, routineAt: lose.routineAt);
     // what only one has, and the summaries written by hand later than the winner's
     final extra = {for (final x in lose.material.entries) if (e.unit(x.key) != null && (!e.material.containsKey(x.key) || (x.value.editedAt ?? 0) > (e.material[x.key]!.editedAt ?? 0))) x.key: x.value};
     if (extra.isNotEmpty) e = e.copyWith(material: {...e.material, ...extra});
@@ -1281,6 +1326,25 @@ class StudyPlanner extends ChangeNotifier {
       windowMinutes: math.max(0, e.windowEnd - e.windowStart),
       weights: {for (final u in units) u.id: u.learnMinutes},
     );
+  }
+
+  /// Has the sessions of the plan [planId] gone through with the routine [routine] (null: the default one).
+  Future<void> setRoutine(String planId, String? routine) async {
+    final e = _plans.where((p) => p.id == planId).firstOrNull;
+    if (e == null || e.routine == routine) return;
+    final next = e.copyWith(routine: () => routine, routineAt: math.max(_now().millisecondsSinceEpoch, e.routineAt + 1));
+    _plans = [for (final p in _plans) p.id == planId ? next : p];
+    await _save();
+    notifyListeners();
+  }
+
+  /// Keeps where the guided session that is running is (see [RunningSession.step]); what is null stays as it was.
+  Future<void> keepPlace({String? step, Set<String>? gone, String? routine, bool? list}) async {
+    final r = _running;
+    if (r == null) return;
+    _running = r._with(step: step, gone: gone, routine: routine, list: list);
+    await _saveRunning();
+    notifyListeners();
   }
 
   /// Keeps [points] as the summary of the part [unitId] of the plan [planId], written or changed by hand.
@@ -1650,7 +1714,7 @@ class StudyPlanner extends ChangeNotifier {
         final t = s.taskId == null ? null : tasks[s.taskId];
         if (t != null && !t.done) await _tasks.updateTask(t.id, title: '${_clock(moved.start)} ${s.title}', dueDate: _day(moved.start));
         if (_running?.planId == e.id && _running?.key == s.key) {
-          _running = RunningSession(e.id, moved.key, _running!.started, pausedAt: _running!.pausedAt, pausedSeconds: _running!.pausedSeconds, checked: _running!.checked);
+          _running = _running!._with(key: moved.key);
           await _saveRunning();
         }
       }

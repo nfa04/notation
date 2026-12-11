@@ -17,6 +17,7 @@ import '../style/platform_dialog.dart';
 import '../sync/caldav_remote.dart';
 import '../data/card_repository.dart';
 import 'folder_picker.dart';
+import 'guided_session.dart' show RoutinePicker;
 import 'note_picker_dialog.dart';
 import '../review/study_progress.dart';
 import 'study_plan_detail.dart';
@@ -674,6 +675,12 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                       ),
                   ],
 
+                  _heading(tr('How to study')),
+                  RoutinePicker(
+                    routines: widget.planner.routines,
+                    value: _e.routine,
+                    onChanged: (v) => setState(() => _e = _e.copyWith(routine: () => v, routineAt: (widget.clock ?? DateTime.now)().millisecondsSinceEpoch)),
+                  ),
                   _heading(tr('When to study')),
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
                     Text('Between'),

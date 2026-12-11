@@ -1,12 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
-import '../pdf/note_pdf_document.dart';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Text;
-import 'package:pdfrx/pdfrx.dart';
 
-import '../export/export_scene.dart' show documentPageOf;
 import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../history/note_history.dart';
@@ -15,23 +11,16 @@ import '../history/version_diff.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../collab/replica.dart' show CollabOp, ElementKind;
-import '../markdown/markdown_view.dart';
 import '../models/authorship.dart' show Author;
 import '../models/brush_desc.dart' show CustomBrushes;
 import '../models/canvas_models.dart';
-import '../models/canvas_view.dart';
 import '../models/image_item.dart';
 import '../models/pdf_models.dart' show PdfHighlight;
-import '../models/rich_text.dart';
 import '../painters/canvas_painters.dart';
-import '../pdf/pdf_page_loader.dart';
-import 'document_sheet.dart';
+import 'note_pages.dart';
 import '../style/platform_dialog.dart';
 
 part 'note_pages_view.dart';
-
-/// The width of a page in the editor's page space (as `basePageWidth` of the editor).
-const double _pdfPageWidth = 800;
 
 /// The words for why a version was made.
 String versionTitle(NoteVersion v) {

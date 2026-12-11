@@ -355,7 +355,9 @@ Future<void> _start() async {
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
-  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id))..lockedNotes = () => LockedStudy.closedNotes(db);
+  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id))
+    ..lockedNotes = (() => LockedStudy.closedNotes(db))
+    ..noteRepository = repository;
   locks.addListener(() => unawaited(planner.hideLocked()));
   // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)
   final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device)..keepOff = planner.ownsTask;
