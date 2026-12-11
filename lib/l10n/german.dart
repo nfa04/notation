@@ -5331,4 +5331,11 @@ const germanTexts = <String, String>{
   'This note cannot be shown here. It may be locked.': 'Diese Notiz kann hier nicht gezeigt werden. Vielleicht ist sie gesperrt.',
   '{n} flashcard is due': '{n} Karteikarte ist fällig',
   '{n} flashcards are due': '{n} Karteikarten sind fällig',
+  'Study now': 'Jetzt lernen',
+  'Go through a note step by step, without a plan or an exam date. Nothing is put in the calendar; the flashcards and quiz answers count towards what you know as always.': 'Gehe eine Notiz Schritt für Schritt durch, ohne Plan und ohne Prüfungsdatum. Nichts kommt in den Kalender; Karteikarten und Quizantworten zählen wie immer zu dem, was du weisst.',
+  'About {time}': 'Etwa {time}',
+  'Well done: {time} of studying.': 'Gut gemacht: {time} gelernt.',
+  '{n} step gone through': '{n} Schritt durchgegangen',
+  '{n} steps gone through': '{n} Schritte durchgegangen',
+  'What you went through': 'Was du durchgegangen bist',
 };

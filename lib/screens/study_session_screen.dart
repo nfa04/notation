@@ -21,6 +21,7 @@ import '../review/study_schedule.dart';
 import 'guided_session.dart';
 import 'guided_steps.dart';
 import 'review_view.dart';
+import 'routine_editor.dart';
 import 'study_plan_screen.dart';
 import 'study_summary_page.dart';
 
@@ -248,6 +249,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
         onFinish: () => _toReport(s),
         alsoItem: (context, i) => _item(context, plan, i, s.session.items[i], _mine?.checked.contains(i) ?? false),
         onShowList: () => _showAsList(true),
+        onEditRoutines: () => openRoutines(context, _planner.routines),
         steps: _steps,
         clock: widget.clock,
       );

@@ -1664,6 +1664,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           cards: _cardsOn ? _app.cards : null,
           exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
           examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
+          planner: _studyOn ? _app.planner : null,
+          onOpenNoteAt: (id, page) => _openAtPage(id, page),
           mastery: _cardsOn ? _mastery : null,
           events: _f(Feature.calendar) ? CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics).events : null,
           onAddTask: (title, due) async {

@@ -58,7 +58,10 @@ class CourseHeader extends StatefulWidget {
   /// What is known of the course's notes, for its recall next to the grade; null: not shown.
   final MasteryService? mastery;
 
-  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
+  /// Studies the course's notes step by step without a plan ("Study now"); null: not offered.
+  final VoidCallback? onStudyNow;
+
+  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -175,6 +178,11 @@ class _CourseHeaderState extends State<CourseHeader> {
               padding: const EdgeInsets.only(top: 8),
               child: Text.verbatim(tr('Next lecture: {when}', {'when': '${l.formatMediumDate(e.start)}, ${l.formatTimeOfDay(TimeOfDay.fromDateTime(e.start))}'}),
                   key: const ValueKey('course-next-lecture'), style: quiet),
+            ),
+          if (widget.onStudyNow != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(key: const ValueKey('course-study-now'), onPressed: widget.onStudyNow, icon: const Icon(Symbols.play_arrow), label: const Text('Study now')),
             ),
           const SizedBox(height: 12),
           // (the columns are 260 and 200 wide where there is room, and as wide as the card where there is not: a narrow phone)

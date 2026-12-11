@@ -22,6 +22,7 @@ import '../mastery_widgets.dart';
 import '../practise.dart';
 import '../review_view.dart';
 import '../routine_editor.dart';
+import '../study_now.dart';
 import '../study_session_screen.dart';
 import 'common.dart';
 
@@ -138,6 +139,22 @@ class _HubTodayTabState extends State<HubTodayTab> {
         ),
       ..._weakest(context),
       if (due == 0 && session == null && (widget.cards == null || decks != null)) HubQuiet(tr('Nothing is due today.'), key: const ValueKey('hub-nothing-due')),
+      if (planner != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+              key: const ValueKey('hub-study-now'),
+              onPressed: () => openStudyNow(context,
+                  planner: planner,
+                  repository: widget.repository,
+                  cards: widget.cards,
+                  onOpenNoteAt: widget.onOpenNoteAt,
+                  noteIds: scope.all ? const [] : [for (final n in scope.notes) if (scope.hasNote(n.id)) n.id],
+                  inScope: scope.hasNote,
+                  clock: widget.clock),
+              icon: const Icon(Symbols.play_arrow),
+              label: Text('Study now')),
+        ),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(key: const ValueKey('hub-routines'), onPressed: () => openRoutines(context, RoutineRepository(LearningRepository(widget.repository.database))), icon: const Icon(Symbols.checklist), label: Text('Routines')),

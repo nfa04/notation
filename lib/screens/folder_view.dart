@@ -55,6 +55,9 @@ import '../style/platform_dialog.dart';
 import '../style/touch_size.dart';
 import '../data/card_repository.dart';
 import '../review/course.dart';
+import '../review/study_planner.dart';
+import 'study_now.dart';
+import 'study_session_screen.dart' show OpenNoteAt;
 import '../review/mastery_service.dart';
 import '../review/mock_exam.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
@@ -102,13 +105,17 @@ class FolderView extends StatefulWidget {
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
+  /// "Study now" in a note's menu and on a course; null: not offered. [onOpenNoteAt] opens a note at a page from the session.
+  final StudyPlanner? planner;
+  final OpenNoteAt? onOpenNoteAt;
+
   /// Exports notes as files, for the selection's Export button; null: not offered.
   final NoteExportService? exporter;
 
   /// Publishes a note as a web page; null: the menu does not offer it.
   final NotePublisher? publisher;
 
-  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask});
+  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask, this.planner, this.onOpenNoteAt});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -667,6 +674,12 @@ class _FolderViewState extends State<FolderView> {
     widget.onOpenNote(id);
   }
 
+  /// Studies [noteIds] step by step without a plan; of a [course] only its own notes can be added.
+  void _studyNow({required List<String> noteIds, bool course = false}) {
+    final ids = noteIds.toSet();
+    openStudyNow(context, planner: widget.planner!, repository: _repo, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt, noteIds: noteIds, inScope: course ? ids.contains : null);
+  }
+
   Future<void> _moveNote(NoteSummary n) async {
     final target = await _pickFolder(tr('Move "{name}" to', {'name': n.shownTitle}), current: n.folderId);
     if (target != null) await _run(() => _repo.moveNote(n.id, target.$1));
@@ -1112,6 +1125,7 @@ class _FolderViewState extends State<FolderView> {
           name: _folder(_scope)?.name ?? '',
           events: widget.events,
           onAddTask: widget.onAddTask,
+          onStudyNow: widget.planner == null ? null : () => _studyNow(noteIds: [for (final n in _notes) if (n.folderId != null && _subtreeOf(_scope).contains(n.folderId) && !n.locked) n.id], course: true),
         ),
       if (subfolders.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -1307,6 +1321,7 @@ class _FolderViewState extends State<FolderView> {
                       PopupMenuItem(value: () => _toggleSelected(n.id), child: const Text('Select')),
                       if (!n.locked) PopupMenuItem(key: ValueKey('property-menu-${n.id}'), value: () => editNoteProperty(context, _repo, n.id), child: const Text('Add property...')),
                       PopupMenuItem(value: () => _moveNote(n), child: const Text('Move to...')),
+                      if (widget.planner != null && !n.locked) PopupMenuItem(key: ValueKey('study-now-menu-${n.id}'), value: () => _studyNow(noteIds: [n.id]), child: const Text('Study now')),
                       if (widget.reminders != null)
                         PopupMenuItem(
                           key: ValueKey('remind-menu-${n.id}'),
