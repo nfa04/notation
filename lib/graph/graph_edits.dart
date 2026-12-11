@@ -29,6 +29,9 @@ typedef GraphDoc = ({String uid, KnowledgeGraph raw});
 /// The least share of words (fact) or members (topic) two things have in common to be taken for the same.
 const graphAnchorLikeness = 0.6;
 
+/// The least share of members for a topic whose name is the same: in a small topic one reworded fact takes a lot of the share.
+const graphSameNameLikeness = 0.4;
+
 /// The longest title and text that are kept, and the most members a topic is remembered by.
 const graphEditTitleCap = 500;
 const graphEditTextCap = 4000;
@@ -613,7 +616,8 @@ Map<String, String> _matchTopics(KnowledgeGraph raw, Map<String, Map> patched, M
       final mine = {for (final k in e.value['m'] as List) '$k'};
       for (var c = 0; c < members.length; c++) {
         final score = _jaccard(mine, members[c]);
-        if (score >= graphAnchorLikeness) found.add((score, e.value['label'] == raw.clusters[c].label ? 0 : 1, e.key, c));
+        final other = e.value['label'] != raw.clusters[c].label || raw.clusters[c].label.isEmpty;
+        if (score >= (other ? graphAnchorLikeness : graphSameNameLikeness)) found.add((score, other ? 1 : 0, e.key, c));
       }
     }
     return found..sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : x.$2 != y.$2 ? x.$2.compareTo(y.$2) : x.$3 != y.$3 ? x.$3.compareTo(y.$3) : x.$4.compareTo(y.$4));

@@ -123,7 +123,18 @@ class _GraphLibraryState extends State<GraphLibrary> {
     final graphs = _service.graphs;
     final front = _front;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Graph library'))),
+      appBar: AppBar(title: Text(tr('Graph library')), actions: [
+        IconButton(
+          key: const ValueKey('graph-library-blank'),
+          tooltip: tr('New blank graph'),
+          icon: const Icon(Symbols.add),
+          onPressed: () async {
+            final id = await _service.createBlank();
+            if (context.mounted) Navigator.pop(context, GraphLibraryResult(GraphLibraryAction.open, id));
+          },
+        ),
+        const SizedBox(width: 8),
+      ]),
       body: _loading
           ? const Center(child: CircularProgressIndicator.adaptive())
           : graphs.isEmpty

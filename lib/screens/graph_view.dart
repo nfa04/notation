@@ -25,6 +25,7 @@ import '../data/knowledge_repository.dart' show GraphVersion, SavedGraph;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../graph/study.dart';
+import 'graph_editor.dart';
 import 'graph_study.dart';
 import 'mastery_widgets.dart';
 import 'review_view.dart';
@@ -167,6 +168,9 @@ class _GraphViewState extends State<GraphView> {
   final _search = TextEditingController();
   int? _selected;
   int? _topic;
+
+  /// Editing by hand (see graph_editor.dart).
+  late final _editor = GraphEditor(widget.service, reread: _read);
   final _controller = TransformationController();
   Size? _fittedFor;
 
@@ -194,6 +198,7 @@ class _GraphViewState extends State<GraphView> {
   /// What the canvas was last laid out with, to move the picture to a node.
   Size _viewport = Size.zero;
   Offset _origin = Offset.zero;
+  int? _originOf;
 
   int? get _id => widget.pinned ? widget.graphId : widget.service.selectedId;
 
@@ -213,6 +218,7 @@ class _GraphViewState extends State<GraphView> {
     _seenFinished = widget.service.finished;
     _seenMade = widget.service.lastMade;
     widget.service.addListener(_changed);
+    _editor.addListener(_knowledgeChanged);
     SemanticsBinding.instance.addSemanticsEnabledListener(_semanticsChanged);
     widget.masteryService?.addListener(_knowledgeChanged);
     widget.planner?.addListener(_knowledgeChanged);
@@ -254,6 +260,7 @@ class _GraphViewState extends State<GraphView> {
     widget.masteryService?.removeListener(_knowledgeChanged);
     widget.planner?.removeListener(_knowledgeChanged);
     widget.focus?.removeListener(_applyFocus);
+    _editor.dispose();
     _search.dispose();
     _controller.dispose();
     super.dispose();
@@ -275,13 +282,68 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
 
   /// Reads the picture of tab [id] when it has not been read yet.
   Future<void> _open(int? id) async {
-    if (id == null || _graphs.containsKey(id)) return;
+    if (id == null || (_graphs.containsKey(id) && _editor.results.containsKey(id))) return;
+    await _read(id);
+    _applyFocus();
+  }
+
+  /// Reads the picture of graph [id] with the person's edits; what is chosen stays chosen.
+  Future<void> _read(int id) async {
+    if (!mounted) return;
     final uid = widget.service.graphs.where((g) => g.id == id).firstOrNull?.uid;
     if (uid != null) _revisions[id] = widget.service.editRevision(uid);
-    final g = await widget.service.load(id);
-    _graphs[id] = g;
-    if (mounted) setState(() {});
-    _applyFocus();
+    final result = await widget.service.loadEdited(id);
+    if (!mounted) return;
+    setState(() {
+      final old = _graphs[id], g = result?.graph;
+      if (id == _id) {
+        final chosen = _selected != null && old != null && _selected! < old.nodes.length ? old.nodes[_selected!].id : null;
+        final at = chosen == null || g == null ? -1 : g.nodes.indexWhere((n) => n.id == chosen);
+        _selected = at < 0 ? null : at;
+        // (topics are numbered again at every edit: the chosen one is found by what it goes by)
+        final before = _editor.results[id]?.topicKeys;
+        if (_topic != null) {
+          final key = before == null || _topic! >= before.length ? null : before[_topic!];
+          final now = key == null ? _topic! : result?.topicKeys.indexOf(key) ?? -1;
+          _topic = g == null || now < 0 || now >= g.clusters.length ? null : now;
+        }
+      }
+      _editor.results[id] = result;
+      _graphs[id] = g;
+    });
+  }
+
+  /// Chooses the node with the id [nodeId] (null: none).
+  void _selectNode(String? nodeId) {
+    if (!mounted) return;
+    final at = nodeId == null ? -1 : _graph?.nodes.indexWhere((n) => n.id == nodeId) ?? -1;
+    setState(() => _selected = at < 0 ? null : at);
+  }
+
+  Future<void> _addNode({Offset? at}) async {
+    final id = _id;
+    if (id == null) return;
+    final topic = _topic == null ? null : _editor.results[id]?.topicKeys.elementAtOrNull(_topic!);
+    final made = await addGraphNode(context, _editor, id, at: at ?? (_viewport.isEmpty ? null : _controller.toScene(_viewport.center(Offset.zero)) + _origin), topic: topic);
+    if (made != null) _selectNode(made);
+  }
+
+  /// A new graph with nothing in it, to be filled by hand.
+  Future<void> _blank() async {
+    final id = await widget.service.createBlank();
+    if (!mounted) return;
+    if (widget.pinned) {
+      widget.onOpenGraph?.call(id);
+      return;
+    }
+    setState(() {
+      _compare = null;
+      _selected = null;
+      _topic = null;
+      _filter = const GraphFilter();
+      _fittedFor = null;
+    });
+    await _open(id);
   }
 
   static final _topicPlaces = Expando<TopicPlaces>();
@@ -778,12 +840,14 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
           if (here && !identical(made, _seenMade)) {
             _seenMade = made;
             _graphs[madeId] = made;
+            unawaited(_read(madeId));
             WidgetsBinding.instance.addPostFrameCallback((_) => widget.onOpenGraph?.call(madeId));
           }
         } else if (made != null && madeId != null && !identical(made, _seenMade)) {
           // (a graph was made: its tab is in front)
           _seenMade = made;
           _graphs[madeId] = made;
+          unawaited(_read(madeId));
         _compare = null;
         _selected = null;
         _topic = null;
@@ -815,24 +879,12 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
   /// How often each graph was edited when it was read (see [GraphService.editRevision]).
   final Map<int, int> _revisions = {};
 
-  /// Reads the graphs again whose edits changed; what is chosen stays chosen.
+  /// Reads the graphs again whose edits changed.
   Future<void> _reloadEdited() async {
     for (final saved in [...widget.service.graphs]) {
-      final revision = widget.service.editRevision(saved.uid);
-      if (!_graphs.containsKey(saved.id) || (_revisions[saved.id] ?? 0) == revision) continue;
-      _revisions[saved.id] = revision;
-      final g = await widget.service.load(saved.id);
+      if (!_graphs.containsKey(saved.id) || (_revisions[saved.id] ?? 0) == widget.service.editRevision(saved.uid)) continue;
+      await _read(saved.id);
       if (!mounted) return;
-      setState(() {
-        final old = _graphs[saved.id];
-        if (saved.id == _id) {
-          final chosen = _selected != null && old != null && _selected! < old.nodes.length ? old.nodes[_selected!].id : null;
-          final at = chosen == null || g == null ? -1 : g.nodes.indexWhere((n) => n.id == chosen);
-          _selected = at < 0 ? null : at;
-          if (_topic != null && (g == null || _topic! >= g.clusters.length)) _topic = null;
-        }
-        _graphs[saved.id] = g;
-      });
     }
   }
 
@@ -892,6 +944,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     final result = await Navigator.of(context).push<GraphLibraryResult>(MaterialPageRoute(builder: (_) => GraphLibrary(service: widget.service, frontId: _id)));
     if (!mounted) return;
     await widget.service.refresh(force: true);
+    _editor.results.clear();
     _graphs.clear(); // (a picture may have been brought back, a graph renamed or removed: the front one is read again below, the others when opened)
     if (result != null && result.action == GraphLibraryAction.open) {
       if (widget.pinned) {
@@ -1126,7 +1179,7 @@ PopupMenuButton<String>(
                                   child: Text(tr('Rename')),
                                 ),
                                 // (a graph made by hand has no notes to be made from)
-                                if (_graphs[g.id]?.embedder != manualEmbedder) PopupMenuItem(
+                                if (_graphs[g.id]?.embedder != manualEmbedder && widget.service.enabled()) PopupMenuItem(
                                   key: const ValueKey('graph-tab-again'),
                                   value: 'again',
                                   enabled: !_generating,
@@ -1219,13 +1272,16 @@ _graphMenu(g),
                 ),
               ),
             ),
-          IconButton(
-            key: const ValueKey('graph-new'),
-            tooltip: tr('Make a new graph'),
-            icon: const Icon(Symbols.add),
-            visualDensity: VisualDensity.compact,
-            onPressed: _generating ? null : _generate,
-          ),
+          if (widget.service.enabled())
+            IconButton(
+              key: const ValueKey('graph-new'),
+              tooltip: tr('Make a new graph'),
+              icon: const Icon(Symbols.add),
+              visualDensity: VisualDensity.compact,
+              onPressed: _generating ? null : _generate,
+            )
+          else
+            IconButton(key: const ValueKey('graph-new-blank'), tooltip: tr('New blank graph'), icon: const Icon(Symbols.add), visualDensity: VisualDensity.compact, onPressed: _blank),
         ],
       ),);
   }
@@ -1287,7 +1343,7 @@ _graphMenu(g),
       appBar: AppBar(
         title: const Text('Graph'),
         actions: [
-          if (_mode == 'facts' && widget.service.ai != null && widget.service.ai!.providers.length > 1)
+          if (_mode == 'facts' && widget.service.enabled() && widget.service.ai != null && widget.service.ai!.providers.length > 1)
             PopupMenuButton<String>(
               key: const ValueKey('graph-provider'),
               tooltip: tr('Who writes the facts (the model is chosen in the Settings)'),
@@ -1302,7 +1358,9 @@ _graphMenu(g),
           if (widget.pinned && _saved != null) _graphMenu(_saved!),
           // (a graph tab has no strip of graphs with its "+": the new graph gets a tab of its own)
           if (widget.pinned && widget.service.graphs.isNotEmpty)
-            IconButton(key: const ValueKey('graph-new'), tooltip: tr('Make a new graph'), icon: const Icon(Symbols.add), onPressed: _generating ? null : _generate),
+            widget.service.enabled()
+                ? IconButton(key: const ValueKey('graph-new'), tooltip: tr('Make a new graph'), icon: const Icon(Symbols.add), onPressed: _generating ? null : _generate)
+                : IconButton(key: const ValueKey('graph-new-blank'), tooltip: tr('New blank graph'), icon: const Icon(Symbols.add), onPressed: _blank),
           if (widget.service.graphs.isNotEmpty)
             IconButton(key: const ValueKey('graph-library'), tooltip: tr('Graph library'), icon: const Icon(Symbols.collections_bookmark), onPressed: _openLibrary),
           const SizedBox(width: 8),
@@ -1326,13 +1384,16 @@ _graphMenu(g),
                       children: [
                         if (_generating)
                           TextButton.icon(key: const ValueKey('graph-stop'), onPressed: widget.service.stop, icon: const Icon(Symbols.stop), label: const Text('Stop'))
-                        else if (widget.service.graphs.isEmpty)
-                          FilledButton.icon(
-                            key: const ValueKey('graph-generate'),
-                            onPressed: _generate,
-                            icon: const Icon(Symbols.hub, size: 18),
-                            label: const Text( 'Generate graph'),
-                          ),
+                        else if (widget.service.graphs.isEmpty) ...[
+                          if (widget.service.enabled())
+                            FilledButton.icon(
+                              key: const ValueKey('graph-generate'),
+                              onPressed: _generate,
+                              icon: const Icon(Symbols.hub, size: 18),
+                              label: const Text( 'Generate graph'),
+                            ),
+                          OutlinedButton.icon(key: const ValueKey('graph-blank'), onPressed: _blank, icon: const Icon(Symbols.edit, size: 18), label: const Text('New blank graph')),
+                        ],
                       ],
                     ),
                   ),
@@ -1353,7 +1414,7 @@ _graphMenu(g),
                       ],
                     ),
                   ),
-                if (_mode == 'facts')
+                if (_mode == 'facts' && widget.service.enabled() && graph?.embedder != manualEmbedder)
                   ListenableBuilder(
                     listenable: widget.service.ai ?? widget.service,
                     builder: (context, _) => Padding(
@@ -1390,10 +1451,17 @@ _graphMenu(g),
                       ? const Center(
                           child: CircularProgressIndicator.adaptive(),
                         )
-                      : FadeOnChange(token: graph ?? 0, child: graph == null || graph.isEmpty ? _empty(context) : _body(context, graph))),
+                      // (faded in when another picture comes, not at every edit)
+                      : FadeOnChange(token: (_id, graph?.builtAt), child: graph == null || !_shows(graph) ? _empty(context) : _body(context, graph))),
               ],
             )),
     );
+  }
+
+  /// Whether there is a picture to show, or something to do with it.
+  bool _shows(KnowledgeGraph g) {
+    final r = _editor.results[_id];
+    return !g.isEmpty || _editor.editing || (r != null && (r.unmatched.isNotEmpty || r.hidden.isNotEmpty));
   }
 
   Widget _empty(BuildContext context) {
@@ -1412,6 +1480,8 @@ _graphMenu(g),
                 tr(
                     _graph?.embedder == manualEmbedder
                         ? 'This graph is empty.'
+                        : !widget.service.enabled() && widget.service.graphs.isEmpty
+                        ? 'No graphs yet. You can make a blank one and fill it by hand.'
                         : widget.service.graphs.isEmpty
                         ? 'A graph shows what your notes say, grouped by topic (facts), or which notes belong together (notes). Making one reads all notes, so it is not made on its own; each one is kept as a tab.'
                         :
@@ -1423,6 +1493,19 @@ _graphMenu(g),
                 key: const ValueKey('graph-empty'),
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
+              if (_graph != null && _id != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: FilledButton.icon(
+                    key: const ValueKey('graph-empty-add'),
+                    onPressed: () {
+                      _editor.setEditing(true);
+                      unawaited(_addNode());
+                    },
+                    icon: const Icon(Symbols.add_circle, size: 18),
+                    label: const Text('Add a node'),
+                  ),
+                ),
             ],
           ),
         )),
@@ -1444,6 +1527,7 @@ _graphMenu(g),
                 child: Row(
                   children: [
                     Expanded(
+                      flex: 2,
                       child: TextField(
                         key: const ValueKey('graph-search'),
                         controller: _search,
@@ -1459,9 +1543,21 @@ _graphMenu(g),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text.verbatim(
-                      '${trCount(_through(graph).count(graph), '{n} node', '{n} nodes')}${_filter.active ? ' / ${graph.nodes.length}' : ''}  -  ${trCount(graph.clusters.length, '{n} topic', '{n} topics')}  -  ${_ago(graph.builtAt)}',
-                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    // (it gives way on a phone, where the buttons need the room)
+                    Flexible(
+                      child: Text.verbatim(
+                        '${trCount(_through(graph).count(graph), '{n} node', '{n} nodes')}${_filter.active ? ' / ${graph.nodes.length}' : ''}  -  ${trCount(graph.clusters.length, '{n} topic', '{n} topics')}  -  ${_ago(graph.builtAt)}',
+                        maxLines: phone ? 1 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('graph-edit'),
+                      tooltip: tr('Edit the graph'),
+                      isSelected: _editor.editing,
+                      icon: const Icon(Symbols.edit),
+                      onPressed: () => _editor.setEditing(!_editor.editing),
                     ),
                     if (graph.edges.any((e) => e.kind == GraphEdgeKind.contradicts))
                       IconButton(
@@ -1488,6 +1584,8 @@ _graphMenu(g),
                   ],
                 ),
               ),
+              if (_editor.editing && _id != null) GraphEditBar(editor: _editor, graphId: _id!, onAddNode: () => _addNode()),
+              if (_id != null) GraphUnmatchedBanner(editor: _editor, graphId: _id!),
               if (_lens && widget.masteryService != null) _lensBar(context),
               if (_activeCompare != null) _compareBanner(context, graph, _activeCompare!),
               if (graph.embedder == 'lexical')
@@ -1512,7 +1610,7 @@ _graphMenu(g),
                             style: TextStyle(fontSize: 12, color: scheme.onTertiaryContainer),
                           ),
                         ),
-                        if (now && _saved != null)
+                        if (now && _saved != null && widget.service.enabled())
                           TextButton(key: const ValueKey('graph-lexical-again'), onPressed: _generating ? null : () => _generate(again: _saved), child: Text(tr('Generate again'))),
                       ]),
                     );
@@ -1528,22 +1626,28 @@ _graphMenu(g),
   }
 
   Widget _canvas(BuildContext context, KnowledgeGraph g, Set<int>? lit) {
-    final minX = g.nodes.map((n) => n.x).reduce(math.min) - 80, maxX = g.nodes.map((n) => n.x).reduce(math.max) + 80;
-    final minY = g.nodes.map((n) => n.y).reduce(math.min) - 80, maxY = g.nodes.map((n) => n.y).reduce(math.max) + 80;
+    final none = g.nodes.isEmpty;
+    final minX = none ? -320.0 : g.nodes.map((n) => n.x).reduce(math.min) - 80, maxX = none ? 320.0 : g.nodes.map((n) => n.x).reduce(math.max) + 80;
+    final minY = none ? -240.0 : g.nodes.map((n) => n.y).reduce(math.min) - 80, maxY = none ? 240.0 : g.nodes.map((n) => n.y).reduce(math.max) + 80;
     final size = Size(maxX - minX, maxY - minY);
+    // (an edit can move the corner of the picture: what is on screen stays where it is)
+    final shift = _originOf == _id && _fittedFor != null ? Offset(minX, minY) - _origin : Offset.zero;
     _origin = Offset(minX, minY);
+    _originOf = _id;
     return LayoutBuilder(
       builder: (context, box) {
         _viewport = box.biggest;
-        if (_fittedFor != box.biggest || _fittedFor == null) {
+        // (not fitted anew for the bar of the editing tools, or what is being placed would jump)
+        if (_fittedFor == null || (_fittedFor != box.biggest && !_editor.editing)) {
           final scale = math.min(box.maxWidth / size.width, box.maxHeight / size.height).clamp(0.05, 2.0);
           _controller.value = Matrix4.identity()
             ..translateByDouble((box.maxWidth - size.width * scale) / 2, (box.maxHeight - size.height * scale) / 2, 0, 1)
             ..scaleByDouble(scale, scale, 1, 1);
           _fittedFor = box.biggest;
+        } else if (shift != Offset.zero) {
+          _controller.value = _controller.value.clone()..translateByDouble(shift.dx, shift.dy, 0, 1);
         }
-        return ClipRect(
-          child: InteractiveViewer(
+        final view = InteractiveViewer(
             key: const ValueKey('graph-canvas'),
             transformationController: _controller,
             constrained: false,
@@ -1552,30 +1656,64 @@ _graphMenu(g),
             boundaryMargin: const EdgeInsets.all(double.infinity),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapUp: (d) => setState(() => _selected = _hit(g, d.localPosition + Offset(minX, minY))),
+              onTapUp: (d) {
+                final at = _hit(g, d.localPosition + Offset(minX, minY));
+                final id = _id;
+                if (_editor.linking && at != null && id != null) unawaited(_editor.tapLink(context, id, g.nodes[at]));
+                setState(() => _selected = at);
+              },
               // (the nodes are the items of a list for a screen reader: see [_nodeItems])
               child: Semantics(
                 container: true,
                 explicitChildNodes: true,
                 role: SemanticsRole.list,
                 label: trCount(_through(g).count(g), 'Graph, {n} node', 'Graph, {n} nodes'),
-                child: Stack(
+                child: _draggable(g, Offset(minX, minY), Stack(
                   clipBehavior: Clip.none,
                   children: [
                     RepaintBoundary(
                       child: CustomPaint(
                         size: size,
-                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed)),
+                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom),
                       ),
                     ),
                     ..._nodeItems(g, Offset(minX, minY)),
                   ],
-                ),
+                )),
               ),
             ),
-          ),
+        );
+        return ClipRect(
+          child: !_editor.editing
+              ? view
+              : GraphAddGestures(
+                  isEmpty: (local) => !_editor.linking && _hit(g, _controller.toScene(local) + _origin) == null,
+                  onAdd: (local) => unawaited(_addNode(at: _controller.toScene(local) + _origin)),
+                  child: view,
+                ),
         );
       },
+    );
+  }
+
+  /// The picture [child] with its nodes to be dragged, while editing.
+  Widget _draggable(KnowledgeGraph g, Offset origin, Widget child) {
+    final id = _id;
+    if (!_editor.editing || id == null) return child;
+    var from = Offset.zero;
+    return GraphNodeDrag(
+      onNode: (local) => _hit(g, local + origin) != null,
+      onStart: (local) {
+        from = local + origin;
+        final at = _hit(g, from);
+        if (at != null) _editor.dragStart(g.nodes[at], from);
+      },
+      onUpdate: _editor.dragBy,
+      onEnd: () => unawaited(_editor.dragEnd(context, id, (p) {
+        final at = _hit(g, p);
+        return at == null ? null : g.nodes[at];
+      })),
+      child: child,
     );
   }
 
@@ -1633,7 +1771,7 @@ _graphMenu(g),
   List<StudyFact> _factsOf(KnowledgeGraph g, int? cluster) => graphStudyFacts(g, cluster);
 
   Widget _studyButtons(KnowledgeGraph g, int? cluster, String title) {
-    if (g.mode != 'facts') return const SizedBox.shrink();
+    if (g.mode != 'facts' || !widget.service.enabled()) return const SizedBox.shrink();
     final facts = _factsOf(g, cluster);
     if (facts.isEmpty) return const SizedBox.shrink();
     return Wrap(
@@ -1705,6 +1843,7 @@ _graphMenu(g),
               padding: const EdgeInsets.only(bottom: 8),
               child: Text.verbatim('${tr('Topic')}: ${g.clusters[n.cluster].label}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
             ),
+          if (_editor.editing && _id != null) GraphNodeEditActions(editor: _editor, graphId: _id!, node: n, onSelect: _selectNode),
           if (n.noteId != null)
             FilledButton.tonalIcon(
               key: const ValueKey('graph-open-note'),
@@ -1718,12 +1857,16 @@ _graphMenu(g),
           if (neighbours.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(trCount(neighbours.length, 'Joined to {n} node', 'Joined to {n} nodes'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-            for (final j in neighbours.take(12))
+            // (while editing, all of them: each can be unlinked)
+            for (final j in neighbours.take(_editor.editing ? 200 : 12))
               ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(radius: 5, backgroundColor: _clusterColor(g.nodes[j].cluster, Theme.of(context).brightness)),
                 title: Text.verbatim(g.nodes[j].label, maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: _editor.editing && _id != null && n.kind != GraphNodeKind.topic && g.nodes[j].kind != GraphNodeKind.topic
+                    ? IconButton(key: ValueKey('graph-unlink-${g.nodes[j].id}'), tooltip: tr('Remove this link'), icon: const Icon(Symbols.link_off, size: 18), onPressed: () => _editor.apply(context, _id!, (doc) => widget.service.edits.unlink(doc, n.id, g.nodes[j].id)))
+                    : null,
                 onTap: () => _select(g, j),
               ),
           ],
@@ -1753,7 +1896,10 @@ _graphMenu(g),
             contentPadding: EdgeInsets.zero,
             leading: CircleAvatar(radius: 6, backgroundColor: _lensOf(context, g)?.tint[c.id] ?? _clusterColor(c.id, Theme.of(context).brightness)),
             title: Text.verbatim(c.label, maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: Text.verbatim('${c.size}', style: TextStyle(color: scheme.onSurfaceVariant)),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text.verbatim('${c.size}', style: TextStyle(color: scheme.onSurfaceVariant)),
+              if (_editor.editing && _id != null) GraphTopicMenu(editor: _editor, graphId: _id!, cluster: c.id),
+            ]),
             onTap: () => setState(() => _topic = _topic == c.id ? null : c.id),
           ),
       ],
@@ -1780,7 +1926,12 @@ class _GraphPainter extends CustomPainter {
   final Map<int, Color>? tint;
   final Set<int>? faded;
 
-  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {this.added, this.changed, this.tint, this.faded}) : super(repaint: controller);
+  /// While editing: counts the steps of a drag, the link being drawn and the node chosen to link from.
+  final int moves;
+  final ({Offset from, Offset to})? line;
+  final String? linkFrom;
+
+  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom}) : super(repaint: controller);
 
   static final _labels = <String, TextPainter>{};
 
@@ -1868,7 +2019,7 @@ class _GraphPainter extends CustomPainter {
             ..color = on(i) ? ring : ring.withValues(alpha: 0.3),
         );
       }
-      if (i == selected) {
+      if (i == selected || (linkFrom != null && n.id == linkFrom)) {
         canvas.drawCircle(
           p,
           r + 4 / math.max(scale, 0.5),
@@ -1878,6 +2029,16 @@ class _GraphPainter extends CustomPainter {
             ..color = scheme.onSurface,
         );
       }
+    }
+
+    if (line case final l?) {
+      canvas.drawLine(
+        l.from,
+        l.to,
+        Paint()
+          ..color = scheme.primary
+          ..strokeWidth = 2.2 / math.max(scale, 0.5),
+      );
     }
 
     // labels at a size that does not change with the zoom; few when far away
@@ -1904,5 +2065,5 @@ class _GraphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded);
+  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom;
 }

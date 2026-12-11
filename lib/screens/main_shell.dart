@@ -257,7 +257,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           if (await _app.locks?.modeOf(k) == LockMode.none || _app.locks == null) openable.add(k);
         } else {
           final p = _isGraph(k) ? 8 : _pageOf(k);
-          if (p != null && p != 3 && !_navItems.contains(p)) continue;
+          if (p != null && p != 3 && !_placeStays(p)) continue;
           live.add(k);
           openable.add(k);
         }
@@ -272,11 +272,15 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     }
   }
 
+  /// Whether a tab of the place [p] may stay open: it is in the menu, or it is a graph and the learning hub opens graphs (with the AI
+  /// off they are still read and edited by hand).
+  bool _placeStays(int p) => _navItems.contains(p) || (p == 8 && _learnOn);
+
   /// A tab of a place that is not in the menu any more (the AI is off, a tool was switched off) goes.
   void _pruneTabs() {
     bool stale(String k) {
       final p = _isGraph(k) ? 8 : _pageOf(k);
-      return p != null && p != 3 && !_navItems.contains(p);
+      return p != null && p != 3 && !_placeStays(p);
     }
 
     if (_tabs.any(stale)) {
@@ -1733,10 +1737,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             mastery: _mastery,
             masteryLog: _cardsOn ? _app.mastery : null,
             graphs: _aiOn ? _graphs : null,
+            maps: _graphs,
             defaultGraphId: () => _lastGraph != null && _tabs.contains(_lastGraph) ? _graphIdOf(_lastGraph!) : null,
             onShowInGraph: _aiOn ? _showPlanInGraph : null,
             onShowTopicInGraph: _aiOn ? _showTopicInGraph : null,
-            onOpenGraph: _aiOn ? (id) => _go(tab: 'graph:$id') : null,
+            onOpenGraph: (id) => _go(tab: 'graph:$id'),
             onNewGraph: _aiOn ? () => _go(tab: _graphKey) : null,
             exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
             examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),

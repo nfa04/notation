@@ -205,6 +205,18 @@ void main() {
     });
   });
 
+  test('a small topic with the same name is still found when one of its facts is reworded; under another name it is not', () async {
+    await store.renameTopic(doc, 'r0', 'Biology');
+    final facts = [..._sentences];
+    facts[0] = ('Cells', 'Something quite different about the powerhouse of living things.', 'bio', 0);
+    // (two of three members stay: half of all, less than the share needed under another name)
+    final same = await store.load((uid: 'abc', raw: _graph(facts: facts)));
+    expect(same.unmatched, isEmpty);
+    expect(same.graph.clusters.first.label, 'Biology');
+    final other = await store.load((uid: 'abc', raw: _graph(facts: facts, topics: ['cell biology', 'forces'])));
+    expect(other.unmatched.single.isTopic, isTrue);
+  });
+
   test('every edit can be taken back', () async {
     final made = graphToJson((await store.load(doc)).graph, name: 'g');
     final changes = [
