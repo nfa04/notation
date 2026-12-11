@@ -1,0 +1,667 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:flutter/material.dart' hide Text;
+
+import '../data/card_repository.dart';
+import '../data/note_file.dart';
+import '../l10n/language.dart';
+import '../l10n/text.dart';
+import '../review/routine.dart';
+import '../review/session_flow.dart';
+import '../review/study_material.dart';
+import '../review/study_generate.dart';
+import '../review/study_planner.dart';
+import '../review/study_practice.dart';
+import '../review/study_schedule.dart';
+import 'guided_steps.dart';
+import 'markdown_editor_page.dart';
+import 'note_pages.dart';
+import 'review_view.dart';
+import 'study_session_screen.dart';
+
+/// The clock of a guided session and where it is. A planned session is kept by the planner ([PlannedGuidedRun]), one without a plan only
+/// as long as it is open ([MemoryGuidedRun]). It notifies when anything the screen shows changes.
+abstract class GuidedRun implements Listenable {
+  /// The clock was started; [paused]; another session is running (starting this one stops it).
+  bool get started;
+  bool get paused;
+  bool get other;
+  Duration elapsed(DateTime now);
+  Future<void> start();
+  Future<void> pause(bool pause);
+
+  /// The step in front, those gone through, and the routine switched to (null: none).
+  String? get step;
+  Set<String> get gone;
+  String? get routine;
+
+  /// Keeps the place; a run that was not started keeps nothing.
+  Future<void> keep({String? step, Set<String>? gone, String? routine});
+}
+
+class PlannedGuidedRun implements GuidedRun {
+  final StudyPlanner planner;
+  final String planId, key;
+
+  PlannedGuidedRun(this.planner, this.planId, this.key);
+
+  RunningSession? get _mine {
+    final r = planner.running;
+    return r != null && r.planId == planId && r.key == key ? r : null;
+  }
+
+  @override
+  void addListener(VoidCallback listener) => planner.addListener(listener);
+  @override
+  void removeListener(VoidCallback listener) => planner.removeListener(listener);
+  @override
+  bool get started => _mine != null;
+  @override
+  bool get paused => _mine?.paused ?? false;
+  @override
+  bool get other => planner.running != null && _mine == null;
+  @override
+  Duration elapsed(DateTime now) => _mine?.elapsed(now) ?? Duration.zero;
+  @override
+  Future<void> start() => planner.begin(planId, key);
+  @override
+  Future<void> pause(bool pause) => planner.pause(pause);
+  @override
+  String? get step => _mine?.step;
+  @override
+  Set<String> get gone => _mine?.gone ?? const {};
+  @override
+  String? get routine => _mine?.routine;
+  @override
+  Future<void> keep({String? step, Set<String>? gone, String? routine}) async {
+    if (_mine != null) await planner.keepPlace(step: step, gone: gone, routine: routine);
+  }
+}
+
+class MemoryGuidedRun extends ChangeNotifier implements GuidedRun {
+  final DateTime Function() now;
+  DateTime? _from, _pausedAt;
+  Duration _pauses = Duration.zero;
+  @override
+  String? step;
+  @override
+  Set<String> gone = const {};
+  @override
+  String? routine;
+
+  MemoryGuidedRun({DateTime Function()? clock}) : now = clock ?? DateTime.now;
+
+  @override
+  bool get started => _from != null;
+  @override
+  bool get paused => _pausedAt != null;
+  @override
+  bool get other => false;
+  @override
+  Duration elapsed(DateTime now) => _from == null ? Duration.zero : (_pausedAt ?? now).difference(_from!) - _pauses;
+  @override
+  Future<void> start() async {
+    _from ??= now();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> pause(bool pause) async {
+    if (!started || paused == pause) return;
+    if (!pause) _pauses += now().difference(_pausedAt!);
+    _pausedAt = pause ? now() : null;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> keep({String? step, Set<String>? gone, String? routine}) async {
+    this.step = step ?? this.step;
+    this.gone = gone ?? this.gone;
+    this.routine = routine ?? this.routine;
+  }
+}
+
+/// Chooses the routine of a plan ([value]: null, the default one).
+class RoutinePicker extends StatefulWidget {
+  final RoutineRepository routines;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  const RoutinePicker({super.key, required this.routines, required this.value, required this.onChanged});
+
+  @override
+  State<RoutinePicker> createState() => _RoutinePickerState();
+}
+
+class _RoutinePickerState extends State<RoutinePicker> {
+  List<Routine> _routines = const [];
+  String _default = Routine.guided;
+  StreamSubscription<void>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _sub = widget.routines.changes.listen((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final all = await widget.routines.all(), id = await widget.routines.defaultId();
+    if (mounted) {
+      setState(() {
+        _routines = all;
+        _default = id;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_routines.isEmpty) return const SizedBox(height: 56);
+    final name = (_routines.where((r) => r.id == _default).firstOrNull ?? _routines.first).title;
+    final value = _routines.any((r) => r.id == widget.value) ? widget.value! : '';
+    return KeyedSubtree(
+      key: ValueKey('routine-$value-${_routines.length}'),
+      child: DropdownButtonFormField<String>(
+        key: const ValueKey('study-routine'),
+        isExpanded: true,
+        initialValue: value,
+        decoration: InputDecoration(labelText: tr('Routine of the sessions')),
+        items: [
+          DropdownMenuItem(value: '', child: Text.verbatim(tr('Default ({name})', {'name': name}), overflow: TextOverflow.ellipsis)),
+          for (final r in _routines) DropdownMenuItem(value: r.id, child: Text.verbatim(r.title, overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: (v) => widget.onChanged(v == null || v.isEmpty ? null : v),
+      ),
+    );
+  }
+}
+
+String _clockText(Duration d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+  return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
+}
+
+/// A session that is led through: the steps of the routine, one after the other, with a clock that can be paused. Next marks a step as
+/// gone through, Skip does not. At the end [onFinish] is called (a plan's session asks how it went).
+class GuidedSession extends StatefulWidget {
+  final String title;
+  final GuidedRun run;
+  final StudyPlanner planner;
+
+  /// The routine of the plan (null: the default one).
+  final String? routine;
+  final List<GuidedPart> parts;
+
+  /// What a planned session holds (empty without a plan).
+  final List<SessionItem> items;
+
+  /// The flashcards (null: there is no step for them), and the sources they are from (null: all).
+  final CardRepository? cards;
+  final Set<String>? cardSources;
+  final Future<int?> Function()? newLimit;
+
+  /// The summaries of the parts, and how one is written or changed (null: they are only read).
+  final UnitMaterial? Function(String unitId) material;
+  final Future<void> Function(String unitId)? onEditSummary;
+
+  /// What the quiz of a step is kept for.
+  final String Function(StudyUnit unit, double from, double to) quizKey;
+
+  /// Opens a note at a page (null: no button for it).
+  final void Function(String noteId, int? page)? onOpenNote;
+
+  /// The items of the session that count as done after a step.
+  final Future<void> Function(Set<int> items)? onDone;
+  final VoidCallback onFinish;
+
+  /// An item of the session that no step is for, in the list "Also planned".
+  final Widget Function(BuildContext context, int item)? alsoItem;
+  final VoidCallback? onShowList;
+
+  /// Opens the routines to change them (null: not offered).
+  final VoidCallback? onEditRoutines;
+
+  /// What builds the warm-up and the quiz. It is its owner's to dispose: the session may be shown again with the same one.
+  final GuidedSteps steps;
+  final DateTime Function()? clock;
+
+  const GuidedSession({
+    super.key,
+    required this.title,
+    required this.run,
+    required this.planner,
+    required this.parts,
+    required this.material,
+    required this.quizKey,
+    required this.onFinish,
+    this.items = const [],
+    this.routine,
+    this.cards,
+    this.cardSources,
+    this.newLimit,
+    this.onEditSummary,
+    this.onOpenNote,
+    this.onDone,
+    this.alsoItem,
+    this.onShowList,
+    this.onEditRoutines,
+    this.steps = const GuidedSteps(),
+    this.clock,
+  });
+
+  @override
+  State<GuidedSession> createState() => _GuidedSessionState();
+}
+
+class _GuidedSessionState extends State<GuidedSession> {
+  Timer? _tick;
+  final _ticks = ValueNotifier<int>(0); // only the clock listens
+  StreamSubscription<void>? _routinesChanged;
+
+  List<Routine> _routines = const [];
+  Routine? _routine;
+  FlowFacts _facts = const FlowFacts();
+  List<FlowStep> _flow = const [];
+  int _at = 0, _load = 0;
+  bool _loading = true, _busy = false;
+  late String? _chosen = widget.run.routine;
+  late final Set<String> _gone = {...widget.run.gone};
+  late String? _step = widget.run.step;
+
+  /// The cards due of the parts (for a flashcard step of today's cards).
+  List<String> _partCards = const [];
+  final _notes = <String, Future<ParsedNoteFile?>>{};
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && widget.run.started && !widget.run.paused) _ticks.value++;
+    });
+    widget.run.addListener(_runChanged);
+    _routinesChanged = widget.planner.routines.changes.listen((_) => _read());
+    _read();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _ticks.dispose();
+    _routinesChanged?.cancel();
+    widget.run.removeListener(_runChanged);
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(GuidedSession old) {
+    super.didUpdateWidget(old);
+    // (the plan was changed under the session: its items are not the ones the steps were made for)
+    if (!listEquals(old.items, widget.items)) _read();
+  }
+
+  void _runChanged() {
+    if (mounted) setState(() {});
+  }
+
+  GuidedStepRequest _request(RoutineStep step, List<GuidedPart> parts) => GuidedStepRequest(
+        planner: widget.planner,
+        cards: widget.cards,
+        step: step,
+        parts: parts,
+        items: widget.items,
+        material: widget.material,
+        quizKey: widget.quizKey,
+        begin: widget.run.start,
+      );
+
+  /// Reads the routine and what there is to do, and makes the steps.
+  Future<void> _read() async {
+    final load = ++_load;
+    final routines = await widget.planner.routines.all();
+    final routine = await widget.planner.routines.resolve(_chosen ?? widget.routine);
+    var due = 0;
+    final partCards = <String>[];
+    final mistakes = <String>{};
+    final cards = widget.cards;
+    for (final p in widget.parts) {
+      if (p.unit.manual) continue;
+      if ((await widget.planner.mistakesOf(p.unit)).isNotEmpty) mistakes.add(p.id);
+      if (cards != null) {
+        for (final c in await cards.all(source: p.unit.noteId, suspended: false)) {
+          if (inUnit(p.unit, c.source, c.card.page) && (widget.cardSources?.contains(c.source) ?? true)) partCards.add(c.id);
+        }
+      }
+    }
+    var partDue = 0;
+    if (cards != null) {
+      final limit = await widget.newLimit?.call();
+      due = await cards.dueCount(now: _now(), sources: widget.cardSources, newLimit: limit);
+      partDue = (await cards.dueIds(partCards, now: _now(), newLimit: limit)).length;
+    }
+    var warmup = const <String>{}, quiz = const <String>{};
+    for (final s in routine.steps.where((s) => s.asks)) {
+      final builder = widget.steps.of(s.kind);
+      if (builder == null) continue;
+      final request = _request(s, widget.parts);
+      builder.prepare(request);
+      final units = await builder.unitsWith(request);
+      s.kind == StepKind.warmup ? warmup = units : quiz = units;
+    }
+    if (!mounted || load != _load) return;
+    final facts = FlowFacts(dueCards: due, partCards: partDue, mistakes: mistakes, warmup: warmup, quiz: quiz);
+    final flow = sessionFlow(routine, parts: widget.parts, items: widget.items, facts: facts, keep: {..._gone, ?_step});
+    var at = flow.indexWhere((f) => f.id == _step);
+    if (at < 0) at = flow.indexWhere((f) => !_gone.contains(f.id));
+    setState(() {
+      _routines = routines;
+      _routine = routine;
+      _facts = facts;
+      _partCards = partCards;
+      _flow = flow;
+      _at = at < 0 ? 0 : at;
+      _step = flow.isEmpty ? null : flow[_at].id; // (the step in front stays, also when there is nothing left of it)
+      _loading = false;
+    });
+  }
+
+  Future<void> _keep() => widget.run.keep(step: _step, gone: {..._gone}, routine: _chosen);
+
+  Future<void> _go(int to) async {
+    setState(() => _at = to);
+    _step = _flow[to].id;
+    await _keep();
+  }
+
+  /// Leaves the step in front for the next one (or ends the session): [went] it was gone through.
+  Future<void> _leave({required bool went}) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final step = _flow[_at];
+      if (went) _gone.add(step.id);
+      final last = _at >= _flow.length - 1;
+      if (!widget.run.started) await widget.run.start();
+      if (!mounted) return;
+      if (!last) {
+        await _go(_at + 1);
+      } else {
+        await _keep();
+      }
+      if (went) await widget.onDone?.call(doneItems(widget.items, _flow, _gone, _routine!, _facts));
+      if (last && mounted) widget.onFinish();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _switchTo(String id) async {
+    _chosen = id;
+    _step = null;
+    await _read();
+    await _keep();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final run = widget.run;
+    final step = _flow.isEmpty ? null : _flow[_at];
+    return Scaffold(
+      appBar: AppBar(
+        title: Text.verbatim(widget.title, maxLines: 2),
+        actions: [
+          PopupMenuButton<String>(
+            key: const ValueKey('guided-routines'),
+            tooltip: tr('Routine'),
+            icon: const Icon(Symbols.route),
+            onSelected: (v) => v.isEmpty ? widget.onEditRoutines?.call() : _switchTo(v),
+            itemBuilder: (_) => [
+              for (final r in _routines) CheckedPopupMenuItem(key: ValueKey('guided-routine-${r.id}'), value: r.id, checked: r.id == _routine?.id, child: Text.verbatim(r.title)),
+              if (widget.onEditRoutines != null) PopupMenuItem(key: const ValueKey('guided-edit-routines'), value: '', child: Text('Edit routines')),
+            ],
+          ),
+          if (widget.onShowList != null) IconButton(key: const ValueKey('guided-list'), tooltip: tr('Show as list'), icon: const Icon(Symbols.checklist), onPressed: widget.onShowList),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(children: [
+          if (step != null) LinearProgressIndicator(key: const ValueKey('guided-progress'), value: (_at + 1) / _flow.length, minHeight: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
+              ValueListenableBuilder<int>(
+                valueListenable: _ticks,
+                builder: (context, _, _) => Text.verbatim(
+                  _clockText(run.elapsed(_now())),
+                  key: const ValueKey('session-clock'),
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: run.paused ? scheme.outline : null),
+                ),
+              ),
+              if (!run.started)
+                OutlinedButton.icon(key: const ValueKey('session-start'), onPressed: () async {
+                  await run.start();
+                  await _keep();
+                }, icon: const Icon(Symbols.play_arrow), label: Text('Start the session'))
+              else if (run.paused)
+                IconButton.filledTonal(key: const ValueKey('session-resume'), tooltip: tr('Go on'), onPressed: () => run.pause(false), icon: const Icon(Symbols.play_arrow))
+              else
+                IconButton.outlined(key: const ValueKey('session-pause'), tooltip: tr('Pause'), onPressed: () => run.pause(true), icon: const Icon(Symbols.pause)),
+              TextButton.icon(key: const ValueKey('session-finish'), onPressed: widget.onFinish, icon: const Icon(Symbols.flag), label: Text('Finish')),
+            ]),
+          ),
+          if (run.other)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Another session is running. Starting this one stops its clock.', textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+            ),
+          if (step != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text.verbatim(tr('Step {n} of {all}: {step}', {'n': _at + 1, 'all': _flow.length, 'step': stepName(step.kind)}),
+                  key: const ValueKey('guided-step-name'), style: Theme.of(context).textTheme.titleMedium),
+            ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator.adaptive())
+                : step == null
+                    ? Center(child: Padding(padding: const EdgeInsets.all(32), child: Text('There is nothing to do in this routine now.', key: const ValueKey('guided-nothing'), textAlign: TextAlign.center)))
+                    : KeyedSubtree(key: ValueKey('guided-step-${step.id}'), child: _content(context, step)),
+          ),
+          if (step != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: OverflowBar(alignment: MainAxisAlignment.spaceBetween, overflowAlignment: OverflowBarAlignment.end, spacing: 8, children: [
+                  TextButton(key: const ValueKey('guided-back'), onPressed: _at == 0 ? null : () => _go(_at - 1), child: Text('Back')),
+                  TextButton(key: const ValueKey('guided-skip'), onPressed: () => _leave(went: false), child: Text('Skip')),
+                  FilledButton(key: const ValueKey('guided-next'), onPressed: () => _leave(went: true), child: Text(_at >= _flow.length - 1 ? 'Finish' : 'Next')),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, FlowStep step) => switch (step.kind) {
+        StepKind.overview => _overview(context, step.parts),
+        StepKind.slides => _slides(context, step.parts),
+        StepKind.cards => _cards(context, step.step!),
+        StepKind.mistakes => _mistakes(context, step.parts),
+        StepKind.quiz || StepKind.warmup => widget.steps.of(step.kind!)!.build(context, _request(step.step!, step.parts)),
+        StepKind.own => _own(context, step.step!),
+        null => _also(context, step.items),
+      };
+
+  Widget _list(List<Widget> children) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: children);
+
+  Widget _overview(BuildContext context, List<GuidedPart> parts) {
+    final theme = Theme.of(context);
+    return _list([
+      for (final p in parts) ...[
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Padding(padding: const EdgeInsets.only(top: 8), child: Text.verbatim(p.unit.title, style: theme.textTheme.titleMedium))),
+          if (widget.onEditSummary != null && (widget.material(p.id)?.points.isNotEmpty ?? false))
+            IconButton(key: ValueKey('guided-summary-${p.id}'), tooltip: tr('Edit'), icon: const Icon(Symbols.edit), onPressed: () => widget.onEditSummary!(p.id)),
+        ]),
+        const SizedBox(height: 4),
+        for (final point in widget.material(p.id)?.points ?? const <String>[])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsetsDirectional.only(top: 2, end: 8), child: Text.verbatim('•')),
+              Expanded(child: WrittenText(point, selectable: false)),
+            ]),
+          ),
+        if (widget.onEditSummary != null && (widget.material(p.id)?.points.isEmpty ?? true))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(key: ValueKey('guided-summary-${p.id}'), onPressed: () => widget.onEditSummary!(p.id), icon: const Icon(Symbols.edit), label: Text('Write a summary')),
+          ),
+        const SizedBox(height: 16),
+      ],
+    ]);
+  }
+
+  Widget _slides(BuildContext context, List<GuidedPart> parts) {
+    final theme = Theme.of(context);
+    final notes = widget.planner.noteRepository;
+    return CustomScrollView(
+      key: const ValueKey('guided-slides'),
+      slivers: [
+        for (final p in parts) ...[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
+                Text.verbatim(_partTitle(p), style: theme.textTheme.titleMedium),
+                if (widget.onOpenNote != null)
+                  TextButton.icon(
+                    key: ValueKey('guided-open-${p.id}'),
+                    onPressed: () => widget.onOpenNote!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to)?.$1),
+                    icon: const Icon(Symbols.open_in_new, size: 18),
+                    label: Text('Open in the editor'),
+                  ),
+              ]),
+            ),
+          ),
+          if (notes != null)
+            FutureBuilder<ParsedNoteFile?>(
+              future: _notes[p.unit.noteId] ??= readNotePages(notes, p.unit.noteId),
+              builder: (context, snap) {
+                final file = snap.data;
+                if (file == null) {
+                  return SliverToBoxAdapter(
+                    child: snap.connectionState != ConnectionState.done
+                        ? const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+                        : Padding(padding: const EdgeInsets.all(16), child: Text('This note cannot be shown here. It may be locked.')),
+                  );
+                }
+                final pages = pagesOfShare(p.unit, p.from, p.to);
+                if (pages == null) return _text(context, p.unit, file);
+                return NotePagesBuilder(
+                  file: file,
+                  keepRendered: false,
+                  builder: (context, shown) => SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    sliver: SliverList.builder(itemCount: pages.$2 - pages.$1 + 1, itemBuilder: (context, i) => notePageSlot(shown.page(pages.$1 + i))),
+                  ),
+                );
+              },
+            ),
+        ],
+      ],
+    );
+  }
+
+  /// The part's title, and the pages when the session is about some of them only.
+  String _partTitle(GuidedPart p) {
+    final pages = pagesOfShare(p.unit, p.from, p.to);
+    return pages == null || p.from <= 1e-6 && p.to >= 1 - 1e-6 ? p.unit.title : '${p.unit.title} (${pagesTitle(pages.$1, pages.$2)})';
+  }
+
+  /// The text of a part of the written document.
+  Widget _text(BuildContext context, StudyUnit unit, ParsedNoteFile file) {
+    // (a part of a note that was locked since goes by a name that says nothing: its section is not known any more)
+    final text = unit.hidden ? '' : {for (final s in unit.sections.isEmpty ? [unit.title] : unit.sections) textOfSection(file.note.documentText, s).trim()}.join('\n\n');
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      sliver: SliverToBoxAdapter(child: WrittenText(text, selectable: false)),
+    );
+  }
+
+  Widget _cards(BuildContext context, RoutineStep step) {
+    final due = step.todayOnly ? _facts.partCards : _facts.dueCards;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text.verbatim(trCount(due, '{n} flashcard is due', '{n} flashcards are due'), textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const ValueKey('guided-review'),
+            icon: const Icon(Symbols.style),
+            label: Text('Review the cards'),
+            onPressed: () async {
+              if (!widget.run.started) await widget.run.start();
+              await _keep();
+              final limit = await widget.newLimit?.call();
+              if (!context.mounted) return;
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                    builder: (_) => ReviewScreen(
+                        cards: widget.cards!, sources: widget.cardSources, cardIds: step.todayOnly ? {..._partCards} : null, clock: widget.clock, newLimit: limit)),
+              );
+              if (mounted) await _read();
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _mistakes(BuildContext context, List<GuidedPart> parts) => _list([
+        for (final p in parts)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text.verbatim(p.unit.title),
+            trailing: FilledButton.tonal(
+              key: ValueKey('guided-mistakes-${p.id}'),
+              onPressed: () async {
+                if (!widget.run.started) await widget.run.start();
+                await _keep();
+                final lines = await widget.planner.mistakesOf(p.unit);
+                if (!context.mounted) return;
+                final open = await Navigator.push<int?>(context, MaterialPageRoute(builder: (_) => MistakesPage(title: p.unit.title, mistakes: lines, canOpen: widget.onOpenNote != null)));
+                if (open != null && mounted) widget.onOpenNote!(p.unit.noteId, open);
+              },
+              child: Text('Show the lines'),
+            ),
+          ),
+      ]);
+
+  Widget _own(BuildContext context, RoutineStep step) => _list([
+        WrittenText(step.text),
+        const SizedBox(height: 12),
+        Text.verbatim(trCount(step.minutes, '{n} minute', '{n} minutes'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ]);
+
+  Widget _also(BuildContext context, List<int> items) => _list([
+        for (final i in items) widget.alsoItem?.call(context, i) ?? const SizedBox.shrink(),
+      ]);
+}

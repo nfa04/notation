@@ -15,8 +15,11 @@ import '../review/study_material.dart';
 import '../review/study_practice.dart';
 import '../review/study_planner.dart';
 import '../review/study_progress.dart';
+import '../review/session_flow.dart';
 import 'study_progress_widgets.dart';
 import '../review/study_schedule.dart';
+import 'guided_session.dart';
+import 'guided_steps.dart';
 import 'review_view.dart';
 import 'study_plan_screen.dart';
 import 'study_summary_page.dart';
@@ -44,9 +47,10 @@ Future<void> openStudySession(BuildContext context, StudyPlanner planner, String
 
 enum _Step { work, report, done }
 
-/// A session of a study plan: what to do in it (each item opens its note at its page, or the review of the cards), a clock that can be
-/// paused, and at the end how long it took, what was done and how it went. That is counted in the plan: the work done, the pace (how
-/// long the person takes against the estimates) and the parts that felt hard or easy; the plan says when the rest should be made again.
+/// A session of a study plan: it is led through step by step ([GuidedSession], as its routine says), or shown as the list of what to do
+/// in it (each item opens its note at its page, or the review of the cards), with a clock that can be paused, and at the end how long it
+/// took, what was done and how it went. That is counted in the plan: the work done, the pace (how long the person takes against the
+/// estimates) and the parts that felt hard or easy; the plan says when the rest should be made again.
 class StudySessionScreen extends StatefulWidget {
   final StudyPlanner planner;
   final String planId, sessionKey;
@@ -73,6 +77,14 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   SessionFeeling _feeling = SessionFeeling.fine;
   bool _saving = false;
   List<StudyUnit> _changed = const [];
+  late bool _asList = _mine?.list ?? false;
+  late final _run = PlannedGuidedRun(widget.planner, widget.planId, widget.sessionKey);
+  final _steps = const GuidedSteps();
+
+  Future<void> _showAsList(bool list) async {
+    setState(() => _asList = list);
+    await _planner.keepPlace(list: _mine == null ? null : list);
+  }
 
   StudyPlanner get _planner => widget.planner;
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -95,11 +107,18 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     _tick?.cancel();
     _ticks.dispose();
     _minutes.dispose();
+    _steps.dispose();
     super.dispose();
   }
 
+  /// Starts the clock from the list (which is then what the session comes back as).
+  Future<void> _begin() async {
+    await _planner.begin(widget.planId, widget.sessionKey);
+    if (_asList) await _planner.keepPlace(list: true);
+  }
+
   Future<void> _check(int i, bool on) async {
-    if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
+    if (_mine == null) await _begin();
     await _planner.check(i, on);
   }
 
@@ -109,7 +128,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   }
 
   Future<void> _reviewCards(StudyPlanEntry plan) async {
-    if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
+    if (_mine == null) await _begin();
     if (!mounted) return;
     final newLimit = await planNewLimit(widget.cards!, plan, _now());
     if (!mounted) return;
@@ -118,17 +137,17 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
 
   /// The maths mistakes of [unit] to do again; one of them can open its page (the session's screen is left, as for a note).
   Future<void> _mistakes(StudyUnit unit) async {
-    if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
+    if (_mine == null) await _begin();
     final cards = await _planner.mistakesOf(unit);
     if (!mounted) return;
     final open = await Navigator.push<int?>(
-        context, MaterialPageRoute(builder: (_) => _MistakesPage(title: unit.title, mistakes: cards, canOpen: widget.onOpenNoteAt != null)));
+        context, MaterialPageRoute(builder: (_) => MistakesPage(title: unit.title, mistakes: cards, canOpen: widget.onOpenNoteAt != null)));
     if (open != null && mounted) _openNote(unit.noteId, open);
   }
 
   /// The quiz of the step [item] of [unit]'s quiz (see [SessionItem.from]).
   Future<void> _quiz(StudyUnit unit, UnitMaterial? material, SessionItem item) async {
-    if (_mine == null) await _planner.begin(widget.planId, widget.sessionKey);
+    if (_mine == null) await _begin();
     final key = quizKeyOf(widget.planId, unit.id, item.from, item.to);
     // (a quiz made for this step before is taken again, also when none could be made now)
     final kept = await _planner.facts!.kept(key);
@@ -188,8 +207,12 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
             );
           }
           final (:plan, :session) = found;
+          if (_step == _Step.work && session.report == null && !_asList) return _guided(plan, session);
           return Scaffold(
-            appBar: AppBar(title: Text.verbatim(session.title, maxLines: 2)),
+            appBar: AppBar(title: Text.verbatim(session.title, maxLines: 2), actions: [
+              if (_step == _Step.work && session.report == null)
+                IconButton(key: const ValueKey('session-guided'), tooltip: tr('Step by step'), icon: const Icon(Symbols.route), onPressed: () => _showAsList(false)),
+            ]),
             body: ListView(
               key: const ValueKey('session-list'),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -201,6 +224,32 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
             ),
           );
         },
+      );
+
+  Widget _guided(StudyPlanEntry plan, BookedSession s) => GuidedSession(
+        title: s.title,
+        run: _run,
+        planner: _planner,
+        routine: plan.routine,
+        parts: partsOfSession(s.session.items, plan.unit),
+        items: s.session.items,
+        cards: widget.cards,
+        cardSources: plan.cardSources,
+        newLimit: widget.cards == null ? null : () => planNewLimit(widget.cards!, plan, _now()),
+        material: (unitId) => _planner.find(widget.planId, widget.sessionKey)?.plan.material[unitId],
+        onEditSummary: (unitId) => editStudySummary(context, _planner, plan.id, unitId),
+        quizKey: (unit, from, to) => quizKeyOf(plan.id, unit.id, from, to),
+        onOpenNote: widget.onOpenNoteAt == null ? null : _openNote,
+        onDone: (done) async {
+          for (final i in done) {
+            if (!(_mine?.checked.contains(i) ?? true)) await _planner.check(i, true);
+          }
+        },
+        onFinish: () => _toReport(s),
+        alsoItem: (context, i) => _item(context, plan, i, s.session.items[i], _mine?.checked.contains(i) ?? false),
+        onShowList: () => _showAsList(true),
+        steps: _steps,
+        clock: widget.clock,
       );
 
   Widget _when(BuildContext context, BookedSession s) {
@@ -231,7 +280,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
       Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 8, children: [
         if (r == null)
           FilledButton.icon(
-              key: const ValueKey('session-start'), onPressed: () => _planner.begin(widget.planId, widget.sessionKey), icon: const Icon(Symbols.play_arrow), label: Text('Start the session'))
+              key: const ValueKey('session-start'), onPressed: () => _begin(), icon: const Icon(Symbols.play_arrow), label: Text('Start the session'))
         else if (r.paused)
           FilledButton.tonalIcon(key: const ValueKey('session-resume'), onPressed: () => _planner.pause(false), icon: const Icon(Symbols.play_arrow), label: Text('Go on'))
         else
@@ -447,18 +496,18 @@ class _StudySessionCardState extends State<StudySessionCard> {
 
 /// The lines of maths of a part that were found wrong, to work again: each line, and on demand what was wrong with it. Closes with the
 /// page of a line when it is to be opened.
-class _MistakesPage extends StatefulWidget {
+class MistakesPage extends StatefulWidget {
   final String title;
   final List<ReviewCard> mistakes;
   final bool canOpen;
 
-  const _MistakesPage({required this.title, required this.mistakes, required this.canOpen});
+  const MistakesPage({super.key, required this.title, required this.mistakes, required this.canOpen});
 
   @override
-  State<_MistakesPage> createState() => _MistakesPageState();
+  State<MistakesPage> createState() => _MistakesPageState();
 }
 
-class _MistakesPageState extends State<_MistakesPage> {
+class _MistakesPageState extends State<MistakesPage> {
   final _shown = <int>{};
 
   @override

@@ -21,6 +21,7 @@ import '../review/study_schedule.dart';
 import '../review/study_progress.dart';
 import 'mastery_widgets.dart';
 import '../review/study_edits.dart';
+import 'guided_session.dart' show RoutinePicker;
 import 'practise.dart';
 import 'study_plan_screen.dart';
 import 'study_progress_widgets.dart';
@@ -211,6 +212,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
           if (parts.isNotEmpty) _standing(context, e, parts),
           if (parts.isNotEmpty) _focus(context, e, parts),
           _today(context, e, sessions, now, today),
+          Padding(padding: const EdgeInsets.only(top: 20), child: RoutinePicker(routines: planner.routines, value: e.routine, onChanged: (v) => planner.setRoutine(e.id, v))),
           if (sessions.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 16), child: WeekStrip(sessions: sessions, today: today)),
           if (curve.length > 1)
             Padding(
