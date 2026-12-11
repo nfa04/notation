@@ -23,9 +23,13 @@ rollup counts each piece of evidence once, however many of its places it matches
 * **Cards.** Their FSRS state (stability and last review) is the evidence; a card never answered counts only in the card counts (cards,
   due, unseen). The cards come from the notes' decks, from flashcards made on a graph topic (kept in the deck of the fact's note) and from
   wrong quiz answers (an Again card in that note's deck).
-* **`mastery_log`** (database schema 73): one row for each graded quiz answer (`recordQuizAnswer`, from the graph's Quiz and the quizzes of
-  study sessions) and each marked practice-exam question (`mock_exam_screen`): note, page (or none), time, score 0 to 1, kind (`quiz` or
+* **`mastery_log`** (database schema 73): one row for each marked quiz answer (`recordQuizAnswer`, from the quiz runner: any saved quiz,
+  for the questions that name a note) and each marked practice-exam question (`mock_exam_screen`): note, page (or none), time, score 0 to 1, kind (`quiz` or
   `mock`) and where from. Rows are only ever added, and go with their note. The id is random, so that two devices never make the same one.
+
+A card counts for its source note whichever deck it was moved to; a card written into a deck made by hand has no note and counts
+nowhere. A suspended card is left out of the reviews, but what was answered on it stays evidence (and the card counts of these figures
+still include it).
 
 ## Recall
 
@@ -65,16 +69,16 @@ screen). `MasteryService` builds the index from the cards and the log, and build
 * *Plan*: each part has a bar of its recall on the exam day (weak and fading marked), the graph topics inside it with theirs, **Practise**
   (the due cards of its places, then the quiz when a model can write one) and **Show in graph**.
 * *Graph*: the *What I know* lens and a topic's panel ([graph-architecture.md](graph-architecture.md)).
-* *Learning hub*: "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with the weakest graph
+* *Learning hub*, *Today* tab: "Weakest before *plan*" (up to three weak or fading parts of the plan whose exam is next, each with the weakest graph
   topic inside it, **Practise** and **Show in graph**). Without such a plan, "Weakest right now": the up-to-three weakest topics today of
   the default saved graph (the weakest notes when there is no graph), only those with evidence below `weakRecall`, each with **Practise**
   (its due cards), **Show in graph** (that graph's tab, the topic chosen, the lens on today) and, for a graph of facts while a model is
-  ready, **Quiz** (answers go to the mastery log). The recall of each note is in the deck rows. The *Exams* tab also lists the practice
-  exams (course, date, score; a tap opens the result) and **New practice exam**, which starts the same flow as a course's *Practice exam*;
+  ready, **Quiz** (a saved quiz; answers go to the mastery log). The recall of each note is in the deck rows of the *Cards* tab. The *Exams*
+  tab has the study plans and also lists the practice exams (course, date, score; a tap opens the result) and **New practice exam**, which starts the same flow as a course's *Practice exam*;
   it shows without the study plans when there are courses or practice exams.
 * *Course*: the recall of its notes next to the grade.
 
-All of this needs cards or the study plans, and works without an AI model; only the quiz buttons need one.
+All of this needs cards or the study plans, and works without an AI model; only writing quiz questions needs one.
 
 ## Sync
 

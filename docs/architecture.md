@@ -107,6 +107,13 @@ Lecture recordings (`note_audio` kind `recording`) and their marks (`audio_marks
 
 Every write to the library is announced after it is committed, on one hub: `RepoChanges.shared` (`lib/data/repo_changes.dart`) gives a `Stream<RepoChange>`, a `RepoKind` (note, folder, task, event, card, tag, reminder, bookmark, audio, graph, setting) and the ids that changed (empty: not known). The repositories call `announce` from their write methods (note and folder writes with ids), and the writers that go around them do the same in one line after their commit: the device sync (`SyncLibrary.applyNote`, `applyFolder`, `applyGraph`) and a restore of a backup. Never announce inside a transaction.
 
+Study content made by hand is in two tables (schema 76) apart from what it is about. `learning_items` (`id`, `grp`, `kind`, JSON `data`,
+`hlc`, `removed`; `lib/data/learning_repository.dart`) holds named decks (`decks`), saved quizzes with their questions and attempts
+(`q:<id>`, `lib/review/quiz.dart`) and the edits of graphs (`g:<uid>`, `lib/graph/graph_edits.dart`); `card_meta` holds the deck a card was
+moved to and whether it is suspended, so that `review_cards` and its deck digests look the same to older versions. A changed card text raises
+`media['rev']`, which is what makes `card_sync` keep it. Rows merge one by one (`lib/devicesync/learning_sync.dart`) and are in the library
+backup. The Learning hub is `lib/screens/learning_hub.dart` with a file for each tab in `lib/screens/hub/`.
+
 Image occlusion cards are `review_cards` rows of kind `region` whose media holds `masks` (left, top, width, height as parts of the picture; an empty `[0,0,0,0]` is a place left by a removed box so the others keep their numbers, ids and history), `ask`, `hideAll` and `rev` (the higher `rev` wins in `CardSync.applyDeck`); `CardRepository.saveOcclusion` is the one writer, `lib/screens/occlusion_editor.dart` the editor, and `ankiCardOf` turns them into pictures with the covers drawn on (or, with `occlusionNotes: true`, into Anki Image Occlusion notes, not tried in a real Anki yet).
 
 A screen that shows a list does not listen to the repositories or wait for a signal from the shell. It holds a `LiveQuery` (`lib/data/live_query.dart`): `start()` runs the query, and a change that its `relevant` filter accepts runs it again after a debounce (150 ms by default), so a sync that writes 500 notes gives one run. It never runs two queries at once (a change during a run gives one more run after it), and after `dispose()` it neither runs nor delivers. The dashboard, the folder view, the trash, the sidebar favourites and the calendar's task list work this way. Tests: `test/data/live_query_test.dart`, `test/data/repo_changes_test.dart`.

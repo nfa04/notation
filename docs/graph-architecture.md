@@ -43,7 +43,8 @@ Four layers, each a pure step over the one before, with what is expensive kept i
    The answer is one `Title | Tag | Sentence | keywords` line per fact (small models keep to lines better than JSON).
    A window with no usable line is asked again (twice), and a fact that still leans on its context ("It ...", "In this
    example ...") or repeats another is dropped. **Without a model there are no facts**: pieces of slides are not facts,
-   and the person is told to set a model up. Facts are rows (`facts`), so they can later be listed, searched and edited.
+   and the person is told to set a model up. Facts are rows (`facts`), so they can later be listed and searched; the rows are not edited
+   (what the person changes is changed on the graph, see *Editing by hand*).
 2. **Vectors**. A fact is embedded by its keywords (its title when it has none), as OpenKnowledgeBase does, by the sentence model that is installed; without one a
    hashed bag of words stands in (`LexicalEmbedder`), so the graph is lexical rather than missing. Notes use the
    vectors that the sorting of notes keeps (`note_embeddings`).
@@ -62,7 +63,7 @@ Four layers, each a pure step over the one before, with what is expensive kept i
 
 A built graph is kept (`saved_graphs`: a name, the kind - notes or facts -, the folder it was made of, when, and the graph with its
 layout) and the view shows the kept graphs as **tabs**, so one can switch between them without making them again. **A graph is never
-made on its own**: the "+" button (or "Generate graph" while there is none) asks for the kind, the notes to use and the sliders, runs the
+made on its own** (a blank one, to be filled by hand, holds nothing to make): the "+" button (or "Generate graph" while there is none) asks for the kind, the notes to use and the sliders, runs the
 steps (with progress and a stop button) and keeps the result as a new tab, named after its kind and folder ("Facts: All notes", with a
 number when that name is taken). The menu of the tab in front renames it, makes it again in place (same kind and folder, newer picture,
 same name) or deletes it (the notes and facts stay). A stopped or failed run keeps what there was. The tab in front is remembered while
@@ -81,11 +82,11 @@ has no graphs), and, like notes, travel sealed. A graph made, renamed or removed
 `NoteRepository.changes`), one the sync took in does not (no echo). The tab list is read again whenever the view opens; a graph that
 arrives while the view is open shows the next time it is opened.
 
-**Export.** The menu of a tab saves the whole graph (what the filter hides is included) as a file (`lib/graph/graph_export.dart`):
+**Export.** The menu of a tab saves the whole graph as it is shown, with the person's edits (what the filter hides is included), as a file (`lib/graph/graph_export.dart`):
 
 * *JSON*: `{format: "notation-graph", version: 1, name, kind, madeAt, embedder, topics: [{id, label, size}], nodes: [{id, type, label,
   detail?, tag?, topic, note?: {id, title, page}, x, y, size}], edges: [{source, target, type, weight}]}`; an edge names its nodes by
-  `id`, `page` counts from 1, `x`/`y`/`size` are the layout the app drew.
+  `id` (a link drawn by hand has the type `user`), `page` counts from 1, `x`/`y`/`size` are the layout the app drew.
 * *SVG*: a picture on white with the lines (a contradiction red and dashed, links and shared sources stronger), the nodes in the colour of
   their topic (a note among facts a square, a topic hub with a ring), the names of topics and notes beside them (and of the facts while
   there are at most 300 nodes), a list of the topics to the right, and each node's text as a `<title>` that a browser shows on hover.
@@ -97,6 +98,29 @@ Two modes, because they answer two questions:
 * **Notes**: one node per note, edges from similarity and links, colour by topic (or folder).
 * **Facts**: one node per extracted fact, topic hubs and optionally note hubs; selecting a node shows the sentence and the
   note and page it came from, and opens the note there.
+
+## Editing by hand
+
+A graph can be changed by hand (`graph_edits.dart`, pure; `graph_edit_store.dart`; the edit mode of the view is
+`lib/screens/graph_editor.dart`): add, rename, change the text of, delete and merge nodes, join and unjoin them, move one to a topic, drag
+it to a place (and reset that), and add, rename, merge and delete topics. Deleted and merged things and removed links can be brought back
+(*Hidden items*), and steps are undone and redone while the view is open. It needs no model and works with the AI off.
+
+The graph that was made is never changed. The edits are rows of `learning_items` in the group `g:<graph uid>`, one for each thing changed,
+and are laid over the picture when it is shown (`GraphService.load`; `loadRaw` gives the graph as made, which is what making it again and
+comparing use). So they survive *Generate again* and a newer picture from another device. A node of a made graph has no lasting id, so an
+edit remembers what it meant: a note by its id; a fact by its id and sentence, else the same sentence in the same note, else a sentence of
+that note with at least 60 % of the same words; a topic by its members (60 % in common, 40 % when the name is the same). What the person
+added has ids of its own. This cannot always succeed (a changed note, another model): an edit that finds nothing is kept and listed (*N
+edits no longer fit*), to be attached to another node or topic, kept as the person's own, or discarded.
+
+A **blank graph** (*New blank graph* in the view, the library and the Learning hub's *Maps* tab) is a `saved_graphs` row of the facts kind
+with the embedder `manual` and nothing in it; its whole content is edits, and it has no *Generate again*. Deleting a graph deletes its
+edits.
+
+The edits go between devices row by row (the later change of a row wins), over a direct connection and a cloud folder, apart from the graph
+itself, and are in the library backup. A device with an older version of the app is sent none of them: it shows the graph as it was made,
+and a blank graph as empty.
 
 ## Layout, making a graph again, and the build step
 
@@ -160,14 +184,14 @@ nothing, for all facts) offers **Flashcards**, **Quiz** and **Ask the assistant*
   (`[n]`; by word overlap when the model leaves it out) and is kept in the deck of that fact's note, with the page, among the note's other
   cards; it is gone through in the normal review screen (`ReviewScreen`, `cardIds`). Facts with no note go to the old deck of the graph.
   Offered only when flashcards are on.
-* *Quiz*: comprehension questions with a reference answer, each citing its fact. The student answers in words, the model grades it (score
-  1-10, correct, feedback; the idea counts, not the wording). As in OpenKnowledgeBase a grade raises the weight of the question by half of
-  the score, a correct answer masters it, and the weakest question that is not mastered comes next. Every graded answer is kept as evidence at
-  the place of its fact (`mastery_log`), and a wrong one also becomes an Again card in that note's deck, with its page.
+* *Quiz*: comprehension questions with a reference answer, each citing its fact. They are kept as a saved quiz and taken in the quiz runner
+  of the Learning hub (`lib/screens/quiz_runner.dart`), where they can be edited and taken again. The student answers in words and marks the
+  answer, or has the model grade it (score 1-10, correct, feedback; the idea counts, not the wording). Every marked answer about a note is
+  kept as evidence at the place of its fact (`mastery_log`), and a wrong one also becomes an Again card in that note's deck, with its page.
 * *Ask the assistant*: goes to the notes assistant, which answers from the notes themselves and shows where; the graph answers nothing itself.
 
 Flashcards and questions are made when asked for (they need a model that is ready; the facts are what is sent, not the notes); what is kept
-is the cards, and the evidence of the quiz. See [mastery.md](mastery.md) for how that evidence is used.
+is the cards, the quiz and the evidence of its answers. Facts of locked notes are left out of a quiz. See [mastery.md](mastery.md) for how that evidence is used.
 
 ## What I know
 

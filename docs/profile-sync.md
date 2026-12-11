@@ -10,7 +10,14 @@ What a person sees: *Settings → Sync profile* (and the first screen of the app
 | notes (every kind, as note files) with folder, star and trash state | the content of locked notes (they travel as their sealed lock, see below) |
 | folders (name, colour, order, nesting, banner picture up to 8 MB; a note's own picture travels in its file) | the choice of AI model, downloaded models |
 | the graphs that were made and kept (the tabs of the Graph screen: name, kind, folder, picture; the newer of two copies wins, see [graph-architecture.md](graph-architecture.md)) | the facts the AI wrote of each note (they are made again from the notes when needed) |
+| flashcards and what was answered on them; named decks, suspended and moved cards, saved quizzes with their results and the hand edits of graphs | the earlier pictures of graphs |
 | settings about looks and behaviour (`syncedSetting` in `sync_library.dart`), and the list of notes and folders shared with other people (`native_shares`, see [native-sharing.md](native-sharing.md)) | tasks (they have their own sync with CalDAV), templates |
+
+**Study content** (`learning_items` and `card_meta`, `learning_sync.dart`) is compared by a digest of each group (the decks, one group for
+each quiz and for each graph's edits, and the settings of single cards). A group that differs is sent whole and merged row by row: the later
+version of a row wins, and a removal is a row too, so it needs no tombstone. The manifest key is `learn`; a device that does not send it (an
+older version) is sent no such rows, so it sees no named decks, suspensions, saved quizzes or graph edits. A cloud folder keeps a file for
+each group (`l/...`).
 
 ## Secrets and who can do what
 

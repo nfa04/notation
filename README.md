@@ -9,7 +9,7 @@ features that run on the device by default.
 * How the code is organised, the conventions and how to add a feature: [docs/architecture.md](docs/architecture.md)
 * The knowledge graph: [docs/graph-architecture.md](docs/graph-architecture.md)
 
-In the facts graph a topic (or all facts) can be studied: **Flashcards**, a **Quiz** whose answers the AI grades (weak questions come back first) and **Ask**, which answers from the facts alone (after OpenKnowledgeBase's study tools).
+In the facts graph a topic (or all facts) can be studied: **Flashcards**, a **Quiz** the AI writes, which is saved with your other quizzes, and **Ask**, which hands the question to the notes assistant (after OpenKnowledgeBase's study tools).
 * Extensions and automations, the whole API (and *Create with AI*): [docs/extensions.md](docs/extensions.md)
 * Letting an AI agent on your computer use your notes (MCP server): [docs/mcp.md](docs/mcp.md)
 * The sections below describe what each feature does for the person using it.
@@ -74,7 +74,7 @@ Settings, Data: "Back up now" writes the whole library into one file (`notation-
 `backup.json` (what is in it), `notes/<id>.notation` for every note (also the ones in the trash; written one at a time straight
 into the file, so the memory used does not grow with the library), `locks/<id>.json` for locked notes (only their sealed record: a
 locked note is never written out in plain), and `tables/<name>/<n>.jsonl` for folders, tags, tasks, reminders, flashcards and their
-log, saved graphs, own calendars and events, followed calendars, templates, styles and the settings. Passwords, keys, the data keys of
+log, quizzes, decks, suspended cards and hand edits of graphs, saved graphs, own calendars and events, followed calendars, templates, styles and the settings. Passwords, keys, the data keys of
 locked notes and the pairing of your devices are not in it (the list, and why, is in `lib/export/library_backup.dart`): on a new
 device the sync is paired again and a locked note is opened with its passphrase.
 
@@ -1058,6 +1058,12 @@ quiz, and action items (add them to the calendar). Each is made once, kept in th
 (`ai` in `manifest.json`), and shown from then on; the list says when the note has changed since and offers to make it again.
 The flashcards of the assistant are kept the same way.
 
+All of it except the quiz can also be **written and changed by hand** (Markdown with `$formulas$`, with a preview): *Write my own* where
+nothing was made yet, *Edit* on what is there, also on the answers you kept. No model is needed. Making a text again over one you wrote
+or changed asks first. Such an edit counts as an edit of the note, so sync carries it. A quiz is opened in the quiz runner and saved with
+your other quizzes (see *Courses, practice exams and study plans* below), where its questions can be changed; the text kept with the note
+stays as the AI wrote it.
+
 What was made also stays open **beside the page** in the *Made by the AI* panel (the wand next to the assistant button): read the
 summary or the study guide there, copy it, open slides and quizzes, or make what is not made yet. *Add to the note* (under an
 assistant answer, in the sheet, and in the panel) asks where the text goes: **at the end of the written document** (under the name of
@@ -1081,10 +1087,17 @@ the other choices as a text box. `lib/screens/add_to_note.dart`,
 ## The graph
 
 The **Graph** tab shows the facts in your notes (or the notes themselves) as a graph with topics. It is only made when you press
-"Generate graph". The facts are written by the AI provider that is chosen (on the device or a service; the graph screen says which and has the
+"Generate graph", or made blank and filled by hand. The facts are written by the AI provider that is chosen (on the device or a service; the graph screen says which and has the
 switch) with the extraction prompt of OpenKnowledgeBase: abstract definitions, mechanisms, causes, rules and categories, each
 a standalone sentence, never a piece of a slide. Without a model there are no facts. The design, and what was changed from
 OpenKnowledgeBase, is in [docs/graph-architecture.md](docs/graph-architecture.md).
+
+**Editing by hand.** The pencil on a graph starts editing: add, rename and delete nodes, join and unjoin them, merge two into one, move a
+node to another topic or drag it elsewhere, and add, rename, merge and delete topics, with undo and redo. *New blank graph* (in the graph
+view, the graph library and the Learning hub's *Maps* tab) starts an empty one to fill yourself. All of this works without a model and
+with the AI switched off. The edits are kept apart from the graph that was made and survive *Generate again*; one whose node or topic is
+no longer there (a rewritten note, another model) is not lost but listed as *N edits no longer fit*, to attach elsewhere, keep as a node
+of your own or discard. The notes and their facts are never changed.
 
 ## Selecting several notes
 
@@ -1166,29 +1179,46 @@ The Obsidian importer turns the frontmatter of a page, and the Notion importer t
 *Keep for review* on flashcards (the assistant's, and those made in the graph) puts the cards in a store with a schedule. The schedule is FSRS: it keeps
 for each card how firmly it is known (its stability) and how hard it is, and brings the card back on the day you are 90 % likely to still remember it. A new or forgotten
 card comes back after ten minutes until it is answered good or easy. Old cards, scheduled before FSRS, are taken over on their first answer (the interval becomes the stability, the ease the difficulty).
-*How often cards come back* in the learning hub moves that chance between 70 and 97 %: higher means more reviews and less forgotten. The *Review cards* button on the dashboard, with the number of cards due,
+*How often cards come back* (*Card settings* on the Learning hub's *Cards* tab, which also sets how many new cards of each deck are shown a day) moves that chance between 70 and 97 %: higher means more reviews and less forgotten. The *Review cards* button on the dashboard, with the number of cards due,
 goes through them; a card answered "again" comes back in the same round. `lib/ai/spaced_repetition.dart`, `lib/ai/fsrs.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`, `lib/screens/study_card.dart`.
 
 **Kinds of cards.** Besides question and answer there are **cloze** cards (words of a text are hidden, one card for each hidden part, `{{c1::...}}`) and cards of **a part of a page**: select a part of a page and *Make cards* offers the picture
 as a question or an answer, covers over parts of it that are asked one at a time (image occlusion, with the other covers kept on or taken off), or a text with words hidden. A card of a part of a page opens its note at that page.
 `lib/ai/flashcards.dart` (`RegionCard`), `lib/screens/card_from_selection.dart`, `lib/screens/editor_cards.dart`.
 
+**Writing and editing cards.** *New card* on the *Cards* tab (or in the card list) writes a question and answer or a cloze card by hand, in
+Markdown with `$formulas$` beside a preview of the card; no model is needed. It goes into a deck of your own or into the deck of a note. A
+card can also be edited from the card list and during a review, and keeps its schedule and history; in a cloze text each number keeps its
+card, a new number adds one and a number that is gone takes its card with it. *All cards* lists them with a search and a deck filter: edit,
+suspend (not asked and not counted as due until taken back), move to another deck or delete, one card or several. Cards of notes that are
+gone are collected under *Deleted notes*. `lib/screens/card_editor.dart`, `lib/screens/card_browser.dart`.
+
+**Decks.** Every note, Anki deck and so on has its deck, and you can make empty ones with a name. A deck can be renamed (a note keeps its
+title), merged into another, given to a course or deleted with the cards in it, and cards can be moved between decks. A moved card still
+counts for the note it comes from, in the plans and the recall figures. The daily limit of new cards is per deck.
+
 **Decks on several devices.** The cards, their schedules and every answer given travel between devices, directly (device sync) and through the cloud folder, a deck (the cards of one note, Anki deck or graph) at a time. A card answered on two devices
 while they were apart counts both answers, worked out again in the order they were given; deleted cards are told by tombstones. The retention setting is synced too. A device of an older version is sent no cards.
 `lib/devicesync/card_sync.dart`, `lib/cloudsync/folder_sync.dart`.
 
+Decks, suspensions, saved quizzes with their results and the hand edits of graphs travel the same two ways, and are in the library backup.
+Each deck, card setting, question, attempt and graph edit is merged on its own (the later change wins), so two devices that changed
+different questions keep both. A device with an older version of the app is sent none of this: it gets hand-written cards and changed card
+texts (hand-written ones under the name of a deleted note), but no named decks, suspensions, quizzes or graph edits, and a blank graph is
+empty there. `lib/data/learning_repository.dart`, `lib/devicesync/learning_sync.dart`.
+
 **Export to Anki.** The share button in the review's top bar saves the cards (all of them, or those of one note) as an Anki package, `.apkg`
-(`lib/export/anki_export.dart`, `lib/screens/review_export.dart`). One note type (Front, Back, Source), one deck for each note below a deck *Notation*, the note's
-title as a tag, formulas written the way Anki shows them (`$x$` becomes `\(x\)`, `$$x$$` becomes `\[x\]`). Cloze cards come as Anki cloze notes (one note for the text, a card for each part), and the
+(`lib/export/anki_export.dart`, `lib/screens/review_export.dart`). The same button is on the *Cards* tab. One note type (Front, Back, Source), one Anki deck for each deck of cards below a deck *Notation*, the deck's
+name as a tag, formulas written the way Anki shows them (`$x$` becomes `\(x\)`, `$$x$$` becomes `\[x\]`). Cloze cards come as Anki cloze notes (one note for the text, a card for each part), and the
 cards of a part of a page as pictures (a file of the package for each). Anki has no FSRS data here: a card that was answered comes as a review card with
 the interval, the ease that goes with its difficulty, repetitions, lapses and due day (an overdue card is due on the day of the import), the others as new cards; when importing, Anki asks
 whether to include the scheduling information, which is what carries these over. Every card keeps its id, so a second import updates the first. It is
 built with the SQLite and ZIP libraries the app already has (no program is run), as the format of Anki's collection file up to 2.1.x, which every version imports; checked by importing a package into
 the real Anki library (notes, decks, tags, fields and schedule came through; a second import made no duplicates).
 
-**Image occlusion.** *Learning hub > Cards > New occlusion card from picture...* (or the *Add boxes...* button in the review bar on a card of a picture) opens `lib/screens/occlusion_editor.dart`: drag over the picture to draw a box, drag a box to move it, its corner to resize it, *Delete the box* removes the selected one, and each box can have a label (the answer on the back). *Hide one* covers only the box asked, *Hide all, reveal one* covers all and marks the asked one. Saving makes one card for each box (`CardRepository.saveOcclusion`); editing later updates the same cards: a box keeps its number, so its card keeps its schedule and history, and a box that was taken away takes its card with it (its place stays empty in the list of covers). The covers are in the card media (`masks`, `hideAll`, `rev`), the picture in `card_pictures`, so they sync with the cards; of two edited versions of a card the one with the higher `rev` wins on both devices. The Anki export writes such cards as two pictures with the covers drawn on, which every Anki shows. `ankiCardOf(..., occlusionNotes: true)` writes one note of an *Image Occlusion* note type per picture instead (fields Occlusion, Image, Header, Back Extra, Comments; `{{c1::image-occlusion:rect:left=.1:top=.2:width=.3:height=.1[:oi=1]}}` with parts of the picture) for Anki 23.10 or later; it was written from Anki's documentation and source and becomes the default once it has been tried in a real Anki. Tests: `test/occlusion_test.dart`.
+**Image occlusion.** *Learning hub > Cards > New > New occlusion card from picture...* (or the *Add boxes...* button in the review bar on a card of a picture) opens `lib/screens/occlusion_editor.dart`: drag over the picture to draw a box, drag a box to move it, its corner to resize it, *Delete the box* removes the selected one, and each box can have a label (the answer on the back). *Hide one* covers only the box asked, *Hide all, reveal one* covers all and marks the asked one. Saving makes one card for each box (`CardRepository.saveOcclusion`); editing later updates the same cards: a box keeps its number, so its card keeps its schedule and history, and a box that was taken away takes its card with it (its place stays empty in the list of covers). The covers are in the card media (`masks`, `hideAll`, `rev`), the picture in `card_pictures`, so they sync with the cards; of two edited versions of a card the one with the higher `rev` wins on both devices. The Anki export writes such cards as two pictures with the covers drawn on, which every Anki shows. `ankiCardOf(..., occlusionNotes: true)` writes one note of an *Image Occlusion* note type per picture instead (fields Occlusion, Image, Header, Back Extra, Comments; `{{c1::image-occlusion:rect:left=.1:top=.2:width=.3:height=.1[:oi=1]}}` with parts of the picture) for Anki 23.10 or later; it was written from Anki's documentation and source and becomes the default once it has been tried in a real Anki. Tests: `test/occlusion_test.dart`.
 
-**Import from Anki.** The download button next to it reads an `.apkg` (`lib/export/anki_import.dart`) and keeps the cards for review, one source for each deck
+**Import from Anki.** *Import from Anki* under *New* on the *Cards* tab reads an `.apkg` (`lib/export/anki_import.dart`) and keeps the cards for review, one source for each deck
 (`anki:<deck>`; the *Notation* deck of this app's own packages is dropped from the name, so a round trip keeps the names). A basic note gives a card with
 the first field as the question and the second as the answer, a note with a card in the other direction gives that card turned round, a cloze note one
 card for each hidden part (`[...]`, or the hint). The scheduling is taken over (interval, ease, repetitions, lapses, the due day); markup becomes plain text, `\(a\)`
@@ -1198,18 +1228,42 @@ library (basic, cloze and reversed notes, a review card with its schedule).
 
 ## Courses, practice exams and study plans
 
-The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`) has the cards that are due, the plans for exams and the courses.
+The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`, `lib/screens/hub/`) is sorted by kind of thing, in tabs: **Today** (the
+study session, the cards due, what is weakest), **Cards** (the decks), **Quizzes**, **Exams** (study plans and practice exams) and **Maps**
+(the kept graphs). The tabs of a tool that is switched off are not there. Once there is a course, a filter above the tabs narrows all of
+them to it; courses are made and managed from there too (*Manage courses*: terms, grades, the average by credits; a course whose folder is
+gone is only removed by hand). The tabs other than *Today* have a search, and a *New* button where there is something to make.
 
 * **Courses**: a folder can be marked as a course. It keeps the term, credits, who teaches it and where, a grading scale (percent, GPA, Swiss, German or UK), a grade to aim at, and its graded parts (exam, assignment, quiz, lab, other, each with a weight and a grade or points).
   Above the notes of the folder a header shows the next lecture, what is due next, the cards that are due and how the grade stands, with what is needed on the parts not yet graded to end at the grade aimed at. The notes stay where they are.
   `lib/review/course.dart`, `lib/review/grades.dart`, `lib/screens/course_header.dart`.
+* **Quizzes**: write your own, with multiple choice (one or several right), true or false, fill in the blank and written questions
+  (Markdown with `$formulas$`), each with an explanation and, if you like, the note and page it is about. With a model (and the graph tool
+  on), *Generate a quiz* writes multiple choice and written questions from a note, a deck or a topic of a map; you can edit them like your
+  own. A quiz is taken with the answers shown after each question or at the end, all of it or only what you got wrong last time, and its
+  earlier results are kept. A written answer is marked by you, or by the AI when a model is ready. Answers to questions that name a note
+  count as evidence of what you know, and a wrong one becomes a flashcard (a switch for each quiz). The quizzes made from a note, from the
+  graph or in a study session are saved here too, and the quizzes kept with notes by earlier versions are taken over.
+  `lib/review/quiz.dart`, `lib/screens/quiz_editor.dart`, `lib/screens/quiz_runner.dart`.
 * **Practice exams**: a timed exam made of the cards of a course, or of the pages of a past paper (a PDF note of the course), or of questions the assistant writes while a model is ready. The answers are not shown while the clock runs;
   afterwards you mark each one (wrong, partly, right). The cards made for the exam that you got right are taken away again, so only the mistakes stay as cards for the reviews. An exam under way survives a restart.
   `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
-  The plan page shows how ready you are, whether you are on track and what to focus on. It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
-  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
+  The plan page shows how ready you are, whether you are on track and what to focus on.
+  The **parts** can be changed by hand (while setting up the plan and on its *Parts* tab): write a part of your own, rename, set the minutes
+  and difficulty, reorder, split, merge, mark as done; reading the note again keeps what you changed. **Sessions** to come can be added,
+  changed (day, time, length and what to do, also a line of your own) or removed, which keeps that time free until you free it again. The
+  rest is planned around them, and as always nothing is written to the calendar before you approve. The summary of a part can be written
+  and changed too. A device with an older version that rewrites a plan loses the record of these changes, and the lines of your own in its
+  sessions.
+  It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
+  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
+
+**Locked notes.** Locking a note does not remove what was made from it before: its flashcards, and quizzes taken from it, stay in the
+database unencrypted, and are synced and backed up like the others. The quiz list hides a quiz that has a question about a locked note,
+unless you wrote the quiz yourself; the cards are still listed and reviewed. Delete them if they should be gone. No quiz is made from a
+note while it is locked.
 
 ## Mind maps, diagrams and presenting
 
