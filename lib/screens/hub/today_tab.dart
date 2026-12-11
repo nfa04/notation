@@ -45,6 +45,7 @@ class HubTodayTab extends StatefulWidget {
 
 class _HubTodayTabState extends State<HubTodayTab> {
   List<HubDeck>? _decks;
+  Map<String, DeckInfo> _info = const {};
   StreamSubscription<void>? _sub;
 
   /// The kept graphs that could be read, with which topic has what in it (for the topics inside plan parts and the weakest topics).
@@ -97,12 +98,17 @@ class _HubTodayTabState extends State<HubTodayTab> {
     final cards = widget.cards;
     if (cards == null) return;
     final decks = await loadHubDecks(cards, _now());
-    if (mounted) setState(() => _decks = decks.decks);
+    if (mounted) {
+      setState(() {
+        _decks = decks.decks;
+        _info = decks.info;
+      });
+    }
   }
 
   Future<void> _review(List<HubDeck> decks) async {
-    final sources = widget.scope.all ? null : {for (final d in decks) if (widget.scope.hasNote(d.source)) d.source};
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, sources: sources, repository: widget.repository, clock: widget.clock)));
+    final here = widget.scope.all ? null : {for (final d in decks) if (widget.scope.hasDeck(d.group, _info[d.group])) d.group};
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, decks: here, repository: widget.repository, clock: widget.clock)));
     _load();
   }
 
@@ -115,7 +121,7 @@ class _HubTodayTabState extends State<HubTodayTab> {
     final found = planner?.current();
     final session = found != null && scope.hasPlan(found.plan) ? found : null;
     final decks = scope.loaded || scope.all ? _decks : null;
-    final due = decks?.fold<int>(0, (n, d) => scope.hasNote(d.source) ? n + d.due : n) ?? 0;
+    final due = decks?.fold<int>(0, (n, d) => scope.hasDeck(d.group, _info[d.group]) ? n + d.due : n) ?? 0;
     return [
       if (planner != null && (scope.all || session != null)) StudySessionCard(planner: planner, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt, clock: widget.clock),
       if (due > 0)

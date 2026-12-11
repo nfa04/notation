@@ -18,10 +18,10 @@ import 'study_card.dart';
 
 /// Writes a new card (without [existing]) or changes [existing]: a card of a part of a picture opens the [OcclusionEditor], the others
 /// the [CardEditor]. [source] is where a new card goes when it is not chosen (a note, or `hand:<deck>`). True when something was saved.
-Future<bool> openCardEditor(BuildContext context, CardRepository cards, {NoteRepository? repository, ReviewCard? existing, String? source}) async {
+Future<bool> openCardEditor(BuildContext context, CardRepository cards, {NoteRepository? repository, ReviewCard? existing, String? source, String? course}) async {
   final region = existing == null ? null : RegionCard.of(existing.card);
   if (region != null) return await openOcclusionEditor(context, cards, source: existing!.source, existing: region) != null;
-  return await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => CardEditor(cards: cards, repository: repository, existing: existing, source: source))) ?? false;
+  return await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => CardEditor(cards: cards, repository: repository, existing: existing, source: source, course: course))) ?? false;
 }
 
 /// A question and an answer, or a text with hidden parts, in Markdown with `$...$` formulas, beside the card as it is studied.
@@ -37,7 +37,10 @@ class CardEditor extends StatefulWidget {
   /// Where a new card goes at first.
   final String? source;
 
-  const CardEditor({super.key, required this.cards, this.repository, this.existing, this.source});
+  /// The course a deck made here is given to; null: none.
+  final String? course;
+
+  const CardEditor({super.key, required this.cards, this.repository, this.existing, this.source, this.course});
 
   @override
   State<CardEditor> createState() => _CardEditorState();
@@ -55,6 +58,9 @@ class _CardEditorState extends State<CardEditor> {
   /// The deck a new card goes to: a source, [_newDeck], or null while the decks are read.
   late String? _target = widget.source;
   Map<String, String> _decks = const {};
+
+  /// What was given to decks, by group.
+  Map<String, DeckInfo> _info = const {};
   List<NoteSummary> _notes = const [];
 
   /// Which hidden part the preview asks for.
@@ -93,10 +99,12 @@ class _CardEditorState extends State<CardEditor> {
   Future<void> _load() async {
     if (widget.existing != null) return;
     final decks = await widget.cards.handDecks();
+    final info = await widget.cards.decks();
     final notes = await widget.repository?.listNotes() ?? const <NoteSummary>[];
     if (!mounted) return;
     setState(() {
       _decks = decks;
+      _info = info;
       _notes = notes;
       _target ??= decks.isEmpty ? _newDeck : '${CardRepository.handPrefix}${decks.keys.first}';
     });
@@ -133,7 +141,7 @@ class _CardEditorState extends State<CardEditor> {
       }
     }
     if (existing == null) {
-      final source = _target == _newDeck ? '${CardRepository.handPrefix}${await widget.cards.handDeck(_name.text)}' : _target!;
+      final source = _target == _newDeck ? '${CardRepository.handPrefix}${await widget.cards.handDeck(_name.text, course: widget.course)}' : _target!;
       if (_cloze) {
         await widget.cards.createCloze(source, _front.text, extra: _back.text);
       } else {
@@ -178,7 +186,7 @@ class _CardEditorState extends State<CardEditor> {
                 DropdownMenuItem(
                   value: target,
                   child: Text.verbatim(
-                      target.startsWith(ankiSourcePrefix) ? tr('Anki: {deck}', {'deck': target.substring(ankiSourcePrefix.length)}) : tr('Cards of "{name}"', {'name': _noteName(target)}),
+                      _info[target]?.name ?? (target.startsWith(ankiSourcePrefix) ? tr('Anki: {deck}', {'deck': target.substring(ankiSourcePrefix.length)}) : tr('Cards of "{name}"', {'name': _noteName(target)})),
                       overflow: TextOverflow.ellipsis),
                 ),
               if (_notes.isNotEmpty) const DropdownMenuItem(value: _aNote, child: Text('Cards of a note…')),

@@ -146,7 +146,7 @@ void main() {
       expect(await tester.runAsync(() => cards.dueCount(now: now, source: lecture)), 2);
       await tap(tester, 'browser-select-all');
       expect(find.text('3 selected'), findsOneWidget);
-      expect(find.byKey(const ValueKey('browser-move')), findsNothing);
+      expect(find.byKey(const ValueKey('browser-move')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tap(tester, 'browser-unselect');
 

@@ -28,6 +28,18 @@ class ReviewCard {
   const ReviewCard({required this.id, required this.source, required this.card, required this.schedule});
 }
 
+/// What the `decks` row of a deck says: of a deck made by hand always, of the deck of a note (or another source) only when it was
+/// renamed or given a course.
+class DeckInfo {
+  /// Its name; null: the deck of a source that was not renamed.
+  final String? name;
+
+  /// The folder of the course it was given; null: none (the deck of a note then belongs to the note's course).
+  final String? course;
+
+  const DeckInfo({this.name, this.course});
+}
+
 final _changedElsewhere = StreamController<void>.broadcast();
 
 /// Says that cards were changed by something else than a [CardRepository] (a sync), so that what shows them looks again.
@@ -97,20 +109,29 @@ class CardRepository {
   /// A card that was never answered (see [stats]).
   static bool _fresh(Map<String, Object?> r) => r['due'] == r['created_at'] && r['reps'] == 0 && r['lapses'] == 0;
 
-  /// Of each source, how many cards were answered for the first time on the day of [now].
+  /// The cards with what is set on them and the row of the deck made by hand they were moved to (for [_deckOf]).
+  static const _joined = "review_cards c LEFT JOIN card_meta m ON m.card_id = c.id LEFT JOIN learning_items d ON d.id = m.deck_id AND d.grp = 'decks' AND d.removed = 0";
+
+  /// The effective deck of a card of [_joined], as [groupOf] says it: the deck it was moved to, else that of its source (also when the
+  /// deck made by hand it was moved to is not there any more).
+  static const _deckOf = "CASE WHEN m.deck_id IS NULL THEN c.source WHEN substr(m.deck_id, 1, 4) = 'src:' THEN substr(m.deck_id, 5) WHEN d.id IS NOT NULL THEN 'hand:' || m.deck_id ELSE c.source END";
+
+  static const _unsuspended = 'COALESCE(m.suspended, 0) = 0';
+
+  /// Of each deck, how many cards were answered for the first time on the day of [now].
   Future<Map<String, int>> _startedToday(DateTime now) async {
     final day = DateTime(now.year, now.month, now.day).millisecondsSinceEpoch;
     final rows = await _db.rawQuery('''
-      SELECT c.source AS source, COUNT(DISTINCT l.card_id) AS n
-        FROM review_log l JOIN review_cards c ON c.id = l.card_id
+      SELECT $_deckOf AS deck, COUNT(DISTINCT l.card_id) AS n
+        FROM $_joined JOIN review_log l ON l.card_id = c.id
        WHERE l.at >= ? AND NOT EXISTS (SELECT 1 FROM review_log o WHERE o.card_id = l.card_id AND o.at < ?)
-       GROUP BY c.source
+       GROUP BY 1
     ''', [day, day]);
-    return {for (final r in rows) r['source'] as String: (r['n'] as num).toInt()};
+    return {for (final r in rows) r['deck'] as String: (r['n'] as num).toInt()};
   }
 
-  /// [rows] (in their order) without the new cards beyond what each source may still show today ([newPerDay]); [perDay] in place
-  /// of the setting.
+  /// [rows] (in their order, with their `deck`) without the new cards beyond what each deck may still show today ([newPerDay]);
+  /// [perDay] in place of the setting.
   Future<List<Map<String, Object?>>> _withNewLimited(List<Map<String, Object?>> rows, DateTime now, int? perDay) async {
     if (!rows.any(_fresh)) return rows;
     final limit = perDay ?? await newPerDay();
@@ -119,10 +140,10 @@ class CardRepository {
     final out = <Map<String, Object?>>[];
     for (final r in rows) {
       if (_fresh(r)) {
-        final source = r['source'] as String;
-        final n = left[source] ??= limit - (started[source] ?? 0);
+        final deck = r['deck'] as String;
+        final n = left[deck] ??= limit - (started[deck] ?? 0);
         if (n <= 0) continue;
-        left[source] = n - 1;
+        left[deck] = n - 1;
       }
       out.add(r);
     }
@@ -236,18 +257,16 @@ class CardRepository {
     return added;
   }
 
-  /// The cards due at [now], the ones that have waited longest first. [source] limits them to one note's cards. Of the cards never
-  /// answered, only as many a source as [newPerDay] still allows today are among them (unless [allNew]; [newLimit] in place of the
-  /// setting).
-  Future<List<ReviewCard>> due({DateTime? now, String? source, int? limit, bool allNew = false, int? newLimit}) async {
+  /// The cards due at [now], the ones that have waited longest first. [source] (or [sources]) limits them to the cards made from
+  /// there, [decks] to the cards that are in these decks now (see [groupOf]). Of the cards never answered, only as many a deck as
+  /// [newPerDay] still allows today are among them (unless [allNew]; [newLimit] in place of the setting).
+  Future<List<ReviewCard>> due({DateTime? now, String? source, Set<String>? sources, Set<String>? decks, int? limit, bool allNew = false, int? newLimit}) async {
     final at = now ?? DateTime.now();
-    final rows = await _db.query(
-      'review_cards',
-      where: source == null ? 'due <= ? AND $_active' : 'due <= ? AND source = ? AND $_active',
-      whereArgs: [at.millisecondsSinceEpoch, ?source],
-      orderBy: 'due, created_at',
-      limit: allNew ? limit : null,
+    var rows = await _db.rawQuery(
+      'SELECT c.*, $_deckOf AS deck FROM $_joined WHERE c.due <= ? AND $_unsuspended${source == null ? '' : ' AND c.source = ?'} ORDER BY c.due, c.created_at',
+      [at.millisecondsSinceEpoch, ?source],
     );
+    if (sources != null || decks != null) rows = [for (final r in rows) if ((sources?.contains(r['source']) ?? true) && (decks?.contains(r['deck']) ?? true)) r];
     final kept = allNew ? rows : await _withNewLimited(rows, at, newLimit);
     return (limit == null ? kept : kept.take(limit)).map(_card).toList();
   }
@@ -256,10 +275,8 @@ class CardRepository {
   Future<List<ReviewCard>> dueIds(Iterable<String> ids, {DateTime? now, bool allNew = false, int? newLimit}) async {
     final at = now ?? DateTime.now();
     final rows = <Map<String, Object?>>[];
-    final all = ids.toList();
-    for (var i = 0; i < all.length; i += 400) {
-      final part = all.sublist(i, i + 400 > all.length ? all.length : i + 400);
-      rows.addAll(await _db.query('review_cards', where: 'due <= ? AND $_active AND id IN (${List.filled(part.length, '?').join(',')})', whereArgs: [at.millisecondsSinceEpoch, ...part]));
+    for (final part in _parts(ids.toList())) {
+      rows.addAll(await _db.rawQuery('SELECT c.*, $_deckOf AS deck FROM $_joined WHERE c.due <= ? AND $_unsuspended AND c.id IN (${List.filled(part.length, '?').join(',')})', [at.millisecondsSinceEpoch, ...part]));
     }
     rows.sort((a, b) {
       final byDue = (a['due'] as int).compareTo(b['due'] as int);
@@ -268,11 +285,11 @@ class CardRepository {
     return (allNew ? rows : await _withNewLimited(rows, at, newLimit)).map(_card).toList();
   }
 
-  /// How many cards never answered are due at [now] and wait for a later day ([newPerDay] is reached), of [source] or of all.
-  Future<int> newWaiting({DateTime? now, String? source, int? newLimit}) async {
+  /// How many cards never answered are due at [now] and wait for a later day ([newPerDay] is reached), of what [due] would be asked.
+  Future<int> newWaiting({DateTime? now, String? source, Set<String>? sources, Set<String>? decks, int? newLimit}) async {
     final at = now ?? DateTime.now();
-    final all = await dueCount(now: at, source: source, allNew: true);
-    return all - await dueCount(now: at, source: source, newLimit: newLimit);
+    final all = await dueCount(now: at, source: source, sources: sources, decks: decks, allNew: true);
+    return all - await dueCount(now: at, source: source, sources: sources, decks: decks, newLimit: newLimit);
   }
 
   /// Every card, or those of [source], in the order they were made; the suspended ones only when [suspended] is.
@@ -300,22 +317,40 @@ class CardRepository {
   }
 
   /// How many cards [due] gives.
-  Future<int> dueCount({DateTime? now, String? source, bool allNew = false, int? newLimit}) async {
+  Future<int> dueCount({DateTime? now, String? source, Set<String>? sources, Set<String>? decks, bool allNew = false, int? newLimit}) async =>
+      (await dueByDeck(now: now, source: source, sources: sources, decks: decks, allNew: allNew, newLimit: newLimit)).values.fold<int>(0, (a, b) => a + b);
+
+  /// How many cards [due] gives of each deck.
+  Future<Map<String, int>> dueByDeck({DateTime? now, String? source, Set<String>? sources, Set<String>? decks, bool allNew = false, int? newLimit}) async {
     final at = now ?? DateTime.now();
     final rows = await _db.rawQuery(
-      'SELECT source, SUM(CASE WHEN due = created_at AND reps = 0 AND lapses = 0 THEN 1 ELSE 0 END) AS fresh, COUNT(*) AS n '
-      'FROM review_cards WHERE due <= ? AND $_active${source == null ? '' : ' AND source = ?'} GROUP BY source',
+      'SELECT $_deckOf AS deck, c.source AS source, SUM(CASE WHEN c.due = c.created_at AND c.reps = 0 AND c.lapses = 0 THEN 1 ELSE 0 END) AS fresh, COUNT(*) AS n '
+      'FROM $_joined WHERE c.due <= ? AND $_unsuspended${source == null ? '' : ' AND c.source = ?'} GROUP BY 1, 2',
       [at.millisecondsSinceEpoch, ?source],
     );
-    var total = 0;
-    final limit = allNew || !rows.any((r) => (r['fresh'] as num) > 0) ? 0 : newLimit ?? await newPerDay();
-    final started = limit == 0 ? const <String, int>{} : await _startedToday(at);
+    final due = <String, ({int n, int fresh})>{};
     for (final r in rows) {
-      final n = (r['n'] as num).toInt(), fresh = (r['fresh'] as num).toInt();
-      total += allNew || fresh == 0 ? n : n - fresh + math.min(fresh, math.max(0, limit - (started[r['source']] ?? 0)));
+      final deck = r['deck'] as String;
+      if (!(sources?.contains(r['source']) ?? true) || !(decks?.contains(deck) ?? true)) continue;
+      final old = due[deck] ?? (n: 0, fresh: 0);
+      due[deck] = (n: old.n + (r['n'] as num).toInt(), fresh: old.fresh + (r['fresh'] as num).toInt());
     }
-    return total;
+    final limit = allNew || !due.values.any((d) => d.fresh > 0) ? 0 : newLimit ?? await newPerDay();
+    final started = limit == 0 ? const <String, int>{} : await _startedToday(at);
+    return {
+      for (final MapEntry(:key, value: d) in due.entries) key: allNew || d.fresh == 0 ? d.n : d.n - d.fresh + math.min(d.fresh, math.max(0, limit - (started[key] ?? 0))),
+    };
   }
+
+  /// How many cards are in each deck now (the suspended ones with them).
+  Future<Map<String, int>> deckCounts() async {
+    final rows = await _db.rawQuery('SELECT $_deckOf AS deck, COUNT(*) AS n FROM $_joined GROUP BY 1 ORDER BY n DESC');
+    return {for (final r in rows) r['deck'] as String: (r['n'] as num).toInt()};
+  }
+
+  /// The ids of the cards that are in the deck [group] now.
+  Future<List<String>> cardIdsIn(String group) async =>
+      [for (final r in await _db.rawQuery('SELECT c.id AS id FROM $_joined WHERE $_deckOf = ? ORDER BY c.created_at, c.rowid', [group])) r['id'] as String];
 
   Future<int> count({String? source}) async {
     final rows = await _db.rawQuery(
@@ -433,7 +468,12 @@ class CardRepository {
     final existing = await occlusionCards(source, base.picture);
     final rev = existing.values.fold<int>(0, (m, c) => RegionCard.of(c.card)!.rev > m ? RegionCard.of(c.card)!.rev : m) + 1;
     var added = 0, updated = 0;
-    final gone = <String>[];
+    final gone = <String>[], fresh = <String>[];
+    // (new covers go to the deck the others were moved to)
+    String? deck;
+    for (final c in existing.values) {
+      deck ??= (await learning.cardMeta(c.id))?.deckId;
+    }
     await _db.transaction((txn) async {
       for (final i in existing.keys) {
         if (i >= base.masks.length || RegionCard.isEmptyMask(base.masks[i])) gone.add(existing[i]!.id);
@@ -449,6 +489,7 @@ class CardRepository {
           await txn.insert('review_cards', {...row, 'due': at, 'created_at': at}, conflictAlgorithm: ConflictAlgorithm.ignore);
           await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['card', row['id']]);
           added++;
+          fresh.add(row['id'] as String);
         }
       }
       for (final id in gone) {
@@ -457,6 +498,7 @@ class CardRepository {
         await txn.insert('sync_tombstones', {'kind': 'card', 'id': id, 'deleted_at': at}, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });
+    if (deck != null) await learning.setDeck(fresh, deck);
     if (gone.isNotEmpty) await _prunePictures();
     _changed();
     return (added: added, updated: updated, removed: gone.length);
@@ -464,26 +506,97 @@ class CardRepository {
 
   // ---- decks, and cards written or changed by hand
 
-  /// The hand-made decks (row id -> name), by name.
-  Future<Map<String, String>> handDecks() async {
-    final decks = [for (final d in await learning.list(LearningRepository.decksGroup, kind: 'deck')) (d.id, '${d.data['name'] ?? ''}')]
-      ..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
-    return {for (final (id, name) in decks) id: name};
+  /// The decks that have a row, by group (see [groupOf]).
+  Future<Map<String, DeckInfo>> decks() async {
+    final out = <String, DeckInfo>{};
+    for (final d in await learning.list(LearningRepository.decksGroup, kind: 'deck')) {
+      String? text(Object? v) => v is String && v.isNotEmpty ? v : null;
+      final source = d.id.startsWith(_sourcePrefix) ? d.id.substring(_sourcePrefix.length) : null;
+      out[source ?? '$handPrefix${d.id}'] = DeckInfo(name: text(d.data['name']) ?? (source == null ? '' : null), course: text(d.data['course']));
+    }
+    return out;
   }
 
-  /// The id of the deck called [name] (letters in any case), made when there is none.
-  Future<String> handDeck(String name) async {
+  /// The hand-made decks (row id -> name), by name.
+  Future<Map<String, String>> handDecks() async {
+    final all = [
+      for (final MapEntry(:key, :value) in (await decks()).entries)
+        if (key.startsWith(handPrefix)) (key.substring(handPrefix.length), value.name ?? ''),
+    ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+    return {for (final (id, name) in all) id: name};
+  }
+
+  /// The id of the deck made by hand called [name] (letters in any case), made (for [course]) when there is none.
+  Future<String> handDeck(String name, {String? course}) async {
     final wanted = name.trim();
     for (final MapEntry(:key, :value) in (await handDecks()).entries) {
       if (value.toLowerCase() == wanted.toLowerCase()) return key;
     }
-    return (await learning.put(LearningRepository.decksGroup, 'deck', {'name': wanted})).id;
+    return (await learning.put(LearningRepository.decksGroup, 'deck', {'name': wanted, 'course': ?course})).id;
   }
 
-  /// The deck a card is in as a person sees it: `hand:<deck>` when it was moved to a deck that is there, else its source.
-  static String groupOf(ReviewCard card, Map<String, CardMeta> meta, Map<String, String> decks) {
+  /// What leads the row id (and `card_meta.deck_id`) of the deck of a source.
+  static const _sourcePrefix = 'src:';
+
+  /// The id of the row of the deck [group]; null: its source has too long a name to have one (it cannot be renamed or moved into).
+  static String? deckRowId(String group) {
+    if (group.startsWith(handPrefix)) return group.substring(handPrefix.length);
+    final id = '$_sourcePrefix$group';
+    return id.length <= LearningRepository.maxId ? id : null;
+  }
+
+  /// The deck a card is in as a person sees it: the deck it was moved to (`hand:<deck>`, or the source whose deck it is; a deck made
+  /// by hand only while it is there), else the deck of its source. [handDecks]: see [CardRepository.handDecks].
+  static String groupOf(ReviewCard card, Map<String, CardMeta> meta, Map<String, Object?> handDecks) {
     final deck = meta[card.id]?.deckId;
-    return deck != null && decks.containsKey(deck) ? '$handPrefix$deck' : card.source;
+    if (deck == null) return card.source;
+    if (deck.startsWith(_sourcePrefix)) return deck.substring(_sourcePrefix.length);
+    return handDecks.containsKey(deck) ? '$handPrefix$deck' : card.source;
+  }
+
+  /// Moves the cards [ids] into the deck [group]. Their ids and sources stay, so what is known of a note does not change.
+  Future<void> moveCards(Iterable<String> ids, String group) async {
+    final row = deckRowId(group);
+    if (row == null) throw ArgumentError.value(group, 'group');
+    final home = <String>[], away = <String>[];
+    for (final c in (await byIds(ids)).values) {
+      (c.source == group ? home : away).add(c.id);
+    }
+    await learning.setDeck(home, null);
+    await learning.setDeck(away, row);
+  }
+
+  /// Names the deck [group] (the deck of a note too: the note keeps its title).
+  Future<void> renameDeck(String group, String name) => _writeDeck(group, {'name': name.trim()});
+
+  /// Gives the deck [group] to the course of the folder [course]; null: to none.
+  Future<void> setDeckCourse(String group, String? course) => _writeDeck(group, {'course': course});
+
+  Future<void> _writeDeck(String group, Map<String, Object?> changed) async {
+    final id = deckRowId(group);
+    if (id == null) return;
+    if (await learning.update(id, changed) == null) {
+      await learning.put(LearningRepository.decksGroup, 'deck', {...changed}..removeWhere((_, v) => v == null), id: id);
+    }
+  }
+
+  /// Puts every card of the deck [from] into the deck [into]; [from] is then gone.
+  Future<void> mergeDecks(String from, String into) async {
+    if (from == into) return;
+    await moveCards(await cardIdsIn(from), into);
+    await _removeDeckRow(from);
+  }
+
+  /// Deletes the deck [group] and the cards that are in it now, with what was answered on them (also those moved there; not those
+  /// moved away).
+  Future<void> deleteDeck(String group) async {
+    await removeAll(await cardIdsIn(group));
+    await _removeDeckRow(group);
+  }
+
+  Future<void> _removeDeckRow(String group) async {
+    final id = deckRowId(group);
+    if (id != null) await learning.remove(id);
   }
 
   /// A card written by hand has a random id: its text may be changed, or the same written twice.

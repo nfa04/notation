@@ -12,6 +12,7 @@ import '../review/mastery.dart';
 import '../style/platform_dialog.dart';
 import 'card_editor.dart';
 import 'hub/common.dart';
+import 'hub/deck_dialogs.dart';
 
 /// One card as a line of the browser.
 class _Line {
@@ -19,6 +20,9 @@ class _Line {
 
   /// The deck it is in (see `CardRepository.groupOf`) and that deck's name.
   final String group, deck;
+
+  /// The title of the note it counts for, when the deck's name does not say it.
+  final String? from;
   final String question;
 
   /// What the search looks through, in small letters.
@@ -32,7 +36,7 @@ class _Line {
   final String? note;
   final int? page;
 
-  const _Line({required this.card, required this.group, required this.deck, required this.question, required this.words, required this.suspended, required this.lost, this.note, this.page});
+  const _Line({required this.card, required this.group, required this.deck, this.from, required this.question, required this.words, required this.suspended, required this.lost, this.note, this.page});
 }
 
 /// Every card, or those of one deck: searched, edited, suspended, deleted, one at a time or several.
@@ -46,7 +50,7 @@ class CardBrowser extends StatefulWidget {
   /// What the hub is narrowed to.
   final HubScope scope;
 
-  /// The deck shown at first (a source, `hand:<deck>`, or [deletedNotes]); null: all.
+  /// The deck shown at first (a group, see `CardRepository.groupOf`, or [deletedNotes]); null: all.
   final String? deck;
   final void Function(String noteId, int? page)? onOpenNoteAt;
   final DateTime Function()? clock;
@@ -59,7 +63,8 @@ class CardBrowser extends StatefulWidget {
 
 class _CardBrowserState extends State<CardBrowser> {
   List<_Line>? _lines;
-  Map<String, String> _decks = const {};
+  /// The decks of this view that have no card (made by hand), and the decks cards can be moved into, by name.
+  List<DeckChoice> _empty = const [], _targets = const [];
   late String? _deck = widget.deck;
   var _query = '';
   final _selected = <String>{};
@@ -83,17 +88,24 @@ class _CardBrowserState extends State<CardBrowser> {
     final turn = ++_loading;
     final all = await widget.cards.all();
     final meta = await widget.cards.learning.allCardMeta();
-    final decks = await widget.cards.handDecks();
+    final info = await widget.cards.decks();
+    final hand = await widget.cards.handDecks();
     final titles = {for (final n in await widget.repository.listNotes()) n.id: n.shownTitle};
     if (!mounted || turn != _loading) return;
     final names = <String, String>{};
+    final used = <String>{};
+    final targets = <String, String>{for (final id in hand.keys) '${CardRepository.handPrefix}$id': hand[id]!};
     final lines = <_Line>[];
     // (the newest first)
     for (final c in all.reversed) {
-      final group = CardRepository.groupOf(c, meta, decks);
-      if (!widget.scope.hasNote(group)) continue;
-      final lost = isDeletedSource(group, titles);
-      final deck = names[group] ??= lost ? tr('Deleted notes') : cardSourceName(group, titles, decks);
+      final group = CardRepository.groupOf(c, meta, hand);
+      used.add(group);
+      final lost = isLostDeck(group, titles, info);
+      final deck = names[group] ??= lost ? tr('Deleted notes') : deckName(group, titles, info);
+      final gone = group.startsWith(CardRepository.handPrefix) && !info.containsKey(group);
+      if (!lost && !gone && CardRepository.deckRowId(group) != null) targets[group] = deck;
+      if (!widget.scope.hasDeck(group, info[group])) continue;
+      final title = MasteryIndex.isNoteSource(c.source) ? titles[c.source] : null;
       final (front, back) = c.card.faces;
       final region = RegionCard.of(c.card);
       final plain = front.replaceAll('**', '').replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -102,6 +114,7 @@ class _CardBrowserState extends State<CardBrowser> {
         card: c,
         group: group,
         deck: deck,
+        from: title == null || title == deck ? null : title,
         question: plain.isEmpty ? tr('Picture card') : plain,
         words: '$front\n$back\n$deck'.toLowerCase(),
         suspended: meta[c.id]?.suspended ?? false,
@@ -112,7 +125,12 @@ class _CardBrowserState extends State<CardBrowser> {
     }
     setState(() {
       _lines = lines;
-      _decks = decks;
+      _empty = [
+        for (final MapEntry(:key, :value) in hand.entries)
+          if (!used.contains('${CardRepository.handPrefix}$key') && widget.scope.hasDeck('${CardRepository.handPrefix}$key', info['${CardRepository.handPrefix}$key']))
+            (group: '${CardRepository.handPrefix}$key', name: value),
+      ];
+      _targets = [for (final MapEntry(:key, :value) in targets.entries) (group: key, name: value)]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _selected.retainAll({for (final l in lines) l.card.id});
     });
   }
@@ -132,7 +150,7 @@ class _CardBrowserState extends State<CardBrowser> {
     final deck = _deck == CardBrowser.deletedNotes ? null : _deck;
     // (cards of the graph and of pictures are not written by hand)
     final source = deck == CardRepository.graphSource || deck == CardRepository.pictureSource ? null : deck;
-    if (await openCardEditor(context, widget.cards, repository: widget.repository, source: source) && mounted) _load();
+    if (await openCardEditor(context, widget.cards, repository: widget.repository, source: source, course: widget.scope.courseId) && mounted) _load();
   }
 
   void _open(_Line l) {
@@ -162,11 +180,12 @@ class _CardBrowserState extends State<CardBrowser> {
     if (mounted) _load();
   }
 
-  /// Puts cards of deleted notes into a deck made by hand.
+  /// Moves cards into another deck, one there is or a new one.
   Future<void> _move(List<String> ids) async {
-    final name = await showDialog<String>(context: context, builder: (_) => _DeckDialog(names: [..._decks.values]));
-    if (name == null || name.trim().isEmpty || !mounted) return;
-    await widget.cards.learning.setDeck(ids, await widget.cards.handDeck(name));
+    final chosen = await pickDeck(context, title: tr('Move to a deck…'), decks: _targets, offerNew: true);
+    if (chosen == null || !mounted) return;
+    final group = chosen.group ?? '${CardRepository.handPrefix}${await widget.cards.handDeck(chosen.name!, course: widget.scope.courseId)}';
+    await widget.cards.moveCards(ids, group);
     if (!mounted) return;
     setState(_selected.clear);
     _load();
@@ -186,7 +205,7 @@ class _CardBrowserState extends State<CardBrowser> {
       ),
       title: Text.verbatim(l.question, maxLines: 1, overflow: TextOverflow.ellipsis, style: l.suspended ? TextStyle(color: scheme.onSurfaceVariant) : null),
       subtitle: Text.verbatim(
-        [if (l.suspended) tr('Suspended'), l.deck, if (l.page != null) tr('page {n}', {'n': l.page! + 1})].join(' · '),
+        [if (l.suspended) tr('Suspended'), l.deck, if (l.from != null) tr('From {name}', {'name': l.from!}), if (l.page != null) tr('page {n}', {'n': l.page! + 1})].join(' · '),
         key: ValueKey('card-line-$id'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -205,7 +224,7 @@ class _CardBrowserState extends State<CardBrowser> {
           const PopupMenuItem(key: ValueKey('card-edit'), value: 'edit', child: Text('Edit')),
           if (l.note != null && widget.onOpenNoteAt != null) const PopupMenuItem(key: ValueKey('card-open'), value: 'open', child: Text('Open note')),
           PopupMenuItem(key: const ValueKey('card-suspend'), value: 'suspend', child: Text(l.suspended ? 'Unsuspend' : 'Suspend')),
-          if (l.lost) const PopupMenuItem(key: ValueKey('card-move'), value: 'move', child: Text('Move to a deck…')),
+          const PopupMenuItem(key: ValueKey('card-move'), value: 'move', child: Text('Move to a deck…')),
           const PopupMenuItem(key: ValueKey('card-delete'), value: 'delete', child: Text('Delete')),
         ],
       ),
@@ -222,7 +241,7 @@ class _CardBrowserState extends State<CardBrowser> {
     final ids = [for (final l in chosen) l.card.id];
     final allSuspended = chosen.isNotEmpty && chosen.every((l) => l.suspended);
     // the decks there are, by name
-    final decks = {for (final l in lines ?? const <_Line>[]) if (!l.lost) l.group: l.deck}.entries.toList()..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    final decks = {for (final l in lines ?? const <_Line>[]) if (!l.lost) l.group: l.deck, for (final d in _empty) d.group: d.name}.entries.toList()..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
     final hasLost = lines?.any((l) => l.lost) ?? false;
     final deckValue = _deck == null || (_deck == CardBrowser.deletedNotes ? hasLost : decks.any((d) => d.key == _deck)) ? _deck : null;
     return Scaffold(
@@ -242,7 +261,7 @@ class _CardBrowserState extends State<CardBrowser> {
                 tooltip: allSuspended ? tr('Unsuspend') : tr('Suspend'),
                 icon: Icon(allSuspended ? Symbols.play_circle : Symbols.pause_circle),
                 onPressed: () => _suspend(ids, !allSuspended)),
-            if (chosen.every((l) => l.lost)) IconButton(key: const ValueKey('browser-move'), tooltip: tr('Move to a deck…'), icon: const Icon(Symbols.drive_file_move), onPressed: () => _move(ids)),
+            IconButton(key: const ValueKey('browser-move'), tooltip: tr('Move to a deck…'), icon: const Icon(Symbols.drive_file_move), onPressed: () => _move(ids)),
             IconButton(key: const ValueKey('browser-delete'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete), onPressed: () => _delete(ids)),
           ],
         ],
@@ -294,38 +313,4 @@ class _CardBrowserState extends State<CardBrowser> {
       ),
     );
   }
-}
-
-/// Asks for a deck made by hand: one there is, or the name of a new one. The answer is its name.
-class _DeckDialog extends StatefulWidget {
-  final List<String> names;
-  const _DeckDialog({required this.names});
-
-  @override
-  State<_DeckDialog> createState() => _DeckDialogState();
-}
-
-class _DeckDialogState extends State<_DeckDialog> {
-  final _name = TextEditingController();
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => PlatformAlertDialog(
-        title: const Text('Move to a deck…'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (final n in widget.names) TextButton(key: ValueKey('move-deck-$n'), onPressed: () => Navigator.pop(context, n), child: Text.verbatim(n)),
-            TextField(key: const ValueKey('move-deck-name'), controller: _name, decoration: InputDecoration(labelText: tr('Name of the new deck'))),
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(key: const ValueKey('move-deck-confirm'), onPressed: () => Navigator.pop(context, _name.text), child: const Text('Move')),
-        ],
-      );
 }

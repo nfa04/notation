@@ -281,7 +281,7 @@ class _LearningHubState extends State<LearningHub> {
             onShowTopicInGraph: widget.onShowTopicInGraph,
             defaultGraphId: widget.defaultGraphId,
             clock: widget.clock),
-        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt),
+        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt),
         _HubTab.quizzes => HubQuizzesTab(repository: widget.repository, scope: scope, cards: widget.cards, courses: widget.courses, masteryLog: widget.masteryLog, graphs: widget.graphs, clock: widget.clock),
         _HubTab.exams => HubExamsTab(
             repository: widget.repository,

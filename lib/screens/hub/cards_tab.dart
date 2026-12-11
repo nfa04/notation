@@ -7,6 +7,7 @@ import '../../data/card_repository.dart';
 import '../../data/note_repository.dart';
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
+import '../../review/course.dart';
 import '../../review/mastery.dart';
 import '../../review/mastery_service.dart';
 import '../../style/platform_dialog.dart';
@@ -17,6 +18,7 @@ import '../review_export.dart';
 import '../review_view.dart';
 import 'card_settings_dialog.dart';
 import 'common.dart';
+import 'deck_dialogs.dart';
 
 /// The cards kept for review by where they came from. Needs no AI.
 class HubCardsTab extends StatefulWidget {
@@ -24,12 +26,15 @@ class HubCardsTab extends StatefulWidget {
   final CardRepository cards;
   final MasteryService? mastery;
   final HubScope scope;
+
+  /// The courses a deck can be given to; null: none.
+  final CourseRepository? courses;
   final DateTime Function()? clock;
 
   /// Opens a note at a page (from the card browser); null: not offered.
   final void Function(String noteId, int? page)? onOpenNoteAt;
 
-  const HubCardsTab({super.key, required this.repository, required this.cards, required this.scope, this.mastery, this.clock, this.onOpenNoteAt});
+  const HubCardsTab({super.key, required this.repository, required this.cards, required this.scope, this.courses, this.mastery, this.clock, this.onOpenNoteAt});
 
   @override
   State<HubCardsTab> createState() => _HubCardsTabState();
@@ -37,7 +42,7 @@ class HubCardsTab extends StatefulWidget {
 
 class _HubCardsTabState extends State<HubCardsTab> {
   List<HubDeck>? _decks;
-  Map<String, String> _names = const {};
+  Map<String, DeckInfo> _info = const {};
   StreamSubscription<void>? _sub;
   var _query = '';
 
@@ -61,14 +66,14 @@ class _HubCardsTabState extends State<HubCardsTab> {
     if (mounted) {
       setState(() {
         _decks = loaded.decks;
-        _names = loaded.names;
+        _info = loaded.info;
       });
     }
   }
 
   Future<void> _review(HubDeck deck) async {
     await Navigator.push(
-        context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards, source: deck.ids == null ? deck.source : null, cardIds: deck.ids, repository: widget.repository, clock: widget.clock)));
+        context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards, decks: {deck.group}, repository: widget.repository, clock: widget.clock)));
     _load();
   }
 
@@ -79,8 +84,58 @@ class _HubCardsTabState extends State<HubCardsTab> {
   }
 
   Future<void> _newCard() async {
-    await openCardEditor(context, widget.cards, repository: widget.repository);
+    await openCardEditor(context, widget.cards, repository: widget.repository, course: widget.scope.courseId);
     _load();
+  }
+
+  String _name(String group) => deckName(group, widget.scope.noteTitles, _info);
+
+  /// The decks cards can be moved into (those of deleted notes and deleted decks are none), by name.
+  List<DeckChoice> get _targets => [
+        for (final d in _decks ?? const <HubDeck>[])
+          if (!isLostDeck(d.group, widget.scope.noteTitles, _info) && !_gone(d.group) && CardRepository.deckRowId(d.group) != null) (group: d.group, name: _name(d.group)),
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  /// A deck made by hand whose row was deleted while cards of it were left.
+  bool _gone(String group) => group.startsWith(CardRepository.handPrefix) && !_info.containsKey(group);
+
+  Set<String> _taken([String? but]) => {for (final d in _decks ?? const <HubDeck>[]) if (d.group != but) _name(d.group).toLowerCase()};
+
+  List<({String id, String name})> get _courses => [
+        for (final c in widget.courses?.courses.values ?? const <Course>[])
+          if (widget.scope.folderNames[c.folderId] case final name?) (id: c.folderId, name: name),
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  Future<void> _newDeck() async {
+    final name = await askDeckName(context, title: tr('New deck'), confirm: tr('Create'), taken: _taken());
+    if (name == null) return;
+    await widget.cards.handDeck(name, course: widget.scope.courseId);
+    if (mounted) _load();
+  }
+
+  Future<void> _rename(HubDeck deck) async {
+    final name = await askDeckName(context, title: tr('Rename the deck'), confirm: tr('Rename'), initial: _gone(deck.group) ? '' : _name(deck.group), taken: _taken(deck.group));
+    if (name == null) return;
+    await widget.cards.renameDeck(deck.group, name);
+    if (mounted) _load();
+  }
+
+  Future<void> _giveToCourse(HubDeck deck) async {
+    final chosen = await askDeckCourse(context,
+        courses: _courses, current: _info[deck.group]?.course, none: tr(MasteryIndex.isNoteSource(deck.group) ? "The note's course" : 'No course'));
+    if (chosen == null) return;
+    await widget.cards.setDeckCourse(deck.group, chosen.course);
+    if (mounted) _load();
+  }
+
+  Future<void> _merge(HubDeck deck) async {
+    final chosen = await pickDeck(context,
+        title: tr('Merge "{name}" into…', {'name': _name(deck.group)}),
+        explain: tr('The cards move into the deck you pick. They still count for the notes they come from.'),
+        decks: [for (final t in _targets) if (t.group != deck.group) t]);
+    if (chosen?.group == null) return;
+    await widget.cards.mergeDecks(deck.group, chosen!.group!);
+    if (mounted) _load();
   }
 
   @override
@@ -91,6 +146,7 @@ class _HubCardsTabState extends State<HubCardsTab> {
         onSearch: (q) => setState(() => _query = q),
         newButton: HubNewButton(name: 'cards', ways: [
           (key: 'hub-new-card', icon: Symbols.edit, label: tr('New card'), onPressed: _newCard),
+          (key: 'hub-new-deck', icon: Symbols.style, label: tr('New deck'), onPressed: _newDeck),
           (
             key: 'hub-new-occlusion',
             icon: Symbols.select,
@@ -125,11 +181,12 @@ class _HubCardsTabState extends State<HubCardsTab> {
       return [HubQuiet(tr('No cards yet. Make them with Flashcards in the assistant of a note or on a topic of the graph, keep a maths mistake from the check, or import a deck from Anki.'), key: const ValueKey('hub-no-cards'))];
     }
     final titles = widget.scope.noteTitles;
+    final here = [for (final d in all) if (widget.scope.hasDeck(d.group, _info[d.group])) d];
     // the cards of notes that are gone are one line of their own; of the other decks, those with cards due come first, then by name
-    final lost = [for (final d in all) if (widget.scope.hasNote(d.source) && isDeletedSource(d.source, titles)) d];
+    final lost = [for (final d in here) if (isLostDeck(d.group, titles, _info)) d];
     final decks = [
-      for (final d in all)
-        if (widget.scope.hasNote(d.source) && !isDeletedSource(d.source, titles)) (deck: d, name: cardSourceName(d.source, titles, _names)),
+      for (final d in here)
+        if (!isLostDeck(d.group, titles, _info)) (deck: d, name: _name(d.group)),
     ]..sort((a, b) => (a.deck.due > 0) != (b.deck.due > 0) ? (a.deck.due > 0 ? -1 : 1) : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final shown = [for (final d in decks) if (hubMatches(d.name, _query)) d];
     final lostCount = lost.fold<int>(0, (n, d) => n + d.count);
@@ -149,22 +206,34 @@ class _HubCardsTabState extends State<HubCardsTab> {
     return [
       for (final (:deck, :name) in shown)
         ListTile(
-          key: ValueKey('deck-${deck.source}'),
+          key: ValueKey('deck-${deck.group}'),
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: Icon(iconOf(deck.source)),
+          leading: Icon(iconOf(deck.group)),
           title: Text.verbatim(name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text.verbatim(
-              '${trCount(deck.count, '{n} card', '{n} cards')} · ${deck.due == 0 ? tr('none due') : tr('{n} due', {'n': deck.due})}${index != null && MasteryIndex.isNoteSource(deck.source) && index.forNote(deck.source, _now()).recall != null ? ' · ${tr('recall {r} %', {'r': (index.forNote(deck.source, _now()).recall! * 100).round()})}' : ''}',
-              key: ValueKey('deck-line-${deck.source}'),
+              '${trCount(deck.count, '{n} card', '{n} cards')} · ${deck.due == 0 ? tr('none due') : tr('{n} due', {'n': deck.due})}${index != null && MasteryIndex.isNoteSource(deck.group) && index.forNote(deck.group, _now()).recall != null ? ' · ${tr('recall {r} %', {'r': (index.forNote(deck.group, _now()).recall! * 100).round()})}' : ''}',
+              key: ValueKey('deck-line-${deck.group}'),
               style: TextStyle(color: deck.due > 0 ? scheme.primary : scheme.onSurfaceVariant)),
           trailing: PopupMenuButton<String>(
-            key: ValueKey('deck-menu-${deck.source}'),
+            key: ValueKey('deck-menu-${deck.group}'),
             tooltip: tr('More'),
-            onSelected: (v) => switch (v) { 'delete' => _deleteDeck(deck, name), 'browse' => _browse(deck.source), _ => _review(deck) },
+            onSelected: (v) => switch (v) {
+              'delete' => _deleteDeck(deck, name),
+              'browse' => _browse(deck.group),
+              'rename' => _rename(deck),
+              'course' => _giveToCourse(deck),
+              'merge' => _merge(deck),
+              _ => _review(deck),
+            },
             itemBuilder: (_) => [
               PopupMenuItem(value: 'review', child: Text('Review')),
-              PopupMenuItem(key: ValueKey('deck-browse-${deck.source}'), value: 'browse', child: Text('Show the cards')),
-              PopupMenuItem(key: ValueKey('deck-delete-${deck.source}'), value: 'delete', child: Text('Delete the cards')),
+              PopupMenuItem(key: ValueKey('deck-browse-${deck.group}'), value: 'browse', child: Text('Show the cards')),
+              if (CardRepository.deckRowId(deck.group) != null) PopupMenuItem(key: ValueKey('deck-rename-${deck.group}'), value: 'rename', child: Text('Rename…')),
+              if (_courses.isNotEmpty && !_gone(deck.group) && CardRepository.deckRowId(deck.group) != null)
+                PopupMenuItem(key: ValueKey('deck-course-${deck.group}'), value: 'course', child: Text('Course…')),
+              if (_targets.any((t) => t.group != deck.group)) PopupMenuItem(key: ValueKey('deck-merge-${deck.group}'), value: 'merge', child: Text('Merge into…')),
+              PopupMenuItem(
+                  key: ValueKey('deck-delete-${deck.group}'), value: 'delete', child: Text(deck.group.startsWith(CardRepository.handPrefix) ? 'Delete the deck' : 'Delete the cards')),
             ],
           ),
           onTap: () => _review(deck),
@@ -181,16 +250,20 @@ class _HubCardsTabState extends State<HubCardsTab> {
     ];
   }
 
-  /// Asks whether to delete every card of a deck (with what was answered on them), and deletes them when the answer is yes.
+  /// Asks whether to delete a deck and the cards in it (with what was answered on them), and deletes them when the answer is yes.
   Future<void> _deleteDeck(HubDeck deck, String name) async {
-    final source = deck.source, count = deck.count;
+    final count = deck.count;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => PlatformAlertDialog(
-        title: Text.verbatim(trCount(count, 'Delete {n} card of "{name}"?', 'Delete the {n} cards of "{name}"?').replaceAll('{name}', name)),
-        content: Text.verbatim(tr(MasteryIndex.isNoteSource(source)
-            ? 'The cards and what you answered on them are deleted on all your devices. The note itself stays.'
-            : 'The cards and what you answered on them are deleted on all your devices.')),
+        title: Text.verbatim(count == 0
+            ? tr('Delete the deck "{name}"?', {'name': name})
+            : trCount(count, 'Delete {n} card of "{name}"?', 'Delete the {n} cards of "{name}"?').replaceAll('{name}', name)),
+        content: Text.verbatim(tr(count == 0
+            ? 'The deck is deleted on all your devices.'
+            : MasteryIndex.isNoteSource(deck.group)
+                ? 'The cards and what you answered on them are deleted on all your devices. The note itself stays.'
+                : 'The cards and what you answered on them are deleted on all your devices.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Cancel')),
           FilledButton(key: const ValueKey('deck-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text('Delete')),
@@ -198,8 +271,7 @@ class _HubCardsTabState extends State<HubCardsTab> {
       ),
     );
     if (ok != true || !mounted) return;
-    deck.ids == null ? await widget.cards.removeSource(source) : await widget.cards.removeAll(deck.ids!);
-    if (source.startsWith(CardRepository.handPrefix)) await widget.cards.learning.remove(source.substring(CardRepository.handPrefix.length));
-    _load();
+    await widget.cards.deleteDeck(deck.group);
+    if (mounted) _load();
   }
 }
