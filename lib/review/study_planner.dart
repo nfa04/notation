@@ -926,7 +926,7 @@ class StudyPlanner extends ChangeNotifier {
   }
 
   /// How many cards each source (a note, a deck) has.
-  Future<Map<String, int>> sourceCounts() => _cards.sourceCounts();
+  Future<Map<String, int>> sourceCounts() => _cards.sourceCounts(suspended: false);
 
   Future<CardStats?> _cardStats(StudyPlanEntry e) async {
     final sources = e.cardSources;
@@ -1043,7 +1043,7 @@ class StudyPlanner extends ChangeNotifier {
   Future<Map<String, UnitPractice>> _practice(StudyPlanEntry e) async {
     final cards = <ReviewCard>[];
     for (final id in {for (final u in e.units) if (u.included && !u.manual) u.noteId}) {
-      cards.addAll(await _cards.all(source: id));
+      cards.addAll(await _cards.all(source: id, suspended: false));
     }
     final spots = await _factSpots();
     final canQuiz = facts?.canQuiz ?? false;
@@ -1070,7 +1070,7 @@ class StudyPlanner extends ChangeNotifier {
   }
 
   /// The maths mistakes of [u] to do again (see [mistakesIn]).
-  Future<List<ReviewCard>> mistakesOf(StudyUnit u) async => u.manual ? const [] : mistakesIn(u, await _cards.all(source: u.noteId));
+  Future<List<ReviewCard>> mistakesOf(StudyUnit u) async => u.manual ? const [] : mistakesIn(u, await _cards.all(source: u.noteId, suspended: false));
 
   /// What a quiz of [u] is made of: its facts in the knowledge graphs, or else the points of its [material], or else its flashcards
   /// ([cardFactsIn]); the first of them that has enough for a quiz.
@@ -1090,7 +1090,7 @@ class StudyPlanner extends ChangeNotifier {
     if (u.manual) return const [];
     final graph = weakestFirst(spotsIn(u, await _factSpots()), masteryIndex, _now());
     if (!(facts?.canQuiz ?? false)) return quizStep(graph, from, to);
-    return quizStep(_quizFacts(u, graph, material, await _cards.all(source: u.noteId)), from, to);
+    return quizStep(_quizFacts(u, graph, material, await _cards.all(source: u.noteId, suspended: false)), from, to);
   }
 
   /// The parts of [e] that are weak or fading (see [PlanAttention.gaps]): below [weakRecall] today or on the day of the exam.

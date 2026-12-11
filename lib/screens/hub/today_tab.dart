@@ -97,7 +97,7 @@ class _HubTodayTabState extends State<HubTodayTab> {
     final cards = widget.cards;
     if (cards == null) return;
     final decks = await loadHubDecks(cards, _now());
-    if (mounted) setState(() => _decks = decks);
+    if (mounted) setState(() => _decks = decks.decks);
   }
 
   Future<void> _review(List<HubDeck> decks) async {
