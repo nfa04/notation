@@ -85,7 +85,11 @@ void main() {
         expect(tester.takeException(), isNull, reason: tab);
       }
       expect(find.byKey(const ValueKey('hub-no-maps')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hub-new-maps')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hub-new-blank-map')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hub-new-map')));
+      await tester.pumpAndSettle();
       expect(made, 1);
 
       await openTab(tester, 'quizzes');

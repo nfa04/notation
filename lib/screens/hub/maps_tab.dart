@@ -10,7 +10,8 @@ import '../../l10n/text.dart';
 import '../graph_view.dart' show deleteGraphWithDialog, renameGraphWithDialog;
 import 'common.dart';
 
-/// The kept knowledge graphs. Opening or making one goes to the graph view ([onOpen], [onNew]; null: not offered).
+/// The kept knowledge graphs. Opening or making one goes to the graph view ([onOpen], [onNew]; null: not offered). A blank one, to be
+/// filled by hand, needs no AI: it is offered whenever a graph can be opened.
 class HubMapsTab extends StatefulWidget {
   final GraphService service;
   final HubScope scope;
@@ -33,6 +34,11 @@ class _HubMapsTabState extends State<HubMapsTab> {
     unawaited(_load());
   }
 
+  Future<void> _blank() async {
+    final id = await widget.service.createBlank();
+    widget.onOpen?.call(id);
+  }
+
   Future<void> _load() async {
     try {
       await widget.service.refresh(force: true);
@@ -49,7 +55,12 @@ class _HubMapsTabState extends State<HubMapsTab> {
           HubToolbar(
             name: 'maps',
             onSearch: (q) => setState(() => _query = q),
-            newButton: widget.onNew == null ? null : HubNewButton(name: 'maps', ways: [(key: 'hub-new-map', icon: Symbols.add, label: tr('New'), onPressed: widget.onNew!)]),
+            newButton: widget.onNew == null && widget.onOpen == null
+                ? null
+                : HubNewButton(name: 'maps', ways: [
+                    if (widget.onNew != null) (key: 'hub-new-map', icon: Symbols.hub, label: tr('Generate graph'), onPressed: widget.onNew!),
+                    if (widget.onOpen != null) (key: 'hub-new-blank-map', icon: Symbols.edit, label: tr('New blank graph'), onPressed: () => unawaited(_blank())),
+                  ]),
           ),
           ..._list(context),
         ]),

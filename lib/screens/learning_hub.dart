@@ -52,6 +52,9 @@ class LearningHub extends StatefulWidget {
   /// The kept graphs, for the maps and the topics inside the parts of a plan; null: the graph is off.
   final GraphService? graphs;
 
+  /// The graphs of the Maps tab when [graphs] is null because the AI is off: they are still read, and made by hand.
+  final GraphService? maps;
+
   /// Opens the graph at a part of a plan (the plan, the part and the graph that covers it); null: no "Show in graph".
   final void Function(String planId, String unitId, int graphId)? onShowInGraph;
 
@@ -84,6 +87,7 @@ class LearningHub extends StatefulWidget {
     this.clock,
     this.mastery,
     this.graphs,
+    this.maps,
     this.onShowInGraph,
     this.masteryLog,
     this.defaultGraphId,
@@ -236,7 +240,7 @@ class _LearningHubState extends State<LearningHub> {
       if (widget.cards != null) _HubTab.cards,
       _HubTab.quizzes,
       if (widget.planner != null || (_examsOn && (hasCourses || _hasExams))) _HubTab.exams,
-      if (widget.graphs != null) _HubTab.maps,
+      if ((widget.maps ?? widget.graphs) != null) _HubTab.maps,
     ];
     final shown = tabs.contains(_tab) ? _tab : _HubTab.today;
     return DefaultTabController(
@@ -294,6 +298,6 @@ class _LearningHubState extends State<LearningHub> {
             onOpenNoteAt: widget.onOpenNoteAt,
             onViewPlan: (id) => setState(() => _open = id),
             clock: widget.clock),
-        _HubTab.maps => HubMapsTab(service: widget.graphs!, scope: scope, onOpen: widget.onOpenGraph, onNew: widget.onNewGraph),
+        _HubTab.maps => HubMapsTab(service: (widget.maps ?? widget.graphs)!, scope: scope, onOpen: widget.onOpenGraph, onNew: widget.onNewGraph),
       };
 }
