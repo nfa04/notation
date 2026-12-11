@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/card_repository.dart';
+import '../data/note_repository.dart';
 import '../review/kept_graphs.dart';
 import '../graph/graph_service.dart';
 import '../review/mastery.dart';
@@ -19,8 +20,11 @@ import '../review/study_planner.dart';
 import '../review/study_schedule.dart';
 import '../review/study_progress.dart';
 import 'mastery_widgets.dart';
+import '../review/study_edits.dart';
 import 'practise.dart';
+import 'study_plan_screen.dart';
 import 'study_progress_widgets.dart';
+import 'study_session_editor.dart';
 import 'study_session_screen.dart';
 import 'study_summary_page.dart';
 import 'study_unit_editor.dart';
@@ -123,6 +127,22 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     super.dispose();
   }
 
+  /// Makes [edit] and shows the plan as it would be: nothing is written before that is approved.
+  Future<void> _change(StudyPlanEntry e, UnitEdit? edit) async {
+    if (edit == null || !mounted) return;
+    final next = applyEdit(e, edit);
+    if (identical(next, e)) return;
+    final navigator = Navigator.of(context);
+    final proposal = await planner.propose(next);
+    if (!navigator.mounted) return;
+    await navigator.push<bool>(MaterialPageRoute(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal, unsaved: true, clock: clock)));
+  }
+
+  Future<void> _editSession(StudyPlanEntry e, [BookedSession? was]) async {
+    final taken = {for (final s in e.sessions) if (!identical(s, was)) s.key};
+    await _change(e, await editStudySessionByHand(context, e, was: was, taken: taken, clock: clock));
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([planner, ?_mastery]),
@@ -208,6 +228,10 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
           for (final u in parts) _part(context, e, u),
         ],
         if (_tab == _Tab.sessions) ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(key: const ValueKey('plan-add-session'), onPressed: () => _editSession(e), icon: const Icon(Symbols.add), label: Text('Add a session')),
+          ),
           if (sessions.isEmpty) Text('There are no sessions yet. Approve the plan to get them.'),
           for (final d in byDay.entries) ...[
             Padding(
@@ -216,6 +240,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
             ),
             for (final s in d.value) _session(context, e, s, now),
           ],
+          BlockedTimes(plan: e, now: now, onChange: (edit) => _change(e, edit)),
         ],
         ])),
       ]),
@@ -586,6 +611,16 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                 for (final i in s.session.items) Text.verbatim('• ${itemText(i, i.unitId == null ? null : e.unit(i.unitId!))}', style: theme.textTheme.bodyMedium),
               ]),
             ),
+            if (canChangeSession(s, now))
+              PopupMenuButton<String>(
+                key: ValueKey('plan-session-menu-${s.key}'),
+                tooltip: tr('More'),
+                onSelected: (v) => v == 'change' ? _editSession(e, s) : _change(e, UnitEdit.drop(NoteRepository.newId(), now.millisecondsSinceEpoch, s)),
+                itemBuilder: (_) => [
+                  PopupMenuItem(key: const ValueKey('session-change'), value: 'change', child: Text('Change the session')),
+                  PopupMenuItem(key: const ValueKey('session-remove'), value: 'remove', child: Text('Remove')),
+                ],
+              ),
           ]),
         ),
       ),

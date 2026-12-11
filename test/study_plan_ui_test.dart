@@ -346,6 +346,55 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('on a phone: a session is added by hand from the plan\'s page, leaving asks first, and approval writes it', (tester) async {
+    await open(tester, size: const Size(400, 800));
+    await makePlan(tester);
+    await approve(tester);
+    final plan = planner.plans.single;
+    final events = calendar.written.length;
+    await tester.tap(find.byKey(ValueKey('study-detail-${plan.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('plan-tab-sessions')));
+    await tester.pumpAndSettle();
+
+    Future<void> add() async {
+      await tester.tap(find.byKey(const ValueKey('plan-add-session')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('session-editor-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('session-editor-add-note')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('session-item-note')), 'Print the lab report');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('session-item-save')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('session-editor-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('session-editor-save')));
+      await until(tester, () => find.byKey(const ValueKey('study-approve')).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+    }
+
+    await add();
+    expect(tester.takeException(), isNull);
+    expect(calendar.written.length, events, reason: 'nothing before approval');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('study-discard')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('study-approve')), findsNothing);
+    expect(planner.plans.single.sessions.any((s) => s.id != null), isFalse);
+
+    await add();
+    await approve(tester);
+    final hand = planner.plans.single.sessions.singleWhere((s) => s.id != null);
+    expect(hand.session.items.single.note, 'Print the lab report');
+    expect(calendar.written[hand.eventId], isNotNull);
+    expect((await tester.runAsync(() => tasks.listTasks()))!.any((t) => t.id == hand.taskId), isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a session can be refused: the plan is made again without that time', (tester) async {
     await open(tester);
     await makePlan(tester);

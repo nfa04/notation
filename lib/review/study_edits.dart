@@ -1,9 +1,11 @@
-/// What the person changes about the parts of a study plan. Pure: a change is an [UnitEdit] applied to a plan ([applyEdit]), which moves
+/// What the person changes about the parts and the sessions of a study plan. Pure: a change is an [UnitEdit] applied to a plan ([applyEdit]), which moves
 /// the progress, the booked sessions and the summaries with it and keeps the change in the plan's log ([StudyPlanEntry.edits]). The log is
 /// what lets a sync put the changes of one device onto the version of the plan that another one approved ([replayEdits]).
 library;
 
 import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 
 import 'study_generate.dart';
 import 'study_material.dart';
@@ -16,9 +18,10 @@ const manualUnitPrefix = 'manual#';
 /// At most this many changes are kept in a plan's log.
 const _keptEdits = 300;
 
-enum UnitEditKind { add, set, order, split, merge, done, remove }
+/// [put]: a session written or changed by hand; [drop]: one taken away; [block] and [free]: a time with no session, and that taken back.
+enum UnitEditKind { add, set, order, split, merge, done, remove, put, drop, block, free }
 
-/// One change to the parts of a plan.
+/// One change to the parts or the sessions of a plan.
 class UnitEdit {
   /// Tells the change apart from every other (also from those of other devices).
   final String key;
@@ -57,6 +60,38 @@ class UnitEdit {
   /// Takes a part away.
   UnitEdit.remove(String key, int at, String unit) : this(key, at, UnitEditKind.remove, unit);
 
+  /// The session [id] is [s], called [title]. [was] is the session it was before (null: a new one).
+  UnitEdit.put(String key, int at, String id, PlannedSession s, String title, {BookedSession? was})
+      : this(key, at, UnitEditKind.put, id, {
+          'start': s.start.toIso8601String(),
+          'min': s.minutes,
+          'items': [for (final i in s.items) i.toJson()],
+          'title': title,
+          'was': ?was?.key,
+          'task': ?was?.taskId,
+        });
+
+  /// Takes the session [s] away, and keeps its time free.
+  UnitEdit.drop(String key, int at, BookedSession s)
+      : this(key, at, UnitEditKind.drop, s.id ?? s.taskId ?? s.key, {
+          'was': s.key,
+          'task': ?s.taskId,
+          'start': s.session.start.toIso8601String(),
+          'end': s.session.end.toIso8601String(),
+        });
+
+  UnitEdit.block(String key, int at, Busy time) : this(key, at, UnitEditKind.block, timeKey(time), {'start': time.start.toIso8601String(), 'end': time.end.toIso8601String()});
+
+  UnitEdit.free(String key, int at, Busy time) : this(key, at, UnitEditKind.free, timeKey(time), {'start': time.start.toIso8601String(), 'end': time.end.toIso8601String()});
+
+  /// The time a [drop], [block] or [free] is about (null: another change).
+  Busy? get time {
+    final start = DateTime.tryParse('${data['start']}'), end = DateTime.tryParse('${data['end']}');
+    return start == null || end == null ? null : (start: start, end: end);
+  }
+
+  bool get _ofSession => kind == UnitEditKind.put || kind == UnitEditKind.drop;
+
   Map<String, Object?> toJson() => {'id': key, 'at': at, 'k': kind.name, if (unit.isNotEmpty) 'u': unit, if (data.isNotEmpty) 'd': data};
 
   static UnitEdit? fromJson(Object? j) {
@@ -72,6 +107,20 @@ class UnitEdit {
         UnitEditKind.merge => {unit, '${data['other']}'},
         _ => const {},
       };
+}
+
+/// Tells blocked times apart.
+String timeKey(Busy time) => '${time.start.toIso8601String()}/${time.end.toIso8601String()}';
+
+/// The times that were taken back ([UnitEditKind.free]) and not kept free again since (see [timeKey]).
+Set<String> freedTimes(StudyPlanEntry e) {
+  final out = <String>{};
+  for (final x in [...e.edits]..sort((a, b) => a.at.compareTo(b.at))) {
+    final time = x.time;
+    if (time == null) continue;
+    x.kind == UnitEditKind.free ? out.add(timeKey(time)) : out.remove(timeKey(time));
+  }
+  return out;
 }
 
 /// Whether [a] and [b] can be put together: of the same note (or both written by hand), and for pages, next to each other.
@@ -138,10 +187,51 @@ StudyPlanEntry? _apply(StudyPlanEntry e, UnitEdit edit) {
         progress.remove(u.id);
       }
       return e.copyWith(progress: progress);
+    case UnitEditKind.put:
+      return _put(e, edit);
+    case UnitEditKind.drop:
+      return _drop(e, edit);
+    case UnitEditKind.block:
+      final time = edit.time;
+      if (time == null) return null;
+      return e.copyWith(blocked: [...e.blocked.where((b) => b != time), time]);
+    case UnitEditKind.free:
+      final time = edit.time;
+      return time == null ? null : e.copyWith(blocked: [...e.blocked.where((b) => b != time)]);
     case UnitEditKind.remove:
       if (u == null) return null;
       return e.copyWith(units: [for (final x in units) if (x.id != u.id) x], progress: {...e.progress}..remove(u.id), material: {...e.material}..remove(u.id));
   }
+}
+
+/// The session of [e] that [edit] is about (null: it is not there).
+BookedSession? _sessionOf(StudyPlanEntry e, UnitEdit edit) =>
+    e.sessions.where((s) => s.id == edit.unit).firstOrNull ??
+    e.sessions.where((s) => edit.data['task'] != null && s.taskId == edit.data['task']).firstOrNull ??
+    e.sessions.where((s) => (edit.data['task'] == null || s.taskId == null) && s.key == edit.data['was']).firstOrNull;
+
+/// Whether the work of [s] was done or said something about: it is history, and stays.
+bool _studied(BookedSession s) => s.credited || s.report != null;
+
+StudyPlanEntry? _put(StudyPlanEntry e, UnitEdit edit) {
+  final start = DateTime.tryParse('${edit.data['start']}');
+  if (start == null) return null;
+  final session = PlannedSession(start, (edit.data['min'] as num?)?.toInt() ?? 30, [for (final i in (edit.data['items'] as List?) ?? const []) ?SessionItem.fromJson(i)]);
+  final was = _sessionOf(e, edit);
+  // (two sessions never start at the same time: this one takes the place of one that was not studied)
+  final there = e.sessions.where((s) => s.key == session.key && !identical(s, was)).firstOrNull;
+  if ((was != null && _studied(was)) || (there != null && _studied(there))) return null;
+  final unmoved = was != null && was.key == session.key && was.session.minutes == session.minutes && listEquals(was.session.items, session.items);
+  final next = BookedSession(session, (edit.data['title'] as String?) ?? '',
+      id: edit.unit, moved: true, taskId: was?.taskId, eventId: unmoved ? was.eventId : null, eventTarget: unmoved ? was.eventTarget : null);
+  return e.copyWith(sessions: [for (final s in e.sessions) if (!identical(s, was) && !identical(s, there)) s, next]..sort((a, b) => a.session.start.compareTo(b.session.start)));
+}
+
+StudyPlanEntry? _drop(StudyPlanEntry e, UnitEdit edit) {
+  final time = edit.time;
+  final was = _sessionOf(e, edit);
+  if (time == null || (was != null && _studied(was))) return null;
+  return e.copyWith(sessions: [for (final s in e.sessions) if (!identical(s, was)) s], blocked: [...e.blocked.where((b) => b != time), time]);
 }
 
 StudyPlanEntry? _split(StudyPlanEntry e, int at, StudyUnit u, UnitEdit edit) {
@@ -288,7 +378,7 @@ StudyPlanEntry replayEdits(StudyPlanEntry win, StudyPlanEntry lose) {
   final own = [for (final x in win.edits) if (!theirs.contains(x.key)) x];
   var out = win;
   for (final m in missing) {
-    final later = own.where((o) => o.kind == m.kind && o.unit == m.unit && o.at >= m.at);
+    final later = own.where((o) => (o.kind == m.kind || o._ofSession && m._ofSession || o.time != null && m.time != null) && o.unit == m.unit && o.at >= m.at);
     var edit = m;
     switch (m.kind) {
       case UnitEditKind.set:
@@ -297,7 +387,7 @@ StudyPlanEntry replayEdits(StudyPlanEntry win, StudyPlanEntry lose) {
           final left = {...m.data}..removeWhere((k, _) => taken.contains(k));
           edit = UnitEdit(m.key, m.at, m.kind, m.unit, left);
         }
-      case UnitEditKind.order || UnitEditKind.done:
+      case UnitEditKind.order || UnitEditKind.done || UnitEditKind.put || UnitEditKind.drop || UnitEditKind.block || UnitEditKind.free:
         if (later.isNotEmpty) continue;
       case UnitEditKind.split || UnitEditKind.merge:
         if (own.any((o) => o._shaped.intersection(m._shaped).isNotEmpty)) continue;
