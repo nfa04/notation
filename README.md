@@ -1247,6 +1247,9 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   `lib/review/quiz.dart`, `lib/screens/quiz_editor.dart`, `lib/screens/quiz_runner.dart`.
 * **Practice exams**: a timed exam made of the cards of a course, or of the pages of a past paper (a PDF note of the course), or of questions the assistant writes while a model is ready. The answers are not shown while the clock runs;
   afterwards you mark each one (wrong, partly, right). The cards made for the exam that you got right are taken away again, so only the mistakes stay as cards for the reviews. An exam under way survives a restart.
+  An exam can also be made from any decks, without a course, and its questions can be picked from the cards or written by hand. From the **Exams** tab it can be
+  renamed, retaken (a new exam; the old result stays), its questions changed (a handed-in exam is left as it was and a new one started) and deleted,
+  which also takes away the cards that existed only for it.
   `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.

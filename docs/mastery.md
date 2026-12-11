@@ -75,7 +75,8 @@ screen). `MasteryService` builds the index from the cards and the log, and build
   (its due cards), **Show in graph** (that graph's tab, the topic chosen, the lens on today) and, for a graph of facts while a model is
   ready, **Quiz** (a saved quiz; answers go to the mastery log). The recall of each note is in the deck rows of the *Cards* tab. The *Exams*
   tab has the study plans and also lists the practice exams (course, date, score; a tap opens the result) and **New practice exam**, which starts the same flow as a course's *Practice exam*;
-  it shows without the study plans when there are courses or practice exams.
+  it shows without the study plans when there are courses, cards or practice exams. An exam can be renamed, retaken, edited and deleted there; deleting writes a removed line
+  under its setting (`mock_exam:<id>`), so that the other devices learn of it.
 * *Course*: the recall of its notes next to the grade.
 
 All of this needs cards or the study plans, and works without an AI model; only writing quiz questions needs one.
