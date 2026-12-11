@@ -10,6 +10,7 @@ import '../graph/study.dart';
 import '../review/mastery_repository.dart';
 import '../review/quiz.dart';
 import '../review/quiz_generate.dart';
+import '../review/step_questions.dart';
 import '../review/study_practice.dart';
 import '../ai/spaced_repetition.dart';
 import '../l10n/language.dart';
@@ -19,7 +20,7 @@ import 'quiz_runner.dart';
 import 'review_view.dart';
 
 /// The facts of the kept graphs (those made of facts), for the quizzes of study sessions. They are read again only when a graph changed.
-class GraphStudyFacts implements StudyFactSource {
+class GraphStudyFacts implements StudyFactSource, StudyQuestions {
   final GraphService service;
 
   /// Where a quiz keeps what it showed: the cards of questions got wrong, and the evidence of what is known (either may be null: the quiz
@@ -53,6 +54,15 @@ class GraphStudyFacts implements StudyFactSource {
     _kept = (stamp: stamp, facts: out);
     return out;
   }
+
+  @override
+  QuestionSource? get questions => QuestionSource(
+      quizzes: QuizRepository(service.edits.learning),
+      notes: service.notes,
+      model: () => service.canStudy ? service.studyComplete : null,
+      noteTitles: service.noteTitles,
+      mastery: mastery,
+      budget: service.ai?.contextChars ?? 6000);
 
   @override
   Future<bool> kept(String key) async => await QuizRepository(service.edits.learning).findByKey(key) != null;

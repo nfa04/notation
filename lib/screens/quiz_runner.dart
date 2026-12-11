@@ -35,7 +35,13 @@ class QuizRunnerScreen extends StatefulWidget {
   /// A quiz that is only taken (of a locked note): nothing of it or of how it went is kept. [quizId] is not looked up then.
   final SavedQuiz? unsaved;
 
-  const QuizRunnerScreen({super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved});
+  /// Starts asking at once, without the start page (all questions that can be asked, answers shown after each); [onFinished] is called when
+  /// the last one was answered (and how it went was kept). Without either the quiz behaves as it always did.
+  final bool startAtOnce;
+  final VoidCallback? onFinished;
+
+  const QuizRunnerScreen(
+      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished});
 
   @override
   State<QuizRunnerScreen> createState() => _QuizRunnerScreenState();
@@ -45,6 +51,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
   SavedQuiz? _quiz;
   bool _gone = false;
   var _atEnd = false;
+  var _began = false;
   var _phase = _Phase.start;
 
   /// The questions of this run, in order.
@@ -85,6 +92,10 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
         _quiz = quiz;
         _gone = quiz == null;
       });
+      if (widget.startAtOnce && quiz != null && _phase == _Phase.start && !_began && _askable.isNotEmpty) {
+        _began = true;
+        _start(_askable);
+      }
     }
   }
 
@@ -242,6 +253,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
     });
     if (widget.unsaved == null) await widget.quizzes.addAttempt(widget.quizId, QuizAttempt(at: widget.clock?.call() ?? DateTime.now(), answers: [for (final q in _run) ?_answers[q.id]]));
     await _load();
+    if (mounted) widget.onFinished?.call();
   }
 
   @override

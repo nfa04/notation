@@ -36,8 +36,30 @@ class GuidedStepRequest {
   /// Starts the clock of the session.
   final Future<void> Function() begin;
 
+  /// All parts of the session (for sharing the questions of a step between them), and the parts of the plan that are not in it (what
+  /// "earlier" material is).
+  final List<GuidedPart> sessionParts;
+  final List<StudyUnit> earlier;
+
+  /// Says that the questions of the step were gone through (the step then counts as done, also when it is left with Skip).
+  final VoidCallback? asked;
+  final DateTime Function()? clock;
+
   const GuidedStepRequest(
-      {required this.planner, required this.step, required this.parts, required this.material, required this.quizKey, required this.begin, this.cards, this.items = const []});
+      {required this.planner,
+      required this.step,
+      required this.parts,
+      required this.material,
+      required this.quizKey,
+      required this.begin,
+      this.cards,
+      this.items = const [],
+      this.sessionParts = const [],
+      this.earlier = const [],
+      this.asked,
+      this.clock});
+
+  DateTime now() => (clock ?? DateTime.now)();
 
   /// The shares of [part] a quiz is made of: those of the session's quiz items of it, else the whole part.
   List<(double, double)> quizzesOf(GuidedPart part) {

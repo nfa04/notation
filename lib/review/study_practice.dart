@@ -6,6 +6,7 @@ import '../data/card_repository.dart';
 import '../graph/study.dart';
 import 'mastery.dart';
 import 'mastery_repository.dart';
+import 'step_questions.dart';
 import 'study_material.dart';
 
 /// A fact of a knowledge graph, with the note and the page (zero-based) it is from.
@@ -13,6 +14,12 @@ typedef FactSpot = ({String noteId, int? page, StudyFact fact});
 
 /// The facts a session's quiz is made of (the knowledge graphs of the facts kind), and the quiz itself. The plan only places a quiz where a
 /// part has enough facts and a model can write the questions ([canQuiz]); the questions are made when the quiz is opened.
+/// A [StudyFactSource] that also gives what the questions of a guided session's warm-up and quiz are made and kept with (one that does not
+/// has its quiz opened by [StudyFactSource.quiz] as before).
+abstract interface class StudyQuestions {
+  QuestionSource? get questions;
+}
+
 abstract class StudyFactSource {
   /// Whether a quiz can be made (it needs an AI model that is set up; it may still have to be loaded when the quiz is opened).
   bool get canQuiz;

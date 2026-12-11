@@ -19,6 +19,7 @@ import '../review/session_flow.dart';
 import 'study_progress_widgets.dart';
 import '../review/study_schedule.dart';
 import 'guided_session.dart';
+import 'guided_questions.dart';
 import 'guided_steps.dart';
 import 'review_view.dart';
 import 'study_plan_screen.dart';
@@ -79,7 +80,8 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   List<StudyUnit> _changed = const [];
   late bool _asList = _mine?.list ?? false;
   late final _run = PlannedGuidedRun(widget.planner, widget.planId, widget.sessionKey);
-  final _steps = const GuidedSteps();
+  // (the warm-up and the quiz write questions in the background, which stop when the session is left)
+  late final _steps = switch (switch (widget.planner.facts) { final StudyQuestions f => f.questions, _ => null }) { final q? => questionSteps(q), null => const GuidedSteps() };
 
   Future<void> _showAsList(bool list) async {
     setState(() => _asList = list);
@@ -248,6 +250,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
         onFinish: () => _toReport(s),
         alsoItem: (context, i) => _item(context, plan, i, s.session.items[i], _mine?.checked.contains(i) ?? false),
         onShowList: () => _showAsList(true),
+        earlier: [for (final u in plan.units) if (u.included && !s.session.items.any((i) => i.unitId == u.id)) u],
         steps: _steps,
         clock: widget.clock,
       );
