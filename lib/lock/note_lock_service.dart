@@ -306,12 +306,13 @@ class NoteLockService extends ChangeNotifier {
       final key = _keys[noteId];
       if (key == null || !repository.locks.unlocked.contains(noteId)) return;
       try {
-        final bytes = await files.exportBytes(noteId, locked: true);
-        if (bytes == null) return;
+        final packed = await _pack(noteId);
+        if (packed == null) return;
         // (a big note is encrypted on another isolate by [encrypt] itself)
-        final sealed = await encrypt(key, bytes);
+        final sealed = await encrypt(key, packed.bytes);
         if (!identical(_keys[noteId], key)) return; // (put away or given a new key meanwhile)
         await repository.locks.putSealed(noteId, sealed.nonce, sealed.data);
+        await repository.locks.study.record(noteId, packed.study);
       } catch (e) {
         debugPrint('The encrypted copy of a locked note could not be written: $e');
       }
@@ -323,6 +324,14 @@ class NoteLockService extends ChangeNotifier {
   void _forgetRefresh(String noteId) {
     _refreshTimers.remove(noteId)?.cancel();
     _refreshedAt.remove(noteId);
+  }
+
+  /// The note as the encrypted block keeps it, with the flashcards and quizzes made from it ([LockedStudy.record] them once the block is
+  /// written); null: there is no such note.
+  Future<({Uint8List bytes, Map<String, Object?> study})?> _pack(String noteId) async {
+    final study = await repository.locks.study.collect(noteId);
+    final bytes = await files.exportBytes(noteId, locked: true, study: study);
+    return bytes == null ? null : (bytes: bytes, study: study);
   }
 
   Future<LockMode> modeOf(String noteId) async => LockMode.of(await repository.locks.lockModeOf(noteId));
@@ -374,10 +383,11 @@ class NoteLockService extends ChangeNotifier {
   }
 
   Future<void> _lock(String noteId, int mode, String secret, bool allowDevice) async {
-    final bytes = await files.exportBytes(noteId, locked: true);
-    if (bytes == null) throw StateError('There is no such note.');
-    final (row, dataKey) = await _newLock(mode, secret, bytes, open: true);
+    final packed = await _pack(noteId);
+    if (packed == null) throw StateError('There is no such note.');
+    final (row, dataKey) = await _newLock(mode, secret, packed.bytes, open: true);
     await repository.locks.putLock(noteId, row);
+    await repository.locks.study.record(noteId, packed.study);
     await repository.locks.touch(noteId); // (a new version: the other devices of the profile take the lock)
     if (allowDevice) await vault.write(noteId, _vaultValue(dataKey));
     _keys[noteId] = dataKey;
@@ -425,10 +435,11 @@ class NoteLockService extends ChangeNotifier {
       // a passcode note of an earlier build: its content is in the database as it is, and only the passcode was checked
       final check = await passcodeVerifier(secret, lock.salt, lock.iterations);
       if (lock.verifier == null || !sameBytes(check, lock.verifier!)) return false;
-      final bytes = await files.exportBytes(noteId, locked: true);
-      if (bytes == null) return false;
-      final (row, key) = await _newLock(1, secret, bytes, open: true);
+      final packed = await _pack(noteId);
+      if (packed == null) return false;
+      final (row, key) = await _newLock(1, secret, packed.bytes, open: true);
       await repository.locks.putLock(noteId, row);
+      await repository.locks.study.record(noteId, packed.study);
       dataKey = key;
     } else {
       // an encrypted note of an earlier build: its block is encrypted under the key the passphrase makes
@@ -436,10 +447,10 @@ class NoteLockService extends ChangeNotifier {
       final clear = lock.nonce == null || lock.data == null ? null : await decrypt(old, lock.nonce!, lock.data!);
       if (clear == null) return false;
       // (a note left open then has newer content in the database than the block)
-      Uint8List? bytes = clear;
-      if (lock.open) bytes = await files.exportBytes(noteId, locked: true) ?? clear;
-      final (row, key) = await _newLock(lock.mode, secret, bytes, open: true);
+      final packed = lock.open ? await _pack(noteId) : null;
+      final (row, key) = await _newLock(lock.mode, secret, packed?.bytes ?? clear, open: true);
       await repository.locks.putLock(noteId, row);
+      if (packed != null) await repository.locks.study.record(noteId, packed.study);
       if (!lock.open) await files.restoreInto(noteId, clear);
       dataKey = key;
     }
@@ -534,12 +545,14 @@ class NoteLockService extends ChangeNotifier {
     if (lock != null) {
       final key = _keys[noteId];
       if (key == null) return; // (opened before the app stopped: it is put away when it is opened with its secret)
-      final bytes = await files.exportBytes(noteId, locked: true);
-      if (bytes == null) return;
-      final sealed = await encrypt(key, bytes);
+      final packed = await _pack(noteId);
+      if (packed == null) return;
+      final sealed = await encrypt(key, packed.bytes);
       // the block is written first: only then is the plain content taken away. The note stays marked open until it is gone, so
       // that an app that stops in between takes it out at the next start.
       await repository.locks.putLock(noteId, lock.copyWith(nonce: sealed.nonce, data: sealed.data, open: true));
+      // (cards or quizzes made or answered change no note: it counts as an edit, so that the other devices take the new block)
+      if (await repository.locks.study.record(noteId, packed.study)) await repository.locks.touch(noteId);
       final gone = await repository.locks.purgeContent(noteId);
       await repository.locks.markClosed(noteId);
       for (final path in gone) {
@@ -581,10 +594,11 @@ class NoteLockService extends ChangeNotifier {
         if (!repository.locks.unlocked.contains(noteId)) return false;
         final lock = await repository.locks.lockRow(noteId);
         if (lock == null) return false;
-        final bytes = await files.exportBytes(noteId, locked: true);
-        if (bytes == null) return false;
-        final (row, dataKey) = await _newLock(lock.mode, newSecret, bytes, open: true);
+        final packed = await _pack(noteId);
+        if (packed == null) return false;
+        final (row, dataKey) = await _newLock(lock.mode, newSecret, packed.bytes, open: true);
         await repository.locks.putLock(noteId, row);
+        await repository.locks.study.record(noteId, packed.study);
         await repository.locks.touch(noteId); // (a new data key: the other devices take the new lock)
         _keys[noteId] = dataKey;
         _forgetRefresh(noteId);

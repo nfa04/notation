@@ -1260,10 +1260,12 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
   `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
 
-**Locked notes.** Locking a note does not remove what was made from it before: its flashcards, and quizzes taken from it, stay in the
-database unencrypted, and are synced and backed up like the others. The quiz list hides a quiz that has a question about a locked note,
-unless you wrote the quiz yourself; the cards are still listed and reviewed. Delete them if they should be gone. No quiz is made from a
-note while it is locked.
+**Locked notes.** The flashcards of a locked note, the saved quiz questions that name it (with the answers typed to them) and the
+questions a practice exam kept of its pages are locked with it: when the note is put away they go into its encrypted block and out of the
+database, and opening it brings them back. Meanwhile they are not listed, reviewed or counted. Three limits: a note that was locked by an
+earlier version takes them in the next time it is opened and closed; a device that had them before it received the lock from another one
+keeps its copy readable until the note is opened and closed there once; and backups, and copies on a device with an older version, made
+before keep what they had.
 
 ## Mind maps, diagrams and presenting
 

@@ -11,7 +11,7 @@ import 'quiz.dart';
 
 /// The quizzes kept with notes (the `note_ai` rows of kind `quiz`, which older versions read) as saved quizzes. Ids and versions come from
 /// the content alone, so that two devices make the same rows, and an edit or a removal made later wins over them. The rows of `note_ai`
-/// stay. Nothing is taken from a locked note: a saved quiz is not encrypted.
+/// stay. Nothing is taken from a locked note: its quiz stays with it.
 
 /// The id of the saved quiz of the note [noteId] with the text [content].
 String noteQuizId(String noteId, String content) => 'n${sha256.convert(utf8.encode('$noteId\u0000$content')).toString().substring(0, 31)}';

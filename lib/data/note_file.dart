@@ -122,6 +122,9 @@ class NoteFileParts {
   /// The typed properties of the note (the ones taken away too: the removal travels).
   final List<NoteProperty> properties;
 
+  /// The flashcards and quizzes made from the note (see `LockedStudy`): only in the encrypted block of a locked note.
+  final Map<String, Object?> study;
+
   const NoteFileParts(
     this.note, {
     this.createdAt,
@@ -137,6 +140,7 @@ class NoteFileParts {
     this.ink = InkReadingParts.none,
     this.audio = const [],
     this.properties = const [],
+      this.study = const {},
   });
 }
 
@@ -185,12 +189,16 @@ class ParsedNoteFile {
   /// The typed properties the file came with.
   final List<NoteProperty> properties;
 
+  /// See [NoteFileParts.study].
+  final Map<String, Object?> study;
+
   ParsedNoteFile(this.note,
       {this.ai = const [],
       this.ink = InkReadingParts.none,
       this.audio = const [],
       this.brushes = const [],
       this.properties = const [],
+      this.study = const {},
       this.createdAt,
       this.updatedAt,
       this.pdf,
@@ -731,6 +739,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
   for (final desc in designedBrushesUsedBy(n.strokes)) {
     add('brushes/${desc.id.substring(customBrushPrefix.length)}.$strokeDescExtension', desc.toBytes());
   }
+  if (parts.study.isNotEmpty) add('study.json', Uint8List.fromList(utf8.encode(jsonEncode(parts.study))));
   // the manifest first, so that it is the first thing a tool shows
   return [
     ('manifest.json', Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent(' ').convert(manifest))), true),
@@ -1128,6 +1137,10 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     ink: ink,
     audio: audio,
     brushes: brushes,
+    study: switch (archive.find('study.json')) {
+      final f? => (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>(),
+      null => const {},
+    },
     properties: [
       for (final j in _listOf(m['properties']).take(maxPropertiesPerNote * 2)) ?NoteProperty.fromJson(j),
     ],

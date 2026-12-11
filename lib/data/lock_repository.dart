@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'note_pdfs.dart';
 import 'content_store.dart';
+import 'locked_study.dart';
 import 'repo_changes.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -18,6 +19,9 @@ class LockRepository {
   LockRepository(this._db, {ContentStore? store}) : _store = store;
 
   ContentStore? get _blobs => _store ?? ContentStore.shared;
+
+  /// The flashcards and quizzes of locked notes.
+  late final LockedStudy study = LockedStudy(_db, _blobs);
 
   /// The notes whose content may be read now: unlocked in this run of the app. (Exporting and sharing check it.)
   final Set<String> unlocked = {};
@@ -148,6 +152,7 @@ class LockRepository {
 
   Future<void> _dropLock(String id) => _db.transaction((txn) async {
         await txn.delete('note_locks', where: 'note_id = ?', whereArgs: [id]);
+        await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
         await txn.update('notes', {'lock_mode': 0}, where: 'id = ?', whereArgs: [id]);
       });
 
@@ -177,6 +182,7 @@ class LockRepository {
     await _db.rawQuery('PRAGMA secure_delete = ON');
     try {
       await _purge(id, tables, columns);
+      await study.purge(id);
     } finally {
       try {
         await _db.rawQuery('PRAGMA secure_delete = OFF');

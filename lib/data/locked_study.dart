@@ -1,0 +1,267 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../ai/fsrs.dart';
+import '../devicesync/card_sync.dart';
+import '../devicesync/learning_sync.dart';
+import 'card_repository.dart';
+import 'content_store.dart';
+import 'learning_repository.dart';
+import 'settings_repository.dart';
+
+/// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
+/// the database while it is put away: its flashcards (with their history and pictures), the saved quiz questions that name it (with the
+/// attempts that hold answers to them; a quiz made only of them goes as a whole) and the questions practice exams kept of its pages.
+///
+/// What the block holds is written down in `locked_study` (ids and digests, no content). Only a row that is there exactly as the block
+/// has it is ever deleted, so nothing is lost: a row that changed since, or came from elsewhere, stays until the note is put away again.
+class LockedStudy {
+  final Database _db;
+  final ContentStore? _store;
+
+  LockedStudy(this._db, this._store);
+
+  static const _examPrefix = 'mock_exam:';
+
+  late final CardSync _cards = CardSync(_db, scheduler: () async {
+    final r = double.tryParse(await SettingsRepository(_db).get(CardRepository.retentionKey) ?? '');
+    return Fsrs(retention: (r ?? 0.9).clamp(CardRepository.minRetention, CardRepository.maxRetention).toDouble());
+  });
+
+  /// The locked notes that are put away: nothing made from them is taken in.
+  static Future<Set<String>> closedNotes(DatabaseExecutor db) async => {for (final r in await db.query('note_locks', columns: ['note_id'], where: 'open = 0')) r['note_id'] as String};
+
+  /// The ids of the rows that are in the blocks of [closed] notes.
+  static Future<Set<String>> heldIds(DatabaseExecutor db, Set<String> closed) async => {
+        if (closed.isNotEmpty)
+          for (final r in await db.query('locked_study', columns: ['note_id', 'id']))
+            if (closed.contains(r['note_id'])) r['id'] as String,
+      };
+
+  static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
+
+  static String _itemHash(Map<String, Object?> r) => _hash([r['grp'], r['kind'], r['removed'], r['data'], r['hlc']]);
+
+  /// The `learning_items` rows that go with [noteId].
+  Future<List<Map<String, Object?>>> _items(String noteId) async {
+    final quizzes = <String, List<Map<String, Object?>>>{};
+    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'q:'", orderBy: 'grp, id')) {
+      (quizzes[r['grp'] as String] ??= []).add(r);
+    }
+    final out = <Map<String, Object?>>[];
+    for (final rows in quizzes.values) {
+      final questions = [for (final r in rows) if (r['kind'] == 'question') r];
+      final mine = {for (final r in questions) if (LearningRepository.decodeData(r['data'])['noteId'] == noteId) r['id'] as String};
+      if (mine.isEmpty) continue;
+      if (mine.length == questions.length) {
+        out.addAll(rows);
+        continue;
+      }
+      for (final r in rows) {
+        if (mine.contains(r['id']) || (r['kind'] == 'attempt' && _answers(LearningRepository.decodeData(r['data']), mine))) out.add(r);
+      }
+    }
+    return out;
+  }
+
+  /// Whether the attempt [data] holds an answer to one of [questions].
+  static bool _answers(Object? data, Set<String> questions) {
+    final answers = data is Map ? data['answers'] : null;
+    return answers is List && answers.any((a) => a is Map && questions.contains(a['q']));
+  }
+
+  /// The exams that keep questions of [noteId]: id -> card id -> the question and the answer typed to it.
+  Future<Map<String, Map<String, Object?>>> _exams(String noteId) async {
+    final out = <String, Map<String, Object?>>{};
+    final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
+    for (final MapEntry(:key, :value) in rows.entries) {
+      final exam = _json(value.value);
+      final questions = exam?['q'];
+      if (questions is! Map) continue;
+      final answers = exam!['answers'];
+      final mine = <String, Object?>{
+        for (final e in questions.entries)
+          if (e.value is Map && (e.value as Map)['src'] == noteId) e.key as String: {'q': e.value, if (answers is Map && answers[e.key] != null) 'a': answers[e.key]},
+      };
+      if (mine.isNotEmpty) out[key.substring(_examPrefix.length)] = mine;
+    }
+    return out;
+  }
+
+  static Map<String, Object?>? _json(String text) {
+    try {
+      final j = jsonDecode(text);
+      return j is Map ? j.cast<String, Object?>() : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The pictures the cards [cards] and the questions [exams] show.
+  static Set<String> _pictures(List<Map<String, Object?>> cards, Map<String, Map<String, Object?>> exams) => {
+        ...CardSync.picturesOf(cards),
+        ...CardSync.picturesOf([
+          for (final e in exams.values)
+            for (final kept in e.values)
+              if (kept case {'q': final Map q}) q.cast<String, Object?>(),
+        ]),
+      };
+
+  /// Everything made from [noteId] that is in the database now; empty when there is nothing.
+  Future<Map<String, Object?>> collect(String noteId) async {
+    final cards = await _cards.deck(noteId);
+    final items = await _items(noteId);
+    final exams = await _exams(noteId);
+    final pictures = <String, Object?>{};
+    for (final id in _pictures(cards, exams)) {
+      final p = await _cards.picture(id);
+      if (p != null) pictures[id] = {'w': p.width, 'h': p.height, 'png': base64.encode(p.png)};
+    }
+    final learn = <String, List<Map<String, Object?>>>{};
+    for (final r in items) {
+      (learn[r['grp'] as String] ??= []).add({'id': r['id'], 'kind': r['kind'], 'data': LearningRepository.decodeData(r['data']), 'hlc': r['hlc'], 'at': r['updated_at'], 'removed': r['removed']});
+    }
+    return {
+      if (cards.isNotEmpty) 'cards': cards,
+      if (pictures.isNotEmpty) 'pictures': pictures,
+      if (learn.isNotEmpty) 'learn': learn,
+      if (exams.isNotEmpty) 'exams': exams,
+    };
+  }
+
+  /// Writes down what the block of [noteId] now holds ([study], from [collect]); true when that is not what it held before.
+  Future<bool> record(String noteId, Map<String, Object?> study) async {
+    final rows = <(String, String), String>{};
+    for (final c in (study['cards'] as List?) ?? const []) {
+      rows[('card', (c as Map)['id'] as String)] = _hash(c);
+    }
+    for (final MapEntry(key: grp, value: items) in ((study['learn'] as Map?) ?? const {}).entries) {
+      for (final i in items as List) {
+        final m = i as Map;
+        // (as the row is kept, see [_itemHash])
+        rows[('item', m['id'] as String)] = _itemHash({'grp': grp, 'kind': m['kind'], 'removed': m['removed'], 'data': LearningRepository.encodeData(m['data']), 'hlc': m['hlc']});
+      }
+    }
+    for (final MapEntry(key: exam, value: kept) in ((study['exams'] as Map?) ?? const {}).entries) {
+      for (final MapEntry(key: card, value: v) in (kept as Map).entries) {
+        rows[('exam', '$exam/$card')] = _hash(v);
+      }
+    }
+    var changed = false;
+    await _db.transaction((txn) async {
+      final old = {for (final r in await txn.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
+      changed = old.length != rows.length || rows.entries.any((e) => old[e.key] != e.value);
+      if (!changed) return;
+      await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [noteId]);
+      for (final MapEntry(key: (kind, id), value: hash) in rows.entries) {
+        await txn.insert('locked_study', {'note_id': noteId, 'kind': kind, 'id': id, 'hash': hash});
+      }
+    });
+    return changed;
+  }
+
+  /// Forgets what the block of [noteId] holds: the lock was taken off, or replaced by one made elsewhere.
+  Future<void> forget(String noteId) => _db.delete('locked_study', where: 'note_id = ?', whereArgs: [noteId]);
+
+  /// Takes out of the database what [record] wrote down for [noteId] and is still as it was then.
+  Future<void> purge(String noteId) async {
+    // (the copy made before an upgrade is purged too, and may be of a schema without the table)
+    if ((await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'locked_study'")).isEmpty) return;
+    final listed = {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
+    if (listed.isEmpty) return;
+    final cards = [for (final c in await _cards.deck(noteId)) if (listed[('card', c['id'] as String)] == _hash(c)) c];
+    final exams = await _exams(noteId);
+    final gone = <String, Map<String, Object?>>{};
+    for (final MapEntry(key: exam, value: kept) in exams.entries) {
+      for (final MapEntry(key: card, value: v) in kept.entries) {
+        if (listed[('exam', '$exam/$card')] == _hash(v)) (gone[exam] ??= {})[card] = v;
+      }
+    }
+    final groups = <String>{};
+    await _db.transaction((txn) async {
+      for (final c in cards) {
+        await txn.delete('review_cards', where: 'id = ?', whereArgs: [c['id']]);
+        await txn.delete('review_log', where: 'card_id = ?', whereArgs: [c['id']]);
+      }
+      for (final MapEntry(key: (kind, id), value: hash) in listed.entries) {
+        if (kind != 'item') continue;
+        final rows = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
+        if (rows.isEmpty || _itemHash(rows.single) != hash) continue;
+        await txn.delete('learning_items', where: 'id = ?', whereArgs: [id]);
+        groups.add(rows.single['grp'] as String);
+      }
+    });
+    for (final MapEntry(key: exam, value: kept) in gone.entries) {
+      await _changeExam(exam, (questions, answers) {
+        for (final card in kept.keys) {
+          questions.remove(card);
+          answers.remove(card);
+        }
+      });
+    }
+    // the pictures nothing else shows
+    final settings = await SettingsRepository(_db).allWhere((k) => k.startsWith(_examPrefix));
+    for (final id in _pictures(cards, gone)) {
+      if ((await _db.rawQuery('SELECT 1 FROM review_cards WHERE instr(media, ?) > 0 LIMIT 1', [id])).isNotEmpty) continue;
+      if (settings.values.any((s) => s.value.contains(id))) continue;
+      final was = await BlobColumn.cardPicture.shaOf(_db, id);
+      await _db.delete('card_pictures', where: 'id = ?', whereArgs: [id]);
+      await BlobColumn.release(_db, _store, was);
+    }
+    _announce(groups, cards.isNotEmpty);
+  }
+
+  /// Puts back what a block held. Cards and quiz rows are merged as the sync merges them, so what changed or was deleted meanwhile counts.
+  Future<void> restore(String noteId, Map<String, Object?> study) async {
+    for (final MapEntry(key: id, value: p) in ((study['pictures'] as Map?) ?? const {}).entries) {
+      if (p case {'w': final int w, 'h': final int h, 'png': final String png}) await _cards.applyPicture(id as String, base64.decode(png), w, h);
+    }
+    final cards = study['cards'];
+    if (cards is List) await _cards.applyDeck(noteId, cards);
+    final learn = study['learn'];
+    if (learn is Map) {
+      final sync = LearningSync(_db);
+      for (final MapEntry(key: grp, value: rows) in learn.entries) {
+        if (grp is String && rows is List) await sync.applyRows(grp, rows);
+      }
+    }
+    final exams = study['exams'];
+    if (exams is! Map) return;
+    for (final MapEntry(key: exam, value: kept) in exams.entries) {
+      if (exam is! String || kept is! Map) continue;
+      await _changeExam(exam, (questions, answers) {
+        for (final MapEntry(key: card, value: v) in kept.entries) {
+          if (v is! Map || v['q'] is! Map) continue;
+          questions.putIfAbsent(card, () => v['q']);
+          if (v['a'] != null) answers.putIfAbsent(card, () => v['a']);
+        }
+      });
+    }
+  }
+
+  /// Changes the questions and answers kept in the exam [id], if it is there and not deleted.
+  Future<void> _changeExam(String id, void Function(Map<String, Object?> questions, Map<String, Object?> answers) change) async {
+    final settings = SettingsRepository(_db);
+    final text = await settings.get('$_examPrefix$id');
+    final exam = text == null ? null : _json(text);
+    if (exam == null || exam['removed'] == true) return;
+    final questions = {...?(exam['q'] as Map?)?.cast<String, Object?>()}, answers = {...?(exam['answers'] as Map?)?.cast<String, Object?>()};
+    change(questions, answers);
+    for (final (key, value) in [('q', questions), ('answers', answers)]) {
+      if (value.isEmpty) {
+        exam.remove(key);
+      } else {
+        exam[key] = value;
+      }
+    }
+    final next = jsonEncode(exam);
+    if (next != text) await settings.set('$_examPrefix$id', next);
+  }
+
+  void _announce(Set<String> groups, bool cards) {
+    if (cards) cardsChangedElsewhere();
+    LearningRepository.announce(_db, groups);
+  }
+}

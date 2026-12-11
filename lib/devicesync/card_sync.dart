@@ -10,6 +10,7 @@ import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
 import '../data/content_store.dart';
+import '../data/locked_study.dart';
 
 /// [base] with the answers of [log] given in their order: where a card stands after them.
 CardSchedule replaySchedule(CardSchedule base, Iterable<(int at, Recall recall)> log, Fsrs fsrs) {
@@ -170,6 +171,8 @@ class CardSync {
   /// Merges a deck of [source] that came from another device into the one here; the answer is how many cards changed. What is sent is
   /// not trusted: a card that is not of the deck's shape is left out.
   Future<int> applyDeck(String source, List<Object?> theirs) async {
+    // (the cards of a locked note that is put away are in its encrypted block, and stay there)
+    if ((await LockedStudy.closedNotes(_db)).contains(source)) return 0;
     final fsrs = await scheduler();
     final tombs = await _tombs();
     final mine = {for (final c in await deck(source)) c['id'] as String: c};

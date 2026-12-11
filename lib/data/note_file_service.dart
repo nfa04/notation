@@ -84,8 +84,8 @@ class NoteFileService {
   /// The note file of [noteId] as bytes; null if there is no such note. With [recordings] false the lecture recordings (not the sound of a
   /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),
   /// which are then not sent twice. Every other note file (a share, an export, a backup) carries them.
-  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true}) async {
-    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings);
+  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}}) async {
+    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study);
     if (entries == null) return null;
     // packing is the slow part: away from the screen
     return runApart(() => zipNoteFile(entries));
@@ -107,7 +107,7 @@ class NoteFileService {
     return true;
   }
 
-  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true}) async {
+  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true, Map<String, Object?> study = const {}}) async {
     // a locked note is not written out (until it is unlocked): there is nothing in it to write, or it is not for others
     if (!locked && !await _notes.locks.isReadable(noteId)) return null;
     final note = await _notes.loadNote(noteId);
@@ -149,6 +149,7 @@ class NoteFileService {
       ink: InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
       audio: await _audioParts(noteId, recordings),
       properties: await _notes.properties.forNote(noteId, includeRemoved: true),
+      study: study,
     );
     return noteFileEntries(parts);
   }
@@ -258,6 +259,7 @@ class NoteFileService {
     final version = await _notes.noteHlc(noteId);
     final warnings = await _materialise(noteId, parsed, deliberate: deliberate);
     if (times != null) await _notes.setTimes(noteId, created: times.created, edited: times.edited, hlc: version);
+    if (!deliberate && parsed.study.isNotEmpty) await _notes.locks.study.restore(noteId, parsed.study);
     return ImportResult(noteId, parsed.note.title, warnings);
   }
 

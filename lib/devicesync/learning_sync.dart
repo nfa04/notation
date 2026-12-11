@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/learning_repository.dart';
+import '../data/locked_study.dart';
 import '../util/whole_number.dart';
 import 'hlc.dart';
 
@@ -68,6 +69,9 @@ class LearningSync {
     var changed = 0;
     final groups = <String>{};
     await _db.transaction((txn) async {
+      // what is made from a locked note that is put away stays in its encrypted block (a removal is taken: it holds nothing)
+      final closed = cards ? const <String>{} : await LockedStudy.closedNotes(txn);
+      final held = await LockedStudy.heldIds(txn, closed);
       for (final t in theirs) {
         if (t is! Map) continue;
         final hlc = t['hlc'], at = t['at'];
@@ -90,6 +94,10 @@ class LearningSync {
           if (id is! String || id.isEmpty || id.length > LearningRepository.maxId || kind is! String || !kinds.contains(kind) || removed == null) continue;
           final data = LearningRepository.encodeData(t['data']);
           if (data == null) continue;
+          if (removed == 0 && closed.isNotEmpty) {
+            final content = t['data'] as Map, answers = content['answers'];
+            if (held.contains(id) || closed.contains(content['noteId']) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
+          }
           final old = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
           String text(Object? grp, Object? kind, Object? removed, Object? data, Object? at) => jsonEncode([grp, kind, removed, data, at]);
           if (old.isNotEmpty) {

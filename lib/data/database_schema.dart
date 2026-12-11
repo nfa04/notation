@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 76;
+const int schemaVersion = 77;
 
 const List<String> createStatements = [
   _createFolders,
@@ -191,6 +191,7 @@ const List<String> createStatements = [
   _indexMasteryLog,
   _createLearningItems,
   _indexLearningItems,
+  _createLockedStudy,
   _createCardMeta,
 ];
 
@@ -313,6 +314,17 @@ const String _createCardMeta = '''
     suspended  INTEGER NOT NULL DEFAULT 0,
     hlc        INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
+  )
+  ''';
+
+/// What the encrypted block of a locked note holds of its study content (see `LockedStudy`): ids and digests only, no content.
+const String _createLockedStudy = '''
+  CREATE TABLE IF NOT EXISTS locked_study (
+    note_id TEXT NOT NULL,
+    kind    TEXT NOT NULL,
+    id      TEXT NOT NULL,
+    hash    TEXT NOT NULL,
+    PRIMARY KEY (note_id, kind, id)
   )
   ''';
 
@@ -1023,6 +1035,8 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // what a locked note's block holds of its flashcards and quizzes
+  76: [_createLockedStudy],
   // study content made by hand (decks, quizzes, graph edits) and what is set on single cards
   75: [_createLearningItems, _indexLearningItems, _createCardMeta],
   // a note from a PDF keeps the page its written document is on

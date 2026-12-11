@@ -1353,6 +1353,8 @@ class SyncLibrary {
     }
     // Marked open until the content is gone: if the app stops in between, the next start takes it out (`purgeLeftOpen`), and the note,
     // still at its old version, is asked for again.
+    // (what an earlier block of this device held says nothing about this one)
+    await notes.locks.study.forget(info.id);
     await notes.locks.putLock(info.id, lock.copyWith(open: !lockedHere));
     if (!lockedHere) {
       for (final path in await notes.locks.purgeContent(info.id)) {
