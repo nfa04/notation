@@ -23,40 +23,27 @@ String cardSourceName(String source, Map<String, String> titles, [Map<String, St
 /// Whether the cards of [source] belong to a note that is not there any more.
 bool isDeletedSource(String source, Map<String, String> titles) => MasteryIndex.isNoteSource(source) && !titles.containsKey(source);
 
-/// One deck of cards in the hub (the cards of a source, or of a deck made by hand): how many it has and how many are due. [ids] are
-/// its cards when they are not simply those of the source [source] (cards were moved).
-typedef HubDeck = ({String source, int count, int due, Set<String>? ids});
+/// One deck of cards in the hub (see `CardRepository.groupOf`): how many cards it has now and how many are due.
+typedef HubDeck = ({String group, int count, int due});
 
-/// The decks there are and the names of those made by hand.
-Future<({List<HubDeck> decks, Map<String, String> names})> loadHubDecks(CardRepository cards, DateTime now) async {
-  final names = await cards.handDecks();
-  final meta = await cards.learning.allCardMeta();
-  // (without a card moved to a deck, the sources are counted without reading every card)
-  if (!meta.values.any((m) => names.containsKey(m.deckId))) {
-    final counts = await cards.sourceCounts();
-    return (
-      decks: [for (final MapEntry(key: source, value: count) in counts.entries) (source: source, count: count, due: await cards.dueCount(now: now, source: source), ids: null)],
-      names: names,
-    );
-  }
-  final groups = <String, List<String>>{};
-  final mixed = <String>{}; // (the decks that are not just the cards of one source)
-  for (final c in await cards.all()) {
-    final group = CardRepository.groupOf(c, meta, names);
-    (groups[group] ??= []).add(c.id);
-    if (group != c.source) mixed.addAll([group, c.source]);
-  }
+/// The decks there are (those made by hand also when they are empty) and what their rows say.
+Future<({List<HubDeck> decks, Map<String, DeckInfo> info})> loadHubDecks(CardRepository cards, DateTime now) async {
+  final info = await cards.decks();
+  final counts = await cards.deckCounts();
+  final due = await cards.dueByDeck(now: now);
   return (
     decks: [
-      for (final MapEntry(key: group, value: ids) in groups.entries)
-        if (mixed.contains(group))
-          (source: group, count: ids.length, due: (await cards.dueIds(ids, now: now)).length, ids: ids.toSet())
-        else
-          (source: group, count: ids.length, due: await cards.dueCount(now: now, source: group), ids: null),
+      for (final group in {...counts.keys, for (final g in info.keys) if (g.startsWith(CardRepository.handPrefix)) g}) (group: group, count: counts[group] ?? 0, due: due[group] ?? 0),
     ],
-    names: names,
+    info: info,
   );
 }
+
+/// The name of the deck [group] as a person reads it: the one it was given, else that of its source.
+String deckName(String group, Map<String, String> titles, Map<String, DeckInfo> info) => info[group]?.name ?? cardSourceName(group, titles);
+
+/// Whether the deck [group] is named after a note that is not there any more (a deck that was renamed stands on its own).
+bool isLostDeck(String group, Map<String, String> titles, Map<String, DeckInfo> info) => info[group]?.name == null && isDeletedSource(group, titles);
 
 /// The notes and folders the hub reads, and the course it is narrowed to (none: everything). What belongs to a course is what is in its
 /// folder or below it; what belongs to no folder shows only without a course.
@@ -101,6 +88,9 @@ class HubScope {
   bool hasNote(String noteId) => all || _notes.contains(noteId);
 
   bool hasFolder(String? folderId) => all || (folderId != null && _folders.contains(folderId));
+
+  /// A deck is the course's when it was given to it, else when it is the deck of one of the course's notes.
+  bool hasDeck(String group, DeckInfo? deck) => deck?.course != null ? hasFolder(deck!.course) : hasNote(group);
 
   /// A plan is the course's when the course names it or a part of it is from one of the course's notes.
   bool hasPlan(StudyPlanEntry p) => all || (course?.plans.contains(p.id) ?? false) || p.units.any((u) => _notes.contains(u.noteId));

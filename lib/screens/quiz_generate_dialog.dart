@@ -62,8 +62,8 @@ class _GeneratorState extends State<_Generator> {
     if (cards != null) {
       final loaded = await loadHubDecks(cards, DateTime.now());
       for (final d in loaded.decks) {
-        if (!scope.all && !scope.hasNote(d.source)) continue;
-        decks.add((name: cardSourceName(d.source, scope.noteTitles, loaded.names), facts: () => _deckFacts(d)));
+        if (!scope.hasDeck(d.group, loaded.info[d.group]) || d.count == 0) continue;
+        decks.add((name: deckName(d.group, scope.noteTitles, loaded.info), facts: () => _deckFacts(d.group)));
       }
     }
     await widget.graphs.refresh();
@@ -85,8 +85,10 @@ class _GeneratorState extends State<_Generator> {
   }
 
   /// The question and answer cards of a deck as facts (cards that hide a part of a picture have no text to ask about).
-  Future<List<StudyFact>> _deckFacts(HubDeck deck) async {
-    final all = deck.ids == null ? await widget.cards!.all(source: deck.source, suspended: false) : [for (final c in await widget.cards!.all(suspended: false)) if (deck.ids!.contains(c.id)) c];
+  Future<List<StudyFact>> _deckFacts(String group) async {
+    final cards = widget.cards!;
+    final meta = await cards.learning.allCardMeta(), hand = await cards.handDecks();
+    final all = [for (final c in await cards.all(suspended: false)) if (CardRepository.groupOf(c, meta, hand) == group) c];
     return [
       for (final c in all)
         if (RegionCard.of(c.card) == null)

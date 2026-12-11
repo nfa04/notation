@@ -66,6 +66,7 @@ class CourseHeader extends StatefulWidget {
 
 class _CourseHeaderState extends State<CourseHeader> {
   int? _due;
+  Set<String> _decks = const {};
   DayEvent? _lecture;
   StreamSubscription<void>? _sub;
 
@@ -93,10 +94,10 @@ class _CourseHeaderState extends State<CourseHeader> {
   Future<void> _load() async {
     final cards = widget.cards;
     var due = 0;
+    var decks = const <String>{};
     if (cards != null) {
-      for (final id in widget.noteIds) {
-        due += await cards.dueCount(now: _now(), source: id);
-      }
+      decks = await _decksHere(cards);
+      due = await cards.dueCount(now: _now(), decks: decks);
     }
     DayEvent? lecture;
     final events = widget.events;
@@ -113,8 +114,19 @@ class _CourseHeaderState extends State<CourseHeader> {
     if (!mounted) return;
     setState(() {
       _due = due;
+      _decks = decks;
       _lecture = lecture;
     });
+  }
+
+  /// The decks of this course, as the learning hub has them: the decks given to it, and those of its notes that were given to no other.
+  Future<Set<String>> _decksHere(CardRepository cards) async {
+    final info = await cards.decks();
+    final course = widget.course.folderId;
+    return {
+      for (final id in widget.noteIds) if (info[id]?.course == null) id,
+      for (final MapEntry(:key, :value) in info.entries) if (value.course == course) key,
+    };
   }
 
   /// How well the notes of the course are known today, or that nothing was tested yet; follows the index as it is made again.
@@ -204,7 +216,7 @@ class _CourseHeaderState extends State<CourseHeader> {
                   FilledButton.tonal(
                     key: const ValueKey('course-review'),
                     onPressed: () async {
-                      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, sources: widget.noteIds.toSet(), clock: widget.clock)));
+                      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, decks: _decks, clock: widget.clock)));
                       _load();
                     },
                     child: const Text('Review'),

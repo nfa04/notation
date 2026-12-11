@@ -28,6 +28,9 @@ class ReviewScreen extends StatefulWidget {
   /// Reviews only the cards of these sources (a study plan's notes); null: as [source] says.
   final Set<String>? sources;
 
+  /// Reviews the cards that are in these decks now (see `CardRepository.groupOf`).
+  final Set<String>? decks;
+
   /// Reviews only the cards with these ids (cards just made, say) that are due; takes the place of [source] and [sources].
   final Set<String>? cardIds;
 
@@ -45,7 +48,7 @@ class ReviewScreen extends StatefulWidget {
   /// setting ([CardRepository.newPerDay]).
   final int? newLimit;
 
-  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt, this.newLimit});
+  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.decks, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt, this.newLimit});
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -71,26 +74,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
   Future<void> _load() async {
     await widget.cards.scheduler(); // (the buttons say when a card comes back at the retention set now)
     final ids = widget.cardIds;
-    final sources = ids == null ? widget.sources : null;
     final due = ids != null
         ? await widget.cards.dueIds(ids, now: _now(), newLimit: widget.newLimit)
-        : sources == null
-            ? await widget.cards.due(now: _now(), source: widget.source, newLimit: widget.newLimit)
-            : [for (final s in sources) ...await widget.cards.due(now: _now(), source: s, newLimit: widget.newLimit)];
+        : await widget.cards.due(now: _now(), source: widget.source, sources: widget.sources, decks: widget.decks, newLimit: widget.newLimit);
     // (the new cards that wait for the next days, said when the round is over)
-    final waiting = ids != null
-        ? 0
-        : sources == null
-            ? await widget.cards.newWaiting(now: _now(), source: widget.source, newLimit: widget.newLimit)
-            : [for (final s in sources) await widget.cards.newWaiting(now: _now(), source: s, newLimit: widget.newLimit)].fold<int>(0, (a, b) => a + b);
-    if (sources != null) {
-      // as from one source: the longest due first, and in the order they were made where they are due at once
-      final order = {for (final (i, c) in due.indexed) c.id: i};
-      due.sort((a, b) {
-        final byDue = a.schedule.due!.compareTo(b.schedule.due!);
-        return byDue != 0 ? byDue : order[a.id]!.compareTo(order[b.id]!);
-      });
-    }
+    final waiting = ids != null ? 0 : await widget.cards.newWaiting(now: _now(), source: widget.source, sources: widget.sources, decks: widget.decks, newLimit: widget.newLimit);
     if (!mounted) return;
     setState(() {
       _queue = [...due];
@@ -224,7 +212,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
             key: const ValueKey('export-anki'),
             tooltip: tr('Export to Anki'),
             icon: const Icon(Symbols.ios_share),
-            onPressed: () => exportCardsToAnki(context, widget.cards, repository: widget.repository, source: widget.source),
+            onPressed: () => exportCardsToAnki(context, widget.cards, repository: widget.repository, source: widget.source, decks: widget.decks),
           ),
         ],
       ),

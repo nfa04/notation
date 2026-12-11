@@ -15,26 +15,28 @@ import '../l10n/text.dart';
 import 'card_picture.dart';
 
 /// Saves the review cards (those of [source], a note; null: all) as an Anki package. Each note the cards are from becomes a deck of its
-/// own, named after the note ([repository] knows the names).
-Future<void> exportCardsToAnki(BuildContext context, CardRepository cards, {NoteRepository? repository, String? source}) async {
+/// own, named after the note ([repository] knows the names) or as the deck was renamed; [decks] limits them to the cards in these decks.
+Future<void> exportCardsToAnki(BuildContext context, CardRepository cards, {NoteRepository? repository, String? source, Set<String>? decks}) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
-    final all = await cards.all(source: source);
+    final handDecks = await cards.handDecks();
+    final meta = await cards.learning.allCardMeta();
+    final all = [for (final c in await cards.all(source: source)) if (decks?.contains(CardRepository.groupOf(c, meta, handDecks)) ?? true) c];
     if (all.isEmpty) {
       messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('There are no cards to export'))));
       return;
     }
     final names = <String, String>{};
-    final decks = await cards.handDecks();
-    final meta = await cards.learning.allCardMeta();
-    final groups = {for (final c in all) c.id: CardRepository.groupOf(c, meta, decks)};
+    final info = await cards.decks();
+    final groups = {for (final c in all) c.id: CardRepository.groupOf(c, meta, handDecks)};
     for (final id in groups.values.toSet()) {
-      if (id.startsWith(CardRepository.handPrefix)) {
-        names[id] = decks[id.substring(CardRepository.handPrefix.length)] ?? tr('A deleted deck');
+      final given = info[id]?.name ?? (id.startsWith(CardRepository.handPrefix) ? tr('A deleted deck') : null);
+      if (given != null) {
+        names[id] = given;
         continue;
       }
-      final info = id == CardRepository.graphSource || id == CardRepository.pictureSource || id.startsWith(ankiSourcePrefix) || repository == null ? null : await repository.noteInfo(id);
-      final title = info?.title.trim() ?? '';
+      final note = id == CardRepository.graphSource || id == CardRepository.pictureSource || id.startsWith(ankiSourcePrefix) || repository == null ? null : await repository.noteInfo(id);
+      final title = note?.title.trim() ?? '';
       names[id] = id.startsWith(ankiSourcePrefix) ? id.substring(ankiSourcePrefix.length) : id == CardRepository.graphSource ? tr('Facts of all notes') : id == CardRepository.pictureSource ? tr('Pictures') : (title.isEmpty ? tr('Untitled') : title);
     }
     final bytes = await ankiPackage([for (final c in all) await ankiCardOf(c, deck: names[groups[c.id]]!, cards: cards)], workDirectory: await getTemporaryDirectory());
