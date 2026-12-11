@@ -11,6 +11,7 @@ import '../review/study_material.dart';
 import '../review/study_planner.dart';
 import '../review/study_practice.dart';
 import 'guided_session.dart';
+import 'guided_questions.dart';
 import 'guided_steps.dart';
 import 'note_picker_dialog.dart';
 import 'routine_editor.dart';
@@ -18,7 +19,7 @@ import 'study_session_screen.dart';
 
 /// What builds the warm-up and the quiz of a "Study now" session: the one place to change when it gets other builders than the plan's
 /// sessions have (it is the same as [StudySessionScreen]'s).
-GuidedSteps studyNowSteps() => const GuidedSteps();
+GuidedSteps studyNowSteps(StudyPlanner planner) => switch (switch (planner.facts) { final StudyQuestions f => f.questions, _ => null }) { final q? => questionSteps(q), null => const GuidedSteps() };
 
 /// What a "Study now" session's quizzes are kept for (there is no plan: they are all kept under this one, by part).
 const studyNowKey = 'now';
@@ -63,7 +64,7 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
   final _off = <String>{};
   String? _routine;
   bool _loading = true, _starting = false;
-  final _steps = studyNowSteps();
+  late final _steps = studyNowSteps(widget.planner);
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 

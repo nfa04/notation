@@ -231,6 +231,9 @@ class GuidedSession extends StatefulWidget {
   /// Opens the routines to change them (null: not offered).
   final VoidCallback? onEditRoutines;
 
+  /// The parts of the plan that are not in the session: what a warm-up asks about "earlier".
+  final List<StudyUnit> earlier;
+
   /// What builds the warm-up and the quiz. It is its owner's to dispose: the session may be shown again with the same one.
   final GuidedSteps steps;
   final DateTime Function()? clock;
@@ -255,6 +258,7 @@ class GuidedSession extends StatefulWidget {
     this.alsoItem,
     this.onShowList,
     this.onEditRoutines,
+    this.earlier = const [],
     this.steps = const GuidedSteps(),
     this.clock,
   });
@@ -315,7 +319,11 @@ class _GuidedSessionState extends State<GuidedSession> {
     if (mounted) setState(() {});
   }
 
-  GuidedStepRequest _request(RoutineStep step, List<GuidedPart> parts) => GuidedStepRequest(
+  GuidedStepRequest _request(RoutineStep step, List<GuidedPart> parts, [String? stepId]) => GuidedStepRequest(
+        sessionParts: widget.parts,
+        earlier: widget.earlier,
+        clock: widget.clock,
+        asked: stepId == null ? null : () => _asked(stepId),
         planner: widget.planner,
         cards: widget.cards,
         step: step,
@@ -374,6 +382,13 @@ class _GuidedSessionState extends State<GuidedSession> {
       _step = flow.isEmpty ? null : flow[_at].id; // (the step in front stays, also when there is nothing left of it)
       _loading = false;
     });
+  }
+
+  /// The questions of the step [id] were gone through: it counts as done also when it is left with Skip.
+  Future<void> _asked(String id) async {
+    if (!mounted || !_gone.add(id)) return;
+    await _keep();
+    if (mounted) await widget.onDone?.call(doneItems(widget.items, _flow, _gone, _routine!, _facts));
   }
 
   Future<void> _keep() => widget.run.keep(step: _step, gone: {..._gone}, routine: _chosen);
@@ -502,7 +517,7 @@ class _GuidedSessionState extends State<GuidedSession> {
         StepKind.slides => _slides(context, step.parts),
         StepKind.cards => _cards(context, step.step!),
         StepKind.mistakes => _mistakes(context, step.parts),
-        StepKind.quiz || StepKind.warmup => widget.steps.of(step.kind!)!.build(context, _request(step.step!, step.parts)),
+        StepKind.quiz || StepKind.warmup => widget.steps.of(step.kind!)!.build(context, _request(step.step!, step.parts, step.id)),
         StepKind.own => _own(context, step.step!),
         null => _also(context, step.items),
       };
