@@ -1940,6 +1940,7 @@ const italianTexts = <String, String>{
   'Fingers write too, also when a pen is in use.': 'Anche le dita scrivono, pure quando è in uso una penna.',
   'Show a ring where the pen hovers': 'Mostra un anello dove la penna passa sopra',
   'As big as the line it would draw.': 'Grande quanto la linea che disegnerebbe.',
+  'Locked note, part {n}': 'Nota bloccata, parte {n}',
   'Locked note': 'Nota bloccata',
   'Encrypted note': 'Nota cifrata',
   'Passphrase': 'Frase d’accesso',

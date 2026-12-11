@@ -1940,6 +1940,7 @@ const frenchTexts = <String, String>{
   'Fingers write too, also when a pen is in use.': 'Les doigts écrivent aussi, même quand un stylo est utilisé.',
   'Show a ring where the pen hovers': 'Afficher un anneau là où le stylo survole',
   'As big as the line it would draw.': 'Aussi grand que le trait qu’il tracerait.',
+  'Locked note, part {n}': 'Note verrouillée, partie {n}',
   'Locked note': 'Note verrouillée',
   'Encrypted note': 'Note chiffrée',
   'Passphrase': 'Phrase secrète',

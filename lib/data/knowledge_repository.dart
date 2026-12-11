@@ -6,6 +6,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../citations/citation_document.dart' show findCitations;
 import '../devicesync/hlc.dart';
+import 'locked_graphs.dart';
+import 'locked_study.dart';
 import 'note_data.dart';
 import '../util/whole_number.dart';
 
@@ -376,6 +378,8 @@ class KnowledgeRepository {
   /// Takes over a graph that another device made, renamed or made again (the sync): put in the place of the one that goes by the same
   /// [SavedGraph.uid], or added.
   Future<void> applySyncedGraph(SavedGraph g, String payload) async {
+    // (nothing of a locked note that is put away comes back with a graph from a device that did not know of the lock yet)
+    payload = graphWithout(payload, await LockedStudy.closedNotes(_db)) ?? payload;
     final values = {
       'name': g.name,
       'mode': g.mode,

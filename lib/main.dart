@@ -2,6 +2,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:io' show Directory;
 import 'package:path/path.dart' as p;
+import 'data/locked_study.dart';
 import 'data/brush_library.dart';
 import 'models/authorship.dart';
 import 'models/brush_desc.dart';
@@ -354,7 +355,8 @@ Future<void> _start() async {
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
-  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id));
+  final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id))..lockedNotes = () => LockedStudy.closedNotes(db);
+  locks.addListener(() => unawaited(planner.hideLocked()));
   // (before the mirror's first run, which is after the planner is loaded: the to-dos of study sessions are kept off its calendar)
   final mirror = TaskCalendarMirror(settings, tasks, caldav: caldav, device: device)..keepOff = planner.ownsTask;
   final nextcloud = NextcloudStorage(caldav, settings: settings);

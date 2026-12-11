@@ -1265,7 +1265,10 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
 
 **Locked notes.** The flashcards of a locked note, the saved quiz questions that name it (with the answers typed to them) and the
 questions a practice exam kept of its pages are locked with it: when the note is put away they go into its encrypted block and out of the
-database, and opening it brings them back. Meanwhile they are not listed, reviewed or counted. Three limits: a note that was locked by an
+database, and opening it brings them back. Meanwhile they are not listed, reviewed or counted. Your edits of knowledge graphs on the
+note and the summary points study plans hold of its parts go with it. Three things do not come back: the note's points are taken out of the
+saved graphs and their earlier versions (they return when the lock is taken off and the graph is made again); its parts in study plans are
+renamed to *Locked note, part 1* and so on, also in their to-dos and calendar events; and the assistant chat about it is deleted. Three limits: a note that was locked by an
 earlier version takes them in the next time it is opened and closed; a device that had them before it received the lock from another one
 keeps its copy readable until the note is opened and closed there once; and backups, and copies on a device with an older version, made
 before keep what they had.

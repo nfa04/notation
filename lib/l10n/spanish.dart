@@ -1940,6 +1940,7 @@ const spanishTexts = <String, String>{
   'Fingers write too, also when a pen is in use.': 'Los dedos también escriben, incluso cuando hay un lápiz en uso.',
   'Show a ring where the pen hovers': 'Mostrar un anillo donde pasa el lápiz sin tocar',
   'As big as the line it would draw.': 'Tan grande como la línea que dibujaría.',
+  'Locked note, part {n}': 'Nota bloqueada, parte {n}',
   'Locked note': 'Nota bloqueada',
   'Encrypted note': 'Nota cifrada',
   'Passphrase': 'Frase de contraseña',

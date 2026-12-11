@@ -1964,6 +1964,7 @@ const germanTexts = <String, String>{
   'Fingers write too, also when a pen is in use.': 'Finger schreiben auch, selbst wenn ein Stift benutzt wird.',
   'Show a ring where the pen hovers': 'Einen Ring zeigen, wo der Stift schwebt',
   'As big as the line it would draw.': 'So gross wie die Linie, die er zeichnen würde.',
+  'Locked note, part {n}': 'Gesperrte Notiz, Teil {n}',
   'Locked note': 'Gesperrte Notiz',
   'Encrypted note': 'Verschlüsselte Notiz',
   'Passphrase': 'Passphrase',

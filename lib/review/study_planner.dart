@@ -129,11 +129,14 @@ class BookedSession {
   /// with its work, when the plan is made again.
   final bool moved;
 
+  /// Its event still says what a part was called before its note was locked: it is written again when the calendar can be reached.
+  final bool stale;
+
   /// Tells a session written or changed by hand apart from every other, whatever time or to-do it has (null: made by the scheduler).
   final String? id;
 
   const BookedSession(this.session, this.title,
-      {this.taskId, this.eventId, this.eventTarget, this.credited = false, this.skipped = false, this.report, this.gone = false, this.moved = false, this.id});
+      {this.taskId, this.eventId, this.eventTarget, this.credited = false, this.skipped = false, this.report, this.gone = false, this.moved = false, this.stale = false, this.id});
 
   /// Whether [other] is this session (on any device, wherever it was moved to).
   bool isSame(BookedSession other) =>
@@ -145,8 +148,8 @@ class BookedSession {
   bool get unfinished => report != null && session.items.indexed.any((i) => !report!.done.contains(i.$1));
 
   BookedSession copyWith(
-          {PlannedSession? session, bool? credited, bool? skipped, SessionReport? report, bool? gone, bool? moved, String? eventId, String? eventTarget}) =>
-      BookedSession(session ?? this.session, title,
+          {PlannedSession? session, String? title, bool? credited, bool? skipped, SessionReport? report, bool? gone, bool? moved, bool? stale, String? eventId, String? eventTarget}) =>
+      BookedSession(session ?? this.session, title ?? this.title,
       taskId: taskId,
       eventId: eventId ?? this.eventId,
       eventTarget: eventTarget ?? this.eventTarget,
@@ -155,6 +158,7 @@ class BookedSession {
       report: report ?? this.report,
       gone: gone ?? this.gone,
       moved: moved ?? this.moved,
+      stale: stale ?? this.stale,
       id: id);
 
   Map<String, Object?> toJson() => {
@@ -170,6 +174,7 @@ class BookedSession {
         if (report != null) 'report': report!.toJson(),
         if (gone) 'gone': true,
         if (moved) 'moved': true,
+        if (stale) 'stale': true,
         if (id != null) 'id': id,
       };
 
@@ -188,6 +193,7 @@ class BookedSession {
       report: SessionReport.fromJson(j['report']),
       gone: j['gone'] == true,
       moved: j['moved'] == true,
+      stale: j['stale'] == true,
       id: j['id'] as String?,
     );
   }
@@ -759,6 +765,109 @@ class StudyPlanner extends ChangeNotifier {
     return _work;
   }
 
+  /// The locked notes that are put away (null: nothing is locked). Plans say nothing of them (see [hideLocked]).
+  Future<Set<String>> Function()? lockedNotes;
+
+  /// To be run when a note was locked, put away or opened: the parts of a locked note that is put away are renamed to ones that say
+  /// nothing of it, for good, also in the to-dos and calendar events of their sessions; and the summaries of the plans are read again,
+  /// as the note takes them away and brings them back (see `LockedStudy`).
+  Future<void> hideLocked() {
+    _work = _work.then((_) => _hideLocked()).catchError((Object err) => debugPrint('hiding a locked note in the study plans failed: $err'));
+    return _work;
+  }
+
+  Future<void> _hideLocked() async {
+    final closed = await lockedNotes?.call();
+    if (closed == null) return;
+    var changed = false;
+    for (final (i, plan) in _plans.indexed.toList()) {
+      var e = plan;
+      final raw = await _settings.get('$planPrefix${e.id}');
+      if (raw != null && raw != _keptJson[e.id]) {
+        final stored = StudyPlanEntry.fromJson(_decode(raw));
+        if (stored != null && !mapEquals(stored.material, e.material)) {
+          e = e.copyWith(material: stored.material);
+          _keptJson[e.id] = raw;
+        }
+      }
+      e = await _hideIn(e, closed);
+      if (identical(e, plan)) continue;
+      _plans = [..._plans]..[i] = e;
+      changed = true;
+    }
+    if (!changed) return;
+    await _save();
+    notifyListeners();
+  }
+
+  /// [e] with nothing said of the notes [closed]; [e] itself when there is nothing to change.
+  Future<StudyPlanEntry> _hideIn(StudyPlanEntry e, Set<String> closed) async {
+    final names = <String, String>{};
+    final newly = <String>{};
+    var n = e.units.where((u) => u.hidden).length;
+    final units = [
+      for (final u in e.units)
+        if (u.hidden || !closed.contains(u.noteId))
+          u
+        else
+          u.copyWith(title: tr('Locked note, part {n}', {'n': ++n}), sections: const [], hidden: true),
+    ];
+    for (final (i, u) in e.units.indexed) {
+      if (identical(u, units[i])) continue;
+      newly.add(u.id);
+      if (u.title.isNotEmpty) names[u.title] = units[i].title;
+    }
+    if (newly.isEmpty && !e.sessions.any((s) => s.stale)) return e;
+    // (the longest first: a title may be part of another)
+    final old = names.keys.toList()..sort((a, b) => b.length.compareTo(a.length));
+    String renamed(String text) => old.fold(text, (t, name) => t.replaceAll(name, names[name]!));
+    final mine = {for (final u in units) if (u.hidden) u.id: u.title};
+    final edits = [
+      for (final x in e.edits)
+        if (x.data['title'] is String && mine.containsKey(x.unit))
+          UnitEdit(x.key, x.at, x.kind, x.unit, {...x.data, if (x.kind == UnitEditKind.add) ...{'title': mine[x.unit], 'hid': true} else 'title': null}..removeWhere((k, v) => v == null || k == 'sec'))
+        else if (x.data['title'] case final String title when title != renamed(title))
+          UnitEdit(x.key, x.at, x.kind, x.unit, {...x.data, 'title': renamed(title)})
+        else
+          x,
+    ];
+    var next = e.copyWith(units: units, edits: edits);
+    final tasks = {for (final t in await _tasks.listTasks()) t.id: t};
+    final sessions = <BookedSession>[];
+    final strays = [...e.strays];
+    for (var s in e.sessions) {
+      final title = renamed(s.title);
+      final touched = title != s.title || s.stale || s.session.items.any((i) => newly.contains(i.unitId));
+      if (!touched) {
+        sessions.add(s);
+        continue;
+      }
+      final task = tasks[s.taskId];
+      if (task != null && title != s.title) await _tasks.updateTask(task.id, title: _taskTitleOf(s.session, title), dueDate: task.dueDate);
+      s = s.copyWith(title: title);
+      if (s.eventId != null && s.eventTarget != null) {
+        final device = s.eventTarget!.startsWith('phone:') ? e.calendarDevice : null;
+        var written = false;
+        if (calendar != null && _canReach(s.eventTarget!, device)) {
+          try {
+            // (the new one first: an event that is not found counts as one the person deleted)
+            final id = await calendar!.create(s.eventTarget!, _event(next, s.session, title, uid: '${s.taskId ?? NoteRepository.newId()}-session-${NoteRepository.newId()}'));
+            final was = (id: s.eventId!, target: s.eventTarget!, device: device);
+            if (!await _deleteEvent(was)) strays.add(was);
+            s = s.copyWith(eventId: id);
+            written = true;
+          } catch (err) {
+            debugPrint('writing the event of a study session again failed: $err');
+          }
+        }
+        s = s.copyWith(stale: !written);
+      }
+      sessions.add(s);
+    }
+    next = next.copyWith(sessions: sessions, strays: strays);
+    return jsonEncode(next.toJson()) == jsonEncode(e.toJson()) ? e : next;
+  }
+
   Future<void> _takeSynced(String id) async {
     final v = await _settings.get('$planPrefix$id');
     if (v == null || v == _keptJson[id]) return;
@@ -796,6 +905,7 @@ class StudyPlanner extends ChangeNotifier {
       await _save();
     }
     await _matchTasks();
+    await _hideLocked();
     await _refresh(false);
   }
 
@@ -1429,7 +1539,7 @@ class StudyPlanner extends ChangeNotifier {
   /// in the calendar app (at most every few minutes, or now with [lookAtCalendar]) and notices what wants the plan made again. Nothing
   /// on the calendar is changed here.
   Future<void> refresh({bool lookAtCalendar = false}) {
-    _work = _work.then((_) => _refresh(lookAtCalendar)).catchError((Object err) => debugPrint('refreshing the study plans failed: $err'));
+    _work = _work.then((_) => _hideLocked()).then((_) => _refresh(lookAtCalendar)).catchError((Object err) => debugPrint('refreshing the study plans failed: $err'));
     return _work;
   }
 

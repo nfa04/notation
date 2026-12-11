@@ -96,7 +96,7 @@ class LearningSync {
           if (data == null) continue;
           if (removed == 0 && closed.isNotEmpty) {
             final content = t['data'] as Map, answers = content['answers'];
-            if (held.contains(id) || closed.contains(content['noteId']) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
+            if (held.contains(id) || closed.contains(content['noteId']) || (grp.startsWith('g:') && LockedStudy.namesNote(content, closed)) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
           }
           final old = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
           String text(Object? grp, Object? kind, Object? removed, Object? data, Object? at) => jsonEncode([grp, kind, removed, data, at]);

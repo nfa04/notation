@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'note_pdfs.dart';
 import 'content_store.dart';
+import 'locked_graphs.dart';
 import 'locked_study.dart';
 import 'repo_changes.dart';
 
@@ -183,6 +184,7 @@ class LockRepository {
     try {
       await _purge(id, tables, columns);
       await study.purge(id);
+      await scrubGraphs(_db, {id});
     } finally {
       try {
         await _db.rawQuery('PRAGMA secure_delete = OFF');
@@ -219,6 +221,8 @@ class LockRepository {
       };
       cleared.removeWhere((k, _) => !columns.contains(k));
       await txn.update('notes', cleared, where: 'id = ?', whereArgs: [id]);
+      // (a chat about the note, kept before it was locked: a locked note keeps none)
+      if (tables.contains('settings')) await txn.delete('settings', where: 'key = ?', whereArgs: ['assistant_chat:$id']);
     });
   }
 }

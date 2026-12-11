@@ -7,6 +7,15 @@ import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/learning_repository.dart';
+import 'package:notes/data/knowledge_repository.dart';
+import 'package:notes/data/locked_study.dart';
+import 'package:notes/data/task_repository.dart';
+import 'package:notes/graph/graph_model.dart';
+import 'package:notes/sync/caldav_remote.dart';
+import 'package:notes/review/study_generate.dart';
+import 'package:notes/review/study_material.dart';
+import 'package:notes/review/study_planner.dart';
+import 'package:notes/review/study_schedule.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
@@ -15,6 +24,7 @@ import 'package:notes/devicesync/learning_sync.dart';
 import 'package:notes/ai/fsrs.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/review/quiz.dart';
+import '../fake_study_calendar.dart';
 import '../support/temp_dir.dart';
 
 class _Vault implements PassphraseVault {
@@ -144,5 +154,80 @@ void main() {
     await locks.lockWithPasscode(m.note, '1234');
     final Uint8List bytes = (await locks.files.exportBytes(m.note))!;
     expect(latin1.decode(bytes), isNot(contains('study.json')));
+  });
+
+  test('graphs and chats say nothing of a locked note that is put away, and graph edits on it go into the block', () async {
+    final note = await repo.createNote(title: 'Diary');
+    final knowledge = KnowledgeRepository(cards.database);
+    final graph = KnowledgeGraph(
+      mode: 'facts',
+      builtAt: DateTime(2026),
+      nodes: [
+        GraphNode(id: '1', kind: GraphNodeKind.fact, label: 'SECRETLABEL', detail: 'SECRETSENTENCE', noteId: note, cluster: 0),
+        GraphNode(id: '2', kind: GraphNodeKind.fact, label: 'open', detail: 'open fact', noteId: 'other', cluster: 1),
+        GraphNode(id: '3', kind: GraphNodeKind.fact, label: 'open too', detail: 'another', noteId: 'other', cluster: 1),
+      ],
+      edges: [GraphEdge(0, 1, 1, GraphEdgeKind.values.first), GraphEdge(1, 2, 1, GraphEdgeKind.values.first)],
+      clusters: [const GraphCluster(0, 'SECRETTOPIC', 1), const GraphCluster(1, 'Open', 2)],
+    ).encode();
+    final id = await knowledge.saveGraph(name: 'G', mode: 'facts', folderId: null, payload: graph);
+    await knowledge.saveGraph(name: 'G', mode: 'facts', folderId: null, payload: graph, replace: id);
+    final uid = (await knowledge.graphUid(id))!;
+    final edits = LearningRepository(cards.database);
+    await edits.put('g:$uid', 'gpatch', {'a': {'t': 'fact', 'id': '1', 'n': note, 's': 'SECRETSENTENCE'}, 'detail': 'SECRETEDIT'}, id: 'e1');
+    await settings.set('assistant_chat:$note', 'SECRETCHAT');
+
+    await locks.lockWithPasscode(note, '1234');
+    await locks.seal(note);
+    final left = jsonEncode([for (final t in ['saved_graphs', 'graph_versions', 'learning_items', 'settings']) await cards.database.query(t)]);
+    expect(left, isNot(contains('SECRET')));
+    final kept = KnowledgeGraph.decode((await knowledge.loadGraph(id))!)!;
+    expect(kept.nodes.map((n) => n.label), ['open', 'open too']);
+    expect((kept.edges.single.a, kept.edges.single.b, kept.clusters.single.label, kept.nodes.first.cluster), (0, 1, 'Open', 0));
+
+    // a graph that comes from a device that does not know of the lock yet loses its points too
+    await knowledge.applySyncedGraph(SavedGraph(id: 0, uid: 'u2', name: 'H', mode: 'facts', folderId: null, builtAt: DateTime(2026), updatedAt: 5), graph);
+    expect(jsonEncode(await cards.database.query('saved_graphs')), isNot(contains('SECRET')));
+
+    expect(await locks.unlock(note, '1234'), isTrue);
+    expect((await edits.list('g:$uid')).single.data['detail'], 'SECRETEDIT');
+  });
+
+  test('a study plan renames the parts of a locked note for good, in to-dos and events too, and keeps their summaries with the note', () async {
+    final note = await repo.createNote(title: 'Diary');
+    final tasks = TaskRepository(cards.database);
+    final calendar = FakeStudyCalendar();
+    final start = DateTime(2030, 1, 1, 16);
+    final items = [const SessionItem(WorkKind.learn, unitId: 'u1', minutes: 30)];
+    final taskId = await tasks.createTask('16:00 Plan: SECRETHEADING', dueDate: DateTime(2030, 1, 1), auto: true);
+    final eventId = await calendar.create('phone:study', NewEvent(title: 'Plan: SECRETHEADING', start: start, end: start.add(const Duration(minutes: 30)), description: 'SECRETHEADING'));
+    final entry = StudyPlanEntry(
+      id: 'p',
+      name: 'Plan',
+      exam: DateTime(2030, 2, 1),
+      target: const CalendarTarget.calendar('phone:study'),
+      units: [StudyUnit(id: 'u1', noteId: note, title: 'SECRETHEADING', minutes: 30, sections: const ['SECRETSECTION'])],
+      material: const {'u1': UnitMaterial(points: ['SECRETPOINT'])},
+      sessions: [BookedSession(PlannedSession(start, 30, items), 'Plan: SECRETHEADING', taskId: taskId, eventId: eventId, eventTarget: 'phone:study')],
+    );
+    await settings.set('${StudyPlanner.planPrefix}p', jsonEncode(entry.toJson()));
+    final planner = StudyPlanner(settings, cards, tasks, calendar: calendar)..lockedNotes = () => LockedStudy.closedNotes(cards.database);
+    await planner.load();
+
+    await locks.lockWithPasscode(note, '1234');
+    await locks.seal(note);
+    await planner.hideLocked();
+
+    expect(await settings.get('${StudyPlanner.planPrefix}p'), isNot(contains('SECRET')));
+    expect(planner.plans.single.units.single.title, 'Locked note, part 1');
+    expect((await tasks.listTasks()).single.title, '16:00 Plan: Locked note, part 1');
+    final event = calendar.written.values.single.$2;
+    expect('${event.title} ${event.description}', allOf(isNot(contains('SECRET')), contains('Locked note, part 1')));
+    expect(planner.plans.single.sessions.single.eventId, calendar.written.keys.single);
+
+    expect(await locks.unlock(note, '1234'), isTrue);
+    await planner.hideLocked();
+    expect(planner.plans.single.material['u1']!.points, ['SECRETPOINT']);
+    expect(planner.plans.single.units.single.title, 'Locked note, part 1');
   });
 }

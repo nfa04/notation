@@ -13,7 +13,8 @@ import 'settings_repository.dart';
 
 /// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
 /// the database while it is put away: its flashcards (with their history and pictures), the saved quiz questions that name it (with the
-/// attempts that hold answers to them; a quiz made only of them goes as a whole) and the questions practice exams kept of its pages.
+/// attempts that hold answers to them; a quiz made only of them goes as a whole), the edits of graphs that name it, the questions
+/// practice exams kept of its pages and the summary points study plans hold of its parts.
 ///
 /// What the block holds is written down in `locked_study` (ids and digests, no content). Only a row that is there exactly as the block
 /// has it is ever deleted, so nothing is lost: a row that changed since, or came from elsewhere, stays until the note is put away again.
@@ -23,7 +24,7 @@ class LockedStudy {
 
   LockedStudy(this._db, this._store);
 
-  static const _examPrefix = 'mock_exam:';
+  static const _examPrefix = 'mock_exam:', _planPrefix = 'study_plan:';
 
   late final CardSync _cards = CardSync(_db, scheduler: () async {
     final r = double.tryParse(await SettingsRepository(_db).get(CardRepository.retentionKey) ?? '');
@@ -39,6 +40,15 @@ class LockedStudy {
           for (final r in await db.query('locked_study', columns: ['note_id', 'id']))
             if (closed.contains(r['note_id'])) r['id'] as String,
       };
+
+  /// Whether the content [data] of a graph edit names one of [notes]: as the note of a node of the person's own, or in what says which
+  /// node of a made graph is meant.
+  static bool namesNote(Object? data, Set<String> notes) {
+    if (data is List) return data.any((v) => namesNote(v, notes));
+    if (data is! Map) return false;
+    if (notes.contains(data['note']) || ((data['t'] == 'note' || data['t'] == 'fact') && notes.contains(data['n']))) return true;
+    return data.values.any((v) => namesNote(v, notes));
+  }
 
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
 
@@ -62,6 +72,9 @@ class LockedStudy {
       for (final r in rows) {
         if (mine.contains(r['id']) || (r['kind'] == 'attempt' && _answers(LearningRepository.decodeData(r['data']), mine))) out.add(r);
       }
+    }
+    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'g:'", orderBy: 'grp, id')) {
+      if (namesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }
     return out;
   }
@@ -90,6 +103,23 @@ class LockedStudy {
     return out;
   }
 
+  /// The study plans that hold summary points of parts of [noteId]: plan id -> part id -> them.
+  Future<Map<String, Map<String, Object?>>> _plans(String noteId) async {
+    final out = <String, Map<String, Object?>>{};
+    final rows = await SettingsRepository(_db).allWhere((k) => k.startsWith(_planPrefix));
+    for (final MapEntry(:key, :value) in rows.entries) {
+      final plan = _json(value.value);
+      final units = plan?['units'], material = plan?['material'];
+      if (units is! List || material is! Map) continue;
+      final mine = <String, Object?>{
+        for (final u in units)
+          if (u is Map && u['note'] == noteId && material[u['id']] != null) u['id'] as String: material[u['id']],
+      };
+      if (mine.isNotEmpty) out[key.substring(_planPrefix.length)] = mine;
+    }
+    return out;
+  }
+
   static Map<String, Object?>? _json(String text) {
     try {
       final j = jsonDecode(text);
@@ -114,6 +144,7 @@ class LockedStudy {
     final cards = await _cards.deck(noteId);
     final items = await _items(noteId);
     final exams = await _exams(noteId);
+    final plans = await _plans(noteId);
     final pictures = <String, Object?>{};
     for (final id in _pictures(cards, exams)) {
       final p = await _cards.picture(id);
@@ -128,6 +159,7 @@ class LockedStudy {
       if (pictures.isNotEmpty) 'pictures': pictures,
       if (learn.isNotEmpty) 'learn': learn,
       if (exams.isNotEmpty) 'exams': exams,
+      if (plans.isNotEmpty) 'plans': plans,
     };
   }
 
@@ -147,6 +179,11 @@ class LockedStudy {
     for (final MapEntry(key: exam, value: kept) in ((study['exams'] as Map?) ?? const {}).entries) {
       for (final MapEntry(key: card, value: v) in (kept as Map).entries) {
         rows[('exam', '$exam/$card')] = _hash(v);
+      }
+    }
+    for (final MapEntry(key: plan, value: kept) in ((study['plans'] as Map?) ?? const {}).entries) {
+      for (final MapEntry(key: unit, value: v) in (kept as Map).entries) {
+        rows[('plan', '$plan/$unit')] = _hash(v);
       }
     }
     var changed = false;
@@ -178,6 +215,10 @@ class LockedStudy {
       for (final MapEntry(key: card, value: v) in kept.entries) {
         if (listed[('exam', '$exam/$card')] == _hash(v)) (gone[exam] ??= {})[card] = v;
       }
+    }
+    for (final MapEntry(key: plan, value: kept) in (await _plans(noteId)).entries) {
+      final units = [for (final MapEntry(key: unit, value: v) in kept.entries) if (listed[('plan', '$plan/$unit')] == _hash(v)) unit];
+      if (units.isNotEmpty) await _changePlan(plan, (material) => units.forEach(material.remove));
     }
     final groups = <String>{};
     await _db.transaction((txn) async {
@@ -227,6 +268,17 @@ class LockedStudy {
         if (grp is String && rows is List) await sync.applyRows(grp, rows);
       }
     }
+    final plans = study['plans'];
+    if (plans is Map) {
+      for (final MapEntry(key: plan, value: kept) in plans.entries) {
+        if (plan is! String || kept is! Map) continue;
+        await _changePlan(plan, (material) {
+          for (final MapEntry(key: unit, value: v) in kept.entries) {
+            material.putIfAbsent(unit as String, () => v);
+          }
+        });
+      }
+    }
     final exams = study['exams'];
     if (exams is! Map) return;
     for (final MapEntry(key: exam, value: kept) in exams.entries) {
@@ -258,6 +310,23 @@ class LockedStudy {
     }
     final next = jsonEncode(exam);
     if (next != text) await settings.set('$_examPrefix$id', next);
+  }
+
+  /// Changes the summary points kept in the study plan [id], if it is there and not deleted.
+  Future<void> _changePlan(String id, void Function(Map<String, Object?> material) change) async {
+    final settings = SettingsRepository(_db);
+    final text = await settings.get('$_planPrefix$id');
+    final plan = text == null ? null : _json(text);
+    if (plan == null || plan['deleted'] == true) return;
+    final material = {...?(plan['material'] as Map?)?.cast<String, Object?>()};
+    change(material);
+    if (material.isEmpty) {
+      plan.remove('material');
+    } else {
+      plan['material'] = material;
+    }
+    final next = jsonEncode(plan);
+    if (next != text) await settings.set('$_planPrefix$id', next);
   }
 
   void _announce(Set<String> groups, bool cards) {
