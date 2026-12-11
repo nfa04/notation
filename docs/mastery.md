@@ -64,6 +64,14 @@ screen). `MasteryService` builds the index from the cards and the log, and build
 * **Gaps** are the parts that are weak now or on the exam day, or fading (`StudyPlanner.gapUnits`); a plan asks to be made again when
   parts turned weak or fading since it was approved (kept per device).
 
+## Guided sessions and routines
+
+A session (of a plan, or "Study now" for any note or course) is gone through in the steps of a **routine**: overview of the parts and their summaries, a few warm-up questions, the pages, the flashcards that are due, a quiz, the maths mistakes, and steps of the person's own. Three routines come with the app (Guided, Quick review, Exam drill); they can be changed, reset and copied, and the person makes their own. One is the default, a plan can use another, and the routine can be switched while studying. The plan decides which parts and how long; the routine decides how they are worked through. They are kept in `learning_items` (group `routines`), so they sync.
+
+* The **warm-up** asks about today's new content and leaves no evidence and no cards (it is a guess before reading). Questions about earlier material count like any quiz answer. The closing quiz counts as usual.
+* Warm-up and quiz questions are saved quizzes, written in the background when the session opens (with a model; without one they are made from the flashcards of the parts), so they can be edited and are made once.
+* Locked notes are not offered in "Study now", and their text is never put into a saved quiz.
+
 ## Where it is shown
 
 * *Plan*: each part has a bar of its recall on the exam day (weak and fading marked), the graph topics inside it with theirs, **Practise**
