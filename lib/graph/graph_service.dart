@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../util/apart.dart';
 
 import 'package:flutter/foundation.dart';
@@ -8,6 +10,7 @@ import '../ai/text_provider.dart';
 import '../automations/note_sorter.dart';
 import '../data/note_data.dart';
 import '../data/knowledge_repository.dart' show GraphVersion, SavedGraph;
+import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
@@ -15,6 +18,8 @@ import '../search/pdf_indexer.dart';
 import 'contradictions.dart';
 import 'fact_extractor.dart';
 import 'graph_builder.dart';
+import 'graph_edit_store.dart';
+import 'graph_edits.dart';
 import 'graph_layout.dart';
 import 'graph_model.dart';
 import 'topic_namer.dart';
@@ -38,10 +43,39 @@ class GraphService extends ChangeNotifier {
   /// Whether a key is a source of the library (for the `@key` of a sentence).
   final bool Function(String key)? isSource;
 
-  GraphService(this._notes, {this.ai, bool Function()? enabled, this.embedder, bool Function()? embedderReady, bool Function()? joinByCitations, this.isSource})
+  GraphService(this._notes, {this.ai, bool Function()? enabled, this.embedder, bool Function()? embedderReady, bool Function()? joinByCitations, this.isSource, LearningRepository? learning})
       : enabled = enabled ?? (() => true),
         embedderReady = embedderReady ?? (() => false),
-        joinByCitations = joinByCitations ?? (() => false);
+        joinByCitations = joinByCitations ?? (() => false),
+        edits = GraphEditStore(learning ?? LearningRepository(_notes.database)) {
+    _editChanges = edits.learning.changes.listen(_edited);
+  }
+
+  /// What the person changed in the graphs (see graph_edits.dart). Its calls take the [doc] of a graph.
+  final GraphEditStore edits;
+  late final StreamSubscription<Set<String>> _editChanges;
+  final _revisions = <String, int>{};
+
+  /// Counts the changes of the edits of the graph [uid] (made here, synced or restored), for who keeps a picture of it.
+  int editRevision(String uid) => _revisions[uid] ?? 0;
+
+  void _edited(Set<String> groups) {
+    var any = false;
+    for (final g in groups) {
+      if (!g.startsWith('g:')) continue;
+      final uid = g.substring(2);
+      _revisions[uid] = editRevision(uid) + 1;
+      any = true;
+      if (_lastMadeId != null && _saved.any((s) => s.id == _lastMadeId && s.uid == uid)) _lastMade = null;
+    }
+    if (any) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _editChanges.cancel();
+    super.dispose();
+  }
 
   /// Sources cited by more notes than this say little about any two of them (a textbook everybody cites), so they join nobody.
   static const commonSource = 12;
@@ -161,9 +195,24 @@ class GraphService extends ChangeNotifier {
     return graphId;
   }
 
-  /// The picture of the kept graph [id] (null: there is none).
+  /// The picture of the kept graph [id] as it is shown: with the person's edits (null: there is none). Never keep it.
+  Future<KnowledgeGraph?> load(int id) async => (await loadEdited(id))?.graph;
 
-  Future<KnowledgeGraph?> load(int id) async {
+  /// The graph with its edits, and what of them no longer fits.
+  Future<GraphEditResult?> loadEdited(int id) async {
+    final d = await doc(id);
+    return d == null ? null : edits.load(d);
+  }
+
+  /// The kept graph [id] as the edits are made against it.
+  Future<GraphDoc?> doc(int id) async {
+    final uid = await _notes.knowledge.graphUid(id);
+    final raw = uid == null ? null : await loadRaw(id);
+    return raw == null ? null : (uid: uid!, raw: raw);
+  }
+
+  /// The graph [id] as it was made, without the edits: for making it again and for comparing it.
+  Future<KnowledgeGraph?> loadRaw(int id) async {
     final payload = await _notes.knowledge.loadGraph(id);
     return payload == null ? null : KnowledgeGraph.decode(payload);
   }
@@ -179,9 +228,34 @@ class GraphService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Forgets the kept graph [id]; the notes and their facts stay.
+  /// Keeps a new graph with nothing in it, to be filled by hand; its number.
+  Future<int> createBlank([String name = '']) async {
+    await refresh();
+    var clean = name.trim();
+    if (clean.isEmpty) {
+      final taken = {for (final g in _saved) g.name};
+      clean = tr('New graph');
+      for (var n = 2; taken.contains(clean); n++) {
+        clean = '${tr('New graph')} ($n)';
+      }
+    }
+    final id = await _notes.knowledge.saveGraph(
+      name: clean,
+      mode: 'facts',
+      folderId: null,
+      payload: KnowledgeGraph(mode: 'facts', builtAt: DateTime.now(), nodes: [], edges: [], clusters: [], embedder: manualEmbedder).encode(),
+    );
+    await refresh(force: true);
+    selectedId = id;
+    notifyListeners();
+    return id;
+  }
+
+  /// Forgets the kept graph [id] and its edits; the notes and their facts stay.
   Future<void> remove(int id) async {
+    final uid = await _notes.knowledge.graphUid(id);
     await _notes.knowledge.deleteGraph(id);
+    if (uid != null) await edits.removeAll(uid);
     _saved = [
       for (final g in _saved)
         if (g.id != id) g,
@@ -481,7 +555,9 @@ class GraphService extends ChangeNotifier {
     Map<String, (double, double)>? start;
     KnowledgeGraph? before;
     if (replace != null) {
-      before = await load(replace);
+      before = await loadRaw(replace);
+      // (a graph made by hand is not made again from the notes)
+      if (before != null && before.embedder == manualEmbedder) throw StateError(tr('This graph was made by hand: it cannot be generated from notes.'));
       if (before != null && before.mode != mode) before = null;
       if (before != null) start = placesOf(before);
     }
@@ -520,7 +596,7 @@ class GraphService extends ChangeNotifier {
       payload: named.encode(),
       replace: replace,);
     await refresh(force: true);
-    _lastMade = named;
+    _lastMade = await load(id) ?? named;
     _lastMadeId = selectedId = id;
     return named;
   }

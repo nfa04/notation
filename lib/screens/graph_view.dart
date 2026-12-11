@@ -1,4 +1,5 @@
 import 'package:material_symbols_icons/symbols.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'dart:convert';
@@ -170,8 +171,8 @@ class _GraphViewState extends State<GraphView> {
   Size? _fittedFor;
 
   /// What the graph in front is compared with (and what differs), or null. Belongs to the graph [graphId] as it was when it was set.
-  ({String name, GraphDiff diff, int graphId})? _compare;
-  ({String name, GraphDiff diff, int graphId})? get _activeCompare => _compare != null && _compare!.graphId == _id ? _compare : null;
+  ({String name, GraphDiff diff, int graphId, KnowledgeGraph now})? _compare;
+  ({String name, GraphDiff diff, int graphId, KnowledgeGraph now})? get _activeCompare => _compare != null && _compare!.graphId == _id ? _compare : null;
 
   /// What the graph is narrowed to; starts again with another graph.
   GraphFilter _filter = const GraphFilter();
@@ -275,6 +276,8 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
   /// Reads the picture of tab [id] when it has not been read yet.
   Future<void> _open(int? id) async {
     if (id == null || _graphs.containsKey(id)) return;
+    final uid = widget.service.graphs.where((g) => g.id == id).firstOrNull?.uid;
+    if (uid != null) _revisions[id] = widget.service.editRevision(uid);
     final g = await widget.service.load(id);
     _graphs[id] = g;
     if (mounted) setState(() {});
@@ -602,13 +605,14 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     }
 
     final tags = ({for (final n in g.nodes) if (n.tag != null) n.tag!}.toList()..sort());
-    final edgeKinds = [for (final k in const [GraphEdgeKind.similar, GraphEdgeKind.link, GraphEdgeKind.cites, GraphEdgeKind.contradicts]) if (g.edges.any((e) => e.kind == k)) k];
+    final edgeKinds = [for (final k in const [GraphEdgeKind.similar, GraphEdgeKind.link, GraphEdgeKind.cites, GraphEdgeKind.contradicts, GraphEdgeKind.user]) if (g.edges.any((e) => e.kind == k)) k];
     final noteIds = ({for (final n in g.nodes) if (n.noteId != null) n.noteId!}.toList()..sort((a, b) => (_noteTitles[a] ?? a).toLowerCase().compareTo((_noteTitles[b] ?? b).toLowerCase())));
     String edgeName(GraphEdgeKind k) => switch (k) {
           GraphEdgeKind.similar => tr('Similar meaning'),
           GraphEdgeKind.link => tr('Links written in notes'),
           GraphEdgeKind.cites => tr('Same source cited'),
           GraphEdgeKind.contradicts => tr('Possible contradictions'),
+          GraphEdgeKind.user => tr('Links you added'),
           _ => '',
         };
     Set<T> toggled<T>(Set<T> set, T v) => set.contains(v) ? ({...set}..remove(v)) : {...set, v};
@@ -761,6 +765,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
   /// The run is the service's; when one ends the graph it made is shown.
   void _changed() {
     if (!mounted) return;
+    unawaited(_reloadEdited());
     setState(() {
       if (widget.service.finished != _seenFinished) {
         _seenFinished = widget.service.finished;
@@ -792,10 +797,43 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
   }
 
   /// Shows what differs between [before] and the graph in front, under the name [name].
-  void _showCompare(String name, KnowledgeGraph before) {
-    final now = _graph, id = _id;
-    if (now == null || id == null) return;
-    setState(() => _compare = (name: name, diff: diffGraphs(before, now), graphId: id));
+  /// Both are the graphs as they were made, so that the person's edits are not told as differences.
+  Future<void> _showCompare(String name, KnowledgeGraph before) async {
+    final id = _id;
+    if (id == null) return;
+    final now = await widget.service.loadRaw(id);
+    if (now == null || !mounted || _id != id) return;
+    setState(() => _compare = (name: name, diff: diffGraphs(before, now), graphId: id, now: now));
+  }
+
+  /// The places in the shown graph [g] of the nodes [list] of the compared one [now].
+  Set<int> _shownOf(KnowledgeGraph g, KnowledgeGraph now, List<int> list) {
+    final ids = {for (final i in list) now.nodes[i].id};
+    return {for (var i = 0; i < g.nodes.length; i++) if (ids.contains(g.nodes[i].id)) i};
+  }
+
+  /// How often each graph was edited when it was read (see [GraphService.editRevision]).
+  final Map<int, int> _revisions = {};
+
+  /// Reads the graphs again whose edits changed; what is chosen stays chosen.
+  Future<void> _reloadEdited() async {
+    for (final saved in [...widget.service.graphs]) {
+      final revision = widget.service.editRevision(saved.uid);
+      if (!_graphs.containsKey(saved.id) || (_revisions[saved.id] ?? 0) == revision) continue;
+      _revisions[saved.id] = revision;
+      final g = await widget.service.load(saved.id);
+      if (!mounted) return;
+      setState(() {
+        final old = _graphs[saved.id];
+        if (saved.id == _id) {
+          final chosen = _selected != null && old != null && _selected! < old.nodes.length ? old.nodes[_selected!].id : null;
+          final at = chosen == null || g == null ? -1 : g.nodes.indexWhere((n) => n.id == chosen);
+          _selected = at < 0 ? null : at;
+          if (_topic != null && (g == null || _topic! >= g.clusters.length)) _topic = null;
+        }
+        _graphs[saved.id] = g;
+      });
+    }
   }
 
   /// Compares graph [graphId] (in front) with the picture it had before it was made again last.
@@ -843,7 +881,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
       final before = await widget.service.loadVersion(pick.id);
       if (before != null && mounted) _showCompare(tr('the picture of {when}', {'when': _ago(pick.builtAt)}), before);
     } else if (pick is SavedGraph) {
-      final before = _graphs[pick.id] ?? await widget.service.load(pick.id);
+      final before = await widget.service.loadRaw(pick.id);
       if (before != null && mounted) _showCompare(pick.name, before);
     }
   }
@@ -876,7 +914,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
         break;
       case GraphLibraryAction.compareGraph:
         final other = widget.service.graphs.where((g) => g.id == result.graphId).firstOrNull;
-        final before = other == null ? null : (_graphs[other.id] ?? await widget.service.load(other.id));
+        final before = other == null ? null : await widget.service.loadRaw(other.id);
         if (before != null && other != null && mounted) _showCompare(other.name, before);
       case GraphLibraryAction.compareVersion:
         // (the picture belongs to a graph that is not in front: bring that graph to the front first)
@@ -888,7 +926,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     }
   }
 
-  Widget _compareBanner(BuildContext context, KnowledgeGraph graph, ({String name, GraphDiff diff, int graphId}) c) {
+  Widget _compareBanner(BuildContext context, KnowledgeGraph graph, ({String name, GraphDiff diff, int graphId, KnowledgeGraph now}) c) {
     final scheme = Theme.of(context).colorScheme;
     final d = c.diff;
     return Container(
@@ -918,7 +956,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
   }
 
   /// The list of what differs: new, changed and gone nodes (a new or changed one can be tapped to go to it), and topics that came or went.
-  Future<void> _changesSheet(KnowledgeGraph graph, ({String name, GraphDiff diff, int graphId}) c) {
+  Future<void> _changesSheet(KnowledgeGraph graph, ({String name, GraphDiff diff, int graphId, KnowledgeGraph now}) c) {
     final d = c.diff;
     const shown = 200;
     Widget heading(String text) => Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text.verbatim(text, style: Theme.of(context).textTheme.titleSmall));
@@ -926,10 +964,11 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
           for (final i in list.take(shown))
             ListTile(
               dense: true,
-              title: Text.verbatim(graph.nodes[i].label.isEmpty ? graph.nodes[i].detail : graph.nodes[i].label, maxLines: 2, overflow: TextOverflow.ellipsis),
+              title: Text.verbatim(c.now.nodes[i].label.isEmpty ? c.now.nodes[i].detail : c.now.nodes[i].label, maxLines: 2, overflow: TextOverflow.ellipsis),
               onTap: () {
                 Navigator.pop(context);
-                _select(graph, i);
+                final at = graph.nodes.indexWhere((n) => n.id == c.now.nodes[i].id);
+                if (at >= 0) _select(graph, at);
               },
             ),
           if (list.length > shown) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(trCount(list.length - shown, '...and {n} more', '...and {n} more'))),
@@ -1086,7 +1125,8 @@ PopupMenuButton<String>(
                                   value: 'rename',
                                   child: Text(tr('Rename')),
                                 ),
-                                PopupMenuItem(
+                                // (a graph made by hand has no notes to be made from)
+                                if (_graphs[g.id]?.embedder != manualEmbedder) PopupMenuItem(
                                   key: const ValueKey('graph-tab-again'),
                                   value: 'again',
                                   enabled: !_generating,
@@ -1370,7 +1410,9 @@ _graphMenu(g),
               const SizedBox(height: 12),
               Text.verbatim(
                 tr(
-                    widget.service.graphs.isEmpty
+                    _graph?.embedder == manualEmbedder
+                        ? 'This graph is empty.'
+                        : widget.service.graphs.isEmpty
                         ? 'A graph shows what your notes say, grouped by topic (facts), or which notes belong together (notes). Making one reads all notes, so it is not made on its own; each one is kept as a tab.'
                         :
                   _mode == 'facts'
@@ -1523,7 +1565,7 @@ _graphMenu(g),
                     RepaintBoundary(
                       child: CustomPaint(
                         size: size,
-                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : {..._activeCompare!.diff.added}, changed: _activeCompare == null ? null : {..._activeCompare!.diff.changed}),
+                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed)),
                       ),
                     ),
                     ..._nodeItems(g, Offset(minX, minY)),
@@ -1779,6 +1821,7 @@ class _GraphPainter extends CustomPainter {
       var color = switch (e.kind) {
         GraphEdgeKind.link => scheme.primary,
         GraphEdgeKind.cites => scheme.tertiary,
+        GraphEdgeKind.user => scheme.primary,
         GraphEdgeKind.contradicts => scheme.error,
         GraphEdgeKind.similar => scheme.onSurface.withValues(alpha: 0.10 + 0.30 * e.weight),
         _ => scheme.onSurface.withValues(alpha: 0.10),
@@ -1787,7 +1830,7 @@ class _GraphPainter extends CustomPainter {
       if (touches && e.kind != GraphEdgeKind.contradicts) color = scheme.primary;
       edgePaint
         ..color = color
-        ..strokeWidth = (e.kind == GraphEdgeKind.contradicts ? 3.0 : e.kind == GraphEdgeKind.link || e.kind == GraphEdgeKind.cites || touches ? 2.2 : 1.0 + e.weight) / math.max(scale, 0.5);
+        ..strokeWidth = (e.kind == GraphEdgeKind.contradicts ? 3.0 : e.kind == GraphEdgeKind.link || e.kind == GraphEdgeKind.cites || e.kind == GraphEdgeKind.user || touches ? 2.2 : 1.0 + e.weight) / math.max(scale, 0.5);
       canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), edgePaint);
     }
 

@@ -22,7 +22,14 @@ enum GraphEdgeKind {
 
   /// Two facts of different notes that give different numbers for the same thing. (Last: graphs that were kept are read by the number.)
   contradicts,
+
+  /// A line the person added. Only in a graph with its edits (see graph_edits.dart): a kept graph never has it, older versions could not
+  /// read it. (Last.)
+  user,
 }
+
+/// The [KnowledgeGraph.embedder] of a graph the person makes by hand (it was not made from notes, all of it is in its edits).
+const manualEmbedder = 'manual';
 
 /// A node of the knowledge graph: a fact, a note, or a hub that joins a topic or a note. [x] and [y] come from the layout.
 class GraphNode {
@@ -93,11 +100,16 @@ class KnowledgeGraph {
   /// How the vectors were made ('lexical' when there was no sentence model), for the view to say.
   final String embedder;
 
-  KnowledgeGraph({required this.mode, required this.builtAt, required this.nodes, required this.edges, required this.clusters, this.embedder = ''});
+  /// Whether the person's edits are laid over it: such a graph is for showing, and is never kept.
+  final bool edited;
+
+  KnowledgeGraph({required this.mode, required this.builtAt, required this.nodes, required this.edges, required this.clusters, this.embedder = '', this.edited = false});
 
   bool get isEmpty => nodes.isEmpty;
 
-  String encode() => jsonEncode({
+  String encode() {
+    assert(!edited && !edges.any((e) => e.kind == GraphEdgeKind.user), 'a graph with edits is never kept');
+    return jsonEncode({
         'v': 1,
         'mode': mode,
         'at': builtAt.millisecondsSinceEpoch,
@@ -113,6 +125,7 @@ class KnowledgeGraph {
           for (final c in clusters) [c.id, c.label, c.size, if (c.named) 1],
         ],
       });
+  }
 
   static double _r(double v) => (v * 100).roundToDouble() / 100;
 
@@ -141,7 +154,8 @@ class KnowledgeGraph {
             ),
         ],
         edges: [
-          for (final e in (m['edges'] as List).cast<List>()) GraphEdge(e[0] as int, e[1] as int, (e[2] as num).toDouble(), GraphEdgeKind.values[e[3] as int]),
+          for (final e in (m['edges'] as List).cast<List>())
+            GraphEdge(e[0] as int, e[1] as int, (e[2] as num).toDouble(), e[3] == GraphEdgeKind.user.index ? throw const FormatException('not a kept graph') : GraphEdgeKind.values[e[3] as int]),
         ],
         clusters: [
           for (final c in (m['clusters'] as List).cast<List>()) GraphCluster(c[0] as int, c[1] as String, c[2] as int, named: c.length > 3 && c[3] == 1),

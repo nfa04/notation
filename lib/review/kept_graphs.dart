@@ -9,7 +9,7 @@ import 'topic_places.dart';
 /// The kept graphs of a [GraphService], decoded, with which topic has what in them. One copy per service (see [of]), shared by everything that
 /// shows topics (the Learning hub, a plan's page), so that a graph is decoded once and again only when it changed.
 ///
-/// Reacts only to a change of the list of kept graphs (a graph kept, renamed, made again, removed, or arriving from another device), never to
+/// Reacts only to a change of the list of kept graphs (a graph kept, renamed, made again, edited, removed, or arriving from another device), never to
 /// the steps of a graph being made: the service reports each of those, and decoding every graph again for each would fill the memory. Loads
 /// never overlap: a change during a load makes exactly one more load after it.
 class KeptGraphs extends ChangeNotifier {
@@ -44,7 +44,7 @@ class KeptGraphs extends ChangeNotifier {
   int decoded = 0;
 
   /// What tells that the list of kept graphs changed (not the progress of a run, which is not in it).
-  String _signature() => '${service.finished}|${[for (final g in service.graphs) '${g.id}/${g.uid}/${g.updatedAt}/${g.hlc}/${g.name}'].join(',')}';
+  String _signature() => '${service.finished}|${[for (final g in service.graphs) '${g.id}/${g.uid}/${g.updatedAt}/${g.hlc}/${g.name}/${service.editRevision(g.uid)}'].join(',')}';
 
   void _attach() {
     if (_attached) return;
@@ -129,7 +129,7 @@ class KeptGraphs extends ChangeNotifier {
       final keep = <int>{};
       for (final g in [...service.graphs]) {
         keep.add(g.id);
-        final key = '${g.uid}/${g.updatedAt}/${g.hlc}';
+        final key = '${g.uid}/${g.updatedAt}/${g.hlc}/${service.editRevision(g.uid)}';
         final hit = _cache[g.id];
         if (hit != null && hit.key == key) {
           out.add(hit.kept);
