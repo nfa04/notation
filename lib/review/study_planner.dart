@@ -125,12 +125,19 @@ class BookedSession {
   /// Its event was deleted in the calendar app: the person does not want it then (its time is kept free when the plan is made again).
   final bool gone;
 
-  /// Its event was moved in the calendar app, and it went with it: it stays where the person put it, with its work, when the plan is made
-  /// again.
+  /// Its event was moved in the calendar app, and it went with it, or it was written or changed by hand: it stays where the person put it,
+  /// with its work, when the plan is made again.
   final bool moved;
 
+  /// Tells a session written or changed by hand apart from every other, whatever time or to-do it has (null: made by the scheduler).
+  final String? id;
+
   const BookedSession(this.session, this.title,
-      {this.taskId, this.eventId, this.eventTarget, this.credited = false, this.skipped = false, this.report, this.gone = false, this.moved = false});
+      {this.taskId, this.eventId, this.eventTarget, this.credited = false, this.skipped = false, this.report, this.gone = false, this.moved = false, this.id});
+
+  /// Whether [other] is this session (on any device, wherever it was moved to).
+  bool isSame(BookedSession other) =>
+      (id != null && id == other.id) || (taskId != null && taskId == other.taskId) || (taskId == null && other.taskId == null && key == other.key);
 
   String get key => session.key;
 
@@ -147,7 +154,8 @@ class BookedSession {
       skipped: skipped ?? this.skipped,
       report: report ?? this.report,
       gone: gone ?? this.gone,
-      moved: moved ?? this.moved);
+      moved: moved ?? this.moved,
+      id: id);
 
   Map<String, Object?> toJson() => {
         'start': session.start.toIso8601String(),
@@ -162,6 +170,7 @@ class BookedSession {
         if (report != null) 'report': report!.toJson(),
         if (gone) 'gone': true,
         if (moved) 'moved': true,
+        if (id != null) 'id': id,
       };
 
   static BookedSession? fromJson(Object? j) {
@@ -179,6 +188,7 @@ class BookedSession {
       report: SessionReport.fromJson(j['report']),
       gone: j['gone'] == true,
       moved: j['moved'] == true,
+      id: j['id'] as String?,
     );
   }
 }
@@ -445,7 +455,10 @@ class ProposedSession {
   final PlannedSession session;
   final String title;
   final SessionChange change;
-  const ProposedSession(this.session, this.title, this.change);
+
+  /// The session set by hand this is (kept as it is; null: one the scheduler placed).
+  final BookedSession? pinned;
+  const ProposedSession(this.session, this.title, this.change, {this.pinned});
 }
 
 /// A plan as it would be: the sessions, which booked sessions it takes away, the events around them (to show), and what does not fit.
@@ -809,16 +822,28 @@ class StudyPlanner extends ChangeNotifier {
     // what only one has, and the summaries written by hand later than the winner's
     final extra = {for (final x in lose.material.entries) if (e.unit(x.key) != null && (!e.material.containsKey(x.key) || (x.value.editedAt ?? 0) > (e.material[x.key]!.editedAt ?? 0))) x.key: x.value};
     if (extra.isNotEmpty) e = e.copyWith(material: {...e.material, ...extra});
-    final blocked = [...e.blocked, for (final b in lose.blocked) if (!e.blocked.any((x) => x.start == b.start && x.end == b.end)) b];
-    if (blocked.length != e.blocked.length) e = e.copyWith(blocked: blocked);
+    // a session set by hand that was put onto the winner is the loser's: its to-do and its event with it
+    final had = {for (final x in win.edits) x.key};
+    final replayed = {for (final x in e.edits) if (x.kind == UnitEditKind.put && !had.contains(x.key)) x.unit};
+    if (replayed.isNotEmpty) {
+      e = e.copyWith(sessions: [
+        for (final s in e.sessions) replayed.contains(s.id) ? lose.sessions.where((l) => l.id == s.id && l.key == s.key && l.taskId != null).firstOrNull ?? s : s,
+      ]);
+    }
+    final freed = freedTimes(e);
+    final blocked = [
+      for (final b in [...e.blocked, for (final b in lose.blocked) if (!e.blocked.any((x) => x.start == b.start && x.end == b.end)) b])
+        if (!freed.contains(timeKey(b))) b,
+    ];
+    if (!listEquals(blocked, e.blocked)) e = e.copyWith(blocked: blocked);
     final atOnce = of(win.approval) != of(lose.approval) && of(win.approvedAfter) != of(lose.approval) && of(lose.approvedAfter) != of(win.approval);
     if (atOnce) {
-      final still = {for (final s in win.sessions) ?s.eventId};
+      final still = {for (final s in e.sessions) ?s.eventId};
       final strays = [
         ...e.strays,
-        for (final s in lose.sessions)
+        for (final (side, s) in [for (final s in win.sessions) (win, s), for (final s in lose.sessions) (lose, s)])
           if (s.eventId != null && s.eventTarget != null && !still.contains(s.eventId) && s.session.start.isAfter(_now()) && !e.strays.any((x) => x.id == s.eventId))
-            (id: s.eventId!, target: s.eventTarget!, device: s.eventTarget!.startsWith('phone:') ? lose.calendarDevice : null),
+            (id: s.eventId!, target: s.eventTarget!, device: s.eventTarget!.startsWith('phone:') ? side.calendarDevice : null),
       ];
       if (strays.length != e.strays.length) e = e.copyWith(strays: strays);
     }
@@ -981,6 +1006,10 @@ class StudyPlanner extends ChangeNotifier {
     return out;
   }
 
+  /// Whether the session set by hand [now] is what was approved as [was].
+  static bool _unchanged(BookedSession was, BookedSession now) =>
+      was.session.start == now.session.start && was.session.minutes == now.session.minutes && was.title == now.title && listEquals(was.session.items, now.session.items);
+
   /// The sessions [e] would have now (from what is done, the calendars and the hours given), compared with what is booked.
   Future<StudyProposal> propose(StudyPlanEntry draft) async {
     var e = draft;
@@ -1013,16 +1042,28 @@ class StudyPlanner extends ChangeNotifier {
       for (final s in kept) (start: s.session.start, end: s.session.end),
       ...e.blocked,
     ];
+    final pinned = [for (final s in kept) if (_pinned(s, tasks)) s];
+    final taken = <DateTime, int>{};
+    final cardMinutes = {...await _cardMinutes(e)};
+    for (final s in pinned) {
+      final day = _day(s.session.start);
+      taken.update(day, (v) => v + s.session.minutes, ifAbsent: () => s.session.minutes);
+      // (cards in a session set by hand are the day's cards)
+      final cards = s.session.items.where((i) => i.kind == WorkKind.cards).fold<int>(0, (n, i) => n + i.minutes);
+      if (cards > 0 && cardMinutes[day] != null) cardMinutes[day] = math.max(0, cardMinutes[day]! - cards);
+    }
     final schedule = scheduleStudy(
       now: now,
       exam: e.exam,
       examTime: e.examTime,
       units: e.units,
-      // (the work of the sessions the person moved is where they put it: the rest is planned around it)
-      progress: _withWork(e.progress, [for (final s in kept) if (_pinned(s, tasks)) s]),
+      // (the work of the sessions the person set is where they put it: the rest is planned around it)
+      progress: _withWork(e.progress, pinned),
+      placed: [for (final s in pinned) ...s.session.items],
+      takenMinutes: taken,
       time: e.time,
       busy: busy,
-      cardMinutes: await _cardMinutes(e),
+      cardMinutes: cardMinutes,
       speed: e.speed,
       practice: await _practice(e),
       recall: PlanProgress.recallsAtExam(e, masteryIndex),
@@ -1035,7 +1076,19 @@ class StudyPlanner extends ChangeNotifier {
       final same = old != null && old.session.minutes == s.minutes && old.title == title && listEquals(old.session.items, s.items) && (old.taskId == null || tasks.containsKey(old.taskId));
       proposed.add(ProposedSession(s, title, old == null ? SessionChange.added : (same ? SessionChange.same : SessionChange.changed)));
     }
-    return StudyProposal(e, schedule, proposed, removed: booked.values.toList(), events: events, calendarUnread: unread);
+    final stored = _plans.where((p) => p.id == e.id).firstOrNull?.sessions ?? const <BookedSession>[];
+    for (final s in pinned) {
+      final was = stored.where(s.isSame).firstOrNull;
+      proposed.add(ProposedSession(s.session, s.title, was == null ? SessionChange.added : (_unchanged(was, s) ? SessionChange.same : SessionChange.changed), pinned: s));
+    }
+    proposed.sort((a, b) => a.session.start.compareTo(b.session.start));
+    // (sessions taken away by hand are not in the draft any more)
+    final removed = [
+      ...booked.values,
+      for (final s in stored)
+        if (s.session.start.isAfter(now) && !s.gone && !_done(s, tasks) && !e.sessions.any(s.isSame) && !booked.containsKey(s.key)) s,
+    ];
+    return StudyProposal(e, schedule, proposed, removed: removed, events: events, calendarUnread: unread);
   }
 
   /// What there is to practise in the parts of [e]: the kept maths mistakes not known well yet, and in how many steps a part is quizzed
@@ -1259,10 +1312,34 @@ class StudyPlanner extends ChangeNotifier {
     final booked = {for (final s in e.sessions) if (!kept.any((k) => k.key == s.key)) s.key: s};
     for (final s in p.removed) {
       await unbook(s);
-      booked.remove(s.key);
+      if (identical(booked[s.key], s)) booked.remove(s.key);
     }
-    final next = <BookedSession>[...kept];
+    final stored = _plans.where((x) => x.id == e.id).firstOrNull?.sessions ?? const <BookedSession>[];
+    final next = <BookedSession>[];
+    for (final s in kept) {
+      // (one that was never written is written also when its time began while the plan was looked at)
+      if (!_pinned(s, tasks) && !(s.id != null && s.taskId == null)) {
+        next.add(s);
+        continue;
+      }
+      // a session set by hand: written to the calendar and the to-dos when it is new or was changed
+      final was = stored.where(s.isSame).firstOrNull;
+      if (was != null &&
+          _unchanged(was, s) &&
+          was.taskId != null &&
+          (tasks.containsKey(was.taskId) || !_here.contains(was.taskId)) &&
+          (was.eventTarget == target.key && was.eventId != null || was.eventId == null && (target.key == null || !writes))) {
+        next.add(s);
+        continue;
+      }
+      if (was != null) await unbook(was);
+      final taskId = await _tasks.createTask(_taskTitleOf(s.session, s.title), dueDate: _day(s.session.start), auto: true);
+      _here.add(taskId);
+      final ev = await write(ProposedSession(s.session, s.title, SessionChange.added), taskId);
+      next.add(BookedSession(s.session, s.title, taskId: taskId, eventId: ev.id, eventTarget: ev.target, moved: true, id: s.id));
+    }
     for (final s in p.sessions) {
+      if (s.pinned != null) continue;
       final old = booked.remove(s.session.key);
       // (a session still without its event keeps waiting for it when this device does not write to the calendar)
       if (old != null &&

@@ -61,6 +61,9 @@ enum WorkKind {
 
   /// A quiz on the facts of a unit (the knowledge graph's quiz).
   quiz,
+
+  /// Something written by hand ([SessionItem.note]).
+  note,
 }
 
 /// One thing to do in a session: a share ([from] to [to], 0..1) of the learning or the going-over of a unit, or the cards.
@@ -72,24 +75,27 @@ class SessionItem {
   final double from, to;
   final int minutes;
 
-  const SessionItem(this.kind, {this.unitId, this.from = 0, this.to = 1, required this.minutes});
+  /// What a [WorkKind.note] says.
+  final String? note;
 
-  Map<String, Object?> toJson() => {'k': kind.name, if (unitId != null) 'u': unitId, 'f': from, 't': to, 'm': minutes};
+  const SessionItem(this.kind, {this.unitId, this.from = 0, this.to = 1, required this.minutes, this.note});
+
+  Map<String, Object?> toJson() => {'k': kind.name, if (unitId != null) 'u': unitId, 'f': from, 't': to, 'm': minutes, 'n': ?note};
 
   static SessionItem? fromJson(Object? j) {
     if (j is! Map) return null;
     final kind = WorkKind.values.where((k) => k.name == j['k']).firstOrNull;
     if (kind == null) return null;
     return SessionItem(kind,
-        unitId: j['u'] as String?, from: (j['f'] as num?)?.toDouble() ?? 0, to: (j['t'] as num?)?.toDouble() ?? 1, minutes: (j['m'] as num?)?.toInt() ?? 0);
+        unitId: j['u'] as String?, from: (j['f'] as num?)?.toDouble() ?? 0, to: (j['t'] as num?)?.toDouble() ?? 1, minutes: (j['m'] as num?)?.toInt() ?? 0, note: j['n'] as String?);
   }
 
   @override
   bool operator ==(Object other) =>
-      other is SessionItem && other.kind == kind && other.unitId == unitId && (other.from - from).abs() < 1e-6 && (other.to - to).abs() < 1e-6 && other.minutes == minutes;
+      other is SessionItem && other.kind == kind && other.unitId == unitId && (other.from - from).abs() < 1e-6 && (other.to - to).abs() < 1e-6 && other.minutes == minutes && other.note == note;
 
   @override
-  int get hashCode => Object.hash(kind, unitId, (from * 1000).round(), (to * 1000).round(), minutes);
+  int get hashCode => Object.hash(kind, unitId, (from * 1000).round(), (to * 1000).round(), minutes, note);
 }
 
 /// A session of the plan: when, how long, and what to do in it.
@@ -176,12 +182,13 @@ List<(int, int)> freeStretches(DateTime day, StudyWindow window, List<Busy> busy
 }
 
 /// The places for sessions on [day]: as many [StudyTime.sessionLength] blocks as the free stretches hold, a break between two, a shorter
-/// one where a stretch has room for at least a quarter of an hour, and no more than [StudyTime.maxPerDay] minutes in all.
-List<(DateTime, int)> sessionSlots(DateTime day, StudyTime time, List<Busy> busy, {DateTime? notBefore}) {
+/// one where a stretch has room for at least a quarter of an hour, and no more than [StudyTime.maxPerDay] minutes in all (less the
+/// [taken] minutes that are studied on that day already).
+List<(DateTime, int)> sessionSlots(DateTime day, StudyTime time, List<Busy> busy, {DateTime? notBefore, int taken = 0}) {
   final window = time.windows[day.weekday];
   if (window == null) return const [];
   final out = <(DateTime, int)>[];
-  var left = time.maxPerDay;
+  var left = time.maxPerDay - taken;
   for (final (a, z) in freeStretches(day, window, busy, notBefore: notBefore, buffer: time.bufferMinutes)) {
     var at = a;
     while (left >= _shortest && z - at >= _shortest) {
@@ -218,7 +225,9 @@ class _Piece {
 /// [practice] is what there is to practise in a unit besides going over it ([practiceMinutes]): it is done right after the going over (in
 /// the same session when there is room, never cut in two) and, like the going over, cut back first when time is short. [recall] is the
 /// chance of remembering each unit on the day of the exam: the going over and the practice of a unit are given more or less time for it
-/// ([masteryFactor]).
+/// ([masteryFactor]). [placed] are the items of sessions the person set by hand: the practice they hold is not planned again, and a
+/// last look in them is not planned a second time. [takenMinutes] are the minutes of those sessions by day: they count towards the day's
+/// most.
 StudySchedule scheduleStudy({
   required DateTime now,
   required DateTime exam,
@@ -232,6 +241,8 @@ StudySchedule scheduleStudy({
   double speed = 1,
   Map<String, UnitPractice> practice = const {},
   Map<String, double?> recall = const {},
+  List<SessionItem> placed = const [],
+  Map<DateTime, int> takenMinutes = const {},
 }) {
   final today = DateTime(now.year, now.month, now.day), examDay = DateTime(exam.year, exam.month, exam.day);
   if (examDay.isBefore(today)) return const StudySchedule([]);
@@ -239,7 +250,7 @@ StudySchedule scheduleStudy({
   // the places there are, day by day
   final days = <DateTime, List<(DateTime, int)>>{};
   for (var d = today; d.isBefore(examDay); d = DateTime(d.year, d.month, d.day + 1)) {
-    final slots = sessionSlots(d, time, busy, notBefore: now);
+    final slots = sessionSlots(d, time, busy, notBefore: now, taken: takenMinutes[d] ?? 0);
     if (slots.isNotEmpty) days[d] = slots;
   }
 
@@ -263,6 +274,7 @@ StudySchedule scheduleStudy({
       final extra = practice[u.id];
       if (extra != null) {
         for (final (kind, minutes, from, to) in practiceMinutes(extra)) {
+          if (placed.any((i) => i.kind == kind && i.unitId == u.id && i.from < to - 1e-6 && i.to > from + 1e-6)) continue;
           review.add(_Piece(kind, u, from, to, (minutes * factor * speed).round()));
         }
       }
@@ -344,7 +356,7 @@ StudySchedule scheduleStudy({
   }
 
   // the day of the exam: a short last look, early enough
-  if (lastLook && (units.any((u) => u.included) || cardMinutes.isNotEmpty)) {
+  if (lastLook && !placed.any((i) => i.kind == WorkKind.lastLook) && (units.any((u) => u.included) || cardMinutes.isNotEmpty)) {
     final window = time.windows[examDay.weekday] ?? time.windows.values.firstOrNull;
     if (window != null) {
       final before = examTime == null ? window : StudyWindow(window.start, math.min(window.end, examTime - 60));
@@ -374,6 +386,8 @@ StudySchedule scheduleStudy({
 /// The words of an item of a session: which part, which pages.
 String itemText(SessionItem item, StudyUnit? unit) {
   switch (item.kind) {
+    case WorkKind.note:
+      return item.note ?? '';
     case WorkKind.cards:
       return tr('Flashcards that are due (about {n} min)', {'n': item.minutes});
     case WorkKind.lastLook:

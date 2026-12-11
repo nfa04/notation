@@ -21,6 +21,7 @@ import 'note_picker_dialog.dart';
 import '../review/study_progress.dart';
 import 'study_plan_detail.dart';
 import 'study_progress_widgets.dart';
+import 'study_session_editor.dart';
 import 'study_session_screen.dart';
 import 'study_unit_editor.dart';
 
@@ -140,7 +141,7 @@ class StudyPlanCard extends StatelessWidget {
   Future<void> _again(BuildContext context) async {
     final proposal = await planner.propose(entry);
     if (!context.mounted) return;
-    await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal)));
+    await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal, clock: clock)));
   }
 
   void _view(BuildContext context) => onView();
@@ -518,7 +519,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       final draft = _e.copyWith(name: _name.text.trim(), cardSources: () => _cardSources);
       final proposal = await widget.planner.propose(draft);
       if (!mounted) return;
-      final approved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StudyProposalPage(planner: widget.planner, proposal: proposal)));
+      final approved = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StudyProposalPage(planner: widget.planner, proposal: proposal, clock: widget.clock)));
       if (approved == true && mounted) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -847,12 +848,17 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
 
 /// A plan as it would be, day by day among the events of the calendars: what is new, what changed, what is taken away, and what does not
 /// fit. A session can be refused ("not at this time"); the plan is then made again around it. Approving it writes the sessions to the
-/// calendar and the to-dos; until then nothing is changed. Pops with true once approved.
+/// calendar and the to-dos; until then nothing is changed. Pops with true once approved. Sessions can be added, changed and removed by
+/// hand; leaving without approving asks first when that would throw changes away.
 class StudyProposalPage extends StatefulWidget {
   final StudyPlanner planner;
   final StudyProposal proposal;
 
-  const StudyProposalPage({super.key, required this.planner, required this.proposal});
+  /// The proposal holds changes made by hand that are not kept anywhere else: going back throws them away.
+  final bool unsaved;
+  final DateTime Function()? clock;
+
+  const StudyProposalPage({super.key, required this.planner, required this.proposal, this.unsaved = false, this.clock});
 
   @override
   State<StudyProposalPage> createState() => _StudyProposalPageState();
@@ -860,7 +866,7 @@ class StudyProposalPage extends StatefulWidget {
 
 class _StudyProposalPageState extends State<StudyProposalPage> {
   late StudyProposal _p = widget.proposal;
-  bool _working = false;
+  bool _working = false, _edited = false;
   String _target = '';
 
   bool get _existing => widget.planner.plans.any((x) => x.id == _p.entry.id);
@@ -891,15 +897,55 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
     if (mounted) setState(() => _target = name);
   }
 
-  Future<void> _refuse(PlannedSession s) async {
+  DateTime get _now => (widget.clock ?? DateTime.now)();
+
+  Future<void> _change(UnitEdit? edit) async {
+    if (edit == null || !mounted) return;
+    final entry = applyEdit(_p.entry, edit);
+    if (identical(entry, _p.entry)) return;
     setState(() => _working = true);
     try {
-      final entry = _p.entry.copyWith(blocked: [..._p.entry.blocked, (start: s.start, end: s.end)]);
       final next = await widget.planner.propose(entry);
-      if (mounted) setState(() => _p = next);
+      if (mounted) {
+        setState(() {
+          _p = next;
+          _edited = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  /// The session of the draft that [x] is, or one like it that is not booked yet.
+  BookedSession _booked(ProposedSession x) =>
+      x.pinned ?? _p.entry.sessions.where((s) => s.key == x.session.key).firstOrNull ?? BookedSession(x.session, x.title);
+
+  Future<void> _refuse(ProposedSession x) => _change(x.pinned != null
+      ? UnitEdit.drop(NoteRepository.newId(), _now.millisecondsSinceEpoch, x.pinned!)
+      : UnitEdit.block(NoteRepository.newId(), _now.millisecondsSinceEpoch, (start: x.session.start, end: x.session.end)));
+
+  Future<void> _editSession([ProposedSession? x]) async {
+    final taken = {
+      for (final o in _p.sessions) if (!identical(o, x)) o.session.key,
+      for (final s in _p.entry.sessions) if (!canChangeSession(s, _now)) s.key,
+    };
+    await _change(await editStudySessionByHand(context, _p.entry, was: x == null ? null : _booked(x), taken: taken, clock: widget.clock));
+  }
+
+  Future<void> _leave() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text('Discard your changes?'),
+        content: Text('Nothing is written before you approve the plan. Going back now throws your changes away.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Keep editing')),
+          FilledButton(key: const ValueKey('study-discard'), onPressed: () => Navigator.pop(context, true), child: Text('Discard')),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.pop(context, false);
   }
 
   Future<void> _approve() async {
@@ -941,7 +987,12 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
     final stored = widget.planner.plans.where((x) => x.id == e.id).firstOrNull;
     final partsChanged = stored != null && !listEquals([for (final x in stored.edits) x.key], [for (final x in e.edits) x.key]);
     final canApprove = !_existing || _p.hasChanges || partsChanged || e.target.make != null;
-    return Scaffold(
+    return PopScope(
+      canPop: !widget.unsaved && !_edited,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
+      child: Scaffold(
       appBar: AppBar(title: Text.verbatim(tr('The plan for {name}', {'name': e.name}))),
       body: Align(
         alignment: Alignment.topCenter,
@@ -971,7 +1022,15 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
             if (_p.calendarUnread)
               _note('study-unread', tr('The calendars could not be read, so their events were not taken into account.'), scheme.tertiaryContainer, scheme.onTertiaryContainer),
             if (_existing && !_p.hasChanges && !partsChanged) _note('study-unchanged', tr('Nothing changes.'), scheme.surfaceContainerHighest, scheme.onSurface),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: OutlinedButton.icon(key: const ValueKey('study-add-session'), onPressed: _working ? null : () => _editSession(), icon: const Icon(Symbols.add), label: Text('Add a session')),
+              ),
+            ),
             for (final d in days) ..._dayBlock(context, d),
+            BlockedTimes(plan: e, now: _now, onChange: _working ? null : _change),
           ]),
         ),
       ),
@@ -992,6 +1051,7 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
             ),
           ]),
         ),
+      ),
       ),
     );
   }
@@ -1079,18 +1139,29 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
                     decoration: BoxDecoration(color: scheme.tertiary, borderRadius: BorderRadius.circular(4)),
                     child: Text.verbatim(badge, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onTertiary)),
                   ),
+                if (x.pinned != null)
+                  Text('Set by you', key: ValueKey('study-pinned-${x.session.key}'), style: theme.textTheme.labelSmall?.copyWith(color: scheme.onPrimaryContainer)),
               ]),
               const SizedBox(height: 2),
               for (final i in x.session.items)
                 Text.verbatim('• ${itemText(i, i.unitId == null ? null : e.unit(i.unitId!))}', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onPrimaryContainer)),
             ]),
           ),
-          IconButton(
-            key: ValueKey('study-refuse-${x.session.key}'),
-            tooltip: tr('Not at this time'),
-            icon: Icon(Symbols.close, color: scheme.onPrimaryContainer),
-            onPressed: _working ? null : () => _refuse(x.session),
-          ),
+          // (a session that began is not changed any more)
+          if (x.session.start.isAfter(_now)) ...[
+            IconButton(
+              key: ValueKey('study-change-${x.session.key}'),
+              tooltip: tr('Change the session'),
+              icon: Icon(Symbols.edit, color: scheme.onPrimaryContainer),
+              onPressed: _working ? null : () => _editSession(x),
+            ),
+            IconButton(
+              key: ValueKey('study-refuse-${x.session.key}'),
+              tooltip: x.pinned == null ? tr('Not at this time') : tr('Remove'),
+              icon: Icon(Symbols.close, color: scheme.onPrimaryContainer),
+              onPressed: _working ? null : () => _refuse(x),
+            ),
+          ],
         ]),
       ),
     );

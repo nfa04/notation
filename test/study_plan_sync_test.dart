@@ -11,6 +11,7 @@ import 'package:notes/review/study_calendar.dart';
 import 'package:notes/review/study_edits.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
+import 'package:notes/review/study_schedule.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_study_calendar.dart';
@@ -258,5 +259,106 @@ void main() {
     await _send(a, b);
     expect(b.plan.unit(first.id)!.title, 'The cell');
     expect([for (final u in b.plan.units) u.id], [for (final u in a.plan.units) u.id]);
+  });
+
+  UnitEdit put(String key, int at, String id, DateTime start, StudyPlanEntry e, {BookedSession? was, List<SessionItem>? items, int minutes = 40}) {
+    final session = PlannedSession(start, minutes, items ?? [const SessionItem(WorkKind.note, minutes: 40, note: 'Lab report')]);
+    return UnitEdit.put(key, at, id, session, 'Biology: by hand', was: was);
+  }
+
+  Set<String> eventsOf(StudyPlanEntry e) => {for (final s in e.sessions) if (s.eventId != null) s.eventId!};
+
+  test('a session added by hand is shown, written only on approval, and kept when the plan is made again', () async {
+    await approve(a, await biology(a, const CalendarTarget.calendar('srv/study')));
+    final written = server.written.length, tasks = (await a.openTasks()).length;
+    final at = DateTime(2026, 6, 3, 9);
+    final learn = [SessionItem(WorkKind.learn, unitId: a.plan.units.first.id, from: 0, to: 0.5, minutes: 40)];
+    final proposal = await a.planner.propose(applyEdit(a.plan, put('s1', 1, 'hand1', at, a.plan, items: learn)));
+    final shown = proposal.sessions.singleWhere((s) => s.pinned != null);
+    expect([shown.session.start, shown.change], [at, SessionChange.added]);
+    expect(server.written.length, written, reason: 'nothing before approval');
+    expect((await a.openTasks()).length, tasks);
+
+    await a.planner.approve(proposal);
+    final mine = a.plan.sessions.singleWhere((s) => s.id == 'hand1');
+    expect([mine.moved, mine.taskId != null, mine.eventId != null], [true, true, true]);
+    expect((await a.openTasks())[mine.taskId]!.title, '09:00 Biology: by hand');
+    expect(server.written.keys.toSet(), eventsOf(a.plan));
+
+    // made again: it stays as it is, and its work is not planned a second time
+    final again = await a.planner.propose(a.plan);
+    expect(again.sessions.singleWhere((s) => s.pinned != null).change, SessionChange.same);
+    expect(again.removed, isEmpty);
+    final first = [for (final s in again.sessions) if (s.pinned == null) ...s.session.items.where((i) => i.kind == WorkKind.learn && i.unitId == a.plan.units.first.id)];
+    expect(first.every((i) => i.from >= 0.5 - 1e-6), isTrue);
+    await a.planner.approve(again);
+    expect(a.plan.sessions.singleWhere((s) => s.id == 'hand1').taskId, mine.taskId, reason: 'left alone');
+
+    // moved: the event and the to-do of the old time go
+    final moved = applyEdit(a.plan, put('s2', 2, 'hand1', DateTime(2026, 6, 4, 9), a.plan, was: a.plan.sessions.singleWhere((s) => s.id == 'hand1'), items: learn));
+    await approve(a, moved);
+    final now_ = a.plan.sessions.singleWhere((s) => s.id == 'hand1');
+    expect(now_.session.start, DateTime(2026, 6, 4, 9));
+    expect((await a.openTasks()).containsKey(mine.taskId), isFalse);
+    expect(server.written.keys.toSet(), eventsOf(a.plan));
+    expect((await a.openTasks()).keys.toSet(), {for (final s in a.plan.sessions) s.taskId!});
+  });
+
+  test('a removed session does not come back, and its time can be freed again', () async {
+    await approve(a, await biology(a, const CalendarTarget.calendar('srv/study')));
+    await _send(a, b);
+    final gone = a.plan.sessions[1];
+    final dropped = applyEdit(a.plan, UnitEdit.drop('d1', 1, gone));
+    final proposal = await a.planner.propose(dropped);
+    expect(proposal.removed.map((s) => s.key), contains(gone.key));
+    await a.planner.approve(proposal);
+    expect(a.plan.sessions.any((s) => s.key == gone.key), isFalse);
+    expect((await a.openTasks()).containsKey(gone.taskId), isFalse);
+    expect(server.written.keys.toSet(), eventsOf(a.plan));
+    await approve(a, a.plan);
+    expect(a.plan.sessions.any((s) => s.key == gone.key), isFalse);
+
+    await _send(a, b);
+    expect(b.plan.blocked, hasLength(1));
+    await approve(a, applyEdit(a.plan, UnitEdit.free('f1', 2, a.plan.blocked.single)));
+    expect(a.plan.blocked, isEmpty);
+    expect(a.plan.sessions.any((s) => s.key == gone.key), isTrue, reason: 'the time is used again');
+    // b's blocked time does not bring it back
+    now = now.add(const Duration(minutes: 5));
+    await approve(b, b.plan.copyWith(windowStart: 17 * 60, windowEnd: 21 * 60));
+    await _send(b, a);
+    expect(a.plan.windowStart, 17 * 60);
+    expect(a.plan.blocked, isEmpty);
+  });
+
+  test('sessions changed on one device are not undone by a plan approved on the other without them', () async {
+    await approve(a, await biology(a, const CalendarTarget.calendar('srv/study')));
+    await _send(a, b);
+    final gone = a.plan.sessions[2];
+    var edited = applyEdit(a.plan, put('s1', 1, 'hand1', DateTime(2026, 6, 3, 9), a.plan));
+    edited = applyEdit(edited, UnitEdit.drop('d1', 2, gone));
+    await approve(a, edited);
+    final mine = a.plan.sessions.singleWhere((s) => s.id == 'hand1');
+    now = now.add(const Duration(minutes: 5));
+    await approve(b, b.plan.copyWith(windowStart: 17 * 60, windowEnd: 21 * 60));
+    await _send(b, a);
+    await a.planner.refresh(lookAtCalendar: true);
+    await _send(a, b);
+    await b.planner.refresh(lookAtCalendar: true);
+    for (final d in [a, b]) {
+      expect(d.plan.sessions.singleWhere((s) => s.id == 'hand1').taskId, mine.taskId);
+      expect(d.plan.sessions.any((s) => s.key == gone.key), isFalse);
+      expect((await d.openTasks()).keys.toSet(), {for (final s in d.plan.sessions) s.taskId!});
+    }
+    expect(a.plan.toJson(), b.plan.toJson());
+    expect(server.written.keys.toSet(), eventsOf(a.plan));
+  });
+
+  test('sessions and plans kept before sessions could be set by hand load as before', () {
+    final s = BookedSession.fromJson({'start': '2026-06-02T16:00:00', 'min': 45, 'items': [{'k': 'cards', 'm': 10}], 'title': 'x', 'task': 't', 'moved': true})!;
+    expect([s.id, s.moved, s.session.items.single.note], [null, true, null]);
+    expect(s.toJson().containsKey('id'), isFalse);
+    final item = SessionItem.fromJson(const SessionItem(WorkKind.note, minutes: 5, note: 'n').toJson())!;
+    expect(item.note, 'n');
   });
 }

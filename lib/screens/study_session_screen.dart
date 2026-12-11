@@ -167,7 +167,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   Future<void> _replan(StudyPlanEntry plan) async {
     final proposal = await _planner.propose(plan);
     if (!mounted) return;
-    await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StudyProposalPage(planner: _planner, proposal: proposal)));
+    await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => StudyProposalPage(planner: _planner, proposal: proposal, clock: widget.clock)));
     if (mounted) Navigator.pop(context);
   }
 

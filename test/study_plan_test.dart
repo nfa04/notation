@@ -513,7 +513,7 @@ void main() {
       expect(p.sessions.where((s) => s.session.start.isBefore(b.session.end) && s.session.end.isAfter(b.session.start)), isEmpty);
       bool sameWork(SessionItem x, SessionItem y) => x.kind == y.kind && x.unitId == y.unitId && (x.from - y.from).abs() < 1e-6;
       for (final item in a.session.items.where((i) => i.kind == WorkKind.learn)) {
-        expect(p.sessions.where((s) => s.session.items.any((i) => sameWork(i, item))), isEmpty, reason: 'its work is not planned twice');
+        expect(p.sessions.where((s) => s.pinned == null && s.session.items.any((i) => sameWork(i, item))), isEmpty, reason: 'its work is not planned twice');
       }
       await planner.approve(p);
       plan = planner.plans.single;

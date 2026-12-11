@@ -132,7 +132,7 @@ class EditPartsButton extends StatelessWidget {
     if (identical(edited, plan)) return;
     final proposal = await planner.propose(edited);
     if (!navigator.mounted) return;
-    await navigator.push<bool>(MaterialPageRoute(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal)));
+    await navigator.push<bool>(MaterialPageRoute(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal, unsaved: true, clock: clock)));
   }
 
   @override
