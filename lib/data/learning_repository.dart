@@ -72,6 +72,9 @@ class LearningRepository {
 
   /// The group of the decks.
   static const decksGroup = 'decks';
+
+  /// The group of the study routines (see [RoutineRepository]).
+  static const routinesGroup = 'routines';
   static String quizGroup(String quizId) => 'q:$quizId';
   static String graphGroup(String graphUid) => 'g:$graphUid';
 
@@ -85,6 +88,7 @@ class LearningRepository {
   /// The kinds of rows a group of `learning_items` holds; empty: not a group of that table.
   static Set<String> kindsOf(String grp) {
     if (grp == decksGroup) return const {'deck'};
+    if (grp == routinesGroup) return const {'routine', 'choice'};
     if (grp.length <= 2 || grp.length > 102) return const {};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
