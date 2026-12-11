@@ -114,6 +114,8 @@ class _LearningHubState extends State<LearningHub> {
   List<FolderEntry> _folders = const [];
   bool _loaded = false;
   bool _hasExams = false;
+  bool _hasCards = false;
+  StreamSubscription<void>? _cardChanges;
   StreamSubscription<RepoChange>? _changes;
   Timer? _soon;
 
@@ -127,12 +129,15 @@ class _LearningHubState extends State<LearningHub> {
     });
     unawaited(_loadLibrary());
     unawaited(_loadHasExams());
+    _cardChanges = widget.cards?.changes.listen((_) => unawaited(_loadHasCards()));
+    unawaited(_loadHasCards());
   }
 
   @override
   void dispose() {
     _changes?.cancel();
     _soon?.cancel();
+    _cardChanges?.cancel();
     super.dispose();
   }
 
@@ -154,6 +159,11 @@ class _LearningHubState extends State<LearningHub> {
   Future<void> _loadHasExams() async {
     final past = await widget.exams?.all() ?? const <MockExam>[];
     if (mounted && past.isNotEmpty) setState(() => _hasExams = true);
+  }
+
+  Future<void> _loadHasCards() async {
+    final has = (await widget.cards?.count() ?? 0) > 0;
+    if (mounted && has != _hasCards) setState(() => _hasCards = has);
   }
 
   /// Whether practice exams are offered: they need the cards, the courses and a place to keep them.
@@ -239,7 +249,7 @@ class _LearningHubState extends State<LearningHub> {
       _HubTab.today,
       if (widget.cards != null) _HubTab.cards,
       _HubTab.quizzes,
-      if (widget.planner != null || (_examsOn && (hasCourses || _hasExams))) _HubTab.exams,
+      if (widget.planner != null || (_examsOn && (hasCourses || _hasExams || _hasCards))) _HubTab.exams,
       if ((widget.maps ?? widget.graphs) != null) _HubTab.maps,
     ];
     final shown = tabs.contains(_tab) ? _tab : _HubTab.today;

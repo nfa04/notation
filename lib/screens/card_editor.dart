@@ -24,6 +24,11 @@ Future<bool> openCardEditor(BuildContext context, CardRepository cards, {NoteRep
   return await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => CardEditor(cards: cards, repository: repository, existing: existing, source: source, course: course))) ?? false;
 }
 
+/// Writes a question for a practice exam, or changes one that is no card yet ([draft]): nothing is saved here, the answer is the cards
+/// it makes (one for each hidden part of a cloze text); null: given up.
+Future<List<Flashcard>?> writeQuestion(BuildContext context, CardRepository cards, {Flashcard? draft}) =>
+    Navigator.push<List<Flashcard>>(context, MaterialPageRoute(builder: (_) => CardEditor(cards: cards, draftOnly: true, draft: draft)));
+
 /// A question and an answer, or a text with hidden parts, in Markdown with `$...$` formulas, beside the card as it is studied.
 class CardEditor extends StatefulWidget {
   final CardRepository cards;
@@ -40,7 +45,11 @@ class CardEditor extends StatefulWidget {
   /// The course a deck made here is given to; null: none.
   final String? course;
 
-  const CardEditor({super.key, required this.cards, this.repository, this.existing, this.source, this.course});
+  /// Only the words are written (no deck, nothing saved): the cards are given back. [draft] is what there is already.
+  final bool draftOnly;
+  final Flashcard? draft;
+
+  const CardEditor({super.key, required this.cards, this.repository, this.existing, this.source, this.course, this.draftOnly = false, this.draft});
 
   @override
   State<CardEditor> createState() => _CardEditorState();
@@ -50,9 +59,10 @@ class CardEditor extends StatefulWidget {
 const _newDeck = 'new', _aNote = 'note';
 
 class _CardEditorState extends State<CardEditor> {
-  late String _kind = widget.existing?.card.kind ?? CardKind.basic;
-  late final _front = TextEditingController(text: widget.existing?.card.front ?? '');
-  late final _back = TextEditingController(text: widget.existing?.card.back ?? '');
+  late final Flashcard? _initial = widget.existing?.card ?? widget.draft;
+  late String _kind = _initial?.kind ?? CardKind.basic;
+  late final _front = TextEditingController(text: _initial?.front ?? '');
+  late final _back = TextEditingController(text: _initial?.back ?? '');
   final _name = TextEditingController();
 
   /// The deck a new card goes to: a source, [_newDeck], or null while the decks are read.
@@ -70,14 +80,14 @@ class _CardEditorState extends State<CardEditor> {
   bool get _cloze => _kind == CardKind.cloze;
 
   bool get _dirty {
-    final card = widget.existing?.card;
+    final card = _initial;
     return _front.text != (card?.front ?? '') || _back.text != (card?.back ?? '');
   }
 
   bool get _ready =>
       !_saving &&
       (_cloze ? hasCloze(_front.text) : _front.text.trim().isNotEmpty && _back.text.trim().isNotEmpty) &&
-      (widget.existing != null || (_target == _newDeck ? _name.text.trim().isNotEmpty : _target != null));
+      (widget.existing != null || widget.draftOnly || (_target == _newDeck ? _name.text.trim().isNotEmpty : _target != null));
 
   @override
   void initState() {
@@ -97,7 +107,7 @@ class _CardEditorState extends State<CardEditor> {
   }
 
   Future<void> _load() async {
-    if (widget.existing != null) return;
+    if (widget.existing != null || widget.draftOnly) return;
     final decks = await widget.cards.handDecks();
     final info = await widget.cards.decks();
     final notes = await widget.repository?.listNotes() ?? const <NoteSummary>[];
@@ -131,6 +141,10 @@ class _CardEditorState extends State<CardEditor> {
     final existing = widget.existing;
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
+    if (widget.draftOnly) {
+      navigator.pop(_cloze ? clozeCards(_front.text.trim(), extra: _back.text.trim()) : [Flashcard(_front.text.trim(), _back.text.trim())]);
+      return;
+    }
     if (existing != null && _cloze) {
       final numbers = clozeNumbers(_front.text);
       final gone = [for (final s in await widget.cards.clozeSiblings(existing)) if (!numbers.contains(s.card.clozeNumber)) s];
@@ -232,8 +246,7 @@ class _CardEditorState extends State<CardEditor> {
           onSelectionChanged: (s) => setState(() => _kind = s.single),
         ),
         const SizedBox(height: 12),
-        _deckField(),
-        const SizedBox(height: 12),
+        if (!widget.draftOnly) ...[_deckField(), const SizedBox(height: 12)],
       ],
       _field('card-editor-front', _front, _cloze ? tr('Text') : tr('Question'), autofocus: true),
       if (_cloze) ...[
@@ -276,11 +289,11 @@ class _CardEditorState extends State<CardEditor> {
         onPopInvokedWithResult: (popped, _) async {
           if (popped) return;
           final navigator = Navigator.of(context);
-          if (await _ask(tr('Discard what you wrote?'), 'Discard')) navigator.pop(false);
+          if (await _ask(tr('Discard what you wrote?'), 'Discard')) navigator.pop();
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(widget.existing == null ? 'New card' : 'Edit card', overflow: TextOverflow.ellipsis),
+            title: Text(widget.draftOnly ? (widget.draft == null ? 'New question' : 'Edit question') : widget.existing == null ? 'New card' : 'Edit card', overflow: TextOverflow.ellipsis),
             actions: [
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 8),

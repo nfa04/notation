@@ -4678,9 +4678,6 @@ const germanTexts = <String, String>{
   // practice exams
   'Practice exam: {name}': 'Probeprüfung: {name}',
   'Practice exam': 'Probeprüfung',
-  'A practice exam needs at least two cards from the notes of this course.': 'Eine Probeprüfung braucht mindestens zwei Karten aus den Notizen dieses Kurses.',
-  'Questions are cards of this course, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.':
-      'Die Fragen sind Karten dieses Kurses, zuerst die, die du am schlechtesten kannst. Du antwortest ohne Hilfe und mit laufender Uhr und bewertest dich danach selbst anhand der Karten.',
   'Questions: {n}': 'Fragen: {n}',
   'Time: {n} minutes': 'Zeit: {n} Minuten',
   'This card was deleted.': 'Diese Karte wurde gelöscht.',
@@ -5270,4 +5267,18 @@ const germanTexts = <String, String>{
   'Free again': 'Wieder freigeben',
   'Nothing is written before you approve the plan. Going back now throws your changes away.': 'Nichts wird geschrieben, bevor du den Plan bestätigst. Wenn du jetzt zurückgehst, gehen deine Änderungen verloren.',
   'Set by you': 'Von dir festgelegt',
+  'Choose or write the questions': 'Fragen auswählen oder schreiben',
+  'None of the questions of this exam are left.': 'Von den Fragen dieser Prüfung ist keine mehr da.',
+  'Practice exam questions': 'Fragen für Probeprüfungen',
+  'Pick cards': 'Karten auswählen',
+  'Rename the practice exam': 'Probeprüfung umbenennen',
+  'Which decks?': 'Welche Stapel?',
+  'Discard the changes to the questions?': 'Änderungen an den Fragen verwerfen?',
+  'Write a question': 'Frage schreiben',
+  'Retake': 'Wiederholen',
+  'Edit questions…': 'Fragen bearbeiten…',
+  'Delete this practice exam?': 'Diese Probeprüfung löschen?',
+  'The exam and its result are deleted on all your devices. The questions you got wrong stay as cards.': 'Die Prüfung und ihr Ergebnis werden auf all deinen Geräten gelöscht. Die falsch beantworteten Fragen bleiben als Karten.',
+  'No course: choose decks…': 'Kein Kurs: Stapel auswählen…',
+  'Questions are cards you already have, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.': 'Die Fragen sind Karten, die du schon hast, zuerst die, die du am schlechtesten kannst. Du antwortest ohne Hilfe und mit laufender Uhr und bewertest dich danach selbst anhand der Karten.',
 };
