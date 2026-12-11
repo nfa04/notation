@@ -230,4 +230,15 @@ void main() {
     expect(built, lessThan(200), reason: 'a loose bound for a slow runner; it is a few ms');
     expect(sw.elapsedMilliseconds, lessThan(200));
   });
+
+  test('a suspended card is never due, and still counts for what is known', () {
+    final card = _card('a', 0, [Recall.again]);
+    final later = _t0.add(const Duration(days: 30));
+    final places = [const Place('a', 0)];
+    expect(MasteryIndex.of([card], const []).dueCardIds(places, later), {card.id});
+    final set = MasteryIndex.of([card], const [], suspended: {card.id});
+    expect(set.dueCardIds(places, later), isEmpty);
+    expect(set.recallAt(places, later).due, 0);
+    expect(set.recallAt(places, later).recall, isNotNull);
+  });
 }

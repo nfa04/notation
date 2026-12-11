@@ -28,8 +28,8 @@ rollup counts each piece of evidence once, however many of its places it matches
   `mock`) and where from. Rows are only ever added, and go with their note. The id is random, so that two devices never make the same one.
 
 A card counts for its source note whichever deck it was moved to; a card written into a deck made by hand has no note and counts
-nowhere. A suspended card is left out of the reviews, but what was answered on it stays evidence (and the card counts of these figures
-still include it).
+nowhere. A suspended card is left out of the reviews, but what was answered on it stays evidence. It is never counted as due (the total
+number of cards still includes it).
 
 ## Recall
 

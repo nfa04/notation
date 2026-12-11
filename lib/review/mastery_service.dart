@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/card_repository.dart';
+import '../data/learning_repository.dart';
 import 'mastery.dart';
 import 'mastery_repository.dart';
 
@@ -53,8 +54,9 @@ class MasteryService extends ChangeNotifier {
         _again = false;
         final c = await cards?.all() ?? const <ReviewCard>[];
         final l = await log?.all() ?? const <MasteryEntry>[];
+        final meta = await cards?.learning.allCardMeta();
         if (_disposed) return;
-        _index = MasteryIndex.of(c, l);
+        _index = MasteryIndex.of(c, l, suspended: {for (final m in meta?.values ?? const <CardMeta>[]) if (m.suspended) m.cardId});
         notifyListeners();
       } while (_again && !_disposed);
     } catch (_) {

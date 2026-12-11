@@ -113,10 +113,13 @@ class MasteryIndex {
   final Fsrs _fsrs;
   final Map<String, _NoteBucket> _notes = {};
 
+  /// Cards set aside: what was answered on them still counts, but they are never due.
+  final Set<String> _suspended;
+
   /// Whether a card's source is a note (not the graph's old cards, pictures, or an Anki deck: those have no place).
   static bool isNoteSource(String source) => source != CardRepository.graphSource && source != CardRepository.pictureSource && !source.startsWith('anki:') && !source.startsWith(CardRepository.handPrefix);
 
-  MasteryIndex.of(Iterable<ReviewCard> cards, Iterable<MasteryEntry> log, {Fsrs? fsrs}) : _fsrs = fsrs ?? Fsrs() {
+  MasteryIndex.of(Iterable<ReviewCard> cards, Iterable<MasteryEntry> log, {Fsrs? fsrs, Set<String> suspended = const {}}) : _fsrs = fsrs ?? Fsrs(), _suspended = suspended {
     for (final c in cards) {
       if (!isNoteSource(c.source)) continue;
       _bucket(c.source, c.card.page).cards.add(c);
@@ -218,7 +221,7 @@ class MasteryIndex {
     for (final b in m.buckets) {
       for (final c in b.cards) {
         cards++;
-        if (c.schedule.isDue(when)) due++;
+        if (c.schedule.isDue(when) && !_suspended.contains(c.id)) due++;
         if (c.schedule.weak) weak++;
         if (!_seen(c.schedule)) unseen++;
       }
@@ -266,7 +269,7 @@ class MasteryIndex {
   List<ReviewCard> cardsAt(Iterable<Place> places) => [for (final b in _match(places).buckets) ...b.cards];
 
   /// The ids of the cards at [places] that are due at [when]: what a review of those places goes through.
-  Set<String> dueCardIds(Iterable<Place> places, DateTime when) => {for (final c in cardsAt(places)) if (c.schedule.isDue(when)) c.id};
+  Set<String> dueCardIds(Iterable<Place> places, DateTime when) => {for (final c in cardsAt(places)) if (c.schedule.isDue(when) && !_suspended.contains(c.id)) c.id};
 
   Mastery forUnit(StudyUnit u, DateTime when) => recallAt(placesOfUnit(u), when);
 
