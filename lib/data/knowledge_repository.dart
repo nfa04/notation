@@ -301,6 +301,12 @@ class KnowledgeRepository {
     ];
   }
 
+  /// The [SavedGraph.uid] of the graph with the number [id].
+  Future<String?> graphUid(int id) async {
+    final rows = await _db.query('saved_graphs', columns: ['uid'], where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : rows.single['uid'] as String;
+  }
+
   Future<String?> loadGraph(int id) async {
     final rows = await _db.query(
       'saved_graphs',

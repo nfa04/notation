@@ -36,7 +36,7 @@ class GraphStudyFacts implements StudyFactSource {
   Future<List<FactSpot>> facts() async {
     await service.refresh();
     final graphs = [for (final g in service.graphs) if (g.mode == 'facts') g];
-    final stamp = Object.hashAll([for (final g in graphs) (g.id, g.updatedAt)]); // (only within this run)
+    final stamp = Object.hashAll([for (final g in graphs) (g.id, g.updatedAt, service.editRevision(g.uid))]); // (only within this run)
     final kept = _kept;
     if (kept != null && kept.stamp == stamp) return kept.facts;
     final out = <FactSpot>[];

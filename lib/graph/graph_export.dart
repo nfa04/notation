@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'graph_model.dart';
 
 /// A graph written out for other tools: as JSON ([graphToJson]) and as a picture ([graphToSvg]). Both are made from the whole graph as
-/// it was kept (not from what the filter of the view shows), and read nothing but the graph and the titles of the notes it is about.
+/// it is shown, with the person's edits (not from what the filter of the view shows), and read nothing but the graph and the titles of the notes it is about.
 
 /// What the JSON says it is, so that a reader can tell it from other JSON.
 const graphJsonFormat = 'notation-graph';
@@ -17,7 +17,7 @@ const graphJsonFormat = 'notation-graph';
 ///   "topics": [ { "id": 0, "label": "...", "size": 12 } ],
 ///   "nodes":  [ { "id": "f12", "type": "fact" | "note" | "topic", "label": "...", "detail": "...", "tag": "Definition",
 ///                 "topic": 0 | null, "note": { "id": "...", "title": "...", "page": 3 }, "x": 10.5, "y": -4, "size": 1.2 } ],
-///   "edges":  [ { "source": "f12", "target": "f13", "type": "similar" | "link" | "member" | "source" | "cites" | "contradicts", "weight": 0.71 } ] }
+///   "edges":  [ { "source": "f12", "target": "f13", "type": "similar" | "link" | "member" | "source" | "cites" | "contradicts" | "user", "weight": 0.71 } ] }
 /// ```
 ///
 /// An edge names its two nodes by `id`. `page` counts from 1; `detail`, `tag` and `note` are left out when a node has none, `topic` is
@@ -129,6 +129,7 @@ String graphToSvg(KnowledgeGraph graph, {required String name}) {
   // lines first, so that the nodes lie over them; a group for each kind keeps the file small
   String stroke(GraphEdge e) => switch (e.kind) {
         GraphEdgeKind.link => 'stroke="#6750a4" stroke-opacity="0.8" stroke-width="2.2"',
+        GraphEdgeKind.user => 'stroke="#386a20" stroke-opacity="0.85" stroke-width="2.2"',
         GraphEdgeKind.cites => 'stroke="#7d5260" stroke-opacity="0.8" stroke-width="2.2"',
         GraphEdgeKind.contradicts => 'stroke="#b3261e" stroke-width="3" stroke-dasharray="6 4"',
         GraphEdgeKind.similar => 'stroke="#1c1b1f" stroke-opacity="${(0.10 + 0.30 * e.weight).clamp(0.0, 1.0).toStringAsFixed(2)}" stroke-width="${(1 + e.weight).toStringAsFixed(2)}"',
