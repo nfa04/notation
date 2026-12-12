@@ -44,26 +44,27 @@ void main() {
     expect(File('${dir.path}/error_log.txt').readAsStringSync(), contains('error number 59'));
   });
 
-  test('off (the default) nothing is written, not even the marker; turning it on is kept for the next start', () async {
-    final off = make(enabled: null);
-    await off.start();
-    await off.record('an error', StackTrace.fromString('#0 x'));
-    await off.flush();
-    expect(off.enabled, isFalse);
-    expect(dir.listSync(), isEmpty);
-    await off.setEnabled(true);
-    expect(File('${dir.path}/running.marker').existsSync(), isTrue);
-    await off.record('now kept', null);
-    expect(File('${dir.path}/error_log.txt').readAsStringSync(), contains('now kept'));
-    // a new run knows the choice, and turning it off takes the entries and the marker away
+  test('on by default; turned off nothing is written, not even the marker, and the choice is kept for the next start', () async {
+    final log = make(enabled: null);
+    await log.start();
+    expect(log.enabled, isTrue);
+    await log.record('kept', null);
+    expect(File('${dir.path}/error_log.txt').readAsStringSync(), contains('kept'));
+    await log.setEnabled(false);
+    expect(log.enabled, isFalse);
+    expect(dir.listSync().whereType<File>().map((f) => f.uri.pathSegments.last).toList(), ['error_log.disabled']);
+    await log.record('not kept', null);
+    await log.flush();
+    expect(File('${dir.path}/error_log.txt').existsSync(), isFalse);
     final next = make(enabled: null);
     await next.start();
-    expect(next.enabled, isTrue);
-    await next.setEnabled(false);
-    expect(dir.listSync().whereType<File>().map((f) => f.uri.pathSegments.last), isEmpty);
-    await next.record('not kept', null);
-    expect(dir.listSync(), isEmpty);
-    expect(ErrorLog(directory: () async => dir, memoryOnly: false).enabled, isFalse);
+    expect(next.enabled, isFalse);
+    expect(File('${dir.path}/running.marker').existsSync(), isFalse);
+    await next.setEnabled(true);
+    expect(File('${dir.path}/running.marker').existsSync(), isTrue);
+    await next.record('kept again', null);
+    expect(File('${dir.path}/error_log.txt').readAsStringSync(), contains('kept again'));
+    expect(ErrorLog(directory: () async => dir, memoryOnly: false).enabled, isTrue);
   });
 
   test('an entry keeps at most 20 lines, and the default cap is 256 KB', () async {
@@ -172,15 +173,12 @@ void main() {
     expect(log.pendingReport, isNull);
   });
 
-  testWidgets('the setting is off at first; turning it on shows the log with share and clear', (tester) async {
+  testWidgets('the setting is on at first; the log shows with share and clear, and turning it off stops it', (tester) async {
     final log = make(enabled: null);
     await tester.runAsync(() => log.start());
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: CrashLogSetting(log: log)))));
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('about-crash-log'))).value, isFalse);
-    expect(find.byKey(const ValueKey('about-crash-log-show')), findsNothing);
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('about-crash-log'))).value, isTrue);
     await tester.runAsync(() async {
-      await tester.tap(find.byType(Switch));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
       await log.record('the failure', StackTrace.fromString('#0 here'));
     });
     await tester.pump();
@@ -200,5 +198,12 @@ void main() {
     });
     await tester.pump();
     expect(File('${dir.path}/error_log.txt').existsSync(), isFalse);
+    await tester.runAsync(() async {
+      await tester.tap(find.byType(Switch));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump();
+    expect(log.enabled, isFalse);
+    expect(find.byKey(const ValueKey('about-crash-log-show')), findsNothing);
   });
 }

@@ -8,8 +8,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../app_version.dart';
 
-/// A small log of the errors the app ran into, kept on the device and nowhere else, and only when the person turned it on ([enabled],
-/// off by default: a switch in the settings, kept as a marker file beside the log so that it is known before anything else starts): two
+/// A small log of the errors the app ran into, kept on the device and nowhere else, unless the person turned it off ([enabled],
+/// on by default: a switch in the settings, kept as a marker file beside the log so that it is known before anything else starts): two
 /// files of at most [maxBytes] each (the current one and the one before), in the app's support folder. Only the text of the error and its stack are written, never what a note says.
 /// Nothing is sent: after a run that ended with errors the person may look at the report, edit it and send it themselves (see
 /// widgets/crash_banner.dart). On the web the entries stay in memory.
@@ -27,11 +27,11 @@ class ErrorLog {
   /// Most lines of an error's text and stack that an entry keeps.
   static const maxEntryLines = 20;
 
-  /// Whether errors are kept; null until [start] looked at the marker file (and then off unless it is there).
+  /// Whether errors are kept; null until [start] looked at the marker file (on unless the file that says it was turned off is there).
   bool? _enabled;
 
-  /// Whether errors are kept (off by default).
-  bool get enabled => _enabled ?? false;
+  /// Whether errors are kept (on by default).
+  bool get enabled => _enabled ?? true;
 
   ErrorLog({Future<Directory> Function()? directory, DateTime Function()? clock, bool? memoryOnly, String Function()? platform, this.maxBytes = 256 * 1024, bool? enabled})
       : _enabled = enabled,
@@ -71,7 +71,7 @@ class ErrorLog {
   Future<File?> get currentFile => _file('error_log.txt');
   Future<File?> get previousFile => _file('error_log.1.txt');
   Future<File?> get _marker => _file('running.marker');
-  Future<File?> get _enabledFile => _file('error_log.enabled');
+  Future<File?> get _enabledFile => _file('error_log.disabled');
 
   /// Turns the log on or off, for good (the choice is kept as a file). Turning it off also empties it.
   Future<void> setEnabled(bool on) async {
@@ -81,10 +81,10 @@ class ErrorLog {
     if (f == null) return;
     try {
       if (on) {
-        await f.writeAsString('on', flush: true);
+        if (await f.exists()) await f.delete();
         if (_markerPath == null) await start();
       } else {
-        if (await f.exists()) await f.delete();
+        await f.writeAsString('off', flush: true);
         cleanExit();
       }
     } catch (e) {
@@ -97,7 +97,7 @@ class ErrorLog {
         try {
           if (_enabled == null) {
             final f = await _enabledFile;
-            _enabled = f != null && await f.exists();
+            _enabled = !(f != null && await f.exists());
           }
           if (!enabled) return;
           final marker = await _marker;

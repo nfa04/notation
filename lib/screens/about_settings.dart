@@ -188,7 +188,7 @@ class _CrashLogSettingState extends State<CrashLogSetting> {
         key: const ValueKey('about-crash-log'),
         contentPadding: EdgeInsets.zero,
         title: Text('Keep a crash log on this device'),
-        subtitle: Text('When something goes wrong, a short note (time, version, the error and where it happened, never what your notes say) is kept in a small file here. Nothing is sent anywhere. Off unless you turn it on.'),
+        subtitle: Text('When something goes wrong, a short note (time, version, the error and where it happened, never what your notes say) is kept in a small file here. Nothing is sent anywhere. You can turn it off here.'),
         value: _log.enabled,
         onChanged: _set,
       ),

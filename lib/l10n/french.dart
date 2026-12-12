@@ -4694,7 +4694,7 @@ const frenchTexts = <String, String>{
   'Copy diagnostics': 'Copier le diagnostic',
   'Clear the log': 'Vider le journal',
   'Keep a crash log on this device': 'Garder un journal des plantages sur cet appareil',
-  'When something goes wrong, a short note (time, version, the error and where it happened, never what your notes say) is kept in a small file here. Nothing is sent anywhere. Off unless you turn it on.': 'Quand quelque chose ne va pas, une courte note (heure, version, l\'erreur et où elle s\'est produite, jamais le contenu de vos notes) est gardée dans un petit fichier ici. Rien n\'est envoyé. Désactivé tant que vous ne l\'activez pas.',
+  'When something goes wrong, a short note (time, version, the error and where it happened, never what your notes say) is kept in a small file here. Nothing is sent anywhere. You can turn it off here.': 'Quand quelque chose ne va pas, une courte note (heure, version, l\'erreur et où elle s\'est produite, jamais le contenu de vos notes) est gardée dans un petit fichier ici. Rien n\'est envoyé. Vous pouvez le désactiver ici.',
   'Crash log': 'Journal des plantages',
   'Share report': 'Partager le rapport',
   'Notation crash report': 'Rapport de plantage de Notation',
