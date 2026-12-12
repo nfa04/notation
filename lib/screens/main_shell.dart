@@ -2091,6 +2091,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           readAloud: _reader,
           speech: _app.speech,
           cards: _app.cards,
+          masteryLog: _cardsOn ? _app.mastery : null,
           bookmarks: _app.bookmarks,
           links: _app.links,
           reminders: _app.reminders,
