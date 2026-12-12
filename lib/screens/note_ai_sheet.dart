@@ -285,7 +285,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         if (size != null && size.read < size.total)
           Text(
             tr('The model reads about {read} of the {total} words of this note at once, so the length counts from that.', {'read': size.read, 'total': size.total}),
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
       ]),
     );

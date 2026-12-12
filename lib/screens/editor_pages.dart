@@ -732,8 +732,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
       top: 12,
       child: Material(
         key: ValueKey('page-controls-$page'),
-        elevation: 3,
-        borderRadius: BorderRadius.circular(_pageSideWidth / 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_pageSideWidth / 2), side: BorderSide(color: scheme.outlineVariant)),
         color: scheme.surface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
@@ -751,7 +750,9 @@ extension _EditorPages on _FixedPageNoteEditorState {
   }
 
   /// The "Pages" menu of the top bar, acting on the page in view.
-  Widget _pagesMenu() {
+  Widget _pagesMenu() => ValueListenableBuilder<bool>(valueListenable: _documentHeld, builder: (_, _, _) => _pagesMenuNow());
+
+  Widget _pagesMenuNow() {
     final page = _visiblePage().$1;
     final document = _isDocumentPage(page);
     return PopupMenuButton<VoidCallback>(

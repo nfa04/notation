@@ -1270,6 +1270,28 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
   final ValueNotifier<bool> _documentThere = ValueNotifier(false);
 
+  /// Whether the written document has anything but white space (which is what holds its page: [_hasDocument]); the page menu follows it,
+  /// as typing does not build the editor.
+  final ValueNotifier<bool> _documentHeld = ValueNotifier(false);
+
+  void _documentHeldChanged() {
+    final held = _documentController.text.trim().isNotEmpty;
+    if (held == _documentHeld.value) return;
+    _documentHeld.value = held;
+    if (held) return;
+    // (the document was taken out: what was worked out for its old text must not stay, or the next text appears on its sheets - blank
+    // pages that only the third mode shows the text on)
+    _docBreaks = const [];
+    _docPieceTops = const [];
+    _documentContentHeight = 0;
+    _writtenSheets = 1;
+    _readPieces
+      ..shown = const []
+      ..whole = false
+      ..working = false;
+    if (mounted) setState(() {});
+  }
+
   /// What the list of pages follows: every change of the text while the text on them is only shown; while it is written, what is typed
   /// is the business of the editor (a key would otherwise build all of the page again around it).
   Listenable get _textChanges => _mode == CanvasInteractionMode.document && _documentAt != null ? _documentThere : _documentController;
@@ -1946,6 +1968,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _titleController = TextEditingController();
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
+    _documentController.addListener(_documentHeldChanged);
     _documentController.addListener(() => _echoesSoon(() => withoutParagraphFormats(_documentController.text)));
     if (widget.ai != null) _assistant = _newAssistant();
     if (widget.collab != null) {
@@ -2604,6 +2627,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
       _documentController.dispose();
       _documentThere.dispose();
+      _documentHeld.dispose();
       _readPieces.dispose();
       _sheetsNear.dispose();
     });
