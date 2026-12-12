@@ -18,6 +18,13 @@ import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
 import 'review_view.dart';
 
+/// The badge of a course whose folder is shared with people: who gave it, or that the person gives it. [owner] is who gave a received share.
+String sharedCourseLabel({required bool given, String owner = ''}) => given
+    ? tr('Shared course · you give it to others; your grades and answers stay yours')
+    : owner.isEmpty
+        ? tr('Shared course · your grades and answers stay yours')
+        : tr('Shared course from {owner} · your grades and answers stay yours', {'owner': owner});
+
 /// A grade as it is written on [scale] (rounded to two places, without zeros at the end).
 String gradeText(GradeScale scale, double grade) {
   final s = grade.toStringAsFixed(scale.step >= 1 ? 0 : 2);
@@ -64,7 +71,10 @@ class CourseHeader extends StatefulWidget {
   /// Studies the course's notes step by step without a plan ("Study now"); null: not offered.
   final VoidCallback? onStudyNow;
 
-  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
+  /// What to say when the folder of the course is shared with people (see [sharedCourseLabel]); null: it is not.
+  final String? shared;
+
+  const CourseHeader({super.key, this.shared, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -200,6 +210,15 @@ class _CourseHeaderState extends State<CourseHeader> {
               child: const Text('Course details'),
             ),
           ]),
+          if (widget.shared case final label?)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(children: [
+                Icon(Symbols.group, size: 16, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(child: Text.verbatim(label, key: const ValueKey('course-shared'), style: quiet)),
+              ]),
+            ),
           if (_lecture case final e?)
             Padding(
               padding: const EdgeInsets.only(top: 8),

@@ -12,6 +12,7 @@ import 'stroke_label.dart';
 import 'rich_text.dart';
 
 export 'brush.dart' show penBrushId, rollerBrushId, Brushes;
+export 'study_tape.dart';
 
 /// The group of something that is in none.
 const String noGroup = '';

@@ -18,7 +18,7 @@ extension _EditorInkTable on _FixedPageNoteEditorState {
     return _tableProbeValue;
   }
 
-  Future<void> _tableFromInk() async {
+  Future<void> _tableFromInk({bool vocabulary = false}) async {
     final strokes = List.of(_selection);
     final page = _selectedStrokePage;
     final messenger = ScaffoldMessenger.of(context);
@@ -33,7 +33,7 @@ extension _EditorInkTable on _FixedPageNoteEditorState {
       messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Reading the writing needs the handwriting model: select some writing and convert it once to download it.'))));
       return;
     }
-    final replace = await _askInkTable(table);
+    final replace = vocabulary ? false : await _askInkTable(table);
     if (replace == null || !mounted) return;
 
     // the cells are read one after the other (with what is being read in the background: one job at a time)
@@ -102,6 +102,10 @@ extension _EditorInkTable on _FixedPageNoteEditorState {
     closeBusy();
     done.dispose();
     if (cancelled || !mounted) return;
+    if (vocabulary) {
+      await _keepVocabulary(vocabularyFromRows(rows), page: page);
+      return;
+    }
     _putInkTable(table, rows, page, replace: replace);
     final notes = [
       for (final (text, params) in table.notes) tr(text, params),

@@ -1491,7 +1491,7 @@ class Brushes {
 
   /// Whether lines drawn with the brush called [id] are writing, to be read as handwriting or maths (a line of a brush that is not
   /// here is drawn as the pen draws it, so it is).
-  static bool writes(String id) => _all[id]?.writing ?? true;
+  static bool writes(String id) => !isTapeBrush(id) && (_all[id]?.writing ?? true);
 
   /// Counts the changes of the brushes there are: lines drawn with a brush that came or went look different, so what was drawn
   /// of them has to be drawn again, and the drawing bar has a different list.

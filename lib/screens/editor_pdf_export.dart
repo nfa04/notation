@@ -4,7 +4,8 @@ part of 'fixed_page_note_editor.dart';
 /// (its note in memory as a scene, the handwriting its reader has read ahead, the dialog and the messages).
 extension _PdfExport on _FixedPageNoteEditorState {
   /// The note as the exports read it: what is held in memory here, so that unsaved changes are in it.
-  ExportScene _exportScene() => ExportScene(
+  ExportScene _exportScene({StudyTapeInExport? tape}) => ExportScene(
+        studyTape: tape ?? (_exportTape ? StudyTapeInExport.hidden : StudyTapeInExport.none),
         noteId: widget.noteId,
         title: _titleController.text,
         isBlank: _isBlank,

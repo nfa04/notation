@@ -441,7 +441,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   final ValueNotifier<String?> _focusedPane = ValueNotifier(_homeKey);
 
   /// New notes from templates (needs the note files, which it keeps templates in).
-  late final TemplateService? _templates = _app.noteFiles == null ? null : TemplateService(_app.repository, _app.noteFiles!, extra: _app.extensions == null ? null : () => extensionTemplates(_app.extensions!));
+  late final TemplateService? _templates = _app.noteFiles == null ? null : TemplateService(_app.repository, _app.noteFiles!, features: _app.features, extra: _app.extensions == null ? null : () => extensionTemplates(_app.extensions!));
 
   int _selectedNavIndex = 0;
 
@@ -1772,6 +1772,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             onNewGraph: _aiOn ? () => _go(tab: _graphKey) : null,
             exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
             examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
+            shares: _app.collab?.nativeShares,
             onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 3:
         return const Center(child: Text('Open a note from the dashboard or create a new one.'));
