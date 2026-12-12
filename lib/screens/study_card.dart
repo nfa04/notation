@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
+import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../markdown/markdown_view.dart';
 import '../models/rich_text.dart';
@@ -52,6 +54,10 @@ class StudyCard extends StatefulWidget {
   /// Takes the keyboard at once (the review does; beside a chat box the typing field keeps it until the card is clicked).
   final bool autofocus;
 
+  /// Set for a card that is answered by typing: says whether what was typed is right. The question has a field to type in and the
+  /// answer says whether it was right; null: the card is turned over as usual.
+  final bool Function(String typed)? typedCheck;
+
   const StudyCard({
     super.key,
     required this.cardKey,
@@ -67,6 +73,7 @@ class StudyCard extends StatefulWidget {
     this.corner,
     this.picture,
     this.autofocus = false,
+    this.typedCheck,
   });
 
   @override
@@ -75,6 +82,34 @@ class StudyCard extends StatefulWidget {
 
 class _StudyCardState extends State<StudyCard> {
   final _focus = FocusNode(debugLabel: 'study card');
+  final _typed = TextEditingController();
+  final _typedFocus = FocusNode(debugLabel: 'typed answer');
+
+  /// What was typed for the card that is shown, and whether it was right (null: nothing was checked yet).
+  String _typedText = '';
+  bool? _typedRight;
+
+  @override
+  void didUpdateWidget(StudyCard old) {
+    super.didUpdateWidget(old);
+    if (old.cardKey != widget.cardKey) {
+      _typed.clear();
+      _typedText = '';
+      _typedRight = null;
+    }
+  }
+
+  /// Checks what was typed and shows the answer.
+  void _checkTyped() {
+    final check = widget.typedCheck;
+    if (check == null || widget.flipped) return;
+    setState(() {
+      _typedText = _typed.text.trim();
+      _typedRight = check(_typedText);
+    });
+    widget.onFlip();
+    _focus.requestFocus();
+  }
 
   /// Which way the last change of card went: the next card comes in from that side.
   int _dir = 1;
@@ -89,6 +124,8 @@ class _StudyCardState extends State<StudyCard> {
 
   @override
   void dispose() {
+    _typed.dispose();
+    _typedFocus.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -98,6 +135,7 @@ class _StudyCardState extends State<StudyCard> {
     final kb = HardwareKeyboard.instance;
     if (kb.isControlPressed || kb.isMetaPressed || kb.isAltPressed) return KeyEventResult.ignored;
     final key = e.logicalKey;
+    if (widget.typedCheck != null && !widget.flipped && _typedFocus.hasFocus) return KeyEventResult.ignored; // (the keys are for the field)
     if (key == LogicalKeyboardKey.space) {
       if (!node.hasPrimaryFocus) return KeyEventResult.ignored; // (a focused button takes the space itself)
       widget.onFlip();
@@ -178,7 +216,23 @@ class _StudyCardState extends State<StudyCard> {
             ),
           ),
           const SizedBox(height: 12),
-          if (front)
+          if (front && widget.typedCheck != null) ...[
+            TextField(
+              key: const ValueKey('typed-answer'),
+              controller: _typed,
+              focusNode: _typedFocus,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _checkTyped(),
+              decoration: InputDecoration(hintText: tr('Type the answer'), border: const OutlineInputBorder(), isDense: true),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: FilledButton(key: const ValueKey('typed-check'), onPressed: _checkTyped, child: Text(tr('Check')))),
+              const SizedBox(width: 8),
+              OutlinedButton(key: const ValueKey('flashcard-flip'), onPressed: widget.onFlip, child: Text(tr('Show the answer'))),
+            ]),
+          ] else if (front)
             FilledButton(
               key: const ValueKey('flashcard-flip'),
               onPressed: widget.onFlip,
@@ -188,7 +242,21 @@ class _StudyCardState extends State<StudyCard> {
                 Text.verbatim('␣', style: TextStyle(fontSize: 12, color: scheme.onPrimary.withValues(alpha: 0.7))),
               ]),
             )
-          else
+          else ...[
+            if (_typedRight != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(children: [
+                  Icon(_typedRight! ? Symbols.check_circle : Symbols.cancel, size: 18, color: _typedRight! ? scheme.primary : scheme.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text.verbatim(
+                      _typedRight! ? tr('Right') : tr('Not quite: you typed {typed}', {'typed': _typedText.isEmpty ? '-' : _typedText}),
+                      key: const ValueKey('typed-result'),
+                    ),
+                  ),
+                ]),
+              ),
             Row(children: [
               for (final (i, r) in widget.ratings.indexed) ...[
                 if (i > 0) const SizedBox(width: 8),
@@ -217,6 +285,7 @@ class _StudyCardState extends State<StudyCard> {
                 ),
               ],
             ]),
+          ],
           if (_keyboard)
             Padding(
               padding: const EdgeInsets.only(top: 8),
