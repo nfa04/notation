@@ -125,8 +125,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('note-ai-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     await settle(tester, () => add.evaluate().isNotEmpty);
     await tester.tap(add);
@@ -160,8 +158,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('note-ai-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     await settle(tester, () => add.evaluate().isNotEmpty);
     await tester.tap(add);
@@ -249,8 +245,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('note-ai-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     await settle(tester, () => add.evaluate().isNotEmpty);
     await tester.tap(add);
