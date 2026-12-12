@@ -84,7 +84,7 @@ void main() {
     expect(find.byKey(const ValueKey('make-open-note-file')), findsOneWidget);
     await tester.tapAt(const Offset(10, 10)); // (closes the menu)
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('More').first);
+    await tester.tap(find.byTooltip('Note actions').first);
     await tester.pumpAndSettle();
     expect(find.text('Save as a file...'), findsOneWidget);
   });
