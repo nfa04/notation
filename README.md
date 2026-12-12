@@ -1176,6 +1176,8 @@ it), tag and conditions on properties (is, contains, is before, is after, is set
 the folder list (*Views*), and *New view of this folder* in a folder's menu makes one. `lib/properties/note_view.dart`, `lib/screens/note_view_screen.dart`.
 The Obsidian importer turns the frontmatter of a page, and the Notion importer the columns of a database row, into properties.
 
+**PowerPoint import.** *Bring your notes from another app* also takes lecture slides (.pptx). Every slide is drawn as a page of a PDF (slide size, background, text boxes with bullets, levels, bold/italic, sizes and colours, PNG and JPEG pictures, simple shapes and lines, tables; the positions of placeholders come from the slide layout and master) and that PDF is imported like any other, so the slides can be written on, selected from and searched. Charts, diagrams and videos become a grey box with their description. The speaker notes go into the note's written document, on an extra page after the slides, one heading per slide. Pure Dart, nothing external is run; the file is read with the usual zip size limits on another isolate. `lib/import/pptx_convert.dart`, `lib/import/pptx_import.dart`.
+
 ## Spaced repetition
 
 *Keep for review* on flashcards (the assistant's, and those made in the graph) puts the cards in a store with a schedule. The schedule is FSRS: it keeps
