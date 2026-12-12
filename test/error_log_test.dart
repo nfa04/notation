@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/screens/about_settings.dart' show CrashLogSetting;
 import 'package:notes/util/error_log.dart';
 import 'package:notes/widgets/crash_banner.dart';
 import 'support/temp_dir.dart';
@@ -10,7 +11,8 @@ void main() {
   late Directory dir;
   var now = DateTime.utc(2026, 11, 30, 10);
   DateTime clock() => now = now.add(const Duration(seconds: 1));
-  ErrorLog make({int maxBytes = 512 * 1024}) => ErrorLog(directory: () async => dir, clock: clock, memoryOnly: false, platform: () => 'testos 1', maxBytes: maxBytes);
+  ErrorLog make({int maxBytes = 256 * 1024, bool? enabled = true}) =>
+      ErrorLog(directory: () async => dir, clock: clock, memoryOnly: false, platform: () => 'testos 1', maxBytes: maxBytes, enabled: enabled);
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('error_log_test');
@@ -42,8 +44,40 @@ void main() {
     expect(File('${dir.path}/error_log.txt').readAsStringSync(), contains('error number 59'));
   });
 
+  test('off (the default) nothing is written, not even the marker; turning it on is kept for the next start', () async {
+    final off = make(enabled: null);
+    await off.start();
+    await off.record('an error', StackTrace.fromString('#0 x'));
+    await off.flush();
+    expect(off.enabled, isFalse);
+    expect(dir.listSync(), isEmpty);
+    await off.setEnabled(true);
+    expect(File('${dir.path}/running.marker').existsSync(), isTrue);
+    await off.record('now kept', null);
+    expect(File('${dir.path}/error_log.txt').readAsStringSync(), contains('now kept'));
+    // a new run knows the choice, and turning it off takes the entries and the marker away
+    final next = make(enabled: null);
+    await next.start();
+    expect(next.enabled, isTrue);
+    await next.setEnabled(false);
+    expect(dir.listSync().whereType<File>().map((f) => f.uri.pathSegments.last), isEmpty);
+    await next.record('not kept', null);
+    expect(dir.listSync(), isEmpty);
+    expect(ErrorLog(directory: () async => dir, memoryOnly: false).enabled, isFalse);
+  });
+
+  test('an entry keeps at most 20 lines, and the default cap is 256 KB', () async {
+    final log = make();
+    await log.record('boom', StackTrace.fromString([for (var i = 0; i < 100; i++) '#$i frame'].join('\n')));
+    final text = File('${dir.path}/error_log.txt').readAsStringSync();
+    expect(text, contains('#18 frame'));
+    expect(text, isNot(contains('#19 frame')));
+    expect(text, contains('[cut]'));
+    expect(ErrorLog().maxBytes, 256 * 1024);
+  });
+
   test('a write that cannot happen does not throw', () async {
-    final log = ErrorLog(directory: () async => throw const FileSystemException('no'), memoryOnly: false);
+    final log = ErrorLog(directory: () async => throw const FileSystemException('no'), memoryOnly: false, enabled: true);
     await log.record('x', null);
     await log.start();
     log.cleanExit();
@@ -92,7 +126,7 @@ void main() {
   });
 
   test('in memory only (the web) nothing is written to disk', () async {
-    final log = ErrorLog(directory: () async => dir, memoryOnly: true);
+    final log = ErrorLog(directory: () async => dir, memoryOnly: true, enabled: true);
     await log.record('x', null);
     expect(dir.listSync(), isEmpty);
     expect(await log.diagnostics(), contains('x'));
@@ -136,5 +170,35 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('crash-banner')), findsNothing);
     expect(log.pendingReport, isNull);
+  });
+
+  testWidgets('the setting is off at first; turning it on shows the log with share and clear', (tester) async {
+    final log = make(enabled: null);
+    await tester.runAsync(() => log.start());
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: CrashLogSetting(log: log)))));
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('about-crash-log'))).value, isFalse);
+    expect(find.byKey(const ValueKey('about-crash-log-show')), findsNothing);
+    await tester.runAsync(() async {
+      await tester.tap(find.byType(Switch));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await log.record('the failure', StackTrace.fromString('#0 here'));
+    });
+    await tester.pump();
+    expect(log.enabled, isTrue);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('about-crash-log-show')));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('crash-log-text')), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byKey(const ValueKey('crash-log-text'))).data, contains('the failure'));
+    expect(find.byKey(const ValueKey('crash-log-share')), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('crash-log-clear')));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump();
+    expect(File('${dir.path}/error_log.txt').existsSync(), isFalse);
   });
 }
