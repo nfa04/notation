@@ -8,8 +8,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../app_version.dart';
 
-/// A small log of the errors the app ran into, kept on the device and nowhere else: two files of at most [maxBytes] each (the current
-/// one and the one before), in the app's support folder. Only the text of the error and its stack are written, never what a note says.
+/// A small log of the errors the app ran into, kept on the device and nowhere else, unless the person turned it off ([enabled],
+/// on by default: a switch in the settings, kept as a marker file beside the log so that it is known before anything else starts): two
+/// files of at most [maxBytes] each (the current one and the one before), in the app's support folder. Only the text of the error and its stack are written, never what a note says.
 /// Nothing is sent: after a run that ended with errors the person may look at the report, edit it and send it themselves (see
 /// widgets/crash_banner.dart). On the web the entries stay in memory.
 ///
@@ -23,8 +24,18 @@ class ErrorLog {
   final String Function() _platform;
   final int maxBytes;
 
-  ErrorLog({Future<Directory> Function()? directory, DateTime Function()? clock, bool? memoryOnly, String Function()? platform, this.maxBytes = 512 * 1024})
-      : _directory = directory ?? getApplicationSupportDirectory,
+  /// Most lines of an error's text and stack that an entry keeps.
+  static const maxEntryLines = 20;
+
+  /// Whether errors are kept; null until [start] looked at the marker file (on unless the file that says it was turned off is there).
+  bool? _enabled;
+
+  /// Whether errors are kept (on by default).
+  bool get enabled => _enabled ?? true;
+
+  ErrorLog({Future<Directory> Function()? directory, DateTime Function()? clock, bool? memoryOnly, String Function()? platform, this.maxBytes = 256 * 1024, bool? enabled})
+      : _enabled = enabled,
+        _directory = directory ?? getApplicationSupportDirectory,
         _clock = clock ?? DateTime.now,
         _memoryOnly = memoryOnly ?? kIsWeb,
         _platform = platform ?? _thisPlatform;
@@ -60,10 +71,35 @@ class ErrorLog {
   Future<File?> get currentFile => _file('error_log.txt');
   Future<File?> get previousFile => _file('error_log.1.txt');
   Future<File?> get _marker => _file('running.marker');
+  Future<File?> get _enabledFile => _file('error_log.disabled');
+
+  /// Turns the log on or off, for good (the choice is kept as a file). Turning it off also empties it.
+  Future<void> setEnabled(bool on) async {
+    _enabled = on;
+    if (!on) await clear();
+    final f = await _enabledFile;
+    if (f == null) return;
+    try {
+      if (on) {
+        if (await f.exists()) await f.delete();
+        if (_markerPath == null) await start();
+      } else {
+        await f.writeAsString('off', flush: true);
+        cleanExit();
+      }
+    } catch (e) {
+      debugPrint('The choice of the error log could not be kept: $e');
+    }
+  }
 
   /// Looks at the marker of the run before and writes this run's marker. Never throws.
   Future<void> start() => _serial(() async {
         try {
+          if (_enabled == null) {
+            final f = await _enabledFile;
+            _enabled = !(f != null && await f.exists());
+          }
+          if (!enabled) return;
           final marker = await _marker;
           if (marker == null) return;
           DateTime? since;
@@ -103,10 +139,17 @@ class ErrorLog {
 
   /// Notes an error. Returns at once; the write happens in turn after the ones before. Never throws.
   Future<void> record(Object error, StackTrace? stack, {String? context}) {
+    if (_enabled == false) return Future.value();
     String text;
     try {
       final at = _clock().toUtc().toIso8601String();
-      var body = '$error\n${stack ?? ''}'.trimRight();
+      var lines = '$error\n${stack ?? ''}'.trimRight().split('\n');
+      var cutLines = false;
+      if (lines.length > maxEntryLines) {
+        lines = lines.sublist(0, maxEntryLines);
+        cutLines = true;
+      }
+      var body = lines.join('\n') + (cutLines ? '\n[cut]' : '');
       if (body.length > maxBytes ~/ 4) body = '${body.substring(0, maxBytes ~/ 4)}\n[cut]';
       text = '$entryMark$at v$_versionText ${_platform()}${context == null ? '' : ' [$context]'}\n$body\n';
     } catch (_) {
@@ -114,6 +157,7 @@ class ErrorLog {
     }
     return _serial(() async {
       try {
+        if (!enabled) return; // (not looked at yet, or turned off while this waited)
         if (_memoryOnly) {
           _memory.add(text);
           var size = _memory.fold<int>(0, (a, b) => a + b.length);

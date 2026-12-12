@@ -2,6 +2,10 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'advanced_section.dart';
 import 'package:flutter/services.dart';
+import 'dart:io' show File;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../util/error_log.dart';
 
@@ -65,6 +69,8 @@ class AboutSettings extends StatelessWidget {
           messenger?.showSnackBar(SnackBar(content: Text('Copied')));
         },
       ),
+      const SizedBox(height: 8),
+      const CrashLogSetting(),
       AdvancedSection(children: [
       const SizedBox(height: 8),
       OutlinedButton.icon(
@@ -112,5 +118,87 @@ class _UpdateCheckSetting extends StatelessWidget {
         ]);
       },
     );
+  }
+}
+
+/// "Keep a crash log on this device": off unless turned on. What it holds can be looked at, shared by the person themselves, and cleared;
+/// nothing is ever sent by the app (see [ErrorLog]).
+class CrashLogSetting extends StatefulWidget {
+  /// The log shown (the app's own by default).
+  final ErrorLog? log;
+
+  const CrashLogSetting({super.key, this.log});
+
+  @override
+  State<CrashLogSetting> createState() => _CrashLogSettingState();
+}
+
+class _CrashLogSettingState extends State<CrashLogSetting> {
+  ErrorLog get _log => widget.log ?? ErrorLog.instance;
+
+  Future<void> _set(bool on) async {
+    await _log.setEnabled(on);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _share(String report) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final file = File(p.join((await getTemporaryDirectory()).path, 'notation-crash-report.txt'));
+      await file.writeAsString(report, flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/plain')], subject: tr('Notation crash report')));
+    } catch (_) {
+      // (no way to share a file here: the text goes to the clipboard, to be pasted where it is wanted)
+      await Clipboard.setData(ClipboardData(text: report));
+      messenger?.showSnackBar(SnackBar(content: Text('Copied')));
+    }
+  }
+
+  Future<void> _show() async {
+    final report = await _log.diagnostics();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Crash log'),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(child: SelectableText(report, key: const ValueKey('crash-log-text'), style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('crash-log-clear'),
+            onPressed: () async {
+              await _log.clear();
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: Text('Clear'),
+          ),
+          TextButton(key: const ValueKey('crash-log-share'), onPressed: () => _share(report), child: Text('Share report')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SwitchListTile.adaptive(
+        key: const ValueKey('about-crash-log'),
+        contentPadding: EdgeInsets.zero,
+        title: Text('Keep a crash log on this device'),
+        subtitle: Text('When something goes wrong, a short note (time, version, the error and where it happened, never what your notes say) is kept in a small file here. Nothing is sent anywhere. You can turn it off here.'),
+        value: _log.enabled,
+        onChanged: _set,
+      ),
+      if (_log.enabled)
+        OutlinedButton.icon(
+          key: const ValueKey('about-crash-log-show'),
+          icon: const Icon(Symbols.bug_report),
+          label: Text('Crash log'),
+          onPressed: _show,
+        ),
+    ]);
   }
 }
