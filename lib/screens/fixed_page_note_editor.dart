@@ -246,6 +246,10 @@ import 'collab_ui.dart';
 import 'color_wheel_dialog.dart';
 import 'document_sheet.dart';
 import 'document_sheets.dart';
+import '../app_services.dart';
+import '../navigation_requests.dart';
+import '../review/focus.dart';
+import 'focus_widgets.dart';
 import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
@@ -609,6 +613,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Makes the microphone for recording while writing (the lecture button); null: the one of this system.
   final MicRecorder Function()? lectureMic;
 
+  /// Where a lecture note's recording is offered from (see `NavigationRequests.offerRecording`); null: never.
+  final NavigationRequests? navigation;
+
   /// Opens another note at a page (zero-based); without it [onOpenNote] is used and the page is ignored.
   final void Function(String noteId, int? page)? onOpenNoteAt;
 
@@ -667,6 +674,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.audio,
     this.soundPlayer,
     this.lectureMic,
+    this.navigation,
     this.onTrigger,
     this.onOpenNoteAt,
     this.inkIdle = const Duration(milliseconds: 2500),
@@ -1907,6 +1915,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @override
   void initState() {
     super.initState();
+    _listenForRecordingOffer();
     unawaited(DocumentImages.init().catchError((Object _) {}));
     _pageScroll.addListener(_schedulePrefetch);
     _pageScroll.addListener(_announceView);
@@ -2040,6 +2049,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// button), where each element was written in the recordings and the lines lit at this moment of the sound that plays.
   late final _audio = AudioController(makePlayer: () => widget.soundPlayer?.call() ?? SoundPlayer(), recordingOf: _recordingOfFile, onLit: _litChanged);
   SoundPlayer? get _soundPlayer => _audio.player;
+  StreamSubscription<String>? _recordingOfferSub;
   LectureRecorder? get _lecture => _audio.lecture;
   set _lecture(LectureRecorder? v) => _audio.lecture = v;
   Map<String, SoundPoint> get _soundMarks => _audio.marks;
@@ -2486,6 +2496,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _recordingOfferSub?.cancel();
     _mouseMenu.remove();
     _pdfContentTimer?.cancel();
     _audio.dispose();
@@ -2681,6 +2692,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
          Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (AppScope.maybeOf(context)?.focus case final focus?) FocusChip(focus: focus),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),
         actions: [

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../app_services.dart';
 import '../data/card_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -12,6 +13,8 @@ import '../review/grades.dart';
 import '../review/mastery_service.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../review/mock_exam.dart';
+import '../review/timetable.dart';
+import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
 import 'review_view.dart';
 
@@ -127,6 +130,30 @@ class _CourseHeaderState extends State<CourseHeader> {
     });
   }
 
+  /// "Timetable" (the weekly slots of the course) and, on a day it has a slot, "Today's lecture note".
+  Widget _timetableRow(BuildContext context, AppServices app) => ListenableBuilder(
+        listenable: app.timetable!,
+        builder: (context, _) {
+          final table = app.timetable!.of(widget.course.folderId);
+          final today = table?.occurrencesOn(_now()) ?? const <Occurrence>[];
+          return Wrap(children: [
+            TextButton.icon(
+              key: const ValueKey('course-timetable'),
+              onPressed: () => showTimetableEditor(context, app.timetable!, widget.course.folderId, templates: app.repository),
+              icon: const Icon(Symbols.calendar_view_week),
+              label: const Text('Timetable'),
+            ),
+            if (today.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey('course-lecture-note'),
+                onPressed: () => openLectureNote(app.repository, app.navigation, app.timetable!, today.first, templates: lectureTemplates(app)),
+                icon: const Icon(Symbols.edit_note),
+                label: const Text("Open today's lecture note"),
+              ),
+          ]);
+        },
+      );
+
   /// The decks of this course, as the learning hub has them.
   Future<Set<String>> _decksHere(CardRepository cards) async => courseDecks(await cards.decks(), widget.course.folderId, widget.noteIds);
 
@@ -179,6 +206,7 @@ class _CourseHeaderState extends State<CourseHeader> {
               child: Text.verbatim(tr('Next lecture: {when}', {'when': '${l.formatMediumDate(e.start)}, ${l.formatTimeOfDay(TimeOfDay.fromDateTime(e.start))}'}),
                   key: const ValueKey('course-next-lecture'), style: quiet),
             ),
+          if (AppScope.maybeOf(context) case final app? when app.timetable != null) _timetableRow(context, app),
           if (widget.onStudyNow != null)
             Align(
               alignment: AlignmentDirectional.centerStart,

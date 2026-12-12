@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
+import '../app_services.dart';
+import '../review/focus.dart';
+import 'focus_widgets.dart';
+
 import '../data/card_repository.dart';
 import '../data/note_file.dart';
 import '../l10n/language.dart';
@@ -238,8 +242,12 @@ class GuidedSession extends StatefulWidget {
   final GuidedSteps steps;
   final DateTime Function()? clock;
 
+  /// What a focus stretch started from the session is for (the focus timer button shows where the app has one).
+  final FocusPlace focusPlace;
+
   const GuidedSession({
     super.key,
+    this.focusPlace = const FocusPlace(),
     required this.title,
     required this.run,
     required this.planner,
@@ -437,6 +445,7 @@ class _GuidedSessionState extends State<GuidedSession> {
       appBar: AppBar(
         title: Text.verbatim(widget.title, maxLines: 2),
         actions: [
+          if (AppScope.maybeOf(context)?.focus case final focus?) ...[FocusChip(focus: focus), FocusStartButton(focus: focus, place: widget.focusPlace)],
           PopupMenuButton<String>(
             key: const ValueKey('guided-routines'),
             tooltip: tr('Routine'),

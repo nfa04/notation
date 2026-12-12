@@ -13,6 +13,9 @@ import 'scan/ocr_service.dart';
 import 'shortcuts/shortcut_service.dart';
 import 'review/mastery_repository.dart';
 import 'review/course.dart';
+import 'review/focus.dart';
+import 'screens/focus_widgets.dart';
+import 'review/timetable.dart';
 import 'review/mock_paper.dart';
 import 'review/study_calendar.dart';
 import 'review/study_material_reader.dart';
@@ -356,6 +359,8 @@ Future<void> _start() async {
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
+  final focus = FocusService(settings);
+  final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
   final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id))
     ..lockedNotes = (() => LockedStudy.closedNotes(db))
     ..noteRepository = repository;
@@ -452,8 +457,11 @@ Future<void> _start() async {
   final eventRepository = EventRepository(db);
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
-    ..eventAlarms = ((from, to) => localEventAlarms(eventRepository, from, to));
+    ..eventAlarms = ((from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)]);
   eventRepository.changes.listen((_) => unawaited(reminders.reconcile())); // (an event with alarms was made, moved or deleted)
+  planner.focusMinutes = focus.log.minutesForSession; // (the minutes of the focus timer count as time spent in a session)
+  focus.announce = (end) => announceFocusPhase(end, reminders, navigation);
+  timetable.addListener(() => unawaited(reminders.reconcile())); // (a course asked for reminders before its slots)
   planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
   final ai = AiService(settings: settings, providers: [summaryModel, cloudModel]);
   // turning AI off also lets go of the models in memory
@@ -605,6 +613,8 @@ Future<void> _start() async {
     await Future.wait([
       step('The citations', citations.load),
       step('The courses', courses.load),
+      step('The focus timer', focus.load),
+      step('The timetables', timetable.load),
       // the plans, then what needs them: the calendar mirror (its first run keeps the to-dos of study sessions off the calendar)
       // and the reminders (a session's to-do is announced at the session's start)
       step('The study plans', () async {
@@ -679,6 +689,8 @@ Future<void> _start() async {
       mastery: mastery,
       planner: planner,
       courses: courses,
+      focus: focus,
+      timetable: timetable,
       papers: PaperReader(db),
       tags: tags,
       bookmarks: bookmarks,

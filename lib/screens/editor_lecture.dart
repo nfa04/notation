@@ -120,6 +120,31 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     );
   }
 
+  /// A lecture note opened from the timetable asks for the offer of a recording (a message with a button; the recording starts only when
+  /// the button is pressed).
+  void _listenForRecordingOffer() {
+    final nav = widget.navigation;
+    if (nav == null) return;
+    _recordingOfferSub = nav.recordingOffers.listen((id) {
+      if (id == widget.noteId) unawaited(_offerRecording());
+    });
+    if (nav.recordingOffered(widget.noteId)) unawaited(_offerRecording());
+  }
+
+  Future<void> _offerRecording() async {
+    final nav = widget.navigation;
+    await _ready.future;
+    if (!mounted || nav == null || !nav.recordingOffered(widget.noteId)) return;
+    nav.recordingOfferDone(widget.noteId);
+    if (widget.audio == null || _lecture != null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      key: const ValueKey('record-offer'),
+      content: Text(tr('Record this lecture? Each line you write is tied to the moment of the sound.')),
+      duration: const Duration(seconds: 20),
+      action: SnackBarAction(label: tr('Start recording'), onPressed: () => unawaited(_startLecture())),
+    ));
+  }
+
   Future<void> _startLecture() async {
     // (the recorder is taken at once, before the microphone is open: a second press meanwhile starts no second one, which would go
     // on recording unseen; _lecture is null again only when a recording is over)

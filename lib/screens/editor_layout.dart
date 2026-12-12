@@ -162,6 +162,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (!_infinite && _on(Feature.present)) _presentButton(),
       if (widget.audio != null && _on(Feature.audio)) _audioButton(),
       if (widget.audio != null && _on(Feature.audio)) _lectureButton(),
+      if (AppScope.maybeOf(context)?.focus case final focus?) FocusStartButton(focus: focus, placeNow: () => FocusPlace(noteId: widget.noteId, page: _infinite ? null : _penPage)),
       if (widget.ai != null && _on(Feature.translate)) _translateButton(),
       if (widget.reminders != null && _on(Feature.reminders))
         IconButton(

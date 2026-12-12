@@ -10,6 +10,8 @@ import '../data/card_repository.dart';
 import '../graph/study.dart' show StudyFact;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../app_services.dart';
+import '../review/focus.dart';
 import '../review/study_generate.dart';
 import '../review/study_material.dart';
 import '../review/study_practice.dart';
@@ -18,6 +20,7 @@ import '../review/study_progress.dart';
 import '../review/session_flow.dart';
 import 'study_progress_widgets.dart';
 import '../review/study_schedule.dart';
+import 'focus_widgets.dart';
 import 'guided_session.dart';
 import 'guided_questions.dart';
 import 'guided_steps.dart';
@@ -198,6 +201,13 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     if (mounted) Navigator.pop(context);
   }
 
+  /// What a focus stretch started here is for: this session of the plan, its first part and the note of that part.
+  FocusPlace _focusPlace(StudyPlanEntry plan, BookedSession s) {
+    final unitId = s.session.items.map((i) => i.unitId).whereType<String>().firstOrNull;
+    final unit = unitId == null ? null : plan.units.where((u) => u.id == unitId).firstOrNull;
+    return FocusPlace(planId: plan.id, sessionKey: s.key, unitId: unitId, noteId: unit?.noteId, page: unit?.fromPage);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: _planner,
@@ -213,6 +223,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
           if (_step == _Step.work && session.report == null && !_asList) return _guided(plan, session);
           return Scaffold(
             appBar: AppBar(title: Text.verbatim(session.title, maxLines: 2), actions: [
+              if (AppScope.maybeOf(context)?.focus case final focus?) ...[FocusChip(focus: focus), FocusStartButton(focus: focus, place: _focusPlace(plan, session))],
               if (_step == _Step.work && session.report == null)
                 IconButton(key: const ValueKey('session-guided'), tooltip: tr('Step by step'), icon: const Icon(Symbols.route), onPressed: () => _showAsList(false)),
             ]),
@@ -231,6 +242,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
 
   Widget _guided(StudyPlanEntry plan, BookedSession s) => GuidedSession(
         title: s.title,
+        focusPlace: _focusPlace(plan, s),
         run: _run,
         planner: _planner,
         routine: plan.routine,
