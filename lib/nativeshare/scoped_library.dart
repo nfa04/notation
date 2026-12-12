@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../devicesync/sync_library.dart';
 import 'share_model.dart';
 import 'share_scope.dart';
+import 'shared_extras.dart';
 
 /// The library as one share sees it: the shared note, or the shared folder with what is below it, and nothing else. It is what the
 /// sync of a shared folder (`FolderSync`) is given in place of the whole library, so that the same engine - newer replaces older, a
@@ -33,8 +34,11 @@ class ScopedSyncLibrary extends SyncLibrary {
   @override
   bool get sendsIncremental => false;
 
+  /// What a shared folder that is a course carries besides its notes (null: nothing; see [SharedExtras]).
+  final SharedExtras? extras;
+
   // ignore: use_super_parameters
-  ScopedSyncLibrary(SyncLibrary base, this.scope, {this.targetFolderId}) : super.sharing(base);
+  ScopedSyncLibrary(SyncLibrary base, this.scope, {this.targetFolderId, this.extras}) : super.sharing(base);
 
   /// What the last [plan] allowed: notes and folders that are not part of the share yet but may be taken in now.
   final Set<String> _mayNotes = {}, _mayFolders = {};
@@ -50,7 +54,7 @@ class ScopedSyncLibrary extends SyncLibrary {
           if (scope.currentNotes.contains(n.id))
             n.withMarksOf(participants.contains),
       ],
-      const [],
+      [...?await extras?.outgoing()],
       [
         for (final t in all.tombs)
           if ((t.kind == 'note' && scope.hasNote(t.id)) || (t.kind == 'folder' && scope.hasFolder(t.id))) t,
@@ -103,7 +107,7 @@ class ScopedSyncLibrary extends SyncLibrary {
     final told = SyncManifest(
       [for (final f in theirs.folders) if (folders.contains(f.id)) f],
       [for (final n in theirs.notes) if (notes.contains(n.id)) n],
-      const [],
+      [for (final s in theirs.settings) if (extras?.accepts(s.key) ?? false) s],
       [
         for (final t in theirs.tombs)
           if ((t.kind == 'note' && scope.hasNote(t.id)) || (t.kind == 'folder' && scope.hasFolder(t.id))) t,
@@ -160,9 +164,11 @@ class ScopedSyncLibrary extends SyncLibrary {
     await super.deleteFolder(id, at: at);
   }
 
-  /// A shared place never has settings.
+  /// A shared place never has settings, but for the few that belong to a shared course ([SharedExtras]), each checked again when taken.
   @override
-  Future<void> applySetting(SyncSettingValue s) async {}
+  Future<void> applySetting(SyncSettingValue s) async {
+    await extras?.take(s);
+  }
 
   /// Whether the share is of a note ([ShareKind.note]) or a folder.
   ShareKind get kind => scope.kind;

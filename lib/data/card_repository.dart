@@ -351,6 +351,10 @@ class CardRepository {
     return {for (final r in rows) r['deck'] as String: (r['n'] as num).toInt()};
   }
 
+  /// What says what the cards of the deck [group] are (never how well they are known), as [CardRepository] sees the deck, for [db].
+  static Future<List<Map<String, Object?>>> contentIn(Database db, String group) => db.rawQuery(
+      'SELECT c.id AS id, c.front AS front, c.back AS back, c.page AS page, c.kind AS kind, c.media AS media FROM $_joined WHERE $_deckOf = ? ORDER BY c.created_at, c.rowid', [group]);
+
   /// The ids of the cards that are in the deck [group] now.
   Future<List<String>> cardIdsIn(String group) async =>
       [for (final r in await _db.rawQuery('SELECT c.id AS id FROM $_joined WHERE $_deckOf = ? ORDER BY c.created_at, c.rowid', [group])) r['id'] as String];

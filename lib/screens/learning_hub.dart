@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
+import '../nativeshare/native_share_service.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/repo_changes.dart';
@@ -77,6 +78,9 @@ class LearningHub extends StatefulWidget {
   /// What a practice exam can use besides the cards (see [startMockExam]).
   final ExamTools examTools;
 
+  /// Sharing with people, for sharing decks; null: not offered.
+  final NativeShareService? shares;
+
   const LearningHub({
     super.key,
     required this.repository,
@@ -96,6 +100,7 @@ class LearningHub extends StatefulWidget {
     this.onNewGraph,
     this.exams,
     this.examTools = const ExamTools(),
+    this.shares,
   });
 
   @override
@@ -295,7 +300,7 @@ class _LearningHubState extends State<LearningHub> {
             onShowTopicInGraph: widget.onShowTopicInGraph,
             defaultGraphId: widget.defaultGraphId,
             clock: widget.clock),
-        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt),
+        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt, shares: widget.shares),
         _HubTab.quizzes => HubQuizzesTab(repository: widget.repository, scope: scope, cards: widget.cards, courses: widget.courses, masteryLog: widget.masteryLog, graphs: widget.graphs, clock: widget.clock),
         _HubTab.exams => HubExamsTab(
             repository: widget.repository,

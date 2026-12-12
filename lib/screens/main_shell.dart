@@ -1758,6 +1758,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             onNewGraph: _aiOn ? () => _go(tab: _graphKey) : null,
             exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
             examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
+            shares: _app.collab?.nativeShares,
             onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 3:
         return const Center(child: Text('Open a note from the dashboard or create a new one.'));

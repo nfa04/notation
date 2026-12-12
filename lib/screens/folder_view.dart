@@ -59,6 +59,7 @@ import 'study_session_screen.dart' show OpenNoteAt;
 import '../review/mastery_service.dart';
 import '../review/mock_exam.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
+import '../nativeshare/share_model.dart';
 import 'course_header.dart';
 
 /// Folder tree on the left, the notes of the selected folder on the right.
@@ -699,6 +700,14 @@ class _FolderViewState extends State<FolderView> {
 
   // ---- UI ------------------------------------------------------------------
 
+  /// What the course header says when the folder is shared with people through a cloud service; null: it is not.
+  String? _sharedCourseLabel(String? folderId) {
+    for (final s in widget.collab?.nativeShares?.shares ?? const <NativeShare>[]) {
+      if (s.kind == ShareKind.folder && s.state == ShareState.active && s.rootId == folderId) return sharedCourseLabel(given: s.outgoing, owner: s.owner);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final collab = widget.collab;
@@ -1123,6 +1132,7 @@ class _FolderViewState extends State<FolderView> {
       if ((_inRealFolder ? widget.courses?.of(_scope) : null) case final course?)
         CourseHeader(
           key: ValueKey('course-$_scope'),
+          shared: _sharedCourseLabel(_scope),
           course: course,
           courses: widget.courses!,
           noteIds: [for (final n in _notes) if (n.folderId != null && _subtreeOf(_scope).contains(n.folderId)) n.id],

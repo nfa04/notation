@@ -15,6 +15,7 @@ import 'scoped_library.dart';
 import 'share_live.dart' show ParticipantRecord;
 import 'share_model.dart';
 import 'share_scope.dart';
+import 'shared_extras.dart';
 
 /// What is at the top of a shared folder: that it is a share of Notation, and what it is about. Whoever receives the share reads it
 /// before anything else, and takes nothing from a folder that does not have one.
@@ -156,6 +157,9 @@ class SharedFolderSync {
   final SettingsRepository settings;
   final String deviceId, deviceName;
 
+  /// How the person who gives the share is called to the people it is given to (said in the decks); null: the name of the device.
+  final String? deviceOwnerName;
+
   /// The public key of this device, told to the others in the participants' file (what a live session checks the proof against).
   final Uint8List? deviceKey;
   final List<Duration> retryDelays;
@@ -174,6 +178,7 @@ class SharedFolderSync {
     required this.deviceId,
     required this.deviceName,
     this.deviceKey,
+    this.deviceOwnerName,
     this.retryDelays = const [Duration(seconds: 1), Duration(seconds: 4), Duration(seconds: 10)],
     this.maxAge = const Duration(minutes: 10),
   });
@@ -264,7 +269,7 @@ class SharedFolderSync {
         place: '${share.providerId}/${share.place}',
       );
 
-  ScopedSyncLibrary _library(List<SyncPeer> peers) => ScopedSyncLibrary(library, _scope(), targetFolderId: share.targetFolderId)
+  ScopedSyncLibrary _library(List<SyncPeer> peers) => ScopedSyncLibrary(library, _scope(), targetFolderId: share.targetFolderId, extras: share.kind == ShareKind.folder ? SharedExtras(db: db, settings: settings, root: share.rootId, gives: share.outgoing, ownerName: deviceOwnerName ?? deviceName, fromName: share.owner) : null)
     ..participants = {deviceId, for (final p in peers) p.id};
 
   // ---- the quick way: ask what changed before reading anything
