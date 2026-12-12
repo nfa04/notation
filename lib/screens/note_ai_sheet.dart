@@ -200,6 +200,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         title: widget.title,
         onBack: () => setState(() => _open = null),
         onAgain: () => _make(open, again: true),
+        lengthPicker: open == NoteAiKind.summary ? _lengthPicker() : null,
         onEdit: () => _write(open),
         onAddText: widget.onAddText,
         onAddTask: widget.onAddTask,
@@ -270,7 +271,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
             ? tr('About {n} words', {'n': words})
             : tr('About {n} words ({p} % of the note)', {'n': words, 'p': percent});
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(72, 0, 16, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(tr('Length of the next summary'), style: Theme.of(context).textTheme.labelMedium)),
@@ -349,7 +350,10 @@ class _Viewer extends StatelessWidget {
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
 
-  const _Viewer({required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
+  /// The length slider, for a summary that can be made again.
+  final Widget? lengthPicker;
+
+  const _Viewer({this.lengthPicker, required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +372,7 @@ class _Viewer extends StatelessWidget {
         ]),
       ),
       const Divider(height: 1),
+      if (lengthPicker != null) lengthPicker!,
       Expanded(
         child: switch (kind) {
           // (a text written by hand that has no slide or no task is shown as it is)
