@@ -29,11 +29,13 @@ class SummaryLengthSlider extends StatelessWidget {
       builder: (context, t, _) {
         final basis = size?.read ?? 0;
         final words = NoteAi.summaryWordsAt(t, basis);
-        final percent = basis == 0 ? 0 : (words * 100 / basis).round();
+        // (the share is of the whole note, as the person counts it, not of the part the model reads)
+        final whole = size?.total ?? 0;
+        final percent = whole == 0 ? 0 : (words * 100 / whole).round();
         // (a note that is read as a few words only — its text is not read yet, or it has none — has no share worth showing)
         final label = words <= NoteAi.minSummaryWords + 20
             ? tr('A few sentences')
-            : basis == 0 || percent > 100
+            : whole == 0 || percent > 100
                 ? tr('About {n} words', {'n': words})
                 : tr('About {n} words ({p} % of the note)', {'n': words, 'p': percent});
         final s = size;
