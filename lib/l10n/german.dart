@@ -5364,4 +5364,6 @@ const germanTexts = <String, String>{
   'More formatting: paragraph, lists, what can be put in the text, review': 'Mehr Formatierung: Absatz, Listen, Einfügen, Überarbeiten',
   'Select, draw or document': 'Auswählen, Zeichnen oder Dokument',
   'Insert, page and other tools of the note': 'Einfügen, Seite und weitere Werkzeuge der Notiz',
+  'Page view: the sheets as they print': 'Seitenansicht: die Blätter wie im Druck',
+  'Text view: the text at its real size': 'Textansicht: der Text in echter Größe',
 };

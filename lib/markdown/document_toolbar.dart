@@ -139,6 +139,9 @@ class DocumentToolbar extends StatelessWidget {
   /// What stands before the row of a phone (the button of the note's other tools).
   final Widget? leading;
 
+  /// The button that changes between the text view and the page view (a phone's row).
+  final Widget? viewButton;
+
   const DocumentToolbar(
       {super.key,
       required this.controller,
@@ -151,7 +154,8 @@ class DocumentToolbar extends StatelessWidget {
       this.vertical = false,
       this.phone = false,
       this.sheet = false,
-      this.leading});
+      this.leading,
+      this.viewButton});
 
   /// The same bar as the sheet of a phone.
   DocumentToolbar asSheet() => DocumentToolbar(
@@ -620,6 +624,7 @@ class DocumentToolbar extends StatelessWidget {
                   child: Row(children: [styleMenu, sizeMenu, ...parts[1]]),
                 ),
               ),
+              ?viewButton,
               button(Symbols.more_horiz, 'More formatting: paragraph, lists, what can be put in the text, review', () => _openSheet(context), key: const ValueKey('doc-more')),
             ]),
           ),

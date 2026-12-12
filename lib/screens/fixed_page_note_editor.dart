@@ -1362,6 +1362,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The tools that stand in the drawing row of a phone (null: the ones that are there until the person chooses; saved as draw_phone_pins).
   List<String>? _phonePins;
 
+  /// The person chose the page view for the written document on a phone, where the text view is the one that is shown (see [_textView]).
+  bool _pageViewChosen = false;
+
   /// How steady the line is kept (0: the pen as it is, 1: a long string; saved with the settings), and the stabiliser of the line
   /// being drawn.
   double _stabiliserStrength = 0;
@@ -2666,10 +2669,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
                   ..._toolsOverSurface(),
-                  PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
+                  if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
                   if (_echoes.isNotEmpty && !_echoHidden) PositionedDirectional(start: 8, bottom: 8, end: 56, child: _echoChip()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
-                  if (!_infinite)
+                  if (!_infinite && !_textView)
                   PositionedDirectional(
                     end: 0,
                     top: 0,

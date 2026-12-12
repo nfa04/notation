@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/features/feature.dart';
+import 'package:notes/screens/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -225,12 +226,38 @@ void main() {
       });
     }
 
+    for (final (name, size) in const [('phone 390x844', Size(390, 844)), ('small phone 360x640', Size(360, 640))]) {
+      testWidgets('the text is shown at its real size on $name, and the page view is one tap away', (tester) async {
+        await _open(tester, size);
+        await tester.ensureVisible(find.text('Document'));
+        await tester.tap(find.text('Document'));
+        await tester.pumpAndSettle();
+        final view = find.byKey(const ValueKey('text-view'));
+        expect(view, findsOneWidget);
+        // the sheet is as wide as the screen: a line of text is 16 units in 16 dp, not shrunk with an A4 sheet of 800 units
+        final sheet = find.descendant(of: view, matching: find.byType(DocumentSheet));
+        expect(tester.getSize(sheet).width, size.width);
+        expect(tester.getSize(view).height, greaterThan(size.height * 0.5));
+        // the page view is the sheet shrunk to the screen, and the same button brings the text view back
+        await tester.tap(find.byKey(const ValueKey('doc-view-toggle')));
+        await tester.pumpAndSettle();
+        expect(view, findsNothing);
+        expect(find.byType(DocumentSheet), findsOneWidget);
+        expect(tester.getSize(find.byType(DocumentSheet)).width, 800);
+        await tester.tap(find.byKey(const ValueKey('doc-view-toggle')));
+        await tester.pumpAndSettle();
+        expect(view, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('the wide bar is as it was', (tester) async {
       await _open(tester, const Size(1000, 800));
       await tester.ensureVisible(find.text('Document'));
       await tester.tap(find.text('Document'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('doc-phone-row')), findsNothing);
+      expect(find.byKey(const ValueKey('text-view')), findsNothing);
       expect(find.byKey(const ValueKey('doc-style')), findsOneWidget);
     });
   });

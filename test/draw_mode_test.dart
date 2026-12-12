@@ -57,9 +57,16 @@ void main() {
       expect(find.byTooltip('Eraser (drawings only)'), findsOneWidget);
 
       // the page list is the same one as before (not rebuilt), and back again
-      await tester.ensureVisible(find.text('Select'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Select'));
+      if (find.text('Select').evaluate().isEmpty) {
+        // (on a phone Draw has a slim bar, and the mode is changed in its menu)
+        await tester.tap(find.byKey(const ValueKey('mode-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mode-item-selectText')));
+      } else {
+        await tester.ensureVisible(find.text('Select'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Select'));
+      }
       await tester.pumpAndSettle();
       expect(find.byTooltip('Eraser (drawings only)'), findsNothing);
       expect(find.byType(CustomScrollView), findsOneWidget);

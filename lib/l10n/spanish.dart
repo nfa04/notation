@@ -5266,4 +5266,6 @@ const spanishTexts = <String, String>{
   'More formatting: paragraph, lists, what can be put in the text, review': 'Más formato: párrafo, listas, inserciones, revisión',
   'Select, draw or document': 'Seleccionar, dibujar o documento',
   'Insert, page and other tools of the note': 'Insertar, página y otras herramientas de la nota',
+  'Page view: the sheets as they print': 'Vista de página: las hojas como se imprimen',
+  'Text view: the text at its real size': 'Vista de texto: el texto a su tamaño real',
 };

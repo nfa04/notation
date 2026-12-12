@@ -5266,4 +5266,6 @@ const italianTexts = <String, String>{
   'More formatting: paragraph, lists, what can be put in the text, review': 'Altra formattazione: paragrafo, elenchi, inserimenti, revisione',
   'Select, draw or document': 'Seleziona, disegna o documento',
   'Insert, page and other tools of the note': 'Inserisci, pagina e altri strumenti della nota',
+  'Page view: the sheets as they print': 'Vista pagina: i fogli come in stampa',
+  'Text view: the text at its real size': 'Vista testo: il testo a grandezza reale',
 };

@@ -5266,4 +5266,6 @@ const frenchTexts = <String, String>{
   'More formatting: paragraph, lists, what can be put in the text, review': 'Plus de mise en forme : paragraphe, listes, insertions, révision',
   'Select, draw or document': 'Sélectionner, dessiner ou document',
   'Insert, page and other tools of the note': 'Insérer, page et autres outils de la note',
+  'Page view: the sheets as they print': 'Vue page : les feuilles comme à l\'impression',
+  'Text view: the text at its real size': 'Vue texte : le texte à sa taille réelle',
 };

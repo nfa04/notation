@@ -70,10 +70,25 @@ extension _EditorLookup on _FixedPageNoteEditorState {
   /// where the keyboard begins), and sheets for the groups that are less used.
   Widget? _documentPhoneRow() => FollowingToolbar(controller: _documentController, builder: (context) => _documentToolbar(context, phone: true));
 
+  /// Changes between the text view and the page view of the written document on a phone; null where there is only the page view.
+  Widget? _textViewButton() {
+    final onText = _textView;
+    // (the page view is the only one where something lies over the text, or the screen is as wide as the sheet)
+    if (!onText && !_pageViewChosen) return null;
+    return IconButton(
+      key: const ValueKey('doc-view-toggle'),
+      tooltip: tr(onText ? 'Page view: the sheets as they print' : 'Text view: the text at its real size'),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      icon: Icon(onText ? Symbols.article : Symbols.subject, size: 20),
+      onPressed: () => setState(() => _pageViewChosen = onText),
+    );
+  }
+
   DocumentToolbar _documentToolbar(BuildContext context, {required bool phone}) => DocumentToolbar(
         vertical: !phone,
         phone: phone,
         leading: phone ? _noteToolsButton() : null,
+        viewButton: phone ? _textViewButton() : null,
         controller: _documentController,
         onSolve: _on(Feature.solve) ? () => _solveIn(_documentController) : null,
         onTable: _on(Feature.tables) ? _insertTable : null,
