@@ -1,0 +1,62 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_service.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfrx/pdfrx.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/fake_model.dart';
+import 'support/native_libs.dart';
+
+void main() {
+  setUpAll(AppDatabase.initFfi);
+  final pdfium = pdfiumLibrary();
+  Future<void> settle(WidgetTester tester, [bool Function()? done]) async {
+    for (var i = 0; i < 40 && !(done?.call() ?? false); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  }
+  testWidgets('a long summary added to the written document after a long PDF (several sheets) is shown in Select and Draw, not only in the document mode', skip: !pdfium.existsSync(), (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Pdfrx.pdfiumModulePath = pdfium.absolute.path;
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('pz_');
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      id = await repo.createNote(title: 'L');
+      final doc = pw.Document();
+      for (var i = 0; i < 14; i++) { doc.addPage(pw.Page(build: (_) => pw.Text('slide $i'))); }
+      final file = File('${dir.path}/s.pdf')..writeAsBytesSync(await doc.save());
+      final note = (await repo.loadNote(id))!;
+      note.pdfName = 's.pdf'; note.pdfPath = file.path; note.pdfPageCount = 14;
+      await repo.saveNote(note);
+    });
+    final model = FakeModel()..respond = (_) => 'Cells divide.\n\n${[for (var i = 0; i < 70; i++) 'Paragraph $i of a long summary that fills sheets of the written document one after the other.'].join('\n\n')}';
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [model]))));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('assistant-button')));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    final add = find.byKey(const ValueKey('note-ai-add-text'));
+    await settle(tester, () => add.evaluate().isNotEmpty);
+    await tester.tap(add);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('add-target-document')));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('Select'));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Cells divide.', findRichText: true), findsWidgets, reason: 'drawn on its page, far down a long PDF, in Select');
+    await tester.tap(find.text('Draw'));
+    await settle(tester);
+    expect(find.textContaining('Cells divide.', findRichText: true), findsWidgets, reason: 'and in Draw');
+  });
+}
