@@ -45,6 +45,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       // boxes are not editable in document mode: show them rendered
       if (_mode == CanvasInteractionMode.document) {
         _activeSelectedBox = null;
+        _documentToViewedPage();
+        if (!_isBlank && !_infinite) _onWrittenPages = _nativePages.contains(_visiblePage().$1);
         if (_pdfEditable) unawaited(_openPdfEditor());
       }
     });
