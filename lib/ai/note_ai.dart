@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../automations/note_sorter.dart';
@@ -85,8 +87,16 @@ class NoteAi {
     if (provider == null) throw StateError(tr('No AI provider is set up.'));
 
     final prompt = _prompt(kind, passages);
-    var text = await provider.complete(prompt.$1, maxTokens: prompt.$2, onPartial: onPartial, cancel: cancel);
-    if (cancel?.cancelled ?? false) throw StateError(tr('(stopped)'));
+    final stop = cancel ?? AiCancel();
+    var text = await provider.complete(prompt.$1, maxTokens: prompt.$2, onPartial: onPartial, cancel: stop);
+    // an answer that ran into its limit is asked for again with room for twice as much; if it still does, what is half written at
+    // its end is left out, so that no sentence stops in the middle
+    if (stop.cutOff && !stop.cancelled) {
+      stop.cutOff = false;
+      text = await provider.complete(prompt.$1, maxTokens: prompt.$2 * 2, onPartial: onPartial, cancel: stop);
+      if (stop.cutOff && !stop.cancelled) text = withoutLastPiece(text);
+    }
+    if (stop.cancelled) throw StateError(tr('(stopped)'));
     text = text.trim();
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
     final problem = _check(kind, text);
@@ -117,6 +127,16 @@ class NoteAi {
   Future<void> write(String noteId, NoteAiKind kind, String text, {NoteAiRow? from}) => from != null
       ? editNoteAi(_notes, from, text)
       : _notes.keepAi(NoteAiRow(noteId: noteId, kind: kind.id, content: text.trim(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
+
+  /// [text] without its last, unfinished line, or - when it is a single paragraph - without the sentence at its end.
+  @visibleForTesting
+  static String withoutLastPiece(String text) {
+    final t = text.trimRight();
+    final line = t.lastIndexOf('\n');
+    if (line > 0) return t.substring(0, line).trimRight();
+    final end = t.lastIndexOf(RegExp(r'[.!?](?=\s|$)'));
+    return end > 0 ? t.substring(0, end + 1) : t;
+  }
 
   static (AiPrompt, int) _prompt(NoteAiKind kind, String passages) {
     final values = {'passages': passages, 'count': '6'};
