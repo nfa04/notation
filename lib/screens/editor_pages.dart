@@ -751,7 +751,9 @@ extension _EditorPages on _FixedPageNoteEditorState {
   }
 
   /// The "Pages" menu of the top bar, acting on the page in view.
-  Widget _pagesMenu() {
+  Widget _pagesMenu() => ValueListenableBuilder<bool>(valueListenable: _documentHeld, builder: (_, _, _) => _pagesMenuNow());
+
+  Widget _pagesMenuNow() {
     final page = _visiblePage().$1;
     final document = _isDocumentPage(page);
     return PopupMenuButton<VoidCallback>(
