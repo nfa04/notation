@@ -221,7 +221,9 @@ void main() {
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
 
-      await tester.longPress(find.text('Alpha'));
+      await tester.tap(find.byKey(const ValueKey('select-notes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alpha'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('selection-export')));
       await tester.pumpAndSettle();
