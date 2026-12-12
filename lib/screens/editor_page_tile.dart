@@ -635,7 +635,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: ActiveInkPainter(() => _activeAt(pageIndex, stacking), repaint: _inkTick, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, alongside: () => _symmetryCopies),
+                  painter: ActiveInkPainter(() => _activeAt(pageIndex, stacking), repaint: _inkTick, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, alongside: () => _symmetryCopies, tail: _inkTail),
                   size: Size(_paperWidth, pageHeight),
                 ),
               ),
@@ -864,6 +864,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     // (a line begun beside the edge of a ruler begins on it)
                     if (_snapper != null && _snapper!.following) _currentActiveStroke!.points[0] = _snapper!.apply(event.localPosition).point;
                     _startSymmetry(_currentActiveStroke!, _symmetryCentre(pageHeight));
+                    _startPredictor(event, pressure);
                     _shapeStart = event.localPosition;
                     _connectFrom = _connecting ? _connectHitAt(pageIndex, event.localPosition) : null;
                     _connectOver = null;
@@ -901,6 +902,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   if (_erasesWith(event)) {
                     if (_currentActiveStroke != null) {
                       _currentActiveStroke = null;
+                      _predictor = null;
                       _inkTick.value++; // (its layer shows it no more)
                     }
                     return _eraseAt(pageIndex, event.localPosition);
@@ -925,6 +927,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     if (_shape == ShapeTool.freehand) {
                       // (with the stabiliser the line trails the pen on a string, and a wobble of the pen inside it shows nothing)
                       final at = _stabiliser == null ? event.localPosition : _stabiliser!.follow(event.localPosition);
+                      _predictor?.add(event.localPosition, event.timeStamp, pressure: _lastPressure);
                       // a point closer than about half a pixel to the last one shows nothing new
                       if (at == null) return;
                       final guided = _guided(stroke, at,); // (along the edge of a ruler, or the way of a perspective drawing)
@@ -969,6 +972,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                   final stroke = _currentActiveStroke;
                   _currentActiveStroke = null;
+                  _predictor = null;
                   final copies = _symmetryCopies; // (the repeats of the line join the page with it, or are dropped with it)
                   _symmetryCopies = [];
                   if (stroke != null && _stabiliser != null && _shape == ShapeTool.freehand && _travel >= 6) {
@@ -1145,6 +1149,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     ));
                   }
                   _currentActiveStroke = null;
+                  _predictor = null;
                   _inkTick.value++; // (see the lifting of the pen)
                   _lassoPath = null;
                   _draggingStroke = false;

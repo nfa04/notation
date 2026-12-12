@@ -75,6 +75,28 @@ class StylusSettingsCard extends StatelessWidget {
           const SizedBox(height: 8),
           PenTestPad(settings: settings),
         ],
+        SwitchListTile.adaptive(
+          key: const ValueKey('stylus-predict'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Predict ink'),
+          subtitle: const Text('Shows the line a little ahead of the pen tip, so that it trails less. Only while the pen moves; nothing predicted is saved.'),
+          value: settings.predict,
+          onChanged: settings.setPredict,
+        ),
+        if (settings.predict)
+          Row(children: [
+            const Text('How far ahead'),
+            Expanded(
+              child: Slider.adaptive(
+                key: const ValueKey('stylus-predict-frames'),
+                value: settings.predictFrames,
+                max: 2,
+                divisions: 8,
+                label: '${settings.predictFrames}',
+                onChanged: settings.setPredictFrames,
+              ),
+            ),
+          ]),
         const SizedBox(height: 4),
         _choice<BarrelAction>('Button on the side of the pen (held down)', 'stylus-barrel', BarrelAction.values, settings.barrel, (b) => b.label, settings.setBarrel),
         const SizedBox(height: 12),

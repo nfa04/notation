@@ -783,12 +783,36 @@ class ActiveInkPainter extends CustomPainter {
   /// The lines drawn together with the one (its repeats, when drawing with symmetry).
   final List<DrawingStroke> Function()? alongside;
 
-  ActiveInkPainter(this.stroke, {required Listenable repaint, this.pressureSensitivity = 0.6, this.alongside}) : super(repaint: repaint);
+  /// Where the pen is expected to go next (see `ink_predictor.dart`), or null: painted as a continuation of the line, on a copy of it
+  /// that lives for this paint only. The line itself never gets these points.
+  final ({List<Offset> points, List<int>? pressures})? Function()? tail;
+
+  ActiveInkPainter(this.stroke, {required Listenable repaint, this.pressureSensitivity = 0.6, this.alongside, this.tail}) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = stroke();
-    if (s != null) paintStrokes(canvas, [s, ...?alongside?.call()], pressureSensitivity);
+    var s = stroke();
+    if (s == null) return;
+    final t = tail?.call();
+    if (t != null && t.points.isNotEmpty && s.points.isNotEmpty) s = withTail(s, t.points, t.pressures);
+    paintStrokes(canvas, [s, ...?alongside?.call()], pressureSensitivity);
+  }
+
+  /// A copy of [s] with [points] (and their [pressures]) after its own; [s] is not touched.
+  static DrawingStroke withTail(DrawingStroke s, List<Offset> points, List<int>? pressures) {
+    final pr = s.pressures;
+    return DrawingStroke(
+      id: s.id,
+      color: s.color,
+      width: s.width,
+      points: [...s.points, ...points],
+      author: s.author,
+      dash: s.dash,
+      fill: s.fill,
+      pressures: pr == null ? null : [...pr, for (var i = 0; i < points.length; i++) pressures != null && i < pressures.length ? pressures[i] : (pr.isEmpty ? 128 : pr.last)],
+      brush: s.brush,
+      layer: s.layer,
+    );
   }
 
   @override
