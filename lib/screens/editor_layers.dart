@@ -65,7 +65,7 @@ extension _EditorLayers on _FixedPageNoteEditorState {
     final s = _currentActiveStroke, settings = widget.stylus;
     if (settings == null || !settings.fastInk || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     if (s == null || event.kind != PointerDeviceKind.stylus || _shape != ShapeTool.freehand || _highlighter || _tapeOn) return;
-    if (s.brush != penBrushId || _activeDrawTool != null || _stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
+    if (s.color.a < 1 || s.brush != penBrushId || _activeDrawTool != null || _stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
     if (FastInk.available == null) {
       unawaited(FastInk.check()); // (this line is the Flutter one; the next may be native)
       return;
