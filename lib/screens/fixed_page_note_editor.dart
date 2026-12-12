@@ -71,6 +71,7 @@ import '../ai/cloze.dart' show clozeAround;
 import '../ai/note_ai.dart';
 import '../algebra/calculator.dart';
 import '../algebra/checker.dart';
+import '../algebra/math_hint.dart';
 import '../algebra/latex_parser.dart' show normalizeLatex;
 import '../algebra/logic.dart' show looksLogical;
 import '../algebra/truth_table.dart';
@@ -244,6 +245,7 @@ import 'collab_ui.dart';
 import 'color_wheel_dialog.dart';
 import 'document_sheet.dart';
 import 'document_sheets.dart';
+import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/grammar.dart';
@@ -350,6 +352,7 @@ part 'editor_neaten.dart';
 part 'editor_ora_export.dart';
 part 'editor_board.dart';
 part 'editor_semantics.dart';
+part 'editor_math_hint.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -581,6 +584,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Flashcards kept for spaced repetition; null: not offered.
   final CardRepository? cards;
 
+  /// What quizzes showed of what is known (a mistake in maths that needed the corrected line is kept in it); null: nothing is kept.
+  final MasteryRepository? masteryLog;
+
   /// The bookmarked pages and the notes that link here (the Outline in the top bar); null: not offered.
   final BookmarkRepository? bookmarks;
   final LinkRepository? links;
@@ -651,6 +657,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.readAloud,
     this.speech,
     this.cards,
+    this.masteryLog,
     this.bookmarks,
     this.links,
     this.reminders,
@@ -1211,6 +1218,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Future<void>? _pdfEditWork; // (the edit being made, if any: the editor stays open until it is done)
   final Map<int, List<PdfEditObject>> _pdfEditObjects = {};
   final Set<int> _pdfEditLoading = {};
+  final Map<String, int> _hintLevels = {}; // (how far the hints of a wrong line of maths went, while the note is open; see editor_math_hint.dart)
   (int, PdfEditObject)? _pdfEditSelected;
   (int, PdfEditObject, TextEditingController, FocusNode)? _pdfInline;
   ({String family, double factor, TextStyle style})? _pdfInlineFit;

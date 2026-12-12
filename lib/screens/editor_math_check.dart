@@ -366,6 +366,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
                       ]),
                     ] else ...[
                       ..._markBody(edit.text, c, withIcon: true),
+                      ..._mathHelp(i, m.page, latex, c, keys[i]),
                       if (i > 0 && latex[i - 1] != null && c.isProblem && c.expected == null) ...[
                         const SizedBox(height: 8),
                         Opacity(opacity: 0.6, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('The line above:'), style: theme.textTheme.labelMedium), _formula(latex[i - 1]!)])),
@@ -475,6 +476,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
                           children: [
                             if (latex[i] == null) Text(tr('A line could not be read'), style: Theme.of(context).textTheme.bodyMedium),
                             ..._markBody(edits[i].text, checks[i], showRead: false, doubtful: checks[i].isProblem && readsOtherwise(latex, i, otherReadings(i))),
+                            if (!(checks[i].isProblem && readsOtherwise(latex, i, otherReadings(i)))) ..._mathHelp(i, page, latex, checks[i], keys?[i] ?? 'p$page:$i'),
                             const SizedBox(height: 12),
                             _correctionField(edits[i], (v) => edit(i, v, setSheet), key: ValueKey('math-check-edit-$i')),
                             _formula(edits[i].text),

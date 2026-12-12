@@ -70,6 +70,21 @@ enum Reason {
   units,
 }
 
+/// The numbers that show a mistake: the point where the two things that should be equal were tried ([at], empty for plain numbers) and
+/// what each of them came to there. [left] is the earlier thing (the line above, or the left side), [right] the later one.
+class Evidence {
+  final Map<String, double> at;
+  final double left, right;
+
+  /// For the step between two equations: 1 when [at] solves the line above but not this line, 2 when it solves this line but not the line
+  /// above (then [left] and [right] are what the two lines give there, as one side minus the other: 0 for the one it solves).
+  final int solves;
+
+  const Evidence(this.at, this.left, this.right, {this.solves = 0});
+
+  static Evidence? _of(_Diff? d) => d == null || d.at == null || d.left == null || d.right == null ? null : Evidence({for (final e in d.at!.entries) if (!e.key.startsWith('‹')) e.key: e.value}, d.left!, d.right!);
+}
+
 /// What is known about one line of maths.
 class LineCheck {
   /// Whether the line (or the step to it from the line above) is right; null when there is nothing to say (an
@@ -86,7 +101,10 @@ class LineCheck {
   /// LaTeX of what the line works out to, for a line that ends with `=` and waits for its result.
   final String? answer;
 
-  const LineCheck({this.verdict, this.reason, this.expected, this.counter, this.answer});
+  /// The numbers behind [counter], when it comes from trying two expressions at a point (null otherwise).
+  final Evidence? evidence;
+
+  const LineCheck({this.verdict, this.reason, this.expected, this.counter, this.answer, this.evidence});
 
   static const nothing = LineCheck();
 
@@ -198,7 +216,7 @@ LineCheck? _worse(LineCheck? a, LineCheck? b) {
   final first = _rank(b.verdict) > _rank(a.verdict) ? b : a;
   final other = identical(first, a) ? b : a;
   if (first.answer != null || other.answer == null) return first;
-  return LineCheck(verdict: first.verdict, reason: first.reason, expected: first.expected, counter: first.counter, answer: other.answer);
+  return LineCheck(verdict: first.verdict, reason: first.reason, expected: first.expected, counter: first.counter, answer: other.answer, evidence: first.evidence);
 }
 
 // ---- reading a line ----
@@ -672,6 +690,7 @@ LineCheck? _checkOwn(_Statement st, Map<String, MExpr> names) {
               reason: Reason.arithmetic,
               expected: numberTex(x),
               counter: '${numberTex(x)} \\neq ${numberTex(y)}',
+              evidence: Evidence(const {}, x, y),
             ));
       }
       continue;
@@ -691,7 +710,7 @@ LineCheck? _checkOwn(_Statement st, Map<String, MExpr> names) {
           result,
           (q - 1).abs() <= 0.01
               ? const LineCheck(verdict: Verdict.rounded)
-              : LineCheck(verdict: Verdict.wrong, reason: Reason.identity, expected: _simplified(a), counter: _example(d)));
+              : LineCheck(verdict: Verdict.wrong, reason: Reason.identity, expected: _simplified(a), counter: _example(d), evidence: Evidence._of(d)));
       continue;
     }
     // sides that mix letters and numbers, or use other letters, are an equation or a formula, not a claim
@@ -707,6 +726,7 @@ LineCheck? _checkOwn(_Statement st, Map<String, MExpr> names) {
           reason: Reason.identity,
           expected: _simplified(a),
           counter: _example(d),
+          evidence: Evidence._of(d),
         ));
   }
   return result;
@@ -768,7 +788,7 @@ LineCheck? _notationClaim(String head, String claimedSource) {
       if (diff == null) return null;
       return diff.equal
           ? const LineCheck(verdict: Verdict.right)
-          : LineCheck(verdict: Verdict.wrong, reason: Reason.derivative, expected: _simplified(d), counter: _example(diff));
+          : LineCheck(verdict: Verdict.wrong, reason: Reason.derivative, expected: _simplified(d), counter: _example(diff), evidence: Evidence._of(diff));
     case CalcKind.integrate:
       if (n.lower == null || n.upper == null) {
         // the derivative of the result has to be what was integrated (whatever the constant)
@@ -782,6 +802,7 @@ LineCheck? _notationClaim(String head, String claimedSource) {
           reason: Reason.integral,
           expected: anti == null ? null : '${latexOf(anti)} + C',
           counter: _example(diff),
+          evidence: Evidence._of(diff),
         );
       }
       final value = _definiteIntegral(n);
@@ -919,7 +940,7 @@ LineCheck? _sameThing(Expr a, Expr b, {required Reason reason}) {
     final x = evaluate(a, const {}), y = evaluate(b, const {});
     if (!x.isFinite || !y.isFinite) return null;
     if (_close(x, y, 1e-9)) return const LineCheck(verdict: Verdict.right);
-    return LineCheck(verdict: Verdict.wrong, reason: reason, expected: numberTex(x), counter: '${numberTex(x)} \\neq ${numberTex(y)}');
+    return LineCheck(verdict: Verdict.wrong, reason: reason, expected: numberTex(x), counter: '${numberTex(x)} \\neq ${numberTex(y)}', evidence: Evidence(const {}, x, y));
   }
   final d = _compare(a, b);
   if (d == null) return null;
@@ -931,7 +952,7 @@ LineCheck? _sameThing(Expr a, Expr b, {required Reason reason}) {
     final other = va.length > vb.length ? b : a;
     if (!_isConstant(alone) || freeVariables(other).isNotEmpty && !_isConstant(other)) return null;
   }
-  return LineCheck(verdict: Verdict.wrong, reason: reason, expected: _simplified(a), counter: _example(d));
+  return LineCheck(verdict: Verdict.wrong, reason: reason, expected: _simplified(a), counter: _example(d), evidence: Evidence._of(d));
 }
 
 /// Whether [e] has the same value wherever it can be worked out.
@@ -972,10 +993,17 @@ LineCheck? _equationStep(List<(Expr, Expr)> before, List<(Expr, Expr)> now, {boo
     if (lost.isEmpty && extra.isEmpty) return const LineCheck(verdict: Verdict.right);
     if (implication && lost.isEmpty) return const LineCheck(verdict: Verdict.right);
     String values(List<double> rs) => rs.map((r) => '$v = ${numberTex(r)}').join(r' \;\text{or}\; ');
-    if (implication) return LineCheck(verdict: Verdict.wrong, reason: Reason.notImplied, expected: values(lost));
-    if (extra.isEmpty) return LineCheck(verdict: Verdict.lost, reason: Reason.lostSolution, expected: values(lost));
-    if (lost.isEmpty) return LineCheck(verdict: Verdict.widened, reason: Reason.extraSolution, expected: values(extra));
-    return LineCheck(verdict: Verdict.wrong, reason: Reason.step, expected: values(rootsBefore));
+    // (the equation of one line as one side minus the other, at a solution of the other line)
+    Evidence rootOf(double r, int who) {
+      final at = {v: r};
+      final x = evaluate(fs.first, at), y = evaluate(gs.first, at);
+      return Evidence(at, x.isFinite ? x : 0, y.isFinite ? y : 0, solves: who);
+    }
+
+    if (implication) return LineCheck(verdict: Verdict.wrong, reason: Reason.notImplied, expected: values(lost), evidence: rootOf(lost.first, 1));
+    if (extra.isEmpty) return LineCheck(verdict: Verdict.lost, reason: Reason.lostSolution, expected: values(lost), evidence: rootOf(lost.first, 1));
+    if (lost.isEmpty) return LineCheck(verdict: Verdict.widened, reason: Reason.extraSolution, expected: values(extra), evidence: rootOf(extra.first, 2));
+    return LineCheck(verdict: Verdict.wrong, reason: Reason.step, expected: values(rootsBefore), evidence: rootOf(lost.isNotEmpty ? lost.first : extra.first, lost.isNotEmpty ? 1 : 2));
   }
 
   // several letters: a line that solves for one letter has to satisfy the line above
@@ -989,7 +1017,7 @@ LineCheck? _equationStep(List<(Expr, Expr)> before, List<(Expr, Expr)> now, {boo
       if (check == null) return null;
       return check.equal
           ? const LineCheck(verdict: Verdict.right)
-          : LineCheck(verdict: Verdict.wrong, reason: Reason.notSolution, counter: _example(check));
+          : LineCheck(verdict: Verdict.wrong, reason: Reason.notSolution, counter: _example(check), evidence: Evidence._of(check));
     }
   }
   return null;
@@ -1135,4 +1163,15 @@ String? answerFor(String latex) {
   } catch (_) {
     return null;
   }
+}
+
+/// What a line of maths sets side by side (`2x + 3 = 7` gives `2x + 3` and `7`), from its last statement, and whether that statement goes on
+/// from the line above (it began with `=`); null when the line is not that (an inequality, logic, a list of solutions, matrices, no maths).
+({List<String> parts, bool lead})? sidesOf(String raw) {
+  final matrices = <MatrixLiteral>[];
+  final segments = _guard(() => _segments(raw, matrices));
+  if (segments == null || segments.isEmpty || matrices.isNotEmpty) return null;
+  final st = _guard(() => _Statement.parse(segments.last.$1, matrices));
+  if (st == null || st.relation != null || st.logic != null || st.isList || st.chains.isEmpty || st.modulus != null) return null;
+  return (parts: st.first.parts, lead: st.lead);
 }
