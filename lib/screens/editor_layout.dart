@@ -714,6 +714,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
                       ]),
               ),
             ),
+            if (ruler == 0 && _canShapePages) _pageSideControls(index, math.max(4.0, pageLeft - _pageSideWidth - 6)),
             if (ruler > 0)
               Positioned(
                 left: math.max(0.0, pageLeft - VerticalMarginRuler.width),
