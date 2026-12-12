@@ -1358,6 +1358,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<ToolbarProfile> _toolbarProfiles = [];
   String? _activeToolbarProfile;
 
+  /// This device keeps its own toolbars (the setting toolbarScopeKey): they are saved under keys that are not synced.
+  bool _toolbarPerDevice = false;
+
   /// Lines drawn nearly straight come out straight (a setting, on by default).
   bool _straighten = true;
 
@@ -1366,6 +1369,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The draw bar shows its rarely used tools (guides, stabiliser, symmetry, onion skin, straightening, clearing the page, a plot).
   bool _moreTools = false;
+
+  /// The tools that stand in the drawing row of a phone (null: the ones that are there until the person chooses; saved as draw_phone_pins).
+  List<String>? _phonePins;
+
+  /// The person chose the page view for the written document on a phone, where the text view is the one that is shown (see [_textView]).
+  bool _pageViewChosen = false;
 
   /// How steady the line is kept (0: the pen as it is, 1: a long string; saved with the settings), and the stabiliser of the line
   /// being drawn.
@@ -2606,11 +2615,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // (the title and the buttons share one line everywhere there is room: the buttons scroll sideways when they are too many)
     // (on a phone the buttons are one line that scrolls sideways under the title)
     final phone = _phoneBars;
+    final slim = _slimPhoneBars;
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
       child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: Scaffold(
-      appBar: AppBar(
+      appBar: _FingerBar(
+        theme: phone ? _fingerTheme(context) : null,
+        child: AppBar(
         toolbarHeight: phone ? 48 : kToolbarHeight,
         // on a phone the note has the whole screen, so the way back to the notes is here
         leading: widget.onLeave != null && MediaQuery.sizeOf(context).width < 600
@@ -2649,14 +2661,15 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
           if (_openBesideButton() case final beside?) _focusGroup(2, beside),
+          if (slim) _focusGroup(2, _modeMenuButton()),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
-        bottom: phone && buttons.isNotEmpty
+        bottom: phone && buttons.isNotEmpty && !slim
             ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _focusGroup(3, _buttonStrip(buttons, key: const ValueKey('top-strip'))))
             : null,
-      ),
+      )),
       // formatting bar for whatever Markdown is being edited right now
-      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, bars), null => null },
+      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, phone ? Theme(data: _fingerTheme(context), child: bars) : bars), null => null },
       body: _withDrawBar(
         Column(
           children: [
@@ -2667,10 +2680,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
                   ..._toolsOverSurface(),
-                  PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
+                  if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
                   if (_echoes.isNotEmpty && !_echoHidden) PositionedDirectional(start: 8, bottom: 8, end: 56, child: _echoChip()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
-                  if (!_infinite)
+                  if (!_infinite && !_textView)
                   PositionedDirectional(
                     end: 0,
                     top: 0,
@@ -2741,4 +2754,17 @@ class _ElementDrag {
   final Offset grab;
 
   _ElementDrag(this.pointer, this.element, this.grab);
+}
+
+/// An app bar in a theme of its own (null: as it is), which stays an app bar for the Scaffold: it asks for the height of what it holds.
+class _FingerBar extends StatelessWidget implements PreferredSizeWidget {
+  final ThemeData? theme;
+  final PreferredSizeWidget child;
+  const _FingerBar({required this.theme, required this.child});
+
+  @override
+  Size get preferredSize => child.preferredSize;
+
+  @override
+  Widget build(BuildContext context) => theme == null ? child : Theme(data: theme!, child: child);
 }

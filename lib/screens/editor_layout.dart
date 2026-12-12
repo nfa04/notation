@@ -59,14 +59,14 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           IconButton(
             key: const ValueKey('undo-any'),
             tooltip: tr('Undo'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: _barDensity,
             icon: const Icon(Symbols.undo_rounded, size: 20),
             onPressed: _undoStack.canUndo ? _undoDrawing : null,
           ),
           IconButton(
             key: const ValueKey('redo-any'),
             tooltip: tr('Redo'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: _barDensity,
             icon: const Icon(Symbols.redo_rounded, size: 20),
             onPressed: _undoStack.canRedo ? _redoDrawing : null,
           ),
@@ -82,7 +82,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     return IconButton(
       key: const ValueKey('open-beside'),
       tooltip: below ? tr('Open another note below this one') : tr('Open another note beside this one'),
-      visualDensity: VisualDensity.compact,
+      visualDensity: _barDensity,
       icon: Icon(below ? Symbols.horizontal_split : Symbols.vertical_split, size: 20),
       onPressed: _chooseNoteBeside,
     );
@@ -164,7 +164,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         IconButton(
           key: const ValueKey('remind-note'),
           tooltip: tr('Remind me about this note'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _barDensity,
           icon: const Icon(Symbols.add_alert, size: 20),
           onPressed: _remindAboutNote,
         ),
@@ -173,7 +173,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       IconButton(
         key: const ValueKey('trash-note'),
         tooltip: tr('Move to trash'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: const Icon(Symbols.delete_outline, size: 20),
         onPressed: _trashThisNote,
       ),
@@ -181,7 +181,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       IconButton(
         key: const ValueKey('favorite-note'),
         tooltip: tr(_favorite ? 'Remove from favourites' : 'Add to favourites'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: FavouriteStar(on: _favorite, size: 20),
         onPressed: _toggleFavorite,
       ),
@@ -355,7 +355,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           tooltip: tr(_landscape
               ? 'Landscape (tap for portrait)'
               : 'Portrait (tap for landscape)'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _barDensity,
           icon: Icon(
             _landscape
                 ? Symbols.crop_landscape_rounded
@@ -516,7 +516,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   Widget _customizeToolbarButton() => IconButton(
         key: const ValueKey('customize-toolbar'),
         tooltip: tr('Arrange the toolbars'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: const Icon(Symbols.tune_rounded, size: 20),
         onPressed: _customizeToolbar,
       );
@@ -528,6 +528,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     _devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     // while the note is presented its pages are shown by the presentation, which takes over their keys (see [_present])
     if (_presenting) return const ColoredBox(color: Colors.black);
+    if (_textView) return _textViewArea(box);
     return Listener(
       onPointerDown: (e) {
         _noticePen(e);
@@ -736,7 +737,52 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   }
 
   /// Room above each page for its margin ruler: only while the document is written (screen pixels, the zoom does not change it).
-  double get _rulerExtent => _mode == CanvasInteractionMode.document && !_infinite ? MarginRuler.height : 0.0;
+  double get _rulerExtent => _mode == CanvasInteractionMode.document && !_infinite && !_textView ? MarginRuler.height : 0.0;
+
+  /// Whether a phone shows the written document as text at its real size, the lines wrapped to the width of the screen, instead of as an
+  /// A4 sheet shrunk to it (where the text would be 6 dp tall): while the sheet is wider than the screen and nothing lies over the text
+  /// (no drawing, text box, picture or highlight, and no other page), which a re-wrapped text could not keep in its place. It is a view
+  /// only: the sheets and the height of the document that the page view works out are not touched, and the person can go to the page view.
+  bool get _textView =>
+      _phoneBars &&
+      !_pageViewChosen &&
+      _writesDocument &&
+      _isBlank &&
+      !_infinite &&
+      MediaQuery.sizeOf(context).width < _paperWidth * 0.85 &&
+      _lastUsedBlankPage <= 0 &&
+      (_strokesPerPage[0] ?? const []).isEmpty &&
+      (_textBoxesPerPage[0] ?? const []).isEmpty &&
+      (_highlightsPerPage[0] ?? const []).isEmpty &&
+      (_imagesPerPage[0] ?? const []).isEmpty;
+
+  /// The written document as text, the width of the screen, scrolling (see [_textView]).
+  Widget _textViewArea(BoxConstraints box) {
+    _viewportW = box.maxWidth;
+    return ColoredBox(
+      key: const ValueKey('text-view'),
+      color: Colors.white,
+      child: SingleChildScrollView(
+        controller: _pageScroll,
+        child: DocumentSheet(
+          controller: _documentController,
+          width: box.maxWidth,
+          minHeight: box.maxHeight,
+          background: PageBackground.blank,
+          marginLeft: 16,
+          marginRight: 16,
+          marginTop: 12,
+          marginBottom: 96,
+          menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
+          onLink: _openLink,
+          onCitation: (run) => _editCitation(_documentController, run),
+          spell: widget.spell,
+          blocksKey: _documentEditor,
+          onContent: _insertKeyboardPicture,
+        ),
+      ),
+    );
+  }
 
   /// The tile of page [index] ([data] is its PDF page, null for a blank one), built again on its own while something on it is moved.
   Widget _scopedTile(int index, PdfPageData? data) => _SelectionScoped(index: index, controller: _sel, also: _tileExtras, build: () => _buildPageTile(index, data));

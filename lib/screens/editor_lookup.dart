@@ -64,21 +64,39 @@ extension _EditorLookup on _FixedPageNoteEditorState {
   }
 
   /// The written document's formatting bar, in a column at the right of the page like the drawing tools.
-  Widget _documentSideBar() {
-    return FollowingToolbar(
-      controller: _documentController,
-      builder: (context) => DocumentToolbar(
-          vertical: true,
-          controller: _documentController,
-          onSolve: _on(Feature.solve) ? () => _solveIn(_documentController) : null,
-          onTable: _on(Feature.tables) ? _insertTable : null,
-          onCite: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? () => _citeIn(_documentController) : null,
-          onBibliography: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? _insertBibliography : null,
-          onPicture: _on(Feature.images) ? _insertDocumentPicture : null,
-          onImportWord: _importWordDocument,
-      ),
+  Widget _documentSideBar() => FollowingToolbar(controller: _documentController, builder: (context) => _documentToolbar(context, phone: false));
+
+  /// The written document's formatting on a phone: one row that scrolls sideways, which stands above the keyboard (the page area ends
+  /// where the keyboard begins), and sheets for the groups that are less used.
+  Widget? _documentPhoneRow() => FollowingToolbar(controller: _documentController, builder: (context) => _documentToolbar(context, phone: true));
+
+  /// Changes between the text view and the page view of the written document on a phone; null where there is only the page view.
+  Widget? _textViewButton() {
+    final onText = _textView;
+    // (the page view is the only one where something lies over the text, or the screen is as wide as the sheet)
+    if (!onText && !_pageViewChosen) return null;
+    return IconButton(
+      key: const ValueKey('doc-view-toggle'),
+      tooltip: tr(onText ? 'Page view: the sheets as they print' : 'Text view: the text at its real size'),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      icon: Icon(onText ? Symbols.article : Symbols.subject, size: 20),
+      onPressed: () => setState(() => _pageViewChosen = onText),
     );
   }
+
+  DocumentToolbar _documentToolbar(BuildContext context, {required bool phone}) => DocumentToolbar(
+        vertical: !phone,
+        phone: phone,
+        leading: phone ? _noteToolsButton() : null,
+        viewButton: phone ? _textViewButton() : null,
+        controller: _documentController,
+        onSolve: _on(Feature.solve) ? () => _solveIn(_documentController) : null,
+        onTable: _on(Feature.tables) ? _insertTable : null,
+        onCite: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? () => _citeIn(_documentController) : null,
+        onBibliography: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? _insertBibliography : null,
+        onPicture: _on(Feature.images) ? _insertDocumentPicture : null,
+        onImportWord: _importWordDocument,
+      );
 
   /// Asks which source to cite and writes the citation at the cursor.
   Future<void> _citeIn(TextEditingController controller) async {

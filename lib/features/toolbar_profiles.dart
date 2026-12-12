@@ -2,6 +2,14 @@ import 'dart:convert';
 
 import 'feature.dart';
 
+/// The setting that says whether the toolbars are the same on all devices (the default: the arrangement is synced) or this device keeps
+/// its own ('device'). The scope itself is not synced: each device chooses.
+const toolbarScopeKey = 'toolbar_scope';
+
+/// The keys the arrangement and the profiles are kept under: the synced ones, or those of this device only (which are not synced).
+String toolbarLayoutKey({required bool perDevice}) => perDevice ? 'toolbar_layout_device' : 'toolbar_layout';
+String toolbarProfilesKey({required bool perDevice}) => perDevice ? 'toolbar_profiles_device' : 'toolbar_profiles';
+
 /// The tools of the app that are not part of the editor (the calendar and the automations belong to the app as a whole): a toolbar
 /// profile leaves them as they are when it is chosen.
 const _appTools = {Feature.calendar, Feature.automations};
