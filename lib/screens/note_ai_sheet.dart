@@ -372,7 +372,7 @@ class _Viewer extends StatelessWidget {
         ]),
       ),
       const Divider(height: 1),
-      if (lengthPicker != null) lengthPicker!,
+      ?lengthPicker,
       Expanded(
         child: switch (kind) {
           // (a text written by hand that has no slide or no task is shown as it is)
