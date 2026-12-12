@@ -1272,14 +1272,37 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// the PDF's last page (null: none was added; a canvas has none either). See [documentPageOf].
   int? get _documentAt => documentPageOf(isBlank: _isBlank, infinite: _infinite, nativePages: _nativePages, pageCount: _isBlank ? 1 : _totalPages, kept: _documentPageKept);
 
-  /// In a note made from a PDF: whether the page in view is one of the pages added after the PDF (where the written document is, and
-  /// where the third mode writes it instead of changing the PDF). Followed as the pages scroll.
+  /// In a note made from a PDF: whether the page in view is one of the pages added to it (anywhere, not only after the PDF's last page),
+  /// where the third mode writes the document instead of changing the PDF. Followed as the pages scroll.
   bool _onWrittenPages = false;
 
   void _followWrittenPages() {
-    final at = _isBlank ? null : _documentAt;
-    final on = at != null && _visiblePage().$1 >= at;
+    if (_isBlank || _infinite) return;
+    final v = _visiblePage().$1, on = _nativePages.contains(v);
+    if (on && _mode == CanvasInteractionMode.document && v != _documentAt && _documentController.text.trim().isEmpty) {
+      // (an empty document follows the added page it is written on)
+      if (mounted) {
+        setState(() {
+          _documentPageKept = v;
+          _onWrittenPages = true;
+        });
+      }
+      return;
+    }
     if (on != _onWrittenPages && mounted) setState(() => _onWrittenPages = on);
+  }
+
+  /// Called when the third mode is chosen in a note from a PDF on an added page: an empty document is moved to that page (it is
+  /// written where the person is); one with text stays where it is, and the view goes to it unless it runs on from this page.
+  void _documentToViewedPage() {
+    if (_isBlank || _infinite) return;
+    final v = _visiblePage().$1, at = _documentAt;
+    if (!_nativePages.contains(v) || v == at) return;
+    if (_documentController.text.trim().isEmpty) {
+      _documentPageKept = v;
+    } else if (at != null && !(v > at && [for (var i = at; i <= v; i++) i].every(_nativePages.contains))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(at));
+    }
   }
 
   /// Whether the written document is being typed: the third mode in a notebook, and in a note from a PDF on the pages after it.

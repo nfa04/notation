@@ -261,4 +261,31 @@ void main() {
     expect(saved.documentText, '## Summary\n\nCells divide.\n');
     expect(saved.textBoxes.values.expand((b) => b), isEmpty);
   });
+
+  testWidgets('a page added between the pages of the PDF can hold the written document: the mode button says Document there and the document is kept on it',
+      skip: !pdfium.existsSync(), (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final (repo, id, _) = await pdfNote(tester, pdfPages: 3, added: 0);
+    await tester.runAsync(() async {
+      final note = (await repo.loadNote(id))!..nativePages = {1};
+      await repo.saveNote(note);
+    });
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
+    await settle(tester, () => find.byKey(const ValueKey('mode-edit-pdf-label')).evaluate().isNotEmpty);
+    // down to the added page (the second), where the button is the document's, and back up to the PDF's
+    final list = find.byType(Scrollable).first;
+    for (var i = 0; i < 12 && find.byKey(const ValueKey('mode-document-label')).evaluate().isEmpty; i++) {
+      await tester.drag(list, const Offset(0, -400));
+      await settle(tester);
+    }
+    expect(find.byKey(const ValueKey('mode-document-label')), findsOneWidget, reason: 'on a page added between the PDF\'s pages');
+    await tester.tap(find.byKey(const ValueKey('mode-document-label')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('mode-document-label')), findsOneWidget);
+    final note = await saved(tester, repo, id);
+    expect(note.documentPage, 1, reason: 'the empty document is written on the page in view');
+    expect(note.nativePages, {1});
+  });
 }
