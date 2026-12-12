@@ -146,7 +146,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
   }
 
   Future<void> _addCustomColor() async {
-    final choice = await pickColorsOnWheel(context, _selectedPenColor);
+    final choice = await pickColorsOnWheel(context, _selectedPenColor, settings: widget.repository.settings, penColours: _customColors);
     if (choice == null || !mounted) return;
     _tools.useColor(choice.use);
     setState(() {

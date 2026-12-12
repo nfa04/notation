@@ -292,6 +292,7 @@ import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
 import '../widgets/needs_model.dart';
 import '../widgets/pen_tip.dart';
+import 'replay_screen.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_selection.dart';
@@ -341,6 +342,7 @@ part 'editor_diagram.dart';
 part 'editor_truth_table.dart';
 part 'editor_connectors.dart';
 part 'editor_audio.dart';
+part 'editor_replay.dart';
 part 'editor_translate.dart';
 part 'editor_layout.dart';
 part 'editor_toolbar.dart';
