@@ -2069,6 +2069,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           navigation: _app.navigation,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
+          publisher: _app.publisher,
           collab: _f(Feature.live) ? _app.collab : null,
           history: _f(Feature.history) ? _app.history : null,
           tags: _app.tags,

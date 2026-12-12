@@ -4587,7 +4587,6 @@ const germanTexts = <String, String>{
   'Code blocks': 'Codeblöcke',
   'Tools for the assistant': 'Werkzeuge für den Assistenten',
   'Kept pages': 'Gemerkte Seiten',
-  'Commands and exports of your extensions': 'Befehle und Exporte deiner Erweiterungen',
   'Export: {name}': 'Exportieren: {name}',
   'Commands of your extensions': 'Befehle deiner Erweiterungen',
   'From your account: it asks for what it needs.': 'Aus deinem Konto: Es fragt nach dem, was es braucht.',
@@ -5604,4 +5603,9 @@ const germanTexts = <String, String>{
   'Import palette...': 'Palette importieren...',
   'Import a palette from an .ase (Adobe) or .gpl (GIMP, Inkscape) file to use its colours as pen colours.': 'Importiere eine Palette aus einer .ase- (Adobe) oder .gpl-Datei (GIMP, Inkscape), um ihre Farben als Stiftfarben zu nutzen.',
   '{n} files are not .ase or .gpl palettes and were left out.': '{n} Dateien sind keine .ase- oder .gpl-Paletten und wurden ausgelassen.',
+  'Export...': 'Exportieren...',
+  'Your extensions': 'Deine Erweiterungen',
+  'Share...': 'Teilen...',
+  'Share... (a live session is on)': 'Teilen... (eine Live-Sitzung läuft)',
+  'Send to another app...': 'An eine andere App senden...',
 };

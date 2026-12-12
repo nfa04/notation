@@ -263,26 +263,4 @@ extension _EditorCollab on _FixedPageNoteEditorState {
       for (final v in viewersOf(session)) (page: _stopOf(v.page, _isDocumentPage(v.page) ? v.sheet.clamp(0, sheets - 1) : 0), color: presenceColor(v.who.site), label: Participant.labelOf(v.who, session!.participants)),
     ];
   }
-
-  /// The button for it in the top bar: shows how many are in the session.
-  Widget _liveButton() => ListenableBuilder(listenable: _collab, builder: (context, _) => _liveButtonNow());
-
-  Widget _liveButtonNow() {
-    final live = _live != null && _live!.state != SessionState.ended;
-    final count = live ? _live!.participants.length : 0;
-    return IconButton(
-      key: const ValueKey('live-button'),
-      tooltip: tr(live ? tr('Live session: {n} here', {'n': count}) : tr('Work on this note together, live')),
-      icon: Stack(clipBehavior: Clip.none, children: [
-        Badge(
-          isLabelVisible: live && count > 1,
-          label: Text('$count'),
-          child: Icon(live ? Symbols.group : Symbols.group_add, size: 20, color: live ? Theme.of(context).colorScheme.primary : null),
-        ),
-        // (a link that is not good: seen without opening the panel; nothing while all is well)
-        if (live) PositionedDirectional(start: -2, bottom: -1, child: LinkDot(band: _live!.linkBand)),
-      ]),
-      onPressed: _openLivePanel,
-    );
-  }
 }

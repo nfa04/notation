@@ -47,6 +47,8 @@ void main() {
     expect(find.text('from Anna', findRichText: true), findsOneWidget);
 
     // no server yet: the panel asks for one
+    await tester.tap(find.byKey(const ValueKey('share-button')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('live-button')));
     await tester.tap(find.byKey(const ValueKey('live-button')));
     await tester.pumpAndSettle();
@@ -156,6 +158,8 @@ void main() {
     expect(service.sessionFor(id)!.hasScreen, isTrue);
 
     // ending the session from the panel
+    await tester.tap(find.byKey(const ValueKey('share-button')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('live-button')));
     await tester.tap(find.byKey(const ValueKey('live-button')));
     await tester.pumpAndSettle();

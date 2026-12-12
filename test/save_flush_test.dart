@@ -60,12 +60,15 @@ void main() {
 
   testWidgets('the note has a button to save it as a file, when files are available', (tester) async {
     await open(tester);
-    await tester.ensureVisible(find.byKey(const ValueKey('save-note-file')));
+    await tester.tap(find.byKey(const ValueKey('export-button')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('save-note-file')), findsOneWidget);
   });
 
   testWidgets('without the service there is no such button', (tester) async {
     await open(tester, withFiles: false);
+    await tester.tap(find.byKey(const ValueKey('export-button')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('save-note-file')), findsNothing);
   });
 
