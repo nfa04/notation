@@ -5253,4 +5253,8 @@ const frenchTexts = <String, String>{
   'The exam and its result are deleted on all your devices. The questions you got wrong stay as cards.': 'L’examen et son résultat sont supprimés sur tous vos appareils. Les questions ratées restent comme cartes.',
   'No course: choose decks…': 'Sans cours : choisir des paquets…',
   'Questions are cards you already have, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.': 'Les questions sont des cartes que vous avez déjà, d’abord celles que vous connaissez le moins. Vous répondez sans aide, avec le chronomètre, puis vous vous notez d’après les cartes.',
+  'Neaten handwriting': 'Ordonner l’écriture',
+  'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Sélectionne l’écriture manuscrite pour la remettre en ordre : les lignes sont redressées, les mots posés sur une même ligne de base, leur taille et leurs espaces uniformisés. La modification est une seule étape à annuler.',
+  'Neaten: level the lines of writing and even out words': 'Ordonner : redresser les lignes et uniformiser les mots',
+  'Nothing to neaten': 'Rien à ordonner',
 };

@@ -5253,4 +5253,8 @@ const italianTexts = <String, String>{
   'The exam and its result are deleted on all your devices. The questions you got wrong stay as cards.': 'L’esame e il suo risultato vengono eliminati su tutti i tuoi dispositivi. Le domande sbagliate restano come schede.',
   'No course: choose decks…': 'Nessun corso: scegli i mazzi…',
   'Questions are cards you already have, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.': 'Le domande sono schede che hai già, prima quelle che sai meno. Rispondi senza aiuto e con l’orologio che corre, poi ti valuti con le schede.',
+  'Neaten handwriting': 'Riordina la scrittura',
+  'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Seleziona la scrittura a mano e riordinala: le righe vengono livellate, le parole messe su una stessa linea di base e dimensioni e spazi uniformati. La modifica è un solo passo da annullare.',
+  'Neaten: level the lines of writing and even out words': 'Riordina: livella le righe e uniforma le parole',
+  'Nothing to neaten': 'Niente da riordinare',
 };

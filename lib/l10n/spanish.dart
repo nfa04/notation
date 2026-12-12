@@ -5253,4 +5253,8 @@ const spanishTexts = <String, String>{
   'The exam and its result are deleted on all your devices. The questions you got wrong stay as cards.': 'El examen y su resultado se eliminan en todos tus dispositivos. Las preguntas que fallaste quedan como tarjetas.',
   'No course: choose decks…': 'Sin curso: elegir mazos…',
   'Questions are cards you already have, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.': 'Las preguntas son tarjetas que ya tienes, primero las que menos sabes. Respondes sin ayuda y con el reloj en marcha, y luego te calificas con las tarjetas.',
+  'Neaten handwriting': 'Ordenar la escritura',
+  'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Selecciona la escritura a mano y ordénala: las líneas se nivelan, las palabras se ponen en una misma línea base y se igualan su tamaño y sus espacios. El cambio es un solo paso para deshacer.',
+  'Neaten: level the lines of writing and even out words': 'Ordenar: nivelar las líneas y igualar las palabras',
+  'Nothing to neaten': 'Nada que ordenar',
 };
