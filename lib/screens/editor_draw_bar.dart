@@ -76,6 +76,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       if (bucket) {
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
       }
       if (clearLassoPath) _lassoPath = null;
     });
@@ -88,6 +89,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     final onionBack = int.tryParse(await widget.repository.settings.get('onion_back') ?? '');
     final onionNext = await widget.repository.settings.get('onion_next');
     final more = await widget.repository.settings.get('draw_bar_more');
+    final exportTape = await widget.repository.settings.get(exportStudyTapeSetting);
     final pins = await widget.repository.settings.get('draw_phone_pins');
     final stabiliser = double.tryParse(
       await widget.repository.settings.get('stabiliser_strength') ?? '',
@@ -114,6 +116,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _straighten = straighten != '0';
         _straightenLooseness = looseness;
         _moreTools = more == '1';
+        _exportTape = exportTape == '1';
         _phonePins = _decodePins(pins);
         _onionBack = (onionBack ?? 0).clamp(0, 3);
         _onionNext = onionNext == '1';
@@ -496,6 +499,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         };
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
         _lassoPath = null;
       }),
       itemBuilder: (context) => [
@@ -562,6 +566,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _chosenDrawTool = null;
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
         _lassoPath = null;
       }),
       itemBuilder: (context) => [
@@ -750,6 +755,18 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             tooltip: tr('Insert space: press on the page and drag down to push everything below down, or up to take space out (J)'),
             onPressed: _toggleGapTool,
           ),
+        if (_on(Feature.studyTape)) ...{
+          'tape': IconButton.filledTonal(
+            key: const ValueKey('study-tape-button'),
+            isSelected: _tapeOn,
+            style: toggleToolStyle(context),
+            selectedIcon: const Icon(Symbols.layers_clear, size: 20, fill: 1),
+            icon: const Icon(Symbols.layers_clear, size: 20),
+            tooltip: tr('Study tape: drag over an answer to hide it, tap the tape to peel it back'),
+            onPressed: _toggleTapeTool,
+          ),
+          'tape-menu': _tapeMenu(),
+        },
         'width': _widthMenu(),
         ..._rareDrawTools(),
       };
@@ -759,6 +776,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         'shape-style' => _shape != ShapeTool.freehand && !_erasing && !_lassoing,
         'route' => _connecting,
         'bucket-gap' => _bucketOn,
+        'tape-menu' => _tapeOn,
         _ => null,
       };
 
@@ -1020,6 +1038,8 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       ?one('bucket'),
       ?one('bucket-gap'),
       ?one('space'),
+      ?one('tape'),
+      ?one('tape-menu'),
       const ToolGroupDivider(width: 32, height: 24),
       ?one('width'),
       gap,

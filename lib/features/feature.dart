@@ -48,6 +48,8 @@ enum Feature {
   freeTransform(FeatureGroup.creative, 'Free transform', 'Bend selected drawings: distort them by the corners, give them perspective, skew them, turn them by any angle or warp them with a net. The whole change is one step to take back.', Symbols.transform),
   fillBucket(FeatureGroup.creative, 'Fill bucket', 'Fill a closed area of a drawing with the pen colour by touching it: the area is found from the lines round it, and small gaps in them can be closed. The fill is a shape under the lines, so it can be recolored or moved later.', Symbols.format_color_fill),
   neaten(FeatureGroup.writing, 'Neaten handwriting', 'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.', Symbols.format_align_center),
+  studyTape(FeatureGroup.writing, 'Study tape', 'Cover an answer with a strip of tape (drag it on the page, or tape over the selection) and tap the tape to peel it back and read it. Hide or show all the tape of a page, and make cards of the taped parts. The tape stays out of exports unless you include it.', Symbols.layers_clear),
+  vocabulary(FeatureGroup.writing, 'Vocabulary lists', 'A page with two columns, the word and its meaning, and one action that makes two-way flashcards of the rows. Cards of a list can be answered by typing.', Symbols.translate),
   insertSpace(FeatureGroup.writing, 'Insert space', 'Press on a page at a height and drag down to push everything below it down, or up to take the space out again. Drawings, text boxes, pictures and shapes below the line move together, live, and letting go is one step to take back.', Symbols.expand),
   stabiliser(FeatureGroup.creative, 'Line stabiliser', 'Smooths a shaky hand: the line follows the pen with a little delay, for clean lettering and line art.', Symbols.timeline),
 
@@ -143,11 +145,11 @@ enum UseArea {
   /// The tools this use adds to the ones everybody gets ([FeaturePresets.basics]).
   Set<Feature> get features => switch (this) {
         UseArea.maths => {Feature.solve, Feature.plots, Feature.mathInk, Feature.checkMaths, Feature.handwriting, Feature.tables, Feature.shapes, Feature.straighten},
-        UseArea.sciences => {Feature.diagrams, Feature.tables, Feature.citations, Feature.shapes, Feature.straighten, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.plots, Feature.solve, Feature.echoes, Feature.present},
+        UseArea.sciences => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.shapes, Feature.straighten, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.plots, Feature.solve, Feature.echoes, Feature.present},
         UseArea.computing => {Feature.diagrams, Feature.tables, Feature.shapes, Feature.straighten, Feature.automations, Feature.lookup, Feature.assistant, Feature.noteFiles},
-        UseArea.humanities => {Feature.diagrams, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.readAloud, Feature.outline, Feature.echoes},
-        UseArea.languages => {Feature.lookup, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.neaten, Feature.translate, Feature.readAloud, Feature.dictate},
-        UseArea.society => {Feature.diagrams, Feature.tables, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.automations, Feature.present, Feature.outline},
+        UseArea.humanities => {Feature.studyTape, Feature.diagrams, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.readAloud, Feature.outline, Feature.echoes},
+        UseArea.languages => {Feature.vocabulary, Feature.studyTape, Feature.lookup, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.neaten, Feature.translate, Feature.readAloud, Feature.dictate},
+        UseArea.society => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.automations, Feature.present, Feature.outline},
         UseArea.arts => {Feature.diagrams, Feature.shapes, Feature.straighten, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.flipbook, Feature.ideas, Feature.exportImages, Feature.pathText, Feature.alignLines, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.roller, Feature.present},
         UseArea.together => {Feature.live, Feature.history, Feature.noteFiles, Feature.present},
         UseArea.everyday => {Feature.shapes, Feature.tables, Feature.straighten, Feature.handwriting, Feature.audio, Feature.dictate, Feature.lock, Feature.outline, Feature.noteFiles},
@@ -183,6 +185,10 @@ class FeatureSettings extends ChangeNotifier {
   /// (a new tool is there for a person who never chose against it).
   static const _added = {Feature.citations, Feature.diagrams, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.flipbook, Feature.ideas, Feature.exportImages, Feature.alignLines, Feature.favorites, Feature.lock, Feature.reminders, Feature.outline, Feature.echoes, Feature.present, Feature.audio, Feature.translate, Feature.dictate, Feature.readAloud, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.neaten};
 
+  /// Tools that belong to one use and are not switched on for everybody when they come after a list was saved (a person who chose
+  /// other uses does not get them; one who has every tool does).
+  static const _ofUse = {Feature.vocabulary: UseArea.languages};
+
   final Future<String?> Function(String key) _read;
   final Future<void> Function(String key, String value) _write;
 
@@ -217,7 +223,11 @@ class FeatureSettings extends ChangeNotifier {
         // tools the saved list did not know of are on
         final known = await _read(knownKey);
         final knew = known == null ? {for (final f in Feature.values) if (!_added.contains(f)) f} : {for (final id in jsonDecode(known) as List) ?Feature.byId(id as String)};
-        _enabled = {..._enabled, for (final f in Feature.values) if (!knew.contains(f)) f};
+        final saved = await _read(areasKey);
+        final chosen = {for (final id in (saved == null ? const [] : jsonDecode(saved) as List)) ...UseArea.values.where((a) => a.name == id)};
+        // (a tool of one use is not added for a person who chose others; a list that has every tool the app knew has it)
+        final everything = Feature.values.where((f) => knew.contains(f)).every(_enabled.contains);
+        _enabled = {for (final f in _enabled) f, for (final f in Feature.values) if (!knew.contains(f) && (!_ofUse.containsKey(f) || everything || chosen.contains(_ofUse[f]))) f};
       } catch (_) {
         _enabled = FeaturePresets.everything;
       }

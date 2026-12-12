@@ -17,6 +17,9 @@ import '../pdf/note_pdf_document.dart';
 import '../screens/board_controller.dart';
 import '../pdf/pdf_forms.dart';
 
+/// Whether study tape is on the pages of an export: not at all (the default), or the tape that is still on (a peeled one is left out).
+enum StudyTapeInExport { none, hidden }
+
 /// A note as the exports draw it: what is on its pages, how big the pages are, which layers there are, and the few things that only a
 /// screen can say (how tall a text box is when it is laid out, a page of the PDF as a picture). The editor makes one from what it
 /// holds in memory, `NoteExportService` makes one from the note as it is stored; the exports (PDF, pictures, SVG, OpenRaster) read
@@ -113,7 +116,8 @@ class ExportScene {
     required this.document,
     required this.nativePages,
     this.keptDocumentPage,
-    required this.strokes,
+    required Map<int, List<DrawingStroke>> strokes,
+    StudyTapeInExport studyTape = StudyTapeInExport.none,
     required this.textBoxes,
     required this.highlights,
     required this.images,
@@ -136,7 +140,10 @@ class ExportScene {
     this.alive = _always,
     this.cards,
     this.onDispose,
-  });
+  }) : strokes = switch (studyTape) {
+          StudyTapeInExport.none => withoutStudyTape(strokes),
+          StudyTapeInExport.hidden => withoutStudyTape(strokes, hidden: true),
+        };
 
   static bool _always() => true;
 

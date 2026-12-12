@@ -229,6 +229,11 @@ void paintStrokes(Canvas canvas, Iterable<DrawingStroke> strokes, double pressur
       labelled = null;
     }
     if (identical(stroke, skip) || stroke.points.length < 2) continue;
+    if (isTapeBrush(stroke.brush)) {
+      flush();
+      paintStudyTape(canvas, stroke);
+      continue;
+    }
     if (stroke.label != null) labelled = stroke;
     final plain = stroke.color.a >= 1 && stroke.dash == StrokeDash.solid && stroke.fill == null;
     final shape = stroke.brush == penBrushId ? null : brushShape(stroke);
@@ -291,6 +296,29 @@ void paintStrokes(Canvas canvas, Iterable<DrawingStroke> strokes, double pressur
   }
   flush();
   if (labelled != null) paintLabel(canvas, labelled);
+}
+
+/// Draws a study tape: a strip that hides what is under it, with a torn-looking edge line; a tape that was peeled back is only a faint
+/// outline with a dashed edge, so that it can be found and put on again.
+void paintStudyTape(Canvas canvas, DrawingStroke tape) {
+  final r = tape.tapeArea;
+  if (r.isEmpty) return;
+  final rect = RRect.fromRectAndRadius(r, const Radius.circular(3));
+  if (tape.isPeeled) {
+    final edge = Paint()
+      ..color = tape.color.withValues(alpha: 0.8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawPath(dashed(Path()..addRRect(rect), StrokeDash.dashed, 1.5), edge);
+    return;
+  }
+  canvas.drawRRect(rect, Paint()..color = tape.color.withValues(alpha: 1));
+  canvas.drawRRect(
+      rect,
+      Paint()
+        ..color = const Color(0x33000000)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1);
 }
 
 /// Draws all of [shape], which a brush made of [stroke]: what is behind the line, the line itself, its layers, and then the shape of

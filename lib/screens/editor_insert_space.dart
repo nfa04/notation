@@ -34,6 +34,7 @@ extension _EditorInsertSpace on _FixedPageNoteEditorState {
     setState(() {
       _gapTool = !_gapTool;
       if (_gapTool) {
+        _tapeTool = false;
         _picking = false;
         _bucket = false;
         _erasing = false;

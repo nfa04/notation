@@ -19,6 +19,7 @@ extension _EditorEyedropper on _FixedPageNoteEditorState {
         _lassoPath = null;
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
       }
     });
   }

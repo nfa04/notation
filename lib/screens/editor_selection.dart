@@ -549,6 +549,22 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_tableFromInk()),
                     ),
+                  if (_mayMakeVocabularyFromInk)
+                    IconButton(
+                      key: const ValueKey('vocabulary-from-ink'),
+                      icon: const Icon(Symbols.translate),
+                      tooltip: tr('Make vocabulary cards of this list'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_tableFromInk(vocabulary: true)),
+                    ),
+                  if (_canTapeSelection)
+                    IconButton(
+                      key: const ValueKey('tape-over-selection'),
+                      icon: const Icon(Symbols.layers_clear),
+                      tooltip: tr('Tape over this, to hide it'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _tapeOverSelection,
+                    ),
                   if (_canMakeCards)
                     IconButton(
                       key: const ValueKey('make-cards-from-selection'),

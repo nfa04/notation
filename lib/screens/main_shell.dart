@@ -427,7 +427,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   final ValueNotifier<String?> _focusedPane = ValueNotifier(_homeKey);
 
   /// New notes from templates (needs the note files, which it keeps templates in).
-  late final TemplateService? _templates = _app.noteFiles == null ? null : TemplateService(_app.repository, _app.noteFiles!, extra: _app.extensions == null ? null : () => extensionTemplates(_app.extensions!));
+  late final TemplateService? _templates = _app.noteFiles == null ? null : TemplateService(_app.repository, _app.noteFiles!, features: _app.features, extra: _app.extensions == null ? null : () => extensionTemplates(_app.extensions!));
 
   int _selectedNavIndex = 0;
 
