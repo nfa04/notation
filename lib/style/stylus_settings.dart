@@ -54,13 +54,15 @@ class StylusSettings extends ChangeNotifier {
   static const _kHover = 'stylus_hover';
   static const _kCurve = 'stylus_curve';
   static const _kTilt = 'stylus_tilt';
+  static const _kPredict = 'stylus_predict';
+  static const _kPredictFrames = 'stylus_predict_frames';
 
   final SettingsRepository? _settings;
 
   StylusSettings(SettingsRepository this._settings);
 
   /// Remembers nothing: for tests and previews.
-  StylusSettings.inMemory({bool pressure = true, double sensitivity = 0.6, BarrelAction barrel = BarrelAction.erase, FingerMode fingers = FingerMode.auto, bool hoverRing = true, double curve = 0, double tilt = 0})
+  StylusSettings.inMemory({bool pressure = true, double sensitivity = 0.6, BarrelAction barrel = BarrelAction.erase, FingerMode fingers = FingerMode.auto, bool hoverRing = true, double curve = 0, double tilt = 0, bool predict = true, double predictFrames = 1.5})
       : _settings = null,
         _pressure = pressure,
         _sensitivity = sensitivity,
@@ -68,7 +70,9 @@ class StylusSettings extends ChangeNotifier {
         _fingers = fingers,
         _hoverRing = hoverRing,
         _curve = curve,
-        _tilt = tilt;
+        _tilt = tilt,
+        _predict = predict,
+        _predictFrames = predictFrames;
 
   bool _pressure = true;
   double _sensitivity = 0.6;
@@ -77,6 +81,17 @@ class StylusSettings extends ChangeNotifier {
   bool _hoverRing = true;
   double _curve = 0;
   double _tilt = 0;
+  bool _predict = true;
+  double _predictFrames = 1.5;
+
+  /// The line is shown a little ahead of the pen (a guess, drawn only while the pen moves) so that it trails the tip less.
+  bool get predict => _predict;
+
+  /// How far ahead, in frames, 0 to 2.
+  double get predictFrames => _predictFrames;
+
+  /// [predictFrames] when predicting is on, else 0.
+  double get effectivePredictFrames => _predict ? _predictFrames : 0;
 
   /// How the pen's pressure is answered, -1 (soft: a light touch already gives a thick line) to 1 (firm: it takes a hard press); 0 is
   /// as the pen reports it.
@@ -117,6 +132,8 @@ class StylusSettings extends ChangeNotifier {
     _hoverRing = await s.get(_kHover) != '0';
     _curve = (double.tryParse(await s.get(_kCurve) ?? '') ?? 0).clamp(-1.0, 1.0);
     _tilt = (double.tryParse(await s.get(_kTilt) ?? '') ?? 0).clamp(0.0, 1.0);
+    _predict = await s.get(_kPredict) != '0';
+    _predictFrames = (double.tryParse(await s.get(_kPredictFrames) ?? '') ?? 1.5).clamp(0.0, 2.0);
   }
 
   Future<void> _put(String key, String value) async {
@@ -157,5 +174,15 @@ class StylusSettings extends ChangeNotifier {
   Future<void> setTilt(double v) {
     _tilt = v.clamp(0.0, 1.0);
     return _put(_kTilt, '$_tilt');
+  }
+
+  Future<void> setPredict(bool v) {
+    _predict = v;
+    return _put(_kPredict, v ? '1' : '0');
+  }
+
+  Future<void> setPredictFrames(double v) {
+    _predictFrames = v.clamp(0.0, 2.0);
+    return _put(_kPredictFrames, '$_predictFrames');
   }
 }
