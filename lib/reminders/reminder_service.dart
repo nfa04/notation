@@ -260,6 +260,17 @@ class ReminderService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Shows a notification now, outside the reminders (the end of a focus phase). False when notifications are not available or not allowed.
+  Future<bool> notifyNow(String title, String body, {int id = 7001}) async {
+    if (!_available || !_allowed) return false;
+    try {
+      await sink.show(id: id, title: title, body: body, payload: ReminderKind.custom.name);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _show(Reminder r) async {
     try {
       await sink.show(id: notificationId(r.id, 0), title: r.title, body: _body(r), payload: payloadOf(r));

@@ -1739,7 +1739,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           onOpen: _openFromSearch,
         );
       case 2:
-        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style);
+        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app);
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
         return LearningHub(
@@ -2066,6 +2066,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           key: _editorKeys.putIfAbsent(id, () => GlobalKey()), // a different note gets a fresh editor
           authorship: _app.collab?.authorship ?? _app.profile?.authorship,
           noteId: id,
+          navigation: _app.navigation,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
           collab: _f(Feature.live) ? _app.collab : null,

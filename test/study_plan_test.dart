@@ -420,6 +420,26 @@ void main() {
       expect(planner.plans.single.speed, closeTo(1.8, 1e-9));
     });
 
+    test('the minutes of the focus timer count as time spent for the pace (the longer of the two, not their sum), never as recall', () async {
+      final e = await planner.approve(await planner.propose(await biology()));
+      final s = e.sessions.first;
+      now = s.session.end;
+      final planned = s.session.items.fold<int>(0, (n, i) => n + i.minutes);
+      await planner.finish(e.id, s.key, SessionReport(spent: planned, done: {for (var i = 0; i < s.session.items.length; i++) i}));
+      final kept = planner.plans.single;
+      final plain = planner.speedOf(kept);
+      expect(plain, closeTo(1, 0.01));
+      var asked = <String>[];
+      planner.focusMinutes = (plan, key) {
+        asked = [plan, key];
+        return planned * 2;
+      };
+      expect(planner.speedOf(kept), closeTo((planned * 2 + 60) / (planned + 60), 0.01), reason: 'the timer ran twice as long as planned');
+      expect(asked, [e.id, s.key]);
+      planner.focusMinutes = (_, _) => planned ~/ 2;
+      expect(planner.speedOf(kept), plain, reason: 'less than the session clock says changes nothing: no double counting');
+    });
+
     test('today\'s session is offered and has its reminder at its start; another day\'s is not offered', () async {
       final e = await planner.approve(await planner.propose(await biology()));
       final first = e.sessions.first;

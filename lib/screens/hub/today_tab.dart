@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../app_services.dart';
 import '../../data/card_repository.dart';
 import '../../data/learning_repository.dart';
 import '../../data/note_repository.dart';
@@ -10,6 +11,7 @@ import '../../graph/graph_service.dart';
 import '../../graph/study.dart';
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
+import '../../review/focus.dart';
 import '../../review/kept_graphs.dart';
 import '../../review/mastery.dart';
 import '../../review/mastery_repository.dart';
@@ -17,6 +19,7 @@ import '../../review/mastery_service.dart';
 import '../../review/routine.dart';
 import '../../review/study_planner.dart';
 import '../../review/topic_places.dart';
+import '../focus_widgets.dart';
 import '../graph_study.dart';
 import '../mastery_widgets.dart';
 import '../practise.dart';
@@ -24,6 +27,7 @@ import '../review_view.dart';
 import '../routine_editor.dart';
 import '../study_now.dart';
 import '../study_session_screen.dart';
+import '../timetable_screen.dart';
 import 'common.dart';
 
 /// What is due today (the study session, the cards) and what is weakest.
@@ -126,8 +130,11 @@ class _HubTodayTabState extends State<HubTodayTab> {
     final session = found != null && scope.hasPlan(found.plan) ? found : null;
     final decks = scope.loaded || scope.all ? _decks : null;
     final due = decks?.fold<int>(0, (n, d) => scope.hasDeck(d.group, _info[d.group]) ? n + d.due : n) ?? 0;
+    final app = AppScope.maybeOf(context);
     return [
+      if (app != null && app.timetable != null && scope.all) LectureNowCard(timetable: app.timetable!, repository: widget.repository, navigation: app.navigation, templates: lectureTemplates(app), clock: widget.clock),
       if (planner != null && (scope.all || session != null)) StudySessionCard(planner: planner, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt, clock: widget.clock),
+      if (AppScope.maybeOf(context)?.focus case final focus?) FocusTodayCard(focus: focus, place: FocusPlace(folderId: scope.courseId), clock: widget.clock),
       if (due > 0)
         Card(
           margin: const EdgeInsets.only(bottom: 16),
@@ -159,6 +166,11 @@ class _HubTodayTabState extends State<HubTodayTab> {
         alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(key: const ValueKey('hub-routines'), onPressed: () => openRoutines(context, RoutineRepository(LearningRepository(widget.repository.database))), icon: const Icon(Symbols.checklist), label: Text('Routines')),
       ),
+      if (AppScope.maybeOf(context) case final app? when app.timetable != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(key: const ValueKey('hub-timetable'), onPressed: () => openTimetable(context, app), icon: const Icon(Symbols.calendar_view_week), label: const Text('Timetable')),
+        ),
     ];
   }
 

@@ -617,6 +617,10 @@ class StudyPlanner extends ChangeNotifier {
   /// The notes, to show the pages of a part in a session (null: they cannot be shown there).
   NoteRepository? noteRepository;
 
+  /// The minutes the focus timer ran in a session of a plan (see `FocusRepository.minutesForSession`); null: none are kept. They count as
+  /// time spent for the measured pace, never as recall.
+  int Function(String planId, String sessionKey)? focusMinutes;
+
   /// The facts of the knowledge graphs, for the quizzes of the sessions (null: none; set once the graphs are there).
   StudyFactSource? facts;
 
@@ -1772,7 +1776,8 @@ class StudyPlanner extends ChangeNotifier {
     for (final s in e.sessions) {
       final r = s.report;
       if (r == null || r.done.isEmpty) continue;
-      spent += r.spent;
+      // (the timer may have run beside the session's own clock: the longer of the two is the time spent, not their sum)
+      spent += math.max(r.spent, focusMinutes?.call(e.id, s.key) ?? 0);
       for (final (n, i) in s.session.items.indexed) {
         if (r.done.contains(n)) planned += i.minutes;
       }
