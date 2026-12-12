@@ -250,6 +250,7 @@ import 'document_sheet.dart';
 import 'document_sheets.dart';
 import '../app_services.dart';
 import '../navigation_requests.dart';
+import '../review/vocabulary.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
 import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
@@ -356,6 +357,8 @@ part 'editor_groups.dart';
 part 'editor_eyedropper.dart';
 part 'editor_fill_bucket.dart';
 part 'editor_insert_space.dart';
+part 'editor_study_tape.dart';
+part 'editor_vocabulary.dart';
 part 'editor_onion_skin.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
@@ -1559,6 +1562,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The insert-space tool is on (see `editor_insert_space.dart`), and the drag that is under way (null when none).
   bool _gapTool = false;
+
+  /// The study-tape tool is on (see `editor_study_tape.dart`), and whether exports hold the tape that is still on.
+  bool _tapeTool = false;
+  bool _exportTape = false;
   _GapDrag? _gapDrag;
   final _gapGuide = ValueNotifier<({int page, double y, double delta, double x})?>(null);
   FillGap _fillGap = FillGap.medium;

@@ -153,6 +153,15 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       case 'tool.insertSpace':
         if (!_on(Feature.insertSpace)) return false;
         _toggleGapTool();
+      case 'tool.studyTape':
+        if (!_on(Feature.studyTape)) return false;
+        _toggleTapeTool();
+      case 'tape.hideAll' || 'tape.showAll':
+        if (!_on(Feature.studyTape)) return false;
+        _setAllTape(peel: id == 'tape.showAll');
+      case 'vocabulary.makeCards':
+        if (!_canMakeVocabulary) return false;
+        unawaited(_makeVocabularyCards());
       case 'tool.straighten':
         if (!_on(Feature.straighten)) return false;
         setState(() => _straighten = !_straighten);
@@ -220,6 +229,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         _picking = false;
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
         _chosenDrawTool = null;
         if (!lasso) _lassoPath = null;
         if (!(erase || lasso || highlighter)) _shape = ShapeTool.freehand;
@@ -237,6 +247,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       _picking = false;
       _bucket = false;
       _gapTool = false;
+      _tapeTool = false;
       _chosenDrawTool = null;
       _erasing = false;
       _lassoing = false;

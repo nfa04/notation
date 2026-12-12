@@ -95,7 +95,7 @@ class _TemplateDialogState extends State<_TemplateDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final shown = [for (final t in widget.templates.builtIn) if (_matches(t)) t];
+    final shown = [for (final t in widget.templates.shown) if (_matches(t)) t];
     Widget heading(String text) => Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text.verbatim(text, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.bold)));
     return PlatformAlertDialog(
       title: const Text('New note from a template'),

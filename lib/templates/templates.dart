@@ -5,6 +5,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart' show IconData;
 
 import '../data/note_data.dart';
+import '../features/feature.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
@@ -26,7 +27,10 @@ class BuiltInTemplate {
 
   final TemplateGroup group;
 
-  const BuiltInTemplate(this.id, this.name, this.about, this.icon, this.fill, {this.group = TemplateGroup.personal});
+  /// The tool that has to be on for this template to be offered (see `FeatureSettings`); null: always offered.
+  final Feature? feature;
+
+  const BuiltInTemplate(this.id, this.name, this.about, this.icon, this.fill, {this.group = TemplateGroup.personal, this.feature});
 }
 
 TextBoxWidgetModel _box(String id, double x, double y, double w, double h, String text, {double size = 15}) => TextBoxWidgetModel(
@@ -126,6 +130,10 @@ List<BuiltInTemplate> builtInTemplates() => [
         };
       }, group: TemplateGroup.school),
       _text('study', TemplateGroup.school, tr('Study sheet'), tr('What to know and a question and answer table that flashcards can be made from'), Symbols.quiz, (d) => studyText()),
+      BuiltInTemplate('vocabulary', tr('Vocabulary list'), tr('Two columns, the word and its meaning, written by hand or typed; one action makes two-way flashcards of the rows'), Symbols.translate, (n, d) {
+        n.background = PageBackground.lines;
+        n.documentText = vocabularyText(d);
+      }, group: TemplateGroup.school, feature: Feature.vocabulary),
       _text('exam', TemplateGroup.school, tr('Exam planner'), tr('Subjects, dates and how far you are, worked out as a percentage'), Symbols.event_note, (d) => examText()),
       _text('reading', TemplateGroup.school, tr('Reading notes'), tr('For a book or an article: the argument, quotes and what you think'), Symbols.menu_book, readingText),
       _text('lab', TemplateGroup.school, tr('Lab report'), tr('Aim, method, a table of measurements with the mean worked out, result and error'), Symbols.science, labText),
@@ -160,6 +168,9 @@ List<BuiltInTemplate> builtInTemplates() => [
       _text('song', TemplateGroup.creative, tr('Song sheet'), tr('Key, tempo and chords, with verses and a chorus to fill in'), Symbols.lyrics, (d) => songText(), background: PageBackground.lines),
     ];
 
+/// The templates of [all] that are offered: not those of a tool that is off (see [BuiltInTemplate.feature]). Null [features]: all.
+List<BuiltInTemplate> offeredTemplates(Iterable<BuiltInTemplate> all, FeatureSettings? features) => [for (final t in all) if (t.feature == null || (features?.on(t.feature!) ?? true)) t];
+
 /// New notes from templates (the ones that come with the app and the ones the person saved), and saving a note as a template.
 class TemplateService {
   final NoteRepository repository;
@@ -169,9 +180,15 @@ class TemplateService {
   /// More templates that come and go (the ones extensions bring).
   final List<BuiltInTemplate> Function()? extra;
 
-  TemplateService(this.repository, this.files, {DateTime Function()? now, this.extra}) : now = now ?? DateTime.now;
+  /// Which tools are on; a template of a tool that is off is not offered in the picker. Null: all are offered.
+  final FeatureSettings? features;
+
+  TemplateService(this.repository, this.files, {DateTime Function()? now, this.extra, this.features}) : now = now ?? DateTime.now;
 
   List<BuiltInTemplate> get builtIn => [...builtInTemplates(), ...?extra?.call()];
+
+  /// The templates the picker offers: [builtIn] without those of tools that are off.
+  List<BuiltInTemplate> get shown => offeredTemplates(builtIn, features);
 
   Future<List<SavedTemplate>> saved() => repository.templates.list();
 

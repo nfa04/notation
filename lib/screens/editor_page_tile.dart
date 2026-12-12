@@ -726,6 +726,12 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       unawaited(_openInkLink(link));
                       return;
                     }
+                    // (study tape: a tap peels it back, or puts it on again)
+                    final tapeHit = _on(Feature.studyTape) ? studyTapeAt([for (final st in strokes) if (_layers.byId(st.layer).visible) st], e.localPosition) : null;
+                    if (tapeHit != null) {
+                      _peelTape(tapeHit);
+                      return;
+                    }
                     if (i >= 0) unawaited(_jumpSoundTo(strokes[i].id));
                     if (i < 0 &&
                         _selection.isEmpty &&
@@ -853,6 +859,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     _penToolDown(pageIndex, event.localPosition, touch: event.kind == PointerDeviceKind.touch);
                     return;
                   }
+                  final tape = _tapeOn && _shape == ShapeTool.rectangle;
                   final brush = _highlighter || _shape != ShapeTool.freehand && _activeDrawTool == null ? null : Brushes.byId(_brush);
                   final brushWidth = brush?.widthScale ?? 1.0;
                   // a line begins: the layer of the line being drawn is there on every page already and paints it at the next tick,
@@ -860,7 +867,9 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   final quiet = _writesQuietly;
                   void begin() {
                     _currentActiveStroke = DrawingStroke(
-                      color: _highlighter
+                      color: tape
+                          ? studyTapeColor
+                          : _highlighter
                           ? _selectedPenColor.withValues(
                               alpha: _highlighterOpacity,
                             )
@@ -868,10 +877,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       width: _highlighter ? _highlighterWidth : _strokeWidth * brushWidth,
                       points: [event.localPosition],
                       author: _authorship.current,
-                      dash: _shape == ShapeTool.freehand ? StrokeDash.solid : _shapeDash,
-                      fill: _shape == ShapeTool.freehand ? null : _shapeFill,
-                      gradient: _shape == ShapeTool.freehand ? null : _shapeGradient,
-                      brush: brush?.id ?? penBrushId,
+                      dash: _shape == ShapeTool.freehand || tape ? StrokeDash.solid : _shapeDash,
+                      fill: tape ? studyTapeColor : _shape == ShapeTool.freehand ? null : _shapeFill,
+                      gradient: _shape == ShapeTool.freehand || tape ? null : _shapeGradient,
+                      brush: tape ? tapeBrushId : brush?.id ?? penBrushId,
                       layer: _drawingLayer.id,
                     );
                     // a pen that can tell how hard it presses: the line is thicker where it pressed harder
@@ -1068,6 +1077,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         () => _strokesPerPage.putIfAbsent(pageIndex, () => []).add(stroke),
                       ));
                       quiet = _writesQuietly && nothingSelected && copies.isEmpty;
+                    } else if (stroke != null && isTapeBrush(stroke.brush)) {
+                      // a drag with the tape tool lays a strip (a tap peels the tape under it back, or puts it on again)
+                      _strokesPerPage[pageIndex]?.remove(stroke);
+                      _tapeUp(pageIndex, stroke, tap);
                     } else if (stroke != null && tap && _connecting && _connectFrom != null && _connectFrom!.anchor != Anchor.auto) {
                       // a tap on the dot of a side of an item: a new box grows out of it
                       _strokesPerPage[pageIndex]?.remove(stroke);
