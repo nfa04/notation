@@ -74,6 +74,10 @@ void main() {
 
       // the tools that follow from it, which can be changed
       expect(find.text('Your tools'), findsOneWidget);
+      expect(find.byKey(const ValueKey('intro-tools-summary')), findsOneWidget, reason: 'first only how many are on');
+      expect(find.byKey(const ValueKey('tool-solve')), findsNothing);
+      await tap(tester, find.byKey(const ValueKey('intro-tools-change')));
+      expect(find.byKey(const ValueKey('intro-tools-summary')), findsNothing);
       Switch switchOf(Feature f) => tester.widget<Switch>(find.descendant(of: find.byKey(ValueKey('tool-${f.name}')), matching: find.byType(Switch)));
       expect(switchOf(Feature.lookup).value, isTrue);
       expect(switchOf(Feature.flashcards).value, isTrue);

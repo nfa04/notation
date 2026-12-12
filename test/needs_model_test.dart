@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/widgets/needs_model.dart';
+import 'package:notes/widgets/pen_tip.dart';
 import 'package:notes/widgets/settings_link.dart';
 
 class _Model extends DownloadableModel {
@@ -93,5 +94,18 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SettingsLink(tab: 'AI and models'))));
     await tester.tap(find.byType(TextButton));
     expect(opened, 'AI and models');
+  });
+
+  testWidgets('the first pen touch shows the pen tips', (tester) async {
+    late BuildContext inside;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) {
+      inside = context;
+      return const SizedBox();
+    }))));
+    showPenTip(inside);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const ValueKey('pen-tip')), findsOneWidget);
+    expect(find.textContaining('scribble over a word'), findsOneWidget);
   });
 }

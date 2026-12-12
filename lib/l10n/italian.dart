@@ -5287,4 +5287,9 @@ const italianTexts = <String, String>{
   'The people you shared with lose access. This cannot be taken back.': 'Le persone con cui hai condiviso perdono l’accesso. Non si può annullare.',
   'Its settings and permissions are removed with it.': 'Le sue impostazioni e autorizzazioni vengono rimosse con essa.',
   'Remove extension': 'Rimuovi l’estensione',
+  '1 tool is on for you.': '1 strumento è attivo per te.',
+  '{n} tools are on for you.': '{n} strumenti sono attivi per te.',
+  'Other models': 'Altri modelli',
+  'For tools that are switched off. Turn the tool on under Tools and writing to use them.': 'Per gli strumenti disattivati. Attiva lo strumento in «Strumenti e scrittura» per usarli.',
+  'Pen tips: scribble over a word to delete it, draw a loop round writing to select it, and hold the pen on an empty place to add a text box.': 'Consigli per la penna: scarabocchia su una parola per cancellarla, disegna un cerchio attorno alla scrittura per selezionarla e tieni premuta la penna su un punto vuoto per aggiungere una casella di testo.',
 };

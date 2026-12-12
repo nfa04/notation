@@ -283,6 +283,7 @@ import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
 import '../widgets/needs_model.dart';
+import '../widgets/pen_tip.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_selection.dart';

@@ -147,7 +147,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// The places of the menu on the left, by the index the rest of the shell goes by (the calendar and the
   /// automations go when they are off; the graph and the assistant go with the AI).
   /// (3, the open note, is not among them: notes open as tabs, and on a phone from the dashboard, so it has no place of its own in the menu)
-  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_aiOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_graphOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+
+  /// Whether the graph has a place in the menu: with the AI, and when the person chose the assistant (a newcomer's basic tools leave it out;
+  /// the learning hub still opens graphs, see [_placeStays]).
+  bool get _graphOn => _aiOn && _f(Feature.assistant);
 
   /// Whether extensions have a place of their own in the menu (they do not run in the browser, on purpose).
   bool get _extensionsOn => _app.extensions != null && !kIsWeb;

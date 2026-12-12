@@ -5287,4 +5287,9 @@ const spanishTexts = <String, String>{
   'The people you shared with lose access. This cannot be taken back.': 'Las personas con las que compartiste pierden el acceso. Esto no se puede deshacer.',
   'Its settings and permissions are removed with it.': 'Sus ajustes y permisos se eliminan con ella.',
   'Remove extension': 'Quitar la extensión',
+  '1 tool is on for you.': '1 herramienta está activada para ti.',
+  '{n} tools are on for you.': '{n} herramientas están activadas para ti.',
+  'Other models': 'Otros modelos',
+  'For tools that are switched off. Turn the tool on under Tools and writing to use them.': 'Para herramientas desactivadas. Activa la herramienta en «Herramientas y escritura» para usarlos.',
+  'Pen tips: scribble over a word to delete it, draw a loop round writing to select it, and hold the pen on an empty place to add a text box.': 'Consejos del lápiz: garabatea sobre una palabra para borrarla, dibuja un bucle alrededor de lo escrito para seleccionarlo y mantén el lápiz en un lugar vacío para añadir un cuadro de texto.',
 };

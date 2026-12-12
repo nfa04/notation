@@ -552,6 +552,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     var mode = again?.mode ?? _mode;
     if (again != null) service.folderId = again.folderId;
     if (service.folderId != null && !folders.any((f) => f.id == service.folderId)) service.folderId = null;
+    var tuning = false; // (how links are made: for people who know what to change, shown on request)
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(builder: (context, setLocal) {
@@ -636,14 +637,25 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
                   title: Text(tr('Show the notes as nodes')),
                   subtitle: Text(tr('Each note becomes a square node joined to the facts taken from it.')),
                 ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const ValueKey('graph-tuning'),
+                  onPressed: () => setLocal(() => tuning = !tuning),
+                  icon: Icon(tuning ? Symbols.expand_less : Symbols.expand_more, size: 18),
+                  label: Text(tr('Advanced')),
+                ),
+              ),
+              if (tuning) ...[
               slider(tr('Similarity threshold'), tr('Higher: fewer, more certain links.'), sim, 0.2, 0.95, 75, sim.toStringAsFixed(2), (v) => service.similarity = (v * 100).round() / 100),
               slider(tr('Links per node'), tr('The most links one node gets to similar ones.'), service.neighbours.toDouble(), 1, 10, 9, '${service.neighbours}', (v) => service.neighbours = v.round()),
               slider(tr('Smallest topic'), tr('Smaller topics are folded into the nearest bigger one.'), service.minTopicSize.toDouble(), 2, 8, 6, '${service.minTopicSize}', (v) => service.minTopicSize = v.round()),
+              ],
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => setLocal(service.resetTuning), child: Text(tr('Reset'))),
+            if (tuning) TextButton(onPressed: () => setLocal(service.resetTuning), child: Text(tr('Reset'))),
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
             FilledButton(key: const ValueKey('graph-create-go'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Generate'))),
           ],

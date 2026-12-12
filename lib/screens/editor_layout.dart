@@ -17,6 +17,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   void _noticePen(PointerDownEvent e) {
     if (_penSeen || (e.kind != PointerDeviceKind.stylus && e.kind != PointerDeviceKind.invertedStylus)) return;
     _penSeen = true;
+    if (mounted) showPenTip(context);
     if (_mode == CanvasInteractionMode.selectText && _isBlank && !_hasDocument && _savedMode == null) _selectMode(CanvasInteractionMode.draw);
   }
 

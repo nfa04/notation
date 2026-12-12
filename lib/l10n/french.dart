@@ -5287,4 +5287,9 @@ const frenchTexts = <String, String>{
   'The people you shared with lose access. This cannot be taken back.': 'Les personnes avec qui vous avez partagé perdent l’accès. Cela ne peut pas être annulé.',
   'Its settings and permissions are removed with it.': 'Ses réglages et ses autorisations sont retirés avec elle.',
   'Remove extension': 'Retirer l’extension',
+  '1 tool is on for you.': '1 outil est activé pour vous.',
+  '{n} tools are on for you.': '{n} outils sont activés pour vous.',
+  'Other models': 'Autres modèles',
+  'For tools that are switched off. Turn the tool on under Tools and writing to use them.': 'Pour les outils désactivés. Activez l’outil sous « Outils et écriture » pour les utiliser.',
+  'Pen tips: scribble over a word to delete it, draw a loop round writing to select it, and hold the pen on an empty place to add a text box.': 'Astuces du stylet : griffonnez sur un mot pour le supprimer, tracez une boucle autour de l’écriture pour la sélectionner, et maintenez le stylet sur un endroit vide pour ajouter une zone de texte.',
 };

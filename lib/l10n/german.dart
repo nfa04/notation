@@ -5385,4 +5385,9 @@ const germanTexts = <String, String>{
   'The people you shared with lose access. This cannot be taken back.': 'Die Personen, mit denen du geteilt hast, verlieren den Zugriff. Das lässt sich nicht rückgängig machen.',
   'Its settings and permissions are removed with it.': 'Seine Einstellungen und Berechtigungen werden mit entfernt.',
   'Remove extension': 'Erweiterung entfernen',
+  '1 tool is on for you.': '1 Werkzeug ist für dich eingeschaltet.',
+  '{n} tools are on for you.': '{n} Werkzeuge sind für dich eingeschaltet.',
+  'Other models': 'Weitere Modelle',
+  'For tools that are switched off. Turn the tool on under Tools and writing to use them.': 'Für Werkzeuge, die ausgeschaltet sind. Schalte das Werkzeug unter „Werkzeuge und Schreiben“ ein, um sie zu nutzen.',
+  'Pen tips: scribble over a word to delete it, draw a loop round writing to select it, and hold the pen on an empty place to add a text box.': 'Tipps für den Stift: Kritzle über ein Wort, um es zu löschen, zeichne eine Schleife um Geschriebenes, um es auszuwählen, und halte den Stift auf einer leeren Stelle, um ein Textfeld hinzuzufügen.',
 };
