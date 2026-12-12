@@ -1177,7 +1177,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
     final step = (basePageHeight + _sheetGap) * _pageScale;
     if (step <= 0) return;
-    final first = (_pageScroll.offset / step).floor();
+    // (the sheets are counted from the top of the page with the written document, which in a note from a PDF is far down the list)
+    final at = _documentAt;
+    final top = at == null ? 0.0 : _pageTop(at) + _rulerExtent;
+    final first = ((_pageScroll.offset - top) / step).floor();
     _sheetsNear.value = (first - 2, first + (_pageScroll.position.viewportDimension / step).ceil() + 2);
   }
 

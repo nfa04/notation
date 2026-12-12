@@ -24,6 +24,7 @@ import '../models/rich_text.dart';
 import 'add_to_note.dart';
 import 'flashcard_view.dart';
 import 'openai_model_switcher.dart';
+import 'summary_length_slider.dart';
 
 /// Questions and answers about the whole document, beside it (or over it on a
 /// narrow screen). Who answers is the AI provider chosen in the Settings.
@@ -55,6 +56,9 @@ class AssistantPanel extends StatefulWidget {
   /// in it; with null, shows the list of all of them. Null: not offered.
   final void Function(NoteAiKind? kind)? onMake;
 
+  /// How long the note is, for the length slider of the summary (null: the slider shows no percentage).
+  final Future<({int total, int read})> Function()? summarySize;
+
   /// The heading, the line that invites a question and the suggestions, when they are not about one document.
   final String? title;
   final String? invitation;
@@ -76,6 +80,7 @@ class AssistantPanel extends StatefulWidget {
     this.onKeepCards,
     this.onOpenSource,
     this.onMake,
+    this.summarySize,
     this.title,
     this.invitation,
     this.suggestions,
@@ -90,6 +95,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   int _shown = 0;
+  ({int total, int read})? _noteSize;
 
   /// Questions to start with; what the AI can make of the note (a summary, ...) is offered apart from them.
   static const _suggestions = ['What are the key points?', 'What are the key terms and what do they mean?', 'What is unclear or missing?'];
@@ -109,6 +115,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _input.addListener(_typed);
     widget.draft?.addListener(_takeDraft);
     _takeDraft();
+    widget.summarySize?.call().then((v) {
+      if (mounted) setState(() => _noteSize = v);
+    }, onError: (_) {});
   }
 
   void _takeDraft() {
@@ -362,6 +371,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 onPressed: provider?.state == ProviderState.ready ? () => widget.chat.openFlashcards() : null,
               ),
           ]),
+        if (widget.onMake != null) ...[
+          const SizedBox(height: 8),
+          SummaryLengthSlider(ai: widget.ai, size: _noteSize),
+        ],
         ],
       ]);
     }

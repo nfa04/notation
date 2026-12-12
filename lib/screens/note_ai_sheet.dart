@@ -11,6 +11,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'add_to_note.dart';
 import 'quiz_launch.dart';
+import 'summary_length_slider.dart';
 import 'markdown_editor_page.dart';
 import '../ai/note_ai.dart';
 import '../ai/text_provider.dart';
@@ -30,6 +31,7 @@ Future<void> showNoteAiSheet(
   required String noteId,
   required String title,
   NoteAiKind? initial,
+  bool makeNow = false,
   required Future<void> Function() prepare,
   AddToNote? onAddText,
   Future<void> Function(String title, DateTime? due)? onAddTask,
@@ -43,7 +45,7 @@ Future<void> showNoteAiSheet(
         insetPadding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards),
+          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, makeNow: makeNow, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards),
         ),
       ),
     );
@@ -54,13 +56,16 @@ class _NoteAiSheet extends StatefulWidget {
 
   /// Shown (or made) at once instead of the list.
   final NoteAiKind? initial;
+
+  /// Makes [initial] at once when it was not made before, also a summary (whose length was chosen where it was asked for).
+  final bool makeNow;
   final Future<void> Function() prepare;
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
   final VoidCallback? onEdited;
   final CardRepository? cards;
 
-  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards});
+  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, this.makeNow = false, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards});
 
   @override
   State<_NoteAiSheet> createState() => _NoteAiSheetState();
@@ -75,11 +80,10 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   String? _problem;
   NoteAiKind? _open;
 
-  /// The summary length (0 to 1 on the slider) and how long the note is (null until counted).
-  double _lengthT = 0.35;
+  /// How long the note is (null until counted); the length of the summary is the slider's, shared (see [SummaryLengthSlider]).
   ({int total, int read})? _size;
 
-  int get _summaryWords => NoteAi.summaryWordsAt(_lengthT, _size?.read ?? 0);
+  int get _summaryWords => SummaryLengthSlider.wordsFor(widget.noteAi.ai, _size);
 
   @override
   void initState() {
@@ -103,7 +107,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       _started = true;
       if (_rows[first] != null) {
         _show(first);
-      } else if (first == NoteAiKind.summary) {
+      } else if (first == NoteAiKind.summary && !widget.makeNow) {
         // (the length is chosen first: the list with its slider stays)
       } else {
         _make(first);
@@ -258,38 +262,10 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
     ]);
   }
 
-  /// The slider for how long the summary is made: a few sentences up to 40 % of the note (of what the model reads of it).
-  Widget _lengthPicker() {
-    final size = _size;
-    final words = _summaryWords;
-    final basis = size?.read ?? 0;
-    final percent = basis == 0 ? 0 : (words * 100 / basis).round();
-    final busy = _working != null;
-    final label = words <= NoteAi.minSummaryWords + 20
-        ? tr('A few sentences')
-        : basis == 0
-            ? tr('About {n} words', {'n': words})
-            : tr('About {n} words ({p} % of the note)', {'n': words, 'p': percent});
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text(tr('Length of the next summary'), style: Theme.of(context).textTheme.labelMedium)),
-          Text.verbatim(label, key: const ValueKey('note-ai-length-label')),
-        ]),
-        Slider(
-          key: const ValueKey('note-ai-length'),
-          value: _lengthT,
-          onChanged: busy ? null : (v) => setState(() => _lengthT = v),
-        ),
-        if (size != null && size.read < size.total)
-          Text(
-            tr('The model reads about {read} of the {total} words of this note at once, so the length counts from that.', {'read': size.read, 'total': size.total}),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-      ]),
-    );
-  }
+  Widget _lengthPicker() => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+        child: SummaryLengthSlider(ai: widget.noteAi.ai, size: _size, enabled: _working == null),
+      );
 
   Widget _tile(NoteAiKind kind) {
     final row = _rows[kind];
