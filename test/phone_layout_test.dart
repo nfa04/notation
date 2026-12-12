@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
 import 'package:notes/features/feature.dart';
 import 'package:notes/screens/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
@@ -259,6 +259,53 @@ void main() {
       expect(find.byKey(const ValueKey('doc-phone-row')), findsNothing);
       expect(find.byKey(const ValueKey('text-view')), findsNothing);
       expect(find.byKey(const ValueKey('doc-style')), findsOneWidget);
+    });
+  });
+
+  group('toolbars per device', () {
+    Future<String?> value(WidgetTester tester, NoteRepository repo, String key) async => await tester.runAsync<String?>(() => repo.settings.get(key));
+
+    testWidgets('only this device: the arrangement is kept under keys that are not synced, and the shared one is left alone', (tester) async {
+      final repo = await _open(tester, const Size(390, 844), settings: {'toolbar_layout': '{"top":["note","mode","insert","page","tools","history","files","more"],"bottom":[],"hidden":[]}'});
+      await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('customize-toolbar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('toolbar-per-device')));
+      await tester.pumpAndSettle();
+      // a change made while it is on: the section of the page is switched off
+      final pageSwitch = find.descendant(of: find.byKey(const ValueKey('toolbar-page')), matching: find.byType(Switch));
+      await tester.ensureVisible(pageSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(pageSwitch);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(await value(tester, repo, 'toolbar_scope'), 'device');
+      final own = await value(tester, repo, 'toolbar_layout_device');
+      expect(own, isNotNull);
+      expect(own, contains('"hidden":["page"]'));
+      final shared = await value(tester, repo, 'toolbar_layout');
+      expect(shared, contains('"hidden":[]'), reason: 'the shared arrangement is as it was');
+      expect(syncedSetting('toolbar_layout_device'), isFalse);
+      expect(syncedSetting('toolbar_profiles_device'), isFalse);
+      expect(syncedSetting('toolbar_scope'), isFalse);
+      expect(syncedSetting('toolbar_layout'), isTrue);
+    });
+
+    testWidgets('a device that keeps its own toolbars reads them, not the shared ones', (tester) async {
+      await _open(tester, const Size(390, 844), settings: {
+        'toolbar_scope': 'device',
+        'toolbar_layout': '{"top":["note","mode","insert","page","tools","history","files","more"],"bottom":[],"hidden":[]}',
+        'toolbar_layout_device': '{"top":["mode","insert","note","page","tools","history","files","more"],"bottom":[],"hidden":["tools"]}',
+      });
+      await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('customize-toolbar')));
+      await tester.pumpAndSettle();
+      final tools = tester.widget<Switch>(find.descendant(of: find.byKey(const ValueKey('toolbar-tools')), matching: find.byType(Switch)));
+      expect(tools.value, isFalse, reason: 'the section is off on this device');
+      expect(tester.widget<Switch>(find.descendant(of: find.byKey(const ValueKey('toolbar-per-device')), matching: find.byType(Switch))).value, isTrue);
     });
   });
 }

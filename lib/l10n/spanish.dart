@@ -5268,4 +5268,6 @@ const spanishTexts = <String, String>{
   'Insert, page and other tools of the note': 'Insertar, página y otras herramientas de la nota',
   'Page view: the sheets as they print': 'Vista de página: las hojas como se imprimen',
   'Text view: the text at its real size': 'Vista de texto: el texto a su tamaño real',
+  'Only on this device': 'Solo en este dispositivo',
+  'Off: the same toolbars on all your devices. On: this device keeps its own, and they are not synced.': 'Desactivado: las mismas barras en todos tus dispositivos. Activado: este dispositivo conserva las suyas y no se sincronizan.',
 };

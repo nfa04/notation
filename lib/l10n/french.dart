@@ -5268,4 +5268,6 @@ const frenchTexts = <String, String>{
   'Insert, page and other tools of the note': 'Insérer, page et autres outils de la note',
   'Page view: the sheets as they print': 'Vue page : les feuilles comme à l\'impression',
   'Text view: the text at its real size': 'Vue texte : le texte à sa taille réelle',
+  'Only on this device': 'Seulement sur cet appareil',
+  'Off: the same toolbars on all your devices. On: this device keeps its own, and they are not synced.': 'Désactivé : les mêmes barres d\'outils sur tous vos appareils. Activé : cet appareil garde les siennes, sans synchronisation.',
 };

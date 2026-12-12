@@ -5268,4 +5268,6 @@ const italianTexts = <String, String>{
   'Insert, page and other tools of the note': 'Inserisci, pagina e altri strumenti della nota',
   'Page view: the sheets as they print': 'Vista pagina: i fogli come in stampa',
   'Text view: the text at its real size': 'Vista testo: il testo a grandezza reale',
+  'Only on this device': 'Solo su questo dispositivo',
+  'Off: the same toolbars on all your devices. On: this device keeps its own, and they are not synced.': 'Disattivato: le stesse barre su tutti i tuoi dispositivi. Attivato: questo dispositivo tiene le sue, che non vengono sincronizzate.',
 };

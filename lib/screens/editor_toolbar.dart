@@ -81,8 +81,8 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
   /// behind the "+" button below. Select mode keeps the strips.
   bool get _slimPhoneBars => _phoneBars && (_mode == CanvasInteractionMode.draw || _mode == CanvasInteractionMode.document);
 
-  /// The density of the buttons in the bars: compact where a mouse points, the normal size on a phone (a compact button is below 44).
-  VisualDensity get _barDensity => _phoneBars ? VisualDensity.standard : compactForMouse(context);
+  /// The density of the buttons in the bars: compact as before, the normal size on a phone (a compact button is below 44).
+  VisualDensity get _barDensity => _phoneBars ? VisualDensity.standard : VisualDensity.compact;
 
   /// The theme of what a finger touches: buttons with the 48 px a finger needs to land in (a computer's theme packs them closer).
   ThemeData _fingerTheme(BuildContext context) => Theme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.padded, visualDensity: VisualDensity.standard);
@@ -182,11 +182,12 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
 
   Future<void> _saveToolbar() async {
     final settings = widget.repository.settings;
-    await settings.set('toolbar_layout', jsonEncode({'top': _toolbarOrder, 'bottom': _toolbarBottom, 'hidden': _toolbarHidden.toList()}));
+    final device = _toolbarPerDevice;
+    await settings.set(toolbarLayoutKey(perDevice: device), jsonEncode({'top': _toolbarOrder, 'bottom': _toolbarBottom, 'hidden': _toolbarHidden.toList()}));
     if (_toolbarProfiles.isEmpty) {
-      await settings.remove('toolbar_profiles');
+      await settings.remove(toolbarProfilesKey(perDevice: device));
     } else {
-      await settings.set('toolbar_profiles', encodeToolbarProfiles(_toolbarProfiles, _activeToolbarProfile));
+      await settings.set(toolbarProfilesKey(perDevice: device), encodeToolbarProfiles(_toolbarProfiles, _activeToolbarProfile));
     }
   }
 
@@ -292,6 +293,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
     var active = _activeToolbarProfile;
     // the tools the profile uses (without profiles all of them: what the settings have on is what there is)
     var tools = {...(profiles.where((p) => p.id == active).firstOrNull?.tools ?? toolbarTools)};
+    var perDevice = _toolbarPerDevice;
 
     /// Puts what is being arranged into the profile in use.
     void commit() {
@@ -468,6 +470,16 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
                       ),
                     ),
                   ),
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('toolbar-per-device'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Only on this device')),
+                    subtitle: Text(tr('Off: the same toolbars on all your devices. On: this device keeps its own, and they are not synced.'), style: Theme.of(context).textTheme.bodySmall),
+                    value: perDevice,
+                    onChanged: (on) => setDialog(() => perDevice = on),
+                  ),
+                  const Divider(),
                   profilesSection(),
                   const Divider(),
                   bar('Top bar', 'top', top, (l) => top = l, (id) {
@@ -505,6 +517,26 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
       ),
     );
     if (!mounted) return;
+    final settings = widget.repository.settings;
+    if (_toolbarPerDevice && !perDevice) {
+      // back to the toolbars of all devices: the shared arrangement comes back, what was arranged for this device alone stays where it is
+      await settings.set(toolbarScopeKey, 'all');
+      final (layout, saved) = await _readToolbars(false);
+      if (!mounted) return;
+      setState(() {
+        _toolbarPerDevice = false;
+        _toolbarOrder = layout.top;
+        _toolbarBottom = layout.bottom;
+        _toolbarHidden = layout.hidden;
+        _toolbarProfiles = saved.profiles;
+        _activeToolbarProfile = saved.active;
+      });
+      _syncMathCheck();
+      return;
+    }
+    // (to this device alone: what is in front of the person is kept for it, and the shared one is left as it is)
+    if (_toolbarPerDevice != perDevice) await settings.set(toolbarScopeKey, perDevice ? 'device' : 'all');
+    _toolbarPerDevice = perDevice;
     commit();
     setState(() {
       _toolbarOrder = top;

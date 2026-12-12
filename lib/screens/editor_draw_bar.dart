@@ -92,12 +92,8 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     final stabiliser = double.tryParse(
       await widget.repository.settings.get('stabiliser_strength') ?? '',
     );
-    final layout = _decodeToolbarLayout(
-      await widget.repository.settings.get('toolbar_layout'),
-    );
-    final profiles = decodeToolbarProfiles(
-      await widget.repository.settings.get('toolbar_profiles'),
-    );
+    final perDevice = await widget.repository.settings.get(toolbarScopeKey) == 'device';
+    final (layout, profiles) = await _readToolbars(perDevice);
     final savedMode = await widget.repository.settings.get('note_mode_${widget.noteId}');
     final penSeen = await widget.repository.settings.get('pen_seen');
     if (mounted) {
@@ -108,6 +104,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _modeWritten = savedMode;
         _modeSettingsRead = true;
         _applyStartMode();
+        _toolbarPerDevice = perDevice;
         _toolbarOrder = layout.top;
         _toolbarBottom = layout.bottom;
         _toolbarHidden = layout.hidden;
@@ -123,6 +120,19 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _stabiliserStrength = (stabiliser ?? 0).clamp(0.0, 1.0);
       });
     }
+  }
+
+  /// The arrangement of the toolbars and the profiles as they are kept for the scope: this device's own, or the synced ones. A device
+  /// that has none of its own yet starts from the synced ones.
+  Future<(_ToolbarLayout, ({List<ToolbarProfile> profiles, String? active}))> _readToolbars(bool perDevice) async {
+    final settings = widget.repository.settings;
+    var layout = await settings.get(toolbarLayoutKey(perDevice: perDevice));
+    var profiles = await settings.get(toolbarProfilesKey(perDevice: perDevice));
+    if (perDevice && layout == null && profiles == null) {
+      layout = await settings.get(toolbarLayoutKey(perDevice: false));
+      profiles = await settings.get(toolbarProfilesKey(perDevice: false));
+    }
+    return (_decodeToolbarLayout(layout), decodeToolbarProfiles(profiles));
   }
 
   /// The ids of the tools pinned to the phone's row, null when none were chosen (or the saved text is unreadable).

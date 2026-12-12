@@ -5366,4 +5366,6 @@ const germanTexts = <String, String>{
   'Insert, page and other tools of the note': 'Einfügen, Seite und weitere Werkzeuge der Notiz',
   'Page view: the sheets as they print': 'Seitenansicht: die Blätter wie im Druck',
   'Text view: the text at its real size': 'Textansicht: der Text in echter Größe',
+  'Only on this device': 'Nur auf diesem Gerät',
+  'Off: the same toolbars on all your devices. On: this device keeps its own, and they are not synced.': 'Aus: dieselben Werkzeugleisten auf allen deinen Geräten. An: dieses Gerät behält seine eigenen, sie werden nicht synchronisiert.',
 };

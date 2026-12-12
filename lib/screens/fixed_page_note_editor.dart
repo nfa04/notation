@@ -1350,6 +1350,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<ToolbarProfile> _toolbarProfiles = [];
   String? _activeToolbarProfile;
 
+  /// This device keeps its own toolbars (the setting toolbarScopeKey): they are saved under keys that are not synced.
+  bool _toolbarPerDevice = false;
+
   /// Lines drawn nearly straight come out straight (a setting, on by default).
   bool _straighten = true;
 
