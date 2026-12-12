@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:convert';
@@ -637,7 +638,7 @@ class SyncSession {
       return SyncOutcome(s.end, problem: s.problem, peerId: s.peerId ?? peerId, peerName: s.peerName ?? peerName, paired: paired, changes: changes);
     } catch (e, stack) {
       debugPrint('A sync meeting failed: $e\n$stack');
-      return SyncOutcome(SyncEnd.failed, problem: '$e', peerId: peerId, peerName: peerName, paired: paired, changes: changes);
+      return SyncOutcome(SyncEnd.failed, problem: userMessage(e), peerId: peerId, peerName: peerName, paired: paired, changes: changes);
     } finally {
       await _blobStore.abandonParts();
       await _audioIn.close();

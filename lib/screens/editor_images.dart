@@ -22,7 +22,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text.verbatim(tr('Could not set the theme image: {error}', {'error': e}))),
+          SnackBar(content: Text.verbatim(tr('Could not set the theme image: {error}', {'error': userMessage(e)}))),
         );
       }
     }
@@ -155,7 +155,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text.verbatim(tr('Could not add the picture: {error}', {'error': e}))),
+          SnackBar(content: Text.verbatim(tr('Could not add the picture: {error}', {'error': userMessage(e)}))),
         );
       }
     }
@@ -174,7 +174,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
       await _keepColours(chosen);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not read the picture: {error}', {'error': e}))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not read the picture: {error}', {'error': userMessage(e)}))));
       }
     }
   }
@@ -236,7 +236,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text.verbatim(tr('Could not add the pictures: {error}', {'error': e}))),
+          SnackBar(content: Text.verbatim(tr('Could not add the pictures: {error}', {'error': userMessage(e)}))),
         );
       }
     }
@@ -372,7 +372,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
       _scheduleSave();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not edit the picture: {error}', {'error': e}))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not edit the picture: {error}', {'error': userMessage(e)}))));
       }
     }
   }

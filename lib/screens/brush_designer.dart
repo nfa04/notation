@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
@@ -155,7 +156,7 @@ class _BrushDesignerState extends State<BrushDesigner> {
       final where = await saveWithDialog(dialogTitle: tr('Save the brush'), fileName: '$safe.$strokeDescExtension', bytes: desc.toBytes(), extension: strokeDescExtension);
       if (where != null) _say(tr('Saved the brush "{name}".', {'name': desc.name}));
     } catch (e) {
-      _say(tr('The brush could not be saved: {error}', {'error': '$e'}), problem: true);
+      _say(tr('The brush could not be saved: {error}', {'error': userMessage(e)}), problem: true);
     }
   }
 
@@ -190,7 +191,7 @@ class _BrushDesignerState extends State<BrushDesigner> {
         problem: failed.isNotEmpty,
       );
     } catch (e) {
-      _say(tr('The file could not be read: {error}', {'error': '$e'}), problem: true);
+      _say(tr('The file could not be read: {error}', {'error': userMessage(e)}), problem: true);
     }
   }
 

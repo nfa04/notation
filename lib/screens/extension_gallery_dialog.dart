@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../extensions/extension_gallery.dart';
@@ -41,7 +42,7 @@ class _GalleryDialogState extends State<_GalleryDialog> {
     } on ManifestException catch (err) {
       messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': err.message}))));
     } catch (err) {
-      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': err}))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': userMessage(err)}))));
     } finally {
       if (mounted) setState(() => _busy = null);
     }

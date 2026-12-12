@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:io' show File;
 import 'dart:math' show min;
@@ -187,7 +188,7 @@ class FolderSync {
     debugPrint('cloud sync, $what: $e\n$s');
   }
 
-  String _why(Object e) => '$e'.replaceFirst('Bad state: ', '');
+  String _why(Object e) => userMessage(e);
 
   /// Which folder this is (the service and the name), to tell when the files are to be put somewhere else: nothing that was published
   /// to another place counts as published here.
@@ -468,7 +469,7 @@ class FolderSync {
           taken += n;
         }
       } catch (e) {
-        problems.add('${d.name}: ${'$e'.replaceFirst('Bad state: ', '')}');
+        problems.add('${d.name}: ${userMessage(e)}');
       }
     }
     // what was changed in the readable tree outside the app (only when the person asked for it): taken in before publishing, so that the
@@ -483,7 +484,7 @@ class FolderSync {
         _etags = got.etags;
       } catch (e) {
         if (e is CloudAccountMissing) rethrow;
-        problems.add('$e'.replaceFirst('Bad state: ', ''));
+        problems.add(userMessage(e));
       }
     }
     var put = 0;
@@ -491,7 +492,7 @@ class FolderSync {
       try {
         put = await _publish(stop);
       } catch (e) {
-        problems.add('$e'.replaceFirst('Bad state: ', ''));
+        problems.add(userMessage(e));
       }
     }
     // (what the sync keeps and no longer needs; a reader of the folder never acknowledges, so its tombstones are kept for 180 days)

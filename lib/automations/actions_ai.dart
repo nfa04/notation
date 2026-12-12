@@ -12,7 +12,7 @@ class AiActions {
   Future<String> summarize(String noteId) async {
     final ai = _hub.ai!;
     final text = await _hub.noteActions.bodyOf(noteId, ai.contextChars);
-    if (text == null) return tr('Too little text to summarize');
+    if (text == null) return tr('Too little text to summarise');
     final summary = (await ai.summarize(text)).trim();
     if (summary.isEmpty) return tr('The model wrote no summary');
     return _hub.noteActions.writeBox(noteId, 'auto-summary', '**${tr('Summary')}**\n$summary');

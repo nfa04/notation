@@ -1,3 +1,6 @@
+import '../widgets/delete_rule.dart';
+import '../util/user_message.dart';
+import '../widgets/settings_link.dart';
 import '../widgets/paper.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../ai/ai_service.dart';
@@ -245,7 +248,7 @@ class AutomationsView extends StatelessWidget {
                 key: ValueKey('automation-delete-${a.id}'),
                 tooltip: tr('Delete'),
                 icon: const Icon(Symbols.delete_outline),
-                onPressed: () => service.remove(a.id),
+                onPressed: () => deleteWithUndo(context, message: tr('Automation deleted'), remove: () => service.remove(a.id), restore: () => service.add(a)),
               ),
             ]),
           ),
@@ -888,6 +891,7 @@ class _AutomationDialogState extends State<AutomationDialog> {
                       : 'Runs an action of an extension, with the permissions you gave it. What it returns is shown as the result of the automation.',
                 ),
               ),
+              if (widget.extensions == null || widget.extensions!.actions.isEmpty) const SettingsLink(tab: 'Extensions'),
               if (widget.extensions != null && widget.extensions!.actions.isNotEmpty)
                 DropdownButton<String>(
                   key: const ValueKey('automation-extension-action'),
@@ -1075,7 +1079,7 @@ class _CloudFolderPickerState extends State<_CloudFolderPicker> {
       if (mounted && ask == _asked) setState(() => _folders = names);
     } catch (e) {
       // (a folder that is not there yet - typed before - shows as empty; anything else is said)
-      if (mounted && ask == _asked) setState(() => _problem = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted && ask == _asked) setState(() => _problem = userMessage(e));
     }
   }
 

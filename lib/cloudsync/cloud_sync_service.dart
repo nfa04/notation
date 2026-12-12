@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -414,7 +415,7 @@ class CloudSyncService extends ChangeNotifier {
       _what = trCount(result.taken, 'One change taken in', '{n} changes taken in');
       if (result.taken > 0) _devices.onSettingsChanged?.call();
     } catch (e) {
-      _problem = '$e'.replaceFirst('Bad state: ', '');
+      _problem = userMessage(e);
       _what = null;
     } finally {
       _running = false;

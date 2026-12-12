@@ -224,7 +224,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       if (!await reader.available) throw StateError(tr('This device has no speech program (install speech-dispatcher or espeak-ng).'));
       await reader.speak(text, language: AppLanguage.instance.code);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim('$e'.replaceFirst('Bad state: ', ''))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
   }
 

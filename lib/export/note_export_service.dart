@@ -1,4 +1,5 @@
 // ignore_for_file: use_build_context_synchronously
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -352,7 +353,7 @@ class NoteExportService {
       await File(path).writeAsBytes((await exportPdf(noteId, prepared: prepared)).bytes);
       return null;
     } catch (e) {
-      return '$e';
+      return userMessage(e);
     }
   }
 
@@ -374,7 +375,7 @@ class NoteExportService {
         scene.dispose();
       }
     } catch (e) {
-      return tr('Could not save the pictures: {error}', {'error': e});
+      return tr('Could not save the pictures: {error}', {'error': userMessage(e)});
     }
   }
 
@@ -384,7 +385,7 @@ class NoteExportService {
       await File(path).writeAsBytes((await exportMarkdown(noteId)).bytes);
       return null;
     } catch (e) {
-      return '$e';
+      return userMessage(e);
     }
   }
 
@@ -430,7 +431,7 @@ class NoteExportService {
         }
       } catch (e) {
         debugPrint('[export] note $id could not be exported: $e');
-        failed.add('${info?.title ?? id}: $e');
+        failed.add('${info?.title ?? id}: ${userMessage(e)}');
       }
       done++;
       progress?.call(done, noteIds.length);

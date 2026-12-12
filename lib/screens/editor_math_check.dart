@@ -520,7 +520,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
     final page = _selectedStrokePage;
     final messenger = ScaffoldMessenger.of(context);
     if (reader.status != HandwritingStatus.installed) {
-      messenger.showSnackBar(SnackBar(content: Text(tr('The formula model is not installed (see Settings)'))));
+      showNeedsModel(context, reader, tr('The formula model is needed to check maths.'));
       return;
     }
     final rows = [...clusterStrokes(page, strokes, rows: true)]..sort((a, b) => a.bounds.top.compareTo(b.bounds.top));

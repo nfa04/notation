@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../llm/download.dart';
@@ -98,7 +99,7 @@ class DictionaryPack extends ModelFilesService {
       dictionary = d;
       return true;
     } catch (e) {
-      error = '$e';
+      error = userMessage(e);
       return false;
     }
   }

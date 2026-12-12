@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
@@ -285,6 +286,8 @@ import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
+import '../widgets/needs_model.dart';
+import '../widgets/pen_tip.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_selection.dart';
@@ -457,7 +460,7 @@ Future<ClipboardContent> readSystemClipboard({void Function(String problem)? onP
     debugPrint('reading $what from the clipboard failed: $e');
     onProblem?.call(e is MissingPluginException
         ? tr('The clipboard plugin is not part of this running copy of the app yet: stop it and start it again (a full rebuild).')
-        : tr('The clipboard could not be read: {error}', {'error': e}));
+        : tr('The clipboard could not be read: {error}', {'error': userMessage(e)}));
   }
 
   try {
@@ -844,7 +847,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         await File(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png')).writeAsBytes(bytes);
       }
     } catch (e) {
-      return tr('Could not save the pictures: {error}', {'error': e});
+      return tr('Could not save the pictures: {error}', {'error': userMessage(e)});
     }
     return trCount(pages.length, 'Saved 1 picture in {dir}', 'Saved {n} pictures in {dir}').replaceAll('{dir}', dir);
   }
@@ -1263,6 +1266,28 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
   final ValueNotifier<bool> _documentThere = ValueNotifier(false);
 
+  /// Whether the written document has anything but white space (which is what holds its page: [_hasDocument]); the page menu follows it,
+  /// as typing does not build the editor.
+  final ValueNotifier<bool> _documentHeld = ValueNotifier(false);
+
+  void _documentHeldChanged() {
+    final held = _documentController.text.trim().isNotEmpty;
+    if (held == _documentHeld.value) return;
+    _documentHeld.value = held;
+    if (held) return;
+    // (the document was taken out: what was worked out for its old text must not stay, or the next text appears on its sheets - blank
+    // pages that only the third mode shows the text on)
+    _docBreaks = const [];
+    _docPieceTops = const [];
+    _documentContentHeight = 0;
+    _writtenSheets = 1;
+    _readPieces
+      ..shown = const []
+      ..whole = false
+      ..working = false;
+    if (mounted) setState(() {});
+  }
+
   /// What the list of pages follows: every change of the text while the text on them is only shown; while it is written, what is typed
   /// is the business of the editor (a key would otherwise build all of the page again around it).
   Listenable get _textChanges => _mode == CanvasInteractionMode.document && _documentAt != null ? _documentThere : _documentController;
@@ -1273,14 +1298,37 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// the PDF's last page (null: none was added; a canvas has none either). See [documentPageOf].
   int? get _documentAt => documentPageOf(isBlank: _isBlank, infinite: _infinite, nativePages: _nativePages, pageCount: _isBlank ? 1 : _totalPages, kept: _documentPageKept);
 
-  /// In a note made from a PDF: whether the page in view is one of the pages added after the PDF (where the written document is, and
-  /// where the third mode writes it instead of changing the PDF). Followed as the pages scroll.
+  /// In a note made from a PDF: whether the page in view is one of the pages added to it (anywhere, not only after the PDF's last page),
+  /// where the third mode writes the document instead of changing the PDF. Followed as the pages scroll.
   bool _onWrittenPages = false;
 
   void _followWrittenPages() {
-    final at = _isBlank ? null : _documentAt;
-    final on = at != null && _visiblePage().$1 >= at;
+    if (_isBlank || _infinite) return;
+    final v = _visiblePage().$1, on = _nativePages.contains(v);
+    if (on && _mode == CanvasInteractionMode.document && v != _documentAt && _documentController.text.trim().isEmpty) {
+      // (an empty document follows the added page it is written on)
+      if (mounted) {
+        setState(() {
+          _documentPageKept = v;
+          _onWrittenPages = true;
+        });
+      }
+      return;
+    }
     if (on != _onWrittenPages && mounted) setState(() => _onWrittenPages = on);
+  }
+
+  /// Called when the third mode is chosen in a note from a PDF on an added page: an empty document is moved to that page (it is
+  /// written where the person is); one with text stays where it is, and the view goes to it unless it runs on from this page.
+  void _documentToViewedPage() {
+    if (_isBlank || _infinite) return;
+    final v = _visiblePage().$1, at = _documentAt;
+    if (!_nativePages.contains(v) || v == at) return;
+    if (_documentController.text.trim().isEmpty) {
+      _documentPageKept = v;
+    } else if (at != null && !(v > at && [for (var i = at; i <= v; i++) i].every(_nativePages.contains))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(at));
+    }
   }
 
   /// Whether the written document is being typed: the third mode in a notebook, and in a note from a PDF on the pages after it.
@@ -1915,6 +1963,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _titleController = TextEditingController();
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
+    _documentController.addListener(_documentHeldChanged);
     _documentController.addListener(() => _echoesSoon(() => withoutParagraphFormats(_documentController.text)));
     if (widget.ai != null) _assistant = _newAssistant();
     if (widget.collab != null) {
@@ -2095,7 +2144,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             d.dispose();
           }
           opened.clear();
-          warning = '$e';
+          warning = userMessage(e);
           table = null;
           pdfPath = null;
         }
@@ -2106,7 +2155,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         try {
           doc = NotePdfDocument.single(await openPdfFile(pdfPath));
         } catch (e) {
-          warning = tr('The PDF of this note could not be opened: {error}', {'error': e});
+          warning = tr('The PDF of this note could not be opened: {error}', {'error': userMessage(e)});
           pdfPath = null;
         }
       }
@@ -2426,7 +2475,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (_saveFailures == 1) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 30),
-        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': e})),
+        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': userMessage(e)})),
         action: SnackBarAction(label: tr('Try now'), onPressed: () => unawaited(_saveNow())),
       ));
     }
@@ -2571,6 +2620,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
       _documentController.dispose();
       _documentThere.dispose();
+      _documentHeld.dispose();
       _readPieces.dispose();
       _sheetsNear.dispose();
     });
@@ -2609,7 +2659,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // the title gets the room it needs (up to half the width); the buttons take the rest and scroll sideways if it is too little
     final screenWidth = MediaQuery.sizeOf(context).width;
     final titlePainter = TextPainter(
-      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note Title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
+      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
@@ -2645,7 +2695,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             style: phone ? Theme.of(context).textTheme.titleLarge : const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
             // (a plain title, not a box: the theme's field border is switched off in every state)
             decoration: InputDecoration(
-              hintText: tr('Note Title...'),
+              hintText: tr('Note title...'),
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,

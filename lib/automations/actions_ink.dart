@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/painting.dart' show Color, Offset, Size;
@@ -61,7 +62,7 @@ class InkActions {
     try {
       result = await _convertHandwriting(noteId);
     } catch (e) {
-      result = tr('Could not read the handwriting: {error}', {'error': e});
+      result = tr('Could not read the handwriting: {error}', {'error': userMessage(e)});
     }
     // the boxes it wrote are part of the note now, not a change to run for again
     if (event != null && onlyWhenChanged(event)) await _hub.remember(automationId, noteId, event);
@@ -77,7 +78,7 @@ class InkActions {
       final blocks = await InkIndexer(_hub.notes, _hub.readInk!).run();
       result = blocks == 0 ? tr('No new handwriting to read') : trCount(blocks, 'Read 1 piece of handwriting', 'Read {n} pieces of handwriting');
     } catch (e) {
-      result = tr('Could not read the handwriting: {error}', {'error': e});
+      result = tr('Could not read the handwriting: {error}', {'error': userMessage(e)});
     }
     await _hub.markRan(automationId, result);
   }

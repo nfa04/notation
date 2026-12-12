@@ -143,6 +143,6 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.text('Accent color'), findsOneWidget);
+    expect(find.text('Accent colour'), findsOneWidget);
   });
 }

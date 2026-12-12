@@ -87,6 +87,9 @@ class _IntroScreenState extends State<IntroScreen> {
   /// Whether to make a toolbar profile for each use (offered when the uses are of different kinds).
   bool _profiles = false;
 
+  /// Whether the full list of tools is shown on the tools step (at first only how many are on, with a Change button).
+  bool _toolsOpen = false;
+
   bool get _offerProfiles => widget.settings != null && UseArea.unrelated(_areas);
 
   /// Whether the device is on mobile data (the download is then better left for Wi-Fi); false until known.
@@ -399,6 +402,12 @@ class _IntroScreenState extends State<IntroScreen> {
             Text('Each toolbar profile uses its own share of these tools; what you switch off here is off in all of them.', key: const ValueKey('intro-profiles-note'), style: hint),
           ],
           const SizedBox(height: 8),
+          if (!_toolsOpen)
+            Row(children: [
+              Expanded(child: Text.verbatim(trCount(_tools.length, '1 tool is on for you.', '{n} tools are on for you.'), key: const ValueKey('intro-tools-summary'))),
+              OutlinedButton(key: const ValueKey('intro-tools-change'), onPressed: () => setState(() => _toolsOpen = true), child: Text.verbatim(tr('Change'))),
+            ])
+          else
           ToolList(
             selected: _tools,
             onChanged: (f, on) => setState(() {

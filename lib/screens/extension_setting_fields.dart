@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../extensions/extension_doors.dart';
@@ -75,7 +76,7 @@ class _ExtensionSettingFieldsState extends State<ExtensionSettingFields> {
     try {
       await widget.service.setSetting(widget.extension.id, f.id, value);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim('$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
     await _load();
   }

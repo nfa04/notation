@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -160,7 +161,7 @@ Future<ImportReport> importExtensionNotes({
       report.notes++;
       report.firstNoteId ??= id;
     } catch (e) {
-      report.failed.add('${n.path.isEmpty ? n.title : n.path}: $e');
+      report.failed.add('${n.path.isEmpty ? n.title : n.path}: ${userMessage(e)}');
     } finally {
       onProgress?.call(++done, notes.length);
     }

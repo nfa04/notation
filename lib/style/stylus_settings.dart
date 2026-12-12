@@ -25,7 +25,7 @@ enum BarrelAction {
   lasso('Select (lasso)'),
 
   /// The pen takes the colour of what it touches (the eyedropper), while the button is held.
-  pickColor('Pick a color'),
+  pickColor('Pick a colour'),
 
   /// Pressing it runs the automations of a trigger (the event "You press a trigger"); the pen does not draw with the button down.
   trigger1('Run automation trigger 1'),

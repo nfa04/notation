@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -214,7 +215,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
       grade = await widget.marker!(q.prompt, q.answer, answer);
       if (grade == null) _error = tr('The AI did not give a grade. Try sending the answer again.');
     } catch (e) {
-      _error = '$e'.replaceFirst('Bad state: ', '');
+      _error = userMessage(e);
     }
     // (the person may have marked it, or moved on, while the model thought)
     if (!mounted || _current.id != q.id) return;

@@ -40,7 +40,7 @@ void main() {
     await open(tester);
     count();
     // a colour
-    await tester.tap(find.bySemanticsLabel(RegExp('^Pen color')).at(2));
+    await tester.tap(find.bySemanticsLabel(RegExp('^Pen colour')).at(2));
     await tester.pumpAndSettle();
     // a width from the menu
     await tester.tap(find.byTooltip('Stroke Size'));
@@ -53,7 +53,7 @@ void main() {
     await tester.tap(find.byTooltip('Eraser (drawings only)'));
     await tester.pumpAndSettle();
     // the highlighter on and off, the lasso on and off
-    final highlighter = find.byTooltip('Highlighter (see-through, in the chosen color)');
+    final highlighter = find.byTooltip('Highlighter (see-through, in the chosen colour)');
     if (highlighter.evaluate().isNotEmpty) {
       await tester.tap(highlighter);
       await tester.pumpAndSettle();

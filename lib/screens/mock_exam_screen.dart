@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
@@ -242,7 +243,7 @@ Future<void> startMockExam(
         }
     }
   } catch (e) {
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': e})), duration: const Duration(seconds: 8)));
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
     return;
   }
   // (what was made for the exam is kept in it too: a retake makes it again after the right ones were taken away)

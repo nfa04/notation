@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -74,10 +75,19 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   String? _problem;
   NoteAiKind? _open;
 
+  /// The summary length (0 to 1 on the slider) and how long the note is (null until counted).
+  double _lengthT = 0.35;
+  ({int total, int read})? _size;
+
+  int get _summaryWords => NoteAi.summaryWordsAt(_lengthT, _size?.read ?? 0);
+
   @override
   void initState() {
     super.initState();
     _refresh();
+    widget.noteAi.summarySize(widget.noteId).then((v) {
+      if (mounted) setState(() => _size = v);
+    }, onError: (_) {});
   }
 
   Future<void> _refresh() async {
@@ -93,6 +103,8 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       _started = true;
       if (_rows[first] != null) {
         _show(first);
+      } else if (first == NoteAiKind.summary) {
+        // (the length is chosen first: the list with its slider stays)
       } else {
         _make(first);
       }
@@ -150,7 +162,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
     try {
       final overOwn = _rows[kind]?.byHand == true;
       await widget.prepare();
-      final row = await widget.noteAi.get(widget.noteId, kind, again: again, cancel: cancel, onPartial: (p) {
+      final row = await widget.noteAi.get(widget.noteId, kind, again: again, summaryWords: kind == NoteAiKind.summary ? _summaryWords : null, cancel: cancel, onPartial: (p) {
         if (mounted) setState(() => _partial = p);
       });
       if (overOwn) widget.onEdited?.call();
@@ -158,7 +170,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       _stale[kind] = false;
       if (mounted) _show(kind);
     } catch (e) {
-      if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _problem = userMessage(e));
     } finally {
       if (mounted) setState(() => _working = null);
     }
@@ -188,6 +200,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         title: widget.title,
         onBack: () => setState(() => _open = null),
         onAgain: () => _make(open, again: true),
+        lengthPicker: open == NoteAiKind.summary ? _lengthPicker() : null,
         onEdit: () => _write(open),
         onAddText: widget.onAddText,
         onAddTask: widget.onAddTask,
@@ -219,7 +232,10 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         ),
       Expanded(
         child: ListView(children: [
-          for (final kind in NoteAiKind.values) _tile(kind),
+          for (final kind in NoteAiKind.values) ...[
+            _tile(kind),
+            if (kind == NoteAiKind.summary) _lengthPicker(),
+          ],
           if (_working != null)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -240,6 +256,39 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         ]),
       ),
     ]);
+  }
+
+  /// The slider for how long the summary is made: a few sentences up to 40 % of the note (of what the model reads of it).
+  Widget _lengthPicker() {
+    final size = _size;
+    final words = _summaryWords;
+    final basis = size?.read ?? 0;
+    final percent = basis == 0 ? 0 : (words * 100 / basis).round();
+    final busy = _working != null;
+    final label = words <= NoteAi.minSummaryWords + 20
+        ? tr('A few sentences')
+        : basis == 0
+            ? tr('About {n} words', {'n': words})
+            : tr('About {n} words ({p} % of the note)', {'n': words, 'p': percent});
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(tr('Length of the next summary'), style: Theme.of(context).textTheme.labelMedium)),
+          Text.verbatim(label, key: const ValueKey('note-ai-length-label')),
+        ]),
+        Slider(
+          key: const ValueKey('note-ai-length'),
+          value: _lengthT,
+          onChanged: busy ? null : (v) => setState(() => _lengthT = v),
+        ),
+        if (size != null && size.read < size.total)
+          Text(
+            tr('The model reads about {read} of the {total} words of this note at once, so the length counts from that.', {'read': size.read, 'total': size.total}),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+      ]),
+    );
   }
 
   Widget _tile(NoteAiKind kind) {
@@ -301,7 +350,10 @@ class _Viewer extends StatelessWidget {
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
 
-  const _Viewer({required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
+  /// The length slider, for a summary that can be made again.
+  final Widget? lengthPicker;
+
+  const _Viewer({this.lengthPicker, required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
 
   @override
   Widget build(BuildContext context) {
@@ -320,6 +372,7 @@ class _Viewer extends StatelessWidget {
         ]),
       ),
       const Divider(height: 1),
+      ?lengthPicker,
       Expanded(
         child: switch (kind) {
           // (a text written by hand that has no slide or no task is shown as it is)
@@ -390,12 +443,12 @@ class _SlidesViewState extends State<_SlidesView> {
     try {
       final bytes = await slidesToPdf(widget.presentation);
       final name = '${widget.fileName.trim().isEmpty ? 'Presentation' : widget.fileName.trim()}.pdf';
-      final path = await saveWithDialog(dialogTitle: tr('Export PDF'), fileName: name, extension: 'pdf', bytes: bytes);
+      final path = await saveWithDialog(dialogTitle: tr('Export as PDF'), fileName: name, extension: 'pdf', bytes: bytes);
       if (path != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Successfully exported to {path}', {'path': path}))));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim('$e')));
+      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

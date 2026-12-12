@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
@@ -81,7 +82,7 @@ class _CaptureDialogState extends State<_CaptureDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _problem = '$e'.replaceFirst('Bad state: ', '');
+          _problem = userMessage(e);
         });
       }
     }
@@ -172,7 +173,7 @@ class _ClipPageDialogState extends State<_ClipPageDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _problem = '$e'.replaceFirst('Bad state: ', '');
+          _problem = userMessage(e);
         });
       }
     }

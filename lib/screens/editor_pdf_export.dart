@@ -121,7 +121,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
       return;
     }
     final savePath = await saveWithDialog(
-      dialogTitle: 'Export PDF',
+      dialogTitle: 'Export as PDF',
       fileName: _isBlank
           ? '${_titleController.text.trim().isEmpty ? 'Note' : _titleController.text.trim()}.pdf'
           : 'Annotated_$_importedPdfName',
@@ -167,9 +167,9 @@ extension _PdfExport on _FixedPageNoteEditorState {
       // (a note closed meanwhile has nobody to tell)
       if (mounted) {
         _setLoadingPdf(false);
-        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': '$e'}))));
+        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': userMessage(e)}))));
       }
-      return '$e';
+      return userMessage(e);
     }
     return null;
   }

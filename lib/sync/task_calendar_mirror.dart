@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -128,7 +129,7 @@ class TaskCalendarMirror extends ChangeNotifier {
         await _tasks.putTaskEvent(t.id, target, remote, _fingerprint(t));
       }
     } catch (e) {
-      problem = '$e'.replaceFirst('Bad state: ', '');
+      problem = userMessage(e);
       debugPrint('putting tasks on the calendar failed: $e');
     } finally {
       notifyListeners();

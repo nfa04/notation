@@ -1,4 +1,5 @@
 
+import '../util/user_message.dart';
 import '../app_services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -66,6 +67,9 @@ import 'spell_settings.dart';
 import 'extension_settings.dart';
 import '../automations/automation_service.dart';
 import 'markdown_mirror_settings.dart';
+import 'export_all_settings.dart';
+import '../export/bulk_export.dart';
+import '../export/note_export_service.dart' show NoteExportService;
 import '../extensions/extension_service.dart';
 import '../spelling/spell_service.dart';
 import '../citations/citation_library_screen.dart';
@@ -148,7 +152,10 @@ class SettingsScreen extends StatelessWidget {
   /// The automations (the rules *Create with AI* adds for the actions of a new extension); null: none.
   final AutomationService? automations;
 
-  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history});
+  /// Writes notes as PDF and Markdown for "Export all notes"; null leaves that section out.
+  final NoteExportService? exporter;
+
+  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history, this.exporter});
 
   /// The settings of the app as it runs: everything from the services in the [AppScope] (the shell uses this).
   factory SettingsScreen.fromServices(AppServices s, {Key? key, ValueChanged<String>? onOpenNote}) => SettingsScreen(
@@ -179,6 +186,7 @@ class SettingsScreen extends StatelessWidget {
         profile: s.profile,
         mcp: s.mcp,
         history: s.history,
+        exporter: s.exporter,
       );
 
   /// The tabs of the settings by their label (what the command palette offers to go to).
@@ -206,10 +214,10 @@ class SettingsScreen extends StatelessWidget {
         sections: [
           title('Appearance'),
           const SizedBox(height: 16),
-          const Text('Accent color'),
+          const Text('Accent colour'),
           const SizedBox(height: 4),
           Text(
-            'Colors the buttons, selections and markers in every part of the app.',
+            'Colours the buttons, selections and markers in every part of the app.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 10),
@@ -336,9 +344,9 @@ class SettingsScreen extends StatelessWidget {
             if (repository != null && (handwriting != null || math != null))
               DeviceSetupCard(settings: repository!.settings, handwriting: handwriting, math: math, prepare: _precompile),
             if (aiSwitch != null) _AiSwitchCard(aiSwitch: aiSwitch!),
-            if (handwriting != null) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
-            if (math != null) _MathSettings(service: math!),
-            if (ocr != null) _OcrSettings(service: ocr!),
+            if (handwriting != null && _tool(Feature.handwriting)) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
+            if (math != null && (_tool(Feature.mathInk) || _tool(Feature.checkMaths))) _MathSettings(service: math!),
+            if (ocr != null && (_tool(Feature.images) || _tool(Feature.handwriting))) _OcrSettings(service: ocr!),
             if (subject != null && (features?.on(Feature.pictureEdit) ?? true))
               _ModelSettings(
                 service: subject!,
@@ -356,7 +364,15 @@ class SettingsScreen extends StatelessWidget {
                     'it is loaded only while it works. It needs a fair amount of memory while it does.',
               ),]),
             if (embeddings != null) _EmbeddingSettings(service: embeddings!),
-            if (speech != null) _SpeechSettings(service: speech!),
+            if (speech != null && _tool(Feature.dictate)) _SpeechSettings(service: speech!),
+            if (_otherModels().isNotEmpty)
+              ExpansionTile(
+                key: const ValueKey('other-models'),
+                tilePadding: EdgeInsets.zero,
+                title: Text(tr('Other models')),
+                subtitle: Text(tr('For tools that are switched off. Turn the tool on under Tools and writing to use them.')),
+                children: _spaced(_otherModels()),
+              ),
             if (_downloadedModels().isNotEmpty) ModelDiskUse(models: _downloadedModels()),
             if (repository != null && onnxPlatformAccelerators().isNotEmpty)
               AdvancedSection(label: 'Speed and graphics card', children: [const SizedBox(height: 8),
@@ -418,6 +434,7 @@ class SettingsScreen extends StatelessWidget {
         icon: Symbols.database,
         sections: [
           if (!kIsWeb && repository != null && noteFiles != null) LibraryBackupSettings(backup: LibraryBackup(repository!, noteFiles!)),
+          if (!kIsWeb && repository != null && exporter != null) ExportAllSettings(exporter: BulkExporter(repository!, exporter!, files: noteFiles)),
           if (!kIsWeb && automations != null && automations!.exporter != null) MarkdownMirrorSettings(service: automations!),
         ],
       ),
@@ -457,6 +474,17 @@ class SettingsScreen extends StatelessWidget {
                           progress(total, total);
                         }
                       };
+
+  /// Whether the tool [f] is on (all are when nobody was asked).
+  bool _tool(Feature f) => features?.on(f) ?? true;
+
+  /// The settings of the models whose tools are switched off: shown under "Other models", so that the page holds what is in use.
+  List<Widget> _otherModels() => [
+        if (handwriting != null && !_tool(Feature.handwriting)) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
+        if (math != null && !(_tool(Feature.mathInk) || _tool(Feature.checkMaths))) _MathSettings(service: math!),
+        if (ocr != null && !(_tool(Feature.images) || _tool(Feature.handwriting))) _OcrSettings(service: ocr!),
+        if (speech != null && !_tool(Feature.dictate)) _SpeechSettings(service: speech!),
+      ];
 
   /// The models that are downloaded files (the sizes of the summary model count with the provider that has them).
   List<({String name, ModelFilesService service})> _downloadedModels() => [
@@ -1166,7 +1194,7 @@ class _TellerPlanState extends State<_TellerPlan> {
       await widget.service.precompileEncoder();
       if (mounted) setState(() => _done = true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = userMessage(e));
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -1184,7 +1212,7 @@ class _TellerPlanState extends State<_TellerPlan> {
           Text(tr('Plan for the graphics card'), style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Row(children: [
-            OutlinedButton(key: const ValueKey('math-precompile'), onPressed: _working ? null : _make, child: Text(_working ? tr('Preparing…') : tr('Precompile the formula plan'))),
+            OutlinedButton(key: const ValueKey('math-precompile'), onPressed: _working ? null : _make, child: Text(_working ? tr('Preparing...') : tr('Precompile the formula plan'))),
             if (_working) const Padding(padding: EdgeInsetsDirectional.only(start: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
           ]),
           const SizedBox(height: 8),

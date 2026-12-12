@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -170,7 +171,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
     } on StateError {
       if (mounted) setState(() => _error = tr('The speech model is not downloaded yet. Get it in the settings.'));
     } catch (e) {
-      if (mounted) setState(() => _error = tr('Could not listen to this file: {error}', {'error': e}));
+      if (mounted) setState(() => _error = tr('Could not listen to this file: {error}', {'error': userMessage(e)}));
     } finally {
       await source?.close();
       if (mounted) setState(() => _listening = false);
@@ -235,7 +236,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = tr('Could not make the note: {error}', {'error': e});
+          _error = tr('Could not make the note: {error}', {'error': userMessage(e)});
         });
       }
     }

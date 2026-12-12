@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/language.dart';
@@ -89,7 +90,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _problem = '$e'.replaceFirst('Bad state: ', '');
+          _problem = userMessage(e);
         });
       }
     }

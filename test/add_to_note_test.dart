@@ -121,6 +121,8 @@ void main() {
     await open(tester);
     await openAssistant(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('note-ai-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     for (var i = 0; i < 100 && add.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -215,6 +217,8 @@ void main() {
     await open(tester);
     await openAssistant(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('note-ai-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     for (var i = 0; i < 100 && add.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

@@ -150,7 +150,7 @@ class _LayersListState extends State<LayersList> {
         content: TextField(key: const ValueKey('layer-rename-field'), controller: controller, autofocus: true, onSubmitted: (v) => Navigator.pop(context, v)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-          TextButton(key: const ValueKey('layer-rename-ok'), onPressed: () => Navigator.pop(context, controller.text), child: Text(tr('OK'))),
+          TextButton(key: const ValueKey('layer-rename-ok'), onPressed: () => Navigator.pop(context, controller.text), child: Text(tr('Rename'))),
         ],
       ),
     );

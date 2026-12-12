@@ -17,6 +17,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   void _noticePen(PointerDownEvent e) {
     if (_penSeen || (e.kind != PointerDeviceKind.stylus && e.kind != PointerDeviceKind.invertedStylus)) return;
     _penSeen = true;
+    if (mounted) showPenTip(context);
     if (_mode == CanvasInteractionMode.selectText && _isBlank && !_hasDocument && _savedMode == null) _selectMode(CanvasInteractionMode.draw);
   }
 
@@ -44,6 +45,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       // boxes are not editable in document mode: show them rendered
       if (_mode == CanvasInteractionMode.document) {
         _activeSelectedBox = null;
+        _documentToViewedPage();
+        if (!_isBlank && !_infinite) _onWrittenPages = _nativePages.contains(_visiblePage().$1);
         if (_pdfEditable) unawaited(_openPdfEditor());
       }
     });
@@ -490,7 +493,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (_on(Feature.pdf) && !_infinite)
       IconButton(
         key: const ValueKey('export-pdf-button'),
-        tooltip: tr('Export PDF'),
+        tooltip: tr('Export as PDF'),
         icon: const Icon(Symbols.picture_as_pdf, size: 20),
         onPressed: !_isLoadingPdf ? _exportPdf : null,
       ),
@@ -711,6 +714,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
                       ]),
               ),
             ),
+            if (ruler == 0 && _canShapePages) _pageSideControls(index, math.max(4.0, pageLeft - _pageSideWidth - 6)),
             if (ruler > 0)
               Positioned(
                 left: math.max(0.0, pageLeft - VerticalMarginRuler.width),

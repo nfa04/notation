@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -54,7 +55,7 @@ class _CalDavSettingsScreenState extends State<CalDavSettingsScreen> {
     try {
       list = await _device!.requestCalendars();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Phone calendars: {error}', {'error': e}))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Phone calendars: {error}', {'error': userMessage(e)}))));
     }
     if (!mounted) return;
     setState(() {
@@ -152,7 +153,7 @@ class _CalDavSettingsScreenState extends State<CalDavSettingsScreen> {
     } on FormatException catch (e) {
       message = e.message;
     } catch (e) {
-      message = tr('That did not work: {error}', {'error': e});
+      message = tr('That did not work: {error}', {'error': userMessage(e)});
     }
     if (!mounted) return;
     setState(() => _icsBusy = false);

@@ -130,7 +130,7 @@ class _HubCardsTabState extends State<HubCardsTab> {
 
   Future<void> _merge(HubDeck deck) async {
     final chosen = await pickDeck(context,
-        title: tr('Merge "{name}" into…', {'name': _name(deck.group)}),
+        title: tr('Merge "{name}" into...', {'name': _name(deck.group)}),
         explain: tr('The cards move into the deck you pick. They still count for the notes they come from.'),
         decks: [for (final t in _targets) if (t.group != deck.group) t]);
     if (chosen?.group == null) return;
@@ -228,10 +228,10 @@ class _HubCardsTabState extends State<HubCardsTab> {
             itemBuilder: (_) => [
               PopupMenuItem(value: 'review', child: Text('Review')),
               PopupMenuItem(key: ValueKey('deck-browse-${deck.group}'), value: 'browse', child: Text('Show the cards')),
-              if (CardRepository.deckRowId(deck.group) != null) PopupMenuItem(key: ValueKey('deck-rename-${deck.group}'), value: 'rename', child: Text('Rename…')),
+              if (CardRepository.deckRowId(deck.group) != null) PopupMenuItem(key: ValueKey('deck-rename-${deck.group}'), value: 'rename', child: Text('Rename...')),
               if (_courses.isNotEmpty && !_gone(deck.group) && CardRepository.deckRowId(deck.group) != null)
-                PopupMenuItem(key: ValueKey('deck-course-${deck.group}'), value: 'course', child: Text('Course…')),
-              if (_targets.any((t) => t.group != deck.group)) PopupMenuItem(key: ValueKey('deck-merge-${deck.group}'), value: 'merge', child: Text('Merge into…')),
+                PopupMenuItem(key: ValueKey('deck-course-${deck.group}'), value: 'course', child: Text('Course...')),
+              if (_targets.any((t) => t.group != deck.group)) PopupMenuItem(key: ValueKey('deck-merge-${deck.group}'), value: 'merge', child: Text('Merge into...')),
               PopupMenuItem(
                   key: ValueKey('deck-delete-${deck.group}'), value: 'delete', child: Text(deck.group.startsWith(CardRepository.handPrefix) ? 'Delete the deck' : 'Delete the cards')),
             ],

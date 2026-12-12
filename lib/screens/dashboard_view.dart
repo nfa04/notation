@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'folder_drop_strip.dart';
@@ -29,14 +30,13 @@ import '../collab/shared_notes.dart';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
 import 'bulk_note_actions.dart';
+import 'note_actions.dart';
 import '../export/bulk_export.dart';
 import '../export/note_export_service.dart' show NoteExportService;
 import '../export/note_publisher.dart' show NotePublisher;
-import 'publish_dialog.dart';
 import 'learning_hub.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
 import 'reminders_screen.dart';
-import '../reminders/reminder.dart';
 import '../reminders/reminder_service.dart';
 import '../capture/capture_service.dart';
 import '../data/audio_repository.dart';
@@ -56,7 +56,6 @@ import 'shared_badge.dart';
 import 'share_people.dart';
 import 'board_new.dart';
 import '../widgets/paper.dart';
-import '../widgets/note_properties_strip.dart';
 import '../widgets/update_notice.dart';
 
 /// The first screen: recent and starred notes, tasks, and the buttons that make a note (blank, from a PDF, a template,
@@ -313,7 +312,7 @@ class _DashboardViewState extends State<DashboardView> {
       if (path == null) return;
       widget.onOpenNote(await createNoteFromPdf(widget.repository, path));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error loading PDF: {error}', {'error': e}))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error loading PDF: {error}', {'error': userMessage(e)}))));
     }
   }
 
@@ -352,55 +351,31 @@ class _DashboardViewState extends State<DashboardView> {
     if (id != null) widget.onOpenNote(id);
   }
 
-  Future<void> _deleteNote(NoteSummary note) async {
-    await trashNotes(context, widget.repository, [note.id], onRestored: _reload);
-    _reload();
-  }
-
   Future<void> _toggleFavorite(NoteSummary note) async {
     await widget.repository.setFavorite(note.id, !note.favorite);
     _reload();
   }
 
-  /// What a note's menu holds: the same for the ⋮ button on the card and for a right click or a long press on it.
-  List<PopupMenuEntry<String>> _cardMenuItems(NoteSummary note) => [
-        const PopupMenuItem(value: 'open', child: Text('Open')),
-        if (widget.templates != null && !note.locked) const PopupMenuItem(value: 'template', child: Text('Save as a template...')),
-        PopupMenuItem(value: 'star', child: Text(note.favorite ? 'Remove from favourites' : 'Add to favourites')),
-        if (widget.reminders != null) const PopupMenuItem(value: 'remind', child: Text('Remind me...')),
-        const PopupMenuItem(value: 'select', child: Text('Select')),
-        if (!note.locked) const PopupMenuItem(value: 'property', child: Text('Add property...')),
-        if (!note.locked) const PopupMenuItem(value: 'transcript', child: Text('Add a transcript...')),
-        if (widget.noteFiles != null && !note.locked) const PopupMenuItem(value: 'file', child: Text('Save as a file...')),
-        if (widget.publisher != null && !note.locked) const PopupMenuItem(value: 'publish', child: Text('Publish...')),
-        PopupMenuItem(value: 'delete', child: Text(MediaQuery.sizeOf(context).width < 600 ? 'Move to trash' : 'Delete')),
-      ];
-
-  Future<void> _cardChoice(NoteSummary note, String? choice) async {
-    if (choice == 'open') widget.onOpenNote(note.id);
-    if (choice == 'star') await _toggleFavorite(note);
-    if (choice == 'remind' && mounted) await showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: note.id, title: note.shownTitle);
-    if (choice == 'select') _toggleSelected(note.id);
-    if (choice == 'property' && mounted) await editNoteProperty(context, widget.repository, note.id);
-    if (choice == 'transcript' && mounted) {
-      await showTranscriptImport(context, repository: widget.repository, onOpenNote: widget.onOpenNote, sources: widget.extensions?.transcriptChoices ?? const [], speech: widget.speech, addToNoteId: note.id);
-    }
-    if (choice == 'template' && mounted) await saveNoteAsTemplate(context, widget.templates!, note.id, note.title);
-    if (choice == 'file' && mounted) await saveNoteAsFile(context, widget.noteFiles!, note.id, note.title);
-    if (choice == 'publish' && mounted) await showPublishDialog(context, widget.publisher!, note.id, note.title);
-    if (choice == 'delete') await _deleteNote(note);
-  }
+  /// The menu of a note: the one every list of notes has (see [NoteActions]).
+  late final NoteActions _noteActions = NoteActions(
+    repository: widget.repository,
+    onOpenNote: widget.onOpenNote,
+    onChanged: _reload,
+    onSelect: _toggleSelected,
+    tags: widget.tags,
+    reminders: widget.reminders,
+    templates: widget.templates,
+    noteFiles: widget.noteFiles,
+    publisher: widget.publisher,
+    planner: widget.planner,
+    cards: widget.cards,
+    onOpenNoteAt: widget.onOpenNoteAt,
+    extensions: widget.extensions,
+    speech: widget.speech,
+  );
 
   /// The card's menu, where a right click or a long press lands.
-  Future<void> _showCardMenu(NoteSummary note, Offset global) async {
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
-      items: _cardMenuItems(note),
-    );
-    await _cardChoice(note, choice);
-  }
+  Future<void> _showCardMenu(NoteSummary note, Offset global) => _noteActions.showAt(context, note, global);
 
   static String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
@@ -637,7 +612,7 @@ class _DashboardViewState extends State<DashboardView> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Symbols.add, color: on),
             const SizedBox(width: 8),
-            Text('New Note', style: TextStyle(color: on, fontWeight: FontWeight.w500)),
+            Text('New note', style: TextStyle(color: on, fontWeight: FontWeight.w500)),
           ]),
         ),
       ),
@@ -766,14 +741,7 @@ class _DashboardViewState extends State<DashboardView> {
           if (_selecting)
             Checkbox.adaptive(key: ValueKey('select-${note.id}'), value: selected, onChanged: (_) => _toggleSelected(note.id))
           else ...[
-            PopupMenuButton<String>(
-              tooltip: tr('More'),
-              padding: EdgeInsets.zero,
-              iconSize: 18,
-              icon: Icon(Symbols.more_vert, size: 18, color: scheme.onSurfaceVariant),
-              onSelected: (choice) => _cardChoice(note, choice),
-              itemBuilder: (_) => _cardMenuItems(note),
-            ),
+            _noteActions.button(note, color: scheme.onSurfaceVariant),
           ],
         ]),
       ]),

@@ -84,7 +84,7 @@ class _StyleDialogState extends State<_StyleDialog> {
               child: Text.verbatim(_preview.label(widget.sample), maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
             const SizedBox(height: 16),
-            const Text('Color'),
+            const Text('Colour'),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
               _swatch(null, scheme),
@@ -156,7 +156,7 @@ class _StyleDialogState extends State<_StyleDialog> {
   Widget _swatch(Color? color, ColorScheme scheme) {
     final selected = _style.color == color;
     return Tooltip(
-      message: color == null ? 'Default color' : '',
+      message: color == null ? 'Default colour' : '',
       child: InkWell(
         key: ValueKey('swatch-${color?.toARGB32()}'),
         customBorder: const CircleBorder(),

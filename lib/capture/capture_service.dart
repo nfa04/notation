@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -112,7 +113,7 @@ class CaptureService {
     try {
       source = await _fetch(url);
     } catch (e) {
-      throw StateError(tr('The page could not be loaded: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')}));
+      throw StateError(tr('The page could not be loaded: {error}', {'error': userMessage(e)}));
     }
     final article = extractArticle(source, url: url);
     if (article == null) throw StateError(tr('There is no text to save on that page.'));

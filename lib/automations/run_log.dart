@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -102,7 +103,7 @@ class RunLog {
     try {
       result = await runZoned(body, zoneValues: {_undoKey: steps, _deferredKey: later});
     } catch (e) {
-      result = tr('Failed: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+      result = tr('Failed: {error}', {'error': userMessage(e)});
     }
     return (result, steps, later.isNotEmpty);
   }
@@ -129,7 +130,7 @@ class RunLog {
         said.add(await _undoStep(step));
       } catch (e) {
         failed = true;
-        said.add(tr('Could not take it back: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')}));
+        said.add(tr('Could not take it back: {error}', {'error': userMessage(e)}));
       }
     }
     // (a run that could not be taken back stays as it was, to try again)

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../data/note_data.dart';
@@ -70,6 +72,7 @@ class NoteAi {
     String noteId,
     NoteAiKind kind, {
     bool again = false,
+    int? summaryWords,
     void Function(String partial)? onPartial,
     AiCancel? cancel,
   }) async {
@@ -86,7 +89,7 @@ class NoteAi {
     final provider = ai.provider;
     if (provider == null) throw StateError(tr('No AI provider is set up.'));
 
-    final prompt = _prompt(kind, passages);
+    final prompt = _prompt(kind, passages, summaryWords: summaryWords);
     final stop = cancel ?? AiCancel();
     var text = await provider.complete(prompt.$1, maxTokens: prompt.$2, onPartial: onPartial, cancel: stop);
     // an answer that ran into its limit is asked for again with room for twice as much; if it still does, what is half written at
@@ -138,11 +141,42 @@ class NoteAi {
     return end > 0 ? t.substring(0, end + 1) : t;
   }
 
-  static (AiPrompt, int) _prompt(NoteAiKind kind, String passages) {
-    final values = {'passages': passages, 'count': '6'};
+  /// How many words the model is given of the note ([read]; a long note is read as an even spread of it) and how many the note has.
+  Future<({int total, int read})> summarySize(String noteId) async {
+    final chunks = await chunksOfNote(_notes, noteId);
+    final total = _words(chunks.map((c) => c.text).join('\n'));
+    if (total == 0) return (total: 0, read: 0);
+    final read = _words(DocumentIndex(chunks).select('', ai.contextChars).text);
+    return (total: total, read: read < total ? read : total);
+  }
+
+  static int _words(String text) => RegExp(r'\S+').allMatches(text).length;
+
+  /// The shortest summary the slider gives, in words ("a few sentences").
+  static const minSummaryWords = 60;
+
+  /// The longest summary the slider gives for a note of which [basis] words are read: 40 % of it (never less than twice the shortest).
+  static int maxSummaryWords(int basis) => (basis * 0.4).round().clamp(minSummaryWords * 2, 100000);
+
+  /// The length at [t] (0 to 1) of the slider: the steps grow by the same factor, so that a few sentences and several pages are both
+  /// within reach; rounded to ten words.
+  static int summaryWordsAt(double t, int basis) {
+    final max = maxSummaryWords(basis);
+    final w = minSummaryWords * math.pow(max / minSummaryWords, t.clamp(0.0, 1.0));
+    return (w / 10).round() * 10;
+  }
+
+  /// What `{length}` of the summary prompt becomes for [words].
+  static String summaryLengthPhrase(int words) =>
+      words <= minSummaryWords + 20 ? 'a few sentences (about $words words)' : 'about $words words';
+
+  static (AiPrompt, int) _prompt(NoteAiKind kind, String passages, {int? summaryWords}) {
+    final words = summaryWords ?? 150;
+    final values = {'passages': passages, 'count': '6', 'length': summaryLengthPhrase(words)};
     switch (kind) {
       case NoteAiKind.summary:
-        return (AiTask.noteSummary.template.fill(values), 450);
+        // (a word is about 1.5 tokens; a language with long words needs more)
+        return (AiTask.noteSummary.template.fill(values), (words * 2 + 150).clamp(450, 8000));
       case NoteAiKind.presentation:
         return (
           AiTask.presentation.template.fill(values,

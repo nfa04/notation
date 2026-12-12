@@ -14,6 +14,7 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_pdf.dart';
 import '../markdown/math_images.dart';
+import '../markdown/pdf_text_fonts.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
 import '../models/ink_link.dart';
@@ -104,6 +105,7 @@ class PdfExportException implements Exception {
 /// [background] (page image for the rasterised export) was given.
 Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun run,
     {Uint8List? background, bool blank = false, bool skipEmpty = false, bool commentsAsAnnotations = false}) async {
+  await PdfTextFonts.load(); // (the text is set in embedded fonts, not the PDF standard ones)
   var highlights = scene.highlights[i] ?? [];
   // (what is on a hidden layer is left out)
   var boxes = (scene.textBoxes[i] ?? [])

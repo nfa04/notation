@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -236,7 +237,7 @@ class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin
       if (mounted && !cancel.cancelled) {
         setState(() {
           _busy = false;
-          _error = '$e'.replaceFirst('Bad state: ', '');
+          _error = userMessage(e);
         });
       }
     }
