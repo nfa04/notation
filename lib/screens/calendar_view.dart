@@ -1,3 +1,4 @@
+import '../widgets/delete_rule.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
@@ -1096,7 +1097,7 @@ class _CalendarViewState extends State<CalendarView> {
               IconButton(
                 icon: const Icon(Symbols.delete_outline, size: 20),
                 tooltip: tr('Delete'),
-                onPressed: () => _run(() => _repo.deleteTask(t.id)),
+                onPressed: () => deleteWithUndo(context, message: tr('To-do deleted'), remove: () => _run(() => _repo.trashTask(t.id)), restore: () => _run(() => _repo.restoreTask(t.id))),
               ),
             ]),
           ),

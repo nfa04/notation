@@ -1,3 +1,4 @@
+import '../widgets/delete_rule.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -238,10 +239,13 @@ class _RemindersScreenState extends State<RemindersScreen> {
             subtitle: Text.verbatim(_when(r)),
             trailing: r.auto
                 ? null
-                : IconButton(key: ValueKey('delete-reminder-${r.id}'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete_outline), onPressed: () async {
-                    await _service.reminders.remove(r.id);
-                    await _load();
-                  }),
+                : IconButton(key: ValueKey('delete-reminder-${r.id}'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete_outline), onPressed: () => deleteWithUndo(context, message: tr('Reminder deleted'), remove: () async {
+                      await _service.reminders.trash(r.id);
+                      await _load();
+                    }, restore: () async {
+                      await _service.reminders.restore(r.id);
+                      await _load();
+                    })),
           ),
       ]),
     );

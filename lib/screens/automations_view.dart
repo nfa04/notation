@@ -1,3 +1,4 @@
+import '../widgets/delete_rule.dart';
 import '../util/user_message.dart';
 import '../widgets/settings_link.dart';
 import '../widgets/paper.dart';
@@ -247,7 +248,7 @@ class AutomationsView extends StatelessWidget {
                 key: ValueKey('automation-delete-${a.id}'),
                 tooltip: tr('Delete'),
                 icon: const Icon(Symbols.delete_outline),
-                onPressed: () => service.remove(a.id),
+                onPressed: () => deleteWithUndo(context, message: tr('Automation deleted'), remove: () => service.remove(a.id), restore: () => service.add(a)),
               ),
             ]),
           ),

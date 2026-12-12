@@ -5278,4 +5278,13 @@ const frenchTexts = <String, String>{
   'The formula model is needed to check maths.': 'Le modèle de formules est nécessaire pour vérifier les maths.',
   'The text reader is needed to read the text in a picture.': 'Le lecteur de texte est nécessaire pour lire le texte d’une image.',
   'Open the settings': 'Ouvrir les réglages',
+  'Automation deleted': 'Automatisation supprimée',
+  'To-do deleted': 'Tâche supprimée',
+  'Reminder deleted': 'Rappel supprimé',
+  'Conversation cleared': 'Conversation effacée',
+  'They lose access to what you share. This cannot be taken back.': 'Cette personne perd l’accès à ce que vous partagez. Cela ne peut pas être annulé.',
+  'Stop sharing?': 'Arrêter le partage ?',
+  'The people you shared with lose access. This cannot be taken back.': 'Les personnes avec qui vous avez partagé perdent l’accès. Cela ne peut pas être annulé.',
+  'Its settings and permissions are removed with it.': 'Ses réglages et ses autorisations sont retirés avec elle.',
+  'Remove extension': 'Retirer l’extension',
 };

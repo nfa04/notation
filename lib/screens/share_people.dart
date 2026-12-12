@@ -1,3 +1,4 @@
+import '../widgets/delete_rule.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
@@ -211,13 +212,17 @@ class _SharePeoplePanelState extends State<SharePeoplePanel> {
                   key: ValueKey('share-remove-${r.person.id}'),
                   tooltip: tr('Remove {name}', {'name': r.person.label}),
                   icon: const Icon(Symbols.person_remove, size: 20),
-                  onPressed: () => _run(() => service.removePerson(given, r)),
+                  onPressed: () async {
+                    if (await confirmDelete(context, title: tr('Remove {name}?', {'name': r.person.label}), body: tr('They lose access to what you share. This cannot be taken back.'), verb: tr('Remove {name}', {'name': r.person.label}))) await _run(() => service.removePerson(given, r));
+                  },
                 ),
               ]),
             const SizedBox(height: 4),
             Row(children: [
               Expanded(child: Text.verbatim(service.statusOf(given.id).problem ?? service.statusOf(given.id).what ?? '', style: muted)),
-              TextButton(key: const ValueKey('share-stop'), onPressed: () => _run(() => service.stopSharing(given)), child: const Text('Stop sharing')),
+              TextButton(key: const ValueKey('share-stop'), onPressed: () async {
+                if (await confirmDelete(context, title: tr('Stop sharing?'), body: tr('The people you shared with lose access. This cannot be taken back.'), verb: tr('Stop sharing'))) await _run(() => service.stopSharing(given));
+              }, child: const Text('Stop sharing')),
             ]),
           ],
         ]);

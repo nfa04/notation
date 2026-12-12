@@ -291,6 +291,14 @@ class AssistantChat extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts back the messages that [clear] took away.
+  void restoreMessages(List<ChatMessage> before) {
+    if (messages.isNotEmpty) return;
+    messages.addAll(before);
+    _keepChat();
+    notifyListeners();
+  }
+
   /// Whether the flashcards show instead of the conversation.
   bool cardMode = false;
 

@@ -5278,4 +5278,13 @@ const italianTexts = <String, String>{
   'The formula model is needed to check maths.': 'Serve il modello delle formule per controllare la matematica.',
   'The text reader is needed to read the text in a picture.': 'Serve il lettore di testo per leggere il testo in un’immagine.',
   'Open the settings': 'Apri le impostazioni',
+  'Automation deleted': 'Automazione eliminata',
+  'To-do deleted': 'Attività eliminata',
+  'Reminder deleted': 'Promemoria eliminato',
+  'Conversation cleared': 'Conversazione cancellata',
+  'They lose access to what you share. This cannot be taken back.': 'Perde l’accesso a ciò che condividi. Non si può annullare.',
+  'Stop sharing?': 'Interrompere la condivisione?',
+  'The people you shared with lose access. This cannot be taken back.': 'Le persone con cui hai condiviso perdono l’accesso. Non si può annullare.',
+  'Its settings and permissions are removed with it.': 'Le sue impostazioni e autorizzazioni vengono rimosse con essa.',
+  'Remove extension': 'Rimuovi l’estensione',
 };

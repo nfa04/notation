@@ -1,3 +1,4 @@
+import '../widgets/delete_rule.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
@@ -210,6 +211,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
     );
   }
 
+  /// Starts a new conversation; the old one comes back with Undo.
+  void _newConversation() {
+    final before = List.of(widget.chat.messages);
+    widget.chat.clear();
+    deleteWithUndo(context, message: tr('Conversation cleared'), remove: () async {}, restore: () async => widget.chat.restoreMessages(before));
+  }
+
   Widget _header(BuildContext context, TextModelProvider? provider) {
     String name = provider?.label ?? 'No provider';
     if (provider is SelectableModels) {
@@ -265,7 +273,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           key: const ValueKey('assistant-clear'),
           tooltip: tr('Start a new conversation'),
           icon: const Icon(Symbols.delete_sweep, size: 20),
-          onPressed: widget.chat.messages.isEmpty ? null : widget.chat.clear,
+          onPressed: widget.chat.messages.isEmpty ? null : _newConversation,
         ),
         if (widget.onClose != null) IconButton(key: const ValueKey('assistant-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 20), onPressed: widget.onClose),
       ]),

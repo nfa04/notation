@@ -5278,4 +5278,13 @@ const spanishTexts = <String, String>{
   'The formula model is needed to check maths.': 'Se necesita el modelo de fórmulas para comprobar las matemáticas.',
   'The text reader is needed to read the text in a picture.': 'Se necesita el lector de texto para leer el texto de una imagen.',
   'Open the settings': 'Abrir los ajustes',
+  'Automation deleted': 'Automatización eliminada',
+  'To-do deleted': 'Tarea eliminada',
+  'Reminder deleted': 'Recordatorio eliminado',
+  'Conversation cleared': 'Conversación borrada',
+  'They lose access to what you share. This cannot be taken back.': 'Pierde el acceso a lo que compartes. Esto no se puede deshacer.',
+  'Stop sharing?': '¿Dejar de compartir?',
+  'The people you shared with lose access. This cannot be taken back.': 'Las personas con las que compartiste pierden el acceso. Esto no se puede deshacer.',
+  'Its settings and permissions are removed with it.': 'Sus ajustes y permisos se eliminan con ella.',
+  'Remove extension': 'Quitar la extensión',
 };

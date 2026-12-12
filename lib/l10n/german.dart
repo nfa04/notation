@@ -5376,4 +5376,13 @@ const germanTexts = <String, String>{
   'The formula model is needed to check maths.': 'Zum Prüfen von Mathe wird das Formelmodell gebraucht.',
   'The text reader is needed to read the text in a picture.': 'Zum Lesen von Text in einem Bild wird der Textleser gebraucht.',
   'Open the settings': 'Einstellungen öffnen',
+  'Automation deleted': 'Automatisierung gelöscht',
+  'To-do deleted': 'Aufgabe gelöscht',
+  'Reminder deleted': 'Erinnerung gelöscht',
+  'Conversation cleared': 'Unterhaltung geleert',
+  'They lose access to what you share. This cannot be taken back.': 'Die Person verliert den Zugriff auf das, was du teilst. Das lässt sich nicht rückgängig machen.',
+  'Stop sharing?': 'Teilen beenden?',
+  'The people you shared with lose access. This cannot be taken back.': 'Die Personen, mit denen du geteilt hast, verlieren den Zugriff. Das lässt sich nicht rückgängig machen.',
+  'Its settings and permissions are removed with it.': 'Seine Einstellungen und Berechtigungen werden mit entfernt.',
+  'Remove extension': 'Erweiterung entfernen',
 };
