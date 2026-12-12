@@ -129,6 +129,7 @@ import 'data/file_gc.dart';
 import 'data/content_store.dart';
 import 'devicesync/blob_exchange.dart' show BlobStore;
 import 'profile/user_profile.dart';
+import 'algebra/chemistry.dart' show chemistryChecking;
 import 'features/feature.dart';
 import 'export/note_export_service.dart';
 import 'export/note_publisher.dart';
@@ -299,6 +300,8 @@ Future<void> _start() async {
   final authorship = Authorship();
   final profile = UserProfile(settings.get, settings.set, authorship: authorship);
   final features = FeatureSettings(settings.get, settings.set);
+  // the chemistry pack of the maths checker follows the use area (the sciences)
+  features.addListener(() => chemistryChecking = features.chemistry);
   final spell = SpellService(settings.get, settings.set);
   final citations = CitationService(
     CitationRepository(settings, legacy: db),

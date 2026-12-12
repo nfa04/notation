@@ -108,6 +108,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
             Reason.congruence => tr('These are not congruent'),
             Reason.notEquivalent => tr('These are not equivalent'),
             Reason.units => tr('The units do not fit'),
+            Reason.chemistry => tr('The equation is not balanced'),
             _ => tr('This does not follow from the line above'),
           },
         Verdict.lost => tr('A solution of the line above is lost'),
@@ -116,6 +117,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
       };
 
   String _expectedLabel(LineCheck c) => switch (c.reason) {
+        Reason.chemistry => tr('Balanced:'),
         Reason.lostSolution => tr('The solution that is missing:'),
         Reason.extraSolution => tr('The solution that is new:'),
         Reason.notImplied => tr('This does not hold for:'),
@@ -162,6 +164,10 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
           const SizedBox(height: 8),
           Text(tr('I read:'), style: Theme.of(context).textTheme.labelMedium),
           _formula(latex),
+        ],
+        if (c.note != null) ...[
+          const SizedBox(height: 8),
+          for (final line in c.note!.split('\n')) Text(line, style: Theme.of(context).textTheme.bodyMedium),
         ],
         if (c.counter != null) ...[
           const SizedBox(height: 8),

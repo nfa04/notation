@@ -5627,4 +5627,11 @@ const frenchTexts = <String, String>{
   'Shared course · you give it to others; your grades and answers stay yours': 'Cours partagé · tu le donnes aux autres ; tes notes et tes réponses restent à toi',
   'Shared course · your grades and answers stay yours': 'Cours partagé · tes notes et tes réponses restent à toi',
   'Shared course from {owner} · your grades and answers stay yours': 'Cours partagé par {owner} · tes notes et tes réponses restent à toi',
+  'Charge: {left} left, {right} right': 'Charge : {left} à gauche, {right} à droite',
+  '{element}: {left} left, {right} right': '{element} : {left} à gauche, {right} à droite',
+  'Molar mass: {masses} g/mol': 'Masse molaire : {masses} g/mol',
+  'The equation is not balanced: the atoms or the charge differ between the two sides.': 'L\'équation n\'est pas équilibrée : les atomes ou la charge diffèrent entre les deux côtés.',
+  'Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.': 'Compte les atomes de chaque élément des deux côtés, ainsi que la charge, et change les coefficients (pas les formules) jusqu\'à ce qu\'ils correspondent.',
+  'The equation is not balanced': 'L\'équation n\'est pas équilibrée',
+  'Balanced:': 'Équilibrée :',
 };
