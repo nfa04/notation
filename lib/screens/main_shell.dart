@@ -1,3 +1,4 @@
+import 'first_win_screen.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'window_close.dart';
@@ -168,6 +169,19 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// Whether the learning hub has a place in the menu: it holds the study plans and the cards.
   bool get _learnOn => _studyOn || _cardsOn;
+
+  /// What the first wins use (null where the app has no tool settings).
+  FirstWinDeps? get _firstWin => _app.features == null
+      ? null
+      : FirstWinDeps(
+          features: _app.features!,
+          repository: _app.repository,
+          cards: _cardsOn ? _app.cards : null,
+          handwriting: _aiOn && _f(Feature.handwriting) ? _app.handwriting : null,
+          math: _aiOn && _f(Feature.mathInk) ? _app.math : null,
+          onOpenNote: (id) => _go(index: 3, note: id),
+          onOpenLearning: _learnOn ? () => _go(index: 10) : null,
+        );
 
   /// Whether the assistant that answers from all notes is offered (its own place in the menu).
   bool get _assistantOn => _app.ai != null && _aiOn && _f(Feature.assistant);
@@ -1771,7 +1785,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         if (extensions == null) return const SizedBox.shrink();
         return ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations);
       case 5:
-        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id));
+        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id), firstWin: _firstWin);
       case 0:
       default:
         return DashboardView(
@@ -1790,6 +1804,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           speech: _app.speech,
           cards: _cardsOn ? _app.cards : null,
           onOpenLearning: _learnOn ? () => _go(index: 10) : null,
+          firstWin: _firstWin,
           onCommands: _app.extensions == null ? null : _openCommands,
           onOpenFolders: () => _go(index: 1),
           reminders: _app.reminders,
@@ -2070,6 +2085,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           navigation: _app.navigation,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
+          publisher: _app.publisher,
           collab: _f(Feature.live) ? _app.collab : null,
           history: _f(Feature.history) ? _app.history : null,
           tags: _app.tags,

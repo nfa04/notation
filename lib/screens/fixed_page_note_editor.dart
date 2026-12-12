@@ -7,6 +7,12 @@ import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
 import 'dart:async';
+import 'package:share_plus/share_plus.dart';
+import 'publish_dialog.dart';
+import 'review_export.dart' show exportCardsToAnki;
+import 'share_people.dart';
+import '../export/note_publisher.dart' show NotePublisher;
+import '../nativeshare/share_model.dart' show ShareKind;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -88,7 +94,6 @@ import '../collab/replica.dart';
 import '../collab/session.dart';
 import '../collab/shared_pdf_files.dart';
 import '../collab/transport.dart' show HostTransport;
-import 'link_signal.dart';
 import 'presence.dart';
 import '../audio/sound_player.dart';
 import '../audio/lecture_recorder.dart';
@@ -332,6 +337,7 @@ part 'editor_math_check.dart';
 part 'editor_ink_spelling.dart';
 part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
+part 'editor_export_share.dart';
 part 'editor_find.dart';
 part 'editor_scan.dart';
 part 'editor_document_files.dart';
@@ -529,6 +535,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Live sessions with others; null hides the button.
   final CollabService? collab;
 
+  /// Publishing the note as a web page; null leaves it out of the Share sheet.
+  final NotePublisher? publisher;
+
   /// Earlier versions of the note; null hides the button.
   final NoteHistory? history;
 
@@ -650,6 +659,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.ai,
     this.knowledge,
     this.noteFiles,
+    this.publisher,
     this.collab,
     this.history,
     this.tags,

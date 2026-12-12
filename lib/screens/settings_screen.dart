@@ -1,4 +1,5 @@
 
+import 'first_win_screen.dart';
 import '../util/user_message.dart';
 import '../app_services.dart';
 import 'package:file_picker/file_picker.dart';
@@ -140,6 +141,9 @@ class SettingsScreen extends StatelessWidget {
   /// Who the person is; null hides the section.
   final UserProfile? profile;
 
+  /// The first wins, found again under Help; null: not offered.
+  final FirstWinDeps? firstWin;
+
   /// The spelling dictionaries; null hides the section.
   final SpellService? spell;
 
@@ -155,10 +159,10 @@ class SettingsScreen extends StatelessWidget {
   /// Writes notes as PDF and Markdown for "Export all notes"; null leaves that section out.
   final NoteExportService? exporter;
 
-  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history, this.exporter});
+  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history, this.exporter, this.firstWin});
 
   /// The settings of the app as it runs: everything from the services in the [AppScope] (the shell uses this).
-  factory SettingsScreen.fromServices(AppServices s, {Key? key, ValueChanged<String>? onOpenNote}) => SettingsScreen(
+  factory SettingsScreen.fromServices(AppServices s, {Key? key, ValueChanged<String>? onOpenNote, FirstWinDeps? firstWin}) => SettingsScreen(
         key: key,
         theme: s.appTheme,
         repository: s.repository,
@@ -187,6 +191,7 @@ class SettingsScreen extends StatelessWidget {
         mcp: s.mcp,
         history: s.history,
         exporter: s.exporter,
+        firstWin: firstWin,
       );
 
   /// The tabs of the settings by their label (what the command palette offers to go to).
@@ -298,6 +303,7 @@ class SettingsScreen extends StatelessWidget {
               label: const Text('Show the intro again'),
             ),
           ],
+          if (firstWin != null) ...[const SizedBox(height: 28), FirstWinHelp(deps: firstWin!)],
           const SizedBox(height: 28),
           if (repository != null && MediaQuery.sizeOf(context).width < 600) ...[PhoneNavSettings(settings: repository!.settings), const SizedBox(height: 28)],
           const AboutSettings(),

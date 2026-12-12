@@ -186,26 +186,4 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
 
   /// [title] as the name of a file (what a file name cannot hold is made an underscore).
   String _safeFileName(String title) => (title.trim().isEmpty ? 'Document' : title.trim()).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-
-  /// The menu of the ways the written document can be exported.
-  Widget _documentExportMenu() => PopupMenuButton<String>(
-        key: const ValueKey('export-document'),
-        tooltip: tr('Export the document'),
-        enabled: !_isLoadingPdf,
-        icon: const Icon(Symbols.description, size: 20),
-        onSelected: (kind) => unawaited(_exportDocument(kind)),
-        itemBuilder: (_) => [
-          PopupMenuItem(key: const ValueKey('export-document-preview'), value: 'preview', child: Text('Print preview...')),
-          const PopupMenuDivider(),
-          for (final (kind, label) in const [
-            ('pdf', 'PDF, cut into pages'),
-            ('docx', 'Word document (.docx)'),
-            ('html', 'Web page (.html)'),
-            ('md', 'Markdown (.md)'),
-            ('tex', 'LaTeX (.tex)'),
-            ('txt', 'Plain text (.txt)'),
-          ])
-            PopupMenuItem(key: ValueKey('export-document-$kind'), value: kind, child: Text(label)),
-        ],
-      );
 }

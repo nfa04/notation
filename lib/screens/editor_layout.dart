@@ -409,7 +409,6 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           icon: Icon(Symbols.history, size: 20, color: _historyOpen ? Theme.of(context).colorScheme.primary : null),
           onPressed: _openHistory,
         ),
-      if (widget.collab != null && _on(Feature.live)) _liveButton(),
       ],
       'files': [
       ?_citationsButton(),
@@ -453,53 +452,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
         const SizedBox(width: 8),
       ],
-      if (widget.noteFiles != null && _on(Feature.noteFiles)) ...[
-        IconButton(
-          key: const ValueKey('save-note-file'),
-          tooltip: tr('Save this note as a Notation file (.notation), to keep or to open on another device'),
-          icon: const Icon(Symbols.save_alt_rounded, size: 20),
-          onPressed: () => saveNoteAsFile(context, widget.noteFiles!, widget.noteId, _titleController.text, beforeExport: _saveNow),
-        ),
-        const SizedBox(width: 4),
-      ],
-      if (_on(Feature.exportImages))
-        IconButton(
-          key: const ValueKey('export-images-button'),
-          tooltip: tr('Export as pictures'),
-          icon: const Icon(Symbols.image, size: 20),
-          onPressed: _isLoadingPdf ? null : _exportImages,
-        ),
-      if (_on(Feature.exportImages))
-        IconButton(
-          key: const ValueKey('export-svg-button'),
-          tooltip: tr('Export as SVG (shapes for a vector program)'),
-          icon: const Icon(Symbols.polyline, size: 20),
-          onPressed: _isLoadingPdf ? null : _exportSvg,
-        ),
-      if (_on(Feature.exportImages))
-        IconButton(
-          key: const ValueKey('export-ora-button'),
-          tooltip: tr('Export with layers (OpenRaster, for Krita or GIMP)'),
-          icon: const Icon(Symbols.layers, size: 20),
-          onPressed: _isLoadingPdf ? null : _exportOra,
-        ),
-      IconButton(
-        key: const ValueKey('export-markdown-button'),
-        tooltip: tr('Export the whole note as Markdown'),
-        icon: const Icon(Symbols.article, size: 20),
-        onPressed: _isLoadingPdf ? null : _exportNoteMarkdown,
-      ),
-      if (_hasDocument) _documentExportMenu(),
-      // (a canvas has no pages to cut it into)
-      if (_on(Feature.pdf) && !_infinite)
-      IconButton(
-        key: const ValueKey('export-pdf-button'),
-        tooltip: tr('Export as PDF'),
-        icon: const Icon(Symbols.picture_as_pdf, size: 20),
-        onPressed: !_isLoadingPdf ? _exportPdf : null,
-      ),
-      // (a PDF with form fields: whether they are made part of the pages)
-      if (_on(Feature.pdf) && !_infinite) _pdfFormExportOptions(),
+      _exportButton(),
+      ?_shareButton(),
       ],
     };
     final shown = <Widget>[];

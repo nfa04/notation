@@ -46,6 +46,8 @@ Future<Pair> openSession(WidgetTester tester) async {
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
   await tester.pumpAndSettle();
 
+  await tester.tap(find.byKey(const ValueKey('share-button')));
+  await tester.pumpAndSettle();
   await tester.ensureVisible(find.byKey(const ValueKey('live-button')));
   await tester.tap(find.byKey(const ValueKey('live-button')));
   await tester.pumpAndSettle();
@@ -91,6 +93,8 @@ Future<Pair> openSession(WidgetTester tester) async {
 
 /// Ends the session from the panel, as a person does (the host's side of the session lives on the screen's clock).
 Future<void> endSession(WidgetTester tester, Pair s) async {
+  await tester.tap(find.byKey(const ValueKey('share-button')));
+  await tester.pumpAndSettle();
   await tester.ensureVisible(find.byKey(const ValueKey('live-button')));
   await tester.tap(find.byKey(const ValueKey('live-button')));
   await tester.pumpAndSettle();

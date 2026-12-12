@@ -12,11 +12,10 @@ extension _EditorExtensions on _FixedPageNoteEditorState {
     final service = widget.extensions;
     if (service == null) return null;
     final commands = service.commands(CommandPlace.noteMenu);
-    final exporters = service.exporters;
-    if (commands.isEmpty && exporters.isEmpty) return null;
+    if (commands.isEmpty) return null;
     return PopupMenuButton<Object>(
       key: const ValueKey('extensions-menu'),
-      tooltip: tr('Commands and exports of your extensions'),
+      tooltip: tr('Commands of your extensions'),
       icon: const Icon(Symbols.extension, size: 20),
       onSelected: (choice) {
         if (choice is CommandEntry) {
@@ -29,9 +28,6 @@ extension _EditorExtensions on _FixedPageNoteEditorState {
       },
       itemBuilder: (context) => [
         for (final c in commands) PopupMenuItem<Object>(key: ValueKey('extension-command-${c.extension.id}-${c.command.id}'), value: c, child: Text.verbatim('${c.extension.manifest.name}: ${c.command.title}')),
-        if (commands.isNotEmpty && exporters.isNotEmpty) const PopupMenuDivider(),
-        for (final x in exporters)
-          PopupMenuItem<Object>(key: ValueKey('extension-export-${x.extension.id}-${x.exporter.id}'), value: x, child: Text.verbatim(tr('Export: {name}', {'name': '${x.extension.manifest.name}: ${x.exporter.title}'}))),
       ],
     );
   }
