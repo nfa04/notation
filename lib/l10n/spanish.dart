@@ -5263,4 +5263,5 @@ const spanishTexts = <String, String>{
   'More tools': 'Más herramientas',
   'Pen colors': 'Colores del lápiz',
   'Choose the tools in the row': 'Elegir las herramientas de la barra',
+  'More formatting: paragraph, lists, what can be put in the text, review': 'Más formato: párrafo, listas, inserciones, revisión',
 };

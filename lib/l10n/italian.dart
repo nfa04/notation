@@ -5263,4 +5263,5 @@ const italianTexts = <String, String>{
   'More tools': 'Altri strumenti',
   'Pen colors': 'Colori della penna',
   'Choose the tools in the row': 'Scegli gli strumenti della barra',
+  'More formatting: paragraph, lists, what can be put in the text, review': 'Altra formattazione: paragrafo, elenchi, inserimenti, revisione',
 };

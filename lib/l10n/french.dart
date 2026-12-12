@@ -5263,4 +5263,5 @@ const frenchTexts = <String, String>{
   'More tools': 'Plus d\'outils',
   'Pen colors': 'Couleurs du stylo',
   'Choose the tools in the row': 'Choisir les outils de la barre',
+  'More formatting: paragraph, lists, what can be put in the text, review': 'Plus de mise en forme : paragraphe, listes, insertions, révision',
 };

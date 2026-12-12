@@ -172,4 +172,49 @@ void main() {
       expect(find.byKey(const ValueKey('draw-column')), findsNothing);
     });
   });
+
+  group('document mode on a phone', () {
+    for (final (name, size) in const [('phone 390x844', Size(390, 844)), ('small phone 360x640', Size(360, 640)), ('landscape 844x390', Size(844, 390))]) {
+      testWidgets('the format row stands above the keyboard $name', (tester) async {
+        await _open(tester, size);
+        await tester.ensureVisible(find.text('Document'));
+        await tester.tap(find.text('Document'));
+        await tester.pumpAndSettle();
+        final row = find.byKey(const ValueKey('doc-phone-row'));
+        expect(row, findsOneWidget);
+        expect(find.byKey(const ValueKey('doc-style')), findsOneWidget, reason: 'the style menu is in the row');
+        expect(find.byTooltip('Bold'), findsOneWidget);
+        expect(tester.getSize(row).height, lessThanOrEqualTo(56));
+        expect(_smallButtons(tester, size, within: row), isEmpty);
+        final page = tester.getSize(find.byType(Scrollable).first);
+        // the keyboard comes up: the row is directly above it, and the page keeps some room
+        final keyboard = size.height * 0.4;
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 3);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        final rect = tester.getRect(row);
+        expect(rect.bottom, closeTo(size.height - keyboard, 1.0), reason: 'directly above the keyboard');
+        expect(page.height, greaterThan(0));
+        // the groups that are less used open in a sheet and hold the tools of the wide bar
+        await tester.tap(find.byKey(const ValueKey('doc-more')));
+        await tester.pumpAndSettle();
+        final sheet = find.byKey(const ValueKey('doc-sheet'));
+        expect(sheet, findsOneWidget);
+        for (final tip in ['Align left', 'Bulleted list', 'Comment', 'Track changes', 'Insert a table']) {
+          expect(find.descendant(of: sheet, matching: find.byTooltip(tip), skipOffstage: false), findsOneWidget, reason: tip);
+        }
+        expect(_smallButtons(tester, size, within: sheet), isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the wide bar is as it was', (tester) async {
+      await _open(tester, const Size(1000, 800));
+      await tester.ensureVisible(find.text('Document'));
+      await tester.tap(find.text('Document'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('doc-phone-row')), findsNothing);
+      expect(find.byKey(const ValueKey('doc-style')), findsOneWidget);
+    });
+  });
 }

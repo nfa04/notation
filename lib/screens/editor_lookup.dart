@@ -63,25 +63,24 @@ extension _EditorLookup on _FixedPageNoteEditorState {
     );
   }
 
-  /// The written document's formatting on a phone: one row above the keyboard.
-  Widget? _documentPhoneRow() => null;
-
   /// The written document's formatting bar, in a column at the right of the page like the drawing tools.
-  Widget _documentSideBar() {
-    return FollowingToolbar(
-      controller: _documentController,
-      builder: (context) => DocumentToolbar(
-          vertical: true,
-          controller: _documentController,
-          onSolve: _on(Feature.solve) ? () => _solveIn(_documentController) : null,
-          onTable: _on(Feature.tables) ? _insertTable : null,
-          onCite: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? () => _citeIn(_documentController) : null,
-          onBibliography: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? _insertBibliography : null,
-          onPicture: _on(Feature.images) ? _insertDocumentPicture : null,
-          onImportWord: _importWordDocument,
-      ),
-    );
-  }
+  Widget _documentSideBar() => FollowingToolbar(controller: _documentController, builder: (context) => _documentToolbar(context, phone: false));
+
+  /// The written document's formatting on a phone: one row that scrolls sideways, which stands above the keyboard (the page area ends
+  /// where the keyboard begins), and sheets for the groups that are less used.
+  Widget? _documentPhoneRow() => FollowingToolbar(controller: _documentController, builder: (context) => _documentToolbar(context, phone: true));
+
+  DocumentToolbar _documentToolbar(BuildContext context, {required bool phone}) => DocumentToolbar(
+        vertical: !phone,
+        phone: phone,
+        controller: _documentController,
+        onSolve: _on(Feature.solve) ? () => _solveIn(_documentController) : null,
+        onTable: _on(Feature.tables) ? _insertTable : null,
+        onCite: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? () => _citeIn(_documentController) : null,
+        onBibliography: _on(Feature.citations) && CitationScope.maybeOf(context) != null ? _insertBibliography : null,
+        onPicture: _on(Feature.images) ? _insertDocumentPicture : null,
+        onImportWord: _importWordDocument,
+      );
 
   /// Asks which source to cite and writes the citation at the cursor.
   Future<void> _citeIn(TextEditingController controller) async {
