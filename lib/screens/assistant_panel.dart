@@ -115,6 +115,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _input.addListener(_typed);
     widget.draft?.addListener(_takeDraft);
     _takeDraft();
+    _countNote();
+  }
+
+  void _countNote() {
     widget.summarySize?.call().then((v) {
       if (mounted) setState(() => _noteSize = v);
     }, onError: (_) {});
@@ -373,7 +377,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           ]),
         if (widget.onMake != null) ...[
           const SizedBox(height: 8),
-          SummaryLengthSlider(ai: widget.ai, size: _noteSize),
+          SummaryLengthSlider(ai: widget.ai, size: _noteSize, onTouch: _countNote),
         ],
         ],
       ]);

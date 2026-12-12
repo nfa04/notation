@@ -89,6 +89,10 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   void initState() {
     super.initState();
     _refresh();
+    _countNote();
+  }
+
+  void _countNote() {
     widget.noteAi.summarySize(widget.noteId).then((v) {
       if (mounted) setState(() => _size = v);
     }, onError: (_) {});
@@ -264,7 +268,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
 
   Widget _lengthPicker() => Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
-        child: SummaryLengthSlider(ai: widget.noteAi.ai, size: _size, enabled: _working == null),
+        child: SummaryLengthSlider(ai: widget.noteAi.ai, size: _size, enabled: _working == null, onTouch: _countNote),
       );
 
   Widget _tile(NoteAiKind kind) {

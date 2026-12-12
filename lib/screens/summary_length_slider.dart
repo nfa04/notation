@@ -14,7 +14,10 @@ class SummaryLengthSlider extends StatelessWidget {
   final ({int total, int read})? size;
   final bool enabled;
 
-  const SummaryLengthSlider({super.key, required this.ai, required this.size, this.enabled = true});
+  /// Called when the person takes the slider: the note may have been read (a PDF's text, handwriting) since its size was counted.
+  final VoidCallback? onTouch;
+
+  const SummaryLengthSlider({super.key, required this.ai, required this.size, this.enabled = true, this.onTouch});
 
   /// The words the summary is asked to have, for [size] and the slider as it is.
   static int wordsFor(AiService ai, ({int total, int read})? size) => NoteAi.summaryWordsAt(ai.noteSummaryLength.value, size?.read ?? 0);
@@ -27,9 +30,10 @@ class SummaryLengthSlider extends StatelessWidget {
         final basis = size?.read ?? 0;
         final words = NoteAi.summaryWordsAt(t, basis);
         final percent = basis == 0 ? 0 : (words * 100 / basis).round();
+        // (a note that is read as a few words only — its text is not read yet, or it has none — has no share worth showing)
         final label = words <= NoteAi.minSummaryWords + 20
             ? tr('A few sentences')
-            : basis == 0
+            : basis == 0 || percent > 100
                 ? tr('About {n} words', {'n': words})
                 : tr('About {n} words ({p} % of the note)', {'n': words, 'p': percent});
         final s = size;
@@ -41,6 +45,7 @@ class SummaryLengthSlider extends StatelessWidget {
           Slider(
             key: const ValueKey('note-ai-length'),
             value: t,
+            onChangeStart: (_) => onTouch?.call(),
             onChanged: enabled ? (v) => ai.noteSummaryLength.value = v : null,
           ),
           if (s != null && s.read < s.total)
