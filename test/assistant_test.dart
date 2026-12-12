@@ -143,7 +143,7 @@ void main() {
     });
 
     test('a question without anything to look for gets the start and a spread of the rest', () {
-      final e = longDocument().select('Summarize this document', 3000);
+      final e = longDocument().select('Summarise this document', 3000);
       expect(e.complete, isFalse);
       expect(e.text, startsWith('[Page 1]'));
       expect(RegExp(r'\[Page \d+\]').allMatches(e.text).length, greaterThan(3));

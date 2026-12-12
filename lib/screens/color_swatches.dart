@@ -70,7 +70,7 @@ class ColorSwatches extends StatelessWidget {
         IconButton(
           key: ValueKey('$keyPrefix-wheel'),
           visualDensity: VisualDensity.compact,
-          tooltip: tr('Another color'),
+          tooltip: tr('Another colour'),
           icon: const Icon(Symbols.add_circle_outline),
           onPressed: onMore,
         ),

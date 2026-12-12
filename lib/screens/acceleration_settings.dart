@@ -288,7 +288,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
       const SizedBox(height: 6),
       Text(
         found == null
-            ? tr('Looking for an accelerator…')
+            ? tr('Looking for an accelerator...')
             : has
                 ? tr('Available on this device: {names}', {'names': found.join(', ')})
                 : kIsWeb
@@ -327,7 +327,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
       if (has && _needsFixed && widget.precompile != null) ...[
         const SizedBox(height: 8),
         Row(children: [
-          OutlinedButton(key: const ValueKey('precompile-sizes'), onPressed: _preparing ? null : _prepare, child: Text(_preparing ? tr('Preparing…') : tr('Precompile picture sizes'))),
+          OutlinedButton(key: const ValueKey('precompile-sizes'), onPressed: _preparing ? null : _prepare, child: Text(_preparing ? tr('Preparing...') : tr('Precompile picture sizes'))),
           if (_preparing) TextButton(key: const ValueKey('precompile-stop'), onPressed: _stopPreparing ? null : () => setState(() => _stopPreparing = true), child: Text(tr('Stop'))),
         ]),
         if (_preparing) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: LinearProgressIndicator(value: _prepareTotal > 0 ? _prepared / _prepareTotal : null)),
@@ -342,12 +342,12 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
       ],
       if (has) ...[
         const SizedBox(height: 8),
-        OutlinedButton(key: const ValueKey('acceleration-check'), onPressed: _checking ? null : _check, child: Text(_checking ? tr('Checking…') : tr('Check the accelerator with a small test model'))),
+        OutlinedButton(key: const ValueKey('acceleration-check'), onPressed: _checking ? null : _check, child: Text(_checking ? tr('Checking...') : tr('Check the accelerator with a small test model'))),
         for (final l in _checked ?? const <String>[]) Text.verbatim(l, style: muted),
       ],
       if (has && widget.benchmark != null) ...[
         const SizedBox(height: 8),
-        OutlinedButton(key: const ValueKey('acceleration-time'), onPressed: _timing ? null : _time, child: Text(_timing ? tr('Timing…') : tr('Time the handwriting reader'))),
+        OutlinedButton(key: const ValueKey('acceleration-time'), onPressed: _timing ? null : _time, child: Text(_timing ? tr('Timing...') : tr('Time the handwriting reader'))),
         for (final l in _timed ?? const <String>[]) Text.verbatim(l, style: muted),
         if (_timeError != null) Text.verbatim(_timeError!, style: muted),
       ],

@@ -511,7 +511,7 @@ class _FolderViewState extends State<FolderView> {
 
   // ---- dialogs -------------------------------------------------------------
 
-  Future<String?> _askName(String title, {String initial = ''}) {
+  Future<String?> _askName(String title, {String initial = '', String verb = 'Create'}) {
     final controller = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
@@ -525,7 +525,7 @@ class _FolderViewState extends State<FolderView> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('OK')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(tr(verb))),
         ],
       ),
     ).then((name) => name == null || name.isEmpty ? null : name);
@@ -605,7 +605,7 @@ class _FolderViewState extends State<FolderView> {
   }
 
   Future<void> _renameFolder(FolderEntry f) async {
-    final name = await _askName('Rename folder', initial: f.name);
+    final name = await _askName('Rename folder', initial: f.name, verb: 'Rename');
     if (name != null) await _run(() => _repo.renameFolder(f.id, name));
   }
 

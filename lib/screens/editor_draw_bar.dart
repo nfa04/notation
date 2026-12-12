@@ -570,7 +570,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.border_color, size: 20, fill: 1),
             icon: const Icon(Symbols.border_color, size: 20),
-            tooltip: tr('Highlighter (see-through, in the chosen color)'),
+            tooltip: tr('Highlighter (see-through, in the chosen colour)'),
             onPressed: () {
               _leaveSpecialTools(clearLassoPath: false);
               _tools.toggleHighlighter();
@@ -657,7 +657,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
                   !_erasing &&
                   !_lassoing &&
                   _selectedPenColor.toARGB32() == color.toARGB32(),
-              label: tr('Pen color: {color}', {'color': colorName(color)}),
+              label: tr('Pen colour: {color}', {'color': colorName(color)}),
               child: Container(
                 margin: const EdgeInsets.symmetric(vertical: 3),
                 padding: const EdgeInsets.all(2),
@@ -682,7 +682,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         heightFactor: 1,
         child: IconButton(
           icon: const Icon(Symbols.add_circle_outline, size: 22),
-          tooltip: tr('Add a color (hold an added color to remove it)'),
+          tooltip: tr('Add a colour (hold an added colour to remove it)'),
           onPressed: _addCustomColor,
         ),
       ),
@@ -695,7 +695,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.colorize, size: 20, fill: 1),
             icon: const Icon(Symbols.colorize, size: 20),
-            tooltip: tr('Eyedropper: touch anything on the page to draw in its color (I)'),
+            tooltip: tr('Eyedropper: touch anything on the page to draw in its colour (I)'),
             onPressed: _toggleEyedropper,
           ),
         ),
@@ -708,7 +708,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.format_color_fill, size: 20, fill: 1),
             icon: const Icon(Symbols.format_color_fill, size: 20),
-            tooltip: tr('Fill bucket: touch a closed area to fill it with the pen color (G)'),
+            tooltip: tr('Fill bucket: touch a closed area to fill it with the pen colour (G)'),
             onPressed: _toggleBucket,
           ),
         ),

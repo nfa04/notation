@@ -274,7 +274,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
           },
         );
     return [
-      if (worthSummarizing(selected)) item('Summarize', null),
+      if (worthSummarizing(selected)) item('Summarise', null),
       item('Tell me more', AiTask.explain),
       item('Ask a question', AiTask.ask),
     ];

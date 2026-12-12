@@ -150,7 +150,7 @@ class RuleRunner {
       case AutomationAction.starNote:
         return _hub.organise.starNote(noteId);
       case AutomationAction.summarizeToBox:
-        if (noteId == null) return tr('No note to summarize');
+        if (noteId == null) return tr('No note to summarise');
         if (!_hub.assistantReady) return tr('The assistant is not ready (see Settings)');
         return work.background(a, noteId, event, () => _hub.aiActions.summarize(noteId), tr('Writing the summary in the background...'), title: title);
       case AutomationAction.outlineToBox:

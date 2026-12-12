@@ -491,7 +491,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (_on(Feature.pdf) && !_infinite)
       IconButton(
         key: const ValueKey('export-pdf-button'),
-        tooltip: tr('Export PDF'),
+        tooltip: tr('Export as PDF'),
         icon: const Icon(Symbols.picture_as_pdf, size: 20),
         onPressed: !_isLoadingPdf ? _exportPdf : null,
       ),

@@ -612,7 +612,7 @@ class _DashboardViewState extends State<DashboardView> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Symbols.add, color: on),
             const SizedBox(width: 8),
-            Text('New Note', style: TextStyle(color: on, fontWeight: FontWeight.w500)),
+            Text('New note', style: TextStyle(color: on, fontWeight: FontWeight.w500)),
           ]),
         ),
       ),

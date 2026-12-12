@@ -149,7 +149,7 @@ class _DeviceSetupCardState extends State<DeviceSetupCard> {
     final card = f?.inUse ?? f?.available.firstOrNull;
 
     final (String text, Widget? button) = switch (step) {
-      null => (tr('Looking at what this device can do…'), null),
+      null => (tr('Looking at what this device can do...'), null),
       DeviceStep.ready => (tr('The models run on {card}, with the files that suit it.', {'card': tr(acceleratorName(f!.inUse!))}), null),
       DeviceStep.useFasterFiles => (
           tr('The models run on {card}, but some still use the files made for the processor: {models}. The files made for the card read as well, and faster.', {'card': tr(acceleratorName(f!.inUse!)), 'models': f.notRecommended.map(tr).join(', ')}),

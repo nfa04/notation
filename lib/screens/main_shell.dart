@@ -1720,7 +1720,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             flashcards: false,
             title: tr('Ask your notes'),
             invitation: tr('Ask anything: the notes that fit your question are found first, then the passages in them that answer it.'),
-            suggestions: [tr('What did I write about deadlines?'), tr('Summarize my latest notes'), tr('Where did I note something about exams?')],
+            suggestions: [tr('What did I write about deadlines?'), tr('Summarise my latest notes'), tr('Where did I note something about exams?')],
             onOpenSource: _openAtPage,
             draft: _notesDraft,
           ),

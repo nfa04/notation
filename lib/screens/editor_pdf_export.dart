@@ -121,7 +121,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
       return;
     }
     final savePath = await saveWithDialog(
-      dialogTitle: 'Export PDF',
+      dialogTitle: 'Export as PDF',
       fileName: _isBlank
           ? '${_titleController.text.trim().isEmpty ? 'Note' : _titleController.text.trim()}.pdf'
           : 'Annotated_$_importedPdfName',

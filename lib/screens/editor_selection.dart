@@ -862,7 +862,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
           context: context,
           builder: (context) => PlatformAlertDialog(
             title: Text(
-              math ? 'Recognized formula (LaTeX)' : 'Recognized text',
+              math ? 'Recognised formula (LaTeX)' : 'Recognised text',
             ),
             content: SizedBox(
               width: 420,

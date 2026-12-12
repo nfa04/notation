@@ -214,10 +214,10 @@ class SettingsScreen extends StatelessWidget {
         sections: [
           title('Appearance'),
           const SizedBox(height: 16),
-          const Text('Accent color'),
+          const Text('Accent colour'),
           const SizedBox(height: 4),
           Text(
-            'Colors the buttons, selections and markers in every part of the app.',
+            'Colours the buttons, selections and markers in every part of the app.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 10),
@@ -1212,7 +1212,7 @@ class _TellerPlanState extends State<_TellerPlan> {
           Text(tr('Plan for the graphics card'), style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Row(children: [
-            OutlinedButton(key: const ValueKey('math-precompile'), onPressed: _working ? null : _make, child: Text(_working ? tr('Preparing…') : tr('Precompile the formula plan'))),
+            OutlinedButton(key: const ValueKey('math-precompile'), onPressed: _working ? null : _make, child: Text(_working ? tr('Preparing...') : tr('Precompile the formula plan'))),
             if (_working) const Padding(padding: EdgeInsetsDirectional.only(start: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
           ]),
           const SizedBox(height: 8),

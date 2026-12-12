@@ -2591,7 +2591,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // the title gets the room it needs (up to half the width); the buttons take the rest and scroll sideways if it is too little
     final screenWidth = MediaQuery.sizeOf(context).width;
     final titlePainter = TextPainter(
-      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note Title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
+      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
@@ -2624,7 +2624,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             style: phone ? Theme.of(context).textTheme.titleLarge : const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
             // (a plain title, not a box: the theme's field border is switched off in every state)
             decoration: InputDecoration(
-              hintText: tr('Note Title...'),
+              hintText: tr('Note title...'),
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,

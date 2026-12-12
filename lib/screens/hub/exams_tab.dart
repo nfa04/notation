@@ -108,9 +108,9 @@ class _HubExamsTabState extends State<HubExamsTab> {
                 _ => _delete(e),
               },
               itemBuilder: (_) => [
-                const PopupMenuItem(key: ValueKey('mock-rename'), value: 'rename', child: Text('Rename…')),
+                const PopupMenuItem(key: ValueKey('mock-rename'), value: 'rename', child: Text('Rename...')),
                 if (e.marked) const PopupMenuItem(key: ValueKey('mock-retake'), value: 'retake', child: Text('Retake')),
-                const PopupMenuItem(key: ValueKey('mock-questions'), value: 'questions', child: Text('Edit questions…')),
+                const PopupMenuItem(key: ValueKey('mock-questions'), value: 'questions', child: Text('Edit questions...')),
                 const PopupMenuItem(key: ValueKey('mock-delete'), value: 'delete', child: Text('Delete')),
               ],
             ),
@@ -194,7 +194,7 @@ class _HubExamsTabState extends State<HubExamsTab> {
             children: [
               for (final c in courses)
                 SimpleDialogOption(key: ValueKey('mock-course-${c.folderId}'), onPressed: () => Navigator.pop(context, (course: c)), child: Text.verbatim(names[c.folderId] ?? tr('A deleted folder'))),
-              if (choices.isNotEmpty) SimpleDialogOption(key: const ValueKey('mock-course-none'), onPressed: () => Navigator.pop(context, (course: null)), child: const Text('No course: choose decks…')),
+              if (choices.isNotEmpty) SimpleDialogOption(key: const ValueKey('mock-course-none'), onPressed: () => Navigator.pop(context, (course: null)), child: const Text('No course: choose decks...')),
             ],
           ),
         );

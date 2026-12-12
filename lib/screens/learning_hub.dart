@@ -216,8 +216,8 @@ class _LearningHubState extends State<LearningHub> {
             CheckedPopupMenuItem(key: const ValueKey('hub-filter-all'), value: 'all', checked: scope.course == null, child: Text(tr('All'))),
             for (final c in _named(scope)) CheckedPopupMenuItem(key: ValueKey('hub-filter-${c.id}'), value: 'c:${c.id}', checked: scope.courseId == c.id, child: Text.verbatim(c.name)),
             const PopupMenuDivider(),
-            PopupMenuItem(key: const ValueKey('hub-filter-new'), value: 'new', child: Text(tr('New course…'))),
-            PopupMenuItem(key: const ValueKey('hub-filter-manage'), value: 'manage', child: Text(tr('Manage courses…'))),
+            PopupMenuItem(key: const ValueKey('hub-filter-new'), value: 'new', child: Text(tr('New course...'))),
+            PopupMenuItem(key: const ValueKey('hub-filter-manage'), value: 'manage', child: Text(tr('Manage courses...'))),
           ],
           child: Chip(
             avatar: const Icon(Symbols.school, size: 18),
@@ -263,7 +263,7 @@ class _LearningHubState extends State<LearningHub> {
           title: const Text('Learning hub'),
           actions: [
             // (the filter below is only there with a course: the first one is made here)
-            if (courses != null && !hasCourses) IconButton(key: const ValueKey('hub-new-course'), tooltip: tr('New course…'), icon: const Icon(Symbols.school), onPressed: _newCourse),
+            if (courses != null && !hasCourses) IconButton(key: const ValueKey('hub-new-course'), tooltip: tr('New course...'), icon: const Icon(Symbols.school), onPressed: _newCourse),
           ],
           bottom: TabBar(
             key: const ValueKey('hub-tabs'),

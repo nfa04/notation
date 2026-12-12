@@ -391,7 +391,7 @@ class _SlidesViewState extends State<_SlidesView> {
     try {
       final bytes = await slidesToPdf(widget.presentation);
       final name = '${widget.fileName.trim().isEmpty ? 'Presentation' : widget.fileName.trim()}.pdf';
-      final path = await saveWithDialog(dialogTitle: tr('Export PDF'), fileName: name, extension: 'pdf', bytes: bytes);
+      final path = await saveWithDialog(dialogTitle: tr('Export as PDF'), fileName: name, extension: 'pdf', bytes: bytes);
       if (path != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Successfully exported to {path}', {'path': path}))));
       }

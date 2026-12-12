@@ -33,9 +33,9 @@ void main() {
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
     final undo = tester.getRect(find.byKey(const ValueKey('brush-picker')));
-    final add = tester.getRect(find.byTooltip('Add a color (hold an added color to remove it)'));
+    final add = tester.getRect(find.byTooltip('Add a colour (hold an added colour to remove it)'));
     expect(add.left, greaterThan(undo.left), reason: 'in a next column');
-    final colors = find.bySemanticsLabel(RegExp('^Pen color'));
+    final colors = find.bySemanticsLabel(RegExp('^Pen colour'));
     expect(colors, findsWidgets);
     expect({for (final e in colors.evaluate()) tester.getCenter(find.byWidget(e.widget)).dx}, {add.center.dx}, reason: 'the colors stay with the button that adds one');
 
