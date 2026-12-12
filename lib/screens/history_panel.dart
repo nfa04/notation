@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 
@@ -192,7 +193,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       setState(() => _shown = null);
       _snack(tr('Restored "{name}"', {'name': versionTitle(v)}));
     } catch (e) {
-      if (mounted) _snack(tr('Could not restore the version: {error}', {'error': '$e'}));
+      if (mounted) _snack(tr('Could not restore the version: {error}', {'error': userMessage(e)}));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -219,7 +220,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     } on StateError catch (e) {
       if (mounted) _snack(e.message);
     } catch (e) {
-      if (mounted) _snack('$e');
+      if (mounted) _snack(userMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

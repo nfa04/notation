@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'window_close.dart';
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
@@ -16,6 +17,7 @@ import '../extensions/extension_doors.dart' show CommandPlace;
 import 'extension_commands.dart';
 import 'extension_dialogs.dart';
 import '../widgets/crash_banner.dart';
+import '../widgets/settings_link.dart';
 import '../util/error_log.dart';
 import '../mcp/mcp_service.dart' show McpActivity;
 import 'mcp_approval.dart';
@@ -145,7 +147,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// The places of the menu on the left, by the index the rest of the shell goes by (the calendar and the
   /// automations go when they are off; the graph and the assistant go with the AI).
   /// (3, the open note, is not among them: notes open as tabs, and on a phone from the dashboard, so it has no place of its own in the menu)
-  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_aiOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_graphOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+
+  /// Whether the graph has a place in the menu: with the AI, and when the person chose the assistant (a newcomer's basic tools leave it out;
+  /// the learning hub still opens graphs, see [_placeStays]).
+  bool get _graphOn => _aiOn && _f(Feature.assistant);
 
   /// Whether extensions have a place of their own in the menu (they do not run in the browser, on purpose).
   bool get _extensionsOn => _app.extensions != null && !kIsWeb;
@@ -965,7 +971,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         duration: const Duration(seconds: 10),
       ));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text.verbatim('$e'.replaceFirst('Bad state: ', ''))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
   }
 
@@ -1016,7 +1022,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       } catch (e) {
         messenger
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text.verbatim(tr('Could not open the shared note: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')})), duration: const Duration(seconds: 8)));
+          ..showSnackBar(SnackBar(content: Text.verbatim(tr('Could not open the shared note: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
       }
     } finally {
       _joining = false;
@@ -1177,6 +1183,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void dispose() {
     phoneNavItems.removeListener(_navChosen);
+    SettingsLinks.open = null;
     _mastery.dispose();
     _favouritesLive.dispose();
     _showFavourites.dispose();
@@ -1219,6 +1226,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       return id == null ? null : (id: id, title: _liveTitle(id) ?? _titles[id] ?? '');
     });
     _requests = _app.navigation.requests.listen(_onRequest);
+    SettingsLinks.open = (tab) {
+      SettingsScreen.jumpTo.value = tab;
+      _go(index: 5);
+    };
     _widgetData = WidgetData(_app.tasks)..start(); // (the home-screen widgets: phones only)
     if (kIsWeb) {
       _app.sync?.addListener(_markSignedIn);
@@ -1709,7 +1720,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             flashcards: false,
             title: tr('Ask your notes'),
             invitation: tr('Ask anything: the notes that fit your question are found first, then the passages in them that answer it.'),
-            suggestions: [tr('What did I write about deadlines?'), tr('Summarize my latest notes'), tr('Where did I note something about exams?')],
+            suggestions: [tr('What did I write about deadlines?'), tr('Summarise my latest notes'), tr('Where did I note something about exams?')],
             onOpenSource: _openAtPage,
             draft: _notesDraft,
           ),

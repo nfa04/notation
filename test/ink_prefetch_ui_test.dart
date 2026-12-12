@@ -75,7 +75,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('convert-to-text')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Recognized text'), findsOneWidget);
+    expect(find.text('Recognised text'), findsOneWidget);
     expect(find.text('Reading the handwriting...'), findsNothing, reason: 'no waiting');
     expect(tester.widget<TextField>(find.byKey(const ValueKey('recognized-text'))).controller!.text, 'ready text');
     expect(text.calls, hasLength(1), reason: 'the reader was not asked again');
@@ -109,7 +109,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('convert-to-math')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Recognized formula (LaTeX)'), findsOneWidget);
+    expect(find.text('Recognised formula (LaTeX)'), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const ValueKey('recognized-text'))).controller!.text, 'x^{2}=4');
     expect(math.calls, hasLength(1));
     await closeEditor(tester);

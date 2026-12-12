@@ -494,7 +494,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           ),
         const PopupMenuDivider(),
         for (var f = 0; f < table.files.length; f++)
-          PopupMenuItem(key: ValueKey('remove-pdf-$f'), value: () => _removePdfFile(f), enabled: table.files.length > 1, child: Text(tr('Remove {name}…', {'name': table.files[f].name}))),
+          PopupMenuItem(key: ValueKey('remove-pdf-$f'), value: () => _removePdfFile(f), enabled: table.files.length > 1, child: Text(tr('Remove {name}...', {'name': table.files[f].name}))),
       ],
       child: Chip(
         avatar: const Icon(Symbols.picture_as_pdf, size: 16),
@@ -720,11 +720,11 @@ extension _EditorPages on _FixedPageNoteEditorState {
       itemBuilder: (_) => [
         PopupMenuItem(value: () => _movePage(page, -1), enabled: page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1))), child: Text(tr('Move page up'))),
         PopupMenuItem(value: () => _movePage(page, 1), enabled: !(_isBlank && document) && page + 1 < _pageCount, child: Text(tr('Move page down'))),
-        PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages…'))),
+        PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages...'))),
         const PopupMenuDivider(),
         PopupMenuItem(value: () => _insertPage(page), enabled: !(_isBlank && document), child: Text(tr('Insert a blank page before'))),
         PopupMenuItem(value: () => _insertPage(page + 1), child: Text(tr('Insert a blank page after'))),
-        if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page…'))),
+        if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
         const PopupMenuDivider(),
         PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
       ],

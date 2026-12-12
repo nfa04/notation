@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
 import 'package:flutter/material.dart' hide Text;
@@ -290,7 +291,7 @@ class _OAuthSectionState extends State<_OAuthSection> {
       final ok = await launchUrl(page, mode: LaunchMode.externalApplication);
       if (!ok) _problem = tr('The browser could not be opened.');
     } catch (e) {
-      _problem = '$e'.replaceFirst('Bad state: ', '');
+      _problem = userMessage(e);
     }
     if (mounted) setState(() => _opening = false);
   }

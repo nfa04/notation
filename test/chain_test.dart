@@ -126,7 +126,7 @@ void main() {
     await s.assistantDone;
     expect(await tags.tagsOf(id), ['first']);
     final result = s.runsOf('c').single.result;
-    expect(result, contains('2. Too little text to summarize'));
+    expect(result, contains('2. Too little text to summarise'));
     expect(result, contains('The chain stops here.'));
     expect(result, isNot(contains('3.')));
     expect(model.prompts, isEmpty);

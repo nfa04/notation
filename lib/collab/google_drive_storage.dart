@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
@@ -186,7 +187,7 @@ class GoogleDriveStorage extends OAuthShareStorage {
       await oauth.finish(uri);
       signInProblem = null;
     } catch (e) {
-      signInProblem = '$e'.replaceFirst('Bad state: ', '');
+      signInProblem = userMessage(e);
     }
     notifyListeners();
   }

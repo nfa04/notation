@@ -78,7 +78,7 @@ void main() {
     ('What does this page say about energy?', 16, 16),
   ];
   // a question about the whole document: as many pages as can be given, from all over it
-  final whole = ['What are the key points?', 'Summarize this document', 'Give me an overview', 'Was sind die wichtigsten Punkte?', 'What is it about?'];
+  final whole = ['What are the key points?', 'Summarise this document', 'Give me an overview', 'Was sind die wichtigsten Punkte?', 'What is it about?'];
 
   for (final budget in [3500, 6000]) {
     test('the right text reaches the model (budget $budget)', () {

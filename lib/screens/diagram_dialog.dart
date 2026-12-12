@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -99,7 +100,7 @@ class _DiagramDialogState extends State<_DiagramDialog> {
       if (mounted) {
         setState(() {
           _drafting = false;
-          _problem = '$e'.replaceFirst('Bad state: ', '');
+          _problem = userMessage(e);
         });
       }
     }

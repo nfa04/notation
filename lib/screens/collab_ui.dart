@@ -1,3 +1,5 @@
+import '../util/user_message.dart';
+import '../widgets/settings_link.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
@@ -60,7 +62,7 @@ class _LivePanelState extends State<LivePanel> {
       if (widget.service.server == null && _server.text.trim().isNotEmpty) await widget.service.setServer(_server.text);
       await widget.onStart();
     } catch (e) {
-      _problem = '$e'.replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
+      _problem = userMessage(e);
     }
     if (mounted) setState(() => _starting = false);
   }
@@ -140,11 +142,14 @@ class _LivePanelState extends State<LivePanel> {
           ),
         )
       else
-        Text(
-          tr('Introduced through {server} (change in Settings, Live collaboration).', {'server': Uri.tryParse(widget.service.server!)?.host ?? widget.service.server}),
-          key: const ValueKey('live-server-note'),
-          style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            tr('Introduced through {server} (change in Settings, Live collaboration).', {'server': Uri.tryParse(widget.service.server!)?.host ?? widget.service.server}),
+            key: const ValueKey('live-server-note'),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SettingsLink(tab: 'Sync and sharing'),
+        ]),
       if (_problem != null) ...[
         const SizedBox(height: 8),
         Text(_problem!, key: const ValueKey('live-problem'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -400,7 +405,7 @@ class _CopyShareState extends State<_CopyShare> {
       _link = invite.toLink();
       _hasMarker = invite.marker != null;
     } catch (e) {
-      _problem = '$e'.replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
+      _problem = userMessage(e);
     }
     if (mounted) setState(() => _working = false);
   }

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'folder_drop_strip.dart';
@@ -26,10 +27,10 @@ import '../data/note_sort.dart';
 import '../collab/collab_service.dart';
 import '../collab/shared_notes.dart';
 import 'bulk_note_actions.dart';
+import 'note_actions.dart';
 import '../export/bulk_export.dart';
 import '../export/note_export_service.dart';
 import '../export/note_publisher.dart' show NotePublisher;
-import 'publish_dialog.dart';
 import 'folder_picker.dart';
 import 'share_people.dart';
 import 'note_file_actions.dart';
@@ -41,12 +42,9 @@ import 'sync_now_button.dart';
 import '../devicesync/device_sync_service.dart';
 import 'trash_view.dart';
 import 'note_view_screen.dart';
-import '../widgets/note_properties_strip.dart';
 import '../properties/note_view.dart';
 import '../properties/view_repository.dart';
 import 'tag_dialogs.dart';
-import 'reminders_screen.dart';
-import '../reminders/reminder.dart';
 import '../reminders/reminder_service.dart';
 import '../data/tag_repository.dart';
 import '../tags/tag_names.dart';
@@ -357,7 +355,7 @@ class _FolderViewState extends State<FolderView> {
     try {
       await action();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim('$e')));
+      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
     await _reload();
   }
@@ -513,7 +511,7 @@ class _FolderViewState extends State<FolderView> {
 
   // ---- dialogs -------------------------------------------------------------
 
-  Future<String?> _askName(String title, {String initial = ''}) {
+  Future<String?> _askName(String title, {String initial = '', String verb = 'Create'}) {
     final controller = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
@@ -527,7 +525,7 @@ class _FolderViewState extends State<FolderView> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('OK')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(tr(verb))),
         ],
       ),
     ).then((name) => name == null || name.isEmpty ? null : name);
@@ -607,7 +605,7 @@ class _FolderViewState extends State<FolderView> {
   }
 
   Future<void> _renameFolder(FolderEntry f) async {
-    final name = await _askName('Rename folder', initial: f.name);
+    final name = await _askName('Rename folder', initial: f.name, verb: 'Rename');
     if (name != null) await _run(() => _repo.renameFolder(f.id, name));
   }
 
@@ -680,14 +678,24 @@ class _FolderViewState extends State<FolderView> {
     openStudyNow(context, planner: widget.planner!, repository: _repo, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt, noteIds: noteIds, inScope: course ? ids.contains : null);
   }
 
-  Future<void> _moveNote(NoteSummary n) async {
-    final target = await _pickFolder(tr('Move "{name}" to', {'name': n.shownTitle}), current: n.folderId);
-    if (target != null) await _run(() => _repo.moveNote(n.id, target.$1));
-  }
+  Offset _lastPress = Offset.zero;
 
-  Future<void> _deleteNote(NoteSummary n) async {
-    await _run(() => trashNotes(context, _repo, [n.id], onRestored: () => unawaited(_run(() async {}))));
-  }
+  /// The menu of a note: the one every list of notes has (see [NoteActions]).
+  late final NoteActions _noteActions = NoteActions(
+    repository: _repo,
+    onOpenNote: widget.onOpenNote,
+    onChanged: () => unawaited(_reload()),
+    onSelect: _toggleSelected,
+    tags: widget.tags,
+    reminders: widget.reminders,
+    templates: widget.templates,
+    noteFiles: widget.noteFiles,
+    publisher: widget.publisher,
+    planner: widget.planner,
+    cards: widget.cards,
+    onOpenNoteAt: widget.onOpenNoteAt,
+    folders: () => _folders,
+  );
 
   // ---- UI ------------------------------------------------------------------
 
@@ -1251,7 +1259,7 @@ class _FolderViewState extends State<FolderView> {
     final where = (_scope == _all || _scope == _shared || _scope == _favorites) && n.folderId != null ? '  -  ${_path(n.folderId)}' : '';
     final scheme = Theme.of(context).colorScheme;
     // a row with a hairline under it, not a card
-    final card = DecoratedBox(
+    final card = Listener(onPointerDown: (e) => _lastPress = e.position, child: GestureDetector(behavior: HitTestBehavior.translucent, onSecondaryTapUp: (d) => _noteActions.showAt(context, n, d.globalPosition), child: DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
@@ -1299,7 +1307,7 @@ class _FolderViewState extends State<FolderView> {
         title: Text.verbatim(n.shownTitle, overflow: TextOverflow.ellipsis),
         subtitle: Text.verbatim('${n.favorite && _narrow ? '★ ' : ''}${_ago(n.updatedAt)}$where${_tagLabel(n)}', overflow: TextOverflow.ellipsis),
         onTap: () => _selecting || selectModifierPressed ? _toggleSelected(n.id) : widget.onOpenNote(n.id),
-        onLongPress: _selecting || _narrow ? null : () => _toggleSelected(n.id),
+        onLongPress: _selecting ? () => _toggleSelected(n.id) : (_narrow ? null : () => _noteActions.showAt(context, n, _lastPress)),
         trailing: _selecting
             ? null
             : Row(
@@ -1312,45 +1320,12 @@ class _FolderViewState extends State<FolderView> {
                     onPressed: () => _toggleFavorite(n),
                   ),
                   SharedBadge(key: ValueKey('shared-badge-${n.id}'), kind: kind, from: widget.collab?.shared.fromWhom(n.id)),
-                  PopupMenuButton<VoidCallback>(
-                    tooltip: tr('Note actions'),
-                    onSelected: (action) => action(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: () => widget.onOpenNote(n.id), child: const Text('Open')),
-                      PopupMenuItem(value: () => _toggleFavorite(n), child: Text(n.favorite ? 'Remove from favourites' : 'Add to favourites')),
-                      PopupMenuItem(value: () => _toggleSelected(n.id), child: const Text('Select')),
-                      if (!n.locked) PopupMenuItem(key: ValueKey('property-menu-${n.id}'), value: () => editNoteProperty(context, _repo, n.id), child: const Text('Add property...')),
-                      PopupMenuItem(value: () => _moveNote(n), child: const Text('Move to...')),
-                      if (widget.planner != null && !n.locked) PopupMenuItem(key: ValueKey('study-now-menu-${n.id}'), value: () => _studyNow(noteIds: [n.id]), child: const Text('Study now')),
-                      if (widget.reminders != null)
-                        PopupMenuItem(
-                          key: ValueKey('remind-menu-${n.id}'),
-                          value: () => showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: n.id, title: n.shownTitle),
-                          child: const Text('Remind me...'),
-                        ),
-                      if (widget.tags != null)
-                        PopupMenuItem(
-                          key: ValueKey('tags-menu-${n.id}'),
-                          value: () => editNoteTags(context, widget.tags!, n.id, title: n.shownTitle).then((_) => _reload()),
-                          child: const Text('Tags...'),
-                        ),
-                      if (widget.templates != null && !n.locked)
-                        PopupMenuItem(
-                          value: () => saveNoteAsTemplate(context, widget.templates!, n.id, n.title),
-                          child: const Text('Save as a template...'),
-                        ),
-                      if (widget.noteFiles != null && !n.locked)
-                        PopupMenuItem(value: () => saveNoteAsFile(context, widget.noteFiles!, n.id, n.title), child: const Text('Save as a file...')),
-                      if (widget.publisher != null && !n.locked)
-                        PopupMenuItem(key: ValueKey('publish-menu-${n.id}'), value: () => showPublishDialog(context, widget.publisher!, n.id, n.title), child: const Text('Publish...')),
-                      PopupMenuItem(value: () => _deleteNote(n), child: Text(_narrow ? 'Move to trash' : 'Delete')),
-                    ],
-                  ),
+                  _noteActions.button(n, iconSize: 24),
                 ],
               ),
       ),
       ),
-    );
+    )));
     final together = _selected.contains(n.id) ? _selectedHere.length : 1;
     final tile = _draggable(
       _DraggedNote(n.id),

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -157,7 +158,7 @@ Future<ImportReport> importNotes({
         report.pdfs++;
         report.firstNoteId ??= id;
       } catch (e) {
-        report.failed.add('${f.path}: $e');
+        report.failed.add('${f.path}: ${userMessage(e)}');
       }
       step();
       await Future<void>.delayed(Duration.zero);
@@ -171,7 +172,7 @@ Future<ImportReport> importNotes({
     try {
       page.text = utf8.decode(await page.file.read(), allowMalformed: true);
     } catch (e) {
-      report.failed.add('${page.file.path}: $e');
+      report.failed.add('${page.file.path}: ${userMessage(e)}');
       page.unreadable = true;
     }
     page.id = NoteRepository.newId();
@@ -233,7 +234,7 @@ Future<ImportReport> importNotes({
       if (pageProperties.isNotEmpty) await _keepProperties(repository, page.id, pageProperties);
       report.firstNoteId ??= page.id;
     } catch (e) {
-      report.failed.add('${page.file.path}: $e');
+      report.failed.add('${page.file.path}: ${userMessage(e)}');
     }
     step();
     await Future<void>.delayed(Duration.zero);
@@ -307,7 +308,7 @@ Future<ImportReport> importPdfs({
         report.pdfs++;
         report.firstNoteId ??= id;
       } catch (e) {
-        report.failed.add('${pdf.name}: $e');
+        report.failed.add('${pdf.name}: ${userMessage(e)}');
       }
       onProgress?.call(i + 1, pdfs.length);
       await Future<void>.delayed(Duration.zero);

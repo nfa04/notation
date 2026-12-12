@@ -59,7 +59,7 @@ class CalendarCustomizeScreen extends StatelessWidget {
                         onSelected: (_) => style.setTheme(p.theme),
                       ),
                   ]),
-                  _title(context, 'Colors'),
+                  _title(context, 'Colours'),
                   const Text('Calendar background'),
                   const SizedBox(height: 6),
                   _swatches(context, theme.background ?? _backgrounds.first, _backgrounds,
@@ -67,7 +67,7 @@ class CalendarCustomizeScreen extends StatelessWidget {
                   const SizedBox(height: 6),
                   SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Use my palette instead of the calendars\' own colors'),
+                    title: const Text('Use my palette instead of the calendars\' own colours'),
                     subtitle: _paletteDots(theme.palette),
                     value: theme.paletteOverridesServerColors,
                     onChanged: (v) => style.setTheme(theme.copyWith(paletteOverridesServerColors: v)),
@@ -85,7 +85,7 @@ class CalendarCustomizeScreen extends StatelessWidget {
                   ]),
                   _slider(context, 'Border thickness', theme.borderWidth, 1, 4, (v) => style.setTheme(theme.copyWith(borderWidth: v))),
                   _title(context, 'Calendars'),
-                  const Text('Give each calendar its own color, border and emoji. '
+                  const Text('Give each calendar its own colour, border and emoji. '
                       'Single events, tasks and days: press and hold (or right-click) them.'),
                   const SizedBox(height: 8),
                   FutureBuilder<List<CalendarInfo>>(
@@ -118,7 +118,7 @@ class CalendarCustomizeScreen extends StatelessWidget {
                           context: context,
                           builder: (context) => PlatformAlertDialog(
                             title: const Text('Remove all custom looks?'),
-                            content: const Text('Colors, borders and emoji given to single calendars, events, tasks and days are removed. The theme stays.'),
+                            content: const Text('Colours, borders and emoji given to single calendars, events, tasks and days are removed. The theme stays.'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
                               FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),

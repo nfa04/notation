@@ -134,7 +134,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
       }
     } catch (e) {
       _lecture = null;
-      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not start recording: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')}))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not start recording: {error}', {'error': userMessage(e)}))));
       return;
     }
     if (!mounted) {
@@ -239,7 +239,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
       await _sounds.play(file.path, from: from.isNegative ? Duration.zero : from, length: sound!.duration);
       if (mounted) setState(() {});
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text.verbatim('$e'.replaceFirst('Bad state: ', ''))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
   }
 }

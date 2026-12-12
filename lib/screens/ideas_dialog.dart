@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart';
 
@@ -115,7 +116,7 @@ class _IdeasDialogState extends State<IdeasDialog> {
       if (!mounted) return;
       setState(() {
         _stage = _Stage.failed;
-        _error = '$e'.replaceFirst('Bad state: ', '');
+        _error = userMessage(e);
       });
     }
   }

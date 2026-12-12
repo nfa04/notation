@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -86,7 +87,7 @@ class ExportActions {
         await provider.folderFor(root).write(name, await File(file).readAsBytes());
         return tr('Uploaded to {account}: {path}', {'account': provider.label, 'path': root.isEmpty ? name : '$root/$name'});
       } catch (e) {
-        return tr('Could not upload: {error}', {'error': '$e'});
+        return tr('Could not upload: {error}', {'error': userMessage(e)});
       } finally {
         await temp.delete(recursive: true).then((_) {}, onError: (Object _) {});
       }
@@ -113,12 +114,12 @@ class ExportActions {
       try {
         written = await (editor as PdfExportStarter).startPdfExport(file);
       } catch (e) {
-        return finish(Future<String?>.value('$e'));
+        return finish(Future<String?>.value(userMessage(e)));
       }
     }
     _hub.log.deferred();
     _hub.work.pdfs = _hub.work.pdfs.then((_) async {
-      final result = await finish(written).catchError((Object e) => tr('Could not export: {error}', {'error': '$e'}));
+      final result = await finish(written).catchError((Object e) => tr('Could not export: {error}', {'error': userMessage(e)}));
       if (noteId != null && event != null && onlyWhenChanged(event)) await _hub.remember(a.id, noteId, event);
       _hub.log.record(a, result, noteId: noteId, title: title);
       await _hub.markRan(a.id, result);

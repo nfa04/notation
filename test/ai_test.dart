@@ -865,7 +865,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarize'), findsNothing);
+    expect(find.text('Summarise'), findsNothing);
     expect(find.text('Tell me more'), findsOneWidget); // these work on any selection
     expect(find.text('Ask a question'), findsOneWidget);
     field.hideToolbar();
@@ -876,8 +876,8 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarize'), findsOneWidget);
-    await tester.tap(find.text('Summarize'));
+    expect(find.text('Summarise'), findsOneWidget);
+    await tester.tap(find.text('Summarise'));
     await tester.pumpAndSettle();
     expect(provider.prompts.single.user, contains('The cat sat on the mat.'));
     await tester.tap(find.byKey(const ValueKey('summary-add')));
@@ -911,7 +911,7 @@ void main() {
     await tester.pump();
     field.showToolbar();
     await tester.pumpAndSettle();
-    expect(find.text('Summarize'), findsNothing);
+    expect(find.text('Summarise'), findsNothing);
     expect(find.text('Tell me more'), findsNothing);
     expect(find.text('Ask a question'), findsNothing);
   });

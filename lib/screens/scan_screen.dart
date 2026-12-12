@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../util/apart.dart';
 import 'dart:async';
@@ -106,7 +107,7 @@ class _ScanScreenState extends State<ScanScreen> {
       if (!_gone) {
         setState(() {
           _busy = false;
-          _error = tr('Could not open the picture: {error}', {'error': e});
+          _error = tr('Could not open the picture: {error}', {'error': userMessage(e)});
         });
       }
     }
@@ -153,7 +154,7 @@ class _ScanScreenState extends State<ScanScreen> {
         setState(() {
           _busy = false;
           _status = null;
-          _error = tr('Could not scan the page: {error}', {'error': e});
+          _error = tr('Could not scan the page: {error}', {'error': userMessage(e)});
         });
       }
     }
@@ -316,7 +317,7 @@ class _ReadingDialogState extends State<_ReadingDialog> {
     }).then((page) {
       if (mounted) Navigator.pop(context, page.text);
     }, onError: (Object e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = userMessage(e));
     });
   }
 

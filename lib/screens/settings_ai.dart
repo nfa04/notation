@@ -43,7 +43,7 @@ class _AiSettingsState extends State<_AiSettings> {
           Text('AI assistant', style: PaperSection.style(context)),
           const SizedBox(height: 8),
           Text(
-            'Highlight text and choose "Summarize" (more than two words), "Tell me more" or "Ask a question"; '
+            'Highlight text and choose "Summarise" (more than two words), "Tell me more" or "Ask a question"; '
             'the sparkle button in a note opens an assistant that answers questions about the whole document. '
             'Who answers is up to you; the text you highlight goes to that provider only.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
@@ -52,7 +52,7 @@ class _AiSettingsState extends State<_AiSettings> {
           for (final p in ai.providers) _provider(context, p, p.id == ai.provider?.id),
           AdvancedSection(label: 'Prompts', children: [
           const SizedBox(height: 16),
-          Text('Prompt for "Summarize"', style: Theme.of(context).textTheme.titleSmall),
+          Text('Prompt for "Summarise"', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           TextField(
             key: const ValueKey('ai-system'),

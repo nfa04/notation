@@ -4,6 +4,7 @@
 /// closing quiz counts as always.
 library;
 
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -60,7 +61,7 @@ class QuestionJob extends ValueNotifier<JobState> {
       final quiz = await _quizzes.load(id);
       value = JobState(JobPhase.ready, quizId: id, count: quiz == null ? 0 : quiz.questions.where(askable).length);
     } catch (e) {
-      if (!cancel.cancelled) value = JobState(JobPhase.failed, error: '$e'.replaceFirst('Bad state: ', ''));
+      if (!cancel.cancelled) value = JobState(JobPhase.failed, error: userMessage(e));
     }
   }
 

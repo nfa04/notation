@@ -63,7 +63,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
     final angle = _hsv.hue * math.pi / 180;
     final marker = Offset(r + math.cos(angle) * _hsv.saturation * r, r + math.sin(angle) * _hsv.saturation * r);
     return PlatformAlertDialog(
-      title: const Text('Pick a color'),
+      title: const Text('Pick a colour'),
       content: SizedBox(
         width: _size,
         child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -132,7 +132,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
                     onTap: () => setState(() => _hsv = HSVColor.fromColor(c)),
                     child: Semantics(
                       button: true,
-                      label: tr('Use this color'),
+                      label: tr('Use this colour'),
                       child: Container(
                         width: 40,
                         height: 40,

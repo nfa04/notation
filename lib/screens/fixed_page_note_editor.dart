@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
@@ -283,6 +284,8 @@ import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
+import '../widgets/needs_model.dart';
+import '../widgets/pen_tip.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_selection.dart';
@@ -453,7 +456,7 @@ Future<ClipboardContent> readSystemClipboard({void Function(String problem)? onP
     debugPrint('reading $what from the clipboard failed: $e');
     onProblem?.call(e is MissingPluginException
         ? tr('The clipboard plugin is not part of this running copy of the app yet: stop it and start it again (a full rebuild).')
-        : tr('The clipboard could not be read: {error}', {'error': e}));
+        : tr('The clipboard could not be read: {error}', {'error': userMessage(e)}));
   }
 
   try {
@@ -840,7 +843,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         await File(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png')).writeAsBytes(bytes);
       }
     } catch (e) {
-      return tr('Could not save the pictures: {error}', {'error': e});
+      return tr('Could not save the pictures: {error}', {'error': userMessage(e)});
     }
     return trCount(pages.length, 'Saved 1 picture in {dir}', 'Saved {n} pictures in {dir}').replaceAll('{dir}', dir);
   }
@@ -2091,7 +2094,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             d.dispose();
           }
           opened.clear();
-          warning = '$e';
+          warning = userMessage(e);
           table = null;
           pdfPath = null;
         }
@@ -2102,7 +2105,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         try {
           doc = NotePdfDocument.single(await openPdfFile(pdfPath));
         } catch (e) {
-          warning = tr('The PDF of this note could not be opened: {error}', {'error': e});
+          warning = tr('The PDF of this note could not be opened: {error}', {'error': userMessage(e)});
           pdfPath = null;
         }
       }
@@ -2422,7 +2425,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (_saveFailures == 1) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 30),
-        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': e})),
+        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': userMessage(e)})),
         action: SnackBarAction(label: tr('Try now'), onPressed: () => unawaited(_saveNow())),
       ));
     }
@@ -2605,7 +2608,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // the title gets the room it needs (up to half the width); the buttons take the rest and scroll sideways if it is too little
     final screenWidth = MediaQuery.sizeOf(context).width;
     final titlePainter = TextPainter(
-      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note Title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
+      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
@@ -2641,7 +2644,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             style: phone ? Theme.of(context).textTheme.titleLarge : const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
             // (a plain title, not a box: the theme's field border is switched off in every state)
             decoration: InputDecoration(
-              hintText: tr('Note Title...'),
+              hintText: tr('Note title...'),
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,

@@ -17,6 +17,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   void _noticePen(PointerDownEvent e) {
     if (_penSeen || (e.kind != PointerDeviceKind.stylus && e.kind != PointerDeviceKind.invertedStylus)) return;
     _penSeen = true;
+    if (mounted) showPenTip(context);
     if (_mode == CanvasInteractionMode.selectText && _isBlank && !_hasDocument && _savedMode == null) _selectMode(CanvasInteractionMode.draw);
   }
 
@@ -490,7 +491,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (_on(Feature.pdf) && !_infinite)
       IconButton(
         key: const ValueKey('export-pdf-button'),
-        tooltip: tr('Export PDF'),
+        tooltip: tr('Export as PDF'),
         icon: const Icon(Symbols.picture_as_pdf, size: 20),
         onPressed: !_isLoadingPdf ? _exportPdf : null,
       ),

@@ -58,7 +58,7 @@ void main() {
 
     // the menu of that note's card
     final card = find.ancestor(of: find.text('Delete me'), matching: find.byType(Card));
-    await tester.tap(find.descendant(of: card, matching: find.byTooltip('More')));
+    await tester.tap(find.descendant(of: card, matching: find.byTooltip('Note actions')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();

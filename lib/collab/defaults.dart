@@ -3,7 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// The signalling server that live sessions use unless the person chooses their own
-/// (Settings → Live collaboration). Put the address of your deployed server here, with `wss://`:
+/// (Settings → Sync and sharing → Live collaboration). Put the address of your deployed server here, with `wss://`:
 /// for the Cloudflare Worker (github.com/nfa04/note-signaling-cf-worker) that is
 /// `wss://uninotes-signaling.<account>.workers.dev` (or your own domain on it).
 ///

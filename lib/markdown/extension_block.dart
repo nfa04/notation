@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../extensions/draw_result.dart' show colorFromHex;
@@ -55,7 +56,7 @@ class _ExtensionBlockViewState extends State<ExtensionBlockView> {
             margin: EdgeInsets.symmetric(vertical: pad),
             padding: EdgeInsets.all(widget.fontSize * 0.6),
             decoration: BoxDecoration(color: Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(6)),
-            child: Text.verbatim('${widget.language}: ${snapshot.error}', style: TextStyle(fontSize: widget.fontSize * 0.85, color: widget.textColor)),
+            child: Text.verbatim('${widget.language}: ${userMessage(snapshot.error!)}', style: TextStyle(fontSize: widget.fontSize * 0.85, color: widget.textColor)),
           );
         }
         final drawing = snapshot.data;

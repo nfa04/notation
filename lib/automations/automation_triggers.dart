@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import '../events/event_bus.dart';
@@ -107,7 +108,7 @@ class AutomationTriggers {
       }
       return ScanReport(found: dates.length, results: results);
     } catch (e) {
-      return ScanReport(found: 0, results: const [], error: '$e');
+      return ScanReport(found: 0, results: const [], error: userMessage(e));
     }
   }
 

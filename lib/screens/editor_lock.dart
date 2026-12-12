@@ -72,7 +72,7 @@ extension _EditorLock on _FixedPageNoteEditorState {
       }
     } catch (e) {
       _sealedAway = false;
-      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not lock the note: {error}', {'error': e}))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not lock the note: {error}', {'error': userMessage(e)}))));
     }
   }
 }

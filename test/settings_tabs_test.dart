@@ -9,7 +9,7 @@ void main() {
   testWidgets('the settings are in tabs by category; one with nothing in it is not there', (tester) async {
     await tester.pumpWidget(MaterialApp(home: SettingsScreen(theme: AppTheme.inMemory())));
     expect(find.byType(TabBar), findsNothing, reason: 'only "General": no tabs');
-    expect(find.text('Accent color'), findsOneWidget);
+    expect(find.text('Accent colour'), findsOneWidget);
   });
 
   testWidgets('each category has its own tab', (tester) async {
@@ -23,11 +23,11 @@ void main() {
     expect(find.byKey(const ValueKey('settings-tab-Tools and writing')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-tab-AI and models')), findsNothing, reason: 'nothing of it here');
 
-    expect(find.text('Accent color'), findsOneWidget);
+    expect(find.text('Accent colour'), findsOneWidget);
     expect(find.text('Spell checking'), findsNothing, reason: 'that is under the tools');
     await tester.tap(find.byKey(const ValueKey('settings-tab-Tools and writing')));
     await tester.pumpAndSettle();
-    expect(find.text('Accent color'), findsNothing);
+    expect(find.text('Accent colour'), findsNothing);
     expect(find.text('Tools'), findsOneWidget);
     expect(find.text('Spell checking'), findsWidgets);
   });

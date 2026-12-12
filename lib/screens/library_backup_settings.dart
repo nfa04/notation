@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
@@ -57,7 +58,7 @@ class _LibraryBackupSettingsState extends State<LibraryBackupSettings> {
         _failed = failed;
       });
 
-  String _why(Object e) => e is BackupException ? tr(e.message) : '$e';
+  String _why(Object e) => e is BackupException ? tr(e.message) : userMessage(e);
 
   Future<String?> _folder() => widget.pickFolder != null ? widget.pickFolder!() : FilePicker.getDirectoryPath(dialogTitle: tr('Where should the backup go?'));
 

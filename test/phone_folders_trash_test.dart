@@ -95,7 +95,7 @@ void main() {
     final repo = await library(tester);
     await tester.pumpWidget(MaterialApp(theme: phoneTheme(), home: DashboardView(repository: repo, onOpenNote: (_) {})));
     await settle(tester);
-    await tester.tap(find.descendant(of: find.byType(Card), matching: find.byTooltip('More')));
+    await tester.tap(find.descendant(of: find.byType(Card), matching: find.byTooltip('Note actions')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Move to trash'));
     await settle(tester);

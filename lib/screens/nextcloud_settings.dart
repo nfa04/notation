@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:caldav/caldav.dart';
 import 'package:flutter/material.dart' hide Text;
@@ -92,7 +93,7 @@ class _NextcloudSettingsState extends State<NextcloudSettings> {
         cancelled: () => _stopped || !mounted,
       );
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _error = userMessage(e));
     }
     if (!mounted) return;
     setState(() {
@@ -183,7 +184,7 @@ class _NextcloudSettingsState extends State<NextcloudSettings> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = tr('Could not save: {error}', {'error': e});
+          _error = tr('Could not save: {error}', {'error': userMessage(e)});
         });
       }
     }
