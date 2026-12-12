@@ -67,6 +67,9 @@ import 'spell_settings.dart';
 import 'extension_settings.dart';
 import '../automations/automation_service.dart';
 import 'markdown_mirror_settings.dart';
+import 'export_all_settings.dart';
+import '../export/bulk_export.dart';
+import '../export/note_export_service.dart' show NoteExportService;
 import '../extensions/extension_service.dart';
 import '../spelling/spell_service.dart';
 import '../citations/citation_library_screen.dart';
@@ -149,7 +152,10 @@ class SettingsScreen extends StatelessWidget {
   /// The automations (the rules *Create with AI* adds for the actions of a new extension); null: none.
   final AutomationService? automations;
 
-  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history});
+  /// Writes notes as PDF and Markdown for "Export all notes"; null leaves that section out.
+  final NoteExportService? exporter;
+
+  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history, this.exporter});
 
   /// The settings of the app as it runs: everything from the services in the [AppScope] (the shell uses this).
   factory SettingsScreen.fromServices(AppServices s, {Key? key, ValueChanged<String>? onOpenNote}) => SettingsScreen(
@@ -180,6 +186,7 @@ class SettingsScreen extends StatelessWidget {
         profile: s.profile,
         mcp: s.mcp,
         history: s.history,
+        exporter: s.exporter,
       );
 
   /// The tabs of the settings by their label (what the command palette offers to go to).
@@ -427,6 +434,7 @@ class SettingsScreen extends StatelessWidget {
         icon: Symbols.database,
         sections: [
           if (!kIsWeb && repository != null && noteFiles != null) LibraryBackupSettings(backup: LibraryBackup(repository!, noteFiles!)),
+          if (!kIsWeb && repository != null && exporter != null) ExportAllSettings(exporter: BulkExporter(repository!, exporter!, files: noteFiles)),
           if (!kIsWeb && automations != null && automations!.exporter != null) MarkdownMirrorSettings(service: automations!),
         ],
       ),

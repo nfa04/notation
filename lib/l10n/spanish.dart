@@ -5292,4 +5292,11 @@ const spanishTexts = <String, String>{
   'Other models': 'Otros modelos',
   'For tools that are switched off. Turn the tool on under Tools and writing to use them.': 'Para herramientas desactivadas. Activa la herramienta en «Herramientas y escritura» para usarlos.',
   'Pen tips: scribble over a word to delete it, draw a loop round writing to select it, and hold the pen on an empty place to add a text box.': 'Consejos del lápiz: garabatea sobre una palabra para borrarla, dibuja un bucle alrededor de lo escrito para seleccionarlo y mantén el lápiz en un lugar vacío para añadir un cuadro de texto.',
+  'Export all notes': 'Exportar todas las notas',
+  'Every note as a file you can keep and open without this app, in folders that mirror yours: PDF, Markdown, or Notation files that open again here. Locked notes are left out. (To keep everything, settings included, so that it can be restored, use the backup above.)': 'Cada nota como un archivo que puedes guardar y abrir sin esta aplicación, en carpetas que reflejan las tuyas: PDF, Markdown o archivos Notation que se vuelven a abrir aquí. Las notas bloqueadas se omiten. (Para conservar todo, ajustes incluidos, y poder restaurarlo, usa la copia de seguridad de arriba.)',
+  'Export to a folder...': 'Exportar a una carpeta...',
+  'Export as a ZIP file...': 'Exportar como archivo ZIP...',
+  'The export failed: {error}': 'La exportación falló: {error}',
+  'Writing the ZIP file...': 'Escribiendo el archivo ZIP...',
+  'Where should the ZIP file go?': '¿Dónde debe ir el archivo ZIP?',
 };

@@ -5390,4 +5390,11 @@ const germanTexts = <String, String>{
   'Other models': 'Weitere Modelle',
   'For tools that are switched off. Turn the tool on under Tools and writing to use them.': 'Für Werkzeuge, die ausgeschaltet sind. Schalte das Werkzeug unter „Werkzeuge und Schreiben“ ein, um sie zu nutzen.',
   'Pen tips: scribble over a word to delete it, draw a loop round writing to select it, and hold the pen on an empty place to add a text box.': 'Tipps für den Stift: Kritzle über ein Wort, um es zu löschen, zeichne eine Schleife um Geschriebenes, um es auszuwählen, und halte den Stift auf einer leeren Stelle, um ein Textfeld hinzuzufügen.',
+  'Export all notes': 'Alle Notizen exportieren',
+  'Every note as a file you can keep and open without this app, in folders that mirror yours: PDF, Markdown, or Notation files that open again here. Locked notes are left out. (To keep everything, settings included, so that it can be restored, use the backup above.)': 'Jede Notiz als Datei, die du aufbewahren und ohne diese App öffnen kannst, in Ordnern wie deinen: PDF, Markdown oder Notation-Dateien, die sich hier wieder öffnen lassen. Gesperrte Notizen werden ausgelassen. (Um alles samt Einstellungen zu sichern und wiederherstellen zu können, nutze die Sicherung oben.)',
+  'Export to a folder...': 'In einen Ordner exportieren...',
+  'Export as a ZIP file...': 'Als ZIP-Datei exportieren...',
+  'The export failed: {error}': 'Der Export ist fehlgeschlagen: {error}',
+  'Writing the ZIP file...': 'ZIP-Datei wird geschrieben...',
+  'Where should the ZIP file go?': 'Wohin soll die ZIP-Datei?',
 };

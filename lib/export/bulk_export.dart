@@ -2,6 +2,8 @@ import '../util/user_message.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive_io.dart' show ZipFileEncoder;
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
@@ -112,6 +114,39 @@ class BulkExporter {
       candidate = '$name ($n)';
     }
     return candidate;
+  }
+
+  /// [run] into one ZIP file at [zipPath]: the notes are written into a folder of their own below the temporary folder and zipped with the
+  /// same folder tree, which is removed again, so that only the ZIP is left. A cancelled export writes no ZIP.
+  Future<BulkExportResult> runIntoZip(
+    List<BulkItem> items,
+    BulkFormat format,
+    String zipPath, {
+    bool combined = false,
+    String combinedName = 'Notes',
+    void Function(int done, int total)? progress,
+    bool Function()? cancelled,
+  }) async {
+    final temp = await Directory.systemTemp.createTemp('notation_export_');
+    try {
+      final result = await run(items, format, temp, combined: combined, combinedName: combinedName, progress: progress, cancelled: cancelled);
+      if (result.cancelled) return result;
+      final zip = ZipFileEncoder()..create(zipPath);
+      try {
+        for (final entity in temp.listSync(recursive: true, followLinks: false)) {
+          if (entity is File) await zip.addFile(entity, p.relative(entity.path, from: temp.path).replaceAll('\\', '/'));
+        }
+      } finally {
+        await zip.close();
+      }
+      return result;
+    } finally {
+      try {
+        await temp.delete(recursive: true);
+      } catch (e) {
+        debugPrint('The temporary export folder could not be removed: $e');
+      }
+    }
   }
 
   /// Writes [items] into [dir]. Locked notes are skipped and listed; a note that fails is listed and the rest go on. With [combined]
