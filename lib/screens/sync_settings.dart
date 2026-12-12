@@ -474,7 +474,7 @@ class _AddDeviceDialog extends StatelessWidget {
                     style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                   ),
                 ] else ...[
-                  const Text('On the other device open Notation, go to Settings → Sync profile → "Use a link from another device" (or the first screen of the app) and enter this link:'),
+                  const Text('On the other device open Notation, go to Settings → Sync and sharing → Sync profile → "Use a link from another device" (or the first screen of the app) and enter this link:'),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(10),
@@ -631,7 +631,7 @@ class _JoinDialogState extends State<_JoinDialog> {
                   ],
                 ],
               ] else ...[
-                const Text('On a device that is already in the profile, go to Settings → Sync profile → "Add a device". Scan the code it shows or paste the link:'),
+                const Text('On a device that is already in the profile, go to Settings → Sync and sharing → Sync profile → "Add a device". Scan the code it shows or paste the link:'),
                 const SizedBox(height: 10),
                 if (canScanQr) ...[
                   FilledButton.icon(key: const ValueKey('sync-join-scan'), onPressed: _scan, icon: const Icon(Symbols.qr_code_scanner, size: 18), label: const Text('Scan the code')),
@@ -891,7 +891,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
             if (widget.problem != null)
               Text.verbatim(widget.problem!, key: const ValueKey('sync-connect-problem'), style: TextStyle(color: scheme.error))
             else ...[
-              const Text('Scan this code with your phone: with the camera, or in Notation under Settings → Sync profile → "Scan the code of the web version".'),
+              const Text('Scan this code with your phone: with the camera, or in Notation under Settings → Sync and sharing → Sync profile → "Scan the code of the web version".'),
               const SizedBox(height: 12),
               Center(child: QrCodeView(key: const ValueKey('sync-connect-qr'), data: widget.code!.toLink())),
               const SizedBox(height: 12),
