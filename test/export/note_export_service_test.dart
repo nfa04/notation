@@ -89,6 +89,21 @@ void main() {
       await expectLater(service.exportMarkdown('missing'), throwsA(isA<ExportException>()));
     });
 
+    test('with a long written document is set in pages, not on one tall page', () async {
+      final id = await repo.createNote(title: 'Summary');
+      final note = (await repo.loadNote(id))!;
+      note.documentText = [for (var i = 0; i < 90; i++) 'Paragraph $i of a long summary that fills several pages of the written document.'].join('\n\n');
+      await repo.saveNote(note);
+      final out = await service.exportPdf(id);
+      if (_pdfium.existsSync()) {
+        Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
+        final pages = await _pagesOf(out.bytes);
+        expect(pages.length, greaterThan(1), reason: 'broken into pages');
+        expect(pages.first, contains('Paragraph 0 '));
+        expect(pages.last, contains('Paragraph 89 '));
+      }
+    });
+
     test('is Markdown, and pictures of its pages (a page with no text needs no screen)', () async {
       final id = await notebook('Heaps', 'Some *text*', stroke: true);
       final md = await service.exportMarkdown(id);
