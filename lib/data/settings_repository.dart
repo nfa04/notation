@@ -20,6 +20,9 @@ class SettingsRepository {
   /// The keys of settings that were replaced by a value from another device (a sync), for what holds a copy of one in memory.
   Stream<String> get changedBySync => _fromSync.stream;
 
+  /// Says that [key] was changed by something that is not a sync but that holds a copy of it should look again (the same stream).
+  void announceChanged(String key) => _fromSync.add(key);
+
   Future<String?> get(String key) async {
     final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key]);
     return rows.isEmpty ? null : rows.single['value'] as String;

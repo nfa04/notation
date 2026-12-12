@@ -7,6 +7,9 @@ import '../../data/card_repository.dart';
 import '../../data/note_repository.dart';
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
+import '../../nativeshare/native_share_service.dart';
+import '../../nativeshare/share_model.dart';
+import '../../review/deck_share.dart';
 import '../../review/course.dart';
 import '../../review/mastery.dart';
 import '../../review/mastery_service.dart';
@@ -19,6 +22,7 @@ import '../review_view.dart';
 import 'card_settings_dialog.dart';
 import 'common.dart';
 import 'deck_dialogs.dart';
+import 'deck_share_dialogs.dart';
 
 /// The cards kept for review by where they came from. Needs no AI.
 class HubCardsTab extends StatefulWidget {
@@ -34,7 +38,10 @@ class HubCardsTab extends StatefulWidget {
   /// Opens a note at a page (from the card browser); null: not offered.
   final void Function(String noteId, int? page)? onOpenNoteAt;
 
-  const HubCardsTab({super.key, required this.repository, required this.cards, required this.scope, this.courses, this.mastery, this.clock, this.onOpenNoteAt});
+  /// Sharing with people (decks can be shared through it); null: not offered.
+  final NativeShareService? shares;
+
+  const HubCardsTab({super.key, required this.repository, required this.cards, required this.scope, this.courses, this.mastery, this.clock, this.onOpenNoteAt, this.shares});
 
   @override
   State<HubCardsTab> createState() => _HubCardsTabState();
@@ -43,6 +50,8 @@ class HubCardsTab extends StatefulWidget {
 class _HubCardsTabState extends State<HubCardsTab> {
   List<HubDeck>? _decks;
   Map<String, DeckInfo> _info = const {};
+  Map<String, FollowedDeck> _followed = const {};
+  Map<String, String> _published = const {};
   StreamSubscription<void>? _sub;
   var _query = '';
 
@@ -63,10 +72,16 @@ class _HubCardsTabState extends State<HubCardsTab> {
 
   Future<void> _load() async {
     final loaded = await loadHubDecks(widget.cards, _now());
+    final settings = widget.cards.settings;
+    final share = settings == null ? null : DeckShare(widget.cards.database, settings);
+    final followed = {for (final d in (await share?.followed())?.values ?? const <FollowedDeck>[]) d.group: d};
+    final published = await share?.chosen() ?? const <String, String>{};
     if (mounted) {
       setState(() {
         _decks = loaded.decks;
         _info = loaded.info;
+        _followed = followed;
+        _published = published;
       });
     }
   }
@@ -105,6 +120,31 @@ class _HubCardsTabState extends State<HubCardsTab> {
         for (final c in widget.courses?.courses.values ?? const <Course>[])
           if (widget.scope.folderNames[c.folderId] case final name?) (id: c.folderId, name: name),
       ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  /// Whether the deck goes to other people: it was published into a shared folder, or it is given to a course that is shared.
+  bool _isPublished(String group) {
+    if (_published.containsKey(group)) return true;
+    final course = _info[group]?.course;
+    return course != null && (widget.shares?.given.any((s) => s.kind == ShareKind.folder && s.rootId == course && s.state == ShareState.active) ?? false);
+  }
+
+  DeckShare? get _share => widget.cards.settings == null ? null : DeckShare(widget.cards.database, widget.cards.settings!);
+
+  Future<void> _shareDeck(HubDeck deck, String name) async {
+    final shares = widget.shares, share = _share;
+    if (shares == null || share == null) return;
+    await showShareDeck(context, service: shares, repository: widget.repository, decks: share, group: deck.group, name: name);
+    if (mounted) _load();
+  }
+
+  Future<void> _copyDeck(HubDeck deck, String name) async {
+    final share = _share;
+    if (share == null) return;
+    final copyName = await askPrivateCopy(context, name: name);
+    if (copyName == null || !mounted) return;
+    await share.privateCopy(deck.group, copyName, course: _info[deck.group]?.course);
+    if (mounted) _load();
+  }
 
   Future<void> _newDeck() async {
     final name = await askDeckName(context, title: tr('New deck'), confirm: tr('Create'), taken: _taken());
@@ -210,10 +250,18 @@ class _HubCardsTabState extends State<HubCardsTab> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
           leading: Icon(iconOf(deck.group)),
           title: Text.verbatim(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text.verbatim(
-              '${trCount(deck.count, '{n} card', '{n} cards')} · ${deck.due == 0 ? tr('none due') : tr('{n} due', {'n': deck.due})}${index != null && MasteryIndex.isNoteSource(deck.group) && index.forNote(deck.group, _now()).recall != null ? ' · ${tr('recall {r} %', {'r': (index.forNote(deck.group, _now()).recall! * 100).round()})}' : ''}',
-              key: ValueKey('deck-line-${deck.group}'),
-              style: TextStyle(color: deck.due > 0 ? scheme.primary : scheme.onSurfaceVariant)),
+          subtitle: Builder(builder: (context) {
+            final line = Text.verbatim(
+                '${trCount(deck.count, '{n} card', '{n} cards')} · ${deck.due == 0 ? tr('none due') : tr('{n} due', {'n': deck.due})}${index != null && MasteryIndex.isNoteSource(deck.group) && index.forNote(deck.group, _now()).recall != null ? ' · ${tr('recall {r} %', {'r': (index.forNote(deck.group, _now()).recall! * 100).round()})}' : ''}',
+                key: ValueKey('deck-line-${deck.group}'),
+                style: TextStyle(color: deck.due > 0 ? scheme.primary : scheme.onSurfaceVariant));
+            final shared = deckShareLine(_followed[deck.group], published: _isPublished(deck.group));
+            if (shared.isEmpty) return line;
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text.verbatim(shared, key: ValueKey('deck-share-line-${deck.group}'), style: TextStyle(color: scheme.onSurfaceVariant)),
+              line,
+            ]);
+          }),
           trailing: PopupMenuButton<String>(
             key: ValueKey('deck-menu-${deck.group}'),
             tooltip: tr('More'),
@@ -223,6 +271,8 @@ class _HubCardsTabState extends State<HubCardsTab> {
               'rename' => _rename(deck),
               'course' => _giveToCourse(deck),
               'merge' => _merge(deck),
+              'share' => _shareDeck(deck, name),
+              'copy' => _copyDeck(deck, name),
               _ => _review(deck),
             },
             itemBuilder: (_) => [
@@ -232,6 +282,9 @@ class _HubCardsTabState extends State<HubCardsTab> {
               if (_courses.isNotEmpty && !_gone(deck.group) && CardRepository.deckRowId(deck.group) != null)
                 PopupMenuItem(key: ValueKey('deck-course-${deck.group}'), value: 'course', child: Text('Course...')),
               if (_targets.any((t) => t.group != deck.group)) PopupMenuItem(key: ValueKey('deck-merge-${deck.group}'), value: 'merge', child: Text('Merge into...')),
+              if (widget.shares != null && widget.cards.settings != null && !_followed.containsKey(deck.group) && !DeckShare.isFollowedGroup(deck.group))
+                PopupMenuItem(key: ValueKey('deck-share-${deck.group}'), value: 'share', child: Text('Share the deck...')),
+              if (_followed.containsKey(deck.group)) PopupMenuItem(key: ValueKey('deck-copy-${deck.group}'), value: 'copy', child: Text('Make a private copy...')),
               PopupMenuItem(
                   key: ValueKey('deck-delete-${deck.group}'), value: 'delete', child: Text(deck.group.startsWith(CardRepository.handPrefix) ? 'Delete the deck' : 'Delete the cards')),
             ],
