@@ -112,6 +112,18 @@ void main() {
       testWidgets('every tool is on the bar or in the sheet $name', (tester) async {
         await _open(tester, size, draw: true);
         final upright = size.width < size.height;
+        // one slim row on top, and the toolbar's sections behind the plus
+        expect(tester.getSize(find.byType(AppBar)).height, lessThanOrEqualTo(56));
+        expect(find.byKey(const ValueKey('top-strip')), findsNothing);
+        expect(find.byKey(const ValueKey('bottom-toolbar')), findsNothing);
+        expect(find.byKey(const ValueKey('mode-menu')), findsOneWidget);
+        expect(find.byKey(const ValueKey('undo-any')), findsOneWidget);
+        expect(_smallButtons(tester, size, within: find.byType(AppBar)), isEmpty);
+        await tester.tap(find.byKey(const ValueKey('note-tools-plus')));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: find.byKey(const ValueKey('note-tools-sheet')), matching: find.byKey(const ValueKey('add-text-box'))), findsOneWidget);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
         if (upright) {
           expect(find.byKey(const ValueKey('draw-row')), findsOneWidget);
           expect(tester.getSize(find.byKey(const ValueKey('draw-row'))).height, lessThanOrEqualTo(56));
@@ -143,7 +155,7 @@ void main() {
         }
         // the page keeps its room
         if (size.height == 640) {
-          expect(tester.getSize(find.byType(Scrollable).first).height, greaterThanOrEqualTo(380));
+          expect(tester.getSize(find.byType(Scrollable).first).height, greaterThanOrEqualTo(484));
         }
         expect(tester.takeException(), isNull);
       });
@@ -185,8 +197,13 @@ void main() {
         expect(find.byKey(const ValueKey('doc-style')), findsOneWidget, reason: 'the style menu is in the row');
         expect(find.byTooltip('Bold'), findsOneWidget);
         expect(tester.getSize(row).height, lessThanOrEqualTo(56));
+        expect(tester.getSize(find.byType(AppBar)).height, lessThanOrEqualTo(56));
+        expect(find.byKey(const ValueKey('top-strip')), findsNothing);
+        expect(find.byKey(const ValueKey('bottom-toolbar')), findsNothing);
+        expect(find.byKey(const ValueKey('note-tools-plus')), findsOneWidget);
         expect(_smallButtons(tester, size, within: row), isEmpty);
         final page = tester.getSize(find.byType(Scrollable).first);
+        if (size.height == 640) expect(page.height, greaterThanOrEqualTo(484), reason: 'the page keeps at least what it had before');
         // the keyboard comes up: the row is directly above it, and the page keeps some room
         final keyboard = size.height * 0.4;
         tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 3);

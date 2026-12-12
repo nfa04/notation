@@ -77,6 +77,73 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
     return size.width < 720 || size.height < 500;
   }
 
+  /// Draw and Document on a phone: the top bar is one slim row (title, undo and redo, the mode and more) and the toolbar's sections are
+  /// behind the "+" button below. Select mode keeps the strips.
+  bool get _slimPhoneBars => _phoneBars && (_mode == CanvasInteractionMode.draw || _mode == CanvasInteractionMode.document);
+
+  /// The density of the buttons in the bars: compact where a mouse points, the normal size on a phone (a compact button is below 44).
+  VisualDensity get _barDensity => _phoneBars ? VisualDensity.standard : compactForMouse(context);
+
+  /// The theme of what a finger touches: buttons with the 48 px a finger needs to land in (a computer's theme packs them closer).
+  ThemeData _fingerTheme(BuildContext context) => Theme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.padded, visualDensity: VisualDensity.standard);
+
+  /// Changes the mode, in a menu of one button (a phone has no room for the three segments in the slim bar).
+  Widget _modeMenuButton() {
+    final modes = [
+      (CanvasInteractionMode.selectText, Symbols.near_me, 'Select', true),
+      (CanvasInteractionMode.draw, Symbols.edit, 'Draw', true),
+      (CanvasInteractionMode.document, _isBlank || _onWrittenPages ? Symbols.article : Symbols.edit_document, _isBlank || _onWrittenPages ? 'Document' : 'Edit PDF', _isBlank && !_infinite || _pdfEditable || _onWrittenPages),
+    ];
+    final current = modes.firstWhere((m) => m.$1 == _mode, orElse: () => modes.first);
+    return PopupMenuButton<CanvasInteractionMode>(
+      key: const ValueKey('mode-menu'),
+      tooltip: tr('Select, draw or document'),
+      icon: Icon(current.$2, size: 22),
+      initialValue: _mode,
+      onSelected: _selectMode,
+      itemBuilder: (context) => [
+        for (final (mode, icon, label, enabled) in modes)
+          PopupMenuItem(key: ValueKey('mode-item-${mode.name}'), value: mode, enabled: enabled, child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)])),
+      ],
+    );
+  }
+
+  /// The button that opens the toolbar's sections (insert, page, files and the others) in a sheet; on a phone in Draw and Document they
+  /// are not in bars of their own.
+  Widget _noteToolsButton() => IconButton(
+        key: const ValueKey('note-tools-plus'),
+        tooltip: tr('Insert, page and other tools of the note'),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        icon: const Icon(Symbols.add, size: 24),
+        onPressed: _openNoteTools,
+      );
+
+  /// Every section of the toolbars (the top bar's, then the bottom bar's, as arranged; what is hidden stays hidden) in a sheet.
+  Future<void> _openNoteTools() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => Theme(
+          data: _fingerTheme(context),
+          child: SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+              child: SingleChildScrollView(
+                key: const ValueKey('note-tools-sheet'),
+                padding: const EdgeInsets.all(12),
+                child: Wrap(
+                  spacing: 2,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final b in [..._toolbarButtons(context), ..._toolbarButtons(context, bottom: true)]) ConstrainedBox(constraints: const BoxConstraints(minWidth: 44, minHeight: 44), child: Center(child: b)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   /// [buttons] in one line that scrolls sideways (a phone is too narrow for them in one row, and rows of them would take the page);
   /// an arrow stands at the edge where some are out of view.
   Widget _buttonStrip(List<Widget> buttons, {Key? key, bool center = false}) => SizedBox(
@@ -92,7 +159,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
   /// The bar at the bottom of the screen: the formatting bar for the Markdown being edited, and the bottom toolbar.
   Widget? _bottomBars() {
     final formatting = _bottomBar();
-    final buttons = _toolbarBottomIds().isEmpty ? <Widget>[] : _toolbarButtons(context, bottom: true);
+    final buttons = _toolbarBottomIds().isEmpty || _slimPhoneBars ? <Widget>[] : _toolbarButtons(context, bottom: true);
     if (buttons.isEmpty) return formatting;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       ?formatting,

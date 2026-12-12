@@ -73,6 +73,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
   DocumentToolbar _documentToolbar(BuildContext context, {required bool phone}) => DocumentToolbar(
         vertical: !phone,
         phone: phone,
+        leading: phone ? _noteToolsButton() : null,
         controller: _documentController,
         onSolve: _on(Feature.solve) ? () => _solveIn(_documentController) : null,
         onTable: _on(Feature.tables) ? _insertTable : null,

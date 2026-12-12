@@ -136,6 +136,9 @@ class DocumentToolbar extends StatelessWidget {
   /// The sheet of a phone: the groups that are less used (paragraph, lists and what can be put in, review) in place of the whole bar.
   final bool sheet;
 
+  /// What stands before the row of a phone (the button of the note's other tools).
+  final Widget? leading;
+
   const DocumentToolbar(
       {super.key,
       required this.controller,
@@ -147,7 +150,8 @@ class DocumentToolbar extends StatelessWidget {
       this.onImportWord,
       this.vertical = false,
       this.phone = false,
-      this.sheet = false});
+      this.sheet = false,
+      this.leading});
 
   /// The same bar as the sheet of a phone.
   DocumentToolbar asSheet() => DocumentToolbar(
@@ -608,6 +612,7 @@ class DocumentToolbar extends StatelessWidget {
             height: 52,
             width: double.infinity,
             child: Row(children: [
+              ?leading,
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,

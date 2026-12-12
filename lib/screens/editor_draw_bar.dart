@@ -920,6 +920,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       child: SizedBox(
         height: 52,
         child: Row(children: [
+          _noteToolsButton(),
           Expanded(
             child: ListView(
               scrollDirection: Axis.horizontal,
@@ -957,6 +958,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(children: [
+          _noteToolsButton(),
           _phoneSized(_penButton()),
           for (final id in tools.keys)
             if (id != 'add-color' && id != 'width' && (_drawToolComes(id) ?? true)) _phoneSized(tools[id]!),

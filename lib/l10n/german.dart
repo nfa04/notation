@@ -5362,4 +5362,6 @@ const germanTexts = <String, String>{
   'Pen colors': 'Stiftfarben',
   'Choose the tools in the row': 'Werkzeuge der Leiste wählen',
   'More formatting: paragraph, lists, what can be put in the text, review': 'Mehr Formatierung: Absatz, Listen, Einfügen, Überarbeiten',
+  'Select, draw or document': 'Auswählen, Zeichnen oder Dokument',
+  'Insert, page and other tools of the note': 'Einfügen, Seite und weitere Werkzeuge der Notiz',
 };

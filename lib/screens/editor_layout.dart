@@ -59,14 +59,14 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           IconButton(
             key: const ValueKey('undo-any'),
             tooltip: tr('Undo'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: _barDensity,
             icon: const Icon(Symbols.undo_rounded, size: 20),
             onPressed: _undoStack.canUndo ? _undoDrawing : null,
           ),
           IconButton(
             key: const ValueKey('redo-any'),
             tooltip: tr('Redo'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: _barDensity,
             icon: const Icon(Symbols.redo_rounded, size: 20),
             onPressed: _undoStack.canRedo ? _redoDrawing : null,
           ),
@@ -82,7 +82,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     return IconButton(
       key: const ValueKey('open-beside'),
       tooltip: below ? tr('Open another note below this one') : tr('Open another note beside this one'),
-      visualDensity: VisualDensity.compact,
+      visualDensity: _barDensity,
       icon: Icon(below ? Symbols.horizontal_split : Symbols.vertical_split, size: 20),
       onPressed: _chooseNoteBeside,
     );
@@ -164,7 +164,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         IconButton(
           key: const ValueKey('remind-note'),
           tooltip: tr('Remind me about this note'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _barDensity,
           icon: const Icon(Symbols.add_alert, size: 20),
           onPressed: _remindAboutNote,
         ),
@@ -173,7 +173,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       IconButton(
         key: const ValueKey('trash-note'),
         tooltip: tr('Move to trash'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: const Icon(Symbols.delete_outline, size: 20),
         onPressed: _trashThisNote,
       ),
@@ -181,7 +181,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       IconButton(
         key: const ValueKey('favorite-note'),
         tooltip: tr(_favorite ? 'Remove from favourites' : 'Add to favourites'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: FavouriteStar(on: _favorite, size: 20),
         onPressed: _toggleFavorite,
       ),
@@ -355,7 +355,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           tooltip: tr(_landscape
               ? 'Landscape (tap for portrait)'
               : 'Portrait (tap for landscape)'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _barDensity,
           icon: Icon(
             _landscape
                 ? Symbols.crop_landscape_rounded
@@ -516,7 +516,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   Widget _customizeToolbarButton() => IconButton(
         key: const ValueKey('customize-toolbar'),
         tooltip: tr('Arrange the toolbars'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: const Icon(Symbols.tune_rounded, size: 20),
         onPressed: _customizeToolbar,
       );

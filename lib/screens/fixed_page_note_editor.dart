@@ -2601,11 +2601,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // (the title and the buttons share one line everywhere there is room: the buttons scroll sideways when they are too many)
     // (on a phone the buttons are one line that scrolls sideways under the title)
     final phone = _phoneBars;
+    final slim = _slimPhoneBars;
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
       child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: Scaffold(
-      appBar: AppBar(
+      appBar: _FingerBar(
+        theme: phone ? _fingerTheme(context) : null,
+        child: AppBar(
         toolbarHeight: phone ? 48 : kToolbarHeight,
         // on a phone the note has the whole screen, so the way back to the notes is here
         leading: widget.onLeave != null && MediaQuery.sizeOf(context).width < 600
@@ -2644,14 +2647,15 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
           if (_openBesideButton() case final beside?) _focusGroup(2, beside),
+          if (slim) _focusGroup(2, _modeMenuButton()),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
-        bottom: phone && buttons.isNotEmpty
+        bottom: phone && buttons.isNotEmpty && !slim
             ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _focusGroup(3, _buttonStrip(buttons, key: const ValueKey('top-strip'))))
             : null,
-      ),
+      )),
       // formatting bar for whatever Markdown is being edited right now
-      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, bars), null => null },
+      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, phone ? Theme(data: _fingerTheme(context), child: bars) : bars), null => null },
       body: _withDrawBar(
         Column(
           children: [
@@ -2736,4 +2740,17 @@ class _ElementDrag {
   final Offset grab;
 
   _ElementDrag(this.pointer, this.element, this.grab);
+}
+
+/// An app bar in a theme of its own (null: as it is), which stays an app bar for the Scaffold: it asks for the height of what it holds.
+class _FingerBar extends StatelessWidget implements PreferredSizeWidget {
+  final ThemeData? theme;
+  final PreferredSizeWidget child;
+  const _FingerBar({required this.theme, required this.child});
+
+  @override
+  Size get preferredSize => child.preferredSize;
+
+  @override
+  Widget build(BuildContext context) => theme == null ? child : Theme(data: theme!, child: child);
 }
