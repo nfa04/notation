@@ -79,7 +79,7 @@ class SharedExtras {
     }
 
     final timetable = all[_timetableSetting];
-    if (timetable != null && Timetable.fromJson(_json(timetable.value))?.removed == false) out.add(of(_timetableSetting, _timetableSetting, timetable.value));
+    if (timetable != null && Timetable.fromJson(_json(timetable.value))?.removed == false) out.add(of(_timetableSetting, _timetableSetting, _withoutReminder(timetable.value)));
     if (!gives) return out;
     final course = all[_courseSetting];
     if (course != null) {
@@ -92,6 +92,14 @@ class SharedExtras {
       if (v != null) out.add(SyncSettingValue(b.key, v.value, v.changedAt, hlc: v.hlc));
     }
     return out;
+  }
+
+  /// A timetable line without a reminder: the reminder is the person's own (see [TimetableRepository.alarmPrefix]), an older line may
+  /// still hold one.
+  static String _withoutReminder(String value) {
+    final j = _json(value);
+    if (j is! Map || !j.containsKey('remind')) return value;
+    return jsonEncode(Map<String, Object?>.of(j.cast<String, Object?>())..remove('remind'));
   }
 
   static Object? _json(String text) {
@@ -116,7 +124,7 @@ class SharedExtras {
     if (s.key == _timetableSetting) {
       final t = Timetable.fromJson(_json(s.value));
       if (t == null || t.folderId != root || s.value.length > 100000) return false;
-      await settings.setFromSync(s.key, s.value, s.at, hlc: s.hlc);
+      await settings.setFromSync(s.key, _withoutReminder(s.value), s.at, hlc: s.hlc);
       return true;
     }
     if (s.key == '$courseKey$root') {

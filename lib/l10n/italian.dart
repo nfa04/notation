@@ -5481,6 +5481,8 @@ const italianTexts = <String, String>{
   'Term starts: any time': 'Inizio del semestre: qualsiasi momento',
   'The focus timer: pause or stop': 'Il timer di concentrazione: pausa o stop',
   'Timetable': 'Orario',
+  'Hide the timetable': 'Nascondi l\'orario',
+  'Show the timetable': 'Mostra l\'orario',
   'Timetable: {course}': 'Orario: {course}',
   'Until {date}': 'Fino al {date}',
   'Which calendar?': 'Quale calendario?',

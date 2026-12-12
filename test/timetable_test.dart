@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -130,6 +131,20 @@ void main() {
       expect(third.tables.keys, ['f2'], reason: 'a removed one stays out (and the line that says so is what the other devices hear)');
       await third.save(const Timetable(folderId: 'f2')); // no slots, no reminders: it is removed
       expect(third.of('f2'), isNull);
+    });
+
+    test('an older line that holds the reminder is moved to the personal key once', () async {
+      await settings.set('timetable:f1', jsonEncode({'folder': 'f1', 'slots': [slot('a').toJson()], 'remind': 20}));
+      final repo = TimetableRepository(settings);
+      await repo.load();
+      expect((repo.of('f1')!.remind, repo.of('f1')!.remindMinutes), (true, 20));
+      expect(jsonDecode((await settings.get('timetable_alarm:f1'))!), {'on': true, 'minutes': 20});
+      expect(syncedSetting('timetable_alarm:f1'), isTrue);
+      await settings.set('timetable_alarm:f1', jsonEncode({'on': false, 'minutes': 20}));
+      await repo.load();
+      expect(repo.of('f1')!.remind, isFalse, reason: 'the personal key wins over the old flag');
+      await repo.save(repo.of('f1')!.copyWith(remind: true, remindMinutes: 10));
+      expect(await settings.get('timetable:f1'), isNot(contains('remind')));
     });
 
     test('two devices end up with the same timetable', () async {
@@ -294,6 +309,53 @@ void main() {
       expect(find.byKey(const ValueKey('event-edit')), findsNothing, reason: 'read-only');
       expect(find.byKey(const ValueKey('event-delete')), findsNothing);
       expect(find.byKey(const ValueKey('event-lecture-note')), findsOneWidget);
+    });
+
+    testWidgets('the layer can be switched off, and stays off', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late AppServices app;
+      late SettingsRepository settings;
+      await tester.runAsync(() async {
+        final db = await AppDatabase.open(path: inMemoryDatabasePath);
+        for (final t in ['tasks', 'settings', 'notes', 'folders']) {
+          await db.delete(t);
+        }
+        settings = SettingsRepository(db);
+        final notes = NoteRepository(db);
+        final tasks = TaskRepository(db);
+        final folder = await notes.createFolder('Algebra');
+        final timetable = TimetableRepository(settings, folderNames: () async => {folder: 'Algebra'});
+        await timetable.save(Timetable(folderId: folder, slots: [for (var d = 1; d <= 7; d++) slot('s$d', weekday: d)]));
+        await timetable.load();
+        app = AppServices(
+          repository: notes,
+          tasks: tasks,
+          caldav: CalDavService(settings, tasks),
+          device: DeviceCalendarService(settings),
+          style: StyleService.inMemory(),
+          appTheme: AppTheme.inMemory(),
+          shortcuts: ShortcutService.inMemory(mac: false),
+          timetable: timetable,
+        );
+      });
+      Future<void> open() async {
+        await tester.pumpWidget(MaterialApp(home: CalendarView(repository: app.tasks, app: app)));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      expect(find.textContaining('Algebra · Lecture'), findsWidgets, reason: 'on by default');
+      await tester.tap(find.byKey(const ValueKey('timetable-layer-toggle')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Algebra · Lecture'), findsNothing);
+      expect(await tester.runAsync(() => settings.get(timetableLayerKey)), '0');
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.textContaining('Algebra · Lecture'), findsNothing, reason: 'it stays off');
     });
   });
 

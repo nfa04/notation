@@ -5579,6 +5579,8 @@ const germanTexts = <String, String>{
   'Term starts: any time': 'Semesterbeginn: beliebig',
   'The focus timer: pause or stop': 'Der Fokus-Timer: pausieren oder stoppen',
   'Timetable': 'Stundenplan',
+  'Hide the timetable': 'Den Stundenplan ausblenden',
+  'Show the timetable': 'Den Stundenplan einblenden',
   'Timetable: {course}': 'Stundenplan: {course}',
   'Until {date}': 'Bis {date}',
   'Which calendar?': 'Welcher Kalender?',

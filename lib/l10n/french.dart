@@ -5481,6 +5481,8 @@ const frenchTexts = <String, String>{
   'Term starts: any time': 'Début du semestre : n\'importe quand',
   'The focus timer: pause or stop': 'Le minuteur de concentration : pause ou arrêt',
   'Timetable': 'Emploi du temps',
+  'Hide the timetable': 'Masquer l\'emploi du temps',
+  'Show the timetable': 'Afficher l\'emploi du temps',
   'Timetable: {course}': 'Emploi du temps : {course}',
   'Until {date}': 'Jusqu\'au {date}',
   'Which calendar?': 'Quel calendrier ?',
