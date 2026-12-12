@@ -236,6 +236,7 @@ void main() {
       await bt.load();
       expect(bt.of(f)!.remind, isFalse, reason: 'Alice\'s reminder is hers');
       await bt.save(bt.of(f)!.copyWith(remind: true, remindMinutes: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       await at.save(at.of(f)!.copyWith(slots: [slot, slot.copyWith(weekday: 3)], remindMinutes: 45));
       await run(alice, 'alice', given(f));
       await run(bob, 'bob', received(f));
