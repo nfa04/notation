@@ -89,7 +89,7 @@ class _ExportAllSettingsState extends State<ExportAllSettings> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
+    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Export all notes', style: PaperSection.style(context)),
       const SizedBox(height: 8),

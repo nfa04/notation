@@ -163,7 +163,7 @@ class _CrashLogSettingState extends State<CrashLogSetting> {
         title: Text('Crash log'),
         content: SizedBox(
           width: 560,
-          child: SingleChildScrollView(child: SelectableText(report, key: const ValueKey('crash-log-text'), style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
+          child: SingleChildScrollView(child: SelectableText(report, key: const ValueKey('crash-log-text'), style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'))),
         ),
         actions: [
           TextButton(

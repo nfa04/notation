@@ -99,7 +99,7 @@ void main() {
       await s.load();
       await s.install();
       expect(s.installed, isFalse);
-      expect(s.error, contains('no network'));
+      expect(s.error, contains('internet connection'));
       final files = await Directory(p.join(dir.path, 'subject')).list().toList();
       expect(files.where((f) => f.path.endsWith('.part') || f.path.endsWith('.onnx')), isEmpty);
     });
