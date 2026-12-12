@@ -5351,4 +5351,8 @@ const germanTexts = <String, String>{
   'The warm-up questions are asked again in it.': 'Die Aufwärmfragen werden darin noch einmal gestellt.',
   'There are no questions for this yet. Without an AI model they are made of your flashcards and quizzes; you can also write them yourself.': 'Dafür gibt es noch keine Fragen. Ohne KI-Modell werden sie aus deinen Karteikarten und Quizzen gemacht; du kannst sie auch selbst schreiben.',
   'There is nothing to make questions of yet: it needs a summary of this part, its flashcards or its facts in a knowledge graph. You can also write them yourself.': 'Es gibt noch nichts, woraus Fragen entstehen könnten: Es braucht eine Zusammenfassung dieses Teils, seine Karteikarten oder seine Fakten in einem Wissensgraphen. Du kannst sie auch selbst schreiben.',
+  'Neaten handwriting': 'Handschrift ordnen',
+  'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Wähle Handschrift aus und ordne sie: Die Zeilen werden waagerecht gedreht, die Wörter auf eine Grundlinie gesetzt, Größe und Abstände angeglichen. Die Änderung ist ein einziger Schritt zum Rückgängigmachen.',
+  'Neaten: level the lines of writing and even out words': 'Ordnen: Zeilen waagerecht und Wörter gleichmäßig machen',
+  'Nothing to neaten': 'Nichts zu ordnen',
 };

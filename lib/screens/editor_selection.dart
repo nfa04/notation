@@ -575,6 +575,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: _beginTransform,
                     ),
+                  if (_mayNeaten)
+                    IconButton(
+                      key: const ValueKey('neaten-selection'),
+                      icon: const Icon(Symbols.format_align_center),
+                      tooltip: tr('Neaten: level the lines of writing and even out words'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _neatenSelection,
+                    ),
                   if (_mayArrange) _arrangeButton(),
                   ..._groupButtons(),
                   if (_mayEditCurve)
