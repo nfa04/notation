@@ -170,7 +170,7 @@ class FocusWeekStrip extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Container(key: ValueKey('focus-bar-$i'), height: 4 + 32.0 * m / top, margin: const EdgeInsets.symmetric(horizontal: 6), decoration: BoxDecoration(color: m == 0 ? scheme.outlineVariant : scheme.primary, borderRadius: BorderRadius.circular(3))),
               const SizedBox(height: 2),
-              Text.verbatim(weekdayName(DateTime(last.year, last.month, last.day - (minutes.length - 1 - i)).weekday), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+              Text.verbatim(weekdayName(DateTime(last.year, last.month, last.day - (minutes.length - 1 - i)).weekday), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
             ]),
           ),
         ),
