@@ -5621,4 +5621,11 @@ const germanTexts = <String, String>{
   'Shared course · you give it to others; your grades and answers stay yours': 'Geteilter Kurs · du gibst ihn an andere weiter; deine Noten und Antworten bleiben deine',
   'Shared course · your grades and answers stay yours': 'Geteilter Kurs · deine Noten und Antworten bleiben deine',
   'Shared course from {owner} · your grades and answers stay yours': 'Geteilter Kurs von {owner} · deine Noten und Antworten bleiben deine',
+  'Charge: {left} left, {right} right': 'Ladung: {left} links, {right} rechts',
+  '{element}: {left} left, {right} right': '{element}: {left} links, {right} rechts',
+  'Molar mass: {masses} g/mol': 'Molare Masse: {masses} g/mol',
+  'The equation is not balanced: the atoms or the charge differ between the two sides.': 'Die Gleichung ist nicht ausgeglichen: Die Atome oder die Ladung unterscheiden sich auf den beiden Seiten.',
+  'Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.': 'Zähle die Atome jedes Elements auf beiden Seiten und die Ladung und ändere die Koeffizienten (nicht die Formeln), bis sie übereinstimmen.',
+  'The equation is not balanced': 'Die Gleichung ist nicht ausgeglichen',
+  'Balanced:': 'Ausgeglichen:',
 };

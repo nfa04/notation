@@ -5524,4 +5524,11 @@ const italianTexts = <String, String>{
   'Shared course · you give it to others; your grades and answers stay yours': 'Corso condiviso · lo dai agli altri; i tuoi voti e le tue risposte restano tuoi',
   'Shared course · your grades and answers stay yours': 'Corso condiviso · i tuoi voti e le tue risposte restano tuoi',
   'Shared course from {owner} · your grades and answers stay yours': 'Corso condiviso da {owner} · i tuoi voti e le tue risposte restano tuoi',
+  'Charge: {left} left, {right} right': 'Carica: {left} a sinistra, {right} a destra',
+  '{element}: {left} left, {right} right': '{element}: {left} a sinistra, {right} a destra',
+  'Molar mass: {masses} g/mol': 'Massa molare: {masses} g/mol',
+  'The equation is not balanced: the atoms or the charge differ between the two sides.': 'L\'equazione non è bilanciata: gli atomi o la carica sono diversi tra i due lati.',
+  'Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.': 'Conta gli atomi di ogni elemento su entrambi i lati, e la carica, e cambia i coefficienti (non le formule) finché non coincidono.',
+  'The equation is not balanced': 'L\'equazione non è bilanciata',
+  'Balanced:': 'Bilanciata:',
 };

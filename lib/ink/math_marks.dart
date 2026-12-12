@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../algebra/checker.dart';
+import '../algebra/chemistry.dart';
 import 'ink_clusters.dart';
 
 /// What the checker found for one line of handwritten maths, and where that line is.
@@ -94,7 +95,7 @@ class MathMarker {
       for (final block in blocks) {
         final latex = [for (final l in block) _text(l)];
         if (latex.every((l) => l == null)) continue;
-        final key = latex.map((l) => l ?? '\u0002').join('\u0001');
+        final key = (chemistryChecking ? '\u0003' : '') + latex.map((l) => l ?? '\u0002').join('\u0001');
         if (_checked.length > 300) _checked.clear();
         final checks = _checked.putIfAbsent(key, () => checkLines(latex));
         final solution = [for (var i = 0; i < block.length; i++) (key: block[i].key, latex: latex[i])];

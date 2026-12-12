@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'calculator.dart';
 import 'calculus.dart';
+import 'chemistry.dart';
 import 'equation_solver.dart';
 import 'expr.dart';
 import 'latex_parser.dart';
@@ -68,6 +69,9 @@ enum Reason {
 
   /// Quantities whose units do not fit: `0.5\,kg \cdot 9.81\,m/s^2 = 4.9\,J`, or a length added to a mass.
   units,
+
+  /// A chemical equation whose atoms or charge do not balance.
+  chemistry,
 }
 
 /// The numbers that show a mistake: the point where the two things that should be equal were tried ([at], empty for plain numbers) and
@@ -104,7 +108,10 @@ class LineCheck {
   /// The numbers behind [counter], when it comes from trying two expressions at a point (null otherwise).
   final Evidence? evidence;
 
-  const LineCheck({this.verdict, this.reason, this.expected, this.counter, this.answer, this.evidence});
+  /// A sentence or two in words about the line (a chemical equation: which atoms differ, and the molar masses); null when there is none.
+  final String? note;
+
+  const LineCheck({this.verdict, this.reason, this.expected, this.counter, this.answer, this.evidence, this.note});
 
   static const nothing = LineCheck();
 
@@ -134,6 +141,15 @@ List<LineCheck> _checkLines(List<String?> lines) {
     if (raw == null) {
       previous = null;
       continue;
+    }
+    if (chemistryChecking) {
+      // (only for someone who uses the app for the sciences: a line that is a chemical equation, or a formula alone, is read as chemistry)
+      final chem = _guard(() => checkChemistry(raw));
+      if (chem != null) {
+        out[i] = chem;
+        previous = null;
+        continue;
+      }
     }
     LineCheck? merged;
     final matrices = <MatrixLiteral>[];

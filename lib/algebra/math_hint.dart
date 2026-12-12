@@ -288,6 +288,7 @@ class MathHelp {
         Reason.congruence => tr('The two numbers do not leave the same remainder.'),
         Reason.notEquivalent => tr('The two formulas are not equivalent: in some row of the truth table they differ.'),
         Reason.units => tr('The units do not fit together.'),
+        Reason.chemistry => tr('The equation is not balanced: the atoms or the charge differ between the two sides.'),
         null => tr('This line does not agree with the one before.'),
       };
 
@@ -358,6 +359,7 @@ class MathHelp {
       Reason.congruence => tr('Check the remainder after dividing by the modulus.'),
       Reason.notEquivalent => tr('Check the laws of logic (De Morgan, distribution) one at a time on the part that changed.'),
       Reason.units => tr('Write the units out and check that both sides end up with the same ones.'),
+      Reason.chemistry => tr('Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.'),
       Reason.arithmetic => tr('Do the calculation again step by step, in the order of operations.'),
       _ => null,
     };

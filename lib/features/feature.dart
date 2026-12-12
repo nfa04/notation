@@ -194,6 +194,10 @@ class FeatureSettings extends ChangeNotifier {
   /// The tools that are on.
   Set<Feature> get enabled => Set.unmodifiable(_enabled);
 
+  /// Whether the chemistry pack (chemical equations checked for atoms and charge, molar masses) is on: only for someone who chose the
+  /// sciences. Nobody else gets it, whatever tools are on.
+  bool get chemistry => _areas.contains(UseArea.sciences);
+
   /// The uses the person chose in the intro (empty if they picked "everything", or never chose).
   Set<UseArea> get areas => Set.unmodifiable(_areas);
 
