@@ -386,10 +386,11 @@ enum AiTask {
         '2. Leave out examples and side details.\n'
         '3. Use only what the notes say; do not invent anything.\n'
         '4. Write in the language of the notes.',
-    'Notes:\n{passages}\n\nSummarize them in a short paragraph and then a bullet list (lines starting with "- ") of the main points.',
+    'Notes:\n{passages}\n\nSummarize them in {length}: a short paragraph first, then a bullet list (lines starting with "- ") of the main points. '
+        'The longer the summary, the more of the notes it covers, in the order of the notes; keep to the length.',
     'ai_note_summary_config',
     group: AiTaskGroup.notes,
-    helper: '{passages} is the text of the note',
+    helper: '{passages} is the text of the note, {length} how long the summary should be (set where it is made)',
     inputs: ['passages'],
   ),
 
