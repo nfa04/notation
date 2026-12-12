@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
+import '../palette/swatch_formats.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -68,4 +69,28 @@ class SettingsRepository {
   }
 
   Future<void> setPenColors(List<Color> colors) => set('pen_colors', jsonEncode([for (final c in colors) c.toARGB32()]));
+
+  /// The named palettes the user imported (from .ase and .gpl files), in the order they came.
+  Future<List<SwatchPalette>> palettes() async {
+    final rows = await _db.query('settings', where: 'key = ?', whereArgs: ['palettes']);
+    if (rows.isEmpty) return [];
+    try {
+      return [
+        for (final p in jsonDecode(rows.single['value'] as String) as List)
+          SwatchPalette(
+            (p as Map)['name'] as String,
+            [for (final s in p['swatches'] as List) Swatch((s as List)[0] as String, (s[1] as num).toInt())],
+          ),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> setPalettes(List<SwatchPalette> palettes) => set(
+        'palettes',
+        jsonEncode([
+          for (final p in palettes) {'name': p.name, 'swatches': [for (final s in p.swatches) [s.name, s.argb]]},
+        ]),
+      );
 }

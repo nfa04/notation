@@ -15,6 +15,7 @@ const _mimeTypes = {
   'tex': 'application/x-tex',
   'apkg': 'application/octet-stream',
   'json': 'application/json',
+  'gpl': 'text/plain',
   'svg': 'image/svg+xml',
   'html': 'text/html',
   'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

@@ -768,6 +768,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
         PopupMenuItem(value: () => _insertPage(page + 1), child: Text(tr('Insert a blank page after'))),
         if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
         const PopupMenuDivider(),
+        PopupMenuItem(key: const ValueKey('replay-writing'), value: _replayWriting, child: Text(tr('Replay writing'))),
         PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
       ],
     );

@@ -157,7 +157,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
       ],
       'note': [
-      if (_canShapePages) _pagesMenu(),
+      if (_canShapePages) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _replayWriting),
       if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _outlineButton(),
       if (!_infinite && _on(Feature.present)) _presentButton(),
       if (widget.audio != null && _on(Feature.audio)) _audioButton(),
