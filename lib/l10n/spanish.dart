@@ -5260,4 +5260,7 @@ const spanishTexts = <String, String>{
   'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Selecciona la escritura a mano y ordénala: las líneas se nivelan, las palabras se ponen en una misma línea base y se igualan su tamaño y sus espacios. El cambio es un solo paso para deshacer.',
   'Neaten: level the lines of writing and even out words': 'Ordenar: nivelar las líneas y igualar las palabras',
   'Nothing to neaten': 'Nada que ordenar',
+  'More tools': 'Más herramientas',
+  'Pen colors': 'Colores del lápiz',
+  'Choose the tools in the row': 'Elegir las herramientas de la barra',
 };

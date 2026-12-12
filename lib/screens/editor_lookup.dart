@@ -63,6 +63,9 @@ extension _EditorLookup on _FixedPageNoteEditorState {
     );
   }
 
+  /// The written document's formatting on a phone: one row above the keyboard.
+  Widget? _documentPhoneRow() => null;
+
   /// The written document's formatting bar, in a column at the right of the page like the drawing tools.
   Widget _documentSideBar() {
     return FollowingToolbar(

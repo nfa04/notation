@@ -5260,4 +5260,7 @@ const italianTexts = <String, String>{
   'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Seleziona la scrittura a mano e riordinala: le righe vengono livellate, le parole messe su una stessa linea di base e dimensioni e spazi uniformati. La modifica è un solo passo da annullare.',
   'Neaten: level the lines of writing and even out words': 'Riordina: livella le righe e uniforma le parole',
   'Nothing to neaten': 'Niente da riordinare',
+  'More tools': 'Altri strumenti',
+  'Pen colors': 'Colori della penna',
+  'Choose the tools in the row': 'Scegli gli strumenti della barra',
 };

@@ -5260,4 +5260,7 @@ const frenchTexts = <String, String>{
   'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Sélectionne l’écriture manuscrite pour la remettre en ordre : les lignes sont redressées, les mots posés sur une même ligne de base, leur taille et leurs espaces uniformisés. La modification est une seule étape à annuler.',
   'Neaten: level the lines of writing and even out words': 'Ordonner : redresser les lignes et uniformiser les mots',
   'Nothing to neaten': 'Rien à ordonner',
+  'More tools': 'Plus d\'outils',
+  'Pen colors': 'Couleurs du stylo',
+  'Choose the tools in the row': 'Choisir les outils de la barre',
 };

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
@@ -6,6 +7,46 @@ import 'package:notes/features/feature.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// The editor of a new note on a screen of [size] (logical pixels).
+Future<NoteRepository> _open(WidgetTester tester, Size size, {Map<String, String> settings = const {}, bool draw = false}) async {
+  final features = FeatureSettings((k) async => null, (k, v) async {});
+  tester.view.physicalSize = size * 3;
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  late NoteRepository repo;
+  late String id;
+  await tester.runAsync(() async {
+    final db = await AppDatabase.open(path: inMemoryDatabasePath);
+    await db.delete('settings');
+    repo = NoteRepository(db);
+    await repo.settings.set('index_handwriting', '0');
+    await repo.settings.set('pdf_handwriting_text', '0');
+    if (draw) await repo.settings.set('pen_seen', '1');
+    for (final e in settings.entries) {
+      await repo.settings.set(e.key, e.value);
+    }
+    id = await repo.createNote();
+  });
+  await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, features: features, shortcuts: ShortcutService.inMemory(mac: false))));
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+/// The size of every button on screen that is smaller than a finger needs (44), by what it is.
+List<String> _smallButtons(WidgetTester tester, Size size, {Finder? within}) {
+  final small = <String>[];
+  final all = find.byWidgetPredicate((w) => w is IconButton || w is PopupMenuButton);
+  for (final e in (within == null ? all : find.descendant(of: within, matching: all)).evaluate()) {
+    final box = e.renderObject;
+    if (box is! RenderBox || !box.hasSize) continue;
+    final r = box.localToGlobal(Offset.zero) & box.size;
+    if (r.bottom < 0 || r.top > size.height || r.right < 0 || r.left > size.width) continue;
+    if (box.size.width < 43.9 || box.size.height < 43.9) small.add('${e.widget.runtimeType} ${(e.widget as dynamic).tooltip} ${box.size.width.round()}x${box.size.height.round()}');
+  }
+  return small;
+}
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -65,4 +106,70 @@ void main() {
       print('PROBE $name overflow: ${overflows.take(5)}');
     });
   }
+
+  group('draw tools on a phone', () {
+    for (final (name, size) in const [('phone 390x844', Size(390, 844)), ('small phone 360x640', Size(360, 640)), ('landscape 844x390', Size(844, 390))]) {
+      testWidgets('every tool is on the bar or in the sheet $name', (tester) async {
+        await _open(tester, size, draw: true);
+        final upright = size.width < size.height;
+        if (upright) {
+          expect(find.byKey(const ValueKey('draw-row')), findsOneWidget);
+          expect(tester.getSize(find.byKey(const ValueKey('draw-row'))).height, lessThanOrEqualTo(56));
+          // the pinned ones are on the row
+          for (final tip in ['Pen', 'Eraser (drawings only)']) {
+            expect(find.byTooltip(tip), findsOneWidget, reason: tip);
+          }
+          expect(find.byKey(const ValueKey('color-opener')), findsOneWidget);
+          expect(_smallButtons(tester, size, within: find.byKey(const ValueKey('draw-row'))), isEmpty);
+          // the others are in the sheet
+          await tester.tap(find.byKey(const ValueKey('draw-more-sheet')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('draw-sheet')), findsOneWidget);
+          expect(find.byKey(const ValueKey('more-tools')), findsNothing);
+        } else {
+          expect(find.byKey(const ValueKey('draw-column')), findsOneWidget);
+          expect(find.byKey(const ValueKey('draw-row')), findsNothing);
+          final column = find.byKey(const ValueKey('draw-column'));
+          expect(tester.getSize(column).width, lessThanOrEqualTo(60));
+          expect(find.descendant(of: column, matching: find.byKey(const ValueKey('stroke-size')), skipOffstage: false), findsOneWidget);
+        }
+        for (final key in ['highlighter-button', 'fill-bucket-button', 'eyedropper-button', 'insert-space-button', 'clear-page', 'straighten-toggle', 'stroke-size']) {
+          final f = find.byKey(ValueKey(key), skipOffstage: false);
+          if (f.evaluate().isEmpty) continue; // (a tool that is switched off by default)
+          expect(f, upright ? findsWidgets : findsOneWidget, reason: key);
+        }
+        for (final tip in ['Eraser (drawings only)', 'Lasso: draw around drawings, text boxes and pictures to select them', 'Highlighter (see-through, in the chosen color)']) {
+          expect(find.byTooltip(tip, skipOffstage: false), upright ? findsWidgets : findsOneWidget, reason: tip);
+        }
+        // the page keeps its room
+        if (size.height == 640) {
+          expect(tester.getSize(find.byType(Scrollable).first).height, greaterThanOrEqualTo(380));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('choosing the tools of the row is kept', (tester) async {
+      final repo = await _open(tester, const Size(390, 844), draw: true);
+      expect(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('draw-more-sheet')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('draw-sheet-choose')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pin-lasso')));
+      await tester.pumpAndSettle();
+      String? saved;
+      await tester.runAsync(() async => saved = await repo.settings.get('draw_phone_pins'));
+      expect(saved, isNotNull);
+      expect(saved, isNot(contains('lasso')));
+      expect(saved, contains('eraser'));
+    });
+
+    testWidgets('the wide bar is as it was', (tester) async {
+      await _open(tester, const Size(1000, 800), draw: true);
+      expect(find.byKey(const ValueKey('more-tools')), findsOneWidget);
+      expect(find.byKey(const ValueKey('draw-row')), findsNothing);
+      expect(find.byKey(const ValueKey('draw-column')), findsNothing);
+    });
+  });
 }

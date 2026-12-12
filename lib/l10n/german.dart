@@ -5358,4 +5358,7 @@ const germanTexts = <String, String>{
   'Select handwriting and neaten it: the lines are turned level, the words put on one baseline and their size and spacing evened out. The change is one step to take back.': 'Wähle Handschrift aus und ordne sie: Die Zeilen werden waagerecht gedreht, die Wörter auf eine Grundlinie gesetzt, Größe und Abstände angeglichen. Die Änderung ist ein einziger Schritt zum Rückgängigmachen.',
   'Neaten: level the lines of writing and even out words': 'Ordnen: Zeilen waagerecht und Wörter gleichmäßig machen',
   'Nothing to neaten': 'Nichts zu ordnen',
+  'More tools': 'Mehr Werkzeuge',
+  'Pen colors': 'Stiftfarben',
+  'Choose the tools in the row': 'Werkzeuge der Leiste wählen',
 };
