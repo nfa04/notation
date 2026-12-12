@@ -38,6 +38,15 @@ The full suite has about 3 700 tests and takes a few minutes. While working, run
 
 Some tests measure time; under heavy load one of them can fail once. Run it again on its own before you suspect your change.
 
+**iOS simulator smoke check** (`.github/workflows/ios_smoke.yml`): on every push to `main` (and by hand from the Actions tab) a macOS runner builds the
+app for the simulator and runs `integration_test/ios_smoke_test.dart` on the newest iPad Pro 13-inch simulator, and then on the newest iPhone.
+The test makes a note, draws a stroke, leaves the note, opens it again to check that the stroke was kept, and takes pictures (dashboard, note
+with ink and draw bar, settings) in portrait and landscape. The pictures are uploaded as the artifact `ios-smoke-screenshots` (kept 7 days).
+The iPad run must pass; the iPhone run is a second opinion that is shown but does not fail the workflow. It does not run on pull requests
+(`builds.yml` already builds iOS there). The macOS runner is a VM without the Neural Engine, so it checks that the app builds, starts and keeps
+what is written, not how fast the models run; a real device is still needed for that (see `docs/walkthroughs/ipad-testflight.md`).
+Run it locally with `SHOTS_DIR=/some/folder flutter test integration_test/ios_smoke_test.dart -d <simulator id>` on a Mac.
+
 ## How the code is written
 
 * **Do not run `dart format`** on existing files. The project uses long lines (up to about 150 characters) and its own layout;
