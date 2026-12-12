@@ -80,22 +80,12 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   String? _problem;
   NoteAiKind? _open;
 
-  /// How long the note is (null until counted); the length of the summary is the slider's, shared (see [SummaryLengthSlider]).
-  ({int total, int read})? _size;
-
-  int get _summaryWords => SummaryLengthSlider.wordsFor(widget.noteAi.ai, _size);
+  int get _summaryWords => SummaryLengthSlider.wordsFor(widget.noteAi.ai);
 
   @override
   void initState() {
     super.initState();
     _refresh();
-    _countNote();
-  }
-
-  void _countNote() {
-    widget.noteAi.summarySize(widget.noteId).then((v) {
-      if (mounted) setState(() => _size = v);
-    }, onError: (_) {});
   }
 
   Future<void> _refresh() async {
@@ -268,7 +258,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
 
   Widget _lengthPicker() => Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
-        child: SummaryLengthSlider(ai: widget.noteAi.ai, size: _size, enabled: _working == null, onTouch: _countNote),
+        child: SummaryLengthSlider(ai: widget.noteAi.ai, enabled: _working == null),
       );
 
   Widget _tile(NoteAiKind kind) {

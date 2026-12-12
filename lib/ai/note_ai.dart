@@ -141,34 +141,20 @@ class NoteAi {
     return end > 0 ? t.substring(0, end + 1) : t;
   }
 
-  /// How many words the model is given of the note ([read]; a long note is read as an even spread of it) and how many the note has.
-  Future<({int total, int read})> summarySize(String noteId) async {
-    final chunks = await chunksOfNote(_notes, noteId);
-    final total = _words(chunks.map((c) => c.text).join('\n'));
-    if (total == 0) return (total: 0, read: 0);
-    final read = _words(DocumentIndex(chunks).select('', ai.contextChars).text);
-    return (total: total, read: read < total ? read : total);
-  }
+  /// The shortest and the longest summary the slider gives, in words.
+  static const minSummaryWords = 100;
+  static const maxSummaryWords = 2500;
 
-  static int _words(String text) => RegExp(r'\S+').allMatches(text).length;
-
-  /// The shortest summary the slider gives, in words ("a few sentences").
-  static const minSummaryWords = 60;
-
-  /// The longest summary the slider gives for a note of which [basis] words are read: 40 % of it (never less than twice the shortest).
-  static int maxSummaryWords(int basis) => (basis * 0.4).round().clamp(minSummaryWords * 2, 100000);
-
-  /// The length at [t] (0 to 1) of the slider: the steps grow by the same factor, so that a few sentences and several pages are both
-  /// within reach; rounded to ten words.
-  static int summaryWordsAt(double t, int basis) {
-    final max = maxSummaryWords(basis);
-    final w = minSummaryWords * math.pow(max / minSummaryWords, t.clamp(0.0, 1.0));
+  /// The length at [t] (0 to 1) of the slider: the steps grow by the same factor, so that short and long are both within reach;
+  /// rounded to ten words.
+  static int summaryWordsAt(double t) {
+    final w = minSummaryWords * math.pow(maxSummaryWords / minSummaryWords, t.clamp(0.0, 1.0));
     return (w / 10).round() * 10;
   }
 
   /// What `{length}` of the summary prompt becomes for [words].
   static String summaryLengthPhrase(int words) =>
-      words <= minSummaryWords + 20 ? 'a few sentences (about $words words)' : 'about $words words';
+      'about $words words';
 
   static (AiPrompt, int) _prompt(NoteAiKind kind, String passages, {int? summaryWords}) {
     final words = summaryWords ?? 150;
