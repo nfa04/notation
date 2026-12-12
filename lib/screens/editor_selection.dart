@@ -533,6 +533,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_diagramFromDrawing()),
                     ),
+                  if (_mayMakeTableFromInk)
+                    IconButton(
+                      key: const ValueKey('table-from-ink'),
+                      icon: const Icon(Symbols.table),
+                      tooltip: tr('Make a table'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_tableFromInk()),
+                    ),
                   if (_canMakeCards)
                     IconButton(
                       key: const ValueKey('make-cards-from-selection'),
