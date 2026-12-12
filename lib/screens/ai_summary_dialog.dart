@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -115,7 +116,7 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
       if (!mounted) return;
       setState(() {
         _stage = _Stage.failed;
-        _error = '$e';
+        _error = userMessage(e);
       });
     }
   }

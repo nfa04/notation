@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -185,7 +186,7 @@ Future<void> showImportFromApps(
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr(e.message)), duration: const Duration(seconds: 10)));
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not read the notes: {error}', {'error': e})), duration: const Duration(seconds: 10)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not read the notes: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 10)));
     }
   }
 }

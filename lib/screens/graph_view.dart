@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -1102,7 +1103,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
       messenger.showSnackBar(
         SnackBar(
           content: Text.verbatim(
-            tr('Could not export the graph: {error}', {'error': e}),
+            tr('Could not export the graph: {error}', {'error': userMessage(e)}),
           ),
           duration: const Duration(seconds: 8),
         ),

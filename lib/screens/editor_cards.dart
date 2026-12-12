@@ -20,7 +20,7 @@ extension _EditorCards on _FixedPageNoteEditorState {
     try {
       png = await _picturePage(page, ImagePreset.screen, seeThrough: false, area: area, across: width.toDouble());
     } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the picture: {error}', {'error': e}))));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the picture: {error}', {'error': userMessage(e)}))));
       return;
     }
     if (!mounted) return;

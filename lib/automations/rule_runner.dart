@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -60,7 +61,7 @@ class RuleRunner {
         (result, steps, later) = await _hub.log.recorded(() => performRule(a, noteId: noteId, title: title, editor: editor, found: found, todo: todo, event: event, data: data));
       } catch (e, stack) {
         debugPrint('automation ${a.id} (${a.action.name}) failed for ${event.name}: $e\n$stack');
-        result = tr('Failed: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+        result = tr('Failed: {error}', {'error': userMessage(e)});
       }
       if (!later) _hub.log.record(a, result, noteId: noteId, title: title, steps: steps);
       if (noteId != null && onlyWhenChanged(event) && a.action != AutomationAction.prepareInk) await _hub.remember(a.id, noteId, event);
@@ -107,7 +108,7 @@ class RuleRunner {
                     event: event,
                     data: {...data, 'vars': {...varsOf(data), 'result': last}});
               } catch (e) {
-                r = tr('Failed: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+                r = tr('Failed: {error}', {'error': userMessage(e)});
               }
               lines.add('${i + 1}. $r');
               last = r;

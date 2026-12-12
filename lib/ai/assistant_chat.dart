@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -343,7 +344,7 @@ class AssistantChat extends ChangeNotifier {
       deck = FlashcardDeck(kept);
       saveCards?.call(encodeFlashcards(kept));
     } catch (e) {
-      cardError = '$e'.replaceFirst('Bad state: ', '');
+      cardError = userMessage(e);
     } finally {
       _busy = false;
       status = '';
@@ -401,7 +402,7 @@ class AssistantChat extends ChangeNotifier {
         answer.failed = !cancel.cancelled;
       }
     } catch (e) {
-      answer.text = '$e'.replaceFirst('Bad state: ', '');
+      answer.text = userMessage(e);
       answer.failed = true;
       answer.pages = const [];
     } finally {
@@ -697,7 +698,7 @@ class AssistantChat extends ChangeNotifier {
     } catch (e) {
       step
         ..state = AgentStepState.failed
-        ..result = '$e'.replaceFirst('Bad state: ', '');
+        ..result = userMessage(e);
       return 'Error in ${call.name}: ${step.result}';
     } finally {
       notifyListeners();

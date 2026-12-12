@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -127,7 +128,7 @@ class OrganiseActions {
         pdfText: pdfText,
       );
     } catch (e) {
-      result = tr('Could not sort the note: {error}', {'error': e});
+      result = tr('Could not sort the note: {error}', {'error': userMessage(e)});
     }
     if (event != null && onlyWhenChanged(event)) await _hub.remember(a.id, noteId, event);
     final to = (await _hub.notes.noteInfo(noteId))?.folderId;
@@ -184,7 +185,7 @@ class OrganiseActions {
           try {
             askNotice = await _hub.aiActions.flashcardsOf(noteId, 6);
           } catch (e) {
-            askNotice = tr('Failed: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+            askNotice = tr('Failed: {error}', {'error': userMessage(e)});
           }
           _hub.changed();
         }).catchError((Object _) {});

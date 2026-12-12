@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Offset;
@@ -774,7 +775,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
               _track(id, attempt.session ?? await sessionMade.future, invite, w.note.title);
               attempt.noteId = id;
             } catch (e) {
-              attempt.error = tr('Could not make a note of it: {error}', {'error': e});
+              attempt.error = tr('Could not make a note of it: {error}', {'error': userMessage(e)});
             }
             attempt._update();
           },
@@ -789,7 +790,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
         });
         attempt._update();
       } catch (e) {
-        attempt.error = '$e'.replaceFirst('Bad state: ', '');
+        attempt.error = userMessage(e);
         attempt._update();
       }
     }();

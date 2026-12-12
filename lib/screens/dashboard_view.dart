@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'folder_drop_strip.dart';
@@ -313,7 +314,7 @@ class _DashboardViewState extends State<DashboardView> {
       if (path == null) return;
       widget.onOpenNote(await createNoteFromPdf(widget.repository, path));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error loading PDF: {error}', {'error': e}))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error loading PDF: {error}', {'error': userMessage(e)}))));
     }
   }
 

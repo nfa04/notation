@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
@@ -180,7 +181,7 @@ abstract class ModelFilesService extends DownloadableModel {
       }
       _status = HandwritingStatus.installed;
     } catch (e) {
-      error = '$e';
+      error = userMessage(e);
       _status = HandwritingStatus.notInstalled;
       for (final f in await dir.exists() ? await dir.list().toList() : <FileSystemEntity>[]) {
         if (f.path.endsWith('.part')) await f.delete();

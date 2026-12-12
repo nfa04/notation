@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -54,7 +55,7 @@ Future<String?> installFromStore(BuildContext context, ExtensionService service,
   } on ManifestException catch (x) {
     return tr('Could not install it: {error}', {'error': x.message});
   } catch (x) {
-    return tr('Could not install it: {error}', {'error': x});
+    return tr('Could not install it: {error}', {'error': userMessage(x)});
   }
 }
 
@@ -305,7 +306,7 @@ class _ExtensionStorePageState extends State<ExtensionStorePage> {
       await widget.service.remove(e.id);
       _say(tr('Removed {name}.', {'name': name}));
     } catch (x) {
-      _say(tr('Could not remove it: {error}', {'error': x}));
+      _say(tr('Could not remove it: {error}', {'error': userMessage(x)}));
     }
   }
 

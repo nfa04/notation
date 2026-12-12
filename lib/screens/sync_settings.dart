@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
 import 'dart:async';
@@ -279,7 +280,7 @@ Future<void> showAddDeviceDialog(BuildContext context, DeviceSyncService service
       link = await service.offerLink();
     }
   } catch (e) {
-    problem = '$e'.replaceFirst('Bad state: ', '');
+    problem = userMessage(e);
   }
   if (!context.mounted) return;
   // when a device has asked and been answered, the dialog shows "Done" for a moment and closes itself
@@ -831,7 +832,7 @@ Future<bool> showConnectDialog(BuildContext context, DeviceSyncService service) 
   try {
     code = await service.startConnect();
   } catch (e) {
-    problem = '$e'.replaceFirst('Bad state: ', '');
+    problem = userMessage(e);
   }
   if (!context.mounted) return false;
   final answered = await showDialog<bool>(

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -125,7 +126,7 @@ class SyncRooms {
       _resyncTimer = Timer.periodic(hub.resync, (_) => hub.run.syncOnlinePeers());
     } catch (e) {
       syncDiag('room: could not be opened: $e');
-      hub.problemText = tr('The signalling server could not be reached: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+      hub.problemText = tr('The signalling server could not be reached: {error}', {'error': userMessage(e)});
       _reopen?.cancel();
       _reopen = Timer(const Duration(seconds: 30), () => unawaited(applyPolicy()));
     } finally {

@@ -1,3 +1,4 @@
+import 'util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:io' show Directory;
@@ -156,14 +157,14 @@ void main() async {
   // errors go to the log in a release build too (adb logcat -s flutter), and a widget that fails says why instead of going blank
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
-    if (kReleaseMode) debugPrint('${details.exceptionAsString()}\n${details.stack}');
+    if (kReleaseMode) debugPrint('${userMessage(details.exception)}\n${details.stack}');
     unawaited(ErrorLog.instance.record(details.exception, details.stack, context: details.library));
   };
   ErrorWidget.builder = (details) => Material(
         color: Colors.transparent,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Text('Something went wrong here:\n${details.exceptionAsString()}', style: const TextStyle(color: Colors.red, fontSize: 12)),
+          child: Text('Something went wrong here:\n${userMessage(details.exception)}', style: const TextStyle(color: Colors.red, fontSize: 12)),
         ),
       );
   // a future nobody waits for that fails ends up here: it is logged, and the app goes on
@@ -181,7 +182,7 @@ void main() async {
     // (the database would not open, a service would not load: say so, instead of a window that stays empty)
     debugPrint('The app could not start: $e\n$stack');
     unawaited(ErrorLog.instance.record(e, stack, context: 'start'));
-    runApp(_StartFailed(error: '$e'));
+    runApp(_StartFailed(error: userMessage(e)));
   }
 }
 

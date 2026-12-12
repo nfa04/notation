@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 
@@ -12,7 +13,7 @@ import '../nativeshare/share_model.dart';
 import 'folder_picker.dart';
 import '../style/platform_dialog.dart';
 
-String _words(Object e) => '$e'.replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
+String _words(Object e) => userMessage(e);
 
 /// "Share with a person": invite someone who has an account at the same cloud service to a note or a folder, with the right to view or to
 /// edit, and see and change who has it. What is shared is kept in step like the sync of one's own devices (see `docs/native-sharing.md`).

@@ -167,9 +167,9 @@ extension _PdfExport on _FixedPageNoteEditorState {
       // (a note closed meanwhile has nobody to tell)
       if (mounted) {
         _setLoadingPdf(false);
-        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': '$e'}))));
+        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': userMessage(e)}))));
       }
-      return '$e';
+      return userMessage(e);
     }
     return null;
   }

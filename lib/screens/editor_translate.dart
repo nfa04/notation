@@ -92,7 +92,7 @@ extension _EditorTranslate on _FixedPageNoteEditorState {
     final messenger = ScaffoldMessenger.of(context);
     if (failure != null) {
       unawaited(pdfEditor?.close().catchError((Object _) {}));
-      messenger.showSnackBar(SnackBar(content: Text.verbatim('$failure'.replaceFirst('Bad state: ', ''))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(failure))));
       return;
     }
     if (cancel.cancelled) {
@@ -159,7 +159,7 @@ extension _EditorTranslate on _FixedPageNoteEditorState {
     unawaited(pdfEditor?.close().catchError((Object _) {}));
     if (!mounted) return;
     if (failure != null) {
-      messenger.showSnackBar(SnackBar(content: Text.verbatim('$failure'.replaceFirst('Bad state: ', ''))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(failure))));
       return;
     }
     final oldFiles = {for (final f in newFiles.keys) f: oldTable!.files[f]};

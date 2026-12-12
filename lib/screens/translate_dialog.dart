@@ -6,6 +6,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'lookup_panel.dart' show translateLanguages;
 import '../style/platform_dialog.dart';
+import '../widgets/settings_link.dart';
 
 /// What was asked for: the language ([translationTargets] code), whether the original stays (the translation is put below it), and
 /// the words that stay as they are.
@@ -115,6 +116,7 @@ class _TranslateDialogState extends State<_TranslateDialog> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text('The assistant is not ready. Set up a model in the Settings first.', key: const ValueKey('translate-not-ready'), style: TextStyle(color: scheme.error)),
               ),
+            if (!widget.ready) const SettingsLink(tab: 'AI and models'),
           ],
         ]),
       ),

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -261,7 +262,7 @@ abstract class OAuthShareStorage extends ShareStorage {
       await oauth.finish(uri);
       signInProblem = null;
     } catch (e) {
-      signInProblem = '$e'.replaceFirst('Bad state: ', '');
+      signInProblem = userMessage(e);
     }
     notifyListeners();
     return true;

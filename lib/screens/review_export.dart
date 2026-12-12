@@ -1,4 +1,5 @@
 
+import '../util/user_message.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:path_provider/path_provider.dart';
@@ -44,7 +45,7 @@ Future<void> exportCardsToAnki(BuildContext context, CardRepository cards, {Note
     if (path == null) return;
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Exported {n} cards to {path}', {'n': all.length, 'path': path}))));
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not export the cards: {error}', {'error': e})), duration: const Duration(seconds: 8)));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not export the cards: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
   }
 }
 
@@ -116,7 +117,7 @@ Future<int?> importCardsFromAnki(BuildContext context, CardRepository cards) asy
   } on AnkiImportException catch (e) {
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr(e.message)), duration: const Duration(seconds: 8)));
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not import the cards: {error}', {'error': e})), duration: const Duration(seconds: 8)));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not import the cards: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
   }
   return null;
 }

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -1449,7 +1450,7 @@ class StudyPlanner extends ChangeNotifier {
         final existing = (await cal.writable()).where((c) => c.name == tr('Study')).firstOrNull;
         target = CalendarTarget.calendar((existing ?? await cal.makeCalendar(target.make!, tr('Study'))).key);
       } catch (err) {
-        errors.add(tr('The calendar could not be made: {error}', {'error': '$err'.replaceFirst('Bad state: ', '')}));
+        errors.add(tr('The calendar could not be made: {error}', {'error': userMessage(err)}));
         target = const CalendarTarget.none();
       }
     } else if (target.make != null) {
@@ -1476,7 +1477,7 @@ class StudyPlanner extends ChangeNotifier {
       try {
         return (id: await cal.create(key, _event(e, s.session, s.title, uid: '$taskId-session')), target: key);
       } catch (err) {
-        errors.add('$err'.replaceFirst('Bad state: ', ''));
+        errors.add(userMessage(err));
         return (id: null, target: null);
       }
     }

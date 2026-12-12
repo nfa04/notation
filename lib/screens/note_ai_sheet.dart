@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -158,7 +159,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       _stale[kind] = false;
       if (mounted) _show(kind);
     } catch (e) {
-      if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _problem = userMessage(e));
     } finally {
       if (mounted) setState(() => _working = null);
     }
@@ -395,7 +396,7 @@ class _SlidesViewState extends State<_SlidesView> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Successfully exported to {path}', {'path': path}))));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim('$e')));
+      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

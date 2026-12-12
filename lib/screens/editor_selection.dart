@@ -767,13 +767,13 @@ extension _EditorSelection on _FixedPageNoteEditorState {
         messenger.showSnackBar(SnackBar(
           content: Text.verbatim(hw.status == HandwritingStatus.installed
               ? tr('The {what} model is ready. Select the writing again to convert it.', {'what': tr(what)})
-              : tr('Could not download the model: {error}', {'error': hw.error})),
+              : tr('Could not download the model: {error}', {'error': userMessage(hw.error!)})),
         ));
         return;
       }
       if (hw.status != HandwritingStatus.installed) {
         messenger.showSnackBar(
-          SnackBar(content: Text.verbatim(tr('Could not download the model: {error}', {'error': hw.error}))),
+          SnackBar(content: Text.verbatim(tr('Could not download the model: {error}', {'error': userMessage(hw.error!)}))),
         );
         return;
       }

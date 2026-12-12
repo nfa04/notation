@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
 
@@ -39,7 +40,7 @@ Future<void> saveNoteAsFile(
     if (path == null) return; // cancelled
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Saved "{title}" as a file', {'title': title.isEmpty ? tr('Untitled') : title}))));
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not save the note as a file: {error}', {'error': e})), duration: const Duration(seconds: 8)));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not save the note as a file: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
   }
 }
 
@@ -64,9 +65,9 @@ Future<String?> openNoteFile(BuildContext context, NoteFileService files, {Strin
     ));
     return result.noteId;
   } on NoteFileException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim('$e'), duration: const Duration(seconds: 8)));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(e)), duration: const Duration(seconds: 8)));
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not open the file: {error}', {'error': e})), duration: const Duration(seconds: 8)));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not open the file: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
   }
   return null;
 }

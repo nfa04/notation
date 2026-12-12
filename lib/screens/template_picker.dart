@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -23,7 +24,7 @@ Future<String?> newNoteFromTemplate(BuildContext context, TemplateService templa
     if (id == null) messenger.showSnackBar(SnackBar(content: Text('That template could not be opened')));
     return id;
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the note: {error}', {'error': e}))));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the note: {error}', {'error': userMessage(e)}))));
     return null;
   }
 }

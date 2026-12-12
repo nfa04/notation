@@ -262,7 +262,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       if (mounted) {
         ScaffoldMessenger.of(
           context
-        ).showSnackBar(SnackBar(content: Text.verbatim(tr('Error loading PDF: {error}', {'error': e}))));
+        ).showSnackBar(SnackBar(content: Text.verbatim(tr('Error loading PDF: {error}', {'error': userMessage(e)}))));
       }
     }
   }

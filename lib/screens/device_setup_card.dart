@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart' show OrtProvider;
 import 'package:material_symbols_icons/symbols.dart';
@@ -103,7 +104,7 @@ class _DeviceSetupCardState extends State<DeviceSetupCard> {
     try {
       await work();
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = userMessage(e));
     } finally {
       if (mounted) setState(() => _working = false);
       await _read();

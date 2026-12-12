@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -103,7 +104,7 @@ class _MagicExtensionDialogState extends State<MagicExtensionDialog> {
     } catch (e) {
       if (!mounted || cancel.cancelled) return;
       setState(() {
-        _failure = '$e'.replaceFirst('Bad state: ', '');
+        _failure = userMessage(e);
         _stage = previous == null ? _Stage.asking : _Stage.reading;
       });
     }
@@ -120,7 +121,7 @@ class _MagicExtensionDialogState extends State<MagicExtensionDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _failure = tr('Could not install it: {error}', {'error': '$e'});
+          _failure = tr('Could not install it: {error}', {'error': userMessage(e)});
         });
       }
     }

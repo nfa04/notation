@@ -1,4 +1,5 @@
 
+import '../util/user_message.dart';
 import '../app_services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -1166,7 +1167,7 @@ class _TellerPlanState extends State<_TellerPlan> {
       await widget.service.precompileEncoder();
       if (mounted) setState(() => _done = true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = userMessage(e));
     } finally {
       if (mounted) setState(() => _working = false);
     }

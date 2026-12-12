@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 
@@ -95,7 +96,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
       if (mounted) setState(() => _packs = packs);
       await _pickPack(packs.where((x) => x.library == pack.library).firstOrNull ?? pack); // (it is what they came for)
     } catch (e) {
-      if (mounted) setState(() => _downloadError = '$e');
+      if (mounted) setState(() => _downloadError = userMessage(e));
     } finally {
       if (mounted) setState(() => _downloading = null);
     }
@@ -119,7 +120,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
         }
       }, () => _stopPreparing);
     } catch (e) {
-      if (mounted) setState(() => _prepareError = '$e');
+      if (mounted) setState(() => _prepareError = userMessage(e));
     } finally {
       if (mounted) setState(() => _preparing = false);
       await _loadPlans();
@@ -145,7 +146,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
       final lines = await onnxAcceleratorCheck();
       if (mounted) setState(() => _checked = lines);
     } catch (e) {
-      if (mounted) setState(() => _checked = ['$e']);
+      if (mounted) setState(() => _checked = [userMessage(e)]);
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -161,7 +162,7 @@ class _AccelerationSettingsState extends State<AccelerationSettings> {
       final lines = await widget.benchmark!();
       if (mounted) setState(() => _timed = lines);
     } catch (e) {
-      if (mounted) setState(() => _timeError = '$e');
+      if (mounted) setState(() => _timeError = userMessage(e));
     } finally {
       if (mounted) setState(() => _timing = false);
     }

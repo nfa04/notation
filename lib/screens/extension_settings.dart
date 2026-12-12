@@ -1,4 +1,5 @@
 
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
 import 'package:file_picker/file_picker.dart';
@@ -75,7 +76,7 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
     } on ManifestException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': e.message}))));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': e}))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': userMessage(e)}))));
     }
   }
 

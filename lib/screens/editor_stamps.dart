@@ -38,7 +38,7 @@ extension _EditorStamps on _FixedPageNoteEditorState {
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(tr('Saved as a stamp.'))));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not save the stamp: {error}', {'error': e}))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not save the stamp: {error}', {'error': userMessage(e)}))));
     }
   }
 

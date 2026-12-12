@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
@@ -281,6 +282,7 @@ import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
+import '../widgets/needs_model.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_selection.dart';
@@ -450,7 +452,7 @@ Future<ClipboardContent> readSystemClipboard({void Function(String problem)? onP
     debugPrint('reading $what from the clipboard failed: $e');
     onProblem?.call(e is MissingPluginException
         ? tr('The clipboard plugin is not part of this running copy of the app yet: stop it and start it again (a full rebuild).')
-        : tr('The clipboard could not be read: {error}', {'error': e}));
+        : tr('The clipboard could not be read: {error}', {'error': userMessage(e)}));
   }
 
   try {
@@ -833,7 +835,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         await File(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png')).writeAsBytes(bytes);
       }
     } catch (e) {
-      return tr('Could not save the pictures: {error}', {'error': e});
+      return tr('Could not save the pictures: {error}', {'error': userMessage(e)});
     }
     return trCount(pages.length, 'Saved 1 picture in {dir}', 'Saved {n} pictures in {dir}').replaceAll('{dir}', dir);
   }
@@ -2074,7 +2076,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             d.dispose();
           }
           opened.clear();
-          warning = '$e';
+          warning = userMessage(e);
           table = null;
           pdfPath = null;
         }
@@ -2085,7 +2087,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         try {
           doc = NotePdfDocument.single(await openPdfFile(pdfPath));
         } catch (e) {
-          warning = tr('The PDF of this note could not be opened: {error}', {'error': e});
+          warning = tr('The PDF of this note could not be opened: {error}', {'error': userMessage(e)});
           pdfPath = null;
         }
       }
@@ -2405,7 +2407,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (_saveFailures == 1) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 30),
-        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': e})),
+        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': userMessage(e)})),
         action: SnackBarAction(label: tr('Try now'), onPressed: () => unawaited(_saveNow())),
       ));
     }

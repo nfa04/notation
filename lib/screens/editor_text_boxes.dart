@@ -59,7 +59,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
         return;
       } catch (e) {
         debugPrint('pasting a picture failed: $e');
-        _clipboardProblem(tr('The picture could not be added: {error}', {'error': e}));
+        _clipboardProblem(tr('The picture could not be added: {error}', {'error': userMessage(e)}));
       }
     }
     final text = content.text;

@@ -27,10 +27,10 @@ extension _EditorMarkdownExport on _FixedPageNoteEditorState {
         ),
       ));
     } catch (e) {
-      _exportError = '$e';
+      _exportError = userMessage(e);
       if (mounted) {
         _setLoadingPdf(false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not export the document: {error}', {'error': e}))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not export the document: {error}', {'error': userMessage(e)}))));
       }
     }
   }

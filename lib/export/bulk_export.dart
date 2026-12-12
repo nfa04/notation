@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -168,7 +169,7 @@ class BulkExporter {
           }
         } catch (e) {
           debugPrint('[export] note ${item.id} could not be exported: $e');
-          failed.add('$shown: $e');
+          failed.add('$shown: ${userMessage(e)}');
         }
         done++;
         progress?.call(done, items.length);
