@@ -533,6 +533,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_diagramFromDrawing()),
                     ),
+                  if (_selection.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('link-from-ink'),
+                      icon: Icon(Symbols.link, color: _selection.any((s) => s.inkLink != null) ? Theme.of(context).colorScheme.primary : null),
+                      tooltip: tr('Link to a note, page or web address'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_linkSelection()),
+                    ),
                   if (_mayMakeTableFromInk)
                     IconButton(
                       key: const ValueKey('table-from-ink'),
@@ -669,7 +677,13 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                     onDragStart: _startStrokeDrag,
                     // (the frame covers what is under it: Shift picks that, to add it or take it out)
                     onTapUp: (d) {
-                      if (_addingToSelection) _shiftTapAt(pageIndex, r.topLeft + d.localPosition);
+                      if (_addingToSelection) {
+                        _shiftTapAt(pageIndex, r.topLeft + d.localPosition);
+                        return;
+                      }
+                      // (selected ink that is a link opens it)
+                      final link = _inkLinkAtPoint(pageIndex, r.topLeft + d.localPosition);
+                      if (link != null) unawaited(_openInkLink(link));
                     },
                     child: box,
                   ),

@@ -16,6 +16,7 @@ import '../markdown/markdown_pdf.dart';
 import '../markdown/math_images.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
+import '../models/ink_link.dart';
 import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
@@ -412,6 +413,14 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
             );
           }),
         ),
+      // handwriting that is a link to a web address is one in the PDF too (a link to a note or a page has nothing to point at there)
+      for (final (box, link) in inkLinkRects(strokes))
+        if (link.webAddress != null)
+          pw_widgets.Positioned(
+            left: box.left,
+            top: box.top,
+            child: pw_widgets.UrlLink(destination: link.webAddress.toString(), child: pw_widgets.SizedBox(width: math.max(1, box.width), height: math.max(1, box.height))),
+          ),
       // (the parts that lie over those by their layers)
       for (final part in stacking.above) ...switch (part.kind) {
         StackKind.picture => picturesOf([for (final p in pictures) if (scene.layers.indexOf(p.$1.layer) == part.layer) p]),

@@ -16,6 +16,7 @@ import '../models/rich_text.dart';
 import '../models/bezier.dart';
 import '../models/brush_desc.dart';
 import '../models/gradient.dart';
+import '../models/ink_link.dart';
 import '../models/stroke_label.dart';
 import '../models/layers.dart';
 import '../audio/sound_marks.dart';
@@ -612,6 +613,11 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       for (final s in list)
         if (s.gradient != null && s.fill != null && s.points.length >= 2) s.id: s.gradient!.encode(),
   };
+  final strokeInkLinks = <String, Object?>{
+    for (final list in n.strokes.values)
+      for (final s in list)
+        if (s.inkLink != null && s.points.length >= 2) s.id: s.inkLink!.encode(),
+  };
   final strokeLabels = <String, Object?>{
     for (final list in n.strokes.values)
       for (final s in list)
@@ -668,6 +674,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       if (strokeCurves.isNotEmpty) 'curves': strokeCurves,
       if (strokeGradients.isNotEmpty) 'gradients': strokeGradients,
       if (strokeLabels.isNotEmpty) 'labels': strokeLabels,
+      if (strokeInkLinks.isNotEmpty) 'inkLinks': strokeInkLinks,
     },
     'textBoxes': [
       for (final e in n.textBoxes.entries)
@@ -976,8 +983,8 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
         }
       }
     }
-    final groups = _mapOf(strokesInfo['groups']), curves = _mapOf(strokesInfo['curves']), gradients = _mapOf(strokesInfo['gradients']), labels = _mapOf(strokesInfo['labels']);
-    if (groups.isNotEmpty || curves.isNotEmpty || gradients.isNotEmpty || labels.isNotEmpty) {
+    final groups = _mapOf(strokesInfo['groups']), curves = _mapOf(strokesInfo['curves']), gradients = _mapOf(strokesInfo['gradients']), labels = _mapOf(strokesInfo['labels']), inkLinks = _mapOf(strokesInfo['inkLinks']);
+    if (groups.isNotEmpty || curves.isNotEmpty || gradients.isNotEmpty || labels.isNotEmpty || inkLinks.isNotEmpty) {
       for (final list in note.strokes.values) {
         for (final s in list) {
           final g = groups[s.id];
@@ -988,6 +995,8 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
           if (gd is String) s.gradient = FillGradient.decode(gd);
           final lb = labels[s.id];
           if (lb is String) s.label = StrokeLabel.decode(lb);
+          final il = inkLinks[s.id];
+          if (il is String) s.inkLink = InkLink.decode(il);
         }
       }
     }

@@ -1,6 +1,8 @@
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../l10n/language.dart' show tr;
 import '../markdown/note_embeds.dart';
+import '../models/ink_link.dart';
 
 /// Where another note refers to a note.
 class Backlink {
@@ -82,6 +84,19 @@ class LinkRepository {
       final m = pattern.firstMatch(r['text'] as String) ?? wiki.firstMatch(r['text'] as String);
       if (m == null) continue;
       out.add(Backlink(noteId: r['id'] as String, title: r['title'] as String, page: null, snippet: snippetAround(r['text'] as String, m), linked: true));
+    }
+    // handwriting that was made a link to the note (see `ink_link.dart`): one place for each page
+    final inkRows = await _db.rawQuery('''
+      SELECT s.note_id AS id, n.title AS title, s.page_index AS page, s.ink_link AS link
+      FROM strokes s JOIN notes n ON n.id = s.note_id
+      WHERE s.ink_link LIKE ? ESCAPE '\\' AND n.deleted_at IS NULL AND n.lock_mode = 0 AND s.note_id != ?
+      ORDER BY n.updated_at DESC, s.page_index, s.id
+    ''', ['%"n":"${_escape(noteId)}"%', noteId]);
+    final seen = <String>{};
+    for (final r in inkRows) {
+      final link = InkLink.decode(r['link'] as String?);
+      if (link == null || link.kind != InkLinkKind.note || link.noteId != noteId || !seen.add('${r['id']}/${r['page']}')) continue;
+      out.add(Backlink(noteId: r['id'] as String, title: r['title'] as String, page: r['page'] as int, snippet: tr('Handwriting that links here'), linked: true));
     }
     return out;
   }

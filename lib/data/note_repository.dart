@@ -12,6 +12,7 @@ import '../models/connector.dart';
 import '../models/image_item.dart';
 import '../models/bezier.dart';
 import '../models/gradient.dart';
+import '../models/ink_link.dart';
 import '../models/stroke_label.dart';
 import '../models/layers.dart';
 import '../models/page_background.dart';
@@ -607,6 +608,7 @@ class NoteRepository {
         curve: CurvedPath.decode(s['curve'] as String?),
         gradient: FillGradient.decode(s['gradient'] as String?),
         label: StrokeLabel.decode(s['label'] as String?),
+        inkLink: InkLink.decode(s['ink_link'] as String?),
       );
       final pressure = s['pressure'] as Uint8List?;
       if (pressure != null && pressure.length == stroke.points.length) stroke.pressures = List.of(pressure);
@@ -1000,6 +1002,7 @@ class _StrokeWrite {
         'curve': stroke.curve?.encode(),
         'gradient': stroke.gradient?.encode(),
         'label': stroke.label?.encode(),
+        'ink_link': stroke.inkLink?.encode(),
       };
 }
 

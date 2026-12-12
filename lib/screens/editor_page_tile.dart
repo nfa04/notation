@@ -532,6 +532,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             ),
             _inkFindOverlay(pageIndex),
             _followOverlay(pageIndex),
+            _inkLinkOverlay(pageIndex),
             ?_pdfFileLabel(pageIndex),
 
             // Z-INDEX 2: Selectable Text Layer with Unrestricted Double-Tap Detection
@@ -719,6 +720,12 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       if (i >= 0) setState(() => _toggleInSelection(pageIndex, stroke: strokes[i]));
                       return;
                     }
+                    // (ink that is a link opens it; to select it, lasso it in the draw mode)
+                    final link = _inkLinkAtPoint(pageIndex, e.localPosition);
+                    if (link != null) {
+                      unawaited(_openInkLink(link));
+                      return;
+                    }
                     if (i >= 0) unawaited(_jumpSoundTo(strokes[i].id));
                     if (i < 0 &&
                         _selection.isEmpty &&
@@ -757,6 +764,17 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: (event) {
                   if (_xform != null) return; // (a free transform is going on: the pen draws nothing)
+                  // a finger that does not write (it scrolls) taps linked ink to open it; so does a click with Ctrl or Command
+                  if (!_drawsWith(event) && event.kind == PointerDeviceKind.touch && _inkLinkAtPoint(pageIndex, event.localPosition) != null) {
+                    _inkLinkTap = (pointer: event.pointer, at: event.localPosition, time: DateTime.now(), page: pageIndex);
+                  }
+                  if (event.kind == PointerDeviceKind.mouse && (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed)) {
+                    final link = _inkLinkAtPoint(pageIndex, event.localPosition);
+                    if (link != null) {
+                      unawaited(_openInkLink(link));
+                      return;
+                    }
+                  }
                   if (!_drawsWith(event)) return;
                   if (event.kind == PointerDeviceKind.touch && (_touches.isNotEmpty || _touchGesture)) return; // (a second finger: the two scroll)
                   if (event.kind == PointerDeviceKind.mouse && (event.buttons & kMiddleMouseButton) != 0) return; // (it moves the canvas)
@@ -954,6 +972,15 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                 },
                 onPointerUp: (event) {
+                  final linkTap = _inkLinkTap;
+                  if (linkTap != null && linkTap.pointer == event.pointer) {
+                    _inkLinkTap = null;
+                    final link = _inkLinkAtPoint(linkTap.page, linkTap.at);
+                    if (link != null && (event.localPosition - linkTap.at).distance < 10 && DateTime.now().difference(linkTap.time) < const Duration(milliseconds: 400)) {
+                      unawaited(_openInkLink(link));
+                      return;
+                    }
+                  }
                   if (event.kind == PointerDeviceKind.touch && _touchGesture) return;
                   if (event.pointer == _pickPointer) {
                     _stylusDown = false;

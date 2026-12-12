@@ -177,6 +177,7 @@ import '../models/canvas_view.dart';
 import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
+import '../models/ink_link.dart';
 import '../models/ink_table.dart';
 import '../models/neaten_ink.dart';
 import 'audio_controller.dart';
@@ -355,6 +356,7 @@ part 'editor_board.dart';
 part 'editor_semantics.dart';
 part 'editor_math_hint.dart';
 part 'editor_ink_table.dart';
+part 'editor_ink_link.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
