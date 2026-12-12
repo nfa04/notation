@@ -157,6 +157,7 @@ import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart' show strokeBounds;
 import '../ink/ink_prefetcher.dart';
 import '../ink/ink_recognizer.dart';
+import '../ink/fast_ink.dart';
 import '../ink/ink_predictor.dart';
 import '../ink/ink_spelling.dart';
 import '../ink/math_marks.dart';
@@ -1461,6 +1462,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// Guesses where the pen goes next, for the line being drawn (null when none is: see [_startPredictor]).
   InkPredictor? _predictor;
+
+  /// Whether the line being drawn is drawn by the native front-buffered layer of Android (the setting "Fast ink", `fast_ink.dart`)
+  /// instead of by Flutter.
+  bool _fastInkLine = false;
 
   /// The guides: an overlay (thirds...), the vanishing points of a perspective drawing (as parts of the page, so that they are the same on
   /// every page), a ruler or set square on one page, whether lines follow them, and what the line being drawn follows.

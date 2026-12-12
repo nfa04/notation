@@ -56,13 +56,14 @@ class StylusSettings extends ChangeNotifier {
   static const _kTilt = 'stylus_tilt';
   static const _kPredict = 'stylus_predict';
   static const _kPredictFrames = 'stylus_predict_frames';
+  static const _kFastInk = 'stylus_fast_ink';
 
   final SettingsRepository? _settings;
 
   StylusSettings(SettingsRepository this._settings);
 
   /// Remembers nothing: for tests and previews.
-  StylusSettings.inMemory({bool pressure = true, double sensitivity = 0.6, BarrelAction barrel = BarrelAction.erase, FingerMode fingers = FingerMode.auto, bool hoverRing = true, double curve = 0, double tilt = 0, bool predict = true, double predictFrames = 1.5})
+  StylusSettings.inMemory({bool pressure = true, double sensitivity = 0.6, BarrelAction barrel = BarrelAction.erase, FingerMode fingers = FingerMode.auto, bool hoverRing = true, double curve = 0, double tilt = 0, bool predict = true, double predictFrames = 1.5, bool fastInk = false})
       : _settings = null,
         _pressure = pressure,
         _sensitivity = sensitivity,
@@ -72,7 +73,8 @@ class StylusSettings extends ChangeNotifier {
         _curve = curve,
         _tilt = tilt,
         _predict = predict,
-        _predictFrames = predictFrames;
+        _predictFrames = predictFrames,
+        _fastInk = fastInk;
 
   bool _pressure = true;
   double _sensitivity = 0.6;
@@ -83,6 +85,11 @@ class StylusSettings extends ChangeNotifier {
   double _tilt = 0;
   bool _predict = true;
   double _predictFrames = 1.5;
+  bool _fastInk = false;
+
+  /// Android only, a test: the line being written is drawn by a native layer that is front buffered (see `fast_ink.dart`) instead of
+  /// by Flutter. Off unless asked for.
+  bool get fastInk => _fastInk;
 
   /// The line is shown a little ahead of the pen (a guess, drawn only while the pen moves) so that it trails the tip less.
   bool get predict => _predict;
@@ -134,6 +141,7 @@ class StylusSettings extends ChangeNotifier {
     _tilt = (double.tryParse(await s.get(_kTilt) ?? '') ?? 0).clamp(0.0, 1.0);
     _predict = await s.get(_kPredict) != '0';
     _predictFrames = (double.tryParse(await s.get(_kPredictFrames) ?? '') ?? 1.5).clamp(0.0, 2.0);
+    _fastInk = await s.get(_kFastInk) == '1';
   }
 
   Future<void> _put(String key, String value) async {
@@ -184,5 +192,10 @@ class StylusSettings extends ChangeNotifier {
   Future<void> setPredictFrames(double v) {
     _predictFrames = v.clamp(0.0, 2.0);
     return _put(_kPredictFrames, '$_predictFrames');
+  }
+
+  Future<void> setFastInk(bool v) {
+    _fastInk = v;
+    return _put(_kFastInk, v ? '1' : '0');
   }
 }

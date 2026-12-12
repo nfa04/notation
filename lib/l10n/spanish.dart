@@ -5634,4 +5634,6 @@ const spanishTexts = <String, String>{
   'Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.': 'Cuenta los átomos de cada elemento a ambos lados, y la carga, y cambia los coeficientes (no las fórmulas) hasta que coincidan.',
   'The equation is not balanced': 'La ecuación no está equilibrada',
   'Balanced:': 'Equilibrada:',
+  'Fast ink on Android (test)': 'Tinta rápida en Android (prueba)',
+  'The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.': 'La línea que se está escribiendo la dibuja una capa nativa más cercana a la pantalla, para menos retardo. Solo para el bolígrafo simple, sin regla, simetría ni estabilizador; todo lo demás se dibuja como siempre.',
 };
