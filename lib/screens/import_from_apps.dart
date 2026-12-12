@@ -16,12 +16,14 @@ import '../data/tag_repository.dart';
 import '../import/goodnotes_import.dart';
 import '../import/import_source.dart';
 import '../import/importer.dart';
+import '../import/pptx_import.dart';
+import '../pdf/pdf_stand_in_fonts.dart' show loadStandInFonts;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/platform_dialog.dart';
 import 'note_file_actions.dart' show pickerFilter;
 
-enum _From { obsidianFolder, obsidianZip, notion, goodnotes }
+enum _From { obsidianFolder, obsidianZip, notion, goodnotes, powerpoint }
 
 /// An importer an extension brings: chosen in the same list as the built-in ones.
 typedef _Ext = ({InstalledExtension extension, ExtensionImporter importer});
@@ -53,6 +55,8 @@ Future<void> showImportFromApps(
                 'In Notion: Settings, Export all workspace content, Markdown & CSV. Pick the zip you get.', _From.notion),
             _option(context, const ValueKey('import-goodnotes'), Symbols.picture_as_pdf, 'GoodNotes: PDFs or a .goodnotes file',
                 'In GoodNotes: Share, Export as PDF. Handwriting stays as it looks. A .goodnotes file can only give its PDFs.', _From.goodnotes),
+            _option(context, const ValueKey('import-powerpoint'), Symbols.slideshow, 'PowerPoint: lecture slides (.pptx)',
+                'Every slide becomes a page you can write on, with its text searchable. Speaker notes go into the written document of the note.', _From.powerpoint),
             for (final b in bringing)
               ListTile(
                 key: ValueKey('import-ext-${b.extension.id}-${b.importer.id}'),
@@ -179,6 +183,16 @@ Future<void> showImportFromApps(
           notices.add(tr('What is written by hand in "{name}" is in a format that cannot be read. Only its PDF pages were taken; to keep the handwriting, export the notebook as a PDF in GoodNotes.', {'name': file.name}));
         }
         await run(() async => (await importPdfs(pdfs: pdfs, repository: repository, onProgress: onProgress))..notices.addAll(notices));
+      case _From.powerpoint:
+        final picked = await FilePicker.pickFiles(
+          dialogTitle: 'Pick the PowerPoint files',
+          type: pickerFilter(const ['pptx']).type,
+          allowedExtensions: pickerFilter(const ['pptx']).extensions,
+        );
+        if (picked.isEmpty || !context.mounted) return;
+        final decks = <({String name, Uint8List bytes})>[for (final f in picked) (name: f.name, bytes: await f.readAsBytes())];
+        final fonts = await loadStandInFonts();
+        await run(() => importPptxFiles(files: decks, repository: repository, fonts: fonts, onProgress: onProgress));
     }
     if (report != null && context.mounted) await showImportReport(context, report!, onOpenNote);
   } on FormatException catch (e) {
