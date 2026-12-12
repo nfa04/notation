@@ -151,7 +151,7 @@ void main() {
           if (f.evaluate().isEmpty) continue; // (a tool that is switched off by default)
           expect(f, upright ? findsWidgets : findsOneWidget, reason: key);
         }
-        for (final tip in ['Eraser (drawings only)', 'Lasso: draw around drawings, text boxes and pictures to select them', 'Highlighter (see-through, in the chosen color)']) {
+        for (final tip in ['Eraser (drawings only)', 'Lasso: draw around drawings, text boxes and pictures to select them', 'Highlighter (see-through, in the chosen colour)']) {
           expect(find.byTooltip(tip, skipOffstage: false), upright ? findsWidgets : findsOneWidget, reason: tip);
         }
         // the page keeps its room

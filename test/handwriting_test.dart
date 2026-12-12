@@ -196,7 +196,7 @@ void main() {
       final failing = service(g: glm(download: (_, _, _) async => throw const SocketException('offline')));
       await failing.install();
       expect(failing.status, HandwritingStatus.notInstalled);
-      expect(failing.error, contains('offline'));
+      expect(failing.error, contains('internet connection'));
     });
 
     test('reads two lines (the pieces of a line are put together)', () async {

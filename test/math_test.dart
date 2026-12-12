@@ -181,7 +181,7 @@ void main() {
       );
       await failing.install();
       expect(failing.status, HandwritingStatus.notInstalled);
-      expect(failing.error, contains('offline'));
+      expect(failing.error, contains('internet connection'));
       expect(Directory('${dir.path}/m').listSync(), isEmpty);
     });
 

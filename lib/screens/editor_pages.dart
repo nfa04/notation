@@ -732,8 +732,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
       top: 12,
       child: Material(
         key: ValueKey('page-controls-$page'),
-        elevation: 3,
-        borderRadius: BorderRadius.circular(_pageSideWidth / 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_pageSideWidth / 2), side: BorderSide(color: scheme.outlineVariant)),
         color: scheme.surface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),

@@ -231,7 +231,7 @@ void main() {
       await service.load();
       await service.setOn(service.packs.first.language, true);
       expect(service.active, isFalse);
-      expect(service.packs.first.error, contains('offline'));
+      expect(service.packs.first.error, contains('internet connection'));
     });
   });
 

@@ -102,6 +102,8 @@ void main() {
 
     await tester.longPress(find.text('Alpha'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Select').last);
+    await tester.pumpAndSettle();
     expect(find.text('1 note selected'), findsOneWidget);
     await tester.tap(find.text('Beta'));
     await tester.pumpAndSettle();

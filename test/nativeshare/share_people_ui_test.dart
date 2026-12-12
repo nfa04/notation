@@ -114,11 +114,15 @@ void main() {
     expect(hub.grants.values.single['bob']!.role, ShareRole.editor);
 
     await tester.tap(find.byKey(const ValueKey('share-remove-bob')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete')));
     await settle(tester);
     expect(find.byKey(const ValueKey('share-recipient-bob')), findsNothing);
     expect(hub.grants.values.single, isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('share-stop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete')));
     await settle(tester);
     expect(find.byKey(const ValueKey('share-stop')), findsNothing);
     expect(svc.shares, isEmpty);
