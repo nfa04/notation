@@ -13,6 +13,7 @@ import 'block_svg.dart';
 import 'markdown_formatting.dart' show settledText;
 import 'markdown_parser.dart';
 import 'markdown_pdf.dart';
+import 'pdf_text_fonts.dart';
 import 'math_images.dart';
 
 /// The written document as files for other programs: a PDF cut into pages (with what the document says its pages have at the top
@@ -70,7 +71,8 @@ Future<Uint8List> documentPdf(
   Map<String, BlockPicture> blockPictures = const {},
 }) async {
   final settings = documentSettings(parseMarkdown(controller.text));
-  final small = pw_widgets.TextStyle(fontSize: fontSize * 0.75, color: pw.PdfColors.grey700);
+  await PdfTextFonts.load();
+  final small = pdfTextStyle(null).copyWith(fontSize: fontSize * 0.75, color: pw.PdfColors.grey700);
   pw_widgets.Widget? edge(String? template, pw_widgets.Context context, {required bool top}) {
     if (template == null || template.trim().isEmpty) return null;
     return pw_widgets.Container(

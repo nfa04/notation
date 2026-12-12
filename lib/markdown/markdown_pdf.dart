@@ -10,6 +10,7 @@ import 'markdown_parser.dart';
 import 'block_svg.dart';
 import 'code_highlight.dart';
 import 'math_images.dart';
+import 'pdf_text_fonts.dart';
 
 /// Markdown as one PDF widget per block, mirroring [MarkdownView]. Separate
 /// widgets let a `MultiPage` break the text between blocks.
@@ -27,7 +28,7 @@ List<pw_widgets.Widget> markdownBlocksToPdf(RichInlineTextController controller,
     Map<String, Uint8List> pictures = const {},
     Map<String, BlockPicture> blockPictures = const {},
     double maxPictureWidth = 450}) {
-  final base = pw_widgets.TextStyle(fontSize: fontSize, lineSpacing: fontSize * 0.2, color: color);
+  final base = pdfTextStyle(null).copyWith(fontSize: fontSize, lineSpacing: fontSize * 0.2, color: color);
   final blocks = parseMarkdown(controller.text);
   final notes = footnoteNumbers(blocks);
   final named = documentStyles(blocks);
@@ -135,6 +136,7 @@ List<pw_widgets.Widget> markdownBlocksToPdf(RichInlineTextController controller,
       final font = _segmentFont(look.font);
       style = style.copyWith(
         font: font.font,
+        fontFallback: font.fontFallback.isEmpty ? null : font.fontFallback,
         fontBold: font.fontBold,
         fontItalic: font.fontItalic,
         fontBoldItalic: font.fontBoldItalic,
@@ -171,7 +173,7 @@ List<pw_widgets.Widget> markdownBlocksToPdf(RichInlineTextController controller,
       );
     }
     if (b.type == MdBlockType.code) {
-      final mono = pw_widgets.TextStyle(font: pw_widgets.Font.courier(), fontSize: fontSize * 0.85);
+      final mono = pdfTextStyle('Mono').copyWith(fontSize: fontSize * 0.85);
       return pw_widgets.Container(
         width: double.infinity,
         margin: pw_widgets.EdgeInsets.symmetric(vertical: fontSize * 0.3),
@@ -304,20 +306,8 @@ pw_widgets.Widget markdownToPdf(RichInlineTextController controller, double font
 
 /// The PDF's own fonts for a font of [documentFonts] (they take the same room as the ones on screen); the usual one for null.
 pw_widgets.TextStyle _segmentFont(String? font) => switch (font) {
-      'Serif' => pw_widgets.TextStyle(
-          font: pw_widgets.Font.times(),
-          fontBold: pw_widgets.Font.timesBold(),
-          fontItalic: pw_widgets.Font.timesItalic(),
-          fontBoldItalic: pw_widgets.Font.timesBoldItalic()),
-      'Mono' => pw_widgets.TextStyle(
-          font: pw_widgets.Font.courier(),
-          fontBold: pw_widgets.Font.courierBold(),
-          fontItalic: pw_widgets.Font.courierOblique(),
-          fontBoldItalic: pw_widgets.Font.courierBoldOblique()),
-      'Sans' || 'DejaVu Sans' => pw_widgets.TextStyle(
-          font: pw_widgets.Font.helvetica(),
-          fontBold: pw_widgets.Font.helveticaBold(),
-          fontItalic: pw_widgets.Font.helveticaOblique(),
-          fontBoldItalic: pw_widgets.Font.helveticaBoldOblique()),
+      'Serif' => pdfTextStyle('Serif'),
+      'Mono' => pdfTextStyle('Mono'),
+      'Sans' || 'DejaVu Sans' => pdfTextStyle(null),
       _ => const pw_widgets.TextStyle(),
     };
