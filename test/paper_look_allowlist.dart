@@ -7,7 +7,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/accessibility_settings.dart': 1,
     'lib/screens/account_panel.dart': 3,
     'lib/screens/ask_card.dart': 1,
-    'lib/screens/assistant_panel.dart': 17,
+    'lib/screens/assistant_panel.dart': 16,
     'lib/screens/audio_panel.dart': 2,
     'lib/screens/automations_view.dart': 2,
     'lib/screens/caldav_settings_screen.dart': 1,
