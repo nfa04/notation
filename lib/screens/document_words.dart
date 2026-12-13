@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:flutter/material.dart';
@@ -27,6 +26,9 @@ class DocumentWordReader {
   final Map<InlineSpan, List<_Line>> _known = Map.identity();
   double _width = -1;
 
+  /// The last [read] stopped for want of time: asking again goes on.
+  bool unfinished = false;
+
   /// The words of the document that [view] (built in [context]) shows, on the page, or null when [budget] was not enough to read all of
   /// it (asking again goes on where this stopped). [edges] are where the sheets end (the first is 0), down from the top of the text,
   /// [origin] is where the text begins on the page, [step] how far apart the sheets are.
@@ -40,6 +42,7 @@ class DocumentWordReader {
     required double pageHeight,
     required Duration budget,
   }) {
+    unfinished = false;
     final texts = <int, RenderParagraph>{};
     void look(Element e) {
       if (e.widget.key case LivePieceKey(:final value) when e.renderObject is RenderParagraph) {
@@ -90,6 +93,7 @@ class DocumentWordReader {
       if (clock.elapsed > budget && i != order.last) {
         // (kept for the next time: what was read is not read again)
         _known.addAll(kept);
+        unfinished = true;
         return null;
       }
     }

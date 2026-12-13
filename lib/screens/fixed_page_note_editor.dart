@@ -57,7 +57,9 @@ import '../citations/cite_picker.dart';
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
 import '../citations/citation_document.dart';
-import '../markdown/markdown_parser.dart' show MdRun, parseMarkdown, withoutParagraphFormats;
+import '../markdown/markdown_parser.dart' show MdMarkup, MdMarkupKind, MdRun, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/document_dialogs.dart' show showCommentDialog;
+import 'document_words.dart';
 import '../citations/citation_library_screen.dart';
 import '../citations/citation_style.dart';
 import '../citations/lookup.dart';
@@ -281,6 +283,7 @@ import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
 
 part 'editor_pdf_export.dart';
+part 'editor_document_words.dart';
 part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
@@ -1112,6 +1115,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Where each piece of the written document begins, down from the top of its text (see `liveMarkdownPieces`).
   List<double> _docPieceTops = const [];
 
+  /// Reads the words of the written document that is only read (see `_readDocumentWords`), and what it was read for.
+  final DocumentWordReader _docWordReader = DocumentWordReader();
+  Object? _docWordsSignature;
+  int _docWordsRun = 0;
+
   /// The pieces of the written document that is only read: the first are there when the note opens, the others follow (see [LivePieces]).
   late final LivePieces _readPieces = LivePieces(atOnce: widget.initialFind != null || widget.initialPage > 0)..addListener(_morePieces);
   final Stopwatch _sinceMeasured = Stopwatch()..start();
@@ -1171,6 +1179,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           _docPieceTops = pieceTops;
         });
       }
+      _readDocumentWords();
     });
   }
 
@@ -1941,9 +1950,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   ({Uint8List bytes, Completer<PictureEditResult?> done})? _pictureEditing;
   final _stampsTick = ValueNotifier<int>(0);
 
-  /// What the AI made of the note is open beside it; [_generatedTick] counts up when that changed.
-  bool get _generatedOpen => _panels.generatedOpen;
+  /// [_generatedTick] counts up when what the AI made of the note changed; [_assistantMade]: the assistant shows that ("Made") rather than the conversation.
   final _generatedTick = ValueNotifier<int>(0);
+  final _assistantMade = ValueNotifier<bool>(false);
 
   @override
   void didUpdateWidget(FixedPageNoteEditor old) {
@@ -1969,7 +1978,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       final gone = _assistant!;
       _assistant = null;
       _panels.close(SidePanel.assistant);
-      _panels.close(SidePanel.generated);
+      _assistantMade.value = false;
       gone.stop();
       // the panel that shows it is still in this frame
       WidgetsBinding.instance.addPostFrameCallback((_) => gone.dispose());
@@ -2455,6 +2464,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     widget.readAloud?.stop(); // (the reading stops with the note)
     _assistant?.dispose();
     _generatedTick.dispose();
+    _assistantMade.dispose();
     _stampsTick.dispose();
     _endPictureEdit(null);
     widget.features?.removeListener(_syncMathCheck);
