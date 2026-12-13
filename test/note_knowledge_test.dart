@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/document_index.dart';
+import 'package:notes/ai/note_lookup.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/text_provider.dart';
@@ -263,6 +267,44 @@ void main() {
     expect(chat.messages.last.text, 'Starred it.');
     expect(changed, 1);
     expect((await repo.listNotes()).firstWhere((n) => n.id == bio).favorite, isTrue);
+  });
+
+  test('the answer says how many notes it looked at, kept with the conversation (and an older kept one without it still loads)', () async {
+    final (repo, _, _, _) = await notes();
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    final model = FakeModel()..respond = (_) => 'Mitochondria make ATP.';
+    String? kept;
+    final chat = AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, saveChat: (j) async => kept = j);
+    await chat.ask('Which organelle produces energy and ATP in the cell?');
+    expect(chat.messages.last.notesLooked, greaterThan(0));
+    await chat.ask('thanks');
+    expect(chat.messages.last.notesLooked, 0, reason: 'a greeting reads no note');
+    final saved = jsonDecode(kept!) as List;
+    expect([for (final m in saved) (m as Map)['n']], [null, chat.messages[1].notesLooked, null, 0]);
+    final again = AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, loadChat: () async => kept);
+    await again.restoreChat();
+    expect(again.messages.map((m) => m.notesLooked), [null, chat.messages[1].notesLooked, null, 0]);
+    final old = AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, loadChat: () async => '[{"u":true,"t":"hi"},{"u":false,"t":"hello"}]');
+    await old.restoreChat();
+    expect(old.messages.last.notesLooked, isNull);
+  });
+
+  test('a long note named with @ gives the passages that fit the question, at most a quarter of the room for all mentions', () async {
+    final text = [for (var i = 0; i < 400; i++) i == 300 ? 'The zebra crossing rule is explained here in detail.' : 'Filler sentence number $i about nothing at all.'].join(' ');
+    final model = FakeModel()..respond = (_) => 'ok';
+    final chat = AssistantChat(
+      ai: AiService(providers: [model]),
+      index: () async => DocumentIndex(const []),
+      lookup: NoteLookup(find: (q) async => const [], read: (id, limit) async => text.length > limit ? text.substring(0, limit) : text),
+    );
+    await chat.ask('What about the zebra crossing in @Long?', refs: const [NoteRef('n1', 'Long')]);
+    final user = model.prompts.single.user;
+    expect(user, contains('[Long (id n1)]'));
+    expect(user, contains('zebra crossing rule'));
+    expect(user, contains('read the rest with notes.read'));
+    final from = user.indexOf('[Long (id n1)]');
+    expect(user.length - from, lessThan(model.contextChars ~/ 4 + 500), reason: 'a quarter of the room, with the id and the hint');
   });
 
   group('the tools of the assistant of all notes are its way to the notes', () {

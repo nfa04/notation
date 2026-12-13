@@ -448,6 +448,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       if (n != null && sources != null && n >= 1 && n <= sources.length) _openSource(sources[n - 1].mark, sources[n - 1].quote);
                     },
                   ),
+          if (done && !m.failed && m.notesLooked != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                m.notesLooked == 0 ? tr("Didn't need your notes") : (m.notesLooked == 1 ? tr('Looked at 1 note') : tr('Looked at {n} notes', {'n': '${m.notesLooked}'})),
+                key: ValueKey('assistant-looked-$i'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
           if (done && m.check != null) ..._sourcesOf(context, m, i, scheme),
           if (done && !m.failed && !(m.check?.cited ?? false) && m.pages.isNotEmpty && widget.onJumpToPage != null)
             Padding(

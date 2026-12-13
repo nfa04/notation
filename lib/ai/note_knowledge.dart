@@ -370,7 +370,7 @@ class NoteKnowledge {
   /// finds few notes (a question about time is ranked by recency instead, with no such cut). Without a sentence model the share of
   /// the question's words that a passage has is what is cut by.
   Future<Retrieval> retrieve(String question,
-      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, void Function(String status)? status}) async {
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, Set<String> prefer = const {}, void Function(String status)? status}) async {
     final perNoteMost = math.max(relevant ? 3 : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
@@ -475,6 +475,11 @@ class NoteKnowledge {
         final fresh = math.exp(-now.difference(h.note.updatedAt).inHours / (24 * 7));
         score = terms.isEmpty ? score * 0.2 + 1.5 * fresh : score * (0.5 + fresh);
         order = score;
+      }
+      if (score > 0 && prefer.contains(id)) {
+        // (the notes the last answer drew on: a small push for a follow-up, never enough to make a note fit that does not)
+        score += 0.05;
+        order += 0.1;
       }
       if (score > 0) scored.add((note: h.note, score: score, rank: order));
     }

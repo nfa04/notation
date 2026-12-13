@@ -39,6 +39,40 @@ void main() {
     });
   });
 
+  group('rewriteQuery', () {
+    test('a short follow-up gets the words of the last question, a full question stands alone', () {
+      expect(rewriteQuery('and the deadline?', 'When is the thesis on mitochondria due?'), allOf(contains('deadline'), contains('mitochondria'), contains('thesis')));
+      expect(rewriteQuery('what about it', 'Explain the Krebs cycle'), contains('Krebs'));
+      expect(rewriteQuery('und dort?', 'Wie funktioniert die Zellatmung'), contains('Zellatmung'));
+      expect(rewriteQuery('et pour la deuxième', 'Parle de la photosynthèse'), contains('photosynthèse'));
+      expect(rewriteQuery('is it used in the second chapter', 'Explain the Krebs cycle'), contains('Krebs'), reason: 'it leans on the last question');
+      const full = 'Which organelle produces most of the energy in a eukaryotic cell?';
+      expect(rewriteQuery(full, 'Explain the Krebs cycle'), full);
+      expect(rewriteQuery('and the deadline?', ''), 'and the deadline?');
+      expect(rewriteQuery('why', 'Explain the Krebs cycle').split(' '), contains('Krebs'));
+    });
+  });
+
+  test('prefer gives the notes of the last answer a small push for a follow-up, and changes nothing when empty', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    Future<String> make(String title, String text) async {
+      final id = await repo.createNote(title: title);
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: '${title}0', position: const Offset(10, 10), initialText: text)];
+      await repo.saveNote(n);
+      return id;
+    }
+
+    final a = await make('Report', 'The deadline for the report is Friday.');
+    final b = await make('Report', 'The deadline for the report is Friday.');
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    expect((await knowledge.retrieve('deadline report', notes: 1, prefer: {a})).notes.first.id, a);
+    expect((await knowledge.retrieve('deadline report', notes: 1, prefer: {b})).notes.first.id, b);
+    await repo.deleteNote(a);
+    await repo.deleteNote(b);
+  });
+
   test('with relevant, a question the notes say nothing about finds nothing, and a narrow one finds only what fits', () async {
     final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
     Future<String> make(String title, String text) async {

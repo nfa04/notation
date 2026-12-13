@@ -40,6 +40,9 @@ class ChatMessage {
   /// The answer stopped at the most it could write: the rest can be asked for ([AssistantChat.continueAnswer]).
   bool cutOff = false;
 
+  /// For a conversation about all notes: how many notes the answer looked at (0: it needed none); null when not known or not about notes.
+  int? notesLooked;
+
   /// What the model was given to answer from (the note, the passages), for the person to look at.
   String given = '';
 
@@ -201,6 +204,7 @@ class AssistantChat extends ChangeNotifier {
       if (json == null || messages.isNotEmpty || _disposed) return;
       for (final m in (jsonDecode(json) as List).whereType<Map>()) {
         messages.add(ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
+          ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
           ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null);
       }
       // (a question without its answer cannot be gone on from)
@@ -221,7 +225,7 @@ class AssistantChat extends ChangeNotifier {
         ? null
         : jsonEncode([
             for (final m in kept.skip(from))
-              {'u': m.fromUser, 't': m.text, if (m.pages.isNotEmpty) 'p': m.pages, if (m.failed) 'f': true, if (m.check != null && m.check!.cited) 'c': m.check!.toJson()},
+              {'u': m.fromUser, 't': m.text, if (m.pages.isNotEmpty) 'p': m.pages, if (m.failed) 'f': true, if (m.notesLooked != null) 'n': m.notesLooked, if (m.check != null && m.check!.cited) 'c': m.check!.toJson()},
           ]));
   }
 
@@ -367,7 +371,7 @@ class AssistantChat extends ChangeNotifier {
     final cancel = _cancel = AiCancel();
     notifyListeners();
     try {
-      _mention = await _mentions(refs);
+      _mention = await _mentions(refs, q);
       final knowledge = this.knowledge;
       final agent = this.agent;
       if (acting && agent != null) {
@@ -407,6 +411,9 @@ class AssistantChat extends ChangeNotifier {
       answer.failed = true;
       answer.pages = const [];
     } finally {
+      if (knowledge != null && !answer.failed) {
+        answer.notesLooked = {for (final s in answer.sources) s.noteId, for (final r in refs) r.id}.length;
+      }
       _busy = false;
       status = '';
       if (!_disposed) _keepChat();
@@ -766,13 +773,15 @@ class AssistantChat extends ChangeNotifier {
       // (a greeting, or work on the answer just given: the notes are not read, and the answer is not offered as coming from them)
       found = const Retrieval([], []);
     } else {
-      final query = q.split(RegExp(r'\s+')).length < 5 ? '$previous $q' : q;
+      final query = rewriteQuery(q, previous);
+      final lastAnswer = messages.length >= 3 ? messages[messages.length - 3] : null;
+      final prefer = {if (lastAnswer != null && !lastAnswer.fromUser) for (final s in lastAnswer.sources) s.noteId};
       // (what the notes need to give follows the question: a few passages for a narrow one, many for a broad one, and only as many
       // as the model has room for; what does not fit the question is left out, not used to fill the room)
       final room = ((budget - _mention.length) ~/ 800).clamp(8, 40);
       final broad = need == RetrievalNeed.broad;
       found = await knowledge.retrieve(query,
-          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, status: (s) {
+          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, prefer: prefer, status: (s) {
         status = s;
         notifyListeners();
       });
@@ -907,17 +916,28 @@ class AssistantChat extends ChangeNotifier {
     return 'Today is ${days[now.weekday - 1]}, ${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.';
   }
 
-  /// The text of the notes a question refers to, each whole as far as it fits (together at most half of what the model can take in),
-  /// with its id so that the model can use the tools on it.
-  Future<String> _mentions(List<NoteRef> refs) async {
+  /// The text of the notes a question refers to, each whole as far as it fits (together at most a quarter of what the model can take
+  /// in); a longer note gives the passages that fit [question] instead of its start. Each comes with its id so that the model can use
+  /// the tools on it.
+  Future<String> _mentions(List<NoteRef> refs, String question) async {
     final read = lookup?.read;
     if (read == null || refs.isEmpty) return '';
-    final each = (ai.contextChars ~/ 2 ~/ refs.length).clamp(500, 1 << 30);
+    final each = (ai.contextChars ~/ 4 ~/ refs.length).clamp(500, 1 << 30);
     final parts = <String>[];
     for (final r in refs) {
       try {
-        final text = (await read(r.id, each + 1)).trim();
-        parts.add('[${r.title} (id ${r.id})]\n${text.length > each ? '${text.substring(0, each)}...\n(The note goes on: read the rest with notes.read.)' : (text.isEmpty ? '(The note has no text.)' : text)}');
+        // (more is read than fits, to pick the passages from)
+        final text = (await read(r.id, math.max(each * 8, 40000) + 1)).trim();
+        String body;
+        if (text.isEmpty) {
+          body = '(The note has no text.)';
+        } else if (text.length <= each) {
+          body = text;
+        } else {
+          final picked = DocumentIndex(chunkText(r.title, null, text)).select(question, each).text.trim();
+          body = '${picked.isEmpty ? text.substring(0, each) : picked}\n...\n(The note goes on: read the rest with notes.read.)';
+        }
+        parts.add('[${r.title} (id ${r.id})]\n$body');
       } catch (e) {
         debugPrint('a mentioned note could not be read: $e');
       }
@@ -931,8 +951,8 @@ class AssistantChat extends ChangeNotifier {
     var doc = await index!();
     final where = whereAmI?.call();
     final pageCount = math.max(doc.pageCount, where?.pageCount ?? 0);
-    final short = question.split(RegExp(r'\s+')).length < 5;
-    final query = short ? '$previous $question' : question;
+    final query = rewriteQuery(question, previous);
+    final short = query != question.trim();
     var focus = focusOf(question, currentPage: where?.page, pageCount: pageCount);
     if (focus.scope == QuestionScope.passages && short && previous.isNotEmpty) focus = focusOf(previous, currentPage: where?.page, pageCount: pageCount);
     Float32List? asked;
