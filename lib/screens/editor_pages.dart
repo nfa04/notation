@@ -1,7 +1,7 @@
 part of 'fixed_page_note_editor.dart';
 
 /// Width of the strip of the page's own move and delete buttons.
-const double _pageSideWidth = 40;
+const double _pageSideWidth = 52;
 
 /// Moving, adding and deleting the pages of a notebook, or of the PDF a note is made from (which is rewritten with the new pages).
 extension _EditorPages on _FixedPageNoteEditorState {
@@ -720,8 +720,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           key: ValueKey('$key-$page'),
           icon: Icon(icon, size: 20, color: onTap == null ? null : color),
           tooltip: tr(tooltip),
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints.tightFor(width: _pageSideWidth - 4, height: 36),
+          constraints: const BoxConstraints.tightFor(width: _pageSideWidth - 4, height: 48),
           padding: EdgeInsets.zero,
           onPressed: onTap,
         );

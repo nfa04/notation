@@ -1269,7 +1269,7 @@ class _FolderViewState extends State<FolderView> {
     final where = (_scope == _all || _scope == _shared || _scope == _favorites) && n.folderId != null ? '  -  ${_path(n.folderId)}' : '';
     final scheme = Theme.of(context).colorScheme;
     // a row with a hairline under it, not a card
-    final card = Listener(onPointerDown: (e) => _lastPress = e.position, child: GestureDetector(behavior: HitTestBehavior.translucent, onSecondaryTapUp: (d) => _noteActions.showAt(context, n, d.globalPosition), child: DecoratedBox(
+    final card = Listener(onPointerDown: (e) => _lastPress = e.position, child: GestureDetector(behavior: HitTestBehavior.translucent, excludeFromSemantics: true, onSecondaryTapUp: (d) => _noteActions.showAt(context, n, d.globalPosition), child: DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
