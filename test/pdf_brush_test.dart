@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/export/pdf_brush.dart';
 import 'package:notes/models/brush.dart';
+import 'package:notes/models/brush_build.dart';
 import 'package:notes/models/brush_desc.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:pdf/pdf.dart' as pw;

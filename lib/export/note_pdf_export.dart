@@ -11,6 +11,7 @@ import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../data/note_repository.dart';
+import '../editor/text_box_editing.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_pdf.dart';
 import '../markdown/math_images.dart';

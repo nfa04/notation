@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/markdown/live_markdown.dart';
 import 'package:notes/markdown/markdown_formatting.dart';
 import 'package:notes/markdown/markdown_parser.dart';

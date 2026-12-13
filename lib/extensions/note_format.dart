@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_formatting.dart';
 import '../markdown/markdown_parser.dart';

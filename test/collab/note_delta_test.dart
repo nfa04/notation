@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/note_delta.dart';
 import 'package:notes/collab/replica.dart';
 import 'package:notes/data/note_data.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/models/pdf_models.dart';

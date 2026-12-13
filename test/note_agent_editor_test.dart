@@ -11,6 +11,7 @@ import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/history/note_history.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';

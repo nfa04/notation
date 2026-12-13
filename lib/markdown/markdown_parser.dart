@@ -1,4 +1,5 @@
 import '../citations/citation_document.dart';
+import '../editor/rich_text_controller.dart';
 import '../models/rich_text.dart';
 import 'code_highlight.dart';
 import 'markdown_table.dart';

@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
-
-import 'package:flutter/services.dart' show TextEditingValue, TextSelection;
 
 import '../data/note_data.dart';
 import '../data/point_codec.dart';
@@ -611,8 +610,7 @@ class Replica {
       known
         ..partSig = sig
         ..partVer = ver;
-      final sel = b.controller.selection;
-      final selection = sel.isValid ? [sel.baseOffset, sel.extentOffset] : const <int>[];
+      final selection = b.selectionRange;
       final r = d['tc'] is Map ? _merge(key, d, b.text, b.attributes, selection, fresh: false) : _translate(key, d, sender ?? op.version.site, b.text, b.attributes, selection);
       if (r.changed) {
         _putBoxText(b, r.text, r.spans, r.selection);
@@ -766,17 +764,8 @@ class Replica {
   }
 
   static void _putBoxText(TextBoxWidgetModel b, String text, List<TextSpanAttribute> spans, List<int> selection) {
-    final c = b.controller;
-    if (c.text != text) {
-      final TextSelection sel;
-      if (selection.length == 2) {
-        sel = TextSelection(baseOffset: selection[0].clamp(0, text.length), extentOffset: selection[1].clamp(0, text.length));
-      } else {
-        sel = const TextSelection.collapsed(offset: -1);
-      }
-      c.value = TextEditingValue(text: text, selection: sel);
-    }
-    c.attributes
+    if (b.text != text) b.putText(text, selection);
+    b.attributes
       ..clear()
       ..addAll(spans);
   }
@@ -1148,20 +1137,19 @@ class Replica {
           _putPart(note, b, part, d);
         }
         if (merged) {
-          final sel = b.controller.selection;
-          final r = _merge(key, d, b.text, b.attributes, sel.isValid ? [sel.baseOffset, sel.extentOffset] : const [], fresh: fresh);
+          final r = _merge(key, d, b.text, b.attributes, b.selectionRange, fresh: fresh);
           _putBoxText(b, r.text, r.spans, r.selection);
         } else {
           // from a device that does not merge texts (an older version of the app, or a copy that was changed while its owner was away):
           // its text replaces ours
           final text = d['text'] as String? ?? '';
           final spans = _spansFrom(d['spans']);
-          if (b.controller.text != text) {
-            final at = b.controller.selection;
-            b.controller.text = text;
-            if (at.isValid && at.end <= text.length) b.controller.selection = at; // the cursor stays where it was
+          if (b.text != text) {
+            final at = b.selectionRange;
+            b.text = text;
+            if (at.length == 2 && math.max(at[0], at[1]) <= text.length) b.selectionRange = at; // the cursor stays where it was
           }
-          b.controller.attributes
+          b.attributes
             ..clear()
             ..addAll(spans);
           _wholeText(key, text, spans, fresh: fresh);

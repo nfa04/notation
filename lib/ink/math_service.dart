@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../llm/accelerator_plans.dart';
 import '../llm/model_files.dart';
 import '../llm/onnx_session.dart' show onnxNeedsFixedShapes, onnxPrefersFp16Files;
+import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import 'ink_image.dart';
 import 'ink_recognizer.dart';

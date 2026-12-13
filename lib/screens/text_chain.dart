@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../editor/text_box_editing.dart';
 import '../markdown/live_markdown.dart';
 import '../models/canvas_models.dart';
 import '../models/rich_text.dart';

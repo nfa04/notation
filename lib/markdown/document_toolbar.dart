@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../models/rich_text.dart';

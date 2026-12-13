@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart' show BuildContext;
 
 import '../citations/citation_document.dart';
 import '../data/note_pdfs.dart';
+import '../editor/text_box_editing.dart';
 import '../markdown/live_markdown.dart';
 import '../models/canvas_models.dart';
 import '../models/canvas_view.dart';

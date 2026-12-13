@@ -74,7 +74,7 @@ Future<NoteMarkdown> noteToMarkdown(
   for (final page in pages) {
     final here = items[page] = [];
     for (final b in note.textBoxes[page] ?? const []) {
-      final text = b.controller.text;
+      final text = b.text;
       if (note.pageFormat.isBoard && noteCardId(text) != null) {
         here.add(_Item(b.position.dy, b.position.dx, '- ${_cardLink(noteCardId(text)!, cardTitles)}'));
       } else if (text.trim().isNotEmpty) {
@@ -126,11 +126,11 @@ List<String> _connections(NoteData note, Map<String, String?> titles) {
   final names = <String, String>{};
   for (final boxes in note.textBoxes.values) {
     for (final b in boxes) {
-      final card = noteCardId(b.controller.text);
+      final card = noteCardId(b.text);
       if (card != null) {
         names[b.id] = _cardLink(card, titles);
       } else {
-        final first = b.controller.text.trim().split('\n').first.replaceAll(RegExp(r'[#*_`>\[\]]+'), '').trim();
+        final first = b.text.trim().split('\n').first.replaceAll(RegExp(r'[#*_`>\[\]]+'), '').trim();
         if (first.isNotEmpty) names[b.id] = first;
       }
     }

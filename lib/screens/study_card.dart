@@ -3,10 +3,10 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../markdown/markdown_view.dart';
-import '../models/rich_text.dart';
 import '../style/motion.dart';
 
 /// One way to answer a card: a button, and the key 1, 2, ... in the order of the list.

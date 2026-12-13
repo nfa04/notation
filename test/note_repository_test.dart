@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/page_background.dart';
 import 'package:notes/models/page_format.dart';

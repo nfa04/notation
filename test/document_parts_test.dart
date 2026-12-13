@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/markdown/document_export.dart';
 import 'package:notes/markdown/docx_import.dart';
 import 'package:notes/markdown/live_markdown.dart';

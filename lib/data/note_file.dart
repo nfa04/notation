@@ -23,10 +23,10 @@ import '../audio/sound_marks.dart';
 import '../search/search_query.dart' show InkText;
 import 'note_data.dart';
 import 'note_pdfs.dart';
-import 'note_text_repository.dart' show InkRead;
+import 'ink_read.dart';
 import 'safe_names.dart';
 import 'safe_zip.dart';
-import '../l10n/language.dart';
+import '../core/content_text.dart';
 
 /// The Notation file (`.notation`, earlier `.uninote`): one note in one file, to keep, to send, or to open on
 /// another device. It is an ordinary ZIP archive, so it can be looked into with
@@ -310,76 +310,76 @@ Uint8List encodeStrokes(Map<int, List<DrawingStroke>> strokes) {
 }
 
 Map<int, List<DrawingStroke>> decodeStrokes(Uint8List bytes) {
-  if (bytes.length < 12) throw NoteFileException(tr('The strokes of the file are cut off'));
+  if (bytes.length < 12) throw NoteFileException(contentTr('The strokes of the file are cut off'));
   final data = ByteData.sublistView(bytes);
   var at = 0;
   int u32() {
-    if (at + 4 > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+    if (at + 4 > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
     final v = data.getUint32(at, Endian.little);
     at += 4;
     return v;
   }
 
   double f32() {
-    if (at + 4 > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+    if (at + 4 > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
     final v = data.getFloat32(at, Endian.little);
     at += 4;
     return v;
   }
 
-  if (u32() != 0x54534E55) throw NoteFileException(tr('The strokes of the file are not in a known form'));
+  if (u32() != 0x54534E55) throw NoteFileException(contentTr('The strokes of the file are not in a known form'));
   final version = u32();
-  if (version < 1 || version > 6) throw NoteFileException(tr('The strokes are in version {version}, which this app does not know', {'version': version}));
+  if (version < 1 || version > 6) throw NoteFileException(contentTr('The strokes are in version {version}, which this app does not know', {'version': version}));
   final count = u32();
   final out = <int, List<DrawingStroke>>{};
   for (var i = 0; i < count; i++) {
     String? id;
     if (version >= 2) {
-      if (at >= bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at >= bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       final n = data.getUint8(at++);
-      if (at + n > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at + n > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       id = utf8.decode(bytes.sublist(at, at + n), allowMalformed: true);
       at += n;
     }
     final page = u32();
-    if (page >= maxNotePage) throw NoteFileException(tr('The strokes of the file are not in a known form'));
+    if (page >= maxNotePage) throw NoteFileException(contentTr('The strokes of the file are not in a known form'));
     final color = Color(u32());
     final width = f32();
-    if (!width.isFinite) throw NoteFileException(tr('The strokes of the file are not in a known form'));
+    if (!width.isFinite) throw NoteFileException(contentTr('The strokes of the file are not in a known form'));
     var dash = StrokeDash.solid;
     Color? fill;
     if (version >= 3) {
-      if (at + 2 > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at + 2 > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       dash = StrokeDash.byIndex(data.getUint8(at++));
       final filled = data.getUint8(at++) == 1;
       final colour = u32();
       if (filled) fill = Color(colour);
     }
     final n = u32();
-    if (n > (bytes.length - at) ~/ 8) throw NoteFileException(tr('The strokes of the file are cut off'));
+    if (n > (bytes.length - at) ~/ 8) throw NoteFileException(contentTr('The strokes of the file are cut off'));
     final points = [for (var k = 0; k < n; k++) Offset(f32(), f32())];
-    if (points.any((o) => !o.dx.isFinite || !o.dy.isFinite)) throw NoteFileException(tr('The strokes of the file are not in a known form'));
+    if (points.any((o) => !o.dx.isFinite || !o.dy.isFinite)) throw NoteFileException(contentTr('The strokes of the file are not in a known form'));
     List<int>? pressures;
     if (version >= 4) {
-      if (at >= bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at >= bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       if (data.getUint8(at++) == 1) {
-        if (at + n > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+        if (at + n > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
         pressures = [for (var k = 0; k < n; k++) data.getUint8(at++)];
       }
     }
     var brush = penBrushId;
     if (version >= 5) {
-      if (at >= bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at >= bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       final len = data.getUint8(at++);
-      if (at + len > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at + len > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       if (len > 0) brush = utf8.decode(bytes.sublist(at, at + len), allowMalformed: true);
       at += len;
     }
     var layer = baseLayerId;
     if (version >= 6) {
-      if (at >= bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at >= bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       final len = data.getUint8(at++);
-      if (at + len > bytes.length) throw NoteFileException(tr('The strokes of the file are cut off'));
+      if (at + len > bytes.length) throw NoteFileException(contentTr('The strokes of the file are cut off'));
       if (len > 0) layer = utf8.decode(bytes.sublist(at, at + len), allowMalformed: true);
       at += len;
     }
@@ -852,9 +852,9 @@ ParsedNoteFile decodeNoteFile(Uint8List bytes) => _guarded(() {
       try {
         archive = decodeZipLimited(bytes);
       } on ArchiveTooBigException {
-        throw NoteFileException(tr('This note file is too big to open'));
+        throw NoteFileException(contentTr('This note file is too big to open'));
       } catch (_) {
-        throw NoteFileException(tr('This is not a note file (it is not a ZIP archive)'));
+        throw NoteFileException(contentTr('This is not a note file (it is not a ZIP archive)'));
       }
       return _decodeNoteFile(archive);
     });
@@ -876,26 +876,26 @@ ParsedNoteFile _guarded(ParsedNoteFile Function() decode) {
     rethrow;
   } catch (_) {
     // a file made by hand or damaged in a way nothing below looks for: it is not a note file, however it is wrong
-    throw NoteFileException(tr('This note file is damaged and cannot be read'));
+    throw NoteFileException(contentTr('This note file is damaged and cannot be read'));
   }
 }
 
 ParsedNoteFile _decodeNoteFile(Archive archive) {
-  if (archive.isEmpty) throw NoteFileException(tr('This is not a note file (it is not a ZIP archive)'));
+  if (archive.isEmpty) throw NoteFileException(contentTr('This is not a note file (it is not a ZIP archive)'));
   final manifestFile = archive.find('manifest.json');
-  if (manifestFile == null) throw NoteFileException(tr('This is not a note file (it has no manifest.json)'));
+  if (manifestFile == null) throw NoteFileException(contentTr('This is not a note file (it has no manifest.json)'));
   final Map<String, Object?> m;
   try {
     m = (jsonDecode(utf8.decode(manifestFile.content)) as Map).cast<String, Object?>();
   } catch (_) {
-    throw NoteFileException(tr('The manifest of this note file cannot be read'));
+    throw NoteFileException(contentTr('The manifest of this note file cannot be read'));
   }
   // (the name of the format stayed "uninote" when the file's extension became .notation: older versions read it)
-  if (m['format'] != 'uninote') throw NoteFileException(tr('This is not a note file (wrong format)'));
+  if (m['format'] != 'uninote') throw NoteFileException(contentTr('This is not a note file (wrong format)'));
   final version = m['version'];
-  if (version is! int || version < 1) throw NoteFileException(tr('The version of this note file is not known'));
+  if (version is! int || version < 1) throw NoteFileException(contentTr('The version of this note file is not known'));
   if (version > noteFileVersion) {
-    throw NoteFileException(tr('This note file is from a newer version of Notation (file version {version}); update the app to open it', {'version': version}));
+    throw NoteFileException(contentTr('This note file is from a newer version of Notation (file version {version}); update the app to open it', {'version': version}));
   }
 
   final warnings = <String>[];
@@ -925,7 +925,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
   final doc = _mapOf(info['document']);
   final pdf = info['pdf'] is Map ? _mapOf(info['pdf']) : null;
   final pdfBytes = pdf == null ? null : fileBytes(pdf['file']);
-  if (pdf != null && pdfBytes == null) warnings.add(tr('The PDF "{name}" is not in the file; the note is opened without it', {'name': _str(pdf['name']) ?? ''}));
+  if (pdf != null && pdfBytes == null) warnings.add(contentTr('The PDF "{name}" is not in the file; the note is opened without it', {'name': _str(pdf['name']) ?? ''}));
 
   // a note with several PDFs: each file, and the table of their pages
   final morePdfs = <Uint8List>[];
@@ -937,14 +937,14 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
       final bytes = i == 0 ? pdfBytes : fileBytes(entry['file']);
       if (bytes == null) {
         complete = false;
-        warnings.add(tr('The PDF "{name}" is not in the file; the note is opened without it', {'name': _str(entry['name']) ?? ''}));
+        warnings.add(contentTr('The PDF "{name}" is not in the file; the note is opened without it', {'name': _str(entry['name']) ?? ''}));
         continue;
       }
       if (i > 0) morePdfs.add(bytes);
       files.add(NotePdf(name: _str(entry['name']) ?? 'document.pdf', path: '', sha256: _str(entry['sha256']) ?? '', pages: _int(entry['pages']) ?? 0));
     }
     table = complete ? NotePdfs.fromJson({'files': [for (final f in files) f.toJson()], 'layout': pdf['layout']}) : null;
-    if (complete && table == null) warnings.add(tr('The pages of the PDFs in the file do not fit them; the note is opened without them'));
+    if (complete && table == null) warnings.add(contentTr('The pages of the PDFs in the file do not fit them; the note is opened without them'));
     if (table == null) morePdfs.clear();
   }
   final note = NoteData(
@@ -1010,11 +1010,11 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
       }
     }
   } else if (num_(strokesInfo['count'], 0) > 0) {
-    warnings.add(tr('The pen strokes are not in the file'));
+    warnings.add(contentTr('The pen strokes are not in the file'));
   }
 
   for (final b in _listOf(m['textBoxes'])) {
-    piece(tr('A text box in the file could not be read and was left out'), () {
+    piece(contentTr('A text box in the file could not be read and was left out'), () {
       final page = _page(b['page']);
       final id = _str(b['id']);
       if (page == null || id == null) throw const FormatException('no place or id');
@@ -1038,14 +1038,14 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
 
   final images = <String, ({Uint8List bytes, String extension})>{};
   for (final i in _listOf(m['images'])) {
-    piece(tr('A picture in the file could not be read and was left out'), () {
+    piece(contentTr('A picture in the file could not be read and was left out'), () {
       final file = _str(i['file']);
       final data = fileBytes(file);
       final id = _str(i['id']);
       final page = _page(i['page']);
       if (id == null || page == null) throw const FormatException('no place or id');
       if (data == null) {
-        warnings.add(tr('A picture is not in the file and was left out'));
+        warnings.add(contentTr('A picture is not in the file and was left out'));
         return;
       }
       images[id] = (bytes: data, extension: extensionOfEntry(file));
@@ -1062,7 +1062,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
   }
 
   for (final h in _listOf(m['highlights'])) {
-    piece(tr('A highlight in the file could not be read and was left out'), () {
+    piece(contentTr('A highlight in the file could not be read and was left out'), () {
       final page = _page(h['page']);
       final color = _int(h['color']);
       if (page == null || color == null) throw const FormatException('no place or colour');
@@ -1108,11 +1108,11 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     final id = _str(a['id']);
     if (id == null) continue;
     if (!isSafeId(id)) {
-      warnings.add(tr('A sound with an unusable name was left out'));
+      warnings.add(contentTr('A sound with an unusable name was left out'));
       continue;
     }
     if (data == null) {
-      warnings.add(tr('A sound is not in the file and was left out'));
+      warnings.add(contentTr('A sound is not in the file and was left out'));
       continue;
     }
     audio.add(AudioPart(
@@ -1129,14 +1129,14 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
   for (final f in archive.files) {
     if (!f.isFile || !f.name.startsWith('brushes/') || !f.name.endsWith('.$strokeDescExtension')) continue;
     if (brushes.length >= maxBrushesInNoteFile) {
-      warnings.add(tr('The file has more brushes than the app takes; the rest were left out'));
+      warnings.add(contentTr('The file has more brushes than the app takes; the rest were left out'));
       break;
     }
     try {
       if (f.size > strokeDescMaxBytes) throw const BrushDescException('too big');
       brushes.add(BrushDesc.fromBytes(f.content));
     } on BrushDescException {
-      warnings.add(tr('A brush in the file could not be read and was left out'));
+      warnings.add(contentTr('A brush in the file could not be read and was left out'));
     }
   }
   final themeName = _str(info['themeImage']);

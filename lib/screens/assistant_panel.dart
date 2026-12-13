@@ -1,3 +1,4 @@
+import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:math' as math;
@@ -19,7 +20,6 @@ import '../ai/text_provider.dart';
 import '../ink/ink_recognizer.dart' show DownloadableModel;
 import '../markdown/chat_markdown.dart';
 import '../markdown/markdown_view.dart';
-import '../models/rich_text.dart';
 import 'add_to_note.dart';
 import 'flashcard_view.dart';
 import 'openai_model_switcher.dart';

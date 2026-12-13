@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import 'ink_grouping.dart';
 

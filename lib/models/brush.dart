@@ -3,18 +3,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'brush_build.dart' show BuiltBrushes;
+import 'brush_desc.dart' show CustomBrushes;
 import 'brush_effects.dart';
 import 'canvas_models.dart';
 import 'outline.dart';
 
 export 'brush_effects.dart';
 export 'outline.dart';
-
-/// The id of the brush every line had before there were brushes: the pressure-sensitive pen.
-const String penBrushId = 'pen';
-
-/// The id of the roller: an even line of one width, whatever the pressure, smoothed between the points.
-const String rollerBrushId = 'roller';
+export 'brush_ids.dart';
 
 /// What a [Brush] makes of a line: a path, and whether it is to be filled (an outline the brush worked out itself) or stroked
 /// with the line's width, round at the ends; and how opaque it is drawn (on top of the colour's own opacity).
@@ -1487,11 +1484,23 @@ class Brushes {
 
   static const _builtIns = <Brush>[pen, roller, ...creative];
   static final Map<String, Brush> _all = {for (final b in _builtIns) b.id: b};
+
+  /// Makes the designed brushes (see [CustomBrushes]) brushes of the list; done the first time the list is used, and what was
+  /// synced before then is made into brushes then.
+  static bool _sinkSet = false;
+  static void _ready() {
+    if (_sinkSet) return;
+    _sinkSet = true;
+    CustomBrushes.sink = const BuiltBrushes();
+  }
   static final Set<String> _builtIn = {for (final b in _builtIns) b.id};
 
   /// Whether lines drawn with the brush called [id] are writing, to be read as handwriting or maths (a line of a brush that is not
   /// here is drawn as the pen draws it, so it is).
-  static bool writes(String id) => !isTapeBrush(id) && (_all[id]?.writing ?? true);
+  static bool writes(String id) {
+    _ready();
+    return !isTapeBrush(id) && (_all[id]?.writing ?? true);
+  }
 
   /// Counts the changes of the brushes there are: lines drawn with a brush that came or went look different, so what was drawn
   /// of them has to be drawn again, and the drawing bar has a different list.
@@ -1504,34 +1513,47 @@ class Brushes {
   static Set<String> _unlisted = {};
 
   /// The ids of the brushes that are not in the brush menu.
-  static Set<String> get unlisted => Set.unmodifiable(_unlisted);
+  static Set<String> get unlisted {
+    _ready();
+    return Set.unmodifiable(_unlisted);
+  }
 
   /// Whether the brush called [id] is in the brush menu.
-  static bool isListed(String id) => !_unlisted.contains(id);
+  static bool isListed(String id) {
+    _ready();
+    return !_unlisted.contains(id);
+  }
 
   /// Makes [ids] the brushes that are not in the menu (and counts it as a change if that is not what it was).
   static void setUnlisted(Set<String> ids) {
+    _ready();
     if (_unlisted.length == ids.length && _unlisted.containsAll(ids)) return;
     _unlisted = Set.of(ids);
     changes.value++;
   }
 
   /// The brush called [id]; null if there is none (a brush that is not here), when a line is drawn as the pen draws it.
-  static Brush? byId(String id) => _all[id];
+  static Brush? byId(String id) {
+    _ready();
+    return _all[id];
+  }
 
   /// Adds a brush, or replaces the one with its id.
   static void register(Brush brush) {
+    _ready();
     if (_all[brush.id] == brush) return;
     _all[brush.id] = brush;
     changes.value++;
   }
 
   static void unregister(String id) {
+    _ready();
     if (!_builtIn.contains(id) && _all.remove(id) != null) changes.value++;
   }
 
   /// Makes the brushes whose id starts with [prefix] be [brushes] and no others (what an extension that is switched on has).
   static void sync(String prefix, Iterable<Brush> brushes) {
+    _ready();
     final keep = {for (final b in brushes) b.id};
     for (final id in _all.keys.where((k) => k.startsWith(prefix) && !keep.contains(k)).toList()) {
       unregister(id);
@@ -1539,5 +1561,8 @@ class Brushes {
     brushes.forEach(register);
   }
 
-  static List<Brush> get all => List.unmodifiable(_all.values);
+  static List<Brush> get all {
+    _ready();
+    return List.unmodifiable(_all.values);
+  }
 }

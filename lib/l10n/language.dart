@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/content_text.dart';
 import '../data/settings_repository.dart';
 import 'french.dart';
 import 'german.dart';
@@ -45,10 +46,14 @@ class AppLanguage extends ChangeNotifier {
 
   final SettingsRepository? _settings;
 
-  AppLanguage(SettingsRepository this._settings);
+  AppLanguage(SettingsRepository this._settings) {
+    contentTranslator = tr;
+  }
 
   /// Remembers nothing: for tests and previews.
-  AppLanguage.inMemory([String choice = 'system']) : _settings = null, _choice = choice;
+  AppLanguage.inMemory([String choice = 'system']) : _settings = null, _choice = choice {
+    contentTranslator = tr;
+  }
 
   String _choice = 'system';
 

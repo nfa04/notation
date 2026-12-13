@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../llm/model_files.dart';
+import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import 'glm_ocr_service.dart';
 import 'ink_grouping.dart';

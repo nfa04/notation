@@ -6,6 +6,7 @@ import 'package:notes/ai/note_lookup.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/text_provider.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/notes_read_api.dart';
 import 'package:notes/ai/assistant_chat.dart';

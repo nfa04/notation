@@ -9,6 +9,7 @@ import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/history/note_history.dart';
 import 'package:notes/mcp/agent_editable.dart';

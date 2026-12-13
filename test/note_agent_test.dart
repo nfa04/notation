@@ -6,6 +6,7 @@ import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/note_agent.dart';
 import 'package:notes/ai/text_provider.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/note_format.dart';
 import 'package:notes/markdown/markdown_formatting.dart' show decideChanges;

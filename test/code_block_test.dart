@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/markdown/code_highlight.dart';
 import 'package:notes/markdown/markdown_parser.dart';
 import 'package:notes/markdown/markdown_view.dart';
-import 'package:notes/models/rich_text.dart';
 
 void main() {
   test('a fenced block is code with its language; text around it stays Markdown', () {

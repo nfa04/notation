@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../data/file_digest.dart';
 import '../data/note_data.dart';
 import '../data/note_pdfs.dart';
-import '../pdf/pdf_pages.dart' show PageArrangement;
+import '../pdf/page_arrangement.dart';
 import 'session_hub.dart';
 import 'session_types.dart';
 

@@ -1,7 +1,7 @@
 
 import '../data/note_data.dart';
 import '../models/authorship.dart' show Author;
-import '../pdf/pdf_pages.dart' show PageArrangement;
+import '../pdf/page_arrangement.dart';
 import 'link_stats.dart';
 import 'pdf_transfer.dart';
 import 'replica.dart';

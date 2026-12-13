@@ -6,6 +6,7 @@ import 'package:notes/collab/replica.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file.dart';
 import 'package:notes/export/export_scene.dart';
+import 'package:notes/models/brush.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/markdown/live_markdown.dart';
 import 'package:notes/models/layers.dart';

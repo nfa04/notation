@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import '../l10n/language.dart';
+import '../core/content_text.dart';
 import 'note_pdfs.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
@@ -37,7 +37,7 @@ class NoteSummary {
   bool get locked => lockMode != 0;
 
   /// What the lists call the note: its title, or that it is locked (a locked note shows nothing of itself).
-  String get shownTitle => locked ? tr('Locked note') : (isUntitled(title) ? tr('Untitled') : title);
+  String get shownTitle => locked ? contentTr('Locked note') : (isUntitled(title) ? contentTr('Untitled') : title);
 
   const NoteSummary({
     required this.id,
@@ -105,7 +105,7 @@ class TrashedNote {
   final bool isPdf;
   final int lockMode;
   const TrashedNote({required this.id, required this.title, required this.deletedAt, required this.isPdf, this.lockMode = 0});
-  String get shownTitle => lockMode != 0 ? tr('Locked note') : (isUntitled(title) ? tr('Untitled') : title);
+  String get shownTitle => lockMode != 0 ? contentTr('Locked note') : (isUntitled(title) ? contentTr('Untitled') : title);
 }
 
 /// A template the person saved.

@@ -1,3 +1,4 @@
+import '../models/brush.dart';
 import '../util/user_message.dart';
 import 'dart:async';
 

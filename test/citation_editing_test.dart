@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/l10n/text.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/citations/citation_document.dart';
@@ -11,7 +12,6 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/markdown/markdown_parser.dart';
 import 'package:notes/markdown/markdown_view.dart';
-import 'package:notes/models/rich_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const smith = CitationSource(id: 'smith2020', type: SourceType.article, title: 'Alpha', authors: [Person('Smith', 'J')], year: 2020, container: 'J');

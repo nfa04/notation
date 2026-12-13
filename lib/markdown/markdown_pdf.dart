@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart' as pw;
 import 'package:pdf/widgets.dart' as pw_widgets;
 
 import '../citations/citation_document.dart';
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../models/rich_text.dart';
 import 'markdown_parser.dart';

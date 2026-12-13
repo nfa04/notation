@@ -4,14 +4,9 @@ import 'dart:ui';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../search/search_query.dart';
+import 'ink_read.dart';
 
-/// A reading of handwriting kept in `ink_reads`: the key of the strokes, the ids of a selection's strokes (comma-separated; empty for
-/// a block), and its text or its formula.
-typedef InkRead = ({String key, String ids, String? text, String? latex, InkPlace? place});
-
-/// Where a reading lies: the page (zero-based) and the top left corner of its strokes on it. Null for one whose place is not known
-/// (a conversion of a selection, or one kept before places were).
-typedef InkPlace = ({int page, double top, double left});
+export 'ink_read.dart';
 
 /// The words of notes as the search and the AI read them: titles, documents, text boxes, the text of PDF pages and of handwriting.
 /// Locked notes are never in it.

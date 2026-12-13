@@ -7,6 +7,7 @@ import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/pdf/pdf_content_editor.dart';
 import 'package:pdf/widgets.dart' as pw;

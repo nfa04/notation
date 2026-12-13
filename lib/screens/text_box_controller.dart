@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../editor/text_box_editing.dart';
 import '../models/canvas_models.dart';
 import '../models/rich_text.dart';
 import 'text_chain.dart';

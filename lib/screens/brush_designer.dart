@@ -1,3 +1,4 @@
+import '../models/brush_build.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:io' show Platform;

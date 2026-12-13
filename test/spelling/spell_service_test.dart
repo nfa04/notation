@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/models/rich_text.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/spelling/hunspell.dart';
 import 'package:notes/spelling/spell_checker.dart';
 import 'package:notes/spelling/spell_service.dart';

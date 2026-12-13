@@ -7,6 +7,8 @@ import '../data/card_repository.dart';
 import '../data/note_activity.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
+import '../editor/rich_text_controller.dart';
+import '../editor/text_box_editing.dart';
 import '../export/export_scene.dart' show documentPageOf;
 import '../extensions/draw_result.dart';
 import '../extensions/extension_host.dart';
@@ -19,7 +21,6 @@ import '../models/canvas_models.dart';
 import '../models/image_item.dart';
 import '../models/page_background.dart';
 import '../models/page_format.dart';
-import '../models/rich_text.dart';
 
 /// What the assistant (`agentTools`) can do with a note, for a note that is not open in an editor: the same calls as the editor's
 /// ([ExtensionApi]), done on the note as the database holds it. A note that is open must be changed through its editor instead, which

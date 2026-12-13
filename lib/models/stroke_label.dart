@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:characters/characters.dart';
 
 /// Where the text of a label goes on its line or shape.
 enum LabelPlace {

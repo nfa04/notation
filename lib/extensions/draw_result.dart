@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import 'extension_host.dart';
 

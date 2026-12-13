@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_service.dart';
 import 'package:notes/markdown/block_svg.dart';
 import 'package:notes/markdown/document_export.dart';
 import 'package:notes/markdown/extension_block.dart';
-import 'package:notes/models/rich_text.dart';
 import 'package:notes/models/page_format.dart';
 
 final pages = DocumentPages(format: PageFormat.a4, title: 'T', date: DateTime(2026, 1, 1));

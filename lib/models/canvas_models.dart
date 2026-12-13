@@ -1,17 +1,16 @@
+import 'dart:ui';
 import 'dart:collection' show ListBase;
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
-import '../markdown/live_markdown.dart' show LiveMarkdownController;
 import 'bezier.dart';
-import 'brush.dart';
+import 'brush_ids.dart';
 import 'connector.dart';
 import 'gradient.dart';
 import 'ink_link.dart';
 import 'stroke_label.dart';
 import 'rich_text.dart';
 
-export 'brush.dart' show penBrushId, rollerBrushId, Brushes;
+export 'brush_ids.dart';
 export 'study_tape.dart';
 
 /// The group of something that is in none.
@@ -668,9 +667,10 @@ class TextBoxStyle {
 
 /// A text box on a page: its place, size, text with formatting and look.
 ///
-/// The text and its formatting are plain data ([text], [attributes]) until something edits the box: [controller] and [focusNode] are
-/// made the first time they are asked for (by the editor, which shows the box), and from then on [text] and [attributes] are theirs.
-/// A note read for the sync, the history, an export or a preview makes no controller at all; [dispose] lets go of what was made.
+/// The text and its formatting are plain data ([text], [attributes]) until something edits the box: the editor attaches a [binding]
+/// the first time it shows the box (see `TextBoxEditing` in `editor/text_box_editing.dart`, which also makes the controller, the
+/// focus node and the rest the editor needs), and from then on [text] and [attributes] are the binding's. A note read for the sync,
+/// the history, an export or a preview attaches nothing; [dispose] lets go of what was attached.
 class TextBoxWidgetModel {
   final String id;
   Offset position;
@@ -698,10 +698,13 @@ class TextBoxWidgetModel {
 
   String _text;
   final List<TextSpanAttribute> _attributes = [];
-  LiveMarkdownController? _controller;
-  LiveMarkdownController? _slice;
-  UndoHistoryController? _undoHistory;
-  FocusNode? _focusNode;
+
+  /// What holds the text and formatting while an editor works on the box; null while the box is plain data.
+  TextBoxTextBinding? binding;
+
+  /// What the editor made for the box besides the [binding] (a slice, an undo history, a focus node); the box only lets go of it in
+  /// [dispose]. Set by `TextBoxEditing`.
+  TextBoxEditorSide? editorSide;
 
   TextBoxWidgetModel({
     required this.id,
@@ -723,21 +726,10 @@ class TextBoxWidgetModel {
   /// A later frame of a chain: it keeps no text, it shows a part of the first frame's.
   bool get isFollower => chainId != null && chainOrder > 0;
 
-  /// What a frame of a chain shows and is edited through: the part of the chain's text that falls into this frame (set by
-  /// the chain layout; a change made here goes into the chain's text, see `TextBoxController`).
-  LiveMarkdownController get slice => _slice ??= LiveMarkdownController()..revealing = true;
-
-  bool get hasSlice => _slice != null;
-
-  /// What the box's text field has to undo (the field's own history of what was typed into it).
-  UndoHistoryController get undoHistory => _undoHistory ??= UndoHistoryController();
-
-  bool get hasUndoHistory => _undoHistory != null;
-
   /// The text (Markdown source) of the box.
-  String get text => _controller?.text ?? _text;
+  String get text => binding?.text ?? _text;
   set text(String value) {
-    final c = _controller;
+    final c = binding;
     if (c != null) {
       c.text = value;
     } else {
@@ -746,38 +738,40 @@ class TextBoxWidgetModel {
   }
 
   /// The formatting of [text]; changed in place.
-  List<TextSpanAttribute> get attributes => _controller?.attributes ?? _attributes;
+  List<TextSpanAttribute> get attributes => binding?.attributes ?? _attributes;
 
-  /// What edits the box's text; made the first time it is asked for, with the text and formatting there are.
-  ///
-  /// It is a [LiveMarkdownController]: the Markdown is drawn as it is typed (the marks show around the caret, the text stays Markdown).
-  LiveMarkdownController get controller => _controller ??= (LiveMarkdownController()..revealing = true)
-    ..text = _text
-    ..attributes.addAll(_attributes);
+  /// The selection of the person editing the box as `[base, extent]`; empty if nobody is editing it or nothing is selected.
+  List<int> get selectionRange => binding?.selectionRange ?? const [];
+  set selectionRange(List<int> value) => binding?.selectionRange = value;
 
-  /// Whether [controller] has been made (the box is, or was, shown in an editor).
-  bool get hasController => _controller != null;
+  /// Replaces the text, with the selection [selection] (`[base, extent]`, or empty for none) if somebody is editing the box.
+  void putText(String text, List<int> selection) {
+    final c = binding;
+    if (c != null) {
+      c.putText(text, selection);
+    } else {
+      _text = text;
+    }
+  }
 
-  FocusNode get focusNode => _focusNode ??= FocusNode();
-
-  /// Lets go of the controller and the focus node, if they were made. The box keeps its text.
+  /// Lets go of what the editor attached, if anything. The box keeps its text.
   void dispose() {
-    final c = _controller;
+    final c = binding;
     if (c != null) {
       _text = c.text;
       _attributes
         ..clear()
         ..addAll(c.attributes);
-      c.dispose();
     }
-    _controller = null;
-    _slice?.dispose();
-    _slice = null;
-    _undoHistory?.dispose();
-    _undoHistory = null;
-    _focusNode?.dispose();
-    _focusNode = null;
+    binding = null;
+    editorSide?.dispose();
+    editorSide = null;
   }
+}
+
+/// The editor's own things kept with a text box (see [TextBoxWidgetModel.editorSide]); [dispose] lets go of them.
+abstract interface class TextBoxEditorSide {
+  void dispose();
 }
 
 /// [document] is classic Markdown text editing instead of placing items on pages.

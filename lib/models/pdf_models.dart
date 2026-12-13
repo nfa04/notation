@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
-import 'package:flutter/material.dart';
+import 'dart:ui' show Color, Rect;
 
 import 'canvas_models.dart' show newElementId;
 

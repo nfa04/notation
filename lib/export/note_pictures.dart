@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Text;
 
+import '../editor/text_box_editing.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_view.dart';
 import '../models/note_card.dart';

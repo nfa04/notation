@@ -15,6 +15,7 @@ import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/models/brush.dart';
+import 'package:notes/models/brush_build.dart';
 import 'package:notes/models/brush_desc.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

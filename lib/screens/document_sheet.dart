@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
 import '../block_editor/block_editor.dart';
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 
 import '../markdown/html_import.dart';

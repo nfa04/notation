@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/l10n/text.dart' as app;
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/models/canvas_models.dart';

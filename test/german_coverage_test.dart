@@ -51,7 +51,7 @@ String _unescape(String s) => s.replaceAllMapped(RegExp(r'\\(.)'), (m) => switch
 /// `hintText:` and the like with a literal) and that [known] has no entry for. A text with `$` in it is put together at run time and
 /// is not looked at; `Text.verbatim` is left alone, as it is not translated.
 Set<String> untranslatedIn(String source, Set<String> known) {
-  final start = RegExp(r"""(?:\bText\(|\btr\(|\btrCount\((?:[^,()]|\((?:[^()]|\([^()]*\))*\))*,\s*|(?:tooltip|labelText|hintText|label|title|helperText|semanticsLabel):\s*(?:const\s+)?(?:Text\()?)\s*(?:const\s+)?(?=['"])""");
+  final start = RegExp(r"""(?:\bText\(|\b(?:tr|contentTr)\(|\btrCount\((?:[^,()]|\((?:[^()]|\([^()]*\))*\))*,\s*|(?:tooltip|labelText|hintText|label|title|helperText|semanticsLabel):\s*(?:const\s+)?(?:Text\()?)\s*(?:const\s+)?(?=['"])""");
   final missing = <String>{};
   for (final m in start.allMatches(source)) {
     final first = _joined(source, m.end);

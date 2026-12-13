@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart' as pw;
 
 import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart';
+import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import '../search/search_query.dart';
 

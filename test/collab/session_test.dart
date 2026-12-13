@@ -13,6 +13,7 @@ import 'package:notes/collab/session.dart';
 import 'package:notes/collab/transport.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_pdfs.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/pdf/pdf_pages.dart';
 

@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Color;
 
+import '../editor/rich_text_controller.dart';
 import '../extensions/extension_host.dart';
 import '../extensions/extension_manifest.dart';
 import '../extensions/draw_result.dart';
 import '../extensions/draw_shapes.dart';
 import '../extensions/note_format.dart';
 import '../markdown/markdown_formatting.dart' show decideChanges;
-import '../models/rich_text.dart';
 import 'ai_prompt.dart';
 import 'line_diff.dart';
 import '../l10n/language.dart';

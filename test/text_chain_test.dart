@@ -5,6 +5,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/rich_text.dart';
 import 'package:notes/screens/text_box_controller.dart';

@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../data/note_data.dart';
 import '../models/canvas_models.dart';
 import '../models/authorship.dart' show Author;
-import '../pdf/pdf_pages.dart' show PageArrangement;
+import '../pdf/page_arrangement.dart';
 import 'guest_link.dart';
 import 'host_desk.dart';
 import 'invite.dart';
@@ -32,7 +32,7 @@ import 'transport.dart';
 import 'warm_links.dart';
 import 'wet_ink.dart';
 import 'wet_ink_lanes.dart';
-import '../l10n/language.dart';
+import '../core/content_text.dart';
 
 export 'pdf_transfer.dart' show SharedPdf, PdfLayoutChange;
 export 'session_types.dart';
@@ -555,7 +555,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     if (_state == SessionState.ended) return;
     flushLocal();
     final wasHost = role == SessionRole.host;
-    finish(wasHost ? tr('You ended the session') : tr('You left the session'));
+    finish(wasHost ? contentTr('You ended the session') : contentTr('You left the session'));
     if (wasHost) {
       await desk.close();
     } else {

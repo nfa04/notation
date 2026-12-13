@@ -4,7 +4,7 @@ import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 
-import '../l10n/language.dart';
+import '../core/content_text.dart';
 import '../models/canvas_models.dart';
 import 'backoff.dart';
 import 'pdf_transfer.dart';
@@ -118,7 +118,7 @@ class GuestLink {
         code = hub.invite.verificationCode(_hostNonce!, _guestNonce!);
         hub.setState(SessionState.waiting);
       case 'deny':
-        hub.finish(tr(m['reason'] as String? ?? 'The host did not accept the request'));
+        hub.finish(contentTr(m['reason'] as String? ?? 'The host did not accept the request'));
         await peer.channel.close();
       case 'welcome':
         _token = m['token'] as String? ?? _token;
@@ -210,7 +210,7 @@ class GuestLink {
       case 'at':
         hub.presence.takePage(m['site'] as String?, m['page'], m['sheet'], m['q']);
       case 'bye':
-        hub.hostLeft(tr('The host ended the session'));
+        hub.hostLeft(contentTr('The host ended the session'));
         await peer.channel.close();
     }
   }
@@ -227,7 +227,7 @@ class GuestLink {
     if (hub.state == SessionState.live && _token != null && joinTransport != null) {
       unawaited(_reconnect());
     } else if (hub.state != SessionState.reconnecting) {
-      hub.hostLeft(tr('The connection to the host was lost'));
+      hub.hostLeft(contentTr('The connection to the host was lost'));
     }
   }
 
@@ -264,7 +264,7 @@ class GuestLink {
     }
     _reconnecting = false;
     if (hub.state == SessionState.reconnecting) {
-      hub.hostLeft(tr('The connection to the host was lost'));
+      hub.hostLeft(contentTr('The connection to the host was lost'));
     } else if (hub.state == SessionState.live && _lostAgain) {
       _lostAgain = false;
       unawaited(_reconnect()); // back in, and the link is gone again already

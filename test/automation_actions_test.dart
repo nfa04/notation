@@ -12,6 +12,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/events/event_bus.dart';
 import 'package:notes/events/event_sources.dart' show eventVars;
 import 'package:notes/export/image_export.dart';

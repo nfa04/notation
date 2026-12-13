@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/note_data.dart';
+import '../editor/text_box_editing.dart';
 import '../models/note_card.dart';
 import '../data/note_repository.dart';
 

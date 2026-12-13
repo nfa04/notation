@@ -1,5 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'package:flutter_math_fork/flutter_math.dart';

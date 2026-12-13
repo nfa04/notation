@@ -9,6 +9,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/markdown/document_export.dart';
 import 'package:notes/markdown/docx_import.dart';
 import 'package:notes/markdown/grammar.dart';

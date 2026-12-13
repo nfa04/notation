@@ -11,6 +11,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../citations/citation_document.dart';
 import '../citations/citation_service.dart';
+import '../editor/rich_text_controller.dart';
 import '../l10n/text.dart';
 import '../l10n/language.dart';
 import '../models/rich_text.dart';

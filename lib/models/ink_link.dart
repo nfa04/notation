@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:ui';
 
-import '../ink/ink_grouping.dart' show strokeBounds;
+import 'stroke_bounds.dart';
 import 'canvas_models.dart';
 
 /// What a link on lassoed ink points at.

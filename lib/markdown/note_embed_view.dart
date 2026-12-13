@@ -5,9 +5,9 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../models/rich_text.dart';
 import '../app_services.dart' show AppScope;
 import 'markdown_view.dart';
 import 'note_embeds.dart';

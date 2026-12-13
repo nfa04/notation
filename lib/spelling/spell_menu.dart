@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
-import '../models/rich_text.dart';
 import 'spell_service.dart';
 
 /// The entries for the menu of a text field when the cursor (or the highlight) is on a misspelled word: what it may have been

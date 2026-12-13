@@ -1,11 +1,7 @@
-import 'package:material_symbols_icons/symbols.dart';
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
-
-import 'brush.dart';
 
 /// The extension of a file that holds one designed brush: `.strokedesc`, JSON (see [BrushDesc.toJson]).
 const strokeDescExtension = 'strokedesc';
@@ -269,7 +265,8 @@ class BrushDesc {
   /// The value of [key].
   double? operator [](String key) => params[key];
 
-  double _p(String key) => params[key] ?? knobsOf(kind).firstWhere((k) => k.key == key).standard;
+  /// The number of the knob [key]: what is set, or the knob's standard.
+  double valueOf(String key) => params[key] ?? knobsOf(kind).firstWhere((k) => k.key == key).standard;
 
   /// This brush with the number [key] set to [value] (null: off, for a knob that can be off) and everything else as it is.
   BrushDesc withValue(String key, double? value) {
@@ -321,153 +318,6 @@ class BrushDesc {
     }
     String hex(int v) => v.toRadixString(16).padLeft(8, '0');
     return '$customBrushPrefix${hex(a)}${hex(b)}';
-  }
-
-  /// The brush this describes, ready for [Brushes].
-  Brush build() {
-    final id = this.id;
-    switch (kind) {
-      case BrushKind.ink:
-        return ParamBrush(id, name, _inkParams(), icon: Symbols.brush);
-      case BrushKind.roller:
-        return RollerBrush(
-          id: id,
-          label: name,
-          params: RollerParams(
-            width: _p('width'),
-            coat: _p('coat'),
-            streaks: _p('streaks'),
-            ridge: _p('ridge'),
-            dryness: _p('dryness'),
-            streakLength: _p('streakLength'),
-            laneWidth: _p('laneWidth'),
-            ridgeWidth: _p('ridgeWidth'),
-            multiply: _p('blend') >= 0.5,
-          ),
-        );
-      case BrushKind.soft:
-        return _soft(id);
-      case BrushKind.charcoal:
-        return CharcoalBrush(
-          id,
-          name,
-          Symbols.gradient,
-          ParamBrush(id, name, BrushParams(width: _p('width'), pressure: _p('pressure'), smoothing: 0.2, jitter: _p('jitter'), opacity: math.max(_p('body'), 0.01), taper: _p('taper'))),
-          dryness: _p('dryness'),
-          dust: _p('dust'),
-          grainSize: _p('grainSize'),
-          runLength: _p('runLength'),
-          dustSpread: _p('dustSpread'),
-          dustSize: _p('dustSize'),
-        );
-      case BrushKind.stamp:
-        return StampBrush(
-          id,
-          name,
-          widthScale: _p('width'),
-          params: StampParams(
-            spacing: _p('spacing'),
-            scatter: _p('scatter'),
-            sizeJitter: _p('sizeJitter'),
-            pressure: _p('pressure'),
-            shape: StampShape.values[_p('shape').round().clamp(0, StampShape.values.length - 1)],
-            squash: _p('squash'),
-            angle: _p('angle'),
-            angleJitter: _p('angleJitter'),
-            follow: _p('follow') >= 0.5,
-            opacity: _p('opacity'),
-            lightness: _p('lightness'),
-            hue: _p('hue'),
-            multiply: _p('blend') >= 0.5,
-            flow: _flow(),
-            effects: _lineEffects(),
-          ),
-        );
-      case BrushKind.mix:
-        return MixBrush(id, name, parts[0].build(), parts[1].build(), sizeB: _p('sizeB'), underneath: _p('underneath') >= 0.5);
-    }
-  }
-
-  ColourFlow _flow() => ColourFlow(
-        gradientHue: _p('gradientHue'),
-        gradientLight: _p('gradientLight'),
-        rainbow: _p('rainbow'),
-        fade: _p('fade'),
-        pressureShade: kind == BrushKind.ink ? _p('pressureShade') : 0,
-        speedShade: kind == BrushKind.ink ? _p('speedShade') : 0,
-      );
-
-  LineEffects _lineEffects() => LineEffects(
-        dash: kind == BrushKind.ink ? _p('dash') : 0,
-        dashGap: kind == BrushKind.ink ? _p('dashGap') : 1.5,
-        shadow: _p('shadow'),
-        shadowDistance: _p('shadowDistance'),
-        shadowBlur: _p('shadowBlur'),
-        glow: _p('glow'),
-        glowHue: _p('glowHue'),
-        outline: _p('outline'),
-        outlineTone: _p('outlineTone'),
-      );
-
-  /// The points of the curve whose numbers are `<prefix>At0` … `<prefix>At100`, or null if the brush has none.
-  List<double>? _curve(String prefix) {
-    if (curveSteps.every((k) => params['${prefix}At$k'] == null)) return null;
-    return [for (final k in curveSteps) params['${prefix}At$k'] ?? 1.0];
-  }
-
-  BrushParams _inkParams() => BrushParams(
-        width: _p('width'),
-        pressure: _p('pressure'),
-        smoothing: _p('smoothing'),
-        taper: _p('taper'),
-        opacity: _p('opacity'),
-        jitter: _p('jitter'),
-        nibAngle: params['nibAngle'],
-        nibFlatness: _p('nibFlatness'),
-        pressureCurve: _p('pressureCurve'),
-        speedThin: _p('speedThin'),
-        startTaper: params['startTaper'],
-        endTaper: params['endTaper'],
-        waver: _p('waver'),
-        lightness: _p('lightness'),
-        hue: _p('hue'),
-        multiply: _p('blend') >= 0.5,
-        pressurePoints: _curve('pressure'),
-        speedPoints: _curve('speed'),
-        stabilise: _p('stabilise'),
-        flow: _flow(),
-        effects: _lineEffects(),
-      );
-
-  /// A soft brush: the same line drawn in layers, each narrower, whose opacities add up to a bell curve ([softness] 0 is flat with
-  /// a hard edge, 1 is a sharp peak that fades to nothing); on the screen the layers are blurred as well, in proportion.
-  SoftBrush _soft(String id) {
-    final strength = _p('strength'), softness = _p('softness');
-    // (the width of the bell: 6 is flat over the whole line, 0.3 a sharp peak; at 0.6 the edge has about a tenth of the middle, as a spray has)
-    final sigma = 0.3 + 5.7 * math.pow(1 - softness, 3);
-    double profile(double r) => math.exp(-(r * r) / (sigma * sigma));
-    final peak = 0.85 * strength;
-    const count = 16;
-    final rings = <({double width, double opacity})>[];
-    var before = 0.0;
-    for (var i = 0; i < count; i++) {
-      final w = 1 - i * 0.95 / (count - 1);
-      // (what is on the page at this width once this layer is on is the target; the layer adds what is missing)
-      final reach = peak * profile(w);
-      // (a layer that adds less than half a percent to what is on the page already is not worth a layer: a flat brush is a few)
-      if (i == 0 || reach - before > 0.006) {
-        rings.add((width: w, opacity: math.max(1 - (1 - reach) / (1 - before), 0.002)));
-        before = reach;
-      }
-    }
-    final blurs = softness <= 0.05
-        ? const <({double width, double opacity, double blur})>[]
-        : [
-            (width: (1.1 - softness).clamp(0.2, 0.95), opacity: 0.55 * strength, blur: 0.28 * softness * _p('blur')),
-            (width: (0.5 - softness * 0.4667).clamp(0.08, 0.5), opacity: 0.5 * strength, blur: 0.1667 * softness * _p('blur')),
-          ];
-    return SoftBrush(id, name, Symbols.blur_on,
-        widthScale: _p('width'), rings: rings, wobble: _p('wobble'), speckle: _p('speckle'), blurs: blurs, speckleSize: _p('speckleSize'), speckleSpread: _p('speckleSpread'));
   }
 
   // ---- the file
@@ -605,16 +455,22 @@ class BrushDesc {
   /// Designs to start from when making a brush: the looks of the brushes the app comes with, as numbers (the soft ones are close,
   /// not the same: the app's airbrush and wash are drawn from tables, these from the numbers).
   static final List<BrushDesc> starting = List.unmodifiable([
-    for (final b in [Brushes.pencil, Brushes.fountain, Brushes.calligraphy, Brushes.marker])
+    // (the numbers of the pencil, the fountain pen, the calligraphy pen and the marker of the app's brush menu: a test holds them to the brushes)
+    for (final b in const [
+      (label: 'Pencil', width: 1.0, pressure: 0.5, smoothing: 0.3, taper: 0.15, opacity: 0.82, jitter: 0.55, nibAngle: null, nibFlatness: 0.15),
+      (label: 'Fountain pen', width: 1.2, pressure: 0.9, smoothing: 0.9, taper: 0.7, opacity: 1.0, jitter: 0.0, nibAngle: null, nibFlatness: 0.15),
+      (label: 'Calligraphy', width: 2.5, pressure: 0.0, smoothing: 0.7, taper: 0.0, opacity: 1.0, jitter: 0.0, nibAngle: 40.0, nibFlatness: 0.16),
+      (label: 'Marker', width: 3.0, pressure: 0.0, smoothing: 0.6, taper: 0.0, opacity: 0.85, jitter: 0.0, nibAngle: null, nibFlatness: 0.15),
+    ])
       BrushDesc(BrushKind.ink, b.label, {
-        'width': b.params.width,
-        'pressure': b.params.pressure,
-        'smoothing': b.params.smoothing,
-        'taper': b.params.taper,
-        'opacity': b.params.opacity,
-        'jitter': b.params.jitter,
-        if (b.params.nibAngle != null) 'nibAngle': b.params.nibAngle!,
-        'nibFlatness': b.params.nibFlatness,
+        'width': b.width,
+        'pressure': b.pressure,
+        'smoothing': b.smoothing,
+        'taper': b.taper,
+        'opacity': b.opacity,
+        'jitter': b.jitter,
+        if (b.nibAngle != null) 'nibAngle': b.nibAngle!,
+        'nibFlatness': b.nibFlatness,
       }),
     BrushDesc(BrushKind.roller, 'Roller'),
     BrushDesc(BrushKind.charcoal, 'Charcoal'),
@@ -641,25 +497,32 @@ class BrushDesc {
   ]);
 }
 
-/// The ids of the extensions whose brushes [brushIds] name and this device has not (the extension is not installed, or is switched
-/// off): lines of such a brush are drawn as the pen draws them. A brush of an extension is named `ext:<extension id>/<brush id>`.
-List<String> extensionsMissingFor(Iterable<String> brushIds) {
-  final out = <String>{};
-  for (final id in brushIds.toSet()) {
-    if (!id.startsWith('ext:') || Brushes.byId(id) != null) continue;
-    final slash = id.indexOf('/');
-    out.add(id.substring(4, slash < 0 ? id.length : slash));
-  }
-  return out.toList()..sort();
+/// What the app does with the designed brushes there are besides keeping their descriptions: it makes brushes of them and puts them in
+/// the brush list ([Brushes], see `brush_build.dart`). A program without drawing has none.
+abstract interface class DesignedBrushSink {
+  /// The designed brushes are now [descs] (by id), those whose id is in [hidden] not in the brush menu.
+  void synced(Map<String, BrushDesc> descs, Set<String> hidden);
+
+  /// [desc] was taken in (it is not in the brush menu).
+  void learned(BrushDesc desc);
 }
 
 /// The designed brushes there are on this device: their descriptions by id (a note that is saved or shared takes the ones its lines
-/// use along, see `noteFileEntries`) and their place in [Brushes].
+/// use along, see `noteFileEntries`) and, where there is a [sink], their place in the brush list.
 class CustomBrushes {
   CustomBrushes._();
 
   static final Map<String, BrushDesc> _descs = {};
-  static final Map<String, Brush> _built = {};
+  static Set<String> _hidden = {};
+  static bool _touched = false;
+  static DesignedBrushSink? _sink;
+
+  /// Where the designed brushes are made into brushes and listed (the app puts it in when its brush list is first used; what was
+  /// synced before is told to it then).
+  static set sink(DesignedBrushSink? value) {
+    _sink = value;
+    if (value != null && _touched) value.synced(Map.of(_descs), Set.of(_hidden));
+  }
 
   /// The description of the designed brush [id]; null for any other brush, or one that is not here.
   static BrushDesc? of(String id) => _descs[id];
@@ -677,15 +540,12 @@ class CustomBrushes {
       next[id] = i.desc;
       if (!i.listed) hidden.add(id);
     }
-    for (final e in next.entries) {
-      if (_descs[e.key] != e.value || _built[e.key] == null) _built[e.key] = e.value.build();
-    }
-    _built.removeWhere((id, _) => !next.containsKey(id));
     _descs
       ..clear()
       ..addAll(next);
-    Brushes.sync(customBrushPrefix, _built.values);
-    Brushes.setUnlisted(hidden);
+    _hidden = hidden;
+    _touched = true;
+    _sink?.synced(Map.of(_descs), Set.of(hidden));
   }
 
   /// Keeps a brush that [learn] took in (the app sets it to put it in the library; with none the brush is there until the app is
@@ -698,11 +558,10 @@ class CustomBrushes {
   static bool learn(BrushDesc desc) {
     final id = desc.id;
     if (_descs.containsKey(id) || _descs.length >= maxLearned) return false;
-    final brush = desc.build();
     _descs[id] = desc;
-    _built[id] = brush;
-    Brushes.setUnlisted({...Brushes.unlisted, id});
-    Brushes.register(brush);
+    _hidden = {..._hidden, id};
+    _touched = true;
+    _sink?.learned(desc);
     final keep = keeper;
     if (keep != null) {
       // (a failure to keep it only means it is gone when the app is closed; the line is drawn all the same)

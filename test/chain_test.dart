@@ -7,6 +7,7 @@ import 'package:notes/automations/automation.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
+import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/events/event_bus.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
