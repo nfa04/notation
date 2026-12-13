@@ -1,0 +1,66 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/ai/retrieval_gate.dart';
+import 'package:notes/automations/note_sorter.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/models/canvas_models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'note_sorting_test.dart' show FakeEmbedder;
+
+void main() {
+  setUpAll(AppDatabase.initFfi);
+
+  group('retrievalNeed', () {
+    test('greetings and thanks need no notes', () {
+      for (final s in ['thanks', 'Thank you!', 'ok', 'Danke', 'merci', 'hello']) {
+        expect(retrievalNeed(s, hasAnswer: false), RetrievalNeed.none, reason: s);
+      }
+    });
+
+    test('work on the answer just given needs no notes, but only when there is an answer', () {
+      for (final s in ['translate that', 'make it shorter', 'Übersetze das', 'rephrase it please', 'continue']) {
+        expect(retrievalNeed(s, hasAnswer: true), RetrievalNeed.none, reason: s);
+      }
+      expect(retrievalNeed('translate that', hasAnswer: false), RetrievalNeed.focused);
+    });
+
+    test('a question about the notes is focused, a summary or overview broad', () {
+      expect(retrievalNeed('What did I write about mitochondria?', hasAnswer: true), RetrievalNeed.focused);
+      expect(retrievalNeed('translate the abstract of my thesis note into French', hasAnswer: true), RetrievalNeed.focused);
+      expect(retrievalNeed('Summarize all my notes on contracts', hasAnswer: false), RetrievalNeed.broad);
+      expect(retrievalNeed('give me an overview', hasAnswer: false), RetrievalNeed.broad);
+    });
+
+    test('notes named with @ are enough for a message with nothing to look up', () {
+      expect(retrievalNeed('explain this', hasAnswer: false, hasMentions: true), RetrievalNeed.none);
+      expect(retrievalNeed('how does this relate to the cell membrane', hasAnswer: false, hasMentions: true), RetrievalNeed.focused);
+    });
+  });
+
+  test('with relevant, a question the notes say nothing about finds nothing, and a narrow one finds only what fits', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    Future<String> make(String title, String text) async {
+      final id = await repo.createNote(title: title);
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: '${title}0', position: const Offset(10, 10), initialText: text)];
+      await repo.saveNote(n);
+      return id;
+    }
+
+    final bio = await make('Biology', 'Mitochondria produce the energy of the cell, they make ATP.');
+    await make('Contract law', 'An offer and its acceptance form a contract; consideration is needed.');
+    await make('Holiday', 'Pack the sunscreen and book the train to Lisbon for the summer.');
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+
+    final none = await knowledge.retrieve('zebra quantum xylophone', notes: 4, relevant: true);
+    expect(none.notes, isEmpty);
+    expect(none.passages, isEmpty);
+
+    final narrow = await knowledge.retrieve('Which organelle produces energy and ATP in the cell?', notes: 4, relevant: true);
+    expect(narrow.notes.first.id, bio);
+    expect(narrow.notes.length, lessThan(3));
+  });
+}

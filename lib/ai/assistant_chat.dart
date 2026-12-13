@@ -10,6 +10,7 @@ import 'document_index.dart';
 import 'note_agent.dart';
 import 'note_knowledge.dart';
 import 'note_lookup.dart';
+import 'retrieval_gate.dart';
 import 'flashcards.dart';
 import 'text_provider.dart';
 import '../extensions/extension_host.dart';
@@ -717,13 +718,23 @@ class AssistantChat extends ChangeNotifier {
   /// Finds what the notes say about [q] (with the [previous] question, for a follow-up that says little) in [budget] characters: the
   /// passages, marked with their notes, after the date of today. [answer] gets the notes they come from.
   Future<String> _readNotes(NoteKnowledge knowledge, String q, String previous, int budget, ChatMessage answer) async {
-    final query = q.split(RegExp(r'\s+')).length < 5 ? '$previous $q' : q;
-    // (the more room the model has, the more passages it is given: a cloud model reads many notes, one on the device a few)
-    final passages = ((budget - _mention.length) ~/ 800).clamp(8, 40);
-    final found = await knowledge.retrieve(query, notes: (passages ~/ 3).clamp(4, 12), passages: passages, status: (s) {
-      status = s;
-      notifyListeners();
-    });
+    final need = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
+    final Retrieval found;
+    if (need == RetrievalNeed.none) {
+      // (a greeting, or work on the answer just given: the notes are not read, and the answer is not offered as coming from them)
+      found = const Retrieval([], []);
+    } else {
+      final query = q.split(RegExp(r'\s+')).length < 5 ? '$previous $q' : q;
+      // (what the notes need to give follows the question: a few passages for a narrow one, many for a broad one, and only as many
+      // as the model has room for; what does not fit the question is left out, not used to fill the room)
+      final room = ((budget - _mention.length) ~/ 800).clamp(8, 40);
+      final broad = need == RetrievalNeed.broad;
+      found = await knowledge.retrieve(query,
+          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, status: (s) {
+        status = s;
+        notifyListeners();
+      });
+    }
     answer.sources = [
       for (final p in found.passages) ChatSource(p.noteId, p.title, p.page),
     ].fold<List<ChatSource>>([], (list, s) => list.any((o) => o.noteId == s.noteId && o.page == s.page) ? list : (list..add(s)));
@@ -736,7 +747,7 @@ class AssistantChat extends ChangeNotifier {
     final ids = {for (final p in found.passages) p.title: p.noteId};
     final notes = ids.isEmpty ? '' : '\n\nThe notes, with their ids: ${ids.entries.map((e) => '"${e.key}" (id ${e.value})').join('; ')}.';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
-    return answer.given = '${_today()}$notes$mention\n\n${found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
+    return answer.given = '${_today()}$notes$mention\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
   }
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel) async {

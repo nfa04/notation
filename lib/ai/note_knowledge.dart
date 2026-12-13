@@ -247,8 +247,13 @@ class NoteKnowledge {
   }
 
   /// The [notes] closest notes to [question] and from them the best [passages] passages. [status] tells what is going on.
-  Future<Retrieval> retrieve(String question, {int notes = 4, int passages = 8, void Function(String status)? status}) async {
-    final perNoteMost = math.max(4, (passages / notes).ceil() + 1);
+  ///
+  /// With [relevant] a note or passage has to be worth reading: a note scores at least [minNote] and half of the best, a passage at
+  /// least [minPassage] and [passageShare] of the best, so a question that the notes say nothing about finds nothing, and a narrow one
+  /// finds few notes (a question about time is ranked by recency instead, with no such cut).
+  Future<Retrieval> retrieve(String question,
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, void Function(String status)? status}) async {
+    final perNoteMost = math.max(relevant ? 3 : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
     final terms = searchTerms(recent ? question.replaceAll(_recent, ' ').replaceAll(RegExp(r'\b(?:notes?|notizen?|summar\w*|zusammenfass\w*)\b', caseSensitive: false), ' ') : question).toSet();
@@ -277,6 +282,10 @@ class NoteKnowledge {
       if (score > 0) scored.add((note: n, score: score));
     }
     scored.sort((a, b) => b.score.compareTo(a.score));
+    if (relevant && !recent && scored.isNotEmpty) {
+      final top = scored.first.score;
+      scored.removeWhere((c) => !citing.containsKey(c.note.id) && (c.score < minNote || c.score < top * 0.5));
+    }
     final chosen = scored.take(notes).toList();
     // the notes that cite what was asked about are all read, however many (up to a few more)
     for (final c in scored.skip(notes)) {
@@ -305,6 +314,11 @@ class NoteKnowledge {
       }
       perNote.sort((a, b) => b.score.compareTo(a.score));
       found.addAll(perNote.take(perNoteMost));
+    }
+    if (relevant && !recent) {
+      // (what a note says about its citations, score 3, is not what the words found)
+      final top = found.where((p) => p.score < 3).fold<double>(0, (m, p) => math.max(m, p.score));
+      found.removeWhere((p) => p.score < 3 && (p.score < minPassage || p.score < top * passageShare));
     }
     found.sort((a, b) => b.score.compareTo(a.score));
     final best = found.take(passages).toList();
