@@ -36,6 +36,9 @@ import 'signaling.dart';
 import 'transport.dart';
 import 'ice_settings.dart';
 import 'webrtc_transport.dart';
+import 'notation_server_account.dart' show ServerException;
+import 'notation_server_storage.dart';
+import 'server_room.dart';
 import '../l10n/language.dart';
 import '../data/app_secure_storage.dart';
 
@@ -795,6 +798,22 @@ class CollabService extends ChangeNotifier implements LiveSource {
       }
     }();
     return attempt;
+  }
+
+  /// Joins the live session of the note at [path] in the store of the Notation server account [storage] (a readable account: the server
+  /// hosts the session itself). Throws a [ServerException] with words when this account or server cannot do it, or when the server
+  /// refuses the room; otherwise the attempt tells how it goes like any other join ([JoinAttempt.noteId] once the note is there).
+  /// The server lets its owner's own devices in without asking.
+  Future<JoinAttempt> joinServerRoom(NotationServerStorage storage, String path, {String? intoNoteId, RoomSocketOpener? opener, Duration restartWait = const Duration(seconds: 2)}) async {
+    final clean = path.trim().replaceAll(RegExp(r'^/+'), '');
+    if (clean.isEmpty) throw ServerException(tr('Say which note on the server.'));
+    await storage.requireRooms();
+    final address = storage.address!;
+    final token = storage.token!;
+    final room = await storage.account.roomInvite(address, token, clean);
+    final invite = SessionInvite(webSocketAddress(address), room.secret, from: storage.username);
+    final transport = ServerRoomJoin(roomUri(address, clean, roomPath: room.roomPath), () => storage.token, opener: opener, restartWait: restartWait);
+    return join(invite, intoNoteId: intoNoteId, transport: transport);
   }
 
   Future<String> _keepJoinedNote(NoteData note) async {

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 
 import '../cloudsync/cloud_folder.dart';
+import '../collab/collab_service.dart';
+import '../devicesync/server_profile_adoption.dart';
 import '../collab/notation_server_account.dart';
 import '../collab/notation_server_storage.dart';
 import '../l10n/language.dart';
@@ -20,7 +22,32 @@ class NotationServerSection extends StatefulWidget {
   /// The name this device has in the list of devices on the server.
   final String Function() deviceName;
 
-  const NotationServerSection({super.key, required this.storage, required this.profileSecret, required this.deviceName});
+  /// Takes the secret of the profile out of the keybag as this device's own (see [adoptServerProfile]); null in tests of the form.
+  final Future<ProfileAdoption> Function(Uint8List? secret, Future<bool> Function() confirmReplace)? adoptProfile;
+
+  /// Makes the server the signalling address of the device sync (`wss://host/api`); null hides the button.
+  final Future<void> Function(String url)? useForSync;
+
+  /// The signalling address now in use by the device sync (to show whether the button is needed).
+  final String? Function()? syncServer;
+
+  /// For the live session of a note on the server; null hides it.
+  final CollabService? collab;
+
+  /// Shows how a join goes (the app passes `showJoinAttempt`).
+  final Future<Object?> Function(BuildContext context, JoinAttempt attempt)? showJoin;
+
+  const NotationServerSection({
+    super.key,
+    required this.storage,
+    required this.profileSecret,
+    required this.deviceName,
+    this.adoptProfile,
+    this.useForSync,
+    this.syncServer,
+    this.collab,
+    this.showJoin,
+  });
 
   @override
   State<NotationServerSection> createState() => _NotationServerSectionState();
@@ -31,12 +58,13 @@ class _NotationServerSectionState extends State<NotationServerSection> {
   final _user = TextEditingController();
   final _password = TextEditingController();
   final _invite = TextEditingController();
+  final _notePath = TextEditingController();
   bool _transparent = false, _busy = false, _ok = false;
   String? _result;
 
   @override
   void dispose() {
-    for (final c in [_address, _user, _password, _invite]) {
+    for (final c in [_address, _user, _password, _invite, _notePath]) {
       c.dispose();
     }
     super.dispose();
@@ -104,8 +132,42 @@ class _NotationServerSectionState extends State<NotationServerSection> {
         await widget.storage.save(a, login.session);
         _password.clear();
         _invite.clear();
-        return create ? tr('The account is made and this device is signed in.') : tr('Signed in.');
+        final done = create ? tr('The account is made and this device is signed in.') : tr('Signed in.');
+        final adopt = widget.adoptProfile;
+        if (create || adopt == null) return done;
+        // a device that signs in takes over the profile secret of the account, so it reads the same library without a pairing
+        final taken = await adopt(login.profileSecret, _askReplace);
+        final more = adoptionMessage(taken);
+        return more == null ? done : '$done $more';
       });
+
+  Future<bool> _askReplace() async {
+    if (!mounted) return false;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Another profile on this device'),
+        content: Text('This device is in a profile of its own. Your account has another one. Joining it ends the sync of this device with the devices of the profile it has now. Your notes stay.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text('Keep this profile')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text('Join the profile of the account')),
+        ],
+      ),
+    );
+    return yes ?? false;
+  }
+
+  Future<void> _joinRoom() async {
+    final c = widget.collab;
+    if (c == null) return;
+    await _run(() async {
+      final attempt = await c.joinServerRoom(widget.storage, _notePath.text);
+      if (!mounted) return null;
+      final show = widget.showJoin;
+      if (show != null) await show(context, attempt);
+      return attempt.error == null ? tr('Joined the live session.') : throw CloudFolderException(attempt.error!);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +185,28 @@ class _NotationServerSectionState extends State<NotationServerSection> {
               'host': Uri.tryParse(s.address ?? '')?.authority ?? '',
               'mode': s.mode == 'blind' ? tr('sealed on this device') : tr('readable by the server'),
             })),
+            if (widget.useForSync != null && !s.isSignalAddress(widget.syncServer?.call())) ...[
+              const SizedBox(height: Paper.gapM),
+              Text('Your devices can find each other through this server, and no other server is needed.', style: muted),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const ValueKey('nserver-use-sync'),
+                  onPressed: _busy ? null : () => _run(() async {
+                    await widget.useForSync!(s.signalAddress!);
+                    return tr('Device sync now uses this server.');
+                  }),
+                  child: const Text('Use this server for device sync'),
+                ),
+              ),
+            ],
+            if (widget.collab != null && s.roomsPossible) ...[
+              const SizedBox(height: Paper.gapM),
+              Text('Live on the server', style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text('Work on a note of your account together with your other devices. The server keeps the session going.', style: muted),
+              TextField(key: const ValueKey('nserver-note-path'), controller: _notePath, decoration: InputDecoration(labelText: tr('Note on the server (for example notes/a.uninote)'))),
+              Align(alignment: Alignment.centerLeft, child: TextButton(key: const ValueKey('nserver-join-room'), onPressed: _busy ? null : _joinRoom, child: const Text('Join live'))),
+            ],
             const SizedBox(height: Paper.gapM),
             OutlinedButton(
               key: const ValueKey('nserver-signout'),

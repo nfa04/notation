@@ -5,6 +5,9 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'backoff.dart';
 import 'keep_alive.dart';
 
+/// How a WebSocket is opened (a test gives a fake one).
+typedef SocketConnector = WebSocketChannel Function(Uri uri, Iterable<String>? protocols);
+
 /// One connection of a [ReconnectingSocket].
 class SocketLink {
   final WebSocketChannel _channel;
@@ -72,6 +75,14 @@ class ReconnectingSocket {
   final Duration pingEvery, deadAfter;
   final Backoff _backoff;
 
+  /// The device token to send to [uri] when it is the Notation server of the signed-in account (null for any other server: the token
+  /// never goes to a server it does not belong to). Set once at start; it goes as the `notation-token.<token>` subprotocol, which works
+  /// in the browser too.
+  static String? Function(Uri uri)? tokenFor;
+
+  /// Opens the socket (null: [WebSocketChannel.connect]; a test gives a fake).
+  final SocketConnector? connector;
+
   ReconnectingSocket({
     required this.address,
     required this.onFrame,
@@ -84,6 +95,7 @@ class ReconnectingSocket {
     this.pingEvery = const Duration(seconds: 20),
     this.deadAfter = const Duration(seconds: 45),
     Backoff? backoff,
+    this.connector,
   }) : _backoff = backoff ?? Backoff();
 
   SocketLink? _link;
@@ -101,7 +113,10 @@ class ReconnectingSocket {
   /// throws: the ones after a drop are tried again.
   Future<void> connect({Duration timeout = const Duration(seconds: 10)}) async {
     if (_closing) throw StateError('closed');
-    final channel = WebSocketChannel.connect(await address());
+    final uri = await address();
+    final token = tokenFor?.call(uri);
+    final protocols = token == null ? null : ['notation-token.$token'];
+    final channel = connector != null ? connector!(uri, protocols) : WebSocketChannel.connect(uri, protocols: protocols);
     final link = SocketLink._(channel, needsHandshake: handshake);
     final through = Completer<void>();
     try {

@@ -18,7 +18,12 @@ Test vectors: `test/vectors/server_auth_vectors.json` (checked by `test/server_a
    (`SecureBox` format: 24-byte random nonce, cipher text, 16-byte tag) with the associated data
    `notation-server-keybag-v1|<normalised username>`. It is the same idea as the sealed profile secret in the recovery-key file of
    `cloud_sign_in.dart`; the password takes the place of the recovery key. Sign-in opens it and gets the profile secret, so a new
-   device joins the profile. A keybag that does not open (or an empty one) does not fail the sign-in.
+   device joins the profile. A keybag that cannot be fetched or does not open FAILS the sign-in (the new token is revoked again, nothing changes on the
+   device); an empty one (account made by the admin) is fine. The secret is then adopted by the device sync (`adoptServerProfile`: a
+   device with another profile of its own is asked first).
+7. **Rooms and sync**: WebSockets to the server carry the device token as the subprotocol `notation-token.<token>` (only to the
+   account's own server, only under `/api/`; `ReconnectingSocket.tokenFor`). The signalling address of the server is `wss://host/api`.
+   A readable account joins the live room of a note over `ServerRoomChannel` (`lib/collab/server_room.dart`).
 
 The password cannot be changed yet: the salt does not change, but a new password gives new keys, so the keybag would have to be
 re-sealed and uploaded with `PUT /api/keybag` (`base_version`).
