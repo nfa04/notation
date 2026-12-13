@@ -34,7 +34,13 @@ class GeneratedPanel extends StatefulWidget {
   /// Told when the person wrote or changed something here (it is an edit of the note).
   final VoidCallback? onEdited;
 
-  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose, this.onEdited});
+  /// Opens the flashcards of the note (they are made and learnt in the assistant); null: not offered.
+  final VoidCallback? onFlashcards;
+
+  /// Whether the panel has its own heading; not when it is the "Made" tab of the assistant.
+  final bool header;
+
+  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose, this.onEdited, this.onFlashcards, this.header = true});
 
   /// The kinds whose result is text, which can be read in the panel and put in the note.
   static bool isText(NoteAiKind kind) => kind == NoteAiKind.summary || kind == NoteAiKind.studyGuide;
@@ -114,16 +120,18 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
       key: const ValueKey('generated-panel'),
       color: scheme.surface,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
-          child: Row(children: [
-            const Icon(Symbols.auto_fix_high, size: 18),
-            const SizedBox(width: 8),
-            Expanded(child: Text('Made by the AI', style: Theme.of(context).textTheme.titleSmall)),
-            if (widget.onClose != null) IconButton(key: const ValueKey('generated-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 20), onPressed: widget.onClose),
-          ]),
-        ),
-        const Divider(height: 1),
+        if (widget.header) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
+            child: Row(children: [
+              const Icon(Symbols.auto_fix_high, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Made by the AI', style: Theme.of(context).textTheme.titleSmall)),
+              if (widget.onClose != null) IconButton(key: const ValueKey('generated-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 20), onPressed: widget.onClose),
+            ]),
+          ),
+          const Divider(height: 1),
+        ],
         Expanded(
           child: rows == null
               ? const Center(child: CircularProgressIndicator.adaptive())
@@ -157,6 +165,14 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
                           tooltip: tr(kind.description),
                           onPressed: () => widget.onOpen(kind),
                         ),
+                    if (widget.onFlashcards != null)
+                      ActionChip(
+                        key: const ValueKey('generated-make-flashcards'),
+                        avatar: const Icon(Symbols.style, size: 16),
+                        label: const Text('Flashcards'),
+                        tooltip: tr('Cards to learn the note by, one question each.'),
+                        onPressed: widget.onFlashcards,
+                      ),
                   ]),
                 ]),
         ),

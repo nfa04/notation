@@ -254,39 +254,28 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     _generatedTick.value++; // (something may have been made, or made again)
   }
 
-  /// What the AI made of the note, beside it on a wide screen, else as a page over it.
-  void _toggleGenerated() {
-    final ai = widget.ai;
-    if (ai == null) return;
-    if (_roomForSidePanel) {
-      _toggleSidePanel(SidePanel.generated);
-      return;
-    }
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      fullscreenDialog: true,
-      builder: (context) => Scaffold(
-        body: SafeArea(
-          child: _generatedPanel(
-            onClose: () => Navigator.pop(context),
-            onAdd: (text, target, {title}) {
-              Navigator.pop(context);
-              _addGenerated(text, target, title: title);
-            },
-          ),
-        ),
-      ),
-    ));
+  /// What the AI made of the note: the "Made" tab of the assistant, opened at once.
+  void _showMade() {
+    _assistantMade.value = true;
+    if (!_assistantOpen || !_roomForSidePanel) _toggleAssistant();
   }
 
-  Widget _generatedPanel({VoidCallback? onClose, AddToNote? onAdd}) => GeneratedPanel(
+  /// The "Made" tab of the assistant: what the AI made of the note and kept with it, and what it can make.
+  Widget _generatedPanel({AddToNote? onAdd}) => GeneratedPanel(
+        header: false,
         store: widget.repository.ai,
         noteAi: widget.ai == null ? null : NoteAi(widget.repository, widget.ai!),
         noteId: widget.noteId,
         changed: _generatedTick,
         onAdd: onAdd ?? _addGenerated,
         onOpen: (kind) => _openNoteAi(kind),
-        onClose: onClose,
         onEdited: () => unawaited(_adoptStamp()),
+        onFlashcards: _on(Feature.flashcards) && _assistant != null
+            ? () {
+                _assistantMade.value = false;
+                _assistant!.openFlashcards(true);
+              }
+            : null,
       );
 
   /// What the person wrote of what the AI made moved the note's time on (that is how the sync hears of it): it is this editor's own
@@ -331,7 +320,11 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             },
             flashcards: _on(Feature.flashcards),
             onKeepCards: widget.cards == null ? null : (cards) => widget.cards!.addAll(widget.noteId, cards),
-              onMake: (kind) => _openNoteAi(kind, true),
+            showMade: _assistantMade,
+            made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
+              Navigator.pop(context);
+              _addGenerated(text, target, title: title);
+            }),
           ),
         ),
       ),
@@ -409,7 +402,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text.verbatim(tr('Kept with the note')),
-        action: wide && !_generatedOpen ? SnackBarAction(label: tr('Show'), onPressed: _toggleGenerated) : null,
+        action: !(_assistantOpen && wide && _assistantMade.value) ? SnackBarAction(label: tr('Show'), onPressed: _showMade) : null,
       ));
   }
 

@@ -153,13 +153,20 @@ class StudyTopicSplitter {
       final maxPages = 3 * math.max<int>(1, (30 / perPage).round());
       final pages = _pagesOf(run);
       final parts = <TopicPart>[];
-      for (var at = 0; at < pages.length; at += _pagesPerRequest) {
-        if (cancel?.cancelled ?? false) break;
-        final batch = pages.skip(at).take(_pagesPerRequest).toList();
+      final batches = [for (var at = 0; at < pages.length; at += _pagesPerRequest) pages.skip(at).take(_pagesPerRequest).toList()];
+      // (the requests of a run go out as many at a time as the person allowed for the service; their answers are put together in order)
+      final replies = await runParallel(batches, parallelOf(provider), (batch, _) async {
         final chars = (_charsPerRequest / batch.length).floor().clamp(80, 500).toInt();
         final shown = [for (final p in batch) (page: p, text: _start(texts[p] ?? '', chars))];
         final reply = await provider.complete(topicSplitPrompt(shown, maxPages: maxPages), maxTokens: 30 * (batch.length ~/ 2 + 2) + 60, cancel: cancel);
-        if (cancel?.cancelled ?? false) break;
+        done += batch.length;
+        onProgress?.call(done / total);
+        return reply;
+      }, cancel: cancel);
+      for (var k = 0; k < batches.length; k++) {
+        final reply = replies[k];
+        if (reply == null || (cancel?.cancelled ?? false)) break;
+        final batch = batches[k];
         final got = parseTopicSplit(reply, batch.first, batch.last, maxPages: maxPages);
         if (got == null) throw StateError(tr('The answer of the model could not be read.'));
         // (a topic that goes on into the next request is one part when both ends have its name)
@@ -169,8 +176,6 @@ class StudyTopicSplitter {
         } else {
           parts.addAll(got);
         }
-        done += batch.length;
-        onProgress?.call(done / total);
       }
       if (parts.isEmpty || parts.last.to != pages.last) break; // (cancelled within the run: it stays as it was)
       final fresh = [for (final p in parts) _unitOf(noteId, p, run)];

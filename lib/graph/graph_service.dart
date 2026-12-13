@@ -109,6 +109,9 @@ class GraphService extends ChangeNotifier {
   /// Whether the study tools (flashcards, quiz, questions) can be used: they need a model that is ready.
   bool get canStudy => enabled() && ai?.provider?.state == ProviderState.ready;
 
+  /// How many requests of the study tools may go out at once (what the person allowed for the service).
+  int get studyParallel => parallelOf(ai?.provider);
+
   /// What the model answers to a request of the study tools. Throws when there is no model.
   Future<String> studyComplete(AiPrompt prompt, {int maxTokens = 900, AiCancel? cancel}) {
     final provider = ai?.provider;
@@ -440,27 +443,52 @@ class GraphService extends ChangeNotifier {
     for (final list in byTopic.values) {
       list.sort((a, b) => b.size.compareTo(a.size));
     }
-    for (var at = 0; at < todo.length; at += _namesPerRequest) {
-      if (cancel?.cancelled ?? false) return result;
-      final batch = todo.skip(at).take(_namesPerRequest).toList();
-      progress?.call(tr('Naming the topics...'), at / todo.length);
+    final batches = [for (var at = 0; at < todo.length; at += _namesPerRequest) todo.skip(at).take(_namesPerRequest).toList()];
+    var named = 0;
+    var failed = false;
+    // (the requests go out as many at a time as the person allowed for the service; the names of the ones that were answered are kept)
+    final replies = await runParallel(batches, parallelOf(provider), (batch, _) async {
+      if (failed) return null;
       try {
         final reply = await provider.complete(
           topicNamePrompt([for (final c in batch) TopicSample(c.id + 1, c.label, [for (final n in (byTopic[c.id] ?? const <GraphNode>[]).take(8)) n.label])]),
           maxTokens: 40 * batch.length + 60,
           cancel: cancel,
         );
-        final got = parseTopicNames(reply, {for (final c in batch) c.id + 1});
-        for (final e in got.entries) {
-          result[e.key - 1] = e.value;
-        }
+        progress?.call(tr('Naming the topics...'), ++named / batches.length);
+        return reply;
       } catch (e) {
-        final why = userMessage(e);
-        _notice = [?_notice, tr('The topics could not be named by the model ({error}); they keep their words.', {'error': why})].join(' ');
-        break;
+        if (!failed) {
+          failed = true;
+          final why = userMessage(e);
+          _notice = [?_notice, tr('The topics could not be named by the model ({error}); they keep their words.', {'error': why})].join(' ');
+        }
+        return null;
+      }
+    }, cancel: cancel);
+    for (var b = 0; b < batches.length; b++) {
+      final reply = replies[b];
+      if (reply == null) continue;
+      final got = parseTopicNames(reply, {for (final c in batches[b]) c.id + 1});
+      for (final e in got.entries) {
+        result[e.key - 1] = e.value;
       }
     }
     return result;
+  }
+
+  /// Takes the facts out of [notes], as many notes at a time as the service allows. (A method of its own: a closure made inside [generate]
+  /// would share its scope with the ones that go to an isolate, and copy all of it.)
+  Future<void> _extractFacts(FactExtractor extractor, List<NoteSummary> notes, Map<String, String> titles, void Function(String what, double? done)? progress, AiCancel? cancel) async {
+    final pool = AiPool.of(ai?.provider);
+    var finished = 0;
+    await runParallel(notes, pool.width, (n, _) async {
+      final text = tr('Taking the facts out of "{title}" ({model})...', {'title': titles[n.id], 'model': writerName});
+      progress?.call(text, finished / notes.length);
+      await extractor.extract(n.id, cancel: cancel, pool: pool);
+      finished++;
+      progress?.call(text, finished / notes.length);
+    }, cancel: cancel);
   }
 
   /// Makes the graph of [mode] ('notes' or 'facts') now and keeps it as a new one, or in the place of the kept graph [replace]
@@ -517,11 +545,9 @@ class GraphService extends ChangeNotifier {
     } else {
       final extractor = FactExtractor(_notes, emb, ai: ai);
       if (!extractor.canWrite && !await _allFactsUpToDate(notes, extractor)) throw StateError(noFactWriterMessage);
-      for (var i = 0; i < notes.length; i++) {
-        if (cancel?.cancelled ?? false) return null;
-        progress?.call(tr('Taking the facts out of "{title}" ({model})...', {'title': titles[notes[i].id], 'model': writerName}), i / notes.length);
-        await extractor.extract(notes[i].id, cancel: cancel);
-      }
+      // the notes are read as many at a time as the person allowed for the service (their windows share the same limit)
+      await _extractFacts(extractor, notes, titles, progress, cancel);
+      if (cancel?.cancelled ?? false) return null;
       _unread = extractor.unreadWindows;
       progress?.call(tr('Joining the facts...'), null);
       final wanted = {for (final n in notes) n.id};

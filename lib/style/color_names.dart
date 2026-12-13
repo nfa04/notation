@@ -42,3 +42,6 @@ String colorName(Color c) {
   final name = tr(best.$1);
   return c.a < 0.95 ? tr('{color}, see-through', {'color': name}) : name;
 }
+
+/// How a highlight [colour] of a PDF page (a light wash over the paper) looks as the colour of text on a white sheet: the same, not see-through.
+Color onPaper(Color colour) => Color.alphaBlend(colour, const Color(0xFFFFFFFF));

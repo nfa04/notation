@@ -130,6 +130,9 @@ class StudyMaterialMaker {
 
   bool get ready => enabled() && model()?.state == ProviderState.ready;
 
+  /// How many requests the service takes at once.
+  int get parallel => parallelOf(model());
+
   final _pageCache = <String, Map<int, String>>{};
 
   /// The text of [u] as passages for the model, a page after the other with "[Page n]" marks; shortened evenly when it is long.
@@ -173,11 +176,17 @@ class StudyMaterialMaker {
     have.sort((a, b) => b.$2.length.compareTo(a.$2.length));
     final used = have.take(math.min(5, count)).toList();
     final out = <({String noteId, Flashcard card})>[];
-    for (final (i, (id, text)) in used.indexed) {
+    // (one request for each note, as many at a time as the person allowed for the service)
+    final replies = await runParallel(used, parallelOf(provider), (note, i) async {
       final n = count ~/ used.length + (i < count % used.length ? 1 : 0);
-      if (n == 0) continue;
-      final reply = await provider.complete(examQuestionsPrompt(text, n), maxTokens: 140 * n + 60, cancel: cancel);
-      if (cancel?.cancelled ?? false) return out;
+      if (n == 0) return null;
+      return provider.complete(examQuestionsPrompt(note.$2, n), maxTokens: 140 * n + 60, cancel: cancel);
+    }, cancel: cancel);
+    if (cancel?.cancelled ?? false) return out;
+    for (final (i, (id, _)) in used.indexed) {
+      final reply = replies[i];
+      if (reply == null) continue;
+      final n = count ~/ used.length + (i < count % used.length ? 1 : 0);
       for (final c in parseFlashcards(reply).take(n)) {
         out.add((noteId: id, card: Flashcard(c.front, c.back, page: c.page)));
       }
@@ -194,16 +203,16 @@ class StudyMaterialMaker {
     if (provider == null || !ready) throw StateError(tr('No AI model is ready.'));
     var points = const <String>[];
     var cards = const <Flashcard>[];
-    if (budget.points > 0) {
-      final reply = await provider.complete(summaryPrompt(passages, budget.points), maxTokens: 70 * budget.points + 60, cancel: cancel);
-      if (cancel?.cancelled ?? false) return (material: const UnitMaterial(), cards: const <Flashcard>[]);
-      points = parseSummaryPoints(reply, max: budget.points + 3);
-    }
-    if (budget.cards > 0) {
-      final reply = await provider.complete(flashcardPrompt(passages, budget.cards), maxTokens: 80 * budget.cards + 60, cancel: cancel);
-      if (cancel?.cancelled ?? false) return (material: const UnitMaterial(), cards: const <Flashcard>[]);
+    // (the summary and the cards are asked for together when the service takes several requests at once)
+    final both = await runParallel([0, 1], parallelOf(provider), (what, _) async {
+      if (what == 0) return budget.points > 0 ? provider.complete(summaryPrompt(passages, budget.points), maxTokens: 70 * budget.points + 60, cancel: cancel) : null;
+      return budget.cards > 0 ? provider.complete(flashcardPrompt(passages, budget.cards), maxTokens: 80 * budget.cards + 60, cancel: cancel) : null;
+    }, cancel: cancel);
+    if (cancel?.cancelled ?? false) return (material: const UnitMaterial(), cards: const <Flashcard>[]);
+    if (both[0] != null) points = parseSummaryPoints(both[0]!, max: budget.points + 3);
+    if (both[1] != null) {
       cards = [
-        for (final c in parseFlashcards(reply).take(budget.cards + 3))
+        for (final c in parseFlashcards(both[1]!).take(budget.cards + 3))
           Flashcard(c.front, c.back, page: u.hasPages ? (c.page != null && c.page! >= u.fromPage! && c.page! <= u.toPage! ? c.page : u.fromPage) : null),
       ];
     }

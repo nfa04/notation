@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'ai_prompt.dart';
@@ -11,6 +13,72 @@ class AiCancel {
   /// Set by the provider when the answer stopped because it reached the most it may write (not because it was finished): the
   /// person can then ask for the rest.
   bool cutOff = false;
+}
+
+/// A provider that can answer several requests at the same time, as many as the person allowed (1: one after the other).
+abstract class ParallelRequests {
+  int get parallelRequests;
+}
+
+/// How many requests may be open at once with [provider] (1 when it does not say, as for a model on the device).
+int parallelOf(Object? provider) => provider is ParallelRequests ? provider.parallelRequests.clamp(1, 64) : 1;
+
+/// A limit on how many requests of one long job are open at once, shared by the parts of that job that each fan out on their own (the
+/// notes of a graph, and the windows of each note): however they are spread, no more than [width] run.
+class AiPool {
+  final int width;
+  int _busy = 0;
+  final List<Completer<void>> _waiting = [];
+
+  AiPool(int width) : width = width < 1 ? 1 : width;
+
+  /// A pool as wide as [provider] allows.
+  factory AiPool.of(Object? provider) => AiPool(parallelOf(provider));
+
+  Future<T> run<T>(Future<T> Function() job) async {
+    if (_busy >= width) {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future; // (the slot is handed over, [_busy] stays)
+    } else {
+      _busy++;
+    }
+    try {
+      return await job();
+    } finally {
+      if (_waiting.isNotEmpty) {
+        _waiting.removeAt(0).complete();
+      } else {
+        _busy--;
+      }
+    }
+  }
+}
+
+/// Runs [run] for every item of [items], [width] at a time, and gives the results in the order of the items. Nothing new is started
+/// once [cancel] is cancelled (those results are null). When one fails, nothing new is started, the ones under way finish, and the first
+/// error is thrown.
+Future<List<R?>> runParallel<T, R>(List<T> items, int width, Future<R> Function(T item, int index) run, {AiCancel? cancel}) async {
+  final out = List<R?>.filled(items.length, null);
+  var next = 0;
+  Object? failure;
+  StackTrace? trace;
+  Future<void> worker() async {
+    while (failure == null && !(cancel?.cancelled ?? false)) {
+      final i = next++;
+      if (i >= items.length) return;
+      try {
+        out[i] = await run(items[i], i);
+      } catch (e, t) {
+        failure ??= e;
+        trace ??= t;
+      }
+    }
+  }
+
+  await Future.wait([for (var k = 0; k < (width < 1 ? 1 : width).clamp(1, items.isEmpty ? 1 : items.length); k++) worker()]);
+  if (failure != null) Error.throwWithStackTrace(failure!, trace!);
+  return out;
 }
 
 /// Why a provider cannot be used right now.

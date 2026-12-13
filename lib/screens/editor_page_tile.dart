@@ -269,7 +269,9 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
         },
       ),
     );
-    if ((_highlightsPerPage[pageIndex] ?? const <PdfHighlight>[]).any((h) => h.commentBox == null)) {
+    if (_isDocumentPage(pageIndex)
+        ? _documentHighlighted(_selectedDocumentRanges(pageIndex, picked))
+        : (_highlightsPerPage[pageIndex] ?? const <PdfHighlight>[]).any((h) => h.commentBox == null)) {
       buttonItems.add(
         ContextMenuButtonItem(
           label: tr('Remove highlight'),
@@ -601,7 +603,15 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 },
                 // one render object for the words of the page (see PdfTextLayer): where the finger lands is the word it lands on. The words come after the picture (they are read apart, after the pictures on screen).
                 child: page == null
-                    ? const Stack()
+                    // (the written document: its words are those of how it is laid out; any other page of the notebook has none)
+                    ? (_isDocumentPage(pageIndex)
+                        ? ValueListenableBuilder<PdfPageWords?>(
+                            valueListenable: _wordsNotifier(pageIndex),
+                            builder: (_, words, _) => words == null
+                                ? const SizedBox.expand()
+                                : PdfTextLayer(key: _layerKeys.putIfAbsent(pageIndex, () => GlobalKey()), page: words, width: _paperWidth, height: pageHeight, labelled: false),
+                          )
+                        : const Stack())
                     : ValueListenableBuilder<PdfPageWords?>(
                         valueListenable: _wordsNotifier(_requestWords(pageIndex)),
                         builder: (_, words, _) => words == null

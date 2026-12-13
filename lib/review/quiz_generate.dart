@@ -44,14 +44,17 @@ List<List<StudyFact>> _batches(List<StudyFact> facts, int count, int budget) {
 
 /// Asks the model about [facts] in batches until there are [count] of what [read] finds in the answers, without one twice (by [same]).
 Future<List<T>> _write<T>(QuizModel model, List<StudyFact> facts, int count, AiCancel cancel,
-    {required int budget, required int tokens, required AiPrompt Function(List<StudyFact>, int) prompt, required List<T> Function(String, List<StudyFact>) read, required String Function(T) same}) async {
+    {required int budget, int parallel = 1, required int tokens, required AiPrompt Function(List<StudyFact>, int) prompt, required List<T> Function(String, List<StudyFact>) read, required String Function(T) same}) async {
   final out = <T>[];
   final batches = _batches(facts, count, budget);
   if (batches.isEmpty) return out;
   final per = (count / batches.length).ceil().clamp(1, 12);
-  for (final b in batches) {
+  // (the batches are asked for as many at a time as the person allowed for the service; their answers are put together in order)
+  final answers = await runParallel(batches, parallel, (b, _) => model(prompt(b, per), maxTokens: tokens * per + 150, cancel: cancel), cancel: cancel);
+  for (final (i, b) in batches.indexed) {
+    final answer = answers[i];
     if (cancel.cancelled || out.length >= count) break;
-    final answer = await model(prompt(b, per), maxTokens: tokens * per + 150, cancel: cancel);
+    if (answer == null) continue;
     for (final x in read(answer, b)) {
       if (!out.any((o) => same(o) == same(x))) out.add(x);
     }
@@ -60,15 +63,16 @@ Future<List<T>> _write<T>(QuizModel model, List<StudyFact> facts, int count, AiC
 }
 
 /// Cards or written-answer questions the model made of [facts], each with the fact it cites.
-Future<List<CitedCard>> writeCited(QuizModel model, List<StudyFact> facts, int count, AiPrompt Function(List<StudyFact>, int) prompt, AiCancel cancel, {int budget = 6000}) =>
-    _write(model, facts, count, cancel, budget: budget, tokens: 140, prompt: prompt, read: parseCitedCards, same: (c) => c.card.front);
+Future<List<CitedCard>> writeCited(QuizModel model, List<StudyFact> facts, int count, AiPrompt Function(List<StudyFact>, int) prompt, AiCancel cancel, {int budget = 6000, int parallel = 1}) =>
+    _write(model, facts, count, cancel, budget: budget, parallel: parallel, tokens: 140, prompt: prompt, read: parseCitedCards, same: (c) => c.card.front);
 
-Future<List<QuizItem>> _choices(QuizModel model, List<StudyFact> facts, int count, AiCancel cancel, int budget) => _write(
+Future<List<QuizItem>> _choices(QuizModel model, List<StudyFact> facts, int count, AiCancel cancel, int budget, int parallel) => _write(
       model,
       facts,
       count,
       cancel,
       budget: budget,
+      parallel: parallel,
       tokens: 150,
       prompt: (b, per) => noteQuizPrompt(factList(b), per),
       read: (answer, b) => [
@@ -80,14 +84,14 @@ Future<List<QuizItem>> _choices(QuizModel model, List<StudyFact> facts, int coun
     );
 
 /// [count] questions on [facts] of the kinds [types] (of [generatedQuizTypes]), shared between them; empty: the model wrote none that can
-/// be read, or it was stopped. [budget] is how many characters of facts go into one request.
-Future<List<QuizItem>> generateQuestions(QuizModel model, List<StudyFact> facts, int count, Set<QuizType> types, AiCancel cancel, {int budget = 6000}) async {
+/// be read, or it was stopped. [budget] is how many characters of facts go into one request, [parallel] how many requests go out at once.
+Future<List<QuizItem>> generateQuestions(QuizModel model, List<StudyFact> facts, int count, Set<QuizType> types, AiCancel cancel, {int budget = 6000, int parallel = 1}) async {
   final choice = types.contains(QuizType.choice), written = types.contains(QuizType.free);
   final choices = !choice ? 0 : (written ? count ~/ 2 : count);
-  final out = <QuizItem>[if (choices > 0) ...await _choices(model, facts, choices, cancel, budget)];
+  final out = <QuizItem>[if (choices > 0) ...await _choices(model, facts, choices, cancel, budget, parallel)];
   final rest = written ? math.max(0, count - out.length) : 0;
   if (rest > 0 && !cancel.cancelled) {
-    for (final c in await writeCited(model, facts, rest, quizPrompt, cancel, budget: budget)) {
+    for (final c in await writeCited(model, facts, rest, quizPrompt, cancel, budget: budget, parallel: parallel)) {
       out.add(QuizItem(type: QuizType.free, prompt: c.card.front, answer: c.card.back, noteId: c.fact?.noteId, page: c.fact?.page));
     }
   }

@@ -49,7 +49,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('assistant-button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+      await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+      for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
       final add = find.byKey(const ValueKey('note-ai-add-text'));
       for (var i = 0; i < 100 && add.evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -63,6 +68,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(tester.takeException(), isNull);
+      // (the Made tab reads the note again for each item: give the database its real time before the test ends)
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+        await tester.pump();
+      }
       semantics.dispose();
     });
   }

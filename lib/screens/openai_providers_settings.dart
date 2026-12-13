@@ -139,16 +139,19 @@ class _ServiceEditorState extends State<_ServiceEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _url, _model, _pause, _key]) {
+    for (final c in [_name, _url, _model, _pause, _parallel, _key]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  late final _parallel = TextEditingController(text: (widget.profile?.config.parallel ?? 1) <= 1 ? '' : '${widget.profile!.config.parallel}');
+
   OpenAiConfig get _edited => OpenAiConfig(
         baseUrl: _url.text.trim(),
         model: _model.text.trim(),
         pauseSeconds: (int.tryParse(_pause.text.trim()) ?? 0).clamp(0, OpenAiConfig.maxPauseSeconds),
+        parallel: (int.tryParse(_parallel.text.trim()) ?? 1).clamp(1, OpenAiConfig.maxParallel),
       );
 
   void _preset(String name, String url) {
@@ -288,7 +291,7 @@ class _ServiceEditorState extends State<_ServiceEditor> {
             ),
           ),
           // (a setting few need: shown with "Show advanced settings" on, or when a pause was set)
-          if (widget.advanced || (widget.profile?.config.pauseSeconds ?? 0) != 0)
+          if (widget.advanced || (widget.profile?.config.pauseSeconds ?? 0) != 0 || (widget.profile?.config.parallel ?? 1) > 1)
             AdvancedSection(label: 'Advanced', children: [
               const SizedBox(height: 8),
               TextField(
@@ -300,6 +303,19 @@ class _ServiceEditorState extends State<_ServiceEditor> {
                   labelText: tr('Pause between requests (seconds)'),
                   helperText: tr('Empty: none. Raise it if the service says there were too many requests (the free plan of Gemini allows only a few a minute).'),
                   helperMaxLines: 4,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('openai-parallel'),
+                controller: _parallel,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: tr('Requests at the same time'),
+                  helperText: tr('Empty: one after the other. Long jobs (the facts of many notes, topic names, quizzes, study material) send this many requests at once and finish much sooner. Services such as OpenAI or OpenRouter take 4 to 8; a server of your own may only have the memory for one.'),
+                  helperMaxLines: 5,
                   border: const OutlineInputBorder(),
                 ),
               ),

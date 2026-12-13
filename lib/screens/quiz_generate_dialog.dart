@@ -120,7 +120,7 @@ class _GeneratorState extends State<_Generator> {
         facts = await unlockedFacts(widget.repository, await chosen.facts());
       }
       if (facts.isEmpty) throw StateError(tr('There is no text to make a quiz from.'));
-      final questions = await generateQuestions(widget.graphs.studyComplete, facts, _count, _types, cancel, budget: budget);
+      final questions = await generateQuestions(widget.graphs.studyComplete, facts, _count, _types, cancel, budget: budget, parallel: widget.graphs.studyParallel);
       if (cancel.cancelled) throw StateError(tr('(stopped)'));
       if (questions.isEmpty) throw StateError(tr('The AI did not write any usable questions. Try again.'));
       return QuizRepository(LearningRepository(widget.repository.database)).create(name: name, courseId: widget.scope.courseId, origin: Quiz.generated, questions: questions);

@@ -247,11 +247,14 @@ class PdfTextPiece {
 /// The text of a PDF page for the selection area around it: the words are selected where they are on the page. Draws the selection
 /// only (the page's picture shows the text). [page] is the words of the page; the layer is [width] by [height] page units.
 class PdfTextLayer extends LeafRenderObjectWidget {
-  const PdfTextLayer({super.key, required this.page, required this.width, required this.height, this.selectionColor});
+  const PdfTextLayer({super.key, required this.page, required this.width, required this.height, this.selectionColor, this.labelled = true});
 
   final PdfPageWords page;
   final double width, height;
   final Color? selectionColor;
+
+  /// Whether a screen reader is told the text (not where it is read already: a written document).
+  final bool labelled;
 
   @override
   RenderPdfTextLayer createRenderObject(BuildContext context) => RenderPdfTextLayer(
@@ -260,6 +263,7 @@ class PdfTextLayer extends LeafRenderObjectWidget {
         height: height,
         selectionColor: selectionColor ?? DefaultSelectionStyle.of(context).selectionColor,
         registrar: SelectionContainer.maybeOf(context),
+        labelled: labelled,
       );
 
   @override
@@ -267,13 +271,15 @@ class PdfTextLayer extends LeafRenderObjectWidget {
     renderObject
       ..selectionColor = selectionColor ?? DefaultSelectionStyle.of(context).selectionColor
       ..registrar = SelectionContainer.maybeOf(context)
+      ..labelled = labelled
       ..setPage(page, width, height);
   }
 }
 
 class RenderPdfTextLayer extends RenderBox {
-  RenderPdfTextLayer({required PdfPageWords page, required double width, required double height, Color? selectionColor, SelectionRegistrar? registrar})
+  RenderPdfTextLayer({required PdfPageWords page, required double width, required double height, Color? selectionColor, SelectionRegistrar? registrar, bool labelled = true})
       : _page = page,
+        _labelled = labelled,
         _width = width,
         _height = height,
         _selectionColor = selectionColor {
@@ -288,6 +294,13 @@ class RenderPdfTextLayer extends RenderBox {
   late PdfTextSelectable _selectable;
   Color? _selectionColor;
   SelectionRegistrar? _registrar;
+  bool _labelled;
+
+  set labelled(bool value) {
+    if (_labelled == value) return;
+    _labelled = value;
+    markNeedsSemanticsUpdate();
+  }
 
   PdfTextModel get model => _model;
 
@@ -396,6 +409,7 @@ class RenderPdfTextLayer extends RenderBox {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
+    if (!_labelled) return;
     config
       ..label = _model.text
       ..textDirection = TextDirection.ltr;

@@ -13,7 +13,6 @@ import '../ai/citations.dart';
 import '../ai/flashcards.dart' show Flashcard;
 import '../ai/line_diff.dart';
 import '../ai/note_agent.dart';
-import '../ai/note_ai.dart' show NoteAiKind;
 import '../ai/note_lookup.dart';
 import '../ai/openai_provider.dart' show OpenAiProvider;
 import '../ai/text_provider.dart';
@@ -24,7 +23,6 @@ import '../models/rich_text.dart';
 import 'add_to_note.dart';
 import 'flashcard_view.dart';
 import 'openai_model_switcher.dart';
-import 'summary_length_slider.dart';
 
 /// Questions and answers about the whole document, beside it (or over it on a
 /// narrow screen). Who answers is the AI provider chosen in the Settings.
@@ -52,9 +50,13 @@ class AssistantPanel extends StatefulWidget {
   /// For a conversation about all notes: takes the reader to the note (and page, zero-based) an answer drew on.
   final void Function(String noteId, int? page, {String? quote})? onOpenSource;
 
-  /// Makes (or shows, when it was made before) something of the note: a summary, presentation, study guide, quiz or the tasks
-  /// in it; with null, shows the list of all of them. Null: not offered.
-  final void Function(NoteAiKind? kind)? onMake;
+  /// The "Made" tab: what the AI made of the note and what it can make (a summary, slides, a study guide, a quiz, action items,
+  /// flashcards). Null: the panel is only the conversation.
+  final WidgetBuilder? made;
+
+  /// Whether the "Made" tab is the one shown; set from outside to open it (after something was kept with the note, for one). Null: the
+  /// panel keeps that itself.
+  final ValueNotifier<bool>? showMade;
 
   /// How long the note is, for the length slider of the summary (null: the slider shows no percentage).
 
@@ -78,7 +80,8 @@ class AssistantPanel extends StatefulWidget {
     this.flashcards = true,
     this.onKeepCards,
     this.onOpenSource,
-    this.onMake,
+    this.made,
+    this.showMade,
     this.title,
     this.invitation,
     this.suggestions,
@@ -93,6 +96,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   int _shown = 0;
+
+  /// The "Made" tab is shown, when the panel keeps that itself (see [AssistantPanel.showMade]).
+  late final ValueNotifier<bool> _ownMade = ValueNotifier(false);
+  ValueNotifier<bool> get _made => widget.showMade ?? _ownMade;
 
   /// Questions to start with; what the AI can make of the note (a summary, ...) is offered apart from them.
   static const _suggestions = ['What are the key points?', 'What are the key terms and what do they mean?', 'What is unclear or missing?'];
@@ -125,6 +132,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   void dispose() {
     widget.chat.removeListener(_followAnswer);
     widget.draft?.removeListener(_takeDraft);
+    _ownMade.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -197,17 +205,23 @@ class _AssistantPanelState extends State<AssistantPanel> {
     return Material(
       color: scheme.surface,
       child: ListenableBuilder(
-        listenable: Listenable.merge([widget.ai, widget.chat]),
+        listenable: Listenable.merge([widget.ai, widget.chat, _made]),
         builder: (context, _) {
           final provider = widget.ai.provider;
           final chat = widget.chat;
+          final made = widget.made != null && _made.value && !chat.cardMode;
           return Column(children: [
             _header(context, provider),
-            if (chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
+            if (widget.made != null && !chat.cardMode) _tabs(context, made),
+            if (!made && chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
             const Divider(height: 1),
-            Expanded(child: _body(context, provider, chat)),
-            const Divider(height: 1),
-            _footer(context, provider, chat),
+            if (made)
+              Expanded(child: KeyedSubtree(key: const ValueKey('assistant-made'), child: widget.made!(context)))
+            else ...[
+              Expanded(child: _body(context, provider, chat)),
+              const Divider(height: 1),
+              _footer(context, provider, chat),
+            ],
           ]);
         },
       ),
@@ -258,14 +272,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 ),
             ],
           ),
-        if (widget.onMake != null)
-          IconButton(
-            key: const ValueKey('assistant-note-ai'),
-            tooltip: tr('What the AI made of this note, and what it can make'),
-            icon: const Icon(Symbols.auto_fix_high, size: 20),
-            onPressed: () => widget.onMake!(null),
-          ),
-        if (widget.flashcards)
+        // (flashcards are opened from the "Made" tab when there is one; this button then only leads back)
+        if (widget.flashcards && (widget.made == null || widget.chat.cardMode))
         IconButton(
           key: const ValueKey('assistant-flashcards'),
           tooltip: tr(widget.chat.cardMode ? 'Back to the conversation' : 'Flashcards'),
@@ -279,6 +287,34 @@ class _AssistantPanelState extends State<AssistantPanel> {
           onPressed: widget.chat.messages.isEmpty ? null : _newConversation,
         ),
         if (widget.onClose != null) IconButton(key: const ValueKey('assistant-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 20), onPressed: widget.onClose),
+      ]),
+    );
+  }
+
+  /// The two tabs: the conversation, and what the AI made of the note.
+  Widget _tabs(BuildContext context, bool made) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget tab(String key, String label, bool on, VoidCallback pick) => Expanded(
+          child: InkWell(
+            key: ValueKey(key),
+            onTap: on ? null : pick,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: on ? scheme.onSurface : Colors.transparent, width: 2))),
+              alignment: Alignment.center,
+              child: Semantics(
+                selected: on,
+                button: true,
+                child: Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: on ? scheme.onSurface : scheme.onSurfaceVariant)),
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Row(children: [
+        tab('assistant-tab-chat', 'Chat', !made, () => _made.value = false),
+        tab('assistant-tab-made', 'Made', made, () => _made.value = true),
       ]),
     );
   }
@@ -301,14 +337,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
           ),
         ),
       );
-
-  static IconData _kindIcon(NoteAiKind kind) => switch (kind) {
-        NoteAiKind.summary => Symbols.short_text,
-        NoteAiKind.presentation => Symbols.slideshow,
-        NoteAiKind.studyGuide => Symbols.menu_book,
-        NoteAiKind.quiz => Symbols.quiz,
-        NoteAiKind.actions => Symbols.checklist,
-      };
 
   Widget _body(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
     final scheme = Theme.of(context).colorScheme;
@@ -340,23 +368,21 @@ class _AssistantPanelState extends State<AssistantPanel> {
               onPressed: provider?.state == ProviderState.ready ? () => _send(tr(s)) : null,
             ),
         ]),
-        if (widget.onMake != null || widget.flashcards) ...[
+        if (widget.made != null) ...[
           const SizedBox(height: 20),
-          Text('Make something from this note', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 4),
-          Text('It is kept with the note, so it is made only once.', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            if (widget.onMake != null)
-              for (final kind in NoteAiKind.values)
-                ActionChip(
-                  key: ValueKey('assistant-make-${kind.id}'),
-                  avatar: Icon(_kindIcon(kind), size: 16),
-                  label: Text(kind.label),
-                  tooltip: tr(kind.description),
-                  onPressed: provider?.state == ProviderState.ready ? () => widget.onMake!(kind) : null,
-                ),
-            if (widget.flashcards)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('assistant-to-made'),
+              icon: const Icon(Symbols.auto_fix_high, size: 16),
+              label: const Text('A summary, slides, a study guide, a quiz or flashcards: see Made'),
+              onPressed: () => _made.value = true,
+            ),
+          ),
+        ] else if (widget.flashcards)
+          Padding(
+            padding: const EdgeInsets.only(top: 20),
+            child: Wrap(children: [
               ActionChip(
                 key: const ValueKey('assistant-suggestion-flashcards'),
                 avatar: const Icon(Symbols.style, size: 16),
@@ -364,12 +390,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 tooltip: tr('Cards to learn the note by, one question each.'),
                 onPressed: provider?.state == ProviderState.ready ? () => widget.chat.openFlashcards() : null,
               ),
-          ]),
-        if (widget.onMake != null) ...[
-          const SizedBox(height: 8),
-          SummaryLengthSlider(ai: widget.ai),
-        ],
-        ],
+            ]),
+          ),
       ]);
     }
     return ListView.builder(

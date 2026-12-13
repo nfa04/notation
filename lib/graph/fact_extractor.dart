@@ -121,7 +121,7 @@ class FactExtractor {
   int unreadWindows = 0;
 
   /// Makes the facts of note [id] now unless they are up to date. Returns how many there are. Throws when there is no model.
-  Future<int> extract(String id, {AiCancel? cancel}) async {
+  Future<int> extract(String id, {AiCancel? cancel, AiPool? pool}) async {
     final chunks = await chunksOfNote(_notes, id);
     final text = chunks.map((c) => c.text).join('\n');
     final hash = NoteSorter.hashOf(text);
@@ -140,7 +140,8 @@ class FactExtractor {
         for (var attempt = 0; attempt <= retries && found.isEmpty; attempt++) {
           if (cancel?.cancelled ?? false) return found;
           try {
-            final answer = await provider.complete(promptFor(w.text), maxTokens: big ? 1500 : 700, cancel: cancel);
+            Future<String> ask() => provider.complete(promptFor(w.text), maxTokens: big ? 1500 : 700, cancel: cancel);
+            final answer = await (pool == null ? ask() : pool.run(ask));
             found = parseFacts(answer);
             if (answer.trim().isEmpty) break; // nothing to take out of this window: not an error
           } catch (e) {
@@ -152,16 +153,14 @@ class FactExtractor {
       }
 
       final windows = [for (final w in _windows(chunks)) if (w.text.trim().length >= 40) w];
-      // a service answers several requests at once (the model on the device takes one at a time anyway)
-      final batch = big ? 3 : 1;
-      for (var i = 0; i < windows.length; i += batch) {
-        final part = windows.sublist(i, math.min(windows.length, i + batch));
-        final results = await Future.wait([for (final w in part) read(w)]);
-        for (var k = 0; k < part.length; k++) {
-          for (final f in results[k]) {
-            if (!facts.any((o) => o.title.toLowerCase() == f.title.toLowerCase() || o.sentence == f.sentence)) {
-              facts.add(StoredFact(noteId: id, page: part[k].page, title: f.title, tag: f.tag, sentence: f.sentence, keywords: f.keywords));
-            }
+      // as many windows at once as the person allowed for this service (a service that does not say, and takes long texts, three; the
+      // model on the device takes one at a time anyway)
+      final width = pool?.width ?? (provider is ParallelRequests ? parallelOf(provider) : (big ? 3 : 1));
+      final results = await runParallel(windows, width, (w, _) => read(w), cancel: cancel);
+      for (var k = 0; k < windows.length; k++) {
+        for (final f in results[k] ?? const <ParsedFact>[]) {
+          if (!facts.any((o) => o.title.toLowerCase() == f.title.toLowerCase() || o.sentence == f.sentence)) {
+            facts.add(StoredFact(noteId: id, page: windows[k].page, title: f.title, tag: f.tag, sentence: f.sentence, keywords: f.keywords));
           }
         }
       }

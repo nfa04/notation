@@ -478,6 +478,11 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
 
   /// The words of page [index], read after the pictures on screen unless [urgent] (the user waits for them: a find, a highlight).
   Future<PdfPageWords> _pageWords(int index, {bool urgent = false}) {
+    // (the written document's words are made from how it is laid out, not read from a file)
+    if (_isDocumentPage(index)) {
+      final words = _wordsOf[index]?.value;
+      return words != null ? Future.value(words) : Future.error(StateError('the words of the written document are not read yet'));
+    }
     final known = _wordFutures[index];
     if (known != null && (known.urgent || !urgent || _wordsOf[index]?.value != null)) return known.future;
     late final Future<PdfPageWords> loading;
@@ -686,6 +691,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
 
   /// A tap on a highlight: offers the other colours and taking it away. Returns whether there was a highlight under [at].
   bool _editHighlightAt(int pageIndex, Offset at, Offset globalAt) {
+    if (_isDocumentPage(pageIndex)) return _editDocumentHighlightAt(pageIndex, at, globalAt);
     final marks = _highlightsPerPage[pageIndex] ?? const <PdfHighlight>[];
     final hit = marks.where((h) => h.commentBox == null && h.rect.contains(at)).lastOrNull;
     if (hit == null) return false;
@@ -746,6 +752,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
   /// Takes the plain highlights away from the selected text (comment marks go with their comment).
   void _removeHighlightFromSelection(int pageIndex, String? selectedText) async {
     if (selectedText == null || selectedText.trim().isEmpty) return;
+    if (_isDocumentPage(pageIndex)) return _removeDocumentHighlight(pageIndex, selectedText);
     final pageData = await _pageWords(pageIndex, urgent: true);
     final spans = _selectedSpans(pageIndex, pageData, selectedText);
     final marks = _highlightsPerPage[pageIndex];
@@ -767,6 +774,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
     required bool isComment,
   }) async {
     if (selectedText == null || selectedText.trim().isEmpty) return;
+    if (_isDocumentPage(pageIndex)) return _markDocumentSelection(pageIndex, selectedText, comment: isComment);
 
     final pageData = await _pageWords(pageIndex, urgent: true);
     final scaleX = basePageWidth / pageData.pageWidth;
