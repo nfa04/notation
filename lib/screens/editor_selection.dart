@@ -150,6 +150,27 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       const Duration(milliseconds: 16),
       (_) => _scrollWhileDragging(),
     );
+    // (the end of the drag is looked for in every pointer event, not only those the page area hears: a lift that lands elsewhere - on
+    // a panel, after a rebuild - would else leave the timer scrolling the pages by itself for good)
+    _stopWatchingDrag();
+    _dragRoute = _dragPointerEvent;
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_dragRoute!);
+  }
+
+  void _stopWatchingDrag() {
+    final route = _dragRoute;
+    if (route != null) GestureBinding.instance.pointerRouter.removeGlobalRoute(route);
+    _dragRoute = null;
+  }
+
+  void _dragPointerEvent(PointerEvent e) {
+    if (e is! PointerUpEvent && e is! PointerCancelEvent) return;
+    final drag = _drag;
+    if (drag == null) {
+      _stopWatchingDrag();
+    } else if (e.pointer == drag.pointer || drag.pointer < 0) {
+      _endDrag();
+    }
   }
 
   void _startStrokeDrag(Offset global, {int? pointer}) {
@@ -259,6 +280,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
   }
 
   void _endDrag() {
+    _stopWatchingDrag();
     _dragScroll?.cancel();
     _dragScroll = null;
     if (_drag == null) return;

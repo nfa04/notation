@@ -88,6 +88,15 @@ jobs:
     - name: Flutter pub get
       if: matrix.language == 'java-kotlin' || matrix.language == 'swift'
       run: flutter pub get
+    # Swift: flutter is a shell script and macOS SIP strips CodeQL's tracer from it, so everything flutter has to do
+    # (generated xcconfig files, pods) happens here, before CodeQL starts, and the traced step runs xcodebuild itself.
+    - name: Prepare Xcode projects (Swift)
+      if: matrix.language == 'swift'
+      run: |
+        flutter build macos --config-only
+        flutter build ios --config-only --no-codesign
+        (cd macos && pod install)
+        (cd ios && pod install)
 
     # Add any setup steps before running the `github/codeql-action/init` action.
     # This includes steps like installing compilers or runtimes (`actions/setup-node`
@@ -121,8 +130,8 @@ jobs:
     - name: Build macOS and iOS (Swift)
       if: matrix.language == 'swift'
       run: |
-        flutter build macos --debug
-        flutter build ios --simulator --debug
+        xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug build CODE_SIGNING_ALLOWED=NO
+        xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -sdk iphonesimulator build CODE_SIGNING_ALLOWED=NO
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4

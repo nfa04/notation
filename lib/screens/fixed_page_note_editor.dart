@@ -1715,6 +1715,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   _ElementDrag? _drag;
   Offset _dragGlobal = Offset.zero;
   Timer? _dragScroll;
+  PointerRoute? _dragRoute;
   int _lastPointerDown = -1;
 
   /// The selection's menu opened by the editor itself: on a computer when the mouse lets go of a selection (Flutter opens it only on a
@@ -2632,6 +2633,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _replaceFocus.dispose();
     _zoomSettle?.cancel();
     _dragScroll?.cancel();
+    _stopWatchingDrag();
     for (final shown in _hiRes.values) {
       shown.value?.dispose();
       shown.dispose();
