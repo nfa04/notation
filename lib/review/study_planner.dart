@@ -4,7 +4,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
-import '../ai/text_provider.dart' show AiCancel;
+import '../ai/text_provider.dart' show AiCancel, runParallel;
+import '../ai/flashcards.dart' show Flashcard;
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../data/settings_repository.dart';
@@ -1375,8 +1376,9 @@ class StudyPlanner extends ChangeNotifier {
     final todo = [for (final u in e.units) if (u.included && !u.manual && wanted(e.material[u.id])) u];
     final material = {...e.material};
     var cards = 0, made = 0, skipped = 0;
-    for (final (i, u) in todo.indexed) {
-      if (cancel?.cancelled ?? false) break;
+    var finished = 0;
+    // (the parts are made as many at a time as the person allowed for the service; what they made is put together in their order)
+    final results = await runParallel(todo, m.parallel, (u, i) async {
       final passages = await m.passagesOf(u);
       final budget = materialBudget(
         words: wordCount(passages.replaceAll(RegExp(r'\[Page \d+\]'), '')),
@@ -1387,20 +1389,24 @@ class StudyPlanner extends ChangeNotifier {
       final mine = e.material[u.id];
       final own = mine != null && mine.edited ? mine : null;
       final asked = own == null ? budget : (points: 0, cards: budget.cards);
-      if (asked.points == 0 && asked.cards == 0) {
+      ({UnitMaterial material, List<Flashcard> cards})? r;
+      if (asked.points != 0 || asked.cards != 0) r = await m.make(u, passages, asked, cancel: cancel);
+      onProgress?.call(++finished / todo.length);
+      return (own: own, asked: asked, made: r);
+    }, cancel: cancel);
+    for (final (i, u) in todo.indexed) {
+      final res = results[i];
+      if (res == null || (cancel?.cancelled ?? false)) break;
+      final own = res.own, r = res.made;
+      if (r == null) {
+        if (own == null) skipped++;
+      } else if (r.material.isEmpty) {
         if (own == null) skipped++;
       } else {
-        final r = await m.make(u, passages, asked, cancel: cancel);
-        if (cancel?.cancelled ?? false) break;
-        if (r.material.isEmpty) {
-          if (own == null) skipped++;
-        } else {
-          material[u.id] = own == null ? r.material : UnitMaterial(points: own.points, cards: r.material.cards, editedAt: own.editedAt);
-          made++;
-          if (r.cards.isNotEmpty) cards += await _cards.addAll(u.noteId, r.cards);
-        }
+        material[u.id] = own == null ? r.material : UnitMaterial(points: own.points, cards: r.material.cards, editedAt: own.editedAt);
+        made++;
+        if (r.cards.isNotEmpty) cards += await _cards.addAll(u.noteId, r.cards);
       }
-      onProgress?.call((i + 1) / todo.length);
     }
     if (made == 0 && skipped > 0 && todo.length == skipped) {
       throw StateError(tr('There is too little text on these pages to make anything of: their handwriting or their PDF may not have been read yet.'));

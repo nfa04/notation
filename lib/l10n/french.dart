@@ -56,6 +56,8 @@ const frenchTexts = <String, String>{
   ' (is the key right?)': ' (la clé est-elle bonne ?)',
   ' (is the address or the model name right?)': ' (l’adresse ou le nom du modèle est-il bon ?)',
   ' (too many requests, or no credit left)': ' (trop de requêtes, ou plus de crédit)',
+  'Requests at the same time': "Requêtes simultanées",
+  'Empty: one after the other. Long jobs (the facts of many notes, topic names, quizzes, study material) send this many requests at once and finish much sooner. Services such as OpenAI or OpenRouter take 4 to 8; a server of your own may only have the memory for one.': "Vide : l'une après l'autre. Les longues tâches (faits de nombreuses notes, noms de thèmes, quiz, matériel d'étude) envoient autant de requêtes à la fois et finissent bien plus vite. Des services comme OpenAI ou OpenRouter en acceptent 4 à 8 ; un serveur personnel n'a parfois la mémoire que pour une.",
   'Pause between requests (seconds)': 'Pause entre les requêtes (secondes)',
   'Empty: none. Raise it if the service says there were too many requests (the free plan of Gemini allows only a few a minute). A request that is turned away is also tried again after the wait the service asks for.': 'Vide : aucune. Augmentez-la si le service signale trop de requêtes (l’offre gratuite de Gemini n’en autorise que quelques-unes par minute). Une requête refusée est aussi relancée après le délai demandé par le service.',
   'The service answered {status}{hint}: {detail}': 'Le service a répondu {status}{hint} : {detail}',

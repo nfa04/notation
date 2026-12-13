@@ -53,6 +53,8 @@ const germanTexts = <String, String>{
   ' (is the key right?)': ' (stimmt der Schlüssel?)',
   ' (is the address or the model name right?)': ' (stimmen Adresse und Modellname?)',
   ' (too many requests, or no credit left)': ' (zu viele Anfragen oder kein Guthaben mehr)',
+  'Requests at the same time': 'Anfragen gleichzeitig',
+  'Empty: one after the other. Long jobs (the facts of many notes, topic names, quizzes, study material) send this many requests at once and finish much sooner. Services such as OpenAI or OpenRouter take 4 to 8; a server of your own may only have the memory for one.': 'Leer: nacheinander. Lange Aufgaben (Fakten vieler Notizen, Themennamen, Quizze, Lernmaterial) senden so viele Anfragen gleichzeitig und sind viel schneller fertig. Dienste wie OpenAI oder OpenRouter vertragen 4 bis 8; ein eigener Server hat vielleicht nur Speicher für eine.',
   'Pause between requests (seconds)': 'Pause zwischen Anfragen (Sekunden)',
   'Empty: none. Raise it if the service says there were too many requests (the free plan of Gemini allows only a few a minute). A request that is turned away is also tried again after the wait the service asks for.': 'Leer: keine. Erhöhe sie, wenn der Dienst meldet, es seien zu viele Anfragen gewesen (der kostenlose Gemini-Tarif erlaubt nur wenige pro Minute). Eine abgewiesene Anfrage wird außerdem nach der vom Dienst verlangten Wartezeit erneut versucht.',
   'The service answered {status}{hint}: {detail}': 'Der Dienst hat mit {status}{hint} geantwortet: {detail}',

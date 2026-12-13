@@ -22,9 +22,17 @@ class OpenAiConfig {
   /// requests a minute may be made (the free plan of Gemini), where a long job such as the facts of many notes would otherwise be refused.
   final int pauseSeconds;
 
-  const OpenAiConfig({this.baseUrl = defaultBaseUrl, this.model = '', this.pauseSeconds = 0});
+  /// How many requests of one long job (the facts of many notes, the questions of a quiz...) are sent at the same time. 1: one after the
+  /// other. A service that allows many at once (OpenAI, OpenRouter) is much faster with 4 to 8; a server of your own may only have the
+  /// memory for one.
+  final int parallel;
+
+  const OpenAiConfig({this.baseUrl = defaultBaseUrl, this.model = '', this.pauseSeconds = 0, this.parallel = 1});
 
   static const maxPauseSeconds = 600;
+  static const maxParallel = 32;
+
+  OpenAiConfig withModel(String model) => OpenAiConfig(baseUrl: baseUrl, model: model, pauseSeconds: pauseSeconds, parallel: parallel);
 
   static const defaultBaseUrl = 'https://api.openai.com/v1';
 
@@ -39,7 +47,7 @@ class OpenAiConfig {
     return Uri.parse(base.endsWith('/chat/completions') ? base : '$base/chat/completions');
   }
 
-  String encode() => jsonEncode({'baseUrl': baseUrl, 'model': model, if (pauseSeconds > 0) 'pause': pauseSeconds});
+  String encode() => jsonEncode({'baseUrl': baseUrl, 'model': model, if (pauseSeconds > 0) 'pause': pauseSeconds, if (parallel > 1) 'parallel': parallel});
 
   static OpenAiConfig decode(String? text) {
     try {
@@ -48,6 +56,7 @@ class OpenAiConfig {
         baseUrl: m['baseUrl'] as String? ?? defaultBaseUrl,
         model: m['model'] as String? ?? '',
         pauseSeconds: ((m['pause'] as num?)?.toInt() ?? 0).clamp(0, maxPauseSeconds),
+        parallel: ((m['parallel'] as num?)?.toInt() ?? 1).clamp(1, maxParallel),
       );
     } catch (_) {
       return const OpenAiConfig();
@@ -98,7 +107,7 @@ typedef OpenAiTransport = Stream<String> Function(Uri url, Map<String, String> h
 /// Any service that speaks the OpenAI chat API (`/chat/completions`): OpenAI
 /// itself, OpenRouter, Groq, or a server of your own such as Ollama, LM Studio or
 /// vLLM. The text to summarize goes to the address set here and nowhere else.
-class OpenAiProvider extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling, OffDevice {
+class OpenAiProvider extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling, OffDevice, ParallelRequests {
   static const _configKey = 'ai_openai_config'; // before there were several: becomes the first profile
   static const _profilesKey = 'ai_openai_profiles';
 
@@ -215,7 +224,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   Future<void> save(OpenAiConfig config, String key, {String? name, String? id}) async {
     id ??= _active.id;
     if (_profiles.every((p) => p.id != id)) return;
-    final clean = OpenAiConfig(baseUrl: config.baseUrl.trim(), model: config.model.trim(), pauseSeconds: config.pauseSeconds.clamp(0, OpenAiConfig.maxPauseSeconds));
+    final clean = OpenAiConfig(baseUrl: config.baseUrl.trim(), model: config.model.trim(), pauseSeconds: config.pauseSeconds.clamp(0, OpenAiConfig.maxPauseSeconds), parallel: config.parallel.clamp(1, OpenAiConfig.maxParallel));
     _profiles = [for (final p in _profiles) p.id == id ? p.copyWith(name: name?.trim(), config: clean) : p];
     _keys[id] = key.trim();
     notifyListeners();
@@ -313,7 +322,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
 
   /// Switches to [model] and keeps everything else as it is.
   Future<void> selectModel(String model) =>
-      save(OpenAiConfig(baseUrl: config.baseUrl, model: model, pauseSeconds: config.pauseSeconds), _key);
+      save(config.withModel(model), _key);
 
   static Future<String> _dioGet(Uri url, Map<String, String> headers) async {
     try {
@@ -346,6 +355,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   String get description =>
       'OpenAI, OpenRouter, Groq, or your own server (Ollama, LM Studio, vLLM...). The highlighted text is sent '
       'to the address you set below.';
+
+  @override
+  int get parallelRequests => config.parallel;
 
   /// Services of this kind take long texts (and charge by the token): about 12 000 tokens.
   @override

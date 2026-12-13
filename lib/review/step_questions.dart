@@ -28,12 +28,15 @@ class QuestionSource {
 
   /// How many characters of facts go into one request.
   final int budget;
+
+  /// How many requests may go out at once.
+  final int parallel;
   final MasteryRepository? mastery;
 
   /// The notes that are there (id -> title).
   final Future<Map<String, String>> Function() noteTitles;
 
-  const QuestionSource({required this.quizzes, required this.notes, required this.model, required this.noteTitles, this.mastery, this.budget = 6000});
+  const QuestionSource({required this.quizzes, required this.notes, required this.model, required this.noteTitles, this.mastery, this.budget = 6000, this.parallel = 1});
 
   Future<bool> kept(String key) async => await quizzes.findByKey(key) != null;
 }
@@ -140,7 +143,7 @@ Future<String?> makeKeptQuiz(
   if (model != null) {
     final open = await unlockedFacts(source.notes, await facts());
     if (cancel.cancelled) return null;
-    if (open.isNotEmpty) made = await generateQuestions(model, open, fresh, generatedQuizTypes.toSet(), cancel, budget: source.budget);
+    if (open.isNotEmpty) made = await generateQuestions(model, open, fresh, generatedQuizTypes.toSet(), cancel, budget: source.budget, parallel: source.parallel);
     if (cancel.cancelled) return null;
   }
   if (made.isEmpty) made = cardQuestions(await unlockedCards(source.notes, await cards()), fresh);

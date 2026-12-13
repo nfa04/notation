@@ -56,6 +56,8 @@ const spanishTexts = <String, String>{
   ' (is the key right?)': ' (¿es correcta la clave?)',
   ' (is the address or the model name right?)': ' (¿son correctos la dirección o el nombre del modelo?)',
   ' (too many requests, or no credit left)': ' (demasiadas solicitudes, o sin saldo)',
+  'Requests at the same time': "Solicitudes a la vez",
+  'Empty: one after the other. Long jobs (the facts of many notes, topic names, quizzes, study material) send this many requests at once and finish much sooner. Services such as OpenAI or OpenRouter take 4 to 8; a server of your own may only have the memory for one.': "Vacío: una tras otra. Las tareas largas (hechos de muchas notas, nombres de temas, cuestionarios, material de estudio) envían tantas solicitudes a la vez y terminan mucho antes. Servicios como OpenAI u OpenRouter admiten de 4 a 8; un servidor propio quizá solo tenga memoria para una.",
   'Pause between requests (seconds)': 'Pausa entre solicitudes (segundos)',
   'Empty: none. Raise it if the service says there were too many requests (the free plan of Gemini allows only a few a minute). A request that is turned away is also tried again after the wait the service asks for.': 'Vacío: ninguna. Súbela si el servicio dice que hay demasiadas solicitudes (el plan gratuito de Gemini solo permite unas pocas por minuto). Una solicitud rechazada también se reintenta tras la espera que pida el servicio.',
   'The service answered {status}{hint}: {detail}': 'El servicio respondió {status}{hint}: {detail}',
