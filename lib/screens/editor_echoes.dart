@@ -10,12 +10,44 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
     if (!_loaded || !_echoesOn) return;
     _echoText = text;
     _echoTimer?.cancel();
-    _echoTimer = Timer(const Duration(milliseconds: 1800), _lookForEchoes);
+    _echoTimer = Timer(Duration(milliseconds: _echoPrefs.delayMs), _lookForEchoes);
+  }
+
+  /// The view moved (scrolled, or panned on a canvas without pages): look again, for what is in it now, a moment after it rests.
+  void _echoesOnView() => _echoesSoon(_visibleEchoText);
+
+  /// The text that is on the screen now: the text boxes and the read handwriting inside the view (of the pages that are on screen,
+  /// or of the window of an endless canvas), and the written document when its page is. What is out of view is not looked for: an
+  /// echo names what the person is looking at, and goes when that has been scrolled away.
+  String _visibleEchoText() {
+    final infinite = _infinite;
+    final (first, last) = infinite ? (0, 0) : _screenPages();
+    final window = infinite ? _viewCorner & Size(_viewportW / _pageScale, _viewportH / _pageScale) : null;
+    bool seen(int page, Rect r) => page >= first && page <= last && (window == null || window.overlaps(r));
+    final parts = <String>[
+      if (!infinite && _hasDocument && _documentAt! >= first && _documentAt! <= last) withoutParagraphFormats(_documentEditor.currentState?.visibleText() ?? _documentController.text),
+      for (var page = first; page <= last; page++)
+        for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[])
+          if (b.text.trim().isNotEmpty && seen(page, b.position & b.size)) b.text.trim(),
+      for (final r in _ink?.readings() ?? const <({InkCluster block, String? text, String? latex})>[])
+        if ((r.text ?? '').trim().isNotEmpty && seen(r.block.page, r.block.bounds)) r.text!.trim(),
+    ];
+    return parts.join('\n');
   }
 
   Future<void> _lookForEchoes() async {
     final read = _echoText;
     if (!mounted || read == null || !_echoesOn) return;
+    // (what the person chose is read at each look: a change in the settings counts at once)
+    try {
+      final prefs = EchoPrefs.parse(await widget.repository.settings.get(EchoPrefs.settingKey));
+      if (prefs != _echoPrefs) _echoLooked = null;
+      _echoPrefs = prefs;
+    } catch (_) {
+      // (the standard stays)
+    }
+    if (!mounted) return;
+    final prefs = _echoPrefs;
     // (the facts are read when first needed and again after a few minutes: a graph that was made meanwhile counts)
     final now = DateTime.now();
     if (_echoIndex == null || _echoIndexAt == null || now.difference(_echoIndexAt!) > const Duration(minutes: 5)) {
@@ -28,13 +60,25 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
     }
     if (!mounted) return;
     final text = read();
-    final found = [..._echoIndex!.find(text, exceptNote: widget.noteId)];
-    // notes that say the same in other words (when a sentence model is there): after the ones that share words, up to three in all
-    final knowledge = widget.knowledge;
-    if (knowledge != null && found.length < 3) {
+    // (notes the person called not related, and those the text already links to, are left out)
+    if (_echoDismissed == null) {
       try {
-        for (final s in await knowledge.similarNotes(text, exceptNote: widget.noteId, max: 3 - found.length)) {
-          if (found.length < 3 && !found.any((e) => e.noteId == s.noteId)) found.add(Echo(s.noteId, const [], null, similarity: s.score));
+        _echoDismissed = {for (final v in jsonDecode(await widget.repository.settings.get(_echoDismissedKey) ?? '[]') as List) v as String};
+      } catch (_) {
+        _echoDismissed = {};
+      }
+      if (!mounted) return;
+    }
+    final linked = prefs.skipLinked ? linkedNoteIds(text) : const <String>{};
+    bool left(String id) => !_echoDismissed!.contains('${widget.noteId}>$id') && !linked.contains(id);
+    final found = [if (prefs.words) ..._echoIndex!.find(text, exceptNote: widget.noteId, max: prefs.max + 5).where((e) => left(e.noteId)).take(prefs.max)];
+    // notes that say the same in other words (when a sentence model is there): after the ones that share words, up to the number chosen in all
+    final knowledge = widget.knowledge;
+    if (knowledge != null && prefs.meaning && found.length < prefs.max) {
+      unawaited(knowledge.indexMissing()); // (idle reading of notes without vectors; does nothing while running)
+      try {
+        for (final s in await knowledge.similarPassages(text, exceptNote: widget.noteId, max: prefs.max + 5, from: prefs.similarFrom)) {
+          if (found.length < prefs.max && left(s.noteId) && !found.any((e) => e.noteId == s.noteId)) found.add(Echo(s.noteId, const [], s.page, similarity: s.score, snippet: s.snippet));
         }
       } catch (_) {
         // (a model that fails leaves the echoes of words)
@@ -55,6 +99,54 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
       _echoes = [for (final e in found) if (titles.containsKey(e.noteId)) e];
       _echoTitles = titles;
     });
+  }
+
+  static const _echoDismissedKey = 'echo_dismissed';
+
+  /// The notes the person says are not related to this one are not named again.
+  void _dismissEcho(Echo e) {
+    _echoDismissed = {...?_echoDismissed, '${widget.noteId}>${e.noteId}'};
+    unawaited(widget.repository.settings.set(_echoDismissedKey, jsonEncode(_echoDismissed!.toList())));
+    setState(() => _echoes = [for (final o in _echoes) if (o.noteId != e.noteId) o]);
+  }
+
+  /// Writes a link to the note of [e] into the text being edited: at the cursor in the written document or in the selected text
+  /// box, else as a text box of its own on the page on screen.
+  void _linkEcho(Echo e) {
+    final link = noteLink(e.noteId, _echoTitles[e.noteId] ?? '');
+    final into = _mode == CanvasInteractionMode.document ? _documentController : _activeSelectedBox?.controller;
+    if (into != null) {
+      final v = into.value;
+      final at = v.selection.isValid ? v.selection.end.clamp(0, v.text.length) : v.text.length;
+      into.value = TextEditingValue(text: v.text.replaceRange(at, at, '$link '), selection: TextSelection.collapsed(offset: at + link.length + 1));
+      setState(() {});
+    } else {
+      final (page, scrolled) = _visiblePage();
+      _addTextBoxAt(page, Offset(_visibleLeft + 40, scrolled + 40), initialText: link, width: 220);
+    }
+  }
+
+  /// The more of a note named: where it is said, and what to do with it (opened beside, linked here, or called not related).
+  Future<void> _echoMenu(Echo e, Offset at) async {
+    final screen = MediaQuery.sizeOf(context);
+    final picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, screen.width - at.dx, screen.height - at.dy),
+      items: [
+        if (widget.onOpenBeside != null) PopupMenuItem(value: 'beside', child: Text(tr('Open beside'))),
+        PopupMenuItem(value: 'link', child: Text(tr('Link here'))),
+        PopupMenuItem(value: 'not', child: Text(tr('Not related'))),
+      ],
+    );
+    if (!mounted) return;
+    switch (picked) {
+      case 'beside':
+        widget.onOpenBeside?.call(e.noteId);
+      case 'link':
+        _linkEcho(e);
+      case 'not':
+        _dismissEcho(e);
+    }
   }
 
   Widget _echoChip() {
@@ -79,12 +171,20 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
                   for (final e in _echoes)
                     Padding(
                       padding: const EdgeInsetsDirectional.only(start: 6),
-                      child: ActionChip(
-                        key: ValueKey('echo-${e.noteId}'),
-                        visualDensity: VisualDensity.compact,
-                        label: Text.verbatim(_echoTitles[e.noteId]!.isEmpty ? tr('Untitled') : _echoTitles[e.noteId]!),
-                        tooltip: e.terms.isEmpty ? tr('Says something similar') : tr('Both have: {terms}', {'terms': e.terms.join(', ')}),
-                        onPressed: () => widget.onOpenNoteAt != null ? widget.onOpenNoteAt!(e.noteId, e.page) : widget.onOpenNote?.call(e.noteId),
+                      child: GestureDetector(
+                        onLongPressStart: (d) => unawaited(_echoMenu(e, d.globalPosition)),
+                        onSecondaryTapDown: (d) => unawaited(_echoMenu(e, d.globalPosition)),
+                        child: ActionChip(
+                          key: ValueKey('echo-${e.noteId}'),
+                          visualDensity: VisualDensity.compact,
+                          label: Text.verbatim(_echoTitles[e.noteId]!.isEmpty ? tr('Untitled') : _echoTitles[e.noteId]!),
+                          tooltip: [
+                            if ((e.snippet ?? '').isNotEmpty) '“${e.snippet}”',
+                            e.terms.isEmpty ? tr('Says something similar') : tr('Both have: {terms}', {'terms': e.terms.join(', ')}),
+                            tr('Hold for more'),
+                          ].join('\n'),
+                          onPressed: () => widget.onOpenNoteAt != null ? widget.onOpenNoteAt!(e.noteId, e.page) : widget.onOpenNote?.call(e.noteId),
+                        ),
                       ),
                     ),
                 ]),

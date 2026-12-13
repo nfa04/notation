@@ -11,7 +11,10 @@ class Echo {
   /// How close the note is by meaning (0 to 1), for an echo that was found by what it says rather than by its words.
   final double? similarity;
 
-  const Echo(this.noteId, this.terms, this.page, {this.similarity});
+  /// The start of the passage that matched (meaning matches), or null.
+  final String? snippet;
+
+  const Echo(this.noteId, this.terms, this.page, {this.similarity, this.snippet});
 }
 
 /// The terms of the facts the graph holds (their keywords and titles), to tell which other notes a piece of writing echoes: "you wrote about

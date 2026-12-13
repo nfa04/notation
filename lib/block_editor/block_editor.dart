@@ -566,6 +566,19 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     return Rect.fromPoints(column.localToGlobal(rect.topLeft), column.localToGlobal(rect.bottomRight));
   }
 
+  /// The text of the lines that are on the screen now, with half a screen either way (the part of the document that is looked at);
+  /// null: that cannot be told (not laid out yet, or no scrolling around). Worked out when asked, never while scrolling.
+  String? visibleText() {
+    final seen = _visible();
+    if (seen == null || _lines.length == 0) return null;
+    final room = seen.height / 2;
+    final from = _lines.lineAtY(seen.top - room), to = _lines.lineAtY(seen.bottom + room);
+    final text = _c.text;
+    final blocks = _lines.blocks;
+    final start = blocks[from].start.clamp(0, text.length), end = blocks[to].end.clamp(start, text.length);
+    return text.substring(start, end);
+  }
+
   void _shapeChanged() {
     if (_shapeDue) return;
     _shapeDue = true;

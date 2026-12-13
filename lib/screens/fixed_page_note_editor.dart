@@ -105,6 +105,7 @@ import '../data/audio_repository.dart';
 import '../data/bookmark_repository.dart';
 import 'outline_panel.dart';
 import '../data/card_repository.dart';
+import '../graph/echo_prefs.dart';
 import '../graph/echoes.dart';
 import '../data/link_repository.dart';
 import '../outline/outline.dart';
@@ -1982,6 +1983,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_schedulePrefetch);
     _pageScroll.addListener(_announceView);
     _pageScroll.addListener(_lookForSheets);
+    _pageScroll.addListener(_echoesOnView);
     _pageScroll.addListener(_followWrittenPages);
     Brushes.changes.addListener(_onBrushesChanged);
     _toolsSeen = _toolsLook();
@@ -2125,6 +2127,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<Echo> _echoes = const [];
   EchoIndex? _echoIndex;
   DateTime? _echoIndexAt;
+  EchoPrefs _echoPrefs = EchoPrefs.standard;
   Timer? _echoTimer;
   String? _translateLast;
   String _translateWords = '';
@@ -2132,6 +2135,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   String? _echoLooked;
   Map<String, String> _echoTitles = const {};
   bool _echoHidden = false;
+
+  /// The notes the person said are not related to this one (kept in the settings as `echo_dismissed`: ids of this note and the other).
+  Set<String>? _echoDismissed;
 
   /// The note is being presented: its pages are not drawn here (the presentation draws them, with the same keys).
   bool _presenting = false;
@@ -2590,6 +2596,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pdfLinks.dispose();
     _forms.dispose();
     _pageScroll.removeListener(_schedulePrefetch);
+    _pageScroll.removeListener(_echoesOnView);
     _pageScroll.removeListener(_announceView);
     _pageScroll.removeListener(_lookForSheets);
     _pageScroll.dispose();

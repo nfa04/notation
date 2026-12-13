@@ -6,6 +6,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/features/feature.dart';
+import 'package:notes/graph/echo_prefs.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -103,6 +104,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
 
     await open(tester, on: false);
+    await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
+    await wait(tester);
+    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('what the person chose counts: with the words switched off the notes that share them are not named', (tester) async {
+    await open(tester);
+    await tester.runAsync(() => repo.settings.set(EchoPrefs.settingKey, const EchoPrefs(words: false).encode()));
+    await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
+    await wait(tester);
+    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a note the text already links to, and a note called not related, are not named', (tester) async {
+    await open(tester);
+    await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial, see [Linear algebra 3](note:$other).');
+    await wait(tester);
+    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    await open(tester);
+    await tester.runAsync(() => repo.settings.set('echo_dismissed', '["$id>$other"]'));
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
     await wait(tester);
     expect(find.byKey(const ValueKey('echoes')), findsNothing);

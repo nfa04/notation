@@ -96,6 +96,62 @@ void main() {
     expect(await off.similarNotes(text, exceptNote: trip), isEmpty);
   });
 
+  test('passages that say something like a text are found with their page and start; the best one of each note, not the note itself', () async {
+    final (repo, bio, law, trip) = await notes();
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    const text = 'Mitochondria produce the energy of the cell, they make ATP.   The nucleus holds the DNA.';
+    await knowledge.analyse(bio);
+    await knowledge.analyse(law);
+    knowledge.forgetVectors();
+
+    final found = await knowledge.similarPassages(text, exceptNote: trip, max: 10, from: 0.3);
+    expect(found.where((f) => f.noteId == bio), hasLength(1));
+    final hit = found.firstWhere((f) => f.noteId == bio);
+    expect(hit.page, 0);
+    expect(hit.snippet, startsWith('Mitochondria'));
+    expect(hit.snippet.length, lessThanOrEqualTo(124));
+    expect(hit.snippet, isNot(contains('  ')));
+    expect(found.map((f) => f.score), orderedEquals([...found.map((f) => f.score)]..sort((a, b) => b.compareTo(a))));
+
+    // not the note being written, and a threshold keeps the weak ones out
+    expect((await knowledge.similarPassages(text, exceptNote: bio, max: 10, from: 0.3)).any((f) => f.noteId == bio), isFalse);
+    expect(await knowledge.similarPassages(text, exceptNote: trip, from: 0.999), isEmpty);
+    expect(await knowledge.similarPassages('ATP', exceptNote: trip), isEmpty);
+  });
+
+  test('a note without passage vectors is matched by its whole-note vector, without page or snippet; a locked note is left out', () async {
+    final (repo, bio, _, trip) = await notes();
+    final embedder = FakeEmbedder();
+    final sorter = NoteSorter(repo, embedder, ready: () => true);
+    final knowledge = NoteKnowledge(repo, embedder, sorter, ready: () => true);
+    await sorter.vectorOf(bio); // (only the whole note was read)
+    knowledge.forgetVectors();
+    const text = 'Mitochondria produce the energy of the cell, they make ATP. The nucleus holds the DNA of the cell.';
+    final hit = (await knowledge.similarPassages(text, exceptNote: trip, max: 10, from: 0.3)).firstWhere((f) => f.noteId == bio);
+    expect(hit.page, isNull);
+    expect(hit.snippet, isEmpty);
+  });
+
+  test('the background reading makes the vectors of the notes that lack them, one at a time, and tells how far it is', () async {
+    final (repo, bio, _, trip) = await notes();
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    expect(await knowledge.keptVectors(bio), isEmpty);
+    final seen = <int>[];
+    knowledge.indexProgress.addListener(() => seen.add(knowledge.indexProgress.value.done));
+    final both = await Future.wait([knowledge.indexMissing(rest: Duration.zero), knowledge.indexMissing(rest: Duration.zero)]);
+    expect(both.where((n) => n == 0), hasLength(1)); // (the second call finds one running)
+    expect(both.reduce((a, b) => a + b), greaterThan(2));
+    expect(knowledge.indexProgress.value.done, knowledge.indexProgress.value.total);
+    expect(seen, isNotEmpty);
+    expect(await knowledge.keptVectors(trip), isNotEmpty);
+    expect(await knowledge.indexMissing(rest: Duration.zero), 0); // nothing left
+
+    final off = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => false), ready: () => false);
+    expect(await off.indexMissing(), 0);
+  });
+
   test('without a sentence model the words find the passages, and a locked note is not read', () async {
     final (repo, bio, _, _) = await notes();
     final knowledge = NoteKnowledge(repo, const NoEmbedder(), NoteSorter(repo, const NoEmbedder(), ready: () => false), ready: () => false);

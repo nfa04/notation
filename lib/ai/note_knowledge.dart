@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+
 import '../automations/note_sorter.dart';
 import '../citations/citation_service.dart';
 import '../citations/source.dart';
@@ -180,17 +182,22 @@ class NoteKnowledge {
   String? _noteVectorsModel;
 
   /// Reads the kept vectors again at the next [similarNotes] (a test, or after many notes were read).
-  void forgetVectors() => _noteVectors = null;
+  void forgetVectors() {
+    _noteVectors = null;
+    _passageVectors = null;
+  }
 
-  /// How close (cosine) a note has to be to what is being written to be named as saying something similar.
+  /// The standard for how close (cosine) a note has to be to what is being written to be named as saying something similar (the
+  /// person can choose another, see `EchoPrefs`).
   static const similarFrom = 0.5;
 
   /// The notes (other than [exceptNote]) that say something like [text], the closest first: by the vectors kept for whole notes (the
   /// sorting of notes and the assistant make them). Nothing is read here except [text] itself and, to fill the gaps over time, up to
   /// [learn] notes that have no vector yet (the newest first) - a pause in writing is not the time to read a whole library. Empty
   /// when there is no sentence model.
-  Future<List<({String noteId, double score})>> similarNotes(String text, {required String exceptNote, int max = 3, int learn = 2}) async {
+  Future<List<({String noteId, double score})>> similarNotes(String text, {required String exceptNote, int max = 3, int learn = 2, double from = similarFrom}) async {
     if (!ready()) return const [];
+    if (max <= 0) return const [];
     final clean = text.trim();
     if (clean.length < 40) return const [];
     final Float32List qv;
@@ -225,9 +232,128 @@ class NoteKnowledge {
     final scored = [
       for (final e in vectors.entries)
         if (e.key != exceptNote && open.contains(e.key)) (noteId: e.key, score: cosine(qv, e.value)),
-    ].where((e) => e.score >= similarFrom).toList()
+    ].where((e) => e.score >= from).toList()
       ..sort((a, b) => b.score.compareTo(a.score));
     return scored.take(max).toList();
+  }
+
+  Map<String, List<StoredChunk>>? _passageVectors;
+  DateTime? _passageVectorsAt;
+  String? _passageVectorsModel;
+
+  /// The passages (with vectors, of the model in use) of every open note, read from the database and held for a couple of minutes.
+  Future<Map<String, List<StoredChunk>>> _passagesOfAll(Iterable<String> ids, String model) async {
+    final now = DateTime.now();
+    final held = _passageVectors;
+    if (held != null && _passageVectorsModel == model && _passageVectorsAt != null && now.difference(_passageVectorsAt!) < const Duration(minutes: 2)) return held;
+    final all = <String, List<StoredChunk>>{};
+    for (final id in ids) {
+      final state = await _notes.knowledge.chunkState(id);
+      if (state == null || state.model != model) continue;
+      final rows = [for (final c in await _notes.knowledge.chunksOf(id)) if (c.vector != null) c];
+      if (rows.isNotEmpty) all[id] = rows;
+    }
+    _passageVectors = all;
+    _passageVectorsAt = now;
+    _passageVectorsModel = model;
+    return all;
+  }
+
+  /// The passages (other than those of [exceptNote]) that say something like [text], the best passage of each note, the closest first:
+  /// [page] is the page the passage is on (null for a title or a note that is only known as a whole) and [snippet] its first words. A
+  /// note that has no kept passage vectors yet is matched by its whole-note vector (no page, no snippet). Nothing is read here but
+  /// [text]. Empty when there is no sentence model.
+  Future<List<({String noteId, int? page, String snippet, double score})>> similarPassages(String text, {required String exceptNote, int max = 3, double from = similarFrom}) async {
+    if (!ready() || max <= 0) return const [];
+    final clean = text.trim();
+    if (clean.length < 40) return const [];
+    final Float32List qv;
+    try {
+      qv = await _embedder.embed(clean.length > 2000 ? clean.substring(0, 2000) : clean);
+    } catch (_) {
+      return const [];
+    }
+    final model = _embedder.modelId;
+    final open = [for (final n in await _notes.listNotes()) if (!n.locked && n.id != exceptNote) n.id];
+    final passages = await _passagesOfAll(open, model);
+    final best = <String, ({int? page, String snippet, double score})>{};
+    for (final id in open) {
+      for (final c in passages[id] ?? const <StoredChunk>[]) {
+        final score = cosineOf(qv, c.vector!);
+        if (score < from) continue;
+        final b = best[id];
+        if (b == null || score > b.score) best[id] = (page: c.page, snippet: _snippetOf(c.text), score: score);
+      }
+    }
+    // notes without passage vectors: the vector of the whole note
+    if (open.any((id) => !passages.containsKey(id))) {
+      if (_noteVectors == null || _noteVectorsModel != model) {
+        _noteVectors = Map.of(await _notes.knowledge.noteEmbeddings(model));
+        _noteVectorsAt = DateTime.now();
+        _noteVectorsModel = model;
+      }
+      for (final id in open) {
+        if (passages.containsKey(id)) continue;
+        final v = _noteVectors![id];
+        if (v == null) continue;
+        final score = cosineOf(qv, v);
+        if (score >= from) best[id] = (page: null, snippet: '', score: score);
+      }
+    }
+    final out = [for (final e in best.entries) (noteId: e.key, page: e.value.page, snippet: e.value.snippet, score: e.value.score)]..sort((a, b) => b.score.compareTo(a.score));
+    return out.take(max).toList();
+  }
+
+  static String _snippetOf(String text) {
+    var t = text.replaceFirst(handwritingMark, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (t.length > 120) t = '${t.substring(0, 120).trimRight()}...';
+    return t;
+  }
+
+  final ValueNotifier<({int done, int total})> _indexProgress = ValueNotifier((done: 0, total: 0));
+
+  /// How far [indexMissing] has come: notes read of those that had no vectors when it started.
+  ValueListenable<({int done, int total})> get indexProgress => _indexProgress;
+  bool _indexingMissing = false;
+
+  /// Reads the notes that have no passage vectors (or none of the model in use) one at a time, a short rest between them so that the
+  /// screen does not stall, and also the whole-note vector of those that lack it. Stops when the model is not ready or [stop] says so.
+  /// A second call while one is running does nothing. Returns how many notes were read.
+  Future<int> indexMissing({bool Function()? stop, Duration rest = const Duration(milliseconds: 50)}) async {
+    if (_indexingMissing || !ready()) return 0;
+    _indexingMissing = true;
+    var done = 0;
+    try {
+      final model = _embedder.modelId;
+      final wholes = await _notes.knowledge.noteEmbeddings(model);
+      final todo = <String>[];
+      for (final n in await _notes.listNotes()) {
+        if (n.locked) continue;
+        final state = await _notes.knowledge.chunkState(n.id);
+        if (state == null || state.model != model || !wholes.containsKey(n.id)) todo.add(n.id);
+      }
+      _indexProgress.value = (done: 0, total: todo.length);
+      for (final id in todo) {
+        if (!ready() || (stop?.call() ?? false)) break;
+        try {
+          final state = await _notes.knowledge.chunkState(id);
+          if (state == null || state.model != model) await analyse(id);
+          if (!wholes.containsKey(id)) await _sorter.vectorOf(id);
+        } catch (_) {
+          break; // (the model went away: the next start tries again)
+        }
+        done++;
+        _indexProgress.value = (done: done, total: todo.length);
+        await Future<void>.delayed(rest);
+      }
+      if (done > 0) {
+        _passageVectors = null;
+        _noteVectors = null;
+      }
+    } finally {
+      _indexingMissing = false;
+    }
+    return done;
   }
 
   /// The vectors that were kept for the passages of note [id] the last time it was read (by the text of the passage), with the model

@@ -473,9 +473,16 @@ OneDrive 4 MB for a simple upload, which is why a piece goes up there in a sessi
 
 ### Notes that say the same
 
-While you write, a small note at the bottom ("Also in *Linear algebra 3*") names other notes whose facts (those of the graph view) have the same terms: two
-terms, or one phrase of several words, and not a word that nearly every note has. It is a look-up of words: nothing is asked of a model, and nothing is
-shown until facts were made in the graph view. (`lib/graph/echoes.dart`, switch *Notes that say the same* in the tools.)
+While you write or read, a small note at the bottom ("Also in *Linear algebra 3*") names other notes about the same thing as **what is on the screen
+now**: the text boxes and read handwriting in view, and the part of the written document that is in view. Scroll away and it goes; scroll back and it
+returns. Two ways find notes, and either can be switched off:
+
+- **Same words**: the facts of the graph view have the same terms (two terms, or one phrase of several words, and not a word that nearly every note has).
+  Nothing is shown from this until facts were made in the graph view.
+- **Same meaning**: with the sentence model, passages of other notes that say something similar in other words; tapping opens the note at that passage.
+
+Settings → *Notes that say the same*: how alike a note must be, how many are named (1 to 5), how long the writing rests before it looks, and the two
+switches. (`lib/graph/echoes.dart`, `lib/graph/echo_prefs.dart`, `lib/screens/editor_echoes.dart`, `lib/ai/note_knowledge.dart`, switch *Notes that say the same* in the tools.)
 
 ### Facts that disagree
 
