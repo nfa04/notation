@@ -2,7 +2,7 @@
 /// a text missing here is shown in English.
 const germanTexts = <String, String>{
   'Test': 'Testen',
-  'Notation Server': 'Notation Server',
+  'Notation server': 'Notation Server',
   'Sign in to the Notation Server in the settings first.': 'Melde dich zuerst in den Einstellungen am Notation Server an.',
   'The user name or password is not right.': 'Der Benutzername oder das Passwort stimmt nicht.',
   'This device is not signed in to the server (any more). Sign in again.': 'Dieses Gerät ist nicht (mehr) am Server angemeldet. Melde dich erneut an.',

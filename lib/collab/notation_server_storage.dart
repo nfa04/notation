@@ -33,7 +33,7 @@ class NotationServerStorage extends ChangeNotifier {
         _dio = dio,
         account = account ?? NotationServerAccount(dio: dio);
 
-  String get label => tr('Notation Server');
+  String get label => tr('Notation server');
 
   /// The normalised address, e.g. `https://notes.example.org`.
   String? get address => _address;

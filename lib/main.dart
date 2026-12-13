@@ -426,7 +426,7 @@ Future<void> _start() async {
       setup: (_) => storageAccountSection(s3),),
       CloudProvider(
         id: 'notation-server',
-        label: 'Notation Server',
+        label: 'Notation server',
         available: () => notationServer.available,
         folderFor: notationServer.folderFor,
         changes: notationServer,
