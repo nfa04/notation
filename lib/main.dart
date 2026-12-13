@@ -121,6 +121,8 @@ import 'screens/advanced_section.dart';
 import 'screens/dashboard_view.dart' show welcomeNoteKey;
 import 'screens/main_shell.dart';
 import 'screens/share_storage_settings.dart' show storageAccountSection;
+import 'screens/notation_server_settings.dart' show NotationServerSection;
+import 'collab/notation_server_storage.dart' show NotationServerStorage;
 import 'history/note_history.dart';
 import 'mcp/mcp_notes.dart';
 import 'mcp/mcp_service.dart';
@@ -335,6 +337,7 @@ Future<void> _start() async {
     await tasks.createTask(title, dueDate: due, auto: true);
   });
   final s3 = S3Storage(settings);
+  final notationServer = NotationServerStorage(settings);
   // services that need an app registration: always listed; the registration is the build's (collab/defaults.dart)
   // or one the person enters in the settings
   final dropbox = DropboxStorage(appKey: dropboxAppKey, fullAccess: dropboxFullAccess, settings: settings);
@@ -421,6 +424,15 @@ Future<void> _start() async {
       setup: (_) => storageAccountSection(nextcloud),),
       CloudProvider(id: 's3', label: tr('S3 storage'), available: () => s3.available, folderFor: s3.folderFor, changes: s3,
       setup: (_) => storageAccountSection(s3),),
+      CloudProvider(
+        id: 'notation-server',
+        label: 'Notation Server',
+        available: () => notationServer.available,
+        folderFor: notationServer.folderFor,
+        changes: notationServer,
+        seesFolderChanges: true,
+        setup: (_) => NotationServerSection(storage: notationServer, profileSecret: () => sync.profileSecret?.bytes, deviceName: () => sync.deviceName),
+      ),
       for (final o in oauthStorages)
         CloudProvider(
           id: o.redirectName,
@@ -562,6 +574,7 @@ Future<void> _start() async {
     extensions.load(),
     BrushLibrary(settings).load(),
     _withKeystore('The S3 storage', s3.load()),
+    _withKeystore('The Notation Server account', notationServer.load()),
     for (final s in oauthStorages) _withKeystore(s.label, s.load()),
     _withKeystore('The relay for connections', ice.load()),
     llm.load(),
