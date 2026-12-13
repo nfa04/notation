@@ -1,3 +1,7 @@
+import 'dart:math' as math;
+
+import '../ai/document_index.dart';
+import '../ai/note_knowledge.dart';
 import '../data/note_repository.dart';
 import '../search/search_query.dart';
 import 'extension_host.dart';
@@ -5,8 +9,18 @@ import 'extension_host.dart';
 /// The calls of the extension API that read the person's other notes: searching, listing and reading them, and the text of their
 /// PDFs. They belong to no open note, so the editor (for the assistant and the extensions) and the weekly review's assistant answer
 /// them the same way. A locked note is not read.
+/// A piece of a note that a search or a read gave to the assistant: what it has to cite it by (`[Title - Page 3]`) and the text.
+typedef NoteHit = ({String noteId, String title, String label, int? page, String text});
+
 mixin NotesReadApi on ExtensionApi {
   NoteRepository get notesRepository;
+
+  /// Set by the assistant of all notes: what finds the passages that fit a question (the words and what they mean). Without it the
+  /// search only finds notes that have every word.
+  NoteKnowledge? notesKnowledge;
+
+  /// Set by the assistant: told what a search or a read gave back, so that its citations can be checked against it.
+  void Function(List<NoteHit> hits)? onNotesSeen;
 
   @override
   Future<List<Map<String, Object?>>> searchNotes(String query, {int limit = 10}) async {
@@ -14,6 +28,25 @@ mixin NotesReadApi on ExtensionApi {
     if (words.isEmpty) throw ExtensionError('"query" is empty.');
     final repo = notesRepository;
     final titles = {for (final n in await repo.listNotes()) n.id: n.title};
+    final knowledge = notesKnowledge;
+    if (knowledge != null) {
+      // (the passages that fit best, with their pages: a locked note has no passages)
+      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true);
+      final passages = [for (final p in found.passages) if (titles.containsKey(p.noteId)) p];
+      if (passages.isNotEmpty || knowledge.ready()) {
+        String snippet(String t) {
+          final one = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+          return one.length > 600 ? '${one.substring(0, 600)}...' : one;
+        }
+
+        final out = [
+          for (final p in passages.take(limit))
+            {'id': p.noteId, 'title': titles[p.noteId], 'label': p.label, 'page': p.page == null ? null : p.page! + 1, 'snippet': snippet(p.text), 'score': double.parse(p.score.toStringAsFixed(3))},
+        ];
+        onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: '${m['label']}', page: m['page'] == null ? null : (m['page'] as int) - 1, text: '${m['snippet']}')]);
+        return out;
+      }
+    }
     final seen = <String, List<SearchSource>>{};
     for (final s in await repo.text.searchSources()) {
       (seen[s.noteId] ??= []).add(s);
@@ -39,16 +72,52 @@ mixin NotesReadApi on ExtensionApi {
       if (every) found.add((id: e.key, score: score, snippet: snippet ?? ''));
     }
     found.sort((a, b) => b.score.compareTo(a.score));
-    return [for (final f in found.take(limit)) {'id': f.id, 'title': titles[f.id], 'snippet': f.snippet}];
+    final out = [for (final f in found.take(limit)) {'id': f.id, 'title': titles[f.id], 'snippet': f.snippet}];
+    onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: 'Title', page: null, text: '${m['snippet']}')]);
+    return out;
   }
 
   @override
-  Future<Map<String, Object?>> readNote(String id) async {
+  Future<Map<String, Object?>> readNote(String id, {int? page}) async {
     final repo = notesRepository;
     final title = (await repo.listNotes()).where((n) => n.id == id).firstOrNull?.title;
-    final text = title == null ? '' : await repo.text.noteText(id, limit: 20000);
-    if (title == null || text.isEmpty) throw ExtensionError('There is no such note, or it is locked.');
-    return {'id': id, 'title': title, 'text': text};
+    if (title == null) throw ExtensionError('There is no such note, or it is locked.');
+    final chunks = await chunksOfNote(repo, id);
+    if (chunks.isEmpty) {
+      final text = await repo.text.noteText(id, limit: 20000);
+      if (text.isEmpty) throw ExtensionError('There is no such note, or it is locked.');
+      onNotesSeen?.call([(noteId: id, title: title, label: 'Title', page: null, text: text)]);
+      return {'id': id, 'title': title, 'text': text, 'pages': 0};
+    }
+    // (the passages of one page together, in the order of the pages; what is on no page is first)
+    final byPage = <int?, List<DocChunk>>{};
+    for (final c in chunks) {
+      (byPage[c.page] ??= []).add(c);
+    }
+    final order = byPage.keys.toList()..sort((a, b) => (a ?? -1).compareTo(b ?? -1));
+    final pages = order.whereType<int>().fold<int>(0, (m, p) => p + 1 > m ? p + 1 : m);
+    if (page != null && (page < 1 || page > pages)) throw ExtensionError('The note has $pages page${pages == 1 ? '' : 's'}; there is no page $page.');
+    final shown = <int?>[for (final k in order) if (page == null || k == page - 1) k];
+    final text = StringBuffer();
+    final hits = <NoteHit>[];
+    for (final k in shown) {
+      var body = byPage[k]!.map((c) => c.text.trim()).where((t) => t.isNotEmpty).join('\n');
+      if (body.isEmpty) continue;
+      final label = k == null ? 'Title' : 'Page ${k + 1}';
+      // (a whole note is read as far as 20 000 characters; what is left is read page by page)
+      final room = 20000 - text.length;
+      final cut = page == null && body.length > room;
+      if (cut) body = body.substring(0, math.max(0, room));
+      text.write('${text.isEmpty ? '' : '\n\n'}$label:\n$body');
+      hits.add((noteId: id, title: title, label: label, page: k, text: body));
+      if (cut) {
+        text.write('\n[The note goes on: read the rest page by page with "page".]');
+        break;
+      }
+    }
+    if (text.isEmpty) throw ExtensionError('Page $page of the note has no text.');
+    onNotesSeen?.call(hits);
+    return {'id': id, 'title': title, 'text': text.toString(), 'pages': pages, 'page': ?page};
   }
 
   @override

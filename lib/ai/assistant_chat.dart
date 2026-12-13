@@ -16,6 +16,7 @@ import 'text_provider.dart';
 import '../extensions/extension_host.dart';
 import 'citations.dart';
 import '../extensions/extension_manifest.dart';
+import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 
 /// One message of the conversation with the assistant.
@@ -491,9 +492,45 @@ class AssistantChat extends ChangeNotifier {
   /// came of them. The answer that has no calls is what the person reads. With [readOnly] (the Ask mode) it only answers, and may
   /// read more of the note on the way; nothing is asked of the person and nothing is changed.
   Future<void> _act(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false}) async {
+    // (what the tools may give back in all of this turn, and what the searches and reads of the notes give: the passages to cite)
+    _toolLeft = math.max(3000, ai.contextChars ~/ 2);
+    final api = agent.api;
+    final reader = knowledge != null && api is NotesReadApi ? api : null;
+    reader?.notesKnowledge = knowledge;
+    reader?.onNotesSeen = (hits) => _seen(answer, hits);
+    try {
+      await _actRounds(agent, request, previous, history, answer, cancel, readOnly: readOnly);
+    } finally {
+      reader?.notesKnowledge = null;
+      reader?.onNotesSeen = null;
+    }
+  }
+
+  /// What is left of what the tools may give back in this turn (see [_call]).
+  int _toolLeft = 0;
+
+  /// The passages a search or a read of the notes gave to the model, kept as the ones it was given: they may be cited (the marks), they
+  /// are the sources of the answer, and the check of the citations reads them.
+  void _seen(ChatMessage answer, List<NoteHit> hits) {
+    final given = StringBuffer(answer.given);
+    for (final h in hits) {
+      final mark = '${h.title} - ${h.label}';
+      if (!answer.known.any((k) => k.mark == mark)) {
+        answer.known = [...answer.known, KnownMark(mark, title: h.title, page: h.page, noteId: h.noteId)];
+        given.write('\n\n[$mark]\n${h.text}');
+      }
+      if (!answer.sources.any((o) => o.noteId == h.noteId && o.page == h.page)) answer.sources = [...answer.sources, ChatSource(h.noteId, h.title, h.page)];
+    }
+    answer.given = given.toString();
+  }
+
+  Future<void> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = this.knowledge;
     final allNotes = knowledge != null;
+    // (a model that calls tools looks in the notes itself, with the query it writes; one that cannot, or writes its calls as text, is
+    // given the passages that fit)
+    final prefill = !(allNotes && ai.canCallTools && !_textCalls);
     final all = allNotes ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools()];
     final names = {for (final t in all) t.name};
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
@@ -508,16 +545,16 @@ class AssistantChat extends ChangeNotifier {
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
     String systemFor(bool native) => readOnly
-        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes)
+        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill)
         : allNotes
-            ? notesAgentSystem(tools: native ? null : usable(), more: moreText())
+            ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill)
             : (native ? agentSystemNative(more: moreText()) : agentSystem(usable(), more: moreText()));
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
     final budget = (ai.contextChars - used).clamp(1000, 1 << 30);
     final String user0;
     if (allNotes) {
-      final given = await _readNotes(knowledge, request, previous, budget, answer);
+      final given = prefill ? await _readNotes(knowledge, request, previous, budget, answer) : _unread(answer);
       user0 = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
       if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history);
     } else {
@@ -692,9 +729,14 @@ class AssistantChat extends ChangeNotifier {
       if (permission != null && !(readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       step.state = AgentStepState.done;
       done.add(key);
-      // (what is read may be longer than the model can take in)
-      final room = ai.contextChars;
-      return '${call.name}: ${result.length > room ? '${result.substring(0, room)}...' : result}';
+      // (what is read may be longer than the model can take in: a share of its room for one result, and a budget for the turn)
+      if (_toolLeft <= 0) return '${call.name}: not shown. This turn has given back as much as you can take in: answer with what you have.';
+      final cap = math.min(math.max(1500, ai.contextChars ~/ 4), _toolLeft);
+      final shown = result.length > cap
+          ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. Read the rest in smaller parts: notes.read with "page" N, pdf.read with "from" and "to", note.pages.]'
+          : result;
+      _toolLeft -= shown.length;
+      return '${call.name}: $shown';
     } catch (e) {
       step
         ..state = AgentStepState.failed
@@ -748,6 +790,15 @@ class AssistantChat extends ChangeNotifier {
     final notes = ids.isEmpty ? '' : '\n\nThe notes, with their ids: ${ids.entries.map((e) => '"${e.key}" (id ${e.value})').join('; ')}.';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
     return answer.given = '${_today()}$notes$mention\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
+  }
+
+  /// What is given with the question when the model looks in the notes itself: the day, what the person named, and that there is
+  /// nothing from the notes yet. [answer] collects what its searches find (see [_seen]).
+  String _unread(ChatMessage answer) {
+    answer.sources = const [];
+    answer.known = const [];
+    final mention = _mention.isEmpty ? '' : '\n\n$_mention';
+    return answer.given = '${_today()}$mention\n\n(No passages are given. Search the notes with notes.search if the question needs them.)';
   }
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel) async {

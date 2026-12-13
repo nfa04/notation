@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/text_provider.dart';
+import 'package:notes/extensions/extension_host.dart';
+import 'package:notes/extensions/notes_read_api.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/note_agent.dart';
 import 'package:notes/ai/note_knowledge.dart';
@@ -260,4 +264,134 @@ void main() {
     expect(changed, 1);
     expect((await repo.listNotes()).firstWhere((n) => n.id == bio).favorite, isTrue);
   });
+
+  group('the tools of the assistant of all notes are its way to the notes', () {
+    Future<(NoteRepository, NoteKnowledge, NotesAgentApi, String)> setUp() async {
+      final (repo, bio, _, _) = await notes();
+      final embedder = FakeEmbedder();
+      final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+      final api = NotesAgentApi(repo, isOpen: (_) => false)..notesKnowledge = knowledge;
+      return (repo, knowledge, api, bio);
+    }
+
+    test('notes.search gives ranked passages with their page and score, from the passage search', () async {
+      final (_, _, api, bio) = await setUp();
+      final seen = <NoteHit>[];
+      api.onNotesSeen = seen.addAll;
+      final found = await api.searchNotes('Which organelle produces energy and ATP in the cell?', limit: 3);
+      expect(found, isNotEmpty);
+      expect(found.length, lessThanOrEqualTo(3));
+      expect(found.first['id'], bio);
+      expect(found.first['title'], 'Biology');
+      expect(found.first['page'], 1);
+      expect(found.first['snippet'], contains('Mitochondria'));
+      expect(found.first['score'], isA<double>());
+      expect(seen.first.label, 'Page 1');
+      expect(seen.first.noteId, bio);
+    });
+
+    test('without a passage search it is the words; a locked note is read by neither', () async {
+      final (repo, _, api, bio) = await setUp();
+      final withModel = api.notesKnowledge;
+      api.notesKnowledge = null;
+      // (the database is shared by the tests: look at this note only)
+      final found = (await api.searchNotes('mitochondria')).where((m) => m['id'] == bio);
+      expect(found.single.containsKey('page'), isFalse);
+      await repo.database.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [bio]);
+      expect((await api.searchNotes('mitochondria')).where((m) => m['id'] == bio), isEmpty);
+      api.notesKnowledge = withModel;
+      expect((await api.searchNotes('mitochondria energy ATP')).where((m) => m['id'] == bio), isEmpty);
+      expect(() => api.readNote(bio), throwsA(isA<ExtensionError>()));
+    });
+
+    test('notes.read goes page by page', () async {
+      final (_, _, api, bio) = await setUp();
+      final whole = await api.readNote(bio);
+      expect(whole['pages'], 1);
+      expect('${whole['text']}', contains('Page 1:'));
+      final one = await api.readNote(bio, page: 1);
+      expect('${one['text']}', contains('nucleus'));
+      expect(() => api.readNote(bio, page: 4), throwsA(isA<ExtensionError>()));
+    });
+
+    AssistantChat chatWith(_ToolModel model, NoteKnowledge knowledge, NotesAgentApi api, {bool acting = false}) =>
+        AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll})..acting = acting;
+
+    for (final acting in [false, true]) {
+      test('a model that takes tools is not given passages: it searches, and what it found can be cited (${acting ? 'agent' : 'ask'})', () async {
+        final (_, knowledge, api, bio) = await setUp();
+        final model = _ToolModel(chars: 48000)
+          ..replies = [
+            const AiToolReply('', [AiToolCall('s1', 'notes_search', {'query': 'mitochondria energy ATP'})]),
+            const AiToolReply('They make ATP [Biology - Page 1].'),
+          ];
+        final chat = chatWith(model, knowledge, api, acting: acting);
+        final done = chat.ask('What do mitochondria do?');
+        for (var i = 0; i < 200 && chat.busy; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          if (chat.messages.last.steps.any((s) => s.state == AgentStepState.asking)) chat.decide(AgentChoice.always);
+        }
+        await done;
+        final first = model.prompts.first;
+        expect(first.user, isNot(contains('Mitochondria produce')), reason: 'nothing is pre-stuffed');
+        expect(first.user, contains('notes.search'));
+        expect(first.system, contains('Search only when the question needs'));
+        final result = model.prompts.last.history.firstWhere((t) => t.resultOf == 's1').text;
+        expect(result, contains('[Biology - Page 1]'));
+        expect(result, contains('note id $bio'));
+        final answer = chat.messages.last;
+        expect(answer.text, 'They make ATP [Biology - Page 1].');
+        expect(answer.known.map((k) => k.mark), contains('Biology - Page 1'));
+        expect(answer.sources.map((s) => s.noteId), contains(bio));
+        expect(answer.given, contains('[Biology - Page 1]'));
+        expect(answer.check?.unknown, isEmpty);
+      });
+    }
+
+    test('a model that cannot call tools is given the passages as before', () async {
+      final (_, knowledge, api, _) = await setUp();
+      final model = FakeModel('They make ATP.');
+      final chat = AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll});
+      await chat.ask('What do mitochondria do with ATP and energy?');
+      expect(model.prompts.single.user, contains('Mitochondria produce'));
+    });
+
+    test('a result is cut at a quarter of the room with a way to read on, and a turn has a budget for all of its results', () async {
+      final (repo, knowledge, api, _) = await setUp();
+      final id = await repo.createNote(title: 'Long');
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: 'long', position: const Offset(10, 10), initialText: List.filled(3000, 'lorem ipsum dolor').join(' '))];
+      await repo.saveNote(n);
+      final model = _ToolModel(chars: 20000)
+        ..replies = [
+          AiToolReply('', [AiToolCall('r0', 'notes_read', {'id': id})]),
+          AiToolReply('', [AiToolCall('r1', 'notes_read', {'id': id, 'page': 1})]),
+          const AiToolReply('', [AiToolCall('r2', 'notes_search', {'query': 'lorem ipsum'})]),
+          const AiToolReply('Enough.'),
+        ];
+      final chat = chatWith(model, knowledge, api);
+      await chat.ask('Read the long note to me');
+      final results = [for (final t in model.prompts.last.history) if (t.resultOf != null) t.text];
+      expect(results, hasLength(3));
+      expect(results[0].length, lessThan(5400));
+      expect(results[0], contains('Truncated: 5000 of'));
+      expect(results[0], contains('notes.read with "page" N'));
+      expect(results[2], contains('not shown'));
+      expect(chat.messages.last.text, 'Enough.');
+    });
+  });
+}
+
+class _ToolModel extends FakeModel implements ToolCalling {
+  _ToolModel({this.chars = 3000});
+  final int chars;
+  @override
+  int get contextChars => chars;
+  List<AiToolReply> replies = [];
+
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    return replies.removeAt(0);
+  }
 }

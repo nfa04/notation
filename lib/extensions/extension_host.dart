@@ -51,8 +51,8 @@ abstract class ExtensionApi {
   /// The notes that have all the words of [query]: `id`, `title` and `snippet` of each, the best first.
   Future<List<Map<String, Object?>>> searchNotes(String query, {int limit = 10}) async => throw ExtensionError('Notes cannot be searched here.');
 
-  /// Another note: `id`, `title` and `text`.
-  Future<Map<String, Object?>> readNote(String id) async => throw ExtensionError('Notes cannot be read here.');
+  /// Another note: `id`, `title`, `text` and how many `pages` it has; with [page] (from 1) the text of that page only.
+  Future<Map<String, Object?>> readNote(String id, {int? page}) async => throw ExtensionError('Notes cannot be read here.');
 
   /// Makes a note with [title] and [text] (Markdown), in the folder called [folder] if given; says its id.
   Future<String> createNote(String title, String text, {String? folder}) async => throw ExtensionError('Notes cannot be created here.');

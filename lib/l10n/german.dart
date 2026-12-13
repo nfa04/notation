@@ -3203,6 +3203,7 @@ const germanTexts = <String, String>{
   'Look at the formatting': 'Die Formatierung ansehen',
   'Search your notes for "{text}"': 'Deine Notizen nach „{text}“ durchsuchen',
   'Read another note': 'Eine andere Notiz lesen',
+  'Read page {n} of another note': 'Seite {n} einer anderen Notiz lesen',
   'Create the note "{title}"': 'Die Notiz „{title}“ erstellen',
   'Add the tags {tags} to this note': 'Die Tags {tags} zu dieser Notiz hinzufügen',
   'Take this note out of its folder': 'Diese Notiz aus ihrem Ordner nehmen',
