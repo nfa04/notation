@@ -18,6 +18,9 @@ class PdfTextFonts {
 
   /// Reads the fonts once. Where the app's assets cannot be read (a bare test), [current] stays null and the standard fonts are used.
   static Future<PdfTextFonts?> load() async {
+    // (once read, they are handed out as they are: awaiting the cached future again would run in the zone that first asked)
+    final ready = _current;
+    if (ready != null) return ready;
     try {
       return await (_loading ??= _read().then((f) => _current = f));
     } catch (_) {

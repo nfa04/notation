@@ -225,8 +225,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Alpha'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Select').last);
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('selection-export')));
       await tester.pumpAndSettle();
       expect(find.text('Export as PDF...'), findsOneWidget);
