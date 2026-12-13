@@ -19,7 +19,7 @@ on:
 
 concurrency:
   group: native-priority-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FLUTTER_VERSION: 3.47.7

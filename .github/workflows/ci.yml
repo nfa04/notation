@@ -6,10 +6,10 @@ on:
     branches: ['**']
   pull_request:
 
-# one run per branch: a newer push cancels the one before it
+# one run per branch at a time: a push does not cancel a run that has started (only a newer pull-request push does); at most one newer run waits
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FLUTTER_VERSION: 3.47.7
