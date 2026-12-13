@@ -52,7 +52,7 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
-    <release version="0.2.3" date="2026-12-13" type="development">
+    <release version="0.2.2" date="2026-12-13" type="development">
       <description>
         <p>Predicted ink, neatened handwriting, links and tables from circled ink, replaying your writing, one Export and one Share button, a crash log you can switch off, and a phone layout with a tool row. For students: PowerPoint import, a focus timer, a class timetable, study tape, shared decks and course notebooks, maths hints, vocabulary lists and a chemistry check. Echoes show related passages as you write, and the assistant answers from your notes with citations.</p>
       </description>
