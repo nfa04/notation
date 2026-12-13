@@ -206,7 +206,6 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onAddToNote: _addGenerated,
             flashcards: _on(Feature.flashcards),
             onMake: (kind) => _openNoteAi(kind, true),
-            summarySize: _summarySize,
           ),
         ),
       if (_historyOpen && widget.history != null && wide) ..._sidePanel('history', _historyPanel(onClose: () => _panels.close(SidePanel.history))),

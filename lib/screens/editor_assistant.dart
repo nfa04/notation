@@ -254,9 +254,6 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     _generatedTick.value++; // (something may have been made, or made again)
   }
 
-  /// How long the note is, for the summary length slider of the assistant.
-  Future<({int total, int read})> _summarySize() => NoteAi(widget.repository, widget.ai!).summarySize(widget.noteId);
-
   /// What the AI made of the note, beside it on a wide screen, else as a page over it.
   void _toggleGenerated() {
     final ai = widget.ai;
@@ -335,7 +332,6 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             flashcards: _on(Feature.flashcards),
             onKeepCards: widget.cards == null ? null : (cards) => widget.cards!.addAll(widget.noteId, cards),
               onMake: (kind) => _openNoteAi(kind, true),
-              summarySize: _summarySize,
           ),
         ),
       ),
