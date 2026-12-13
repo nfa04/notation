@@ -55,6 +55,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
+      final makeSummary = find.byKey(const ValueKey('note-ai-make-summary')); // (the length is chosen first, then the summary is made)
+      for (var i = 0; i < 40 && makeSummary.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(makeSummary);
       final add = find.byKey(const ValueKey('note-ai-add-text'));
       for (var i = 0; i < 100 && add.evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));

@@ -48,7 +48,11 @@ void main() {
         await settle(tester);
         await tester.tap(find.byKey(const ValueKey('assistant-button')));
         await settle(tester);
-        await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+        await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+        await settle(tester, () => find.byKey(const ValueKey('generated-make-summary')).evaluate().isNotEmpty);
+        await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
+        await settle(tester, () => find.byKey(const ValueKey('note-ai-make-summary')).evaluate().isNotEmpty); // (the length is chosen first)
+        await tester.tap(find.byKey(const ValueKey('note-ai-make-summary')));
         final add = find.byKey(const ValueKey('note-ai-add-text'));
         await settle(tester, () => add.evaluate().isNotEmpty);
         await tester.tap(add);
