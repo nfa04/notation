@@ -52,11 +52,6 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
-    <release version="0.3.0" date="2026-12-12" type="development">
-      <description>
-        <p>Writing: the line being drawn is shown a little ahead of the pen (Predict ink), selected handwriting can be neatened, circled ink can become a link or a real table, writing can be replayed stroke by stroke, and colour palettes come in from .ase and .gpl files. The editor has one Export and one Share button, phones get a tool row and a plus bar, and toolbars can be kept per device. Errors are said in plain words and a crash log, which can be switched off, keeps nothing but small notes on the device. For study: PowerPoint import, a focus timer that feeds a plan's pace, a class timetable, study tape, shared decks and course notebooks (progress stays private), first steps for each use, step-by-step maths hints, vocabulary lists and a chemistry check. Deleting a note for good also deletes its cards.</p>
-      </description>
-    </release>
     <release version="0.2.1" date="2026-12-09" type="development">
       <description>
         <p>Cloud sync keeps notes as readable files at their folder and title, overwritten in place instead of a new file at every change, so the cloud folder can be browsed and its activity makes sense; changes made in the cloud folder can be taken in (off at first). Note files are now .notation. Lecture recordings sync between devices. New: an insert-space tool, opening a note beside or below another, one measure of how well each topic is known across plans, cards and graphs, deletable study plans and decks, and AI prompts that can be changed. Settings hide advanced options behind one switch.</p>

@@ -121,7 +121,7 @@ class _UpdateCheckSetting extends StatelessWidget {
   }
 }
 
-/// "Keep a crash log on this device": off unless turned on. What it holds can be looked at, shared by the person themselves, and cleared;
+/// "Keep a crash log on this device": on unless switched off (an error_log.disabled file turns it off). What it holds can be looked at, shared by the person themselves, and cleared;
 /// nothing is ever sent by the app (see [ErrorLog]).
 class CrashLogSetting extends StatefulWidget {
   /// The log shown (the app's own by default).

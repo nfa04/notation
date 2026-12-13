@@ -195,7 +195,7 @@ Besides links, a note or a whole folder can be shared **with a person who has an
 itself understands sharing: you invite them by name, they see it in their own account, you give them *Can view* or *Can edit*, and you can
 take them out again. Both sides then keep their copies in step in the background, like the sync of one's own devices (it is an extension of
 the cloud sync: the same engine, `FolderSync`, run for the shared note or folder only). The files are **not sealed** (the service does the
-access control, and can read them); locked notes cannot be shared. A note of a share that is open on two people's devices at once is worked on **live**, like one that is open on two of your own devices. From the note's live button (*Share this note with a person*), or the
+access control, and can read them); locked notes cannot be shared. A note of a share that is open on two people's devices at once is worked on **live**, like one that is open on two of your own devices. From the note's *Share…* sheet (*Share with people...*), or the
 folder menu (*Share with people...*); what was shared with you waits in *Settings → Sharing and files → Shared with people*. Nextcloud
 works against a real server; OneDrive and Dropbox are built from their documentation and tested against fakes only (a OneDrive share is found from a link the sender passes on; Dropbox needs an app with access to the whole Dropbox). How it works, what a participant can and cannot reach, and what each service needs:
 [docs/native-sharing.md](docs/native-sharing.md). (`lib/nativeshare/`)
@@ -594,7 +594,7 @@ page, so there is no sketch clean-up by the assistant; nothing of the note is se
 
 **Publish a note.** *Publish...* in the menu of a note (dashboard and folder view; not for a locked note) makes one web page of it: the written document as text, every page with handwriting as a picture in the file, its own CSS with a dark mode and a phone-sized layout, no script and no request to the web. *Save the page to a folder...* writes the `.html` where you choose; *Upload to my Nextcloud* puts it in the `Notation published` folder of the connected Nextcloud and makes a read-only public link with the Share API (copy it from the dialog). Publishing again overwrites the same file and keeps the link; *Unpublish* deletes the link and the file. A server without the Share API keeps the file and the dialog says where it is. Nothing goes anywhere but your own account. The logic is in `lib/export/note_publisher.dart` and `lib/export/published_page.dart`.
 
-**Export as pictures.** The picture button in the note bar (the *Export as pictures* tool in Settings → Tools; it works on an infinite canvas
+**Export as pictures.** *Export as pictures* in the note's *Export…* sheet (the *Export as pictures* tool in Settings → Tools; it works on an infinite canvas
 too) saves the pages as PNG pictures in a size chosen from presets: *Web* (1000 pixels across), *Screen* (1600), *Print* (300 dots per inch at
 the size of the paper, so an A4 sheet is 2480 across) and three fixed sizes that put the page in the middle on white, or on nothing:
 *Square* (1080 × 1080), *Slide* (1920 × 1080) and *Tall* (1080 × 1920, for a story). The dialog says how many pixels each makes for the page
