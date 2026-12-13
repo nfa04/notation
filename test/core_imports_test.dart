@@ -10,13 +10,31 @@ import 'package:path/path.dart' as p;
 /// The data model itself lives in `packages/notation_content` (the files under `lib/` that are in it only export it); that package has no
 /// Flutter at all, see the second test.
 ///
-/// `dart:ui`, `flutter/foundation` and `flutter/services` are still allowed (they are put behind small interfaces in a later step).
+/// The whole live-session engine (the host's door, the guests' link, the merging, the sealing) is in that package too: only the links
+/// themselves (WebRTC, the signalling server) and what the screens show of a session stay in the app.
 const _entries = [
   'lib/collab/replica.dart',
   'lib/collab/text_crdt.dart',
   'lib/collab/host_desk.dart',
+  'lib/collab/session.dart',
+  'lib/collab/session_hub.dart',
+  'lib/collab/session_peer.dart',
+  'lib/collab/session_roster.dart',
+  'lib/collab/roster.dart',
+  'lib/collab/session_keys.dart',
+  'lib/collab/session_types.dart',
+  'lib/collab/transport.dart',
+  'lib/collab/guest_link.dart',
   'lib/collab/note_holder.dart',
   'lib/collab/pdf_transfer.dart',
+  'lib/collab/text_collector.dart',
+  'lib/collab/wet_ink.dart',
+  'lib/collab/wet_ink_lanes.dart',
+  'lib/collab/secure_box.dart',
+  'lib/collab/compression.dart',
+  'lib/collab/warm_links.dart',
+  'lib/collab/invite.dart',
+  'lib/data/file_digest.dart',
   'lib/data/note_file.dart',
 ];
 
@@ -103,11 +121,11 @@ void main() {
       if (e is! File || !e.path.endsWith('.dart')) continue;
       count++;
       final source = e.readAsStringSync();
-      final isShim = e.path.endsWith('lib/src/ui_types_flutter.dart');
+      final isShim = e.path.endsWith('lib/src/ui_types_flutter.dart') || e.path.endsWith('lib/src/notifier_flutter.dart');
       for (final m in RegExp(r'^\s*(?:import|export|part)\s+([^;]*);', multiLine: true).allMatches(source)) {
         for (final u in RegExp('''['"]([^'"]+)['"]''').allMatches(m.group(1)!)) {
           final uri = u.group(1)!;
-          if (uri.startsWith('package:flutter') || uri.startsWith('package:notes/') || uri.startsWith('package:flutter_') || (uri == 'dart:ui' && !isShim)) {
+          if ((uri.startsWith('package:flutter') && !isShim) || uri.startsWith('package:notes/') || uri.startsWith('package:flutter_') || (uri == 'dart:ui' && !isShim)) {
             problems.add('${e.path} imports $uri');
           }
           if (!uri.startsWith('dart:') && !uri.startsWith('package:') && uri.contains('../../')) {
@@ -119,7 +137,7 @@ void main() {
       }
     }
     expect(problems, isEmpty, reason: problems.join('\n'));
-    expect(count, greaterThan(30));
+    expect(count, greaterThan(60));
     // the pubspec has no Flutter either
     final pubspec = File('packages/notation_content/pubspec.yaml').readAsStringSync();
     expect(pubspec.contains('flutter'), isFalse);

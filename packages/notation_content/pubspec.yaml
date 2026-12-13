@@ -9,7 +9,10 @@ dependencies:
   archive: ^4.0.9
   characters: ^1.4.0
   crypto: ^3.0.7
+  cryptography: ^2.7.0
+  meta: ^1.16.0
   path: ^1.9.1
+  sodium: ^4.0.4
 
 dev_dependencies:
   test: ^1.24.0

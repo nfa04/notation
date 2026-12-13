@@ -48,11 +48,13 @@ class AppLanguage extends ChangeNotifier {
 
   AppLanguage(SettingsRepository this._settings) {
     contentTranslator = tr;
+    contentLog = debugPrint;
   }
 
   /// Remembers nothing: for tests and previews.
   AppLanguage.inMemory([String choice = 'system']) : _settings = null, _choice = choice {
     contentTranslator = tr;
+    contentLog = debugPrint;
   }
 
   String _choice = 'system';

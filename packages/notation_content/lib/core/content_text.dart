@@ -19,3 +19,10 @@ String _plain(String text, [Map<String, Object?>? values]) {
   }
   return out;
 }
+
+/// Where the session code writes what it would only log (a message that could not be handled, a link that was given up). The app puts
+/// `debugPrint` in here at start, next to [contentTranslator]; a program without the app (a server) prints the lines.
+void Function(String line) contentLog = _print;
+
+// ignore: avoid_print
+void _print(String line) => print(line);
