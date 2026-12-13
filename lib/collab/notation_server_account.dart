@@ -145,6 +145,9 @@ class ServerInfo {
       );
 
   bool get isNotationServer => name == 'notation-server';
+
+  /// Whether the server hosts the live sessions of readable (transparent) accounts itself.
+  bool get hasTransparentRooms => features.contains('transparent_rooms');
 }
 
 /// The answer to a sign-in or sign-up.
@@ -162,6 +165,17 @@ class ServerSession {
         mode: j['mode'] as String? ?? 'blind',
         isAdmin: j['is_admin'] as bool? ?? false,
       );
+}
+
+/// `GET /api/room-invite`: the session secret of the room of a note and where its WebSocket is.
+class ServerRoomInvite {
+  final String path;
+  final Uint8List secret;
+
+  /// Path of the WebSocket on the server, e.g. `/api/room/notes/a.uninote`.
+  final String? roomPath;
+
+  const ServerRoomInvite({required this.path, required this.secret, this.roomPath});
 }
 
 /// A sign-in with what the keybag held.
@@ -283,8 +297,9 @@ class NotationServerAccount {
     return ServerLogin(ServerSession.fromJson(_ok(r)), profileSecret);
   }
 
-  /// Signs in with a new device. The keybag is opened with the password's second key; a keybag that does not open is no failure of the
-  /// sign-in (the secret is just null).
+  /// Signs in with a new device. The keybag is opened with the password's second key. A keybag that cannot be fetched or does not open
+  /// FAILS the sign-in (the device would be in the account without the secret of the profile, and would later start a profile of its
+  /// own): the token that was just made is revoked again. An empty keybag (an account made by the admin) is no failure: no secret yet.
   Future<ServerLogin> login({required String address, required String username, required String password, required String deviceName}) async {
     final name = normalizeServerUsername(username);
     final keys = await deriveServerKeys(password, address, name, kdf: kdf);
@@ -296,9 +311,22 @@ class NotationServerAccount {
       final text = _ok(k)['keybag'] as String? ?? '';
       secret = await ServerKeybag.open(keys.keybagKey, session.username.isEmpty ? name : session.username, unb64u(text));
     } catch (_) {
-      secret = null;
+      try {
+        await logout(address, session.token);
+      } catch (_) {
+        // (the token stays valid until it is revoked from another device)
+      }
+      throw ServerException(tr('Signed in, but the keys of your profile could not be opened. Nothing was changed on this device. Try again, or ask the admin.'));
     }
     return ServerLogin(session, secret);
+  }
+
+  /// What a device of the owner needs to join the live room of the note at [path] (transparent accounts only).
+  Future<ServerRoomInvite> roomInvite(String address, String token, String path) async {
+    final j = _ok(await _call('GET', address, '/room-invite', token: token, query: {'path': path}));
+    final secret = unb64u(j['secret'] as String? ?? '');
+    if (secret.length != 32) throw ServerException(tr('The server answered with something this app does not understand.'));
+    return ServerRoomInvite(path: j['path'] as String? ?? path, secret: secret, roomPath: j['room_path'] as String?);
   }
 
   /// Revokes the token of this device.

@@ -48,6 +48,37 @@ class NotationServerStorage extends ChangeNotifier {
 
   String get unavailableReason => tr('Sign in to the Notation Server in the settings first.');
 
+  /// The signalling address of this server for the device sync and the live sessions between devices: `wss://host/api` (its
+  /// `/sync/<room>` and `/live/<room>` are there). Null when there is no account.
+  String? get signalAddress => _address == null ? null : '${_address!.replaceFirst(RegExp(r'^http', caseSensitive: false), 'ws')}/api';
+
+  /// The token for a WebSocket to [uri] when that is this server's own `/api` (never for another host), else null.
+  String? tokenFor(Uri uri) {
+    final a = _address, t = _token;
+    if (a == null || t == null) return null;
+    final base = Uri.tryParse(a);
+    int portOf(Uri u) => u.hasPort ? u.port : (u.scheme == 'https' || u.scheme == 'wss' ? 443 : 80);
+    if (base == null || uri.host != base.host || portOf(uri) != portOf(base)) return null;
+    final prefix = base.path.endsWith('/') ? base.path.substring(0, base.path.length - 1) : base.path;
+    return uri.path.startsWith('$prefix/api/') ? t : null;
+  }
+
+  /// Whether [address] is the server of the signed-in account.
+  bool isSignalAddress(String? server) => server != null && signalAddress != null && server.replaceFirst(RegExp(r'/+$'), '') == signalAddress;
+
+  /// Throws, with words, unless this account can join live rooms of the server: signed in, readable (transparent), and the server says
+  /// it hosts them now (`transparent_rooms` in `/api/info`).
+  Future<void> requireRooms() async {
+    final a = _address;
+    if (a == null || _token == null) throw ServerException(unavailableReason);
+    if (_mode != 'transparent') throw ServerException(tr('Live sessions on the server need a readable account. The notes of a sealed account are never opened by the server.'));
+    final info = await account.info(a);
+    if (!info.hasTransparentRooms) throw ServerException(tr('This server does not host live sessions right now.'));
+  }
+
+  /// Whether the live rooms can be offered (no request: what [requireRooms] checks first).
+  bool get roomsPossible => available && _mode == 'transparent';
+
   Future<void> load() async {
     final s = _settings;
     if (s == null) return;

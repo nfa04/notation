@@ -410,6 +410,17 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     return me;
   }
 
+  /// Makes [url] the signalling address of this device's room (the Notation server: `wss://host/api`) and moves the room there. The
+  /// token of the account goes with it (see `ReconnectingSocket.tokenFor`).
+  Future<void> useSignalServer(String url) async {
+    if (server == url) return;
+    await _settings.set(SyncSettingKeys.server, url);
+    server = url;
+    await rooms.close();
+    await rooms.applyPolicy();
+    notifyListeners();
+  }
+
   Future<void> setAuto(bool value) async {
     if (_auto == value) return;
     _auto = value;

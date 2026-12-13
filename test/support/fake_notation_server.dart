@@ -14,6 +14,10 @@ class FakeNotationServer implements HttpClientAdapter {
   final Map<String, String> tokenDevice = {};
   final Set<String> invites = {'good-invite'};
   final List<RequestOptions> log = [];
+  /// The session secret of every room (32 bytes), and what `/api/info` lists.
+  Uint8List roomSecret = Uint8List.fromList(List.generate(32, (i) => i + 1));
+  List<String> features = ['accounts', 'store', 'transparent_rooms'];
+  bool keybagFails = false;
   int? forceStatus; // answers every store request with it
   String? forceRetryAfter;
   int maxFile = 1 << 20;
@@ -57,7 +61,7 @@ class FakeNotationServer implements HttpClientAdapter {
     Map<String, dynamic> jsonBody() => jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
 
     if (api == '/info') {
-      return _json(200, {'name': 'notation-server', 'version': '0.0.1', 'edit_format_version': 1, 'features': ['accounts', 'store'], 'registration': 'invite', 'max_file_bytes': maxFile});
+      return _json(200, {'name': 'notation-server', 'version': '0.0.1', 'edit_format_version': 1, 'features': features, 'registration': 'invite', 'max_file_bytes': maxFile});
     }
     if (api == '/auth/register' || api == '/auth/login') {
       final j = jsonBody();
@@ -82,6 +86,12 @@ class FakeNotationServer implements HttpClientAdapter {
     if (api == '/auth/logout') {
       tokens.remove(token);
       return ResponseBody.fromString('', 204);
+    }
+    if (api == '/keybag' && keybagFails) return _err(500, 'internal');
+    if (api == '/room-invite') {
+      if (users[user]!['mode'] != 'transparent') return _err(409, 'blind_account');
+      final path = o.uri.queryParameters['path'] ?? '';
+      return _json(200, {'path': path, 'secret': base64Url.encode(roomSecret).replaceAll('=', ''), 'room_path': '/api/room/$path', 'frames': 'binary', 'token_subprotocol_prefix': 'notation-token.'});
     }
     if (api == '/keybag') return _json(200, {'keybag': users[user]!['keybag'], 'version': 1});
     if (api == '/devices') {

@@ -123,6 +123,10 @@ import 'screens/main_shell.dart';
 import 'screens/share_storage_settings.dart' show storageAccountSection;
 import 'screens/notation_server_settings.dart' show NotationServerSection;
 import 'collab/notation_server_storage.dart' show NotationServerStorage;
+import 'collab/reconnecting_socket.dart' show ReconnectingSocket;
+import 'devicesync/server_profile_adoption.dart' show adoptServerProfile;
+import 'devicesync/sync_keys.dart' show SyncSecret;
+import 'screens/collab_ui.dart' show showJoinAttempt;
 import 'history/note_history.dart';
 import 'mcp/mcp_notes.dart';
 import 'mcp/mcp_service.dart';
@@ -338,6 +342,7 @@ Future<void> _start() async {
   });
   final s3 = S3Storage(settings);
   final notationServer = NotationServerStorage(settings);
+  ReconnectingSocket.tokenFor = notationServer.tokenFor;
   // services that need an app registration: always listed; the registration is the build's (collab/defaults.dart)
   // or one the person enters in the settings
   final dropbox = DropboxStorage(appKey: dropboxAppKey, fullAccess: dropboxFullAccess, settings: settings);
@@ -431,7 +436,24 @@ Future<void> _start() async {
         folderFor: notationServer.folderFor,
         changes: notationServer,
         seesFolderChanges: true,
-        setup: (_) => NotationServerSection(storage: notationServer, profileSecret: () => sync.profileSecret?.bytes, deviceName: () => sync.deviceName),
+        setup: (_) => NotationServerSection(
+          storage: notationServer,
+          profileSecret: () => sync.profileSecret?.bytes,
+          deviceName: () => sync.deviceName,
+          adoptProfile: (secret, confirm) => adoptServerProfile(
+            secret: secret,
+            current: sync.profileSecret?.bytes,
+            confirmReplace: confirm,
+            leave: sync.leave,
+            join: (s) async {
+              await sync.joinWithSecret(SyncSecret(s), '', '');
+            },
+          ),
+          useForSync: sync.useSignalServer,
+          syncServer: () => sync.signalServer,
+          collab: collab,
+          showJoin: showJoinAttempt,
+        ),
       ),
       for (final o in oauthStorages)
         CloudProvider(
