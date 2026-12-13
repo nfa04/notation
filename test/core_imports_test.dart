@@ -121,7 +121,8 @@ void main() {
       if (e is! File || !e.path.endsWith('.dart')) continue;
       count++;
       final source = e.readAsStringSync();
-      final isShim = e.path.endsWith('lib/src/ui_types_flutter.dart') || e.path.endsWith('lib/src/notifier_flutter.dart');
+      final slashPath = e.path.replaceAll(r'\', '/');
+      final isShim = slashPath.endsWith('lib/src/ui_types_flutter.dart') || slashPath.endsWith('lib/src/notifier_flutter.dart');
       for (final m in RegExp(r'^\s*(?:import|export|part)\s+([^;]*);', multiLine: true).allMatches(source)) {
         for (final u in RegExp('''['"]([^'"]+)['"]''').allMatches(m.group(1)!)) {
           final uri = u.group(1)!;
