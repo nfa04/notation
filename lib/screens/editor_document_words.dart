@@ -114,7 +114,7 @@ extension _EditorDocumentWords on _FixedPageNoteEditorState {
       return;
     }
     // (on paper: the colour the PDF's mark shows through its own lightness)
-    final colour = TextSpanAttribute.hexOf(Color.alphaBlend(_highlightColor, Colors.white));
+    final colour = TextSpanAttribute.hexOf(onPaper(_highlightColor));
     for (final (a, b) in ranges) {
       c.selection = TextSelection(baseOffset: a, extentOffset: b);
       c.setAttribute(AttributeType.highlight, colour);
@@ -179,7 +179,7 @@ extension _EditorDocumentWords on _FixedPageNoteEditorState {
       // (the colour is the next highlights' too, as for a PDF)
       setState(() => _highlightColor = picked);
       c.selection = TextSelection(baseOffset: look!.start, extentOffset: look.end);
-      c.setAttribute(AttributeType.highlight, TextSpanAttribute.hexOf(Color.alphaBlend(picked, Colors.white)));
+      c.setAttribute(AttributeType.highlight, TextSpanAttribute.hexOf(onPaper(picked)));
       c.selection = TextSelection.collapsed(offset: look.end);
       _scheduleSave();
     });
