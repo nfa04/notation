@@ -1053,10 +1053,10 @@ it cannot delete anything for good, and every change to a note keeps a version b
 
 ## What the AI makes of a note is kept
 
-The wand button of a note lists what the AI can make of it: summary, presentation (view it, export it as a PDF), study guide,
+The assistant of a note (the sparkle button; there is no second AI button) has two tabs, *Chat* and *Made*. *Made* lists what the AI can make of the note: summary, presentation (view it, export it as a PDF), study guide,
 quiz, and action items (add them to the calendar). Each is made once, kept in the database (`note_ai`) **and in the note file**
 (`ai` in `manifest.json`), and shown from then on; the list says when the note has changed since and offers to make it again.
-The flashcards of the assistant are kept the same way.
+The flashcards of the assistant are kept the same way, and are started from *Made* too.
 
 All of it except the quiz can also be **written and changed by hand** (Markdown with `$formulas$`, with a preview): *Write my own* where
 nothing was made yet, *Edit* on what is there, also on the answers you kept. No model is needed. Making a text again over one you wrote
@@ -1064,7 +1064,7 @@ or changed asks first. Such an edit counts as an edit of the note, so sync carri
 your other quizzes (see *Courses, practice exams and study plans* below), where its questions can be changed; the text kept with the note
 stays as the AI wrote it.
 
-What was made also stays open **beside the page** in the *Made by the AI* panel (the wand next to the assistant button): read the
+What was made also stays open **beside the page** under the *Made* tab of the assistant (it is one panel, so the chat is a click away): read the
 summary or the study guide there, copy it, open slides and quizzes, or make what is not made yet. *Add to the note* (under an
 assistant answer, in the sheet, and in the panel) asks where the text goes: **at the end of the written document** (under the name of
 what it is, as a heading), **on a page of its own** (after a `\pagebreak`, so that exports keep it on its own page), or as a text box on

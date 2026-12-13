@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'lookup_panel.dart' show LookupSource;
 
 /// The panels that can stand beside the pages.
-enum SidePanel { layers, outline, audio, history, assistant, generated, stamps, lookup }
+enum SidePanel { layers, outline, audio, history, assistant, stamps, lookup }
 
 /// What panel is open beside the pages and how wide the panels are. One of [SidePanel] at a time and one width for all of them; the
 /// search (find) is a panel too but its own switch (it and the others close each other in the editor, which also has to stop the search).
@@ -38,7 +38,6 @@ class PanelController extends ChangeNotifier {
   bool get audioOpen => isOpen(SidePanel.audio);
   bool get historyOpen => isOpen(SidePanel.history);
   bool get assistantOpen => isOpen(SidePanel.assistant);
-  bool get generatedOpen => isOpen(SidePanel.generated);
   bool get stampsOpen => isOpen(SidePanel.stamps);
 
   /// The search panel (or bar) is open.

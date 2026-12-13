@@ -2247,6 +2247,7 @@ const germanTexts = <String, String>{
   'It is made once and kept with the note (it is in the note file too). Make it again when the note has changed.': 'Es wird einmal gemacht und mit der Notiz aufbewahrt (auch in der Notizdatei). Mach es neu, wenn sich die Notiz geändert hat.',
   'Writing: {what}': 'Schreibe: {what}',
   'Made': 'Gemacht',
+  'A summary, slides, a study guide, a quiz or flashcards: see Made': 'Eine Zusammenfassung, Folien, ein Lernleitfaden, ein Quiz oder Karteikarten: siehe „Gemacht“',
   'the note has changed since': 'die Notiz hat sich seitdem geändert',
   'Make': 'Erstellen',
   'Make it again': 'Neu erstellen',

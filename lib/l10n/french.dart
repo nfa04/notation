@@ -2220,6 +2220,7 @@ const frenchTexts = <String, String>{
   'It is made once and kept with the note (it is in the note file too). Make it again when the note has changed.': 'Il est construit une fois et conservé avec la note (il est aussi dans le fichier de la note). Refaites-le quand la note a changé.',
   'Writing: {what}': 'Écriture : {what}',
   'Made': 'Fait',
+  'A summary, slides, a study guide, a quiz or flashcards: see Made': 'Un résumé, des diapositives, un guide d’étude, un quiz ou des cartes mémoire : voir « Fait »',
   'the note has changed since': 'la note a changé depuis',
   'Make': 'Créer',
   'Make it again': 'Refaire',

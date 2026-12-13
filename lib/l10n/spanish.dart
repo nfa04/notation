@@ -2220,6 +2220,7 @@ const spanishTexts = <String, String>{
   'It is made once and kept with the note (it is in the note file too). Make it again when the note has changed.': 'Se hace una vez y se guarda con la nota (también está en el archivo de la nota). Vuelve a hacerlo cuando la nota haya cambiado.',
   'Writing: {what}': 'Escritura: {what}',
   'Made': 'Hecho',
+  'A summary, slides, a study guide, a quiz or flashcards: see Made': 'Un resumen, diapositivas, una guía de estudio, un cuestionario o tarjetas: ver «Hecho»',
   'the note has changed since': 'la nota ha cambiado desde entonces',
   'Make': 'Crear',
   'Make it again': 'Volver a hacer',

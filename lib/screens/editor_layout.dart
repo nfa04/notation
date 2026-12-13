@@ -145,13 +145,6 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           icon: const Icon(Symbols.lightbulb_outline, size: 20),
           onPressed: _openIdeas,
         ),
-      if (widget.ai != null && _on(Feature.assistant))
-        IconButton(
-          key: const ValueKey('generated-button'),
-          tooltip: tr('What the AI made of this note'),
-          icon: Icon(Symbols.auto_fix_high, size: 20, color: _generatedOpen ? Theme.of(context).colorScheme.primary : null),
-          onPressed: _toggleGenerated,
-        ),
       ],
       'note': [
       if (_canShapePages) _pagesMenu(),

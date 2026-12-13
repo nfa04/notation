@@ -124,7 +124,12 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+    for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     await settle(tester, () => add.evaluate().isNotEmpty);
     await tester.tap(add);
@@ -157,7 +162,12 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+    for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     await settle(tester, () => add.evaluate().isNotEmpty);
     await tester.tap(add);
@@ -244,7 +254,12 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+    for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     await settle(tester, () => add.evaluate().isNotEmpty);
     await tester.tap(add);

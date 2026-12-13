@@ -2220,6 +2220,7 @@ const italianTexts = <String, String>{
   'It is made once and kept with the note (it is in the note file too). Make it again when the note has changed.': 'Viene creato una volta e conservato con la nota (è anche nel file della nota). Rifallo quando la nota è cambiata.',
   'Writing: {what}': 'Scrittura: {what}',
   'Made': 'Fatto',
+  'A summary, slides, a study guide, a quiz or flashcards: see Made': 'Un riepilogo, diapositive, una guida allo studio, un quiz o delle flashcard: vedi «Creato»',
   'the note has changed since': 'la nota è cambiata da allora',
   'Make': 'Crea',
   'Make it again': 'Rifai',

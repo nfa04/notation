@@ -120,7 +120,12 @@ void main() {
   testWidgets('the Summary sheet puts the text in the document under its name', (tester) async {
     await open(tester);
     await openAssistant(tester);
-    await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+    for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     for (var i = 0; i < 100 && add.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -137,9 +142,8 @@ void main() {
   testWidgets('the Generated panel stays beside the page, shows what was made and puts it in the note', (tester) async {
     await open(tester);
     await tester.runAsync(() => repo.ai.put(NoteAiRow(noteId: id, kind: 'studyGuide', content: '- Key term: polis', createdAt: DateTime(2026, 10, 30))));
-    await tester.ensureVisible(find.byKey(const ValueKey('generated-button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('generated-button')));
+    await openAssistant(tester);
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
     for (var i = 0; i < 20 && find.byKey(const ValueKey('generated-item-studyGuide')).evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump(const Duration(milliseconds: 50));
@@ -214,7 +218,12 @@ void main() {
   testWidgets('what the sheet made is not offered to be kept: it is kept already', (tester) async {
     await open(tester);
     await openAssistant(tester);
-    await tester.tap(find.byKey(const ValueKey('assistant-make-summary')));
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+    for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.byKey(const ValueKey('generated-make-summary')));
     final add = find.byKey(const ValueKey('note-ai-add-text'));
     for (var i = 0; i < 100 && add.evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -241,23 +250,24 @@ void main() {
     await db.close();
   });
 
-  testWidgets('the Generated panel and the assistant take turns beside the page', (tester) async {
+  testWidgets('what the AI made is the Made tab of the assistant: one AI button, no wand', (tester) async {
     await open(tester);
-    await tester.ensureVisible(find.byKey(const ValueKey('assistant-button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('assistant-button')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('assistant-panel')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('generated-button')));
+    await openAssistant(tester);
+    expect(find.byKey(const ValueKey('generated-button')), findsNothing);
+    expect(find.byKey(const ValueKey('assistant-note-ai')), findsNothing);
+    expect(find.byKey(const ValueKey('generated-panel')), findsNothing, reason: 'the conversation is shown first');
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
     for (var i = 0; i < 20 && find.byKey(const ValueKey('generated-none')).evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byKey(const ValueKey('generated-panel')), findsOneWidget);
     expect(find.byKey(const ValueKey('generated-none')), findsOneWidget, reason: 'nothing made yet says so');
-    expect(find.byKey(const ValueKey('assistant-panel')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('generated-close')));
+    expect(find.byKey(const ValueKey('assistant-panel')), findsOneWidget, reason: 'it is the same panel');
+    expect(find.byKey(const ValueKey('generated-make-flashcards')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-chat')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('generated-panel')), findsNothing);
+    expect(find.byKey(const ValueKey('assistant-input')), findsOneWidget);
   });
 }

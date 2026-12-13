@@ -135,9 +135,14 @@ void main() {
     expect(find.byKey(const ValueKey('assistant-panel')), findsOneWidget);
     // one AI button in the top bar; what the AI can make of the note is in the panel
     expect(find.byKey(const ValueKey('note-ai-button')), findsNothing);
-    expect(find.byKey(const ValueKey('assistant-note-ai')), findsOneWidget);
-    expect(find.byKey(const ValueKey('assistant-make-summary')), findsOneWidget);
-    expect(find.byKey(const ValueKey('assistant-make-quiz')), findsOneWidget);
+    expect(find.byKey(const ValueKey('generated-button')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('assistant-tab-made')));
+    for (var n = 0; n < 40 && find.byKey(const ValueKey('generated-make-summary')).evaluate().isEmpty; n++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const ValueKey('generated-make-summary')), findsOneWidget);
+    expect(find.byKey(const ValueKey('generated-make-quiz')), findsOneWidget);
     expect(find.byKey(const ValueKey('assistant-suggestion-Summarize this document')), findsNothing); // (the summary is offered once)
 
     aiSwitch.setEnabled(false);
