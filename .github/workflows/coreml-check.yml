@@ -12,7 +12,7 @@ on:
     branches: [coreml-check]
 
 concurrency:
-  group: coreml-check-${{ github.ref }}
+  group: coreml-check-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

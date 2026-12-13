@@ -74,10 +74,9 @@ on:
       GOOGLE_DRIVE_IOS_CLIENT_ID:
         required: false
 
-# one run per branch. A newer push cancels the run before it on a pull request, but not on main: the Android build takes
-# a quarter of an hour, so a push during it would cancel it every time (the newer run then waits for the older to finish).
+# every push has a run of its own and none is cancelled by a later one; only a newer push to a pull request cancels the one before it.
 concurrency:
-  group: builds-${{ github.ref }}
+  group: builds-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
