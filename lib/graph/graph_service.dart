@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import '../util/apart.dart';
@@ -357,7 +358,7 @@ class GraphService extends ChangeNotifier {
       }
       if (graph != null && _unread > 0) _notice = [?_notice, trCount(_unread, 'One part of the notes gave no usable facts.', '{n} parts of the notes gave no usable facts.')].join(' ');
     } catch (e) {
-      _problem = '$e'.replaceFirst('Bad state: ', '');
+      _problem = userMessage(e);
     } finally {
       _runningMode = null;
       _replacing = null;
@@ -459,7 +460,7 @@ class GraphService extends ChangeNotifier {
       } catch (e) {
         if (!failed) {
           failed = true;
-          final why = '$e'.replaceFirst('Bad state: ', '');
+          final why = userMessage(e);
           _notice = [?_notice, tr('The topics could not be named by the model ({error}); they keep their words.', {'error': why})].join(' ');
         }
         return null;

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../automations/automation_service.dart';
@@ -61,7 +62,7 @@ class _RuleWriterState extends State<_RuleWriter> {
         if (mounted) setState(() => _previews[d.rule.id] = p);
       }
     } catch (e) {
-      if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _problem = userMessage(e));
     } finally {
       if (mounted) setState(() => _writing = false);
     }

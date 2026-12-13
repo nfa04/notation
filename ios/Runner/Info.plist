@@ -10,6 +10,8 @@
 	<string>Takes photographs of pages to scan into your notes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Lets you choose a picture to scan or to read the text of.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Finds your other devices on the same Wi-Fi so your notes can sync directly between them.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Shows events from your calendars next to your tasks.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

@@ -47,10 +47,10 @@ extension _EditorSvgExport on _FixedPageNoteEditorState {
       final packed = packPages(_titleController.text, pages, made, 'svg', wholeNote: _picturePages.length == 1, store: false);
       await _saveExportedFile(packed.bytes, packed.fileName, packed.extension);
     } catch (e) {
-      _exportError = '$e';
+      _exportError = userMessage(e);
       if (mounted) {
         _setLoadingPdf(false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting pictures: {error}', {'error': e}))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting pictures: {error}', {'error': userMessage(e)}))));
       }
     }
   }

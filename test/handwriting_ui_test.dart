@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/ink/glm_ocr_service.dart';
+import 'package:notes/features/feature.dart';
 import 'package:notes/ink/handwriting_service.dart';
 import 'package:notes/ink/math_decoder.dart';
 import 'package:notes/ink/math_service.dart';
@@ -39,6 +40,31 @@ HandwritingService fakeService(Directory dir, {bool installed = true, List<List<
 
 void main() {
   setUpAll(AppDatabase.initFfi);
+
+  testWidgets('with the handwriting tool off its model is under Other models, not on the page', (tester) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late Directory dir;
+    await tester.runAsync(() async => dir = await Directory.systemTemp.createTemp('hw_ui_'));
+    addTearDown(() => deleteTree(dir));
+    final service = fakeService(dir);
+    await tester.runAsync(service.load);
+    final features = FeatureSettings((k) async => null, (k, v) async {});
+    await tester.runAsync(() async {
+      await features.load();
+      await features.set(Feature.handwriting, false);
+    });
+
+    await tester.pumpWidget(MaterialApp(home: SettingsScreen(theme: AppTheme.inMemory(), handwriting: service, features: features)));
+    await tester.tap(find.byKey(const ValueKey('settings-tab-AI and models')));
+    await tester.pumpAndSettle();
+    expect(find.text('Model installed'), findsNothing);
+    expect(find.byKey(const ValueKey('other-models')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('other-models')));
+    await tester.pumpAndSettle();
+    expect(find.text('Model installed'), findsOneWidget);
+  });
 
   testWidgets('settings show the model and let it be removed', (tester) async {
     late Directory dir;

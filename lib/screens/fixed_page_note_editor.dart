@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
@@ -6,6 +7,12 @@ import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
 import 'dart:async';
+import 'package:share_plus/share_plus.dart';
+import 'publish_dialog.dart';
+import 'review_export.dart' show exportCardsToAnki;
+import 'share_people.dart';
+import '../export/note_publisher.dart' show NotePublisher;
+import '../nativeshare/share_model.dart' show ShareKind;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -73,6 +80,7 @@ import '../ai/cloze.dart' show clozeAround;
 import '../ai/note_ai.dart';
 import '../algebra/calculator.dart';
 import '../algebra/checker.dart';
+import '../algebra/math_hint.dart';
 import '../algebra/latex_parser.dart' show normalizeLatex;
 import '../algebra/logic.dart' show looksLogical;
 import '../algebra/truth_table.dart';
@@ -88,7 +96,6 @@ import '../collab/replica.dart';
 import '../collab/session.dart';
 import '../collab/shared_pdf_files.dart';
 import '../collab/transport.dart' show HostTransport;
-import 'link_signal.dart';
 import 'presence.dart';
 import '../audio/sound_player.dart';
 import '../audio/lecture_recorder.dart';
@@ -152,6 +159,8 @@ import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart' show strokeBounds;
 import '../ink/ink_prefetcher.dart';
 import '../ink/ink_recognizer.dart';
+import '../ink/fast_ink.dart';
+import '../ink/ink_predictor.dart';
 import '../ink/ink_spelling.dart';
 import '../ink/math_marks.dart';
 import '../ink/note_ink_reader.dart';
@@ -177,6 +186,9 @@ import '../models/canvas_view.dart';
 import '../models/collage.dart';
 import '../models/color_sample.dart';
 import '../models/free_transform.dart';
+import '../models/ink_link.dart';
+import '../models/ink_table.dart';
+import '../models/neaten_ink.dart';
 import 'audio_controller.dart';
 import 'collab_editor_controller.dart';
 import 'ink_reader_controller.dart';
@@ -244,6 +256,12 @@ import 'collab_ui.dart';
 import 'color_wheel_dialog.dart';
 import 'document_sheet.dart';
 import 'document_sheets.dart';
+import '../app_services.dart';
+import '../navigation_requests.dart';
+import '../review/vocabulary.dart';
+import '../review/focus.dart';
+import 'focus_widgets.dart';
+import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/grammar.dart';
@@ -281,6 +299,9 @@ import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
+import '../widgets/needs_model.dart';
+import '../widgets/pen_tip.dart';
+import 'replay_screen.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_document_words.dart';
@@ -320,6 +341,7 @@ part 'editor_math_check.dart';
 part 'editor_ink_spelling.dart';
 part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
+part 'editor_export_share.dart';
 part 'editor_find.dart';
 part 'editor_scan.dart';
 part 'editor_document_files.dart';
@@ -331,6 +353,7 @@ part 'editor_diagram.dart';
 part 'editor_truth_table.dart';
 part 'editor_connectors.dart';
 part 'editor_audio.dart';
+part 'editor_replay.dart';
 part 'editor_translate.dart';
 part 'editor_layout.dart';
 part 'editor_toolbar.dart';
@@ -344,12 +367,18 @@ part 'editor_groups.dart';
 part 'editor_eyedropper.dart';
 part 'editor_fill_bucket.dart';
 part 'editor_insert_space.dart';
+part 'editor_study_tape.dart';
+part 'editor_vocabulary.dart';
 part 'editor_onion_skin.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
+part 'editor_neaten.dart';
 part 'editor_ora_export.dart';
 part 'editor_board.dart';
 part 'editor_semantics.dart';
+part 'editor_math_hint.dart';
+part 'editor_ink_table.dart';
+part 'editor_ink_link.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -450,7 +479,7 @@ Future<ClipboardContent> readSystemClipboard({void Function(String problem)? onP
     debugPrint('reading $what from the clipboard failed: $e');
     onProblem?.call(e is MissingPluginException
         ? tr('The clipboard plugin is not part of this running copy of the app yet: stop it and start it again (a full rebuild).')
-        : tr('The clipboard could not be read: {error}', {'error': e}));
+        : tr('The clipboard could not be read: {error}', {'error': userMessage(e)}));
   }
 
   try {
@@ -509,6 +538,9 @@ class FixedPageNoteEditor extends StatefulWidget {
 
   /// Live sessions with others; null hides the button.
   final CollabService? collab;
+
+  /// Publishing the note as a web page; null leaves it out of the Share sheet.
+  final NotePublisher? publisher;
 
   /// Earlier versions of the note; null hides the button.
   final NoteHistory? history;
@@ -581,6 +613,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Flashcards kept for spaced repetition; null: not offered.
   final CardRepository? cards;
 
+  /// What quizzes showed of what is known (a mistake in maths that needed the corrected line is kept in it); null: nothing is kept.
+  final MasteryRepository? masteryLog;
+
   /// The bookmarked pages and the notes that link here (the Outline in the top bar); null: not offered.
   final BookmarkRepository? bookmarks;
   final LinkRepository? links;
@@ -599,6 +634,9 @@ class FixedPageNoteEditor extends StatefulWidget {
 
   /// Makes the microphone for recording while writing (the lecture button); null: the one of this system.
   final MicRecorder Function()? lectureMic;
+
+  /// Where a lecture note's recording is offered from (see `NavigationRequests.offerRecording`); null: never.
+  final NavigationRequests? navigation;
 
   /// Opens another note at a page (zero-based); without it [onOpenNote] is used and the page is ignored.
   final void Function(String noteId, int? page)? onOpenNoteAt;
@@ -625,6 +663,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.ai,
     this.knowledge,
     this.noteFiles,
+    this.publisher,
     this.collab,
     this.history,
     this.tags,
@@ -651,12 +690,14 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.readAloud,
     this.speech,
     this.cards,
+    this.masteryLog,
     this.bookmarks,
     this.links,
     this.reminders,
     this.audio,
     this.soundPlayer,
     this.lectureMic,
+    this.navigation,
     this.onTrigger,
     this.onOpenNoteAt,
     this.inkIdle = const Duration(milliseconds: 2500),
@@ -833,7 +874,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         await File(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png')).writeAsBytes(bytes);
       }
     } catch (e) {
-      return tr('Could not save the pictures: {error}', {'error': e});
+      return tr('Could not save the pictures: {error}', {'error': userMessage(e)});
     }
     return trCount(pages.length, 'Saved 1 picture in {dir}', 'Saved {n} pictures in {dir}').replaceAll('{dir}', dir);
   }
@@ -1145,7 +1186,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
     final step = (basePageHeight + _sheetGap) * _pageScale;
     if (step <= 0) return;
-    final first = (_pageScroll.offset / step).floor();
+    // (the sheets are counted from the top of the page with the written document, which in a note from a PDF is far down the list)
+    final at = _documentAt;
+    final top = at == null ? 0.0 : _pageTop(at) + _rulerExtent;
+    final first = ((_pageScroll.offset - top) / step).floor();
     _sheetsNear.value = (first - 2, first + (_pageScroll.position.viewportDimension / step).ceil() + 2);
   }
 
@@ -1217,6 +1261,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Future<void>? _pdfEditWork; // (the edit being made, if any: the editor stays open until it is done)
   final Map<int, List<PdfEditObject>> _pdfEditObjects = {};
   final Set<int> _pdfEditLoading = {};
+  final Map<String, int> _hintLevels = {}; // (how far the hints of a wrong line of maths went, while the note is open; see editor_math_hint.dart)
   (int, PdfEditObject)? _pdfEditSelected;
   (int, PdfEditObject, TextEditingController, FocusNode)? _pdfInline;
   ({String family, double factor, TextStyle style})? _pdfInlineFit;
@@ -1257,6 +1302,28 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
   final ValueNotifier<bool> _documentThere = ValueNotifier(false);
 
+  /// Whether the written document has anything but white space (which is what holds its page: [_hasDocument]); the page menu follows it,
+  /// as typing does not build the editor.
+  final ValueNotifier<bool> _documentHeld = ValueNotifier(false);
+
+  void _documentHeldChanged() {
+    final held = _documentController.text.trim().isNotEmpty;
+    if (held == _documentHeld.value) return;
+    _documentHeld.value = held;
+    if (held) return;
+    // (the document was taken out: what was worked out for its old text must not stay, or the next text appears on its sheets - blank
+    // pages that only the third mode shows the text on)
+    _docBreaks = const [];
+    _docPieceTops = const [];
+    _documentContentHeight = 0;
+    _writtenSheets = 1;
+    _readPieces
+      ..shown = const []
+      ..whole = false
+      ..working = false;
+    if (mounted) setState(() {});
+  }
+
   /// What the list of pages follows: every change of the text while the text on them is only shown; while it is written, what is typed
   /// is the business of the editor (a key would otherwise build all of the page again around it).
   Listenable get _textChanges => _mode == CanvasInteractionMode.document && _documentAt != null ? _documentThere : _documentController;
@@ -1267,14 +1334,37 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// the PDF's last page (null: none was added; a canvas has none either). See [documentPageOf].
   int? get _documentAt => documentPageOf(isBlank: _isBlank, infinite: _infinite, nativePages: _nativePages, pageCount: _isBlank ? 1 : _totalPages, kept: _documentPageKept);
 
-  /// In a note made from a PDF: whether the page in view is one of the pages added after the PDF (where the written document is, and
-  /// where the third mode writes it instead of changing the PDF). Followed as the pages scroll.
+  /// In a note made from a PDF: whether the page in view is one of the pages added to it (anywhere, not only after the PDF's last page),
+  /// where the third mode writes the document instead of changing the PDF. Followed as the pages scroll.
   bool _onWrittenPages = false;
 
   void _followWrittenPages() {
-    final at = _isBlank ? null : _documentAt;
-    final on = at != null && _visiblePage().$1 >= at;
+    if (_isBlank || _infinite) return;
+    final v = _visiblePage().$1, on = _nativePages.contains(v);
+    if (on && _mode == CanvasInteractionMode.document && v != _documentAt && _documentController.text.trim().isEmpty) {
+      // (an empty document follows the added page it is written on)
+      if (mounted) {
+        setState(() {
+          _documentPageKept = v;
+          _onWrittenPages = true;
+        });
+      }
+      return;
+    }
     if (on != _onWrittenPages && mounted) setState(() => _onWrittenPages = on);
+  }
+
+  /// Called when the third mode is chosen in a note from a PDF on an added page: an empty document is moved to that page (it is
+  /// written where the person is); one with text stays where it is, and the view goes to it unless it runs on from this page.
+  void _documentToViewedPage() {
+    if (_isBlank || _infinite) return;
+    final v = _visiblePage().$1, at = _documentAt;
+    if (!_nativePages.contains(v) || v == at) return;
+    if (_documentController.text.trim().isEmpty) {
+      _documentPageKept = v;
+    } else if (at != null && !(v > at && [for (var i = at; i <= v; i++) i].every(_nativePages.contains))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(at));
+    }
   }
 
   /// Whether the written document is being typed: the third mode in a notebook, and in a note from a PDF on the pages after it.
@@ -1356,6 +1446,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<ToolbarProfile> _toolbarProfiles = [];
   String? _activeToolbarProfile;
 
+  /// This device keeps its own toolbars (the setting toolbarScopeKey): they are saved under keys that are not synced.
+  bool _toolbarPerDevice = false;
+
   /// Lines drawn nearly straight come out straight (a setting, on by default).
   bool _straighten = true;
 
@@ -1365,10 +1458,23 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The draw bar shows its rarely used tools (guides, stabiliser, symmetry, onion skin, straightening, clearing the page, a plot).
   bool _moreTools = false;
 
+  /// The tools that stand in the drawing row of a phone (null: the ones that are there until the person chooses; saved as draw_phone_pins).
+  List<String>? _phonePins;
+
+  /// The person chose the page view for the written document on a phone, where the text view is the one that is shown (see [_textView]).
+  bool _pageViewChosen = false;
+
   /// How steady the line is kept (0: the pen as it is, 1: a long string; saved with the settings), and the stabiliser of the line
   /// being drawn.
   double _stabiliserStrength = 0;
   LineStabiliser? _stabiliser;
+
+  /// Guesses where the pen goes next, for the line being drawn (null when none is: see [_startPredictor]).
+  InkPredictor? _predictor;
+
+  /// Whether the line being drawn is drawn by the native front-buffered layer of Android (the setting "Fast ink", `fast_ink.dart`)
+  /// instead of by Flutter.
+  bool _fastInkLine = false;
 
   /// The guides: an overlay (thirds...), the vanishing points of a perspective drawing (as parts of the page, so that they are the same on
   /// every page), a ruler or set square on one page, whether lines follow them, and what the line being drawn follows.
@@ -1483,6 +1589,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The insert-space tool is on (see `editor_insert_space.dart`), and the drag that is under way (null when none).
   bool _gapTool = false;
+
+  /// The study-tape tool is on (see `editor_study_tape.dart`), and whether exports hold the tape that is still on.
+  bool _tapeTool = false;
+  bool _exportTape = false;
   _GapDrag? _gapDrag;
   final _gapGuide = ValueNotifier<({int page, double y, double delta, double x})?>(null);
   FillGap _fillGap = FillGap.medium;
@@ -1867,6 +1977,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @override
   void initState() {
     super.initState();
+    _listenForRecordingOffer();
     unawaited(DocumentImages.init().catchError((Object _) {}));
     _pageScroll.addListener(_schedulePrefetch);
     _pageScroll.addListener(_announceView);
@@ -1897,6 +2008,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _titleController = TextEditingController();
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
+    _documentController.addListener(_documentHeldChanged);
     _documentController.addListener(() => _echoesSoon(() => withoutParagraphFormats(_documentController.text)));
     if (widget.ai != null) _assistant = _newAssistant();
     if (widget.collab != null) {
@@ -2000,6 +2112,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// button), where each element was written in the recordings and the lines lit at this moment of the sound that plays.
   late final _audio = AudioController(makePlayer: () => widget.soundPlayer?.call() ?? SoundPlayer(), recordingOf: _recordingOfFile, onLit: _litChanged);
   SoundPlayer? get _soundPlayer => _audio.player;
+  StreamSubscription<String>? _recordingOfferSub;
   LectureRecorder? get _lecture => _audio.lecture;
   set _lecture(LectureRecorder? v) => _audio.lecture = v;
   Map<String, SoundPoint> get _soundMarks => _audio.marks;
@@ -2077,7 +2190,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             d.dispose();
           }
           opened.clear();
-          warning = '$e';
+          warning = userMessage(e);
           table = null;
           pdfPath = null;
         }
@@ -2088,7 +2201,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         try {
           doc = NotePdfDocument.single(await openPdfFile(pdfPath));
         } catch (e) {
-          warning = tr('The PDF of this note could not be opened: {error}', {'error': e});
+          warning = tr('The PDF of this note could not be opened: {error}', {'error': userMessage(e)});
           pdfPath = null;
         }
       }
@@ -2408,7 +2521,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (_saveFailures == 1) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 30),
-        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': e})),
+        content: Text.verbatim(tr('The note could not be saved: {error}. It is tried again.', {'error': userMessage(e)})),
         action: SnackBarAction(label: tr('Try now'), onPressed: () => unawaited(_saveNow())),
       ));
     }
@@ -2446,6 +2559,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _recordingOfferSub?.cancel();
     _mouseMenu.remove();
     _pdfContentTimer?.cancel();
     _audio.dispose();
@@ -2554,6 +2668,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
       _documentController.dispose();
       _documentThere.dispose();
+      _documentHeld.dispose();
       _readPieces.dispose();
       _sheetsNear.dispose();
     });
@@ -2592,7 +2707,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // the title gets the room it needs (up to half the width); the buttons take the rest and scroll sideways if it is too little
     final screenWidth = MediaQuery.sizeOf(context).width;
     final titlePainter = TextPainter(
-      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note Title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
+      text: TextSpan(text: _titleController.text.isEmpty ? tr('Note title...') : _titleController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
@@ -2602,11 +2717,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // (the title and the buttons share one line everywhere there is room: the buttons scroll sideways when they are too many)
     // (on a phone the buttons are one line that scrolls sideways under the title)
     final phone = _phoneBars;
+    final slim = _slimPhoneBars;
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
       child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: Scaffold(
-      appBar: AppBar(
+      appBar: _FingerBar(
+        theme: phone ? _fingerTheme(context) : null,
+        child: AppBar(
         toolbarHeight: phone ? 48 : kToolbarHeight,
         // on a phone the note has the whole screen, so the way back to the notes is here
         leading: widget.onLeave != null && MediaQuery.sizeOf(context).width < 600
@@ -2625,7 +2743,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             style: phone ? Theme.of(context).textTheme.titleLarge : const TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
             // (a plain title, not a box: the theme's field border is switched off in every state)
             decoration: InputDecoration(
-              hintText: tr('Note Title...'),
+              hintText: tr('Note title...'),
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
@@ -2639,20 +2757,22 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
          Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (AppScope.maybeOf(context)?.focus case final focus?) FocusChip(focus: focus),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),
         actions: [
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
           if (_openBesideButton() case final beside?) _focusGroup(2, beside),
+          if (slim) _focusGroup(2, _modeMenuButton()),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
-        bottom: phone && buttons.isNotEmpty
+        bottom: phone && buttons.isNotEmpty && !slim
             ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _focusGroup(3, _buttonStrip(buttons, key: const ValueKey('top-strip'))))
             : null,
-      ),
+      )),
       // formatting bar for whatever Markdown is being edited right now
-      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, bars), null => null },
+      bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, phone ? Theme(data: _fingerTheme(context), child: bars) : bars), null => null },
       body: _withDrawBar(
         Column(
           children: [
@@ -2663,10 +2783,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
                   ..._toolsOverSurface(),
-                  PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
+                  if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
                   if (_echoes.isNotEmpty && !_echoHidden) PositionedDirectional(start: 8, bottom: 8, end: 56, child: _echoChip()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
-                  if (!_infinite)
+                  if (!_infinite && !_textView)
                   PositionedDirectional(
                     end: 0,
                     top: 0,
@@ -2737,4 +2857,17 @@ class _ElementDrag {
   final Offset grab;
 
   _ElementDrag(this.pointer, this.element, this.grab);
+}
+
+/// An app bar in a theme of its own (null: as it is), which stays an app bar for the Scaffold: it asks for the height of what it holds.
+class _FingerBar extends StatelessWidget implements PreferredSizeWidget {
+  final ThemeData? theme;
+  final PreferredSizeWidget child;
+  const _FingerBar({required this.theme, required this.child});
+
+  @override
+  Size get preferredSize => child.preferredSize;
+
+  @override
+  Widget build(BuildContext context) => theme == null ? child : Theme(data: theme!, child: child);
 }

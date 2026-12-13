@@ -17,6 +17,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   void _noticePen(PointerDownEvent e) {
     if (_penSeen || (e.kind != PointerDeviceKind.stylus && e.kind != PointerDeviceKind.invertedStylus)) return;
     _penSeen = true;
+    if (mounted) showPenTip(context);
     if (_mode == CanvasInteractionMode.selectText && _isBlank && !_hasDocument && _savedMode == null) _selectMode(CanvasInteractionMode.draw);
   }
 
@@ -44,6 +45,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       // boxes are not editable in document mode: show them rendered
       if (_mode == CanvasInteractionMode.document) {
         _activeSelectedBox = null;
+        _documentToViewedPage();
+        if (!_isBlank && !_infinite) _onWrittenPages = _nativePages.contains(_visiblePage().$1);
         if (_pdfEditable) unawaited(_openPdfEditor());
       }
     });
@@ -59,14 +62,14 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           IconButton(
             key: const ValueKey('undo-any'),
             tooltip: tr('Undo'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: _barDensity,
             icon: const Icon(Symbols.undo_rounded, size: 20),
             onPressed: _undoStack.canUndo ? _undoDrawing : null,
           ),
           IconButton(
             key: const ValueKey('redo-any'),
             tooltip: tr('Redo'),
-            visualDensity: VisualDensity.compact,
+            visualDensity: _barDensity,
             icon: const Icon(Symbols.redo_rounded, size: 20),
             onPressed: _undoStack.canRedo ? _redoDrawing : null,
           ),
@@ -82,7 +85,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     return IconButton(
       key: const ValueKey('open-beside'),
       tooltip: below ? tr('Open another note below this one') : tr('Open another note beside this one'),
-      visualDensity: VisualDensity.compact,
+      visualDensity: _barDensity,
       icon: Icon(below ? Symbols.horizontal_split : Symbols.vertical_split, size: 20),
       onPressed: _chooseNoteBeside,
     );
@@ -147,17 +150,18 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
       ],
       'note': [
-      if (_canShapePages) _pagesMenu(),
+      if (_canShapePages) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _replayWriting),
       if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _outlineButton(),
       if (!_infinite && _on(Feature.present)) _presentButton(),
       if (widget.audio != null && _on(Feature.audio)) _audioButton(),
       if (widget.audio != null && _on(Feature.audio)) _lectureButton(),
+      if (AppScope.maybeOf(context)?.focus case final focus?) FocusStartButton(focus: focus, placeNow: () => FocusPlace(noteId: widget.noteId, page: _infinite ? null : _penPage)),
       if (widget.ai != null && _on(Feature.translate)) _translateButton(),
       if (widget.reminders != null && _on(Feature.reminders))
         IconButton(
           key: const ValueKey('remind-note'),
           tooltip: tr('Remind me about this note'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _barDensity,
           icon: const Icon(Symbols.add_alert, size: 20),
           onPressed: _remindAboutNote,
         ),
@@ -166,7 +170,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       IconButton(
         key: const ValueKey('trash-note'),
         tooltip: tr('Move to trash'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: const Icon(Symbols.delete_outline, size: 20),
         onPressed: _trashThisNote,
       ),
@@ -174,7 +178,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       IconButton(
         key: const ValueKey('favorite-note'),
         tooltip: tr(_favorite ? 'Remove from favourites' : 'Add to favourites'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: FavouriteStar(on: _favorite, size: 20),
         onPressed: _toggleFavorite,
       ),
@@ -348,7 +352,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           tooltip: tr(_landscape
               ? 'Landscape (tap for portrait)'
               : 'Portrait (tap for landscape)'),
-          visualDensity: VisualDensity.compact,
+          visualDensity: _barDensity,
           icon: Icon(
             _landscape
                 ? Symbols.crop_landscape_rounded
@@ -398,7 +402,6 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           icon: Icon(Symbols.history, size: 20, color: _historyOpen ? Theme.of(context).colorScheme.primary : null),
           onPressed: _openHistory,
         ),
-      if (widget.collab != null && _on(Feature.live)) _liveButton(),
       ],
       'files': [
       ?_citationsButton(),
@@ -442,53 +445,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
         const SizedBox(width: 8),
       ],
-      if (widget.noteFiles != null && _on(Feature.noteFiles)) ...[
-        IconButton(
-          key: const ValueKey('save-note-file'),
-          tooltip: tr('Save this note as a Notation file (.notation), to keep or to open on another device'),
-          icon: const Icon(Symbols.save_alt_rounded, size: 20),
-          onPressed: () => saveNoteAsFile(context, widget.noteFiles!, widget.noteId, _titleController.text, beforeExport: _saveNow),
-        ),
-        const SizedBox(width: 4),
-      ],
-      if (_on(Feature.exportImages))
-        IconButton(
-          key: const ValueKey('export-images-button'),
-          tooltip: tr('Export as pictures'),
-          icon: const Icon(Symbols.image, size: 20),
-          onPressed: _isLoadingPdf ? null : _exportImages,
-        ),
-      if (_on(Feature.exportImages))
-        IconButton(
-          key: const ValueKey('export-svg-button'),
-          tooltip: tr('Export as SVG (shapes for a vector program)'),
-          icon: const Icon(Symbols.polyline, size: 20),
-          onPressed: _isLoadingPdf ? null : _exportSvg,
-        ),
-      if (_on(Feature.exportImages))
-        IconButton(
-          key: const ValueKey('export-ora-button'),
-          tooltip: tr('Export with layers (OpenRaster, for Krita or GIMP)'),
-          icon: const Icon(Symbols.layers, size: 20),
-          onPressed: _isLoadingPdf ? null : _exportOra,
-        ),
-      IconButton(
-        key: const ValueKey('export-markdown-button'),
-        tooltip: tr('Export the whole note as Markdown'),
-        icon: const Icon(Symbols.article, size: 20),
-        onPressed: _isLoadingPdf ? null : _exportNoteMarkdown,
-      ),
-      if (_hasDocument) _documentExportMenu(),
-      // (a canvas has no pages to cut it into)
-      if (_on(Feature.pdf) && !_infinite)
-      IconButton(
-        key: const ValueKey('export-pdf-button'),
-        tooltip: tr('Export PDF'),
-        icon: const Icon(Symbols.picture_as_pdf, size: 20),
-        onPressed: !_isLoadingPdf ? _exportPdf : null,
-      ),
-      // (a PDF with form fields: whether they are made part of the pages)
-      if (_on(Feature.pdf) && !_infinite) _pdfFormExportOptions(),
+      _exportButton(),
+      ?_shareButton(),
       ],
     };
     final shown = <Widget>[];
@@ -509,7 +467,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   Widget _customizeToolbarButton() => IconButton(
         key: const ValueKey('customize-toolbar'),
         tooltip: tr('Arrange the toolbars'),
-        visualDensity: VisualDensity.compact,
+        visualDensity: _barDensity,
         icon: const Icon(Symbols.tune_rounded, size: 20),
         onPressed: _customizeToolbar,
       );
@@ -521,6 +479,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     _devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     // while the note is presented its pages are shown by the presentation, which takes over their keys (see [_present])
     if (_presenting) return const ColoredBox(color: Colors.black);
+    if (_textView) return _textViewArea(box);
     return Listener(
       onPointerDown: (e) {
         _noticePen(e);
@@ -703,6 +662,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
                       ]),
               ),
             ),
+            if (ruler == 0 && _canShapePages) _pageSideControls(index, math.max(4.0, pageLeft - _pageSideWidth - 6)),
             if (ruler > 0)
               Positioned(
                 left: math.max(0.0, pageLeft - VerticalMarginRuler.width),
@@ -729,7 +689,52 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   }
 
   /// Room above each page for its margin ruler: only while the document is written (screen pixels, the zoom does not change it).
-  double get _rulerExtent => _mode == CanvasInteractionMode.document && !_infinite ? MarginRuler.height : 0.0;
+  double get _rulerExtent => _mode == CanvasInteractionMode.document && !_infinite && !_textView ? MarginRuler.height : 0.0;
+
+  /// Whether a phone shows the written document as text at its real size, the lines wrapped to the width of the screen, instead of as an
+  /// A4 sheet shrunk to it (where the text would be 6 dp tall): while the sheet is wider than the screen and nothing lies over the text
+  /// (no drawing, text box, picture or highlight, and no other page), which a re-wrapped text could not keep in its place. It is a view
+  /// only: the sheets and the height of the document that the page view works out are not touched, and the person can go to the page view.
+  bool get _textView =>
+      _phoneBars &&
+      !_pageViewChosen &&
+      _writesDocument &&
+      _isBlank &&
+      !_infinite &&
+      MediaQuery.sizeOf(context).width < _paperWidth * 0.85 &&
+      _lastUsedBlankPage <= 0 &&
+      (_strokesPerPage[0] ?? const []).isEmpty &&
+      (_textBoxesPerPage[0] ?? const []).isEmpty &&
+      (_highlightsPerPage[0] ?? const []).isEmpty &&
+      (_imagesPerPage[0] ?? const []).isEmpty;
+
+  /// The written document as text, the width of the screen, scrolling (see [_textView]).
+  Widget _textViewArea(BoxConstraints box) {
+    _viewportW = box.maxWidth;
+    return ColoredBox(
+      key: const ValueKey('text-view'),
+      color: const Color(0xFFFFFFFF), // (the paper of the pages, which is white also in the dark theme),
+      child: SingleChildScrollView(
+        controller: _pageScroll,
+        child: DocumentSheet(
+          controller: _documentController,
+          width: box.maxWidth,
+          minHeight: box.maxHeight,
+          background: PageBackground.blank,
+          marginLeft: 16,
+          marginRight: 16,
+          marginTop: 12,
+          marginBottom: 96,
+          menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
+          onLink: _openLink,
+          onCitation: (run) => _editCitation(_documentController, run),
+          spell: widget.spell,
+          blocksKey: _documentEditor,
+          onContent: _insertKeyboardPicture,
+        ),
+      ),
+    );
+  }
 
   /// The tile of page [index] ([data] is its PDF page, null for a blank one), built again on its own while something on it is moved.
   Widget _scopedTile(int index, PdfPageData? data) => _SelectionScoped(index: index, controller: _sel, also: _tileExtras, build: () => _buildPageTile(index, data));

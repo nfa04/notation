@@ -61,6 +61,7 @@ bool syncedSetting(String key) =>
       'sync_signin_verifier',
       'card_retention',
       'card_new_per_day',
+      'focus_config',
     }.contains(key) ||
     key.startsWith('a11y_') ||
     // the study plans, one key each (see StudyPlanner)
@@ -68,6 +69,15 @@ bool syncedSetting(String key) =>
     // the courses, one key each (see CourseRepository)
     key.startsWith('course:') ||
     key.startsWith('mock_exam:') ||
+    // the stretches of the focus timer, one key each, and the class timetable of each course (see FocusRepository, TimetableRepository)
+    key.startsWith('focus:') ||
+    key.startsWith('timetable:') ||
+    key.startsWith('timetable_alarm:') ||
+    // shared decks and course notebooks (see DeckShare, SharedExtras): what a deck's owner publishes, what a receiver follows, the course as told
+    key.startsWith('deckpub:') ||
+    key.startsWith('deckshare:') ||
+    key.startsWith('deckin:') ||
+    key.startsWith('courseshare:') ||
     // designed brushes (see BrushLibrary)
     key.startsWith('brush:') ||
     key.startsWith('view:') ||

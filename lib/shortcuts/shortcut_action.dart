@@ -10,7 +10,7 @@ enum ShortcutGroup {
   note('Note'),
   edit('Edit and search'),
   tools('Drawing tools'),
-  colors('Pen colors and size'),
+  colors('Pen colours and size'),
   insert('Insert'),
   view('View and pages'),
   extensions('Extensions');
@@ -117,6 +117,10 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
     ShortcutAction('tool.zoomBox', 'Zoom writing box', tools),
     ShortcutAction('tool.fillBucket', 'Fill bucket', tools, [plain(LogicalKeyboardKey.keyG)]),
     ShortcutAction('tool.insertSpace', 'Insert space', tools, [plain(LogicalKeyboardKey.keyJ)]),
+    ShortcutAction('tool.studyTape', 'Study tape', tools),
+    ShortcutAction('tape.hideAll', 'Study tape: hide all on the page', tools),
+    ShortcutAction('tape.showAll', 'Study tape: show all on the page', tools),
+    ShortcutAction('vocabulary.makeCards', 'Make vocabulary cards from the tables of the note', tools),
     ShortcutAction('shape.freehand', 'Shape: freehand', tools),
     ShortcutAction('shape.line', 'Shape: line', tools),
     ShortcutAction('shape.arrow', 'Shape: arrow', tools, [plain(LogicalKeyboardKey.keyA)]),
@@ -141,7 +145,7 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
 
     for (var i = 0; i < drawColors.length; i++)
       ShortcutAction('color.${i + 1}', 'Pen color ${i + 1}', colors, [plain([LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5, LogicalKeyboardKey.digit6][i])]),
-    ShortcutAction('color.custom', 'Add a pen color', colors),
+    ShortcutAction('color.custom', 'Add a pen colour', colors),
     ShortcutAction('size.thinner', 'Thinner line', colors, [plain(LogicalKeyboardKey.comma), plain(LogicalKeyboardKey.bracketLeft)]),
     ShortcutAction('size.thicker', 'Thicker line', colors, [plain(LogicalKeyboardKey.period), plain(LogicalKeyboardKey.bracketRight)]),
 

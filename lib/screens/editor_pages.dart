@@ -1,5 +1,8 @@
 part of 'fixed_page_note_editor.dart';
 
+/// Width of the strip of the page's own move and delete buttons.
+const double _pageSideWidth = 52;
+
 /// Moving, adding and deleting the pages of a notebook, or of the PDF a note is made from (which is rewritten with the new pages).
 extension _EditorPages on _FixedPageNoteEditorState {
   /// The things placed on pages, kept by page, as they are now.
@@ -494,7 +497,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           ),
         const PopupMenuDivider(),
         for (var f = 0; f < table.files.length; f++)
-          PopupMenuItem(key: ValueKey('remove-pdf-$f'), value: () => _removePdfFile(f), enabled: table.files.length > 1, child: Text(tr('Remove {name}…', {'name': table.files[f].name}))),
+          PopupMenuItem(key: ValueKey('remove-pdf-$f'), value: () => _removePdfFile(f), enabled: table.files.length > 1, child: Text(tr('Remove {name}...', {'name': table.files[f].name}))),
       ],
       child: Chip(
         avatar: const Icon(Symbols.picture_as_pdf, size: 16),
@@ -708,8 +711,47 @@ extension _EditorPages on _FixedPageNoteEditorState {
     _pdfShaped.clear();
   }
 
+  /// Move up, move down and delete for page [page], in a small pill like the one over a selection, left of the page at the top of it
+  /// (screen pixels, not scaled by the zoom): the same as the Pages menu, within reach of the pen instead of in the top bar.
+  Widget _pageSideControls(int page, double left) {
+    final document = _isDocumentPage(page);
+    final scheme = Theme.of(context).colorScheme;
+    Widget button(String key, IconData icon, String tooltip, VoidCallback? onTap, {Color? color}) => IconButton(
+          key: ValueKey('$key-$page'),
+          icon: Icon(icon, size: 20, color: onTap == null ? null : color),
+          tooltip: tr(tooltip),
+          constraints: const BoxConstraints.tightFor(width: _pageSideWidth - 4, height: 48),
+          padding: EdgeInsets.zero,
+          onPressed: onTap,
+        );
+    final canUp = page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1)));
+    final canDown = !(_isBlank && document) && page + 1 < _pageCount;
+    return Positioned(
+      left: left,
+      top: 12,
+      child: Material(
+        key: ValueKey('page-controls-$page'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_pageSideWidth / 2), side: BorderSide(color: scheme.outlineVariant)),
+        color: scheme.surface,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              button('page-up', Symbols.keyboard_arrow_up, 'Move page up', canUp ? () => unawaited(_movePage(page, -1)) : null),
+              button('page-down', Symbols.keyboard_arrow_down, 'Move page down', canDown ? () => unawaited(_movePage(page, 1)) : null),
+              button('page-delete', Symbols.delete_outline, 'Delete page', document ? null : () => unawaited(_deletePage(page)), color: scheme.error),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The "Pages" menu of the top bar, acting on the page in view.
-  Widget _pagesMenu() {
+  Widget _pagesMenu() => ValueListenableBuilder<bool>(valueListenable: _documentHeld, builder: (_, _, _) => _pagesMenuNow());
+
+  Widget _pagesMenuNow() {
     final page = _visiblePage().$1;
     final document = _isDocumentPage(page);
     return PopupMenuButton<VoidCallback>(
@@ -720,12 +762,13 @@ extension _EditorPages on _FixedPageNoteEditorState {
       itemBuilder: (_) => [
         PopupMenuItem(value: () => _movePage(page, -1), enabled: page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1))), child: Text(tr('Move page up'))),
         PopupMenuItem(value: () => _movePage(page, 1), enabled: !(_isBlank && document) && page + 1 < _pageCount, child: Text(tr('Move page down'))),
-        PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages…'))),
+        PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages...'))),
         const PopupMenuDivider(),
         PopupMenuItem(value: () => _insertPage(page), enabled: !(_isBlank && document), child: Text(tr('Insert a blank page before'))),
         PopupMenuItem(value: () => _insertPage(page + 1), child: Text(tr('Insert a blank page after'))),
-        if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page…'))),
+        if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
         const PopupMenuDivider(),
+        PopupMenuItem(key: const ValueKey('replay-writing'), value: _replayWriting, child: Text(tr('Replay writing'))),
         PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
       ],
     );

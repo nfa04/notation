@@ -33,7 +33,7 @@ void main() {
     await tester.tap(find.byTooltip('New folder'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Uni');
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Create'));
     await settle();
     expect(find.text('Uni'), findsWidgets); // tree row and the heading
     expect(find.text('This folder has no notes yet.'), findsOneWidget);

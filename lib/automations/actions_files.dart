@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'dart:io';
@@ -57,7 +58,7 @@ class FileActions {
       try {
         result = await _mirror(a, exporter, verify);
       } catch (e) {
-        result = tr('Could not update the Markdown copy: {error}', {'error': e});
+        result = tr('Could not update the Markdown copy: {error}', {'error': userMessage(e)});
       }
       _hub.log.record(a, result, title: tr('Library'));
       await _hub.markRan(a.id, result);
@@ -111,7 +112,7 @@ class FileActions {
     try {
       result = await _backUpLibrary(a);
     } catch (e) {
-      result = tr('Could not back up the library: {error}', {'error': e});
+      result = tr('Could not back up the library: {error}', {'error': userMessage(e)});
     }
     _hub.log.record(a, result, title: tr('Library'));
     _hub.changed();
@@ -122,7 +123,7 @@ class FileActions {
     try {
       result = await _saveNoteFile(a, noteId, dir);
     } catch (e) {
-      result = tr('Could not save the file: {error}', {'error': e});
+      result = tr('Could not save the file: {error}', {'error': userMessage(e)});
     }
     if (event != null && onlyWhenChanged(event)) await _hub.remember(a.id, noteId, event);
     _hub.log.record(a, result, noteId: noteId, title: title);

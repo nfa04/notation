@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -891,7 +892,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
         what: trCount(r.sync.taken, 'One change taken in', '{n} changes taken in'),
       );
     } catch (e) {
-      _status[shareId] = ShareStatus(problem: '$e'.replaceFirst('Bad state: ', ''));
+      _status[shareId] = ShareStatus(problem: userMessage(e));
     }
     if (!_disposed) notifyListeners();
   }

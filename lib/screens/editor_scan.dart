@@ -22,7 +22,11 @@ extension _EditorScan on _FixedPageNoteEditorState {
       if (action == 'read') {
         final ocr = widget.ocr;
         if (ocr == null || !ocr.installed) {
-          messenger.showSnackBar(SnackBar(content: Text('Install the text reader in the settings first (AI and models).')));
+          if (ocr != null) {
+            showNeedsModel(context, ocr, tr('The text reader is needed to read the text in a picture.'));
+          } else {
+            messenger.showSnackBar(SnackBar(content: Text('Install the text reader in the settings first (AI and models).')));
+          }
           return;
         }
         final text = await readTextOf(context, photo, ocr);
@@ -53,7 +57,7 @@ extension _EditorScan on _FixedPageNoteEditorState {
         }
       }
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not scan: {error}', {'error': e}))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not scan: {error}', {'error': userMessage(e)}))));
     }
   }
 }

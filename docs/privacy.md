@@ -36,14 +36,14 @@ The app contacts it when you open the store, and, only if you have installed at 
 
 ## What the author's signalling server receives
 
-You only touch it if you start a live session, join one, or turn on device sync. The default server is a Cloudflare Worker run by the author (`uninotes-signaling.noel-aeby.workers.dev`), with Cloudflare acting on the author's behalf. You can instead enter your own server in Settings → Live collaboration, and then the author receives nothing at all.
+You only touch it if you start a live session, join one, or turn on device sync. The default server is a Cloudflare Worker run by the author (`uninotes-signaling.noel-aeby.workers.dev`), with Cloudflare acting on the author's behalf. You can instead enter your own server in Settings → Sync and sharing → Live collaboration, and then the author receives nothing at all.
 
 What the server can see:
 
 * **Your IP address**, as any server you connect to does, for as long as the connection is open.
 * **That a connection exists**, to which *room*, and when it opens and closes. A room name is 32 random-looking hexadecimal characters derived from a secret that only your devices know. It does not reveal who you are, what the note is called, or what is in it. For device sync the room name changes every day, so the server cannot follow a profile from day to day.
 * **How many devices are in a room, and how much data they send** (every message is padded to a multiple of 4 096 bytes, to hide what kind of message it is).
-* If a relay is needed (two devices that cannot reach each other directly), **short-lived relay credentials** are handed out. The relay is **Cloudflare's TURN service**: it carries the encrypted traffic between your devices, and Cloudflare sees the IP addresses of both devices and how much data they send, but nothing of what the data says. You can instead enter a relay of your own in Settings → Live collaboration.
+* If a relay is needed (two devices that cannot reach each other directly), **short-lived relay credentials** are handed out. The relay is **Cloudflare's TURN service**: it carries the encrypted traffic between your devices, and Cloudflare sees the IP addresses of both devices and how much data they send, but nothing of what the data says. You can instead enter a relay of your own in Settings → Sync and sharing → Live collaboration.
 
 What the server cannot see: your notes, their titles, your name, or the contents of any message. Messages are encrypted on your device with a key that is part of the invitation link and never sent to the server.
 

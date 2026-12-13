@@ -1,3 +1,4 @@
+import 'util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:io' show Directory;
@@ -12,6 +13,9 @@ import 'scan/ocr_service.dart';
 import 'shortcuts/shortcut_service.dart';
 import 'review/mastery_repository.dart';
 import 'review/course.dart';
+import 'review/focus.dart';
+import 'screens/focus_widgets.dart';
+import 'review/timetable.dart';
 import 'review/mock_paper.dart';
 import 'review/study_calendar.dart';
 import 'review/study_material_reader.dart';
@@ -125,6 +129,7 @@ import 'data/file_gc.dart';
 import 'data/content_store.dart';
 import 'devicesync/blob_exchange.dart' show BlobStore;
 import 'profile/user_profile.dart';
+import 'algebra/chemistry.dart' show chemistryChecking;
 import 'features/feature.dart';
 import 'export/note_export_service.dart';
 import 'export/note_publisher.dart';
@@ -156,14 +161,14 @@ void main() async {
   // errors go to the log in a release build too (adb logcat -s flutter), and a widget that fails says why instead of going blank
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
-    if (kReleaseMode) debugPrint('${details.exceptionAsString()}\n${details.stack}');
+    if (kReleaseMode) debugPrint('${userMessage(details.exception)}\n${details.stack}');
     unawaited(ErrorLog.instance.record(details.exception, details.stack, context: details.library));
   };
   ErrorWidget.builder = (details) => Material(
         color: Colors.transparent,
         child: Padding(
           padding: const EdgeInsets.all(8),
-          child: Text('Something went wrong here:\n${details.exceptionAsString()}', style: const TextStyle(color: Colors.red, fontSize: 12)),
+          child: Text('Something went wrong here:\n${userMessage(details.exception)}', style: const TextStyle(color: Colors.red, fontSize: 12)),
         ),
       );
   // a future nobody waits for that fails ends up here: it is logged, and the app goes on
@@ -181,7 +186,7 @@ void main() async {
     // (the database would not open, a service would not load: say so, instead of a window that stays empty)
     debugPrint('The app could not start: $e\n$stack');
     unawaited(ErrorLog.instance.record(e, stack, context: 'start'));
-    runApp(_StartFailed(error: '$e'));
+    runApp(_StartFailed(error: userMessage(e)));
   }
 }
 
@@ -295,6 +300,8 @@ Future<void> _start() async {
   final authorship = Authorship();
   final profile = UserProfile(settings.get, settings.set, authorship: authorship);
   final features = FeatureSettings(settings.get, settings.set);
+  // the chemistry pack of the maths checker follows the use area (the sciences)
+  features.addListener(() => chemistryChecking = features.chemistry);
   final spell = SpellService(settings.get, settings.set);
   final citations = CitationService(
     CitationRepository(settings, legacy: db),
@@ -355,6 +362,8 @@ Future<void> _start() async {
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
+  final focus = FocusService(settings);
+  final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
   final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id))
     ..lockedNotes = (() => LockedStudy.closedNotes(db))
     ..noteRepository = repository;
@@ -451,8 +460,11 @@ Future<void> _start() async {
   final eventRepository = EventRepository(db);
   final reminders = ReminderService(reminders: ReminderRepository(db), tasks: tasks, sink: LocalNotificationSink(), read: settings.get, write: settings.set)
     ..studyStart = planner.startOfTask // (a session's to-do is announced at the session's start)
-    ..eventAlarms = ((from, to) => localEventAlarms(eventRepository, from, to));
+    ..eventAlarms = ((from, to) async => [...await localEventAlarms(eventRepository, from, to), ...timetable.alarms(from, to)]);
   eventRepository.changes.listen((_) => unawaited(reminders.reconcile())); // (an event with alarms was made, moved or deleted)
+  planner.focusMinutes = focus.log.minutesForSession; // (the minutes of the focus timer count as time spent in a session)
+  focus.announce = (end) => announceFocusPhase(end, reminders, navigation);
+  timetable.addListener(() => unawaited(reminders.reconcile())); // (a course asked for reminders before its slots)
   planner.addListener(() => unawaited(reminders.reconcile())); // (the plans' sessions change after their to-dos are made)
   final ai = AiService(settings: settings, providers: [summaryModel, cloudModel]);
   // turning AI off also lets go of the models in memory
@@ -604,6 +616,8 @@ Future<void> _start() async {
     await Future.wait([
       step('The citations', citations.load),
       step('The courses', courses.load),
+      step('The focus timer', focus.load),
+      step('The timetables', timetable.load),
       // the plans, then what needs them: the calendar mirror (its first run keeps the to-dos of study sessions off the calendar)
       // and the reminders (a session's to-do is announced at the session's start)
       step('The study plans', () async {
@@ -678,6 +692,8 @@ Future<void> _start() async {
       mastery: mastery,
       planner: planner,
       courses: courses,
+      focus: focus,
+      timetable: timetable,
       papers: PaperReader(db),
       tags: tags,
       bookmarks: bookmarks,

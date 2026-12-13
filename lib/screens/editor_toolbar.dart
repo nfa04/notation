@@ -77,6 +77,73 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
     return size.width < 720 || size.height < 500;
   }
 
+  /// Draw and Document on a phone: the top bar is one slim row (title, undo and redo, the mode and more) and the toolbar's sections are
+  /// behind the "+" button below. Select mode keeps the strips.
+  bool get _slimPhoneBars => _phoneBars && (_mode == CanvasInteractionMode.draw || _mode == CanvasInteractionMode.document);
+
+  /// The density of the buttons in the bars: compact as before, the normal size on a phone (a compact button is below 44).
+  VisualDensity get _barDensity => _phoneBars ? VisualDensity.standard : VisualDensity.compact;
+
+  /// The theme of what a finger touches: buttons with the 48 px a finger needs to land in (a computer's theme packs them closer).
+  ThemeData _fingerTheme(BuildContext context) => Theme.of(context).copyWith(materialTapTargetSize: MaterialTapTargetSize.padded, visualDensity: VisualDensity.standard);
+
+  /// Changes the mode, in a menu of one button (a phone has no room for the three segments in the slim bar).
+  Widget _modeMenuButton() {
+    final modes = [
+      (CanvasInteractionMode.selectText, Symbols.near_me, 'Select', true),
+      (CanvasInteractionMode.draw, Symbols.edit, 'Draw', true),
+      (CanvasInteractionMode.document, _isBlank || _onWrittenPages ? Symbols.article : Symbols.edit_document, _isBlank || _onWrittenPages ? 'Document' : 'Edit PDF', _isBlank && !_infinite || _pdfEditable || _onWrittenPages),
+    ];
+    final current = modes.firstWhere((m) => m.$1 == _mode, orElse: () => modes.first);
+    return PopupMenuButton<CanvasInteractionMode>(
+      key: const ValueKey('mode-menu'),
+      tooltip: tr('Select, draw or document'),
+      icon: Icon(current.$2, size: 22),
+      initialValue: _mode,
+      onSelected: _selectMode,
+      itemBuilder: (context) => [
+        for (final (mode, icon, label, enabled) in modes)
+          PopupMenuItem(key: ValueKey('mode-item-${mode.name}'), value: mode, enabled: enabled, child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)])),
+      ],
+    );
+  }
+
+  /// The button that opens the toolbar's sections (insert, page, files and the others) in a sheet; on a phone in Draw and Document they
+  /// are not in bars of their own.
+  Widget _noteToolsButton() => IconButton(
+        key: const ValueKey('note-tools-plus'),
+        tooltip: tr('Insert, page and other tools of the note'),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        icon: const Icon(Symbols.add, size: 24),
+        onPressed: _openNoteTools,
+      );
+
+  /// Every section of the toolbars (the top bar's, then the bottom bar's, as arranged; what is hidden stays hidden) in a sheet.
+  Future<void> _openNoteTools() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => Theme(
+          data: _fingerTheme(context),
+          child: SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+              child: SingleChildScrollView(
+                key: const ValueKey('note-tools-sheet'),
+                padding: const EdgeInsets.all(12),
+                child: Wrap(
+                  spacing: 2,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final b in [..._toolbarButtons(context), ..._toolbarButtons(context, bottom: true)]) ConstrainedBox(constraints: const BoxConstraints(minWidth: 44, minHeight: 44), child: Center(child: b)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   /// [buttons] in one line that scrolls sideways (a phone is too narrow for them in one row, and rows of them would take the page);
   /// an arrow stands at the edge where some are out of view.
   Widget _buttonStrip(List<Widget> buttons, {Key? key, bool center = false}) => SizedBox(
@@ -92,7 +159,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
   /// The bar at the bottom of the screen: the formatting bar for the Markdown being edited, and the bottom toolbar.
   Widget? _bottomBars() {
     final formatting = _bottomBar();
-    final buttons = _toolbarBottomIds().isEmpty ? <Widget>[] : _toolbarButtons(context, bottom: true);
+    final buttons = _toolbarBottomIds().isEmpty || _slimPhoneBars ? <Widget>[] : _toolbarButtons(context, bottom: true);
     if (buttons.isEmpty) return formatting;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       ?formatting,
@@ -115,11 +182,12 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
 
   Future<void> _saveToolbar() async {
     final settings = widget.repository.settings;
-    await settings.set('toolbar_layout', jsonEncode({'top': _toolbarOrder, 'bottom': _toolbarBottom, 'hidden': _toolbarHidden.toList()}));
+    final device = _toolbarPerDevice;
+    await settings.set(toolbarLayoutKey(perDevice: device), jsonEncode({'top': _toolbarOrder, 'bottom': _toolbarBottom, 'hidden': _toolbarHidden.toList()}));
     if (_toolbarProfiles.isEmpty) {
-      await settings.remove('toolbar_profiles');
+      await settings.remove(toolbarProfilesKey(perDevice: device));
     } else {
-      await settings.set('toolbar_profiles', encodeToolbarProfiles(_toolbarProfiles, _activeToolbarProfile));
+      await settings.set(toolbarProfilesKey(perDevice: device), encodeToolbarProfiles(_toolbarProfiles, _activeToolbarProfile));
     }
   }
 
@@ -225,6 +293,7 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
     var active = _activeToolbarProfile;
     // the tools the profile uses (without profiles all of them: what the settings have on is what there is)
     var tools = {...(profiles.where((p) => p.id == active).firstOrNull?.tools ?? toolbarTools)};
+    var perDevice = _toolbarPerDevice;
 
     /// Puts what is being arranged into the profile in use.
     void commit() {
@@ -401,6 +470,16 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
                       ),
                     ),
                   ),
+                  SwitchListTile.adaptive(
+                    key: const ValueKey('toolbar-per-device'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Only on this device')),
+                    subtitle: Text(tr('Off: the same toolbars on all your devices. On: this device keeps its own, and they are not synced.'), style: Theme.of(context).textTheme.bodySmall),
+                    value: perDevice,
+                    onChanged: (on) => setDialog(() => perDevice = on),
+                  ),
+                  const Divider(),
                   profilesSection(),
                   const Divider(),
                   bar('Top bar', 'top', top, (l) => top = l, (id) {
@@ -438,6 +517,26 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
       ),
     );
     if (!mounted) return;
+    final settings = widget.repository.settings;
+    if (_toolbarPerDevice && !perDevice) {
+      // back to the toolbars of all devices: the shared arrangement comes back, what was arranged for this device alone stays where it is
+      await settings.set(toolbarScopeKey, 'all');
+      final (layout, saved) = await _readToolbars(false);
+      if (!mounted) return;
+      setState(() {
+        _toolbarPerDevice = false;
+        _toolbarOrder = layout.top;
+        _toolbarBottom = layout.bottom;
+        _toolbarHidden = layout.hidden;
+        _toolbarProfiles = saved.profiles;
+        _activeToolbarProfile = saved.active;
+      });
+      _syncMathCheck();
+      return;
+    }
+    // (to this device alone: what is in front of the person is kept for it, and the shared one is left as it is)
+    if (_toolbarPerDevice != perDevice) await settings.set(toolbarScopeKey, perDevice ? 'device' : 'all');
+    _toolbarPerDevice = perDevice;
     commit();
     setState(() {
       _toolbarOrder = top;

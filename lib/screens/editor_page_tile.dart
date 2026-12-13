@@ -534,6 +534,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             ),
             _inkFindOverlay(pageIndex),
             _followOverlay(pageIndex),
+            _inkLinkOverlay(pageIndex),
             ?_pdfFileLabel(pageIndex),
 
             // Z-INDEX 2: Selectable Text Layer with Unrestricted Double-Tap Detection
@@ -645,7 +646,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: ActiveInkPainter(() => _activeAt(pageIndex, stacking), repaint: _inkTick, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, alongside: () => _symmetryCopies),
+                  painter: ActiveInkPainter(() => _activeAt(pageIndex, stacking), repaint: _inkTick, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, alongside: () => _symmetryCopies, tail: _inkTail),
                   size: Size(_paperWidth, pageHeight),
                 ),
               ),
@@ -729,6 +730,18 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       if (i >= 0) setState(() => _toggleInSelection(pageIndex, stroke: strokes[i]));
                       return;
                     }
+                    // (ink that is a link opens it; to select it, lasso it in the draw mode)
+                    final link = _inkLinkAtPoint(pageIndex, e.localPosition);
+                    if (link != null) {
+                      unawaited(_openInkLink(link));
+                      return;
+                    }
+                    // (study tape: a tap peels it back, or puts it on again)
+                    final tapeHit = _on(Feature.studyTape) ? studyTapeAt([for (final st in strokes) if (_layers.byId(st.layer).visible) st], e.localPosition) : null;
+                    if (tapeHit != null) {
+                      _peelTape(tapeHit);
+                      return;
+                    }
                     if (i >= 0) unawaited(_jumpSoundTo(strokes[i].id));
                     if (i < 0 &&
                         _selection.isEmpty &&
@@ -767,6 +780,17 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: (event) {
                   if (_xform != null) return; // (a free transform is going on: the pen draws nothing)
+                  // a finger that does not write (it scrolls) taps linked ink to open it; so does a click with Ctrl or Command
+                  if (!_drawsWith(event) && event.kind == PointerDeviceKind.touch && _inkLinkAtPoint(pageIndex, event.localPosition) != null) {
+                    _inkLinkTap = (pointer: event.pointer, at: event.localPosition, time: DateTime.now(), page: pageIndex);
+                  }
+                  if (event.kind == PointerDeviceKind.mouse && (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed)) {
+                    final link = _inkLinkAtPoint(pageIndex, event.localPosition);
+                    if (link != null) {
+                      unawaited(_openInkLink(link));
+                      return;
+                    }
+                  }
                   if (!_drawsWith(event)) return;
                   if (event.kind == PointerDeviceKind.touch && (_touches.isNotEmpty || _touchGesture)) return; // (a second finger: the two scroll)
                   if (event.kind == PointerDeviceKind.mouse && (event.buttons & kMiddleMouseButton) != 0) return; // (it moves the canvas)
@@ -845,6 +869,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     _penToolDown(pageIndex, event.localPosition, touch: event.kind == PointerDeviceKind.touch);
                     return;
                   }
+                  final tape = _tapeOn && _shape == ShapeTool.rectangle;
                   final brush = _highlighter || _shape != ShapeTool.freehand && _activeDrawTool == null ? null : Brushes.byId(_brush);
                   final brushWidth = brush?.widthScale ?? 1.0;
                   // a line begins: the layer of the line being drawn is there on every page already and paints it at the next tick,
@@ -852,7 +877,9 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   final quiet = _writesQuietly;
                   void begin() {
                     _currentActiveStroke = DrawingStroke(
-                      color: _highlighter
+                      color: tape
+                          ? studyTapeColor
+                          : _highlighter
                           ? _selectedPenColor.withValues(
                               alpha: _highlighterOpacity,
                             )
@@ -860,10 +887,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       width: _highlighter ? _highlighterWidth : _strokeWidth * brushWidth,
                       points: [event.localPosition],
                       author: _authorship.current,
-                      dash: _shape == ShapeTool.freehand ? StrokeDash.solid : _shapeDash,
-                      fill: _shape == ShapeTool.freehand ? null : _shapeFill,
-                      gradient: _shape == ShapeTool.freehand ? null : _shapeGradient,
-                      brush: brush?.id ?? penBrushId,
+                      dash: _shape == ShapeTool.freehand || tape ? StrokeDash.solid : _shapeDash,
+                      fill: tape ? studyTapeColor : _shape == ShapeTool.freehand ? null : _shapeFill,
+                      gradient: _shape == ShapeTool.freehand || tape ? null : _shapeGradient,
+                      brush: tape ? tapeBrushId : brush?.id ?? penBrushId,
                       layer: _drawingLayer.id,
                     );
                     // a pen that can tell how hard it presses: the line is thicker where it pressed harder
@@ -874,6 +901,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     // (a line begun beside the edge of a ruler begins on it)
                     if (_snapper != null && _snapper!.following) _currentActiveStroke!.points[0] = _snapper!.apply(event.localPosition).point;
                     _startSymmetry(_currentActiveStroke!, _symmetryCentre(pageHeight));
+                    _startPredictor(event, pressure);
+                    _startFastInk(event, pressure);
                     _shapeStart = event.localPosition;
                     _connectFrom = _connecting ? _connectHitAt(pageIndex, event.localPosition) : null;
                     _connectOver = null;
@@ -911,6 +940,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   if (_erasesWith(event)) {
                     if (_currentActiveStroke != null) {
                       _currentActiveStroke = null;
+                      _predictor = null;
+                      _endFastInk();
                       _inkTick.value++; // (its layer shows it no more)
                     }
                     return _eraseAt(pageIndex, event.localPosition);
@@ -935,6 +966,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     if (_shape == ShapeTool.freehand) {
                       // (with the stabiliser the line trails the pen on a string, and a wobble of the pen inside it shows nothing)
                       final at = _stabiliser == null ? event.localPosition : _stabiliser!.follow(event.localPosition);
+                      _predictor?.add(event.localPosition, event.timeStamp, pressure: _lastPressure);
                       // a point closer than about half a pixel to the last one shows nothing new
                       if (at == null) return;
                       final guided = _guided(stroke, at,); // (along the edge of a ruler, or the way of a perspective drawing)
@@ -961,6 +993,15 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                 },
                 onPointerUp: (event) {
+                  final linkTap = _inkLinkTap;
+                  if (linkTap != null && linkTap.pointer == event.pointer) {
+                    _inkLinkTap = null;
+                    final link = _inkLinkAtPoint(linkTap.page, linkTap.at);
+                    if (link != null && (event.localPosition - linkTap.at).distance < 10 && DateTime.now().difference(linkTap.time) < const Duration(milliseconds: 400)) {
+                      unawaited(_openInkLink(link));
+                      return;
+                    }
+                  }
                   if (event.kind == PointerDeviceKind.touch && _touchGesture) return;
                   if (event.pointer == _pickPointer) {
                     _stylusDown = false;
@@ -979,6 +1020,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                   final stroke = _currentActiveStroke;
                   _currentActiveStroke = null;
+                  _predictor = null;
+                  _endFastInk();
                   final copies = _symmetryCopies; // (the repeats of the line join the page with it, or are dropped with it)
                   _symmetryCopies = [];
                   if (stroke != null && _stabiliser != null && _shape == ShapeTool.freehand && _travel >= 6) {
@@ -1047,6 +1090,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         () => _strokesPerPage.putIfAbsent(pageIndex, () => []).add(stroke),
                       ));
                       quiet = _writesQuietly && nothingSelected && copies.isEmpty;
+                    } else if (stroke != null && isTapeBrush(stroke.brush)) {
+                      // a drag with the tape tool lays a strip (a tap peels the tape under it back, or puts it on again)
+                      _strokesPerPage[pageIndex]?.remove(stroke);
+                      _tapeUp(pageIndex, stroke, tap);
                     } else if (stroke != null && tap && _connecting && _connectFrom != null && _connectFrom!.anchor != Anchor.auto) {
                       // a tap on the dot of a side of an item: a new box grows out of it
                       _strokesPerPage[pageIndex]?.remove(stroke);
@@ -1155,6 +1202,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     ));
                   }
                   _currentActiveStroke = null;
+                  _predictor = null;
+                  _endFastInk();
                   _inkTick.value++; // (see the lifting of the pen)
                   _lassoPath = null;
                   _draggingStroke = false;

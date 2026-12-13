@@ -7,10 +7,12 @@ import 'bezier.dart';
 import 'brush.dart';
 import 'connector.dart';
 import 'gradient.dart';
+import 'ink_link.dart';
 import 'stroke_label.dart';
 import 'rich_text.dart';
 
 export 'brush.dart' show penBrushId, rollerBrushId, Brushes;
+export 'study_tape.dart';
 
 /// The group of something that is in none.
 const String noGroup = '';
@@ -352,6 +354,14 @@ class DrawingStroke {
   }
   StrokeLabel? _label;
 
+  /// Where a tap on the ink goes (see `ink_link.dart`): the lassoed writing that was made a link. Null: none.
+  InkLink? get inkLink => _inkLink;
+  set inkLink(InkLink? v) {
+    if (v != _inkLink) _version++; // (the value is taken even when it is equal: equal is not always the same, see StrokeLink)
+    _inkLink = v;
+  }
+  InkLink? _inkLink;
+
   DrawingStroke({
     String? id,
     required Color color,
@@ -368,6 +378,7 @@ class DrawingStroke {
     CurvedPath? curve,
     FillGradient? gradient,
     StrokeLabel? label,
+    InkLink? inkLink,
   })  : id = id ?? newElementId(),
         points = StrokePoints.of(points),
         _color = color,
@@ -382,7 +393,8 @@ class DrawingStroke {
         _group = group,
         _curve = curve,
         _gradient = gradient,
-        _label = label;
+        _label = label,
+        _inkLink = inkLink;
 
   /// Whether the line comes back to where it began, so that it has an inside to fill.
   bool get isClosed => points.length >= 4 && (points.first - points.last).distance <= math.max(6, width * 1.5);
@@ -402,6 +414,7 @@ class DrawingStroke {
         curve: curve?.copy(),
         gradient: gradient,
         label: label,
+        inkLink: inkLink,
       );
 
   /// A cheap fingerprint of the stroke, read for every stroke of every page at each build and save: which stroke it is, the number of

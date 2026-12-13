@@ -1,4 +1,6 @@
+import '../widgets/delete_rule.dart';
 
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../widgets/paper.dart';
 import 'package:file_picker/file_picker.dart';
@@ -75,7 +77,7 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
     } on ManifestException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': e.message}))));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': e}))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not install it: {error}', {'error': userMessage(e)}))));
     }
   }
 
@@ -248,7 +250,9 @@ class _ExtensionSettingsState extends State<ExtensionSettings> {
             ),
           Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: TextButton.icon(key: ValueKey('extension-remove-${m.id}'), onPressed: () => service.remove(m.id), icon: const Icon(Symbols.delete_outline, size: 18), label: const Text('Remove')),
+            child: TextButton.icon(key: ValueKey('extension-remove-${m.id}'), onPressed: () async {
+              if (await confirmDelete(context, title: tr('Remove {name}?', {'name': m.name}), body: tr('Its settings and permissions are removed with it.'), verb: tr('Remove extension'))) await service.remove(m.id);
+            }, icon: const Icon(Symbols.delete_outline, size: 18), label: const Text('Remove')),
           ),
         ],
       ),

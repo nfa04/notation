@@ -1,3 +1,5 @@
+import '../widgets/delete_rule.dart';
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import '../l10n/language.dart';
@@ -20,6 +22,9 @@ import '../style/calendar_style.dart';
 import '../style/style_dialog.dart';
 import '../style/style_service.dart';
 import '../style/styled_box.dart';
+import '../app_services.dart';
+import '../review/timetable.dart';
+import 'timetable_screen.dart';
 import 'calendar_customize_screen.dart';
 import 'caldav_settings_screen.dart';
 import 'week_view.dart';
@@ -56,11 +61,20 @@ class CalendarView extends StatefulWidget {
   /// The app's own calendars; null: only the calendars of a server, the phone and subscribed ones are shown.
   final EventRepository? local;
 
-  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders});
+  /// The app's services, for the timetable of the courses (shown as a read-only layer, with "Add to my calendar"); null: no timetable.
+  final AppServices? app;
+
+  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders, this.app});
 
   @override
   State<CalendarView> createState() => _CalendarViewState();
 }
+
+/// The calendar key of the events of the timetable layer (followed by the course's folder id).
+const timetableKeyPrefix = 'timetable:';
+
+/// Whether the timetable layer is shown in the calendar ('0': hidden). A setting of this device (it is not synced).
+const timetableLayerKey = 'calendar_timetable_layer';
 
 String _formatDay(DateTime d) => tr('{weekday}, {day} {month} {year}',
     {'weekday': weekdayName(d.weekday), 'day': d.day, 'month': monthName(d.month), 'year': d.year});
@@ -97,6 +111,8 @@ class _CalendarViewState extends State<CalendarView> {
     _caldav?.addListener(_onServiceChanged);
     widget.device?.addListener(_loadEvents);
     widget.ics?.addListener(_loadEvents);
+    widget.app?.timetable?.addListener(_loadEvents);
+    unawaited(_readTimetableLayer());
     _localLive = widget.local?.changes.listen((_) {
       if (mounted) _loadEvents();
     });
@@ -122,6 +138,7 @@ class _CalendarViewState extends State<CalendarView> {
     _caldav?.removeListener(_onServiceChanged);
     widget.device?.removeListener(_loadEvents);
     widget.ics?.removeListener(_loadEvents);
+    widget.app?.timetable?.removeListener(_loadEvents);
     _style.removeListener(_onStyleChanged);
     _newTask.dispose();
     super.dispose();
@@ -238,6 +255,7 @@ class _CalendarViewState extends State<CalendarView> {
       if (device != null) device.events(from, to),
       if (widget.ics != null) widget.ics!.events(from, to),
       if (widget.local != null) _localEvents(from, to),
+      if (widget.app?.timetable != null && _showTimetable) Future.value(_timetableEvents(from, to)),
     ]);
     List<DayEvent> merge(List<DayEvent> served, List<List<DayEvent>> rest) =>
         [...served, for (final l in rest) ...l]..sort((a, b) => a.start.compareTo(b.start));
@@ -253,6 +271,63 @@ class _CalendarViewState extends State<CalendarView> {
     if (mounted && token == _loadToken) setState(() => _events = [for (final e in events) if (!_isMirrorOf(e)) e]);
     _loadWritable();
   }
+
+  bool _showTimetable = true;
+
+  Future<void> _readTimetableLayer() async {
+    final saved = await widget.app?.timetable?.settings.get(timetableLayerKey);
+    if (saved == '0' && mounted) {
+      _showTimetable = false;
+      unawaited(_loadEvents());
+    }
+  }
+
+  Future<void> _toggleTimetableLayer() async {
+    setState(() => _showTimetable = !_showTimetable);
+    unawaited(widget.app!.timetable!.settings.set(timetableLayerKey, _showTimetable ? '1' : '0'));
+    await _loadEvents();
+  }
+
+  /// The slots of the courses' timetables in [from, to) as events of the read-only "Timetable" layer.
+  List<DayEvent> _timetableEvents(DateTime from, DateTime to) {
+    final table = widget.app!.timetable!;
+    return [
+      for (final o in table.occurrencesIn(from, to))
+        DayEvent(
+          title: table.nameOf(o.folderId).isEmpty ? tr(o.slot.kind.label) : '${table.nameOf(o.folderId)} · ${tr(o.slot.kind.label)}',
+          start: o.start,
+          end: o.end,
+          allDay: false,
+          calendarName: tr('Timetable'),
+          calendarKey: '$timetableKeyPrefix${o.folderId}',
+          uid: o.slot.id,
+          location: o.slot.room,
+        ),
+    ];
+  }
+
+  /// Writes the slots of [t] into one of the writable calendars as repeating events (the one the person picks when there are several).
+  Future<void> _addTimetable(Timetable t, String course) async {
+    if (_writable.isEmpty) return;
+    var target = _writable.first;
+    if (_writable.length > 1) {
+      final picked = await showDialog<CalendarInfo>(
+        context: context,
+        builder: (context) => SimpleDialog(title: const Text('Which calendar?'), children: [
+          for (final c in _writable) SimpleDialogOption(key: ValueKey('timetable-target-${c.key}'), onPressed: () => Navigator.pop(context, c), child: Text.verbatim(c.name)),
+        ]),
+      );
+      if (picked == null) return;
+      target = picked;
+    }
+    final now = DateTime.now();
+    for (final e in calendarEventsOf(t, course, DateTime(now.year, now.month, now.day))) {
+      await _writeNew(target, e);
+    }
+    _loadEvents(revalidate: true);
+  }
+
+  Future<void> _openTimetable() => openTimetable(context, widget.app!, addToCalendar: _writable.isEmpty ? null : _addTimetable);
 
   /// The events of the app's own calendars in [from, to) as the list shows them, repeats expanded.
   Future<List<DayEvent>> _localEvents(DateTime from, DateTime to) async {
@@ -439,7 +514,7 @@ class _CalendarViewState extends State<CalendarView> {
     try {
       await action();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim('$e')));
+      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
     await _reload();
     _scheduleSync();
@@ -524,6 +599,14 @@ class _CalendarViewState extends State<CalendarView> {
               tooltip: tr('Put tasks on a calendar'),
               onPressed: () => mirrorDialog(context, widget.mirror!),
             ),
+          if (widget.app?.timetable != null)
+            IconButton(
+              key: const ValueKey('timetable-layer-toggle'),
+              icon: Icon(_showTimetable ? Symbols.visibility : Symbols.visibility_off),
+              tooltip: tr(_showTimetable ? 'Hide the timetable' : 'Show the timetable'),
+              onPressed: _toggleTimetableLayer,
+            ),
+          if (widget.app?.timetable != null) IconButton(key: const ValueKey('open-timetable'), icon: const Icon(Symbols.calendar_view_week), tooltip: tr('Timetable'), onPressed: _openTimetable),
           IconButton(
             icon: const Icon(Symbols.palette),
             tooltip: tr('Make it cute'),
@@ -588,6 +671,8 @@ class _CalendarViewState extends State<CalendarView> {
           onSelected: (action) => action(),
           itemBuilder: (_) => [
             if (widget.mirror != null) PopupMenuItem(value: () => mirrorDialog(context, widget.mirror!), child: Text(tr('Put tasks on a calendar'))),
+            if (widget.app?.timetable != null) PopupMenuItem(value: _openTimetable, child: Text(tr('Timetable'))),
+            if (widget.app?.timetable != null) PopupMenuItem(value: _toggleTimetableLayer, child: Text(tr(_showTimetable ? 'Hide the timetable' : 'Show the timetable'))),
             PopupMenuItem(value: _openCustomize, child: Text(tr('Make it cute'))),
             if (_caldav != null) PopupMenuItem(value: _openSettings, child: Text(tr('Calendar sync settings'))),
           ],
@@ -1006,6 +1091,17 @@ class _CalendarViewState extends State<CalendarView> {
           ],
         ]),
         actions: [
+          if (e.calendarKey.startsWith(timetableKeyPrefix) && widget.app?.timetable != null)
+            TextButton(
+              key: const ValueKey('event-lecture-note'),
+              onPressed: () {
+                final app = widget.app!;
+                final o = app.timetable!.occurrenceAt(e.calendarKey.substring(timetableKeyPrefix.length), e.uid, e.start);
+                Navigator.pop(context, false);
+                if (o != null) openLectureNote(app.repository, app.navigation, app.timetable!, o, templates: lectureTemplates(app));
+              },
+              child: const Text("Open today's lecture note"),
+            ),
           if (canEdit)
             TextButton(
               key: const ValueKey('event-edit'),
@@ -1095,7 +1191,7 @@ class _CalendarViewState extends State<CalendarView> {
               IconButton(
                 icon: const Icon(Symbols.delete_outline, size: 20),
                 tooltip: tr('Delete'),
-                onPressed: () => _run(() => _repo.deleteTask(t.id)),
+                onPressed: () => deleteWithUndo(context, message: tr('To-do deleted'), remove: () => _run(() => _repo.trashTask(t.id)), restore: () => _run(() => _repo.restoreTask(t.id))),
               ),
             ]),
           ),

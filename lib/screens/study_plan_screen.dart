@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
@@ -434,7 +435,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       });
       if (mounted) setState(() => _e = _e.copyWith(units: r.units, progress: r.progress));
     } catch (err) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim('$err'.replaceFirst('Bad state: ', ''))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(err))));
     } finally {
       if (mounted) {
         setState(() {
@@ -470,7 +471,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
             : tr('Made for {parts} and {cards}.', {'parts': trCount(r.units, '{n} part', '{n} parts'), 'cards': trCount(r.cards, '{n} new flashcard', '{n} new flashcards')});
       });
     } catch (err) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim('$err'.replaceFirst('Bad state: ', ''))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(err))));
     } finally {
       if (mounted) {
         setState(() {

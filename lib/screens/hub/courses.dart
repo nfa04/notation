@@ -128,7 +128,7 @@ class _ManageCoursesScreenState extends State<ManageCoursesScreen> {
           (
             key: 'hub-manage-new',
             icon: Symbols.add,
-            label: tr('New course…'),
+            label: tr('New course...'),
             onPressed: () async {
               await newCourse(context, widget.repository, widget.courses);
               await _load();

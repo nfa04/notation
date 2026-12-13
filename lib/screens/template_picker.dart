@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -23,7 +24,7 @@ Future<String?> newNoteFromTemplate(BuildContext context, TemplateService templa
     if (id == null) messenger.showSnackBar(SnackBar(content: Text('That template could not be opened')));
     return id;
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the note: {error}', {'error': e}))));
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the note: {error}', {'error': userMessage(e)}))));
     return null;
   }
 }
@@ -94,7 +95,7 @@ class _TemplateDialogState extends State<_TemplateDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final shown = [for (final t in widget.templates.builtIn) if (_matches(t)) t];
+    final shown = [for (final t in widget.templates.shown) if (_matches(t)) t];
     Widget heading(String text) => Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text.verbatim(text, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.bold)));
     return PlatformAlertDialog(
       title: const Text('New note from a template'),

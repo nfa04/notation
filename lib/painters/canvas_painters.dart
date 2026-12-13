@@ -229,6 +229,11 @@ void paintStrokes(Canvas canvas, Iterable<DrawingStroke> strokes, double pressur
       labelled = null;
     }
     if (identical(stroke, skip) || stroke.points.length < 2) continue;
+    if (isTapeBrush(stroke.brush)) {
+      flush();
+      paintStudyTape(canvas, stroke);
+      continue;
+    }
     if (stroke.label != null) labelled = stroke;
     final plain = stroke.color.a >= 1 && stroke.dash == StrokeDash.solid && stroke.fill == null;
     final shape = stroke.brush == penBrushId ? null : brushShape(stroke);
@@ -291,6 +296,29 @@ void paintStrokes(Canvas canvas, Iterable<DrawingStroke> strokes, double pressur
   }
   flush();
   if (labelled != null) paintLabel(canvas, labelled);
+}
+
+/// Draws a study tape: a strip that hides what is under it, with a torn-looking edge line; a tape that was peeled back is only a faint
+/// outline with a dashed edge, so that it can be found and put on again.
+void paintStudyTape(Canvas canvas, DrawingStroke tape) {
+  final r = tape.tapeArea;
+  if (r.isEmpty) return;
+  final rect = RRect.fromRectAndRadius(r, const Radius.circular(3));
+  if (tape.isPeeled) {
+    final edge = Paint()
+      ..color = tape.color.withValues(alpha: 0.8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawPath(dashed(Path()..addRRect(rect), StrokeDash.dashed, 1.5), edge);
+    return;
+  }
+  canvas.drawRRect(rect, Paint()..color = tape.color.withValues(alpha: 1));
+  canvas.drawRRect(
+      rect,
+      Paint()
+        ..color = const Color(0x33000000)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1);
 }
 
 /// Draws all of [shape], which a brush made of [stroke]: what is behind the line, the line itself, its layers, and then the shape of
@@ -783,12 +811,36 @@ class ActiveInkPainter extends CustomPainter {
   /// The lines drawn together with the one (its repeats, when drawing with symmetry).
   final List<DrawingStroke> Function()? alongside;
 
-  ActiveInkPainter(this.stroke, {required Listenable repaint, this.pressureSensitivity = 0.6, this.alongside}) : super(repaint: repaint);
+  /// Where the pen is expected to go next (see `ink_predictor.dart`), or null: painted as a continuation of the line, on a copy of it
+  /// that lives for this paint only. The line itself never gets these points.
+  final ({List<Offset> points, List<int>? pressures})? Function()? tail;
+
+  ActiveInkPainter(this.stroke, {required Listenable repaint, this.pressureSensitivity = 0.6, this.alongside, this.tail}) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = stroke();
-    if (s != null) paintStrokes(canvas, [s, ...?alongside?.call()], pressureSensitivity);
+    var s = stroke();
+    if (s == null) return;
+    final t = tail?.call();
+    if (t != null && t.points.isNotEmpty && s.points.isNotEmpty) s = withTail(s, t.points, t.pressures);
+    paintStrokes(canvas, [s, ...?alongside?.call()], pressureSensitivity);
+  }
+
+  /// A copy of [s] with [points] (and their [pressures]) after its own; [s] is not touched.
+  static DrawingStroke withTail(DrawingStroke s, List<Offset> points, List<int>? pressures) {
+    final pr = s.pressures;
+    return DrawingStroke(
+      id: s.id,
+      color: s.color,
+      width: s.width,
+      points: [...s.points, ...points],
+      author: s.author,
+      dash: s.dash,
+      fill: s.fill,
+      pressures: pr == null ? null : [...pr, for (var i = 0; i < points.length; i++) pressures != null && i < pressures.length ? pressures[i] : (pr.isEmpty ? 128 : pr.last)],
+      brush: s.brush,
+      layer: s.layer,
+    );
   }
 
   @override

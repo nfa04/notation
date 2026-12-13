@@ -129,6 +129,19 @@ class DocumentToolbar extends StatelessWidget {
   /// [ToolColumns]), in place of lying along the bottom.
   final bool vertical;
 
+  /// On a phone: one row that scrolls sideways (the style and size, and the text formatting) above the keyboard, and buttons that open
+  /// the other groups in a sheet.
+  final bool phone;
+
+  /// The sheet of a phone: the groups that are less used (paragraph, lists and what can be put in, review) in place of the whole bar.
+  final bool sheet;
+
+  /// What stands before the row of a phone (the button of the note's other tools).
+  final Widget? leading;
+
+  /// The button that changes between the text view and the page view (a phone's row).
+  final Widget? viewButton;
+
   const DocumentToolbar(
       {super.key,
       required this.controller,
@@ -138,7 +151,15 @@ class DocumentToolbar extends StatelessWidget {
       this.onBibliography,
       this.onPicture,
       this.onImportWord,
-      this.vertical = false});
+      this.vertical = false,
+      this.phone = false,
+      this.sheet = false,
+      this.leading,
+      this.viewButton});
+
+  /// The same bar as the sheet of a phone.
+  DocumentToolbar asSheet() => DocumentToolbar(
+      controller: controller, onSolve: onSolve, onTable: onTable, onCite: onCite, onBibliography: onBibliography, onPicture: onPicture, onImportWord: onImportWord, phone: true, sheet: true);
 
   static const _sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
@@ -284,11 +305,15 @@ class DocumentToolbar extends StatelessWidget {
     final font = controller.attributeAt(AttributeType.font, sel.isCollapsed ? sel.start : sel.start + 1)?.value;
     final size = controller.attributeAt(AttributeType.size, sel.isCollapsed ? sel.start : sel.start + 1)?.value;
 
+    // (a finger needs 44 logical pixels to land in)
+    final finger = phone;
+    final fingerStyle = finger ? IconButton.styleFrom(minimumSize: const Size(44, 44), tapTargetSize: MaterialTapTargetSize.padded) : null;
     Widget button(IconData icon, String tooltip, VoidCallback? onPressed, {bool active = false, Key? key}) => IconButton(
           key: key,
           icon: Icon(icon, size: 20),
           tooltip: tr(tooltip),
-          visualDensity: VisualDensity.compact,
+          constraints: finger ? const BoxConstraints(minWidth: 44, minHeight: 44) : null,
+          visualDensity: finger ? VisualDensity.standard : VisualDensity.compact,
           isSelected: active,
           style: active ? IconButton.styleFrom(backgroundColor: scheme.secondaryContainer, foregroundColor: scheme.onSecondaryContainer) : null,
           onPressed: onPressed,
@@ -300,7 +325,7 @@ class DocumentToolbar extends StatelessWidget {
           onSelected: onSelected,
           itemBuilder: (_) => items,
           child: Padding(
-            padding: line ? const EdgeInsetsDirectional.fromSTEB(6, 6, 0, 6) : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            padding: line ? const EdgeInsetsDirectional.fromSTEB(6, 6, 0, 6) : EdgeInsets.symmetric(horizontal: 6, vertical: finger ? 13 : 10),
             child: Row(mainAxisSize: line ? MainAxisSize.max : MainAxisSize.min, children: [line ? Expanded(child: label) : label, Icon(Symbols.arrow_drop_down, size: line ? 16 : 18)]),
           ),
         );
@@ -308,6 +333,7 @@ class DocumentToolbar extends StatelessWidget {
         PopupMenuButton<Color?>(
           key: key,
           tooltip: tr(tooltip),
+          style: fingerStyle,
           icon: Icon(icon,
               size: 20,
               color: has(type)
@@ -445,6 +471,7 @@ class DocumentToolbar extends StatelessWidget {
       button(Symbols.horizontal_rule, 'Horizontal line', () => _edit(insertRule), key: const ValueKey('doc-rule')),
       PopupMenuButton<String>(
         key: const ValueKey('doc-insert'),
+        style: fingerStyle,
         tooltip: tr('Insert'),
         icon: const Icon(Symbols.add_box, size: 20),
         onSelected: (what) => _insert(context, what),
@@ -468,6 +495,7 @@ class DocumentToolbar extends StatelessWidget {
       if (tableAt(text, sel.start) != null)
         PopupMenuButton<TableAction>(
           key: const ValueKey('doc-table'),
+          style: fingerStyle,
           tooltip: tr('Change the table'),
           icon: Icon(Symbols.table_view, size: 20, color: scheme.primary),
           onSelected: (a) {
@@ -506,6 +534,7 @@ class DocumentToolbar extends StatelessWidget {
         }, active: (controller as LiveMarkdownController).suggesting, key: const ValueKey('doc-track')),
       PopupMenuButton<String>(
         key: const ValueKey('doc-changes'),
+        style: fingerStyle,
         tooltip: tr('Tracked changes'),
         enabled: hasTrackedChanges(text),
         icon: Icon(Symbols.rule, size: 20, color: hasTrackedChanges(text) ? null : scheme.onSurface.withValues(alpha: 0.38)),
@@ -520,6 +549,7 @@ class DocumentToolbar extends StatelessWidget {
       if (controller is LiveMarkdownController)
         PopupMenuButton<String>(
           key: const ValueKey('doc-view'),
+          style: fingerStyle,
           tooltip: tr('View'),
           icon: const Icon(Symbols.visibility, size: 20),
           onSelected: (what) {
@@ -550,6 +580,58 @@ class DocumentToolbar extends StatelessWidget {
     ];
     const lineDivider = Divider(height: 12, indent: 8, endIndent: 8);
 
+    if (phone) {
+      // the groups of tools, as the dividers cut them (the names, the text, the paragraph, lists and what can be put in, the solver
+      // when there is one, the review, the word count)
+      final parts = <List<Widget>>[[]];
+      for (final t in tools) {
+        identical(t, divider) ? parts.add([]) : parts.last.add(t);
+      }
+      final review = parts[onSolve != null ? 5 : 4];
+      final groups = <List<Widget>>[
+        [fontMenu, stylesButton, ...parts[2]],
+        [...parts[3], if (onSolve != null) ...parts[4]],
+        [...review, count],
+      ];
+      if (sheet) {
+        return ExcludeFocus(
+          child: SingleChildScrollView(
+            key: const ValueKey('doc-sheet'),
+            padding: const EdgeInsets.all(12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (i, group) in groups.indexed) ...[
+                if (i > 0) const Divider(),
+                Wrap(spacing: 2, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: group),
+              ],
+            ]),
+          ),
+        );
+      }
+      return ExcludeFocus(
+        child: Material(
+          key: const ValueKey('doc-phone-row'),
+          elevation: 6,
+          color: scheme.surfaceContainer,
+          child: SizedBox(
+            height: 52,
+            width: double.infinity,
+            child: Row(children: [
+              ?leading,
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(children: [styleMenu, sizeMenu, ...parts[1]]),
+                ),
+              ),
+              ?viewButton,
+              button(Symbols.more_horiz, 'More formatting: paragraph, lists, what can be put in the text, review', () => _openSheet(context), key: const ValueKey('doc-more')),
+            ]),
+          ),
+        ),
+      );
+    }
+
     // taps must not take the focus away from the text being written
     return ExcludeFocus(
       child: Material(
@@ -572,6 +654,13 @@ class DocumentToolbar extends StatelessWidget {
       ),
     );
   }
+
+  /// Opens the other groups of tools in a sheet; they follow the text (the tools that are on and the ones that are not), as the bar does.
+  void _openSheet(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(child: ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7), child: ListenableBuilder(listenable: controller, builder: (_, _) => asSheet()))),
+      );
 
   /// [physical]: the icon means left or right in the document, so it does not mirror.
   static Widget _item(IconData icon, String label, {bool physical = false}) =>

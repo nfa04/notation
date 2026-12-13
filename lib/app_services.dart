@@ -2,6 +2,8 @@ import 'ai/ai_service.dart';
 import 'ai/ai_switch.dart';
 import 'automations/automation_service.dart';
 import 'review/course.dart';
+import 'review/focus.dart';
+import 'review/timetable.dart';
 import 'review/mastery_repository.dart';
 import 'review/mock_paper.dart';
 import 'review/study_planner.dart';
@@ -200,6 +202,12 @@ class StudyServices {
   /// The weekly review; null: not offered.
   final WeeklyReviewService? review;
 
+  /// The focus timer and its log; null: not offered.
+  final FocusService? focus;
+
+  /// The weekly timetables of the courses; null: not offered.
+  final TimetableRepository? timetable;
+
   const StudyServices({
     this.cards,
     this.mastery,
@@ -207,6 +215,8 @@ class StudyServices {
     this.courses,
     this.papers,
     this.review,
+    this.focus,
+    this.timetable,
   });
 }
 
@@ -330,6 +340,8 @@ class AppServices {
     CourseRepository? courses,
     PaperReader? papers,
     WeeklyReviewService? review,
+    FocusService? focus,
+    TimetableRepository? timetable,
     EventRepository? events,
     required CalDavService caldav,
     required DeviceCalendarService device,
@@ -347,7 +359,7 @@ class AppServices {
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations),
           aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
-          studyServices: StudyServices(cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review),
+          studyServices: StudyServices(cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable),
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
           platformServices: PlatformServices(appTheme: appTheme, accessibility: accessibility, stylus: stylus, shortcuts: shortcuts, spell: spell, extensions: extensions),
           navigation: navigation,
@@ -401,6 +413,8 @@ class AppServices {
   CourseRepository? get courses => studyServices.courses;
   PaperReader? get papers => studyServices.papers;
   WeeklyReviewService? get review => studyServices.review;
+  FocusService? get focus => studyServices.focus;
+  TimetableRepository? get timetable => studyServices.timetable;
   EventRepository? get events => calendarServices.events;
   CalDavService get caldav => calendarServices.caldav;
   DeviceCalendarService get device => calendarServices.device;

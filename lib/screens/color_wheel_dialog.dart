@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../data/settings_repository.dart';
 import '../models/color_harmony.dart';
+import 'palette_library_dialog.dart';
 import '../style/platform_dialog.dart';
 
 /// Lets the user pick any colour on a hue/saturation wheel plus a brightness
@@ -14,8 +16,8 @@ Future<Color?> pickColorOnWheel(BuildContext context, Color initial) async => (a
 typedef WheelChoice = ({Color use, List<Color> keep});
 
 /// The wheel, also offering palettes (complementary, triadic, analogous) built on the colour; null if cancelled.
-Future<WheelChoice?> pickColorsOnWheel(BuildContext context, Color initial) =>
-    showDialog<WheelChoice>(context: context, builder: (_) => ColorWheelDialog(initial: initial));
+Future<WheelChoice?> pickColorsOnWheel(BuildContext context, Color initial, {SettingsRepository? settings, List<Color> penColours = const []}) =>
+    showDialog<WheelChoice>(context: context, builder: (_) => ColorWheelDialog(initial: initial, settings: settings, penColours: penColours));
 
 String harmonyName(Harmony h) => switch (h) {
   Harmony.complementary => tr('Complementary'),
@@ -27,7 +29,11 @@ String harmonyName(Harmony h) => switch (h) {
 class ColorWheelDialog extends StatefulWidget {
   final Color initial;
 
-  const ColorWheelDialog({super.key, required this.initial});
+  /// Where imported palettes are kept; null: the dialog has no "Palettes..." button. [penColours] are the colours added so far (for export).
+  final SettingsRepository? settings;
+  final List<Color> penColours;
+
+  const ColorWheelDialog({super.key, required this.initial, this.settings, this.penColours = const []});
 
   @override
   State<ColorWheelDialog> createState() => _ColorWheelDialogState();
@@ -63,7 +69,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
     final angle = _hsv.hue * math.pi / 180;
     final marker = Offset(r + math.cos(angle) * _hsv.saturation * r, r + math.sin(angle) * _hsv.saturation * r);
     return PlatformAlertDialog(
-      title: const Text('Pick a color'),
+      title: const Text('Pick a colour'),
       content: SizedBox(
         width: _size,
         child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -132,7 +138,7 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
                     onTap: () => setState(() => _hsv = HSVColor.fromColor(c)),
                     child: Semantics(
                       button: true,
-                      label: tr('Use this color'),
+                      label: tr('Use this colour'),
                       child: Container(
                         width: 40,
                         height: 40,
@@ -151,6 +157,15 @@ class _ColorWheelDialogState extends State<ColorWheelDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        if (widget.settings != null)
+          TextButton(
+            key: const ValueKey('palettes-button'),
+            onPressed: () async {
+              final picked = await showDialog<List<Color>>(context: context, builder: (_) => PaletteLibraryDialog(settings: widget.settings!, penColours: widget.penColours));
+              if (picked != null && picked.isNotEmpty && context.mounted) Navigator.pop<WheelChoice>(context, (use: picked.first, keep: picked));
+            },
+            child: Text(tr('Palettes...')),
+          ),
         if (_harmony != null)
           TextButton(
             key: const ValueKey('harmony-keep'),

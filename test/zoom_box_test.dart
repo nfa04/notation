@@ -102,6 +102,11 @@ void main() {
 
     Future<void> showStrip(WidgetTester tester) async {
       final toggle = find.byKey(const ValueKey('zoom-box-toggle'));
+      // (on a phone the rarely used tools are in the sheet of the drawing row)
+      if (toggle.evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('draw-more-sheet')));
+        await tester.pumpAndSettle();
+      }
       await tester.ensureVisible(toggle);
       await tester.pumpAndSettle();
       await tester.tap(toggle);

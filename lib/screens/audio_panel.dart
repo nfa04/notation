@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 
@@ -94,7 +95,7 @@ class _AudioPanelState extends State<AudioPanel> {
         await player.play(file.path, length: a.duration);
       }
     } catch (e) {
-      if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _problem = userMessage(e));
     }
   }
 
@@ -134,7 +135,7 @@ class _AudioPanelState extends State<AudioPanel> {
         if (mounted) setState(() => _making = (done, total));
       }, cancel);
     } catch (e) {
-      if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _problem = userMessage(e));
     }
     if (mounted) setState(() => _making = null);
   }

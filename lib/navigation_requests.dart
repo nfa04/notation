@@ -119,6 +119,27 @@ class NavigationRequests {
     if (!_fragmentController.isClosed) _fragmentController.add(noteId);
   }
 
+  // ---- offering to record a lecture
+
+  final Set<String> _recordingOffers = {};
+  late final StreamController<String> _offerController = StreamController<String>.broadcast();
+
+  /// The ids of the notes whose editor was asked to offer a recording (see [offerRecording]).
+  Stream<String> get recordingOffers => _offerController.stream;
+
+  /// Whether the editor of [noteId] was asked to offer a recording and has not yet.
+  bool recordingOffered(String noteId) => _recordingOffers.contains(noteId);
+
+  /// The editor made the offer (or cannot).
+  void recordingOfferDone(String noteId) => _recordingOffers.remove(noteId);
+
+  /// Asks the editor of [noteId] to offer to record the lecture: a message with a button, once the note is open. Nothing is recorded until
+  /// the person presses that button.
+  void offerRecording(String noteId) {
+    _recordingOffers.add(noteId);
+    if (!_offerController.isClosed) _offerController.add(noteId);
+  }
+
   ({String id, String title})? Function()? _activeNote;
 
   /// The note the person is writing in (the one that has the keyboard), or null.
@@ -163,5 +184,6 @@ class NavigationRequests {
   void dispose() {
     _controller.close();
     _fragmentController.close();
+    _offerController.close();
   }
 }

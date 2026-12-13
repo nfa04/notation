@@ -2,6 +2,7 @@ import '../widgets/paper.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/text.dart';
@@ -75,6 +76,37 @@ class StylusSettingsCard extends StatelessWidget {
           const SizedBox(height: 8),
           PenTestPad(settings: settings),
         ],
+        SwitchListTile.adaptive(
+          key: const ValueKey('stylus-predict'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Predict ink'),
+          subtitle: const Text('Shows the line a little ahead of the pen tip, so that it trails less. Only while the pen moves; nothing predicted is saved.'),
+          value: settings.predict,
+          onChanged: settings.setPredict,
+        ),
+        if (settings.predict)
+          Row(children: [
+            const Text('How far ahead'),
+            Expanded(
+              child: Slider.adaptive(
+                key: const ValueKey('stylus-predict-frames'),
+                value: settings.predictFrames,
+                max: 2,
+                divisions: 8,
+                label: '${settings.predictFrames}',
+                onChanged: settings.setPredictFrames,
+              ),
+            ),
+          ]),
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+          SwitchListTile.adaptive(
+            key: const ValueKey('stylus-fast-ink'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Fast ink on Android (test)'),
+            subtitle: const Text('The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.'),
+            value: settings.fastInk,
+            onChanged: settings.setFastInk,
+          ),
         const SizedBox(height: 4),
         _choice<BarrelAction>('Button on the side of the pen (held down)', 'stylus-barrel', BarrelAction.values, settings.barrel, (b) => b.label, settings.setBarrel),
         const SizedBox(height: 12),

@@ -40,11 +40,74 @@ extension _EditorLayers on _FixedPageNoteEditorState {
   /// [layer] in the stack. Asked at each paint, so that the layer that paints it is there before the line begins.
   DrawingStroke? _activeAt(int page, PageStacking? stacking, {int? layer}) {
     final s = _currentActiveStroke;
-    if (s == null) return null;
+    if (s == null || _fastInkLine) return null; // (the native front-buffered layer draws it: see _startFastInk)
     final strokes = _strokesPerPage[page];
     if (strokes == null || strokes.isEmpty || !identical(strokes.last, s)) return null;
     if (layer == null) return _activeInUsualPlace(stacking) ? s : null;
     return _layers.indexOf(s.layer) == layer ? s : null;
+  }
+
+  /// Begins guessing where the pen goes next, for a line of freehand writing with a stylus that nothing else shapes: the stabiliser, a
+  /// ruler or perspective guide and the repeats of symmetry all change where the line goes, so the guess would be wrong there.
+  void _startPredictor(PointerEvent event, double? pressure) {
+    _predictor = null;
+    final frames = widget.stylus?.effectivePredictFrames ?? 1.5;
+    final s = _currentActiveStroke;
+    if (frames <= 0 || s == null || event.kind != PointerDeviceKind.stylus || _shape != ShapeTool.freehand || _highlighter) return;
+    if (_stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
+    _predictor = InkPredictor(frames: frames, minSpeed: 60 / _pageScale)..add(event.localPosition, event.timeStamp, pressure: pressure);
+  }
+
+  /// Hands the line just begun to the native layer, when it can draw it as the Flutter path would: the plain round pen with a stylus,
+  /// freehand, no stabiliser, ruler or perspective guide, no symmetry, no tape, no extension tool. In every other case (and when
+  /// native says it cannot) nothing changes. Nothing is asked of native while the setting is off.
+  void _startFastInk(PointerEvent event, double? pressure) {
+    final s = _currentActiveStroke, settings = widget.stylus;
+    if (settings == null || !settings.fastInk || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (s == null || event.kind != PointerDeviceKind.stylus || _shape != ShapeTool.freehand || _highlighter || _tapeOn) return;
+    if (s.color.a < 1 || s.brush != penBrushId || _activeDrawTool != null || _stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
+    if (FastInk.available == null) {
+      unawaited(FastInk.check()); // (this line is the Flutter one; the next may be native)
+      return;
+    }
+    if (FastInk.available != true) return;
+    _fastInkLine = true;
+    _predictor = null;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final scale = _pageScale <= 0 ? 1.0 : _pageScale;
+    unawaited(FastInk.begin(
+      color: s.color,
+      width: s.width,
+      scale: scale,
+      pixelRatio: ratio,
+      sensitivity: pressure == null ? 0 : (settings.effectiveSensitivity),
+      curve: settings.curve,
+      tilt: settings.tilt,
+    ).then((ok) {
+      // (native cannot draw it after all: Flutter shows the line from here on)
+      if (!ok && _fastInkLine && identical(_currentActiveStroke, s)) {
+        _fastInkLine = false;
+        _inkTick.value++;
+      }
+    }));
+  }
+
+  /// The line is over (or dropped): native clears its drawing once Flutter has painted what the line became.
+  void _endFastInk() {
+    if (!_fastInkLine) return;
+    _fastInkLine = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(FastInk.end()));
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// What the painter of the line being drawn adds to it: the points the pen is expected to reach (never part of the line).
+  ({List<Offset> points, List<int>? pressures})? _inkTail() {
+    final p = _predictor, s = _currentActiveStroke;
+    if (p == null || s == null) return null;
+    final scale = _pageScale <= 0 ? 1.0 : _pageScale;
+    final guess = p.predict(maxLength: (s.width * 2).clamp(8 / scale, 20 / scale));
+    if (guess.isEmpty) return null;
+    return (points: [for (final g in guess) g.at], pressures: s.pressures == null ? null : [for (final g in guess) ((g.pressure ?? 0.5) * 255).round()]);
   }
 
   /// Whether a line can begin and end with no build of the editor: not when what is built depends on the line being drawn (the
@@ -80,7 +143,7 @@ extension _EditorLayers on _FixedPageNoteEditorState {
               child: IgnorePointer(
                 child: RepaintBoundary(
                   child: CustomPaint(
-                    painter: ActiveInkPainter(() => _activeAt(pageIndex, stacking, layer: part.layer), repaint: _inkTick, pressureSensitivity: sensitivity, alongside: () => _symmetryCopies),
+                    painter: ActiveInkPainter(() => _activeAt(pageIndex, stacking, layer: part.layer), repaint: _inkTick, pressureSensitivity: sensitivity, alongside: () => _symmetryCopies, tail: _inkTail),
                   ),
                 ),
               ),

@@ -169,6 +169,8 @@ extension _EditorZoom on _FixedPageNoteEditorState {
       }
     }
     _currentActiveStroke = null;
+    _predictor = null;
+    _endFastInk();
     _stabiliser = null;
     _snapper = null;
     _symmetryCopies = [];

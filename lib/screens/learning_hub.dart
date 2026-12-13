@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
+import '../nativeshare/native_share_service.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/repo_changes.dart';
@@ -77,6 +78,9 @@ class LearningHub extends StatefulWidget {
   /// What a practice exam can use besides the cards (see [startMockExam]).
   final ExamTools examTools;
 
+  /// Sharing with people, for sharing decks; null: not offered.
+  final NativeShareService? shares;
+
   const LearningHub({
     super.key,
     required this.repository,
@@ -96,6 +100,7 @@ class LearningHub extends StatefulWidget {
     this.onNewGraph,
     this.exams,
     this.examTools = const ExamTools(),
+    this.shares,
   });
 
   @override
@@ -216,8 +221,8 @@ class _LearningHubState extends State<LearningHub> {
             CheckedPopupMenuItem(key: const ValueKey('hub-filter-all'), value: 'all', checked: scope.course == null, child: Text(tr('All'))),
             for (final c in _named(scope)) CheckedPopupMenuItem(key: ValueKey('hub-filter-${c.id}'), value: 'c:${c.id}', checked: scope.courseId == c.id, child: Text.verbatim(c.name)),
             const PopupMenuDivider(),
-            PopupMenuItem(key: const ValueKey('hub-filter-new'), value: 'new', child: Text(tr('New course…'))),
-            PopupMenuItem(key: const ValueKey('hub-filter-manage'), value: 'manage', child: Text(tr('Manage courses…'))),
+            PopupMenuItem(key: const ValueKey('hub-filter-new'), value: 'new', child: Text(tr('New course...'))),
+            PopupMenuItem(key: const ValueKey('hub-filter-manage'), value: 'manage', child: Text(tr('Manage courses...'))),
           ],
           child: Chip(
             avatar: const Icon(Symbols.school, size: 18),
@@ -263,7 +268,7 @@ class _LearningHubState extends State<LearningHub> {
           title: const Text('Learning hub'),
           actions: [
             // (the filter below is only there with a course: the first one is made here)
-            if (courses != null && !hasCourses) IconButton(key: const ValueKey('hub-new-course'), tooltip: tr('New course…'), icon: const Icon(Symbols.school), onPressed: _newCourse),
+            if (courses != null && !hasCourses) IconButton(key: const ValueKey('hub-new-course'), tooltip: tr('New course...'), icon: const Icon(Symbols.school), onPressed: _newCourse),
           ],
           bottom: TabBar(
             key: const ValueKey('hub-tabs'),
@@ -295,7 +300,7 @@ class _LearningHubState extends State<LearningHub> {
             onShowTopicInGraph: widget.onShowTopicInGraph,
             defaultGraphId: widget.defaultGraphId,
             clock: widget.clock),
-        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt),
+        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt, shares: widget.shares),
         _HubTab.quizzes => HubQuizzesTab(repository: widget.repository, scope: scope, cards: widget.cards, courses: widget.courses, masteryLog: widget.masteryLog, graphs: widget.graphs, clock: widget.clock),
         _HubTab.exams => HubExamsTab(
             repository: widget.repository,

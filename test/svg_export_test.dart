@@ -135,7 +135,11 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('export-svg-button')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5)); // (the barrier closes the sheet)
+      await tester.pumpAndSettle();
 
       String? problem = 'not run';
       var done = false;

@@ -1,3 +1,5 @@
+import 'first_win_screen.dart';
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'window_close.dart';
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
@@ -16,6 +18,7 @@ import '../extensions/extension_doors.dart' show CommandPlace;
 import 'extension_commands.dart';
 import 'extension_dialogs.dart';
 import '../widgets/crash_banner.dart';
+import '../widgets/settings_link.dart';
 import '../util/error_log.dart';
 import '../mcp/mcp_service.dart' show McpActivity;
 import 'mcp_approval.dart';
@@ -145,7 +148,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// The places of the menu on the left, by the index the rest of the shell goes by (the calendar and the
   /// automations go when they are off; the graph and the assistant go with the AI).
   /// (3, the open note, is not among them: notes open as tabs, and on a phone from the dashboard, so it has no place of its own in the menu)
-  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_aiOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+  List<int> get _navItems => [0, 1, 6, if (_assistantOn) 9, if (_graphOn) 8, if (_f(Feature.calendar)) 2, if (_learnOn) 10, if (_f(Feature.automations)) 4, if (_extensionsOn) 11, 5];
+
+  /// Whether the graph has a place in the menu: with the AI, and when the person chose the assistant (a newcomer's basic tools leave it out;
+  /// the learning hub still opens graphs, see [_placeStays]).
+  bool get _graphOn => _aiOn && _f(Feature.assistant);
 
   /// Whether extensions have a place of their own in the menu (they do not run in the browser, on purpose).
   bool get _extensionsOn => _app.extensions != null && !kIsWeb;
@@ -162,6 +169,19 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// Whether the learning hub has a place in the menu: it holds the study plans and the cards.
   bool get _learnOn => _studyOn || _cardsOn;
+
+  /// What the first wins use (null where the app has no tool settings).
+  FirstWinDeps? get _firstWin => _app.features == null
+      ? null
+      : FirstWinDeps(
+          features: _app.features!,
+          repository: _app.repository,
+          cards: _cardsOn ? _app.cards : null,
+          handwriting: _aiOn && _f(Feature.handwriting) ? _app.handwriting : null,
+          math: _aiOn && _f(Feature.mathInk) ? _app.math : null,
+          onOpenNote: (id) => _go(index: 3, note: id),
+          onOpenLearning: _learnOn ? () => _go(index: 10) : null,
+        );
 
   /// Whether the assistant that answers from all notes is offered (its own place in the menu).
   bool get _assistantOn => _app.ai != null && _aiOn && _f(Feature.assistant);
@@ -421,7 +441,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   final ValueNotifier<String?> _focusedPane = ValueNotifier(_homeKey);
 
   /// New notes from templates (needs the note files, which it keeps templates in).
-  late final TemplateService? _templates = _app.noteFiles == null ? null : TemplateService(_app.repository, _app.noteFiles!, extra: _app.extensions == null ? null : () => extensionTemplates(_app.extensions!));
+  late final TemplateService? _templates = _app.noteFiles == null ? null : TemplateService(_app.repository, _app.noteFiles!, features: _app.features, extra: _app.extensions == null ? null : () => extensionTemplates(_app.extensions!));
 
   int _selectedNavIndex = 0;
 
@@ -965,7 +985,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         duration: const Duration(seconds: 10),
       ));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text.verbatim('$e'.replaceFirst('Bad state: ', ''))));
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
   }
 
@@ -1016,7 +1036,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       } catch (e) {
         messenger
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text.verbatim(tr('Could not open the shared note: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')})), duration: const Duration(seconds: 8)));
+          ..showSnackBar(SnackBar(content: Text.verbatim(tr('Could not open the shared note: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
       }
     } finally {
       _joining = false;
@@ -1177,6 +1197,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void dispose() {
     phoneNavItems.removeListener(_navChosen);
+    SettingsLinks.open = null;
     _mastery.dispose();
     _favouritesLive.dispose();
     _showFavourites.dispose();
@@ -1220,6 +1241,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       return id == null ? null : (id: id, title: _liveTitle(id) ?? _titles[id] ?? '');
     });
     _requests = _app.navigation.requests.listen(_onRequest);
+    SettingsLinks.open = (tab) {
+      SettingsScreen.jumpTo.value = tab;
+      _go(index: 5);
+    };
     _widgetData = WidgetData(_app.tasks)..start(); // (the home-screen widgets: phones only)
     if (kIsWeb) {
       _app.sync?.addListener(_markSignedIn);
@@ -1711,7 +1736,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             flashcards: false,
             title: tr('Ask your notes'),
             invitation: tr('Ask anything: the notes that fit your question are found first, then the passages in them that answer it.'),
-            suggestions: [tr('What did I write about deadlines?'), tr('Summarize my latest notes'), tr('Where did I note something about exams?')],
+            suggestions: [tr('What did I write about deadlines?'), tr('Summarise my latest notes'), tr('Where did I note something about exams?')],
             onOpenSource: _openAtPage,
             draft: _notesDraft,
           ),
@@ -1730,7 +1755,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           onOpen: _openFromSearch,
         );
       case 2:
-        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style);
+        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app);
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
         return LearningHub(
@@ -1749,6 +1774,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             onNewGraph: _aiOn ? () => _go(tab: _graphKey) : null,
             exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
             examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
+            shares: _app.collab?.nativeShares,
             onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 3:
         return const Center(child: Text('Open a note from the dashboard or create a new one.'));
@@ -1761,7 +1787,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         if (extensions == null) return const SizedBox.shrink();
         return ExtensionsPage(service: extensions, ai: _aiOn ? _app.ai : null, automations: _app.automations);
       case 5:
-        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id));
+        return SettingsScreen.fromServices(_app, onOpenNote: (id) => _go(index: 3, note: id), firstWin: _firstWin);
       case 0:
       default:
         return DashboardView(
@@ -1780,6 +1806,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           speech: _app.speech,
           cards: _cardsOn ? _app.cards : null,
           onOpenLearning: _learnOn ? () => _go(index: 10) : null,
+          firstWin: _firstWin,
           onCommands: _app.extensions == null ? null : _openCommands,
           onOpenFolders: () => _go(index: 1),
           reminders: _app.reminders,
@@ -2057,8 +2084,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           key: _editorKeys.putIfAbsent(id, () => GlobalKey()), // a different note gets a fresh editor
           authorship: _app.collab?.authorship ?? _app.profile?.authorship,
           noteId: id,
+          navigation: _app.navigation,
           repository: _app.repository,
           noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
+          publisher: _app.publisher,
           collab: _f(Feature.live) ? _app.collab : null,
           history: _f(Feature.history) ? _app.history : null,
           tags: _app.tags,
@@ -2093,6 +2122,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           readAloud: _reader,
           speech: _app.speech,
           cards: _app.cards,
+          masteryLog: _cardsOn ? _app.mastery : null,
           bookmarks: _app.bookmarks,
           links: _app.links,
           reminders: _app.reminders,

@@ -14,8 +14,10 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_pdf.dart';
 import '../markdown/math_images.dart';
+import '../markdown/pdf_text_fonts.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
+import '../models/ink_link.dart';
 import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
@@ -103,6 +105,7 @@ class PdfExportException implements Exception {
 /// [background] (page image for the rasterised export) was given.
 Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun run,
     {Uint8List? background, bool blank = false, bool skipEmpty = false, bool commentsAsAnnotations = false}) async {
+  await PdfTextFonts.load(); // (the text is set in embedded fonts, not the PDF standard ones)
   var highlights = scene.highlights[i] ?? [];
   // (what is on a hidden layer is left out)
   var boxes = (scene.textBoxes[i] ?? [])
@@ -139,9 +142,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
   }
   final documentPage = blank && scene.isDocumentPage(i);
   // Helvetica is not Flutter's font: leave room in case the text runs longer
-  final pageHeight = documentPage && scene.pageHeight(i) > scene.basePageHeight
-      ? scene.pageHeight(i) * 1.12
-      : scene.pageHeight(i);
+  final pageHeight = documentPage ? scene.basePageHeight : scene.pageHeight(i);
   if (!scene.alive()) return null;
   // formulas are drawn as pictures first (the PDF cannot typeset LaTeX)
   final host = scene.host(); // (without a place to draw them, formulas are written out as they are)
@@ -314,10 +315,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
             ),
           )),
   ];
-  return pw_widgets.Page(
-    pageFormat: pw.PdfPageFormat(scene.paperWidth, pageHeight),
-    margin: pw_widgets.EdgeInsets.zero,
-    build: (_) => pw_widgets.Stack(children: [
+  final under = <pw_widgets.Widget>[
       if (blank)
         pw_widgets.Positioned(
           left: 0,
@@ -356,17 +354,8 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
             },
           ),
         ),
-      if (documentPage)
-        pw_widgets.Positioned(
-          left: scene.marginLeft,
-          top: scene.marginTop,
-          child: pw_widgets.SizedBox(
-            width: scene.paperWidth -
-                scene.marginLeft - scene.marginRight,
-            child: markdownToPdf(scene.document, DocumentSheet.fontSize,
-                math: docMath, citations: scene.citationsOf(scene.document.text), bibliography: true),
-          ),
-        ),
+  ];
+  final over = <pw_widgets.Widget>[
       if (background != null)
         pw_widgets.Positioned(
           left: 0,
@@ -412,13 +401,39 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
             );
           }),
         ),
+      // handwriting that is a link to a web address is one in the PDF too (a link to a note or a page has nothing to point at there)
+      for (final (box, link) in inkLinkRects(strokes))
+        if (link.webAddress != null)
+          pw_widgets.Positioned(
+            left: box.left,
+            top: box.top,
+            child: pw_widgets.UrlLink(destination: link.webAddress.toString(), child: pw_widgets.SizedBox(width: math.max(1, box.width), height: math.max(1, box.height))),
+          ),
       // (the parts that lie over those by their layers)
       for (final part in stacking.above) ...switch (part.kind) {
         StackKind.picture => picturesOf([for (final p in pictures) if (scene.layers.indexOf(p.$1.layer) == part.layer) p]),
         StackKind.ink => [strokesOf([for (final st in strokes) if (scene.layers.indexOf(st.layer) == part.layer) st])],
         StackKind.box => boxesOf([for (final b in boxes) if (scene.layers.indexOf(b.layer) == part.layer) b]),
       },
-    ]),
+  ];
+  if (documentPage) {
+    // (the written document is set in pages, as it is on the screen: what does not fit on one goes on the next; what is drawn on the
+    // page lies on the first)
+    return pw_widgets.MultiPage(
+      pageTheme: pw_widgets.PageTheme(
+        pageFormat: pw.PdfPageFormat(scene.paperWidth, pageHeight),
+        margin: pw_widgets.EdgeInsets.fromLTRB(scene.marginLeft, scene.marginTop, scene.marginRight, scene.marginBottom),
+        buildBackground: (_) => pw_widgets.FullPage(ignoreMargins: true, child: pw_widgets.Stack(children: under)),
+        buildForeground: (context) => context.pageNumber == 1 ? pw_widgets.FullPage(ignoreMargins: true, child: pw_widgets.Stack(children: over)) : pw_widgets.SizedBox(),
+      ),
+      build: (_) => markdownBlocksToPdf(scene.document, DocumentSheet.fontSize,
+          math: docMath, citations: scene.citationsOf(scene.document.text), bibliography: true),
+    );
+  }
+  return pw_widgets.Page(
+    pageFormat: pw.PdfPageFormat(scene.paperWidth, pageHeight),
+    margin: pw_widgets.EdgeInsets.zero,
+    build: (_) => pw_widgets.Stack(children: [...under, ...over]),
   );
 }
 

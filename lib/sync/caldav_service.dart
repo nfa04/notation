@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 
 import '../data/note_repository.dart';
@@ -480,7 +481,7 @@ class CalDavService extends ChangeNotifier {
     if (e is AuthenticationException) return tr('wrong user name or password.');
     if (e is CalDavException) return e.message;
     if (e is CalDavConnectError) return e.toString();
-    return '$e';
+    return userMessage(e);
   }
 
   /// A readable message for errors from [testConnection].

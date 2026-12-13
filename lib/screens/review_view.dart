@@ -9,6 +9,7 @@ import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../review/study_planner.dart';
+import '../review/vocabulary.dart';
 import 'card_editor.dart';
 import 'card_picture.dart';
 import 'occlusion_editor.dart';
@@ -61,6 +62,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
   int _total = 0, _done = 0, _waiting = 0;
   bool _flipped = false;
 
+  /// Whether vocabulary cards are answered by typing, and whether accents count when that is checked (see `vocabulary.dart`).
+  bool _typedVocabulary = true, _typedAccents = false;
+
   /// Counts every change of the card in front.
   int _turn = 0;
   final _answers = <Recall, int>{for (final r in Recall.values) r: 0};
@@ -72,6 +76,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   Future<void> _load() async {
+    final settings = widget.cards.settings;
+    if (settings != null) {
+      final typed = await settings.get(typedVocabularySetting), accents = await settings.get(typedAccentsSetting);
+      _typedVocabulary = typed != '0';
+      _typedAccents = accents == '1';
+    }
     await widget.cards.scheduler(); // (the buttons say when a card comes back at the retention set now)
     final ids = widget.cardIds;
     final due = ids != null
@@ -175,6 +185,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
       appBar: AppBar(
         title: const Text('Review cards'),
         actions: [
+          if (queue != null && widget.cards.settings != null && queue.any((c) => isVocabularyCard(c.card))) _typedMenu(),
           if (queue != null && queue.isNotEmpty && RegionCard.of(queue.first.card) != null)
             IconButton(
               key: const ValueKey('edit-occlusion'),
@@ -226,6 +237,26 @@ class _ReviewScreenState extends State<ReviewScreen> {
     );
   }
 
+  /// The choices for vocabulary cards: answer by typing, and whether accents have to be right.
+  Widget _typedMenu() => PopupMenuButton<String>(
+        key: const ValueKey('review-typed-menu'),
+        tooltip: tr('Typing the answers of vocabulary cards'),
+        icon: const Icon(Symbols.keyboard),
+        onSelected: (what) {
+          setState(() {
+            if (what == 'typed') _typedVocabulary = !_typedVocabulary;
+            if (what == 'accents') _typedAccents = !_typedAccents;
+          });
+          final settings = widget.cards.settings;
+          if (what == 'typed') unawaited(settings?.set(typedVocabularySetting, _typedVocabulary ? '1' : '0'));
+          if (what == 'accents') unawaited(settings?.set(typedAccentsSetting, _typedAccents ? '1' : '0'));
+        },
+        itemBuilder: (_) => [
+          CheckedPopupMenuItem(key: const ValueKey('review-typed'), value: 'typed', checked: _typedVocabulary, child: Text(tr('Type the answer'))),
+          CheckedPopupMenuItem(key: const ValueKey('review-typed-accents'), value: 'accents', checked: _typedAccents, enabled: _typedVocabulary, child: Text(tr('Accents have to be right'))),
+        ],
+      );
+
   Widget _card(BuildContext context, ReviewCard review) {
     final scheme = Theme.of(context).colorScheme;
     final now = _now();
@@ -238,6 +269,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
       picture: region == null ? null : (front) => front && region.reverse ? null : CardPicture(cards: widget.cards, region: region, front: front),
       flipped: _flipped,
       onFlip: () => setState(() => _flipped = !_flipped),
+      typedCheck: _typedVocabulary && isVocabularyCard(review.card) ? (typed) => answersMatch(typed, review.card.back, accents: _typedAccents) : null,
       onMove: _move,
       ratings: [
         for (final r in Recall.values)

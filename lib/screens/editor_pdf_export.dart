@@ -4,7 +4,8 @@ part of 'fixed_page_note_editor.dart';
 /// (its note in memory as a scene, the handwriting its reader has read ahead, the dialog and the messages).
 extension _PdfExport on _FixedPageNoteEditorState {
   /// The note as the exports read it: what is held in memory here, so that unsaved changes are in it.
-  ExportScene _exportScene() => ExportScene(
+  ExportScene _exportScene({StudyTapeInExport? tape}) => ExportScene(
+        studyTape: tape ?? (_exportTape ? StudyTapeInExport.hidden : StudyTapeInExport.none),
         noteId: widget.noteId,
         title: _titleController.text,
         isBlank: _isBlank,
@@ -42,33 +43,6 @@ extension _PdfExport on _FixedPageNoteEditorState {
         noHostMessage: 'the note was closed',
         alive: () => mounted,
         cards: _isBoard ? _boardCards : null,
-      );
-
-  /// The menu beside the PDF export button for a note whose PDFs have form fields: leave them fillable (the default) or flatten them.
-  Widget _pdfFormExportOptions() => ValueListenableBuilder<bool>(
-        valueListenable: _forms.hasFields,
-        builder: (context, has, _) => !has
-            ? const SizedBox.shrink()
-            : ValueListenableBuilder<bool>(
-                valueListenable: _forms.flatten,
-                builder: (context, flat, _) => PopupMenuButton<bool>(
-                  key: const ValueKey('export-pdf-options'),
-                  tooltip: tr('Options for the PDF export'),
-                  icon: const Icon(Symbols.tune, size: 20),
-                  onSelected: (_) => _forms.flatten.value = !flat,
-                  itemBuilder: (context) => [
-                    CheckedPopupMenuItem<bool>(
-                      key: const ValueKey('export-pdf-flatten'),
-                      value: true,
-                      checked: flat,
-                      child: Tooltip(
-                        message: tr('Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.'),
-                        child: Text(tr('Flatten form fields')),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
       );
 
   /// The text boxes that hold a comment some highlights belong to.
@@ -121,7 +95,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
       return;
     }
     final savePath = await saveWithDialog(
-      dialogTitle: 'Export PDF',
+      dialogTitle: 'Export as PDF',
       fileName: _isBlank
           ? '${_titleController.text.trim().isEmpty ? 'Note' : _titleController.text.trim()}.pdf'
           : 'Annotated_$_importedPdfName',
@@ -167,9 +141,9 @@ extension _PdfExport on _FixedPageNoteEditorState {
       // (a note closed meanwhile has nobody to tell)
       if (mounted) {
         _setLoadingPdf(false);
-        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': '$e'}))));
+        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': userMessage(e)}))));
       }
-      return '$e';
+      return userMessage(e);
     }
     return null;
   }

@@ -187,7 +187,7 @@ class _CardBrowserState extends State<CardBrowser> {
 
   /// Moves cards into another deck, one there is or a new one.
   Future<void> _move(List<String> ids) async {
-    final chosen = await pickDeck(context, title: tr('Move to a deck…'), decks: _targets, offerNew: true);
+    final chosen = await pickDeck(context, title: tr('Move to a deck...'), decks: _targets, offerNew: true);
     if (chosen == null || !mounted) return;
     final group = chosen.group ?? '${CardRepository.handPrefix}${await widget.cards.handDeck(chosen.name!, course: widget.scope.courseId)}';
     await widget.cards.moveCards(ids, group);
@@ -231,7 +231,7 @@ class _CardBrowserState extends State<CardBrowser> {
           const PopupMenuItem(key: ValueKey('card-edit'), value: 'edit', child: Text('Edit')),
           if (l.note != null && widget.onOpenNoteAt != null) const PopupMenuItem(key: ValueKey('card-open'), value: 'open', child: Text('Open note')),
           PopupMenuItem(key: const ValueKey('card-suspend'), value: 'suspend', child: Text(l.suspended ? 'Unsuspend' : 'Suspend')),
-          const PopupMenuItem(key: ValueKey('card-move'), value: 'move', child: Text('Move to a deck…')),
+          const PopupMenuItem(key: ValueKey('card-move'), value: 'move', child: Text('Move to a deck...')),
           const PopupMenuItem(key: ValueKey('card-delete'), value: 'delete', child: Text('Delete')),
         ],
       ),
@@ -273,7 +273,7 @@ class _CardBrowserState extends State<CardBrowser> {
                 tooltip: allSuspended ? tr('Unsuspend') : tr('Suspend'),
                 icon: Icon(allSuspended ? Symbols.play_circle : Symbols.pause_circle),
                 onPressed: () => _suspend(ids, !allSuspended)),
-            IconButton(key: const ValueKey('browser-move'), tooltip: tr('Move to a deck…'), icon: const Icon(Symbols.drive_file_move), onPressed: () => _move(ids)),
+            IconButton(key: const ValueKey('browser-move'), tooltip: tr('Move to a deck...'), icon: const Icon(Symbols.drive_file_move), onPressed: () => _move(ids)),
             IconButton(key: const ValueKey('browser-delete'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete), onPressed: () => _delete(ids)),
           ],
         ],

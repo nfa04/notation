@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -182,7 +183,7 @@ class SyncRun {
       }
     } catch (e) {
       syncDiag('meeting: failed with $e');
-      hub.problemText = '$e'.replaceFirst('Bad state: ', '');
+      hub.problemText = userMessage(e);
       if (state != null) state.problem = hub.problemText;
       if (peer != null) _failures[peer] = (_failures[peer] ?? 0) + 1;
     } finally {

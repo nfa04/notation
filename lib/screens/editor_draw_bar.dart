@@ -76,6 +76,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       if (bucket) {
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
       }
       if (clearLassoPath) _lassoPath = null;
     });
@@ -88,15 +89,13 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     final onionBack = int.tryParse(await widget.repository.settings.get('onion_back') ?? '');
     final onionNext = await widget.repository.settings.get('onion_next');
     final more = await widget.repository.settings.get('draw_bar_more');
+    final exportTape = await widget.repository.settings.get(exportStudyTapeSetting);
+    final pins = await widget.repository.settings.get('draw_phone_pins');
     final stabiliser = double.tryParse(
       await widget.repository.settings.get('stabiliser_strength') ?? '',
     );
-    final layout = _decodeToolbarLayout(
-      await widget.repository.settings.get('toolbar_layout'),
-    );
-    final profiles = decodeToolbarProfiles(
-      await widget.repository.settings.get('toolbar_profiles'),
-    );
+    final perDevice = await widget.repository.settings.get(toolbarScopeKey) == 'device';
+    final (layout, profiles) = await _readToolbars(perDevice);
     final savedMode = await widget.repository.settings.get('note_mode_${widget.noteId}');
     final penSeen = await widget.repository.settings.get('pen_seen');
     if (mounted) {
@@ -107,6 +106,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _modeWritten = savedMode;
         _modeSettingsRead = true;
         _applyStartMode();
+        _toolbarPerDevice = perDevice;
         _toolbarOrder = layout.top;
         _toolbarBottom = layout.bottom;
         _toolbarHidden = layout.hidden;
@@ -116,6 +116,8 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _straighten = straighten != '0';
         _straightenLooseness = looseness;
         _moreTools = more == '1';
+        _exportTape = exportTape == '1';
+        _phonePins = _decodePins(pins);
         _onionBack = (onionBack ?? 0).clamp(0, 3);
         _onionNext = onionNext == '1';
         _stabiliserStrength = (stabiliser ?? 0).clamp(0.0, 1.0);
@@ -123,8 +125,31 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     }
   }
 
+  /// The arrangement of the toolbars and the profiles as they are kept for the scope: this device's own, or the synced ones. A device
+  /// that has none of its own yet starts from the synced ones.
+  Future<(_ToolbarLayout, ({List<ToolbarProfile> profiles, String? active}))> _readToolbars(bool perDevice) async {
+    final settings = widget.repository.settings;
+    var layout = await settings.get(toolbarLayoutKey(perDevice: perDevice));
+    var profiles = await settings.get(toolbarProfilesKey(perDevice: perDevice));
+    if (perDevice && layout == null && profiles == null) {
+      layout = await settings.get(toolbarLayoutKey(perDevice: false));
+      profiles = await settings.get(toolbarProfilesKey(perDevice: false));
+    }
+    return (_decodeToolbarLayout(layout), decodeToolbarProfiles(profiles));
+  }
+
+  /// The ids of the tools pinned to the phone's row, null when none were chosen (or the saved text is unreadable).
+  static List<String>? _decodePins(String? saved) {
+    if (saved == null) return null;
+    try {
+      return [for (final id in jsonDecode(saved) as List) id as String];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _addCustomColor() async {
-    final choice = await pickColorsOnWheel(context, _selectedPenColor);
+    final choice = await pickColorsOnWheel(context, _selectedPenColor, settings: widget.repository.settings, penColours: _customColors);
     if (choice == null || !mounted) return;
     _tools.useColor(choice.use);
     setState(() {
@@ -193,8 +218,20 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       if (_stampsOpen && wide) ..._sidePanel('stamps', _stampsPanel(onClose: () => _panels.close(SidePanel.stamps))),
       if (_audioOpen && widget.audio != null && wide) ..._sidePanel('audio', _audioPanel(onClose: () => _panels.close(SidePanel.audio))),
     ];
+    // on a phone the drawing tools stand in a row below the page (upright) or in a slim column that scrolls (sideways), and the
+    // written document's formatting is a row above the keyboard
+    final phone = _phoneBars;
+    final size = MediaQuery.sizeOf(context);
+    final upright = phone && size.width < size.height;
+    final Widget? phoneRow = !phone
+        ? null
+        : draw && upright
+            ? ListenableBuilder(listenable: _tools, builder: (context, _) => _buildPhoneDrawRow())
+            : _documentBarAtSide
+                ? _documentPhoneRow()
+                : null;
     // (the bars slide in and out, so that the page does not jump aside)
-    return PageWithSideBars(
+    final bars = PageWithSideBars(
       pages: _focusGroup(5, pages),
       pagesDrop: _rulerExtent,
       pagesScale: () => _pageScale,
@@ -202,9 +239,13 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       panels: panelItems().isEmpty
           ? null
           : _focusGroup(6, Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: panelItems())),
-      first: draw ? _focusGroup(4, _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => _buildDrawToolBar()))) : null,
-      second: _documentBarAtSide ? _focusGroup(4, _beside(SteadyBar(child: _documentSideBar()))) : null,
+      first: !draw || (phone && upright)
+          ? null
+          : _focusGroup(4, _beside(ListenableBuilder(listenable: _tools, builder: (context, _) => phone ? _buildPhoneDrawColumn() : _buildDrawToolBar()))),
+      second: _documentBarAtSide && !phone ? _focusGroup(4, _beside(SteadyBar(child: _documentSideBar()))) : null,
     );
+    if (!phone) return bars;
+    return Column(children: [Expanded(child: bars), if (phoneRow != null) _focusGroup(4, phoneRow)]);
   }
 
   /// A bar at the side of the page, with the thin line between it and the page.
@@ -459,6 +500,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         };
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
         _lassoPath = null;
       }),
       itemBuilder: (context) => [
@@ -525,6 +567,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         _chosenDrawTool = null;
         _bucket = false;
         _gapTool = false;
+        _tapeTool = false;
         _lassoPath = null;
       }),
       itemBuilder: (context) => [
@@ -557,58 +600,105 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     );
   }
 
-  Widget _buildDrawToolBar() {
-    final colors = drawColors;
+  /// One colour of the palette: a tap draws in it, a long press takes an added one away.
+  Widget _colorSwatch(Color color) {
     final primary = Theme.of(context).colorScheme.primary;
+    final picked = !_erasing && !_lassoing && _selectedPenColor.toARGB32() == color.toARGB32();
+    return GestureDetector(
+      onLongPress: _customColors.any((c) => c.toARGB32() == color.toARGB32())
+          ? () => _removeCustomColor(color) // only added colours can go
+          : null,
+      onTap: () {
+        _leaveSpecialTools(bucket: false, clearLassoPath: false);
+        _tools.useColor(color);
+      },
+      child: Semantics(
+        button: true,
+        selected: picked,
+        label: tr('Pen colour: {color}', {'color': colorName(color)}),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: picked ? primary : Colors.transparent, width: 2)),
+          child: CircleAvatar(radius: 9, backgroundColor: color),
+        ),
+      ),
+    );
+  }
 
-    final tools = <Widget>[
-      if (_availableBrushes.length > 1) Center(heightFactor: 1, child: _brushButton()),
-      if (_on(Feature.highlighter))
-        Center(
-          heightFactor: 1,
-          child: IconButton.filledTonal(
+  /// The menu of line widths, with the dot that shows the width in use.
+  Widget _widthMenu() => PopupMenuButton<double>(
+        key: const ValueKey('stroke-size'),
+        tooltip: tr('Stroke Size'),
+        position: PopupMenuPosition.under,
+        icon: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6 + (_highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(1.5, 20.0),
+              height: 6 + (_highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(1.5, 20.0),
+              decoration: BoxDecoration(color: _selectedPenColor, shape: BoxShape.circle),
+            ),
+            const Icon(Symbols.arrow_drop_down, size: 16),
+          ],
+        ),
+        onSelected: (newWidth) => _tools.widthInUse = newWidth,
+        itemBuilder: (context) => [
+          if (_highlighter)
+            for (final (width, label) in _highlighterWidthOptions) PopupMenuItem(value: width, child: Text(label))
+          else
+            for (final (width, label) in _penWidthOptions) PopupMenuItem(value: width, child: Text(label)),
+          const PopupMenuDivider(),
+          _customWidthSlider(),
+        ],
+      );
+
+  /// The ordinary pen (what is left when nothing else is chosen): the phone's bar has a button for it.
+  Widget _penButton() => IconButton.filledTonal(
+        key: const ValueKey('pen-button'),
+        isSelected: !_erasing && !_lassoing && !_highlighter && _brush == penBrushId,
+        style: toggleToolStyle(context),
+        selectedIcon: const Icon(Symbols.edit, size: 20, fill: 1),
+        icon: const Icon(Symbols.edit, size: 20),
+        tooltip: tr('Pen'),
+        onPressed: () {
+          _leaveSpecialTools(clearLassoPath: false);
+          _tools.choose();
+        },
+      );
+
+  /// Every tool of the drawing bar by its id, in the order of the bar. Each is only built if its feature is on. The wide bar lays them
+  /// out in columns; the phone's bar pins some of them in a row and puts all of them in a sheet.
+  Map<String, Widget> _drawToolMap() => <String, Widget>{
+        if (_availableBrushes.length > 1) 'brush': _brushButton(),
+        if (_on(Feature.highlighter))
+          'highlighter': IconButton.filledTonal(
+            key: const ValueKey('highlighter-button'),
             isSelected: _highlighter,
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.border_color, size: 20, fill: 1),
             icon: const Icon(Symbols.border_color, size: 20),
-            tooltip: tr('Highlighter (see-through, in the chosen color)'),
+            tooltip: tr('Highlighter (see-through, in the chosen colour)'),
             onPressed: () {
               _leaveSpecialTools(clearLassoPath: false);
               _tools.toggleHighlighter();
             },
           ),
-        ),
-      if ((widget.extensions?.drawTools ?? const []).isNotEmpty)
-        Center(heightFactor: 1, child: _drawToolButton()),
-      if (_on(Feature.layers)) Center(heightFactor: 1, child: _layersButton()),
-      const SizedBox(height: 8),
-      const SizedBox(height: 8),
-      if (_on(Feature.shapes)) ...[
-        Center(heightFactor: 1, child: _shapeButton()),
-        Pop(
-          open: _shape != ShapeTool.freehand && !_erasing && !_lassoing,
-          child: Center(
-            heightFactor: 1,
-            child: IconButton(
-              key: const ValueKey('shape-style'),
-              tooltip: tr('Style of the shapes: line, dashes and fill'),
-              icon: Icon(
-                Symbols.format_color_fill,
-                size: 20,
-                color: _shapeFill ?? _selectedPenColor,
-              ),
-              onPressed: _chooseShapeStyle,
-            ),
+        if ((widget.extensions?.drawTools ?? const []).isNotEmpty) 'extension': _drawToolButton(),
+        if (_on(Feature.layers)) 'layers': _layersButton(),
+        if (_on(Feature.shapes)) ...{
+          'shape': _shapeButton(),
+          'shape-style': IconButton(
+            key: const ValueKey('shape-style'),
+            tooltip: tr('Style of the shapes: line, dashes and fill'),
+            icon: Icon(Symbols.format_color_fill, size: 20, color: _shapeFill ?? _selectedPenColor),
+            onPressed: _chooseShapeStyle,
           ),
-        ),
-        Pop(open: _connecting, child: Center(heightFactor: 1, child: _routeButton())),
-        const SizedBox(height: 8),
-      ],
-      Center(
-        heightFactor: 1,
-        child: IconButton.filledTonal(
+          'route': _routeButton(),
+        },
+        'eraser': IconButton.filledTonal(
           isSelected: _erasing,
-            style: toggleToolStyle(context),
+          style: toggleToolStyle(context),
           selectedIcon: const Icon(Symbols.auto_fix_normal, size: 20, fill: 1),
           icon: const Icon(Symbols.auto_fix_normal, size: 20),
           tooltip: tr('Eraser (drawings only)'),
@@ -617,108 +707,47 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             _tools.toggleEraser();
           },
         ),
-      ),
-      const SizedBox(height: 8),
-      const SizedBox(height: 8),
-      if (_on(Feature.lasso))
-        Center(
-          heightFactor: 1,
-          child: IconButton.filledTonal(
+        if (_on(Feature.lasso))
+          'lasso': IconButton.filledTonal(
             isSelected: _lassoing,
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.gesture, size: 20, fill: 1),
             icon: const Icon(Symbols.gesture, size: 20),
-            tooltip: tr(
-              'Lasso: draw around drawings, text boxes and pictures to select them',
-            ),
+            tooltip: tr('Lasso: draw around drawings, text boxes and pictures to select them'),
             onPressed: () {
               _leaveSpecialTools(clearLassoPath: _lassoing);
               _tools.toggleLasso();
             },
           ),
-        ),
-      const SizedBox(height: 8),
-      const ToolGroupDivider(width: 32, height: 24),
-      for (final color in [...colors, ..._customColors])
-        Center(
-          heightFactor: 1,
-          child: GestureDetector(
-            onLongPress:
-                _customColors.any((c) => c.toARGB32() == color.toARGB32())
-                ? () =>
-                      _removeCustomColor(color) // only added colours can go
-                : null,
-            onTap: () {
-              _leaveSpecialTools(bucket: false, clearLassoPath: false);
-              _tools.useColor(color);
-            },
-            child: Semantics(
-              button: true,
-              selected:
-                  !_erasing &&
-                  !_lassoing &&
-                  _selectedPenColor.toARGB32() == color.toARGB32(),
-              label: tr('Pen color: {color}', {'color': colorName(color)}),
-              child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 3),
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color:
-                        !_erasing &&
-                            !_lassoing &&
-                            _selectedPenColor.toARGB32() == color.toARGB32()
-                        ? primary
-                        : Colors.transparent,
-                    width: 2,
-                  ),
-                ),
-                child: CircleAvatar(radius: 9, backgroundColor: color),
-              ),
-            ),
-          ),
-        ),
-      Center(
-        heightFactor: 1,
-        child: IconButton(
+        'add-color': IconButton(
           icon: const Icon(Symbols.add_circle_outline, size: 22),
-          tooltip: tr('Add a color (hold an added color to remove it)'),
+          tooltip: tr('Add a colour (hold an added colour to remove it)'),
           onPressed: _addCustomColor,
         ),
-      ),
-      if (_on(Feature.colorPicker))
-        Center(
-          heightFactor: 1,
-          child: IconButton.filledTonal(
+        if (_on(Feature.colorPicker))
+          'eyedropper': IconButton.filledTonal(
             key: const ValueKey('eyedropper-button'),
             isSelected: _picking,
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.colorize, size: 20, fill: 1),
             icon: const Icon(Symbols.colorize, size: 20),
-            tooltip: tr('Eyedropper: touch anything on the page to draw in its color (I)'),
+            tooltip: tr('Eyedropper: touch anything on the page to draw in its colour (I)'),
             onPressed: _toggleEyedropper,
           ),
-        ),
-      if (_on(Feature.fillBucket)) ...[
-        Center(
-          heightFactor: 1,
-          child: IconButton.filledTonal(
+        if (_on(Feature.fillBucket)) ...{
+          'bucket': IconButton.filledTonal(
             key: const ValueKey('fill-bucket-button'),
             isSelected: _bucketOn,
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.format_color_fill, size: 20, fill: 1),
             icon: const Icon(Symbols.format_color_fill, size: 20),
-            tooltip: tr('Fill bucket: touch a closed area to fill it with the pen color (G)'),
+            tooltip: tr('Fill bucket: touch a closed area to fill it with the pen colour (G)'),
             onPressed: _toggleBucket,
           ),
-        ),
-        Pop(open: _bucketOn, child: Center(heightFactor: 1, child: _fillGapButton())),
-      ],
-      if (_on(Feature.insertSpace))
-        Center(
-          heightFactor: 1,
-          child: IconButton.filledTonal(
+          'bucket-gap': _fillGapButton(),
+        },
+        if (_on(Feature.insertSpace))
+          'space': IconButton.filledTonal(
             key: const ValueKey('insert-space-button'),
             isSelected: _gapOn,
             style: toggleToolStyle(context),
@@ -727,52 +756,295 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             tooltip: tr('Insert space: press on the page and drag down to push everything below down, or up to take space out (J)'),
             onPressed: _toggleGapTool,
           ),
-        ),
-      const ToolGroupDivider(width: 32, height: 24),
-      Center(
-        heightFactor: 1,
-        child: PopupMenuButton<double>(
-          tooltip: tr('Stroke Size'),
-          position: PopupMenuPosition.under,
-          icon: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width:
-                    6 +
-                    (_highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(
-                      1.5,
-                      20.0,
-                    ),
-                height:
-                    6 +
-                    (_highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(
-                      1.5,
-                      20.0,
-                    ),
-                decoration: BoxDecoration(
-                  color: _selectedPenColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const Icon(Symbols.arrow_drop_down, size: 16),
-            ],
+        if (_on(Feature.studyTape)) ...{
+          'tape': IconButton.filledTonal(
+            key: const ValueKey('study-tape-button'),
+            isSelected: _tapeOn,
+            style: toggleToolStyle(context),
+            selectedIcon: const Icon(Symbols.layers_clear, size: 20, fill: 1),
+            icon: const Icon(Symbols.layers_clear, size: 20),
+            tooltip: tr('Study tape: drag over an answer to hide it, tap the tape to peel it back'),
+            onPressed: _toggleTapeTool,
           ),
-          onSelected: (newWidth) => _tools.widthInUse = newWidth,
-          itemBuilder: (context) => [
-            if (_highlighter)
-              for (final (width, label) in _highlighterWidthOptions)
-                PopupMenuItem(value: width, child: Text(label))
-            else
-              for (final (width, label) in _penWidthOptions)
-                PopupMenuItem(value: width, child: Text(label)),
-            const PopupMenuDivider(),
-            _customWidthSlider(),
-          ],
+          'tape-menu': _tapeMenu(),
+        },
+        'width': _widthMenu(),
+        ..._rareDrawTools(),
+      };
+
+  /// The tools that come and go with what is chosen: whether they are there now, null for a tool that is always there.
+  bool? _drawToolComes(String id) => switch (id) {
+        'shape-style' => _shape != ShapeTool.freehand && !_erasing && !_lassoing,
+        'route' => _connecting,
+        'bucket-gap' => _bucketOn,
+        'tape-menu' => _tapeOn,
+        _ => null,
+      };
+
+  /// The tools of the "more" part of the bar (the wide bar folds them away until the person opens them).
+  Map<String, Widget> _rareDrawTools() => <String, Widget>{
+        'clear-page': IconButton(
+          key: const ValueKey('clear-page'),
+          icon: const Icon(Symbols.cleaning_services, size: 22),
+          tooltip: tr('Clear the drawings and highlights on this page'),
+          onPressed: _clearPage,
+        ),
+        if (_on(Feature.flipbook) && !_infinite) 'onion': _onionButton(),
+        if (!_infinite) 'zoom-box': _zoomBoxButton(),
+        if (_on(Feature.guides)) 'guides': _guidesButton(),
+        if (_on(Feature.stabiliser)) 'stabiliser': _stabiliserButton(),
+        if (_on(Feature.symmetry)) 'symmetry': _symmetryButton(),
+        if (_on(Feature.straighten))
+          'straighten': IconButton.filledTonal(
+            key: const ValueKey('straighten-toggle'),
+            isSelected: _straighten,
+            style: toggleToolStyle(context),
+            selectedIcon: const Icon(Symbols.show_chart, size: 20, fill: 1),
+            icon: const Icon(Symbols.show_chart, size: 20),
+            tooltip: tr(
+              _straighten
+                  ? 'Straight lines and shapes: on (lines drawn nearly straight are straightened, and drawings very close to a rectangle, ellipse, triangle or diamond become that shape)'
+                  : 'Straight lines and shapes: off',
+            ),
+            onPressed: () {
+              setState(() => _straighten = !_straighten);
+              widget.repository.settings.set('straighten_lines', _straighten ? '1' : '0');
+            },
+          ),
+        if (_on(Feature.plots))
+          'empty-plot': IconButton(
+            key: const ValueKey('empty-plot'),
+            icon: const Icon(Symbols.auto_graph, size: 22),
+            tooltip: tr('Place an empty plot to draw into'),
+            onPressed: _addEmptyPlot,
+          ),
+      };
+
+  /// The tools of the drawing bar that stand in a row on a phone until the person chooses others: the pen, the highlighter, the eraser
+  /// and the lasso, the colour and the width.
+  static const _defaultPhonePins = ['pen', 'highlighter', 'eraser', 'lasso', 'color', 'width'];
+
+  /// The tools that stand in the row of a phone, in their order (those the settings have switched off are left out).
+  List<String> _phonePinned(Map<String, Widget> tools) => [for (final id in _phonePins ?? _defaultPhonePins) if (id == 'pen' || id == 'color' || tools.containsKey(id)) id];
+
+  Future<void> _setPhonePins(List<String> pins) async {
+    setState(() => _phonePins = pins);
+    await widget.repository.settings.set('draw_phone_pins', jsonEncode(pins));
+  }
+
+  /// [tool] with the room of a finger.
+  Widget _phoneSized(Widget tool) => ConstrainedBox(constraints: const BoxConstraints(minWidth: 44, minHeight: 44), child: Center(child: tool));
+
+  /// The button of the colour in use that opens the palette (a phone has no room for the palette in a row).
+  Widget _colorOpener() => IconButton(
+        key: const ValueKey('color-opener'),
+        tooltip: tr('Pen colours'),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        icon: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(color: _selectedPenColor, shape: BoxShape.circle, border: Border.all(color: Theme.of(context).colorScheme.outline, width: 1.5)),
+        ),
+        onPressed: _openColorSheet,
+      );
+
+  List<Widget> _paletteForPhone(Map<String, Widget> tools) => [for (final c in [...drawColors, ..._customColors]) _phoneSized(_colorSwatch(c)), _phoneSized(tools['add-color']!)];
+
+  /// The palette, in a sheet over the page.
+  Future<void> _openColorSheet() => showModalBottomSheet<void>(
+        context: context,
+        builder: (sheet) => SafeArea(
+          child: ListenableBuilder(
+            listenable: _tools,
+            builder: (_, _) => Padding(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(key: const ValueKey('color-sheet'), alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: _paletteForPhone(_drawToolMap())),
+            ),
+          ),
+        ),
+      );
+
+  /// The sheet with every tool of the drawing bar, the palette and the widths; a tool can be pinned to the row (or taken off it) when
+  /// "Choose the tools in the row" is on.
+  Future<void> _openDrawSheet() async {
+    var choosing = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: StatefulBuilder(
+          builder: (sheet, setSheet) => ListenableBuilder(
+            listenable: _tools,
+            builder: (_, _) {
+              final tools = _drawToolMap();
+              final pinned = _phonePinned(tools);
+              final rare = _rareDrawTools();
+              Widget tile(String id, Widget tool) => Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      IgnorePointer(ignoring: choosing, child: _phoneSized(tool)),
+                      if (choosing)
+                        Positioned.fill(
+                          child: InkWell(
+                            key: ValueKey('pin-$id'),
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () {
+                              _setPhonePins(pinned.contains(id) ? ([...pinned]..remove(id)) : [...pinned, id]);
+                              setSheet(() {});
+                            },
+                            child: Align(alignment: Alignment.topRight, child: Icon(pinned.contains(id) ? Symbols.push_pin : Symbols.add_circle_outline, size: 14, fill: pinned.contains(id) ? 1 : 0)),
+                          ),
+                        ),
+                    ],
+                  );
+              bool shown(String id) => _drawToolComes(id) ?? true;
+              final main = ['pen', for (final k in tools.keys) if (!rare.containsKey(k) && k != 'add-color' && k != 'width' && shown(k)) k, 'width'];
+              return ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('draw-sheet'),
+                      padding: const EdgeInsets.all(12),
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          for (final id in main) tile(id, id == 'pen' ? _penButton() : tools[id]!),
+                          tile('color', _colorOpener()),
+                        ]),
+                        const Divider(),
+                        Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: _paletteForPhone(tools)),
+                        if (rare.isNotEmpty) ...[
+                          const Divider(),
+                          Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [for (final id in rare.keys) tile(id, tools[id]!)]),
+                        ],
+                      ]),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      key: const ValueKey('draw-sheet-choose'),
+                      onPressed: () => setSheet(() => choosing = !choosing),
+                      icon: Icon(choosing ? Symbols.check : Symbols.push_pin, size: 18),
+                      label: Text(tr(choosing ? 'Done' : 'Choose the tools in the row')),
+                    ),
+                  ),
+                ]),
+              );
+            },
+          ),
         ),
       ),
-      const SizedBox(height: 8),
-      const SizedBox(height: 8),
+    );
+  }
+
+  /// The drawing tools on a phone held upright: one row below the page (the pinned tools, scrolling sideways, and the button that
+  /// opens the sheet with all the others).
+  Widget _buildPhoneDrawRow() {
+    final tools = _drawToolMap();
+    return Material(
+      key: const ValueKey('draw-row'),
+      color: toolBarColor(context),
+      child: SizedBox(
+        height: 52,
+        child: Row(children: [
+          _noteToolsButton(),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              children: [
+                for (final id in _phonePinned(tools))
+                  if (id == 'pen')
+                    _phoneSized(_penButton())
+                  else if (id == 'color')
+                    _colorOpener()
+                  else if (_drawToolComes(id) ?? true)
+                    _phoneSized(tools[id]!),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('draw-more-sheet'),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            icon: const Icon(Symbols.more_horiz, size: 22),
+            tooltip: tr('More tools'),
+            onPressed: _openDrawSheet,
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// The drawing tools on a phone held sideways: one slim column at the side of the page that scrolls, with everything in it.
+  Widget _buildPhoneDrawColumn() {
+    final tools = _drawToolMap();
+    return Container(
+      key: const ValueKey('draw-column'),
+      decoration: BoxDecoration(color: toolBarColor(context), border: toolBarEdge(context, left: true)),
+      width: 56,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(children: [
+          _noteToolsButton(),
+          _phoneSized(_penButton()),
+          for (final id in tools.keys)
+            if (id != 'add-color' && id != 'width' && (_drawToolComes(id) ?? true)) _phoneSized(tools[id]!),
+          const ToolGroupDivider(width: 32, height: 12),
+          for (final c in [...drawColors, ..._customColors]) _phoneSized(_colorSwatch(c)),
+          _phoneSized(tools['add-color']!),
+          const ToolGroupDivider(width: 32, height: 12),
+          _phoneSized(tools['width']!),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildDrawToolBar() {
+    final all = _drawToolMap();
+    // (a tool that comes and goes folds in and out; the others stand as they are)
+    Widget? one(String id) {
+      final tool = all[id];
+      if (tool == null) return null;
+      final centred = Center(heightFactor: 1, child: tool);
+      final comes = _drawToolComes(id);
+      return comes == null ? centred : Pop(open: comes, child: centred);
+    }
+
+    Widget? rare(String id) => all[id] == null ? null : Pop(open: _moreTools, child: Center(heightFactor: 1, child: all[id]!));
+    const gap = SizedBox(height: 8);
+    final tools = <Widget>[
+      ?one('brush'),
+      ?one('highlighter'),
+      ?one('extension'),
+      ?one('layers'),
+      gap,
+      gap,
+      if (_on(Feature.shapes)) ...[
+        ?one('shape'),
+        ?one('shape-style'),
+        ?one('route'),
+        gap,
+      ],
+      ?one('eraser'),
+      gap,
+      gap,
+      ?one('lasso'),
+      gap,
+      const ToolGroupDivider(width: 32, height: 24),
+      for (final color in [...drawColors, ..._customColors]) Center(heightFactor: 1, child: _colorSwatch(color)),
+      ?one('add-color'),
+      ?one('eyedropper'),
+      ?one('bucket'),
+      ?one('bucket-gap'),
+      ?one('space'),
+      ?one('tape'),
+      ?one('tape-menu'),
+      const ToolGroupDivider(width: 32, height: 24),
+      ?one('width'),
+      gap,
+      gap,
       const ToolGroupDivider(width: 32, height: 24),
       Center(
         heightFactor: 1,
@@ -786,57 +1058,14 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           },
         ),
       ),
-      Pop(
-        open: _moreTools,
-        child: Center(
-          heightFactor: 1,
-          child: IconButton(
-            key: const ValueKey('clear-page'),
-            icon: const Icon(Symbols.cleaning_services, size: 22),
-            tooltip: tr('Clear the drawings and highlights on this page'),
-            onPressed: _clearPage,
-          ),
-        ),
-      ),
-      if (_on(Feature.flipbook) && !_infinite) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _onionButton())),
-      if (!_infinite) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _zoomBoxButton())),
-      if (_on(Feature.guides)) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _guidesButton())),
-      if (_on(Feature.stabiliser)) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _stabiliserButton())),
-      if (_on(Feature.symmetry)) Pop(open: _moreTools, child: Center(heightFactor: 1, child: _symmetryButton())),
-      if (_on(Feature.straighten))
-        Pop(open: _moreTools, child: Center(
-          heightFactor: 1,
-          child: IconButton.filledTonal(
-            key: const ValueKey('straighten-toggle'),
-            isSelected: _straighten,
-            style: toggleToolStyle(context),
-            selectedIcon: const Icon(Symbols.show_chart, size: 20, fill: 1),
-            icon: const Icon(Symbols.show_chart, size: 20),
-            tooltip: tr(
-              _straighten
-                  ? 'Straight lines and shapes: on (lines drawn nearly straight are straightened, and drawings very close to a rectangle, ellipse, triangle or diamond become that shape)'
-                  : 'Straight lines and shapes: off',
-            ),
-            onPressed: () {
-              setState(() => _straighten = !_straighten);
-              widget.repository.settings.set(
-                'straighten_lines',
-                _straighten ? '1' : '0',
-              );
-            },
-          ),
-        )),
-      if (_on(Feature.plots)) ...[
-        Pop(open: _moreTools, child: Center(
-          heightFactor: 1,
-          child: IconButton(
-            key: const ValueKey('empty-plot'),
-            icon: const Icon(Symbols.auto_graph, size: 22),
-            tooltip: tr('Place an empty plot to draw into'),
-            onPressed: _addEmptyPlot,
-          ),
-        )),
-      ],
+      ?rare('clear-page'),
+      ?rare('onion'),
+      ?rare('zoom-box'),
+      ?rare('guides'),
+      ?rare('stabiliser'),
+      ?rare('symmetry'),
+      ?rare('straighten'),
+      ?rare('empty-plot'),
     ];
     return Container(
       decoration: BoxDecoration(color: toolBarColor(context), border: toolBarEdge(context, left: true)),

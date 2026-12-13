@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -60,7 +61,7 @@ class RuleRunner {
         (result, steps, later) = await _hub.log.recorded(() => performRule(a, noteId: noteId, title: title, editor: editor, found: found, todo: todo, event: event, data: data));
       } catch (e, stack) {
         debugPrint('automation ${a.id} (${a.action.name}) failed for ${event.name}: $e\n$stack');
-        result = tr('Failed: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+        result = tr('Failed: {error}', {'error': userMessage(e)});
       }
       if (!later) _hub.log.record(a, result, noteId: noteId, title: title, steps: steps);
       if (noteId != null && onlyWhenChanged(event) && a.action != AutomationAction.prepareInk) await _hub.remember(a.id, noteId, event);
@@ -107,7 +108,7 @@ class RuleRunner {
                     event: event,
                     data: {...data, 'vars': {...varsOf(data), 'result': last}});
               } catch (e) {
-                r = tr('Failed: {error}', {'error': '$e'.replaceFirst('Bad state: ', '')});
+                r = tr('Failed: {error}', {'error': userMessage(e)});
               }
               lines.add('${i + 1}. $r');
               last = r;
@@ -149,7 +150,7 @@ class RuleRunner {
       case AutomationAction.starNote:
         return _hub.organise.starNote(noteId);
       case AutomationAction.summarizeToBox:
-        if (noteId == null) return tr('No note to summarize');
+        if (noteId == null) return tr('No note to summarise');
         if (!_hub.assistantReady) return tr('The assistant is not ready (see Settings)');
         return work.background(a, noteId, event, () => _hub.aiActions.summarize(noteId), tr('Writing the summary in the background...'), title: title);
       case AutomationAction.outlineToBox:

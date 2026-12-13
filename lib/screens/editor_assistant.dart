@@ -224,13 +224,13 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       if (!await reader.available) throw StateError(tr('This device has no speech program (install speech-dispatcher or espeak-ng).'));
       await reader.speak(text, language: AppLanguage.instance.code);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim('$e'.replaceFirst('Bad state: ', ''))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     }
   }
 
   /// The list of what the AI can make of this note (summary, presentation, quiz...), kept with the note; with [kind], that one is
   /// shown (or made, when it has not been) at once.
-  Future<void> _openNoteAi([NoteAiKind? kind]) async {
+  Future<void> _openNoteAi([NoteAiKind? kind, bool makeNow = false]) async {
     final ai = widget.ai;
     if (ai == null) return;
     await showNoteAiSheet(
@@ -238,6 +238,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       noteAi: NoteAi(widget.repository, ai),
       noteId: widget.noteId,
       initial: kind,
+      makeNow: makeNow,
       title: _titleController.text,
       // the note as it is now is in the database, with the text of its PDF
       prepare: () async {

@@ -74,6 +74,10 @@ void main() {
 
       // the tools that follow from it, which can be changed
       expect(find.text('Your tools'), findsOneWidget);
+      expect(find.byKey(const ValueKey('intro-tools-summary')), findsOneWidget, reason: 'first only how many are on');
+      expect(find.byKey(const ValueKey('tool-solve')), findsNothing);
+      await tap(tester, find.byKey(const ValueKey('intro-tools-change')));
+      expect(find.byKey(const ValueKey('intro-tools-summary')), findsNothing);
       Switch switchOf(Feature f) => tester.widget<Switch>(find.descendant(of: find.byKey(ValueKey('tool-${f.name}')), matching: find.byType(Switch)));
       expect(switchOf(Feature.lookup).value, isTrue);
       expect(switchOf(Feature.flashcards).value, isTrue);
@@ -312,11 +316,15 @@ void main() {
       await open();
       expect(find.byKey(const ValueKey('add-table')), findsOneWidget);
       expect(find.byTooltip('Add a picture'), findsOneWidget);
-      expect(find.byTooltip('Highlighter (see-through, in the chosen color)'), findsOneWidget);
+      expect(find.byTooltip('Highlighter (see-through, in the chosen colour)'), findsOneWidget);
       expect(find.byKey(const ValueKey('straighten-toggle')), findsOneWidget);
       expect(find.byKey(const ValueKey('empty-plot')), findsOneWidget);
       expect(find.byTooltip('Import PDF'), findsOneWidget);
-      expect(find.byTooltip('Export PDF'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('export-pdf-button')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'), findsOneWidget);
 
       await tester.runAsync(() => features.apply(FeaturePresets.forAreas({UseArea.humanities})..remove(Feature.highlighter)..remove(Feature.pdf)..remove(Feature.images)..remove(Feature.lasso)));
@@ -325,10 +333,14 @@ void main() {
       expect(find.byKey(const ValueKey('empty-plot')), findsNothing);
       expect(find.byKey(const ValueKey('straighten-toggle')), findsNothing);
       expect(find.byTooltip('Add a picture'), findsNothing);
-      expect(find.byTooltip('Highlighter (see-through, in the chosen color)'), findsNothing);
+      expect(find.byTooltip('Highlighter (see-through, in the chosen colour)'), findsNothing);
       expect(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'), findsNothing);
       expect(find.byTooltip('Import PDF'), findsNothing);
-      expect(find.byTooltip('Export PDF'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('export-pdf-button')), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       // what is always there is there
       expect(find.byKey(const ValueKey('add-text-box')), findsOneWidget);
       expect(find.byTooltip('Eraser (drawings only)'), findsOneWidget);

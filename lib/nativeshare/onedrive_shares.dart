@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -327,7 +328,7 @@ class _OneDriveItemFolder implements CloudFolder {
     try {
       await _storage.putAt(_storage.http, await _storage.authHeaders(), _at(path), bytes, 'replace');
     } on StateError catch (e) {
-      throw CloudFolderException('$e'.replaceFirst('Bad state: ', ''));
+      throw CloudFolderException(userMessage(e));
     }
   }
 

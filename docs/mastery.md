@@ -72,6 +72,16 @@ A session (of a plan, or "Study now" for any note or course) is gone through in 
 * Warm-up and quiz questions are saved quizzes, written in the background when the session opens (with a model; without one they are made from the flashcards of the parts), so they can be edited and are made once.
 * Locked notes are not offered in "Study now", and their text is never put into a saved quiz.
 
+## Focus time, maths hints and shared decks
+
+* The **focus timer** (`lib/review/focus.dart`) measures time spent, not recall. Its minutes are kept per place and read only by
+  `StudyPlanner.speedOf`, so a plan's pace is measured from them; the mastery index never sees them.
+* Reaching the third **maths hint** on a wrong line writes one weak entry (kind quiz, `ref: 'maths hint'`, strength 0.1) for the note, once per
+  line while the app runs. The first two hints write nothing.
+* A **shared deck** (`lib/review/deck_share.dart`) carries cards only. Schedules, answers and the log of the person who receives it stay on
+  their devices and nothing of the owner's can set them; cards the owner removed stay with the receiver, with their answers.
+* Cards (and their log) are deleted with a note that is **deleted for good**; the trash keeps them.
+
 ## Where it is shown
 
 * *Plan*: each part has a bar of its recall on the exam day (weak and fading marked), the graph topics inside it with theirs, **Practise**

@@ -263,6 +263,24 @@ String studyText() => _join([
       '- ',
     ]);
 
+String vocabularyText(DateTime d) => _join([
+      '${tr('# Vocabulary')} - ${templateDay(d)}',
+      '',
+      '${tr('**Language:**')} ',
+      '${tr('**Topic:**')} ',
+      '',
+      tr('One row per word: the word on the left, what it means on the right. Flashcards that ask both ways can be made from it, and a list written by hand is read once you select it.'),
+      '',
+      _table([
+        [tr('Word'), tr('Meaning')],
+        for (var i = 0; i < 12; i++) ['', ''],
+      ]),
+      '',
+      tr('## Phrases'),
+      '',
+      '- ',
+    ]);
+
 String examText() => _join([
       tr('# Exam planner'),
       '',

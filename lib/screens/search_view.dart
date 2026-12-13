@@ -828,6 +828,9 @@ class _SavedSearchesDialog extends StatefulWidget {
 class _SavedSearchesDialogState extends State<_SavedSearchesDialog> {
   List<SavedSearch>? _saved;
 
+  /// The search that was just taken away, which the Undo button of the dialog puts back (a snackbar would be hidden by the dialog).
+  SavedSearch? _forgot;
+
   @override
   void initState() {
     super.initState();
@@ -863,13 +866,26 @@ class _SavedSearchesDialogState extends State<_SavedSearchesDialog> {
                           tooltip: tr('Delete'),
                           onPressed: () async {
                             await widget.memory.forget(s.name);
+                            _forgot = s;
                             await _reload();
                           },
                         ),
                       ),
                   ]),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text.verbatim(tr('Close')))],
+      actions: [
+        if (_forgot != null)
+          TextButton(
+            key: const ValueKey('search-forget-undo'),
+            onPressed: () async {
+              final back = _forgot!;
+              _forgot = null;
+              await widget.memory.save(back);
+              await _reload();
+            },
+            child: Text.verbatim(tr('Undo')),
+          ),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text.verbatim(tr('Close')))],
     );
   }
 }

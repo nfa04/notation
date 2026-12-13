@@ -89,6 +89,45 @@ void main() {
       await expectLater(service.exportMarkdown('missing'), throwsA(isA<ExportException>()));
     });
 
+    test('with a long written document is set in pages, not on one tall page', () async {
+      final id = await repo.createNote(title: 'Summary');
+      final note = (await repo.loadNote(id))!;
+      note.documentText = [for (var i = 0; i < 90; i++) 'Paragraph $i of a long summary that fills several pages of the written document.'].join('\n\n');
+      await repo.saveNote(note);
+      final out = await service.exportPdf(id);
+      if (_pdfium.existsSync()) {
+        Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
+        final pages = await _pagesOf(out.bytes);
+        expect(pages.length, greaterThan(1), reason: 'broken into pages');
+        expect(pages.first, contains('Paragraph 0 '));
+        expect(pages.last, contains('Paragraph 89 '));
+      }
+    });
+
+    test('of a PDF note with a long written document: the PDF pages first, then the document in pages', () async {
+      if (!_pdfium.existsSync()) return;
+      Pdfrx.pdfiumModulePath = _pdfium.absolute.path;
+      final id = await repo.createNote(title: 'Slides');
+      final src = pw.Document();
+      for (var i = 0; i < 3; i++) { src.addPage(pw.Page(build: (_) => pw.Text('slide $i'))); }
+      src.addPage(pw.Page(build: (_) => pw.SizedBox())); // the page added after the PDF, which the document is on
+      final dir = await Directory.systemTemp.createTemp('pdfsum_');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/s.pdf')..writeAsBytesSync(await src.save());
+      final note = (await repo.loadNote(id))!;
+      note.pdfName = 's.pdf'; note.pdfPath = file.path; note.pdfPageCount = 4;
+      note.nativePages = {3};
+      note.documentText = [for (var i = 0; i < 90; i++) 'Paragraph $i of a long summary that fills several pages of the written document.'].join('\n\n');
+      await repo.saveNote(note);
+      final pages = await _pagesOf((await service.exportPdf(id)).bytes);
+      expect(pages.length, greaterThan(4), reason: '3 PDF pages + several document pages');
+      expect(pages[0], contains('slide 0'));
+      expect(pages[2], contains('slide 2'));
+      expect(pages[3], contains('Paragraph 0 '));
+      expect(pages.last, contains('Paragraph 89 '));
+      expect(pages.where((p) => p.contains('slide')).length, 3);
+    });
+
     test('is Markdown, and pictures of its pages (a page with no text needs no screen)', () async {
       final id = await notebook('Heaps', 'Some *text*', stroke: true);
       final md = await service.exportMarkdown(id);

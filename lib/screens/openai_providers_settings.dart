@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
@@ -186,7 +187,7 @@ class _ServiceEditorState extends State<_ServiceEditor> {
       if (!mounted) return;
       setState(() {
         _ok = false;
-        _result = '$e'.replaceFirst('Bad state: ', '');
+        _result = userMessage(e);
       });
     } finally {
       if (mounted) setState(() => _testing = false);
@@ -204,7 +205,7 @@ class _ServiceEditorState extends State<_ServiceEditor> {
       if (!mounted) return;
       setState(() {
         _ok = false;
-        _result = '$e'.replaceFirst('Bad state: ', '');
+        _result = userMessage(e);
       });
     }
   }

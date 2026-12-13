@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:typed_data';
@@ -91,7 +92,7 @@ class _SpeechRecorderState extends State<_SpeechRecorder> {
       _tick?.cancel(); // (a second press while the microphone was being opened)
       _tick = Timer.periodic(const Duration(seconds: 2), (_) => _collect());
     } catch (e) {
-      setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      setState(() => _problem = userMessage(e));
     }
   }
 
@@ -120,7 +121,7 @@ class _SpeechRecorderState extends State<_SpeechRecorder> {
       _jobs.add(widget.speech.transcribe(piece, shouldStop: () => _cancelled).then((text) {
         _pieces[index] = text.trim();
       }).catchError((Object e) {
-        _problem = '$e'.replaceFirst('Bad state: ', '');
+        _problem = userMessage(e);
       }).whenComplete(() {
         _done++;
         if (mounted) {

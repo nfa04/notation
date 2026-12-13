@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_symbols_icons/symbols.dart';
@@ -57,7 +58,7 @@ class _PublishDialogState extends State<PublishDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _said = '$e'.replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
+          _said = userMessage(e);
           _problem = true;
         });
       }

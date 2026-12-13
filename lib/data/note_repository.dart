@@ -12,13 +12,16 @@ import '../models/connector.dart';
 import '../models/image_item.dart';
 import '../models/bezier.dart';
 import '../models/gradient.dart';
+import '../models/ink_link.dart';
 import '../models/stroke_label.dart';
 import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/page_format.dart';
 import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
+import 'card_repository.dart';
 import 'knowledge_repository.dart';
+import 'learning_repository.dart';
 import 'lock_repository.dart';
 import 'note_ai_repository.dart';
 import 'property_repository.dart';
@@ -503,8 +506,42 @@ class NoteRepository {
     });
     _changed(id);
     if (goneMastery) masteryChangedElsewhere();
+    await _forgetStudy(id);
     if (image != null) {
       File(image,).delete().catchError((Object _) => File(image)); // already gone is fine
+    }
+  }
+
+  late final CardRepository _cards = CardRepository(_db);
+
+  /// Takes the flashcards made from the note [id] (with their answers, and the pictures nothing else shows) and the saved quizzes that are
+  /// only about it. The cards get their tombstones (see `CardSync`), the quizzes are marked removed (see `LearningSync`), so the other devices
+  /// let them go too. Cards of other sources (Anki decks, hand decks, the graph) are kept. Only a note deleted for good gets here, never one in the trash.
+  Future<void> _forgetStudy(String id) async {
+    final cards = [for (final r in await _db.query('review_cards', columns: ['id'], where: 'source = ?', whereArgs: [id])) r['id'] as String];
+    if (cards.isNotEmpty) {
+      await _db.delete('card_meta', where: 'card_id IN (${List.filled(cards.length, '?').join(',')})', whereArgs: cards);
+      await _cards.removeAll(cards);
+    }
+    // quizzes whose every question is about this note (a quiz over several notes stays; its questions just point at nothing)
+    final groups = <String>{};
+    for (final r in await _db.query('learning_items', columns: ['grp', 'data'], where: "kind = 'question' AND removed = 0 AND data LIKE ?", whereArgs: ['%${id.replaceAll('%', '').replaceAll('_', '')}%'])) {
+      try {
+        if ((jsonDecode(r['data'] as String) as Map)['noteId'] == id) groups.add(r['grp'] as String);
+      } catch (_) {}
+    }
+    if (groups.isEmpty) return;
+    final learning = LearningRepository(_db);
+    for (final g in groups) {
+      final others = await _db.query('learning_items', columns: ['data'], where: "grp = ? AND kind = 'question' AND removed = 0", whereArgs: [g]);
+      final only = others.every((r) {
+        try {
+          return (jsonDecode(r['data'] as String) as Map)['noteId'] == id;
+        } catch (_) {
+          return false;
+        }
+      });
+      if (only) await learning.removeGroup(g);
     }
   }
 
@@ -571,6 +608,7 @@ class NoteRepository {
         curve: CurvedPath.decode(s['curve'] as String?),
         gradient: FillGradient.decode(s['gradient'] as String?),
         label: StrokeLabel.decode(s['label'] as String?),
+        inkLink: InkLink.decode(s['ink_link'] as String?),
       );
       final pressure = s['pressure'] as Uint8List?;
       if (pressure != null && pressure.length == stroke.points.length) stroke.pressures = List.of(pressure);
@@ -964,6 +1002,7 @@ class _StrokeWrite {
         'curve': stroke.curve?.encode(),
         'gradient': stroke.gradient?.encode(),
         'label': stroke.label?.encode(),
+        'ink_link': stroke.inkLink?.encode(),
       };
 }
 

@@ -328,7 +328,11 @@ void main() {
     expect(find.byKey(const ValueKey('write-sheet-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('write-sheet-2')), findsNothing);
     expect(find.byKey(const ValueKey('live-page-break')), findsOneWidget);
-    expect(find.byKey(const ValueKey('export-document')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('export-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('export-document-docx')), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
 
     final controller = tester.widget<BlockEditor>(find.byType(BlockEditor)).controller;
     controller.selection = const TextSelection.collapsed(offset: 10);

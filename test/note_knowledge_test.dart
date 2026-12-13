@@ -116,10 +116,10 @@ void main() {
     await repo.setTimes(law, created: now.subtract(const Duration(days: 60)), edited: now.subtract(const Duration(days: 30)));
     await repo.setTimes(trip, created: now.subtract(const Duration(days: 2)), edited: now.subtract(const Duration(hours: 3)));
     final knowledge = NoteKnowledge(repo, const NoEmbedder(), NoteSorter(repo, const NoEmbedder(), ready: () => false), ready: () => false);
-    expect(asksAboutRecent('Summarize my latest notes'), isTrue);
+    expect(asksAboutRecent('Summarise my latest notes'), isTrue);
     expect(asksAboutRecent('Was habe ich gestern geschrieben?'), isTrue);
     expect(asksAboutRecent('What is ATP?'), isFalse);
-    final found = await knowledge.retrieve('Summarize my latest notes', notes: 1);
+    final found = await knowledge.retrieve('Summarise my latest notes', notes: 1);
     expect(found.notes.single.id, trip);
     expect(found.passages.map((p) => p.text).join(' '), contains('Lisbon'));
     expect(found.render(2000), contains('changed ${now.subtract(const Duration(hours: 3)).year}-'));

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -10,6 +11,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'add_to_note.dart';
 import 'quiz_launch.dart';
+import 'summary_length_slider.dart';
 import 'markdown_editor_page.dart';
 import '../ai/note_ai.dart';
 import '../ai/text_provider.dart';
@@ -29,6 +31,7 @@ Future<void> showNoteAiSheet(
   required String noteId,
   required String title,
   NoteAiKind? initial,
+  bool makeNow = false,
   required Future<void> Function() prepare,
   AddToNote? onAddText,
   Future<void> Function(String title, DateTime? due)? onAddTask,
@@ -42,7 +45,7 @@ Future<void> showNoteAiSheet(
         insetPadding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards),
+          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, makeNow: makeNow, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards),
         ),
       ),
     );
@@ -53,13 +56,16 @@ class _NoteAiSheet extends StatefulWidget {
 
   /// Shown (or made) at once instead of the list.
   final NoteAiKind? initial;
+
+  /// Makes [initial] at once when it was not made before, also a summary (whose length was chosen where it was asked for).
+  final bool makeNow;
   final Future<void> Function() prepare;
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
   final VoidCallback? onEdited;
   final CardRepository? cards;
 
-  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards});
+  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, this.makeNow = false, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards});
 
   @override
   State<_NoteAiSheet> createState() => _NoteAiSheetState();
@@ -73,6 +79,8 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
   AiCancel? _cancel;
   String? _problem;
   NoteAiKind? _open;
+
+  int get _summaryWords => SummaryLengthSlider.wordsFor(widget.noteAi.ai);
 
   @override
   void initState() {
@@ -93,6 +101,8 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       _started = true;
       if (_rows[first] != null) {
         _show(first);
+      } else if (first == NoteAiKind.summary && !widget.makeNow) {
+        // (the length is chosen first: the list with its slider stays)
       } else {
         _make(first);
       }
@@ -150,7 +160,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
     try {
       final overOwn = _rows[kind]?.byHand == true;
       await widget.prepare();
-      final row = await widget.noteAi.get(widget.noteId, kind, again: again, cancel: cancel, onPartial: (p) {
+      final row = await widget.noteAi.get(widget.noteId, kind, again: again, summaryWords: kind == NoteAiKind.summary ? _summaryWords : null, cancel: cancel, onPartial: (p) {
         if (mounted) setState(() => _partial = p);
       });
       if (overOwn) widget.onEdited?.call();
@@ -158,7 +168,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       _stale[kind] = false;
       if (mounted) _show(kind);
     } catch (e) {
-      if (mounted) setState(() => _problem = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _problem = userMessage(e));
     } finally {
       if (mounted) setState(() => _working = null);
     }
@@ -188,6 +198,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         title: widget.title,
         onBack: () => setState(() => _open = null),
         onAgain: () => _make(open, again: true),
+        lengthPicker: open == NoteAiKind.summary ? _lengthPicker() : null,
         onEdit: () => _write(open),
         onAddText: widget.onAddText,
         onAddTask: widget.onAddTask,
@@ -219,7 +230,10 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         ),
       Expanded(
         child: ListView(children: [
-          for (final kind in NoteAiKind.values) _tile(kind),
+          for (final kind in NoteAiKind.values) ...[
+            _tile(kind),
+            if (kind == NoteAiKind.summary) _lengthPicker(),
+          ],
           if (_working != null)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -241,6 +255,11 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
       ),
     ]);
   }
+
+  Widget _lengthPicker() => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+        child: SummaryLengthSlider(ai: widget.noteAi.ai, enabled: _working == null),
+      );
 
   Widget _tile(NoteAiKind kind) {
     final row = _rows[kind];
@@ -301,7 +320,10 @@ class _Viewer extends StatelessWidget {
   final AddToNote? onAddText;
   final Future<void> Function(String title, DateTime? due)? onAddTask;
 
-  const _Viewer({required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
+  /// The length slider, for a summary that can be made again.
+  final Widget? lengthPicker;
+
+  const _Viewer({this.lengthPicker, required this.kind, required this.row, required this.title, required this.onBack, required this.onAgain, required this.onEdit, this.onAddText, this.onAddTask});
 
   @override
   Widget build(BuildContext context) {
@@ -320,6 +342,7 @@ class _Viewer extends StatelessWidget {
         ]),
       ),
       const Divider(height: 1),
+      ?lengthPicker,
       Expanded(
         child: switch (kind) {
           // (a text written by hand that has no slide or no task is shown as it is)
@@ -390,12 +413,12 @@ class _SlidesViewState extends State<_SlidesView> {
     try {
       final bytes = await slidesToPdf(widget.presentation);
       final name = '${widget.fileName.trim().isEmpty ? 'Presentation' : widget.fileName.trim()}.pdf';
-      final path = await saveWithDialog(dialogTitle: tr('Export PDF'), fileName: name, extension: 'pdf', bytes: bytes);
+      final path = await saveWithDialog(dialogTitle: tr('Export as PDF'), fileName: name, extension: 'pdf', bytes: bytes);
       if (path != null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Successfully exported to {path}', {'path': path}))));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim('$e')));
+      if (mounted) ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

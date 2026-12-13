@@ -257,6 +257,8 @@ void main() {
     addTearDown(() => deleteTreeSync(dir));
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, collab: service)));
     await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('share-button')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('live-button')));
     await tester.tap(find.byKey(const ValueKey('live-button')));
     await tester.pumpAndSettle();

@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 77;
+const int schemaVersion = 78;
 
 const List<String> createStatements = [
   _createFolders,
@@ -86,7 +86,8 @@ const List<String> createStatements = [
     grp         TEXT,                              -- the group it is in (NULL = none)
     curve       TEXT,                              -- a line of the pen for curves: its points and handles, as JSON (NULL = not made with it)
     gradient    TEXT,                              -- the fill runs to another colour: the colour, angle and kind, as JSON (NULL = one colour)
-    label       TEXT                               -- text along the line or inside the shape: the text and how it is set, as JSON (NULL = none)
+    label       TEXT,                              -- text along the line or inside the shape: the text and how it is set, as JSON (NULL = none)
+    ink_link    TEXT                               -- a link on lassoed ink: the note, web address or page a tap goes to, as JSON (NULL = none)
   )
   ''',
   'CREATE INDEX idx_strokes_page ON strokes(note_id, page_index)',
@@ -1035,6 +1036,8 @@ const String _createFolders = '''
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // lassoed ink can be a link (to a note, a web address or a page)
+  77: ['ALTER TABLE strokes ADD COLUMN ink_link TEXT'],
   // what a locked note's block holds of its flashcards and quizzes
   76: [_createLockedStudy],
   // study content made by hand (decks, quizzes, graph edits) and what is set on single cards

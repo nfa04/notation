@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -172,11 +173,11 @@ class BookedSession {
   bool get unfinished => report != null && session.items.indexed.any((i) => !report!.done.contains(i.$1));
 
   BookedSession copyWith(
-          {PlannedSession? session, String? title, bool? credited, bool? skipped, SessionReport? report, bool? gone, bool? moved, bool? stale, String? eventId, String? eventTarget}) =>
+          {PlannedSession? session, String? title, bool? credited, bool? skipped, SessionReport? report, bool? gone, bool? moved, bool? stale, String? eventId, String? eventTarget, bool noEvent = false}) =>
       BookedSession(session ?? this.session, title ?? this.title,
       taskId: taskId,
-      eventId: eventId ?? this.eventId,
-      eventTarget: eventTarget ?? this.eventTarget,
+      eventId: noEvent ? null : eventId ?? this.eventId,
+      eventTarget: noEvent ? null : eventTarget ?? this.eventTarget,
       credited: credited ?? this.credited,
       skipped: skipped ?? this.skipped,
       report: report ?? this.report,
@@ -617,6 +618,10 @@ class StudyPlanner extends ChangeNotifier {
   /// The notes, to show the pages of a part in a session (null: they cannot be shown there).
   NoteRepository? noteRepository;
 
+  /// The minutes the focus timer ran in a session of a plan (see `FocusRepository.minutesForSession`); null: none are kept. They count as
+  /// time spent for the measured pace, never as recall.
+  int Function(String planId, String sessionKey)? focusMinutes;
+
   /// The facts of the knowledge graphs, for the quizzes of the sessions (null: none; set once the graphs are there).
   StudyFactSource? facts;
 
@@ -936,7 +941,8 @@ class StudyPlanner extends ChangeNotifier {
       }
     } else {
       final tasks = {for (final t in await _tasks.listTasks()) t.id: t};
-      final e = _credit(mine == null ? theirs : _merge(mine, theirs), tasks);
+      var e = _credit(mine == null ? theirs : _merge(mine, theirs), tasks);
+      if (mine != null && _atOnce(mine, theirs)) e = await _reviveEvents(e, mine, theirs);
       await _followRunning(mine, e);
       _plans = [...[for (final p in _plans) if (p.id != id) p], e]..sort((a, b) => a.id.compareTo(b.id));
       // the session being studied here may have been moved there: it is followed by its to-do
@@ -992,8 +998,7 @@ class StudyPlanner extends ChangeNotifier {
         if (!freed.contains(timeKey(b))) b,
     ];
     if (!listEquals(blocked, e.blocked)) e = e.copyWith(blocked: blocked);
-    final atOnce = of(win.approval) != of(lose.approval) && of(win.approvedAfter) != of(lose.approval) && of(lose.approvedAfter) != of(win.approval);
-    if (atOnce) {
+    if (_atOnce(win, lose)) {
       final still = {for (final s in e.sessions) ?s.eventId};
       final strays = [
         ...e.strays,
@@ -1004,6 +1009,43 @@ class StudyPlanner extends ChangeNotifier {
       if (strays.length != e.strays.length) e = e.copyWith(strays: strays);
     }
     return e;
+  }
+
+  /// Whether [a] and [b] (two versions of one plan) were approved at the same time: neither approval was made on top of the other.
+  static bool _atOnce(StudyPlanEntry a, StudyPlanEntry b) {
+    String of(String? approval) => approval ?? '';
+    return of(a.approval) != of(b.approval) && of(a.approvedAfter) != of(b.approval) && of(b.approvedAfter) != of(a.approval);
+  }
+
+  /// [e] (the plan [mine] and [theirs] were put together to) without the events that the approval of the other side deleted. A session the
+  /// winning approval kept from before had its event deleted by the other approval when that one put the session elsewhere; it is not one the
+  /// person deleted in the calendar app, so it must not read as that (it would be left out of the plan and its time kept free): its event is
+  /// written again, when the calendar can be reached ([_catchUp]).
+  Future<StudyPlanEntry> _reviveEvents(StudyPlanEntry e, StudyPlanEntry mine, StudyPlanEntry theirs) async {
+    final cal = calendar;
+    if (cal == null) return e;
+    final both = {for (final s in mine.sessions) if (s.eventId != null && theirs.sessions.any((o) => o.eventId == s.eventId)) s.eventId!};
+    final now = _now();
+    final check = [
+      for (final s in e.sessions)
+        if (s.eventId != null && s.eventTarget != null && !s.gone && !both.contains(s.eventId) && s.session.start.isAfter(now) && _canReach(s.eventTarget!, e.calendarDevice)) s,
+    ];
+    if (check.isEmpty) return e;
+    final from = _day(now).subtract(const Duration(days: 7)), to = DateTime(e.exam.year, e.exam.month, e.exam.day + 14);
+    final read = <String, List<DayEvent>?>{};
+    for (final target in {for (final s in check) s.eventTarget!}) {
+      try {
+        read[target] = await cal.eventsIn(target, from, to);
+      } catch (err) {
+        debugPrint('reading the calendar of a study plan failed: $err');
+      }
+    }
+    final lost = {
+      for (final s in check)
+        if (read[s.eventTarget] case final events? when !events.any((ev) => isEventOf(ev, s.eventId!))) s.eventId!,
+    };
+    if (lost.isEmpty) return e;
+    return e.copyWith(sessions: [for (final s in e.sessions) lost.contains(s.eventId) ? s.copyWith(noEvent: true) : s]);
   }
 
   /// Makes the to-dos on this device match the sessions: a session to come that has no to-do here yet gets one (under the id the plan has
@@ -1455,7 +1497,7 @@ class StudyPlanner extends ChangeNotifier {
         final existing = (await cal.writable()).where((c) => c.name == tr('Study')).firstOrNull;
         target = CalendarTarget.calendar((existing ?? await cal.makeCalendar(target.make!, tr('Study'))).key);
       } catch (err) {
-        errors.add(tr('The calendar could not be made: {error}', {'error': '$err'.replaceFirst('Bad state: ', '')}));
+        errors.add(tr('The calendar could not be made: {error}', {'error': userMessage(err)}));
         target = const CalendarTarget.none();
       }
     } else if (target.make != null) {
@@ -1473,7 +1515,11 @@ class StudyPlanner extends ChangeNotifier {
         if (cal == null || !_canReach(x.target, x.device) || !await _deleteEvent(x)) strays.add(x);
       }
       final t = s.taskId == null ? null : tasks[s.taskId];
-      if (t != null && !t.done) await _tasks.deleteTask(t.id);
+      if (t != null && !t.done) {
+        await _tasks.deleteTask(t.id);
+        // (taken away by this approval, not by the person: if a plan approved at the same time on another device keeps the session, its to-do is made again here)
+        _here.remove(t.id);
+      }
     }
 
     Future<({String? id, String? target})> write(ProposedSession s, String taskId) async {
@@ -1482,7 +1528,7 @@ class StudyPlanner extends ChangeNotifier {
       try {
         return (id: await cal.create(key, _event(e, s.session, s.title, uid: '$taskId-session')), target: key);
       } catch (err) {
-        errors.add('$err'.replaceFirst('Bad state: ', ''));
+        errors.add(userMessage(err));
         return (id: null, target: null);
       }
     }
@@ -1736,7 +1782,8 @@ class StudyPlanner extends ChangeNotifier {
     for (final s in e.sessions) {
       final r = s.report;
       if (r == null || r.done.isEmpty) continue;
-      spent += r.spent;
+      // (the timer may have run beside the session's own clock: the longer of the two is the time spent, not their sum)
+      spent += math.max(r.spent, focusMinutes?.call(e.id, s.key) ?? 0);
       for (final (n, i) in s.session.items.indexed) {
         if (r.done.contains(n)) planned += i.minutes;
       }

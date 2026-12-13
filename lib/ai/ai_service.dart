@@ -29,6 +29,10 @@ class AiService extends ChangeNotifier {
 
   SummaryConfig get summaryConfig => _summary;
 
+  /// How long the next summary of a note is made, 0 (a few sentences) to 1 (40 % of the note); the slider in the assistant and in the
+  /// list of what the AI makes of a note share it.
+  final ValueNotifier<double> noteSummaryLength = ValueNotifier(0.35);
+
   /// The prompt of [task], as set in the Settings.
   PromptTemplate template(AiTask task) => _templates[task]!;
 

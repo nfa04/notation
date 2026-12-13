@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../data/note_data.dart';
@@ -70,6 +72,7 @@ class NoteAi {
     String noteId,
     NoteAiKind kind, {
     bool again = false,
+    int? summaryWords,
     void Function(String partial)? onPartial,
     AiCancel? cancel,
   }) async {
@@ -86,7 +89,7 @@ class NoteAi {
     final provider = ai.provider;
     if (provider == null) throw StateError(tr('No AI provider is set up.'));
 
-    final prompt = _prompt(kind, passages);
+    final prompt = _prompt(kind, passages, summaryWords: summaryWords);
     final stop = cancel ?? AiCancel();
     var text = await provider.complete(prompt.$1, maxTokens: prompt.$2, onPartial: onPartial, cancel: stop);
     // an answer that ran into its limit is asked for again with room for twice as much; if it still does, what is half written at
@@ -138,11 +141,28 @@ class NoteAi {
     return end > 0 ? t.substring(0, end + 1) : t;
   }
 
-  static (AiPrompt, int) _prompt(NoteAiKind kind, String passages) {
-    final values = {'passages': passages, 'count': '6'};
+  /// The shortest and the longest summary the slider gives, in words.
+  static const minSummaryWords = 100;
+  static const maxSummaryWords = 2500;
+
+  /// The length at [t] (0 to 1) of the slider: the steps grow by the same factor, so that short and long are both within reach;
+  /// rounded to ten words.
+  static int summaryWordsAt(double t) {
+    final w = minSummaryWords * math.pow(maxSummaryWords / minSummaryWords, t.clamp(0.0, 1.0));
+    return (w / 10).round() * 10;
+  }
+
+  /// What `{length}` of the summary prompt becomes for [words].
+  static String summaryLengthPhrase(int words) =>
+      'about $words words';
+
+  static (AiPrompt, int) _prompt(NoteAiKind kind, String passages, {int? summaryWords}) {
+    final words = summaryWords ?? 150;
+    final values = {'passages': passages, 'count': '6', 'length': summaryLengthPhrase(words)};
     switch (kind) {
       case NoteAiKind.summary:
-        return (AiTask.noteSummary.template.fill(values), 450);
+        // (a word is about 1.5 tokens; a language with long words needs more)
+        return (AiTask.noteSummary.template.fill(values), (words * 2 + 150).clamp(450, 8000));
       case NoteAiKind.presentation:
         return (
           AiTask.presentation.template.fill(values,

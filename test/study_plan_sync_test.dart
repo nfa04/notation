@@ -219,6 +219,55 @@ void main() {
     expect((await b.openTasks()).keys.toSet(), ids);
   });
 
+  for (final (name, win) in [('different hours', (14 * 60, 18 * 60)), ('the same hours', (17 * 60, 21 * 60))]) {
+    test('approved on both devices at once with $name: no to-do or event is lost or doubled, whichever way the two meet', () async {
+      await approve(a, await biology(a, const CalendarTarget.calendar('srv/study')));
+      await _send(a, b);
+      await approve(a, a.plan.copyWith(windowStart: 17 * 60, windowEnd: 21 * 60));
+      await approve(b, b.plan.copyWith(windowStart: win.$1, windowEnd: win.$2));
+      for (var i = 0; i < 2; i++) {
+        await _send(a, b);
+        await _send(b, a);
+        await a.planner.refresh(lookAtCalendar: true);
+        await b.planner.refresh(lookAtCalendar: true);
+      }
+      expect(a.plan.toJson(), b.plan.toJson());
+      final future = [for (final s in a.plan.sessions) if (s.session.start.isAfter(now)) s];
+      expect(future, isNotEmpty);
+      // every session to come has exactly one to-do on each device and exactly one event in the calendar
+      for (final d in [a, b]) {
+        final open = await d.openTasks();
+        expect(open.keys.toSet(), {for (final s in future) s.taskId!}, reason: 'to-dos of ${d == a ? 'a' : 'b'}');
+        expect(open.length, future.length);
+      }
+      expect(future.every((s) => s.eventId != null), isTrue);
+      expect(server.written.keys.toSet(), {for (final s in a.plan.sessions) if (s.eventId != null) s.eventId!});
+      expect(server.written.length, future.length, reason: 'one event for each session');
+    });
+  }
+
+  test('approved at once, one device with new hours and the other unchanged and later: the sessions the unchanged one kept still have their to-do and event', () async {
+    await approve(a, await biology(a, const CalendarTarget.calendar('srv/study')));
+    await _send(a, b);
+    await approve(a, a.plan.copyWith(windowStart: 17 * 60, windowEnd: 21 * 60));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await approve(b, b.plan);
+    for (var i = 0; i < 2; i++) {
+      await _send(b, a);
+      await a.planner.refresh(lookAtCalendar: true);
+      await _send(a, b);
+      await b.planner.refresh(lookAtCalendar: true);
+    }
+    expect(a.plan.toJson(), b.plan.toJson());
+    final future = [for (final s in a.plan.sessions) if (s.session.start.isAfter(now) && !s.skipped) s];
+    expect(future, isNotEmpty);
+    expect(a.plan.sessions.any((s) => s.gone), isFalse, reason: 'no session reads as deleted in the calendar app');
+    for (final d in [a, b]) {
+      expect((await d.openTasks()).keys.toSet(), {for (final s in future) s.taskId!}, reason: 'to-dos of ${d == a ? 'a' : 'b'}');
+    }
+    expect(server.written.keys.toSet(), {for (final s in future) s.eventId!});
+  });
+
   test('plans kept before plans synced get a key each; their to-dos count as made here', () async {
     await approve(a, await biology(a, const CalendarTarget.makeAt(CalendarPlace.phone)));
     final id = a.plan.id;

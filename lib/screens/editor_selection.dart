@@ -533,6 +533,38 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_diagramFromDrawing()),
                     ),
+                  if (_selection.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('link-from-ink'),
+                      icon: Icon(Symbols.link, color: _selection.any((s) => s.inkLink != null) ? Theme.of(context).colorScheme.primary : null),
+                      tooltip: tr('Link to a note, page or web address'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_linkSelection()),
+                    ),
+                  if (_mayMakeTableFromInk)
+                    IconButton(
+                      key: const ValueKey('table-from-ink'),
+                      icon: const Icon(Symbols.table),
+                      tooltip: tr('Make a table'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_tableFromInk()),
+                    ),
+                  if (_mayMakeVocabularyFromInk)
+                    IconButton(
+                      key: const ValueKey('vocabulary-from-ink'),
+                      icon: const Icon(Symbols.translate),
+                      tooltip: tr('Make vocabulary cards of this list'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_tableFromInk(vocabulary: true)),
+                    ),
+                  if (_canTapeSelection)
+                    IconButton(
+                      key: const ValueKey('tape-over-selection'),
+                      icon: const Icon(Symbols.layers_clear),
+                      tooltip: tr('Tape over this, to hide it'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _tapeOverSelection,
+                    ),
                   if (_canMakeCards)
                     IconButton(
                       key: const ValueKey('make-cards-from-selection'),
@@ -574,6 +606,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       tooltip: tr('Transform: distort, perspective, skew, rotate, warp'),
                       visualDensity: VisualDensity.compact,
                       onPressed: _beginTransform,
+                    ),
+                  if (_mayNeaten)
+                    IconButton(
+                      key: const ValueKey('neaten-selection'),
+                      icon: const Icon(Symbols.format_align_center),
+                      tooltip: tr('Neaten: level the lines of writing and even out words'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _neatenSelection,
                     ),
                   if (_mayArrange) _arrangeButton(),
                   ..._groupButtons(),
@@ -653,7 +693,13 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                     onDragStart: _startStrokeDrag,
                     // (the frame covers what is under it: Shift picks that, to add it or take it out)
                     onTapUp: (d) {
-                      if (_addingToSelection) _shiftTapAt(pageIndex, r.topLeft + d.localPosition);
+                      if (_addingToSelection) {
+                        _shiftTapAt(pageIndex, r.topLeft + d.localPosition);
+                        return;
+                      }
+                      // (selected ink that is a link opens it)
+                      final link = _inkLinkAtPoint(pageIndex, r.topLeft + d.localPosition);
+                      if (link != null) unawaited(_openInkLink(link));
                     },
                     child: box,
                   ),
@@ -759,13 +805,13 @@ extension _EditorSelection on _FixedPageNoteEditorState {
         messenger.showSnackBar(SnackBar(
           content: Text.verbatim(hw.status == HandwritingStatus.installed
               ? tr('The {what} model is ready. Select the writing again to convert it.', {'what': tr(what)})
-              : tr('Could not download the model: {error}', {'error': hw.error})),
+              : tr('Could not download the model: {error}', {'error': userMessage(hw.error!)})),
         ));
         return;
       }
       if (hw.status != HandwritingStatus.installed) {
         messenger.showSnackBar(
-          SnackBar(content: Text.verbatim(tr('Could not download the model: {error}', {'error': hw.error}))),
+          SnackBar(content: Text.verbatim(tr('Could not download the model: {error}', {'error': userMessage(hw.error!)}))),
         );
         return;
       }
@@ -854,7 +900,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
           context: context,
           builder: (context) => PlatformAlertDialog(
             title: Text(
-              math ? 'Recognized formula (LaTeX)' : 'Recognized text',
+              math ? 'Recognised formula (LaTeX)' : 'Recognised text',
             ),
             content: SizedBox(
               width: 420,

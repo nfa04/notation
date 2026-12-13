@@ -386,10 +386,11 @@ enum AiTask {
         '2. Leave out examples and side details.\n'
         '3. Use only what the notes say; do not invent anything.\n'
         '4. Write in the language of the notes.',
-    'Notes:\n{passages}\n\nSummarize them in a short paragraph and then a bullet list (lines starting with "- ") of the main points.',
+    'Notes:\n{passages}\n\nSummarize them in {length}: a short paragraph first, then a bullet list (lines starting with "- ") of the main points. '
+        'The longer the summary, the more of the notes it covers, in the order of the notes; keep to the length.',
     'ai_note_summary_config',
     group: AiTaskGroup.notes,
-    helper: '{passages} is the text of the note',
+    helper: '{passages} is the text of the note, {length} how long the summary should be (set where it is made)',
     inputs: ['passages'],
   ),
 
@@ -527,6 +528,20 @@ enum AiTask {
     helper: '{review} is the review the app made',
     inputs: ['review'],
     formatted: true,
+  ),
+
+  /// A hint on a line of handwritten maths that the checker found wrong (the maths mark's sheet).
+  mathHint(
+    'Hint on a mistake in maths',
+    'You are a patient maths tutor. A student wrote two lines of a solution and the app\'s checker found a mistake in the second one. '
+        'Give a short hint in the Socratic way: point at where to look and ask one question that helps the student find the mistake '
+        'themselves. Do not give the corrected line or the final answer. At most three sentences. Write in the language with the code '
+        '"{language}". Write maths in LaTeX between dollar signs.',
+    'Line above:\n{previous}\n\nThe student\'s line:\n{line}\n\nWhat the checker found: {finding}',
+    'ai_math_hint_config',
+    group: AiTaskGroup.study,
+    helper: '{previous} is the line above (empty for the first line), {line} the line with the mistake, {finding} what the checker found, {language} the language of the app',
+    inputs: ['line'],
   ),
 
   /// Ideas for someone who is stuck (the ideas dialog).

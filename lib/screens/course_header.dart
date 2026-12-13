@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../app_services.dart';
 import '../data/card_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -12,8 +13,17 @@ import '../review/grades.dart';
 import '../review/mastery_service.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../review/mock_exam.dart';
+import '../review/timetable.dart';
+import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
 import 'review_view.dart';
+
+/// The badge of a course whose folder is shared with people: who gave it, or that the person gives it. [owner] is who gave a received share.
+String sharedCourseLabel({required bool given, String owner = ''}) => given
+    ? tr('Shared course · you give it to others; your grades and answers stay yours')
+    : owner.isEmpty
+        ? tr('Shared course · your grades and answers stay yours')
+        : tr('Shared course from {owner} · your grades and answers stay yours', {'owner': owner});
 
 /// A grade as it is written on [scale] (rounded to two places, without zeros at the end).
 String gradeText(GradeScale scale, double grade) {
@@ -61,7 +71,10 @@ class CourseHeader extends StatefulWidget {
   /// Studies the course's notes step by step without a plan ("Study now"); null: not offered.
   final VoidCallback? onStudyNow;
 
-  const CourseHeader({super.key, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
+  /// What to say when the folder of the course is shared with people (see [sharedCourseLabel]); null: it is not.
+  final String? shared;
+
+  const CourseHeader({super.key, this.shared, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -127,6 +140,30 @@ class _CourseHeaderState extends State<CourseHeader> {
     });
   }
 
+  /// "Timetable" (the weekly slots of the course) and, on a day it has a slot, "Today's lecture note".
+  Widget _timetableRow(BuildContext context, AppServices app) => ListenableBuilder(
+        listenable: app.timetable!,
+        builder: (context, _) {
+          final table = app.timetable!.of(widget.course.folderId);
+          final today = table?.occurrencesOn(_now()) ?? const <Occurrence>[];
+          return Wrap(children: [
+            TextButton.icon(
+              key: const ValueKey('course-timetable'),
+              onPressed: () => showTimetableEditor(context, app.timetable!, widget.course.folderId, templates: app.repository),
+              icon: const Icon(Symbols.calendar_view_week),
+              label: const Text('Timetable'),
+            ),
+            if (today.isNotEmpty)
+              TextButton.icon(
+                key: const ValueKey('course-lecture-note'),
+                onPressed: () => openLectureNote(app.repository, app.navigation, app.timetable!, today.first, templates: lectureTemplates(app)),
+                icon: const Icon(Symbols.edit_note),
+                label: const Text("Open today's lecture note"),
+              ),
+          ]);
+        },
+      );
+
   /// The decks of this course, as the learning hub has them.
   Future<Set<String>> _decksHere(CardRepository cards) async => courseDecks(await cards.decks(), widget.course.folderId, widget.noteIds);
 
@@ -173,12 +210,22 @@ class _CourseHeaderState extends State<CourseHeader> {
               child: const Text('Course details'),
             ),
           ]),
+          if (widget.shared case final label?)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(children: [
+                Icon(Symbols.group, size: 16, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(child: Text.verbatim(label, key: const ValueKey('course-shared'), style: quiet)),
+              ]),
+            ),
           if (_lecture case final e?)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text.verbatim(tr('Next lecture: {when}', {'when': '${l.formatMediumDate(e.start)}, ${l.formatTimeOfDay(TimeOfDay.fromDateTime(e.start))}'}),
                   key: const ValueKey('course-next-lecture'), style: quiet),
             ),
+          if (AppScope.maybeOf(context) case final app? when app.timetable != null) _timetableRow(context, app),
           if (widget.onStudyNow != null)
             Align(
               alignment: AlignmentDirectional.centerStart,

@@ -100,8 +100,9 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.byTooltip('Export PDF')); // the toolbar scrolls sideways
-      await tester.tap(find.byTooltip('Export PDF'));
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-pdf-button')));
       for (var i = 0; i < 150 && !File(out).existsSync(); i++) {
         await tester.pump(const Duration(milliseconds: 50));
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

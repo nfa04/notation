@@ -79,7 +79,7 @@ Future<(String, String)?> showHeaderFooterDialog(BuildContext context, {String h
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(key: const ValueKey('doc-header-footer-ok'), onPressed: () => Navigator.pop(context, (h.text, f.text)), child: const Text('OK')),
+        FilledButton(key: const ValueKey('doc-header-footer-ok'), onPressed: () => Navigator.pop(context, (h.text, f.text)), child: const Text('Save')),
       ],
     ),
   ).whenComplete(() {
@@ -114,7 +114,7 @@ Future<String?> showCommentDialog(BuildContext context, {String initial = ''}) {
         FilledButton(
           key: const ValueKey('comment-ok'),
           onPressed: () => Navigator.pop(context, said.text.trim().isEmpty ? null : said.text.trim()),
-          child: const Text('OK'),
+          child: const Text('Save'),
         ),
       ],
     ),
@@ -264,7 +264,7 @@ class _StylesDialogState extends State<_StylesDialog> {
         actions: [
           TextButton(onPressed: () => setState(_styles.clear), child: const Text('Reset all')),
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(key: const ValueKey('styles-ok'), onPressed: () => Navigator.pop(context, _styles), child: const Text('OK')),
+          FilledButton(key: const ValueKey('styles-ok'), onPressed: () => Navigator.pop(context, _styles), child: const Text('Apply')),
         ],
       );
 }

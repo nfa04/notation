@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -106,7 +107,7 @@ class MarkdownMirror {
           }
         } catch (e) {
           debugPrint('[mirror] note ${item.id} could not be written: $e');
-          result.failed.add('${summary.title}: $e');
+          result.failed.add('${summary.title}: ${userMessage(e)}');
           if (before != null) manifest[item.id] = before;
         }
         if (done % 25 == 0) await _save(root, manifest);

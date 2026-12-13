@@ -195,7 +195,7 @@ Besides links, a note or a whole folder can be shared **with a person who has an
 itself understands sharing: you invite them by name, they see it in their own account, you give them *Can view* or *Can edit*, and you can
 take them out again. Both sides then keep their copies in step in the background, like the sync of one's own devices (it is an extension of
 the cloud sync: the same engine, `FolderSync`, run for the shared note or folder only). The files are **not sealed** (the service does the
-access control, and can read them); locked notes cannot be shared. A note of a share that is open on two people's devices at once is worked on **live**, like one that is open on two of your own devices. From the note's live button (*Share this note with a person*), or the
+access control, and can read them); locked notes cannot be shared. A note of a share that is open on two people's devices at once is worked on **live**, like one that is open on two of your own devices. From the note's *Share…* sheet (*Share with people...*), or the
 folder menu (*Share with people...*); what was shared with you waits in *Settings → Sharing and files → Shared with people*. Nextcloud
 works against a real server; OneDrive and Dropbox are built from their documentation and tested against fakes only (a OneDrive share is found from a link the sender passes on; Dropbox needs an app with access to the whole Dropbox). How it works, what a participant can and cannot reach, and what each service needs:
 [docs/native-sharing.md](docs/native-sharing.md). (`lib/nativeshare/`)
@@ -259,6 +259,22 @@ reading is wrong, one of the other two is right for 20 % (and they differ from i
 
 In the sheet of a mark and of the manual check, what was read is in a field: if the model misread the writing, correct it and the line is
 checked again at once (a correction in a mark's sheet stays while the note is open and the line is not written over).
+**Step-by-step hints.** The sheet of a line that is marked as a mistake has *Why is this wrong?*, *Give me a hint* and, when an assistant is set
+up, *Explain with the assistant*. *Why is this wrong?* says which step (from line a to line b) failed, the kind of mistake (a sign, a number,
+a lost or added term or factor, a power, a bracket not multiplied out, a side not treated like the other, a solution lost or let in, matrix
+sizes, units and so on) and the numbers the checker found. *Give me a hint* gives up to three hints, one more at each press (*Hint 1 of 3*):
+where to look, which rule to check, then the corrected line (or the two lines side by side when it cannot be worked out for certain).
+*Explain with the assistant* asks it for a Socratic hint; only that button sends the line to it. The explanation and the hints are worked out
+on the device from what the checker found. Going all the way to the third hint is counted once for the line as a small, weak entry in what
+you know (see [docs/mastery.md](docs/mastery.md)), so a line you needed the answer to does not look mastered. `lib/algebra/math_hint.dart`,
+`lib/screens/editor_math_hint.dart`.
+
+**Chemistry.** For someone who chose *Chemistry, biology and medicine* in the intro (or later in *Settings > Sync and sharing > You*), a line that is a chemical equation
+(`2H2 + O2 -> 2H2O`, with `->`, `<=>`, `=` or the arrows, or LaTeX such as `\rightarrow` or `\xrightarrow{}`) is checked for the atoms of every element and
+the charge on both sides. A balanced one gets a tick and its molar masses; one that is not says which element or charge differs, hints to
+change the coefficients and not the formulas, and shows the balanced version when there is one. A formula on its own (`H2SO4`) gets its
+molar mass in g/mol. Without that choice the maths checker reads such lines as it always did. `lib/algebra/chemistry.dart`.
+
 Circling some maths with the lasso and pressing the *rule* button next to the trash button checks just that, now: each
 line is read and the sheet lists them one by one (also for lines the background check has not reached).
 
@@ -370,6 +386,18 @@ settings (`spell_personal`) and apply to every note.
 
 Not done yet: handwriting (the text the handwriting reader makes could be checked the way the maths is), text outside of text
 boxes being edited, grammar (a language model or a LanguageTool server could be added behind the same marks).
+
+## When something goes wrong
+
+What the app tells a person is a short sentence in plain words ("The request took too long. Check the connection and try again.", not "SocketException: ..."), made by
+`userMessage(error)` (`lib/util/user_message.dart`); the raw text goes to the debug log only. Wording rules are in
+[docs/glossary.md](docs/glossary.md).
+
+**The crash log** (`lib/util/error_log.dart`) is on by default. When something goes wrong, a short note (time, version, platform, the error
+and where it happened, never what a note says) is kept in two small files on the device (256 KB at most, 20 lines to an entry). *Settings >
+General > About > Keep a crash log on this device* turns it off: nothing is written then and the existing log is cleared. While it is on, the
+*Crash log* button shows it and offers *Share report* and *Clear the log*. After an unexpected close the notes page says "Notation closed
+unexpectedly last time." with *Send report* and *Dismiss*; *Send report* only opens the text of the report in a field you can edit (take out whatever you do not want to share), with *Copy* and *Open a GitHub issue* as the two ways to pass it on. Nothing is ever sent by the app by itself.
 
 ## Closing the window
 
@@ -558,13 +586,15 @@ or all of them together. Both go through `AiService.generate` with a form that i
 provider works; a model that has to be downloaded first is offered for download in the dialog, as for summaries. The text model cannot see the
 page, so there is no sketch clean-up by the assistant; nothing of the note is sent to it, only what is typed in the dialog.
 
+**One Export... and one Share... in the editor.** The note bar has two buttons that open a sheet each, instead of a row of format buttons. *Export...* lists every way to save the note: *Export as PDF* (with *Flatten form fields* for a PDF with forms), *Export as pictures*, *Export as SVG*, *Export with layers* (OpenRaster), *Export the whole note as Markdown*, *Save this note as a Notation file*, *Export to Anki* (the cards of the note), the written document (*Print preview...*), and the exporters of your extensions. *Share...* lists the ways to give it away: *Share with people...*, *Publish...*, *Send to another app...* and the live session (*Work on this note together, live*, or *Live session: n here* when one is on). Only what applies to the note and the device is listed.
+
 **Export a folder or several notes.** The menu of a folder (*Export folder...*) and the selection bar of the dashboard and the folder view (*Export*) write many notes at once, without opening them: one PDF, one Markdown file or one note file (`.notation`) each, or all as one PDF, into a folder you pick. A folder keeps its subfolders as folders, titles that are the same get " (2)", locked notes are skipped and listed, and a note that fails is listed at the end while the rest go on. A progress window with Cancel stays open, and one note is made at a time. The logic is in `lib/export/bulk_export.dart` (`BulkExporter`), on top of `NoteExportService` and `NoteFileService.exportBytes`.
 
 **Filling in PDF forms.** The form fields of an imported PDF (AcroForm: text, checkboxes, radio buttons, drop-downs and lists) are read apart from the page's picture (a `PageJobKind.forms` job; `lib/pdf/pdf_forms.dart`, which reads the file with `pdf_overlay`'s `readFormFields`, since pdfrx has no form API; not on the web) and shown over the page by `PdfFormLayer`, with their state in `PdfFormsController`. In the select mode a tap fills a field in (a text field is written in where it is, a checkbox or radio button is switched, a choice opens a menu); what was filled in is drawn over the field in every mode, and the pen always writes (the layer is below the one the pen writes through). The values are the note's (`NoteData.formValues`, column `notes.form_values` from schema version 71, `formValues` in the note file, element kind `field` in `Replica` so they sync and merge per field), by a key that is the field's name in the first file and `<file>:<name>` in the others of a note with several PDFs. The PDF export writes them into the file's fields (`mergeOverlay(formValues:)`, appearances included, the fields stay fillable); the menu beside the export button (shown for a PDF with fields) has *Flatten form fields*, which draws every widget into its page and removes the form (`flattenForms:`). A note made of several PDFs loses the fields of every file but the first when PDFium puts the pages together, so there what was filled in is written into the pages as plain content (`formMarks:`) and the form is flattened. Not done: free text in an editable drop-down, filling in while the pen mode is on (switch to select), signature and push-button fields.
 
 **Publish a note.** *Publish...* in the menu of a note (dashboard and folder view; not for a locked note) makes one web page of it: the written document as text, every page with handwriting as a picture in the file, its own CSS with a dark mode and a phone-sized layout, no script and no request to the web. *Save the page to a folder...* writes the `.html` where you choose; *Upload to my Nextcloud* puts it in the `Notation published` folder of the connected Nextcloud and makes a read-only public link with the Share API (copy it from the dialog). Publishing again overwrites the same file and keeps the link; *Unpublish* deletes the link and the file. A server without the Share API keeps the file and the dialog says where it is. Nothing goes anywhere but your own account. The logic is in `lib/export/note_publisher.dart` and `lib/export/published_page.dart`.
 
-**Export as pictures.** The picture button in the note bar (the *Export as pictures* tool in Settings → Tools; it works on an infinite canvas
+**Export as pictures.** *Export as pictures* in the note's *Export…* sheet (the *Export as pictures* tool in Settings → Tools; it works on an infinite canvas
 too) saves the pages as PNG pictures in a size chosen from presets: *Web* (1000 pixels across), *Screen* (1600), *Print* (300 dots per inch at
 the size of the paper, so an A4 sheet is 2480 across) and three fixed sizes that put the page in the middle on white, or on nothing:
 *Square* (1080 × 1080), *Slide* (1920 × 1080) and *Tall* (1080 × 1920, for a story). The dialog says how many pixels each makes for the page
@@ -636,6 +666,21 @@ Settings, Tools and writing: lines get thicker where a pressure-sensitive pen pr
 pressure is stored with the line), what the button on the side of the pen does while held (erase, select or nothing), whether
 fingers write, scroll or decide by themselves, and a ring where the pen hovers as big as the line it would draw. Apple Pencil's
 double tap has no Flutter API and is not used.
+
+**Predict ink.** *Settings > Tools and writing > Pen and fingers > Predict ink* shows the line a little ahead of the pen tip, so that it trails
+the pen less. *How far ahead* (0 to 2 frames) appears once it is on. The predicted piece is painted on a copy of the line only while the pen
+moves: it is never saved, never sent to a live session and never exported.
+
+**Neaten handwriting.** Select some writing and press the neaten button in the selection bar (the tool is *Neaten handwriting*, in the
+*Writing and drawing* group). The lines are turned level, the words put on one baseline, and their size and spacing evened out; shapes and large
+drawings in the selection are left alone, and "Nothing to neaten" says when nothing in it is writing. One step to take back.
+
+**On a phone.** In Draw and Document mode the top row is slim (title, undo and redo, the mode menu, more) and the toolbar sections sit
+behind a plus button (*Insert, page and other tools of the note*). Draw has one row of tools below the page: pen, highlighter, eraser, lasso, colour and width are pinned at first, and
+*More tools* opens a sheet with every tool, and its *Choose the tools in the row* button lets you pick which are pinned. In landscape the row is a slim scrolling
+column. In Document mode the format row (style, size, text formatting) sits above the keyboard; the other groups open in a sheet. Buttons
+are at least 44 px. *Arrange the toolbars* (the "..." menu of the top row) has an *Only on this device* switch: off, all your devices share
+the arrangement and the profiles (as before); on, this device keeps its own, which are not synced, and the shared ones are left as they were.
 
 ## Creative tools
 
@@ -799,6 +844,11 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
 - **OpenRaster export** (`lib/export/ora_export.dart`, `lib/screens/editor_ora_export.dart`): the layers button beside SVG writes a .ora file for Krita, GIMP and others: one PNG per layer (name, opacity, visibility, blend mode, groups as groups), the paper (with a PDF page, the written document and highlights) as the bottom layer, the whole picture and a thumbnail. Sizes as for pictures. Text boxes and pictures are on the layer they belong to; a clipped layer is not clipped in the file.
 - **More tools**: the draw bar folds its rarely used tools (clear page, onion skin, guides, stabiliser, symmetry, straightening, empty plot) behind the `more-tools` button; whether it is open is remembered.
 - **Color harmonies**: the color wheel dialog (the add-color button) offers complementary, triadic and analogous palettes from the color on the wheel; take one of them, or add the whole palette to the bar.
+- **Neaten** (`lib/models/neaten_ink.dart`, `lib/screens/editor_neaten.dart`; `Feature.neaten`): the neaten button over a selection of handwriting levels each line (robust baseline fit), puts the words on one baseline, draws their sizes (60 %, 0.8-1.25x) and gaps (70 %) towards the middle ones; shapes, fills, connectors and drawing-sized strokes are left alone. One step to take back.
+- **Make a table** (`lib/screens/editor_ink_table.dart`): draw a grid by hand (lines across and lines down that make at least two cells), lasso it with the writing in its cells and press *Make a table*. The handwriting reader (the handwriting model; it is offered for download if it is missing) reads each cell ("Reading the table... 3 of 12 cells"), and the table is put on the page as a real table, beside the drawing or, with *Replace my drawing with the table* on, in its place. One undo step. A cell that cannot be read is left empty and listed; a line that does not reach across leaves the cells it should divide as one.
+- **Links from ink** (`lib/screens/editor_ink_link.dart`): the button *Link to a note, page or web address* over a selection of drawings makes the selected ink a link (*Link this writing*): to another note (and a page of it), to a web address (asks *Open this web address?* before it opens) or to a page of the same note. A thin line under the ink shows it. A tap opens it in Select mode; in Draw mode, Ctrl or Cmd with a click, or a finger that is not writing, does. *Remove the link* takes it off again. A link is part of the note: it is saved, in the `.notation` file, and in live sessions. A note linked to this way lists it under *Handwriting that links here*.
+- **Replay writing** (`lib/screens/replay_screen.dart`, `lib/replay/replay_timeline.dart`): *Replay writing* in the page menu (the replay button of a note with fixed pages) draws the writing again stroke by stroke, with play and pause, speeds of 1x, 2x, 5x and 10x, a scrubber, and *Skip pauses* to shorten the waits between strokes. When the note has a lecture recording with sound marks, the marks decide when each line appears, so that it follows the lecture. Nothing is changed in the note.
+- **Colour palettes** (`lib/screens/palette_library_dialog.dart`): *Palettes...* in the colour wheel dialog (the add-colour button) imports a palette from an `.ase` (Adobe) or `.gpl` (GIMP, Inkscape) file, lists its colours, takes colours into the pen colours, and removes it. *Export my colours...* writes the pen colours you added as a `.gpl` file; each imported palette can also be exported with *Export palette* (always as `.gpl`). Other files are left out, and a message says how many.
 - **Free transform** (`lib/models/free_transform.dart`, `lib/screens/editor_free_transform.dart`; `Feature.freeTransform`): the transform button in the
   tools over a selection bends the selected drawings. *Distort* pulls the four corners anywhere, *Perspective* pulls a corner and the next one
   mirrors it (a trapezoid), *Skew* slides an edge along itself, *Rotate* turns about the middle by any angle (Shift: 15° steps) and *Warp* bends
@@ -887,6 +937,15 @@ After the tools the intro goes on with three more steps:
 - **Language, colour and pen** (`intro_look.dart`): the language, the accent colour, what a finger does, and a box to try
   the pen in, which says whether it found a pen, a finger or a mouse.
 - **Where your notes live**: the notes stay on the device; a button opens the syncing settings (only when syncing is there).
+
+**First steps for your use.** After the intro, the notes page offers once a card for the first use you chose: an example note, made for that use and
+safe to change or delete, and three short steps that make you do its key thing once (everyday: write a line, make it a favourite, find it
+again; mathematics: write a sum, let the checker mark it, ask for a result with `=`; chemistry, biology and medicine, philosophy, history and
+literature, languages, and law, business and economics: write a line, turn it into a card, review it; computer science: a list of parts,
+a diagram of it, a card; art and design: pick a brush, put a drawing on a layer, export a picture; working with others: write, share, see the
+history). A step that reads handwriting shows the *needs a model* card with a *Download* button when the model is missing. The card can be
+skipped. *Settings > General > Help > First steps for your use* lists the first steps of every use (the ones you chose first) to do again or
+for the first time. `lib/templates/first_win.dart`, `lib/screens/first_win_screen.dart`.
 
 The last step offers a note that shows the tools you have on (`lib/templates/welcome_note.dart`), to write on and delete. Page one is a written document (Markdown: table of contents, the checked working, a truth table, a footnote); the diagrams (mind map, automaton, tree, graph) are on the notebook page after it.
 
@@ -1030,6 +1089,11 @@ the dashboard and the list of the folders show the first page of each note faint
 drawn once and kept (`previews/` in the app folder), a new one when the note changed. The button with the PDF symbol next to
 "New Note" makes a note around a PDF you pick.
 
+**Cards go with their note.** While a note is in the trash its flashcards, answers and quizzes stay, so a restored note is as it was. When
+a note is deleted for good (by hand, or after the 30 days) the flashcards made from it, your answers to them, the pictures nothing else
+shows and the saved quizzes that are only about that note are deleted with it, on your other devices too (`CardSync` tombstones). Cards of
+other sources (Anki decks, decks written by hand, the graph) are kept.
+
 ## Asking all your notes
 
 The "Assistant" page in the left menu ("Ask your notes", it takes the whole page; it is gone while the AI is off) answers questions from every note. First the few notes closest to the question are
@@ -1083,6 +1147,7 @@ the other choices as a text box. `lib/screens/add_to_note.dart`,
   event's dialog moves it to another calendar. The calendar view shows them next to the others and the reminders go off like those of other events. `lib/data/event_repository.dart`, `lib/sync/local_events.dart`, `lib/screens/event_dialogs.dart`.
 * The events of the server are kept in the database (`event_cache`): the calendar shows them at once, asks the server again when it
   is opened, and shows what was kept when the server cannot be reached.
+* **Timetable layer**: the weekly slots of the courses (see *Class timetable* under *Courses, practice exams and study plans*) are shown in the calendar view as a read-only layer called *Timetable*, with a switch (*Hide the timetable* / *Show the timetable*) that is a setting of this device. The layer writes nothing to a calendar; *Add to my calendar* in the timetable does, as repeating events.
 
 ## The graph
 
@@ -1174,6 +1239,8 @@ it), tag and conditions on properties (is, contains, is before, is after, is set
 the folder list (*Views*), and *New view of this folder* in a folder's menu makes one. `lib/properties/note_view.dart`, `lib/screens/note_view_screen.dart`.
 The Obsidian importer turns the frontmatter of a page, and the Notion importer the columns of a database row, into properties.
 
+**PowerPoint import.** *Bring your notes from another app* also takes lecture slides (.pptx). Every slide is drawn as a page of a PDF (slide size, background, text boxes with bullets, levels, bold/italic, sizes and colours, PNG and JPEG pictures, simple shapes and lines, tables; the positions of placeholders come from the slide layout and master) and that PDF is imported like any other, so the slides can be written on, selected from and searched. Charts, diagrams and videos become a grey box with their description. The speaker notes go into the note's written document, on an extra page after the slides, one heading per slide. Pure Dart, nothing external is run; the file is read with the usual zip size limits on another isolate. `lib/import/pptx_convert.dart`, `lib/import/pptx_import.dart`.
+
 ## Spaced repetition
 
 *Keep for review* on flashcards (the assistant's, and those made in the graph) puts the cards in a store with a schedule. The schedule is FSRS: it keeps
@@ -1215,6 +1282,10 @@ the interval, the ease that goes with its difficulty, repetitions, lapses and du
 whether to include the scheduling information, which is what carries these over. Every card keeps its id, so a second import updates the first. It is
 built with the SQLite and ZIP libraries the app already has (no program is run), as the format of Anki's collection file up to 2.1.x, which every version imports; checked by importing a package into
 the real Anki library (notes, decks, tags, fields and schedule came through; a second import made no duplicates).
+
+**Study tape.** *Study tape* (Writing and drawing tools, on in the chemistry/biology/medicine, humanities, languages and law/business uses; on the draw bar as *Study tape: drag over an answer to hide it, tap the tape to peel it back*) covers an answer with an opaque strip: drag it on the page, or select something and use *Tape over this, to hide it*. A tap on the tape peels it back and another tap puts it on again; the menu *Study tape: hide or show all, make cards* has *Hide all* and *Show all* for every strip of the page. *Make cards from tape* turns each taped part into a flashcard of the page. The tape is left out of exports unless *Include study tape* is ticked in that menu. `lib/models/study_tape.dart`, `lib/screens/editor_study_tape.dart`.
+
+**Vocabulary lists** (the *Vocabulary* tool, on in the languages use). The template *Vocabulary list* is a page with two columns, the word and what it means, written by hand or typed, one row per word. *Make vocabulary cards of this list* (over a selection of a list written by hand, which is read first) and *Make vocabulary cards from the tables of the note* make two cards of every row, one asking for the meaning and one for the word, in the note's deck, scheduled like any card; a table whose first columns are not a word and its meaning says "No vocabulary rows found". In the review, the cards of a list are answered by typing: the "Typing the answers of vocabulary cards" menu has *Type the answer* (on) and *Accents have to be right* (off at first: "cafe" is taken for "café"); the answer says "Right" or "Not quite: you typed ...". `lib/review/vocabulary.dart`, `lib/screens/editor_vocabulary.dart`.
 
 **Image occlusion.** *Learning hub > Cards > New > New occlusion card from picture...* (or the *Add boxes...* button in the review bar on a card of a picture) opens `lib/screens/occlusion_editor.dart`: drag over the picture to draw a box, drag a box to move it, its corner to resize it, *Delete the box* removes the selected one, and each box can have a label (the answer on the back). *Hide one* covers only the box asked, *Hide all, reveal one* covers all and marks the asked one. Saving makes one card for each box (`CardRepository.saveOcclusion`); editing later updates the same cards: a box keeps its number, so its card keeps its schedule and history, and a box that was taken away takes its card with it (its place stays empty in the list of covers). The covers are in the card media (`masks`, `hideAll`, `rev`), the picture in `card_pictures`, so they sync with the cards; of two edited versions of a card the one with the higher `rev` wins on both devices. The Anki export writes such cards as two pictures with the covers drawn on, which every Anki shows. `ankiCardOf(..., occlusionNotes: true)` writes one note of an *Image Occlusion* note type per picture instead (fields Occlusion, Image, Header, Back Extra, Comments; `{{c1::image-occlusion:rect:left=.1:top=.2:width=.3:height=.1[:oi=1]}}` with parts of the picture) for Anki 23.10 or later; it was written from Anki's documentation and source and becomes the default once it has been tried in a real Anki. Tests: `test/occlusion_test.dart`.
 
@@ -1262,6 +1333,40 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   sessions.
   It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
   `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
+
+**Focus timer.** Work in stretches with breaks (25 minutes, 5 minutes, and a 15-minute break after every 4th stretch at first; *Lengths of the
+focus timer* changes the four numbers). It has a start button and a clock in the Learning hub's *Today* tab (with the minutes of focus today and a strip
+for the last days), in a study plan's session and in a guided session, and a stretch started there knows what it is for (the note and page,
+the course folder, or the plan, part and session). The minutes are kept per place and are read by study plans as evidence of how long
+things really take: they feed the measured pace of the plan, not what you know (they never count in the recall measure of
+[docs/mastery.md](docs/mastery.md)). Stretches are synced with the other devices. A running timer is kept on the device and goes on after
+the app is closed and opened again; phases that ended in the meantime are counted as they would have been, quietly (a stretch that ran to its
+end counts completely). Stopping a stretch keeps the whole minutes it lasted, and a stretch of under a minute is not kept.
+`lib/review/focus.dart`, `lib/screens/focus_widgets.dart`.
+
+**Class timetable.** *Timetable* in the header of a course (a folder marked as a course) sets its weekly slots: a weekday, from and to, the
+kind (lecture, exercise or lab), the room, the term it runs in (from and until, or the whole year) and the weeks without class (*Skip a
+week*). Every course's slots are shown together in *Timetable* of the calendar's menu, and in the calendar view as a read-only **Timetable**
+layer: the calendar menu has *Hide the timetable* and *Show the timetable* (a setting of this device). *Add to my calendar* writes a
+course's slots as repeating events into one of your own calendars (it asks *Which calendar?* when there are several), so that the layer is
+not needed there. On a day with a slot the course header shows *Open today's lecture note*: the note titled with the course and the date
+in the course's folder, made the first time (from the saved template set under *New lecture notes start from*, or blank). The note opens with a message,
+*Record this lecture?* and a *Start recording* button, so that every line written is tied to the moment of the sound (see *Recording while you write*); nothing
+records until you press it. *Remind me before
+each slot* (with how many minutes before) is your own: it is kept on your devices only and is not shared with anyone. `lib/review/timetable.dart`,
+`lib/screens/timetable_screen.dart`.
+
+**Shared decks and shared course notebooks.** *Share the deck...* in the menu of a deck in the *Cards* tab publishes the deck's cards through the share of a folder
+(*Into the shared folder ...*, or *With people...*; see *Sharing with people at the same cloud service*); the people the folder is shared with are given the
+cards of the deck as *Shared by <name>*, and *Stop sharing the deck* ends it (they keep the cards they have). A card carries only what it says
+(front, back, kind, occluded pictures): your schedule, your answers and your progress are never in what is shared, and theirs never come
+to you; the badge says so. A person who receives a deck follows it: new cards come in unanswered, changed cards get the new text with their
+own answers kept, cards they deleted stay deleted, and cards the owner removed stay with them. *Make a private copy...* turns it into a deck
+of their own, which nobody else can change and which no longer follows the owner (it starts unanswered). When the shared folder is a
+course, the course is shared as a notebook: its notes, its timetable (without anyone's reminder), the facts of the course (term, teacher,
+room, credits, its graded parts) and its decks. Grades, points, target and exam plans of the owner are not shared, and the receiver's own
+stay theirs; the header says *Shared course from <name> · your grades and answers stay yours*. `lib/review/deck_share.dart`,
+`lib/nativeshare/shared_extras.dart`.
 
 **Locked notes.** The flashcards of a locked note, the saved quiz questions that name it (with the answers typed to them) and the
 questions a practice exam kept of its pages are locked with it: when the note is put away they go into its encrypted block and out of the

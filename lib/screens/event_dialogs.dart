@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/language.dart';
@@ -151,7 +152,7 @@ Future<bool> newEventDialog(
           } catch (e) {
             setLocal(() {
               saving = false;
-              problem = '$e'.replaceFirst('Bad state: ', '');
+              problem = userMessage(e);
             });
           }
         }

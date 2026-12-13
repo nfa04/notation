@@ -103,6 +103,8 @@ void main() {
     expect(service.byId('shout')!.granted, isNotEmpty);
 
     await tester.tap(find.byKey(const ValueKey('extension-remove-shout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete')));
     await settle(tester, until: () => service.installed.isEmpty);
     expect(service.installed, isEmpty);
   });

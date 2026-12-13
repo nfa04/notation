@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
@@ -9,7 +10,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/platform_dialog.dart';
 
-String _words(Object e) => '$e'.replaceFirst('Bad state: ', '');
+String _words(Object e) => userMessage(e);
 
 /// The recovery key, shown once. The person has to say they kept it before the dialog lets go.
 Future<void> showRecoveryKeyDialog(BuildContext context, RecoveryKey key) => showDialog<void>(

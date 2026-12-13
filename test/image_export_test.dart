@@ -395,7 +395,11 @@ void main() {
 
     testWidgets('the button is there, and goes with the feature', (tester) async {
       await open(tester, (n) {});
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('export-images-button')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5)); // (the barrier closes the sheet)
+      await tester.pumpAndSettle();
       expect(Feature.exportImages.group, FeatureGroup.creative);
     });
   });

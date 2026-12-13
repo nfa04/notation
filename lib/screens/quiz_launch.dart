@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Text;
@@ -91,7 +92,7 @@ class _WorkDialogState<T> extends State<_WorkDialog<T>> {
       final out = await widget.work(_cancel);
       if (mounted && !_cancel.cancelled) Navigator.pop(context, out);
     } catch (e) {
-      if (mounted && !_cancel.cancelled) setState(() => _error = '$e'.replaceFirst('Bad state: ', ''));
+      if (mounted && !_cancel.cancelled) setState(() => _error = userMessage(e));
     }
   }
 

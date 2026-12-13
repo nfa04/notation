@@ -18,6 +18,7 @@ void main() {
       await createCommonOldTables(db, savedGraphs: false); // (every database has them; later steps alter them)
       await db.execute('CREATE TABLE sync_tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, deleted_at INTEGER NOT NULL, PRIMARY KEY (kind, id))');
       await db.execute('CREATE TABLE text_boxes (id TEXT PRIMARY KEY)'); // (every real database has it: the step to version 72 adds columns to it)
+      await db.execute('CREATE TABLE strokes (id INTEGER PRIMARY KEY)'); // (every real database has it: the step to version 78 adds a column to it)
       await db.execute('CREATE TABLE graph_snapshots (mode TEXT PRIMARY KEY, built_at INTEGER NOT NULL, payload TEXT NOT NULL)');
       await db.insert('graph_snapshots', {'mode': 'facts', 'built_at': 1700000000000, 'payload': 'F'});
       await db.insert('graph_snapshots', {'mode': 'notes', 'built_at': 1700000001000, 'payload': 'N'});
@@ -53,6 +54,7 @@ void main() {
       await createCommonOldTables(db, savedGraphs: false); // (every database has them; later steps alter them)
       await db.execute('CREATE TABLE sync_tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, deleted_at INTEGER NOT NULL, PRIMARY KEY (kind, id))');
       await db.execute('CREATE TABLE text_boxes (id TEXT PRIMARY KEY)'); // (every real database has it: the step to version 72 adds columns to it)
+      await db.execute('CREATE TABLE strokes (id INTEGER PRIMARY KEY)'); // (every real database has it: the step to version 78 adds a column to it)
       await db.execute('CREATE TABLE saved_graphs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, mode TEXT NOT NULL, folder_id TEXT, built_at INTEGER NOT NULL, payload TEXT NOT NULL)');
       await db.insert('saved_graphs', {'name': 'Facts', 'mode': 'facts', 'built_at': 1700000000000, 'payload': 'F'});
       await db.insert('saved_graphs', {'name': 'Notes', 'mode': 'notes', 'built_at': 1700000001000, 'payload': 'N'});

@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Display
+import android.view.MotionEvent
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +28,14 @@ class MainActivity : FlutterFragmentActivity() {
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayChanges, null)
     }
 
+    private val fastInk = FastInk(this)
+
+    // Every touch event goes to the fast ink first, which only reads it (nothing is consumed or changed), and then to Flutter as always.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        fastInk.watch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // the settings of the refresh rate (lib/style/refresh_rate.dart): sent at the start of the app and after each change
@@ -39,6 +48,28 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(null)
             } else {
                 result.notImplemented()
+            }
+        }
+        // the fast ink of the plain pen (lib/ink/fast_ink.dart, FastInk.kt): a test, only used when the setting is on
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notation/fastink").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "available" -> result.success(fastInk.available())
+                "begin" -> result.success(
+                    fastInk.begin(
+                        call.argument<Number>("color")?.toInt() ?: 0,
+                        call.argument<Double>("width") ?: 1.0,
+                        call.argument<Double>("scale") ?: 1.0,
+                        call.argument<Double>("pixelRatio") ?: 1.0,
+                        call.argument<Double>("sensitivity") ?: 0.0,
+                        call.argument<Double>("curve") ?: 0.0,
+                        call.argument<Double>("tilt") ?: 0.0,
+                    ),
+                )
+                "end" -> {
+                    fastInk.end()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
         // today's to-dos for the home-screen widgets (lib/home_widgets/widget_data.dart)

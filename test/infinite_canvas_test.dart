@@ -116,7 +116,11 @@ void main() {
       await open(tester);
       expect(find.byKey(const ValueKey('canvas-fit')), findsOneWidget);
       expect(find.byKey(const ValueKey('pages-menu')), findsNothing);
-      expect(find.byTooltip('Export PDF'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('export-pdf-button')), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       expect(find.byTooltip('Import PDF'), findsNothing);
       expect(find.byTooltip('Page size'), findsNothing);
       expect(find.byType(CustomScrollView), findsNothing);
@@ -127,7 +131,11 @@ void main() {
       await open(tester, canvas: false);
       expect(find.byKey(const ValueKey('canvas-fit')), findsNothing);
       expect(find.byKey(const ValueKey('pages-menu')), findsOneWidget);
-      expect(find.byTooltip('Export PDF'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('export-pdf-button')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       await close(tester);
     });
 
@@ -338,7 +346,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('make-canvas')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('canvas-fit')), findsOneWidget);
-      expect(find.byTooltip('Export PDF'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('export-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('export-pdf-button')), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       expect(find.text('hello canvas'), findsOneWidget);
       expect(tester.widget<IconButton>(find.byKey(const ValueKey('undo-any'))).onPressed, isNull);
       await tester.pump(const Duration(seconds: 1));
