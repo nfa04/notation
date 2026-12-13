@@ -95,6 +95,13 @@ jobs:
       run: |
         flutter build macos --debug
         flutter build ios --simulator --debug
+        # every flutter build regenerates the plugin packages of both platforms and sets the minimum version right only for its own,
+        # so the other one is back at a default that is too low for the plugins: put both at the projects' deployment targets
+        mac=$(grep -m1 -o 'MACOSX_DEPLOYMENT_TARGET = [0-9.]*' macos/Runner.xcodeproj/project.pbxproj | grep -o '[0-9.]*$')
+        ios=$(grep -m1 -o 'IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*' ios/Runner.xcodeproj/project.pbxproj | grep -o '[0-9.]*$')
+        sed -i '' -E "s/\.macOS\(\"[0-9.]+\"\)/.macOS(\"$mac\")/" macos/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
+        sed -i '' -E "s/\.iOS\(\"[0-9.]+\"\)/.iOS(\"$ios\")/" ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
+        grep -h 'macOS(\|iOS(' macos/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4
