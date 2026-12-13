@@ -892,6 +892,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     if (_snapper != null && _snapper!.following) _currentActiveStroke!.points[0] = _snapper!.apply(event.localPosition).point;
                     _startSymmetry(_currentActiveStroke!, _symmetryCentre(pageHeight));
                     _startPredictor(event, pressure);
+                    _startFastInk(event, pressure);
                     _shapeStart = event.localPosition;
                     _connectFrom = _connecting ? _connectHitAt(pageIndex, event.localPosition) : null;
                     _connectOver = null;
@@ -930,6 +931,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     if (_currentActiveStroke != null) {
                       _currentActiveStroke = null;
                       _predictor = null;
+                      _endFastInk();
                       _inkTick.value++; // (its layer shows it no more)
                     }
                     return _eraseAt(pageIndex, event.localPosition);
@@ -1009,6 +1011,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   final stroke = _currentActiveStroke;
                   _currentActiveStroke = null;
                   _predictor = null;
+                  _endFastInk();
                   final copies = _symmetryCopies; // (the repeats of the line join the page with it, or are dropped with it)
                   _symmetryCopies = [];
                   if (stroke != null && _stabiliser != null && _shape == ShapeTool.freehand && _travel >= 6) {
@@ -1190,6 +1193,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                   _currentActiveStroke = null;
                   _predictor = null;
+                  _endFastInk();
                   _inkTick.value++; // (see the lifting of the pen)
                   _lassoPath = null;
                   _draggingStroke = false;

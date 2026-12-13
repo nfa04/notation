@@ -5636,4 +5636,6 @@ const italianTexts = <String, String>{
   'Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.': 'Conta gli atomi di ogni elemento su entrambi i lati, e la carica, e cambia i coefficienti (non le formule) finché non coincidono.',
   'The equation is not balanced': 'L\'equazione non è bilanciata',
   'Balanced:': 'Bilanciata:',
+  'Fast ink on Android (test)': 'Inchiostro veloce su Android (test)',
+  'The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.': 'La linea che si sta scrivendo è disegnata da un livello nativo più vicino allo schermo, per meno ritardo. Solo per la penna semplice, senza righello, simmetria né stabilizzatore; tutto il resto è disegnato come al solito.',
 };

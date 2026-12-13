@@ -87,6 +87,9 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // fast ink (a test, see FastInk.kt): the front-buffered layer and the pen's predicted points
+    implementation("androidx.graphics:graphics-core:1.0.1")
+    implementation("androidx.input:input-motionprediction:1.0.0-beta05")
 }
 
 flutter {

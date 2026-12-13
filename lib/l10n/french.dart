@@ -5636,4 +5636,6 @@ const frenchTexts = <String, String>{
   'Count the atoms of each element on both sides, and the charge, and change the coefficients (not the formulas) until they match.': 'Compte les atomes de chaque élément des deux côtés, ainsi que la charge, et change les coefficients (pas les formules) jusqu\'à ce qu\'ils correspondent.',
   'The equation is not balanced': 'L\'équation n\'est pas équilibrée',
   'Balanced:': 'Équilibrée :',
+  'Fast ink on Android (test)': 'Encre rapide sur Android (test)',
+  'The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.': 'Le trait en cours d\'écriture est dessiné par une couche native plus proche de l\'écran, pour moins de latence. Uniquement pour le stylo simple, sans règle, symétrie ni stabilisateur ; tout le reste est dessiné comme d\'habitude.',
 };
