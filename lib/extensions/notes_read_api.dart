@@ -39,9 +39,12 @@ mixin NotesReadApi on ExtensionApi {
           return one.length > 600 ? '${one.substring(0, 600)}...' : one;
         }
 
+        // (how many pages each note has, so that reading on is asked for a page that is there)
+        final ids = {for (final p in passages.take(limit)) p.noteId};
+        final counts = {for (final (i, n) in (await Future.wait([for (final id in ids) _pageCount(repo, id)])).indexed) ids.elementAt(i): n};
         final out = [
           for (final p in passages.take(limit))
-            {'id': p.noteId, 'title': titles[p.noteId], 'label': p.label, 'page': p.page == null ? null : p.page! + 1, 'snippet': snippet(p.text), 'score': double.parse(p.score.toStringAsFixed(3))},
+            {'id': p.noteId, 'title': titles[p.noteId], 'label': p.label, 'page': p.page == null ? null : p.page! + 1, 'pages': counts[p.noteId], 'snippet': snippet(p.text), 'score': double.parse(p.score.toStringAsFixed(3))},
         ];
         onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: '${m['label']}', page: m['page'] == null ? null : (m['page'] as int) - 1, text: '${m['snippet']}')]);
         return out;
@@ -77,6 +80,11 @@ mixin NotesReadApi on ExtensionApi {
     return out;
   }
 
+  Future<int> _pageCount(NoteRepository repo, String id) async {
+    final pages = {for (final c in await chunksOfNote(repo, id)) ?c.page};
+    return pages.isEmpty ? 0 : pages.reduce(math.max) + 1;
+  }
+
   @override
   Future<Map<String, Object?>> readNote(String id, {int? page}) async {
     final repo = notesRepository;
@@ -96,7 +104,11 @@ mixin NotesReadApi on ExtensionApi {
     }
     final order = byPage.keys.toList()..sort((a, b) => (a ?? -1).compareTo(b ?? -1));
     final pages = order.whereType<int>().fold<int>(0, (m, p) => p + 1 > m ? p + 1 : m);
-    if (page != null && (page < 1 || page > pages)) throw ExtensionError('The note has $pages page${pages == 1 ? '' : 's'}; there is no page $page.');
+    if (page != null && page < 1) throw ExtensionError('Pages start at 1.');
+    // (a page past the end is the last one, and the model is told: asking again would only cost a round)
+    final asked = page;
+    final past = page != null && page > pages;
+    if (past) page = pages;
     final shown = <int?>[for (final k in order) if (page == null || k == page - 1) k];
     final text = StringBuffer();
     final hits = <NoteHit>[];
@@ -117,7 +129,8 @@ mixin NotesReadApi on ExtensionApi {
     }
     if (text.isEmpty) throw ExtensionError('Page $page of the note has no text.');
     onNotesSeen?.call(hits);
-    return {'id': id, 'title': title, 'text': text.toString(), 'pages': pages, 'page': ?page};
+    final said = past ? '[The note has $pages page${pages == 1 ? '' : 's'}: there is no page $asked, this is the last one.]\n' : '';
+    return {'id': id, 'title': title, 'text': '$said$text', 'pages': pages, 'page': ?page};
   }
 
   @override

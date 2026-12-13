@@ -353,7 +353,13 @@ void main() {
       expect('${whole['text']}', contains('Page 1:'));
       final one = await api.readNote(bio, page: 1);
       expect('${one['text']}', contains('nucleus'));
-      expect(() => api.readNote(bio, page: 4), throwsA(isA<ExtensionError>()));
+      expect(() => api.readNote(bio, page: 0), throwsA(isA<ExtensionError>()));
+      // (past the end is the last page, with a word about it, not a wasted call)
+      final past = await api.readNote(bio, page: 38);
+      expect(past['page'], 1);
+      expect('${past['text']}', allOf(contains('there is no page 38'), contains('nucleus')));
+      final hits = await api.searchNotes('mitochondria energy ATP');
+      expect(hits.firstWhere((m) => m['id'] == bio)['pages'], 1);
     });
 
     AssistantChat chatWith(_ToolModel model, NoteKnowledge knowledge, NotesAgentApi api, {bool acting = false}) =>
