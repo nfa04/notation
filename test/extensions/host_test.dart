@@ -29,7 +29,7 @@ class _Api extends ExtensionApi {
   @override
   Future<List<Map<String, Object?>>> searchNotes(String query, {int limit = 10}) async => [{'id': 'n2', 'title': 'Biology', 'snippet': '$query $limit'}];
   @override
-  Future<Map<String, Object?>> readNote(String id) async => {'id': id, 'title': 'Biology', 'text': 'cells'};
+  Future<Map<String, Object?>> readNote(String id, {int? page}) async => {'id': id, 'title': 'Biology', 'text': 'cells'};
   @override
   Future<String> createNote(String title, String text, {String? folder}) async {
     calls.add('create:$title:$text:$folder');
