@@ -232,6 +232,22 @@ void main() {
       expect(wrong.prompts.single.system, contains('after each statement'));
     });
 
+    test('a statement the passage says in other words is let through once the sentence model finds the same meaning', () async {
+      const answer = 'Mitochondria produce energy inside every living cell [Page 41].';
+      Future<Float32List?> same(String t) async => Float32List.fromList([1, 0]);
+      final kind = AssistantChat(ai: AiService(providers: [_Provider(answer: answer)]), index: () async => longDocument(), embed: same);
+      await kind.ask('When is the final exam?');
+      expect(kind.messages.last.check!.sources.single.supported, isTrue);
+      // not when the vectors are far apart, or when there is no model
+      Future<Float32List?> apart(String t) async => Float32List.fromList(t.contains('Mitochondria') ? [1, 0] : [0, 1]);
+      final far = AssistantChat(ai: AiService(providers: [_Provider(answer: answer)]), index: () async => longDocument(), embed: apart);
+      await far.ask('When is the final exam?');
+      expect(far.messages.last.check!.sources.single.supported, isFalse);
+      final none = AssistantChat(ai: AiService(providers: [_Provider(answer: answer)]), index: () async => longDocument());
+      await none.ask('When is the final exam?');
+      expect(none.messages.last.check!.sources.single.supported, isFalse);
+    });
+
     test('what was said before is given along, and a short follow-up still finds the passage', () async {
       await chat.ask('When is the final exam?');
       await chat.ask('and where?');

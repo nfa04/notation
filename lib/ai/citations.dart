@@ -1,5 +1,7 @@
+import 'dart:typed_data';
+
 import '../search/search_query.dart' show SearchQuery;
-import 'document_index.dart' show searchTerms;
+import 'document_index.dart' show cosineOf, searchTerms;
 
 /// What starts a line that was read out of handwriting (or a formula in it) by the app, in the text the model is given: that reading
 /// can be wrong, and the model is told to say so when an answer rests on it.
@@ -152,8 +154,12 @@ String _norm(String s) {
   return t;
 }
 
+/// The passage of [k] in what [passagesOf] made.
+String? passageFor(Map<String, String> passages, KnownMark k) => passages[_norm(k.mark)];
+
 /// The text given for each mark, by its normalised mark: the lines of [given] that are a known mark (alone on a line, in brackets,
 /// possibly with the date it changed) start its passage, which lasts to the next one.
+
 Map<String, String> passagesOf(String given, Iterable<KnownMark> known) {
   final byNorm = {for (final k in known) _norm(k.mark): k};
   final out = <String, StringBuffer>{};
@@ -274,7 +280,10 @@ bool _looksLikeCitation(String text, List<KnownMark> known) {
 /// Which citations in [answer] name what the model was given ([known], with its text in [given]), and whether the passage named
 /// says what the statement that names it says. A statement is doubted when many of its words are not in the passage, or a number
 /// in it is not; that is a hint for the person, not a verdict, so the bar is low.
-AnswerCheck checkAnswer(String answer, String given, List<KnownMark> known) {
+///
+/// [agreed] are statements (their text) that were found to say what the passage says in other words or another language (see
+/// [meaningAgrees]); their words are not held against them, their numbers still are.
+AnswerCheck checkAnswer(String answer, String given, List<KnownMark> known, {Set<String> agreed = const {}}) {
   if (known.isEmpty || answer.trim().isEmpty) return const AnswerCheck([], []);
   final passages = passagesOf(given, known);
   final termsOf = <String, Set<String>>{};
@@ -360,7 +369,13 @@ AnswerCheck checkAnswer(String answer, String given, List<KnownMark> known) {
     final overlap = claimTerms.isEmpty ? 1.0 : claimTerms.where(have.contains).length / claimTerms.length;
     final missing = claimNumbers.where((n) => !haveNumbers.contains(n) && !claim.cites.any((k) => k.page != null && '${k.page! + 1}' == n)).toList();
     // (a statement that is put in other words has few of the words of the passage: only little in common, or a number that is not there)
-    final weak = (claimTerms.length >= 4 && overlap < 0.2) || missing.isNotEmpty && claimTerms.length >= 2;
+    // (what is written in another language than the passage shares no words with it, translated or not: the words say nothing then)
+    final claimLanguage = languageOf(claim.text);
+    final other = claimLanguage != null && withText.every((k) {
+      final l = languageOf(passages[_norm(k.mark)] ?? '');
+      return l != null && l != claimLanguage;
+    });
+    final weak = (claimTerms.length >= 4 && overlap < 0.2 && !other && !agreed.contains(claim.text)) || missing.isNotEmpty && claimTerms.length >= 2;
     if (!weak) {
       shown.add(made());
       continue;
@@ -413,3 +428,42 @@ AnswerCheck checkAnswer(String answer, String given, List<KnownMark> known) {
 
 /// The search that finds [quote] (a few words of a passage) where it is written, whatever lies between its words.
 SearchQuery quoteQuery(String quote) => SearchQuery(quote.trim().split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+'), regex: true);
+
+const _words = {
+  'en': {'the', 'and', 'of', 'to', 'in', 'is', 'are', 'was', 'were', 'that', 'with', 'for', 'as', 'by', 'on', 'which', 'from', 'this', 'their', 'they', 'had', 'has', 'be', 'or', 'it', 'its', 'not', 'at', 'an', 'while'},
+  'de': {'der', 'die', 'das', 'und', 'ist', 'sind', 'war', 'waren', 'nicht', 'mit', 'von', 'zu', 'den', 'dem', 'des', 'ein', 'eine', 'einer', 'im', 'auf', 'für', 'als', 'auch', 'sich', 'bei', 'oder', 'wird', 'werden', 'dass', 'aus', 'nach', 'zum', 'zur', 'sie', 'es', 'wurde'},
+  'fr': {'le', 'la', 'les', 'et', 'de', 'des', 'du', 'est', 'sont', 'un', 'une', 'que', 'qui', 'dans', 'pour', 'avec', 'sur', 'pas', 'par', 'au', 'aux', 'ce', 'ses', 'son', 'sa', 'en', 'il', 'elle'},
+};
+
+/// The language of [text] ('en', 'de' or 'fr') by the little words it is made of; null when it is not clear (too short, or mixed).
+String? languageOf(String text) {
+  final sample = text.length > 1500 ? text.substring(0, 1500) : text;
+  final count = {for (final l in _words.keys) l: 0};
+  for (final m in RegExp(r'[\p{L}]+', unicode: true).allMatches(sample.toLowerCase())) {
+    for (final e in _words.entries) {
+      if (e.value.contains(m[0])) count[e.key] = count[e.key]! + 1;
+    }
+  }
+  final ranked = count.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  if (ranked.first.value < 2 || ranked.first.value < ranked[1].value * 2) return null;
+  return ranked.first.key;
+}
+
+/// Whether [statement] and some stretch of [passage] mean the same, by their sentence vectors, whatever language each is in. [embed]
+/// reads a text with the sentence model (null when it cannot). Null: no way to tell.
+Future<bool?> meaningAgrees(String statement, String passage, Future<Float32List?> Function(String) embed, {double from = 0.5}) async {
+  final claim = await embed(statement);
+  if (claim == null) return null;
+  // (the passage in stretches of a few sentences: the statement rests on one place of it, not on all of it)
+  final sentences = passage.split(RegExp(r'(?<=[.!?])\s+|\n+')).map((t) => t.trim()).where((t) => t.length > 12).toList();
+  final windows = <String>[];
+  for (var i = 0; i < sentences.length && windows.length < 24; i += 2) {
+    windows.add(sentences.skip(i).take(2).join(' '));
+  }
+  if (windows.isEmpty && passage.trim().isNotEmpty) windows.add(passage.trim());
+  for (final w in windows) {
+    final v = await embed(w.length > 800 ? w.substring(0, 800) : w);
+    if (v != null && cosineOf(claim, v) >= from) return true;
+  }
+  return false;
+}

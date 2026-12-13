@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/citations.dart';
 
@@ -104,5 +106,50 @@ void main() {
     expect(back.linked, c.linked);
     expect(back.unsourced, 1);
     expect(back.sources.map((s) => (s.mark.mark, s.mark.page, s.evidence.length)).toList(), c.sources.map((s) => (s.mark.mark, s.mark.page, s.evidence.length)).toList());
+  });
+
+  group('another language', () {
+    const german = 'Athen und Sparta standen an der Spitze von militärisch bedingten Bundesorganisationen, die sich im Krieg gegen die Perser gebildet hatten.\n\nIm Jahr 478 wurde der Seebund gegründet, und es war nicht ein Bund der Gleichen.';
+    const mark = [KnownMark('Fallbeispiele - Page 4', page: 3)];
+    const text = 'x\n\n[Fallbeispiele - Page 4]\n$german';
+
+    test('the language is told by its little words', () {
+      expect(languageOf('The cat is on the mat and it is not in the house.'), 'en');
+      expect(languageOf(german), 'de');
+      expect(languageOf('Le chat est sur la table et il ne dort pas dans le salon.'), 'fr');
+      expect(languageOf('Sparta'), isNull);
+    });
+
+    test('a faithful statement in English about a German passage is not doubted for its words', () {
+      const answer = 'Athens and Sparta led the military alliances that formed during the war against the Persians [Fallbeispiele - Page 4].';
+      expect(checkAnswer(answer, text, mark).hasProblems, isFalse);
+    });
+
+    test('a number that is not in the passage is still doubted, in any language', () {
+      const answer = 'The Delian League was founded in 500 and it was an alliance of equals in the war [Fallbeispiele - Page 4].';
+      expect(checkAnswer(answer, text, mark).hasProblems, isTrue);
+    });
+
+    test('the same language still has its words held against it', () {
+      const answer = 'Frauen durften Land besitzen und erbten wirtschaftliche Unabhängigkeit [Fallbeispiele - Page 4].';
+      expect(checkAnswer(answer, text, mark).hasProblems, isTrue);
+    });
+
+    test('a statement the sentence model finds the same in meaning is let through, one it does not is not', () async {
+      // (a fake model: texts that mention "alliance" or "Bund" share a direction)
+      Future<Float32List?> embed(String t) async {
+        if (RegExp('alliance|Bund').hasMatch(t)) return Float32List.fromList([1, 0, 0]);
+        if (RegExp('Women|Frauen').hasMatch(t)) return Float32List.fromList([0, 1, 0]);
+        return Float32List.fromList([0, 0, 1]);
+      }
+
+      expect(await meaningAgrees('The alliances came out of the war.', german, embed), isTrue);
+      expect(await meaningAgrees('Women could own land.', german, embed), isFalse);
+      expect(await meaningAgrees('Anything', german, (_) async => null), isNull);
+      const weak = 'Frauen durften Land besitzen und erbten wirtschaftliche Unabhängigkeit [Fallbeispiele - Page 4].';
+      final claim = checkAnswer(weak, text, mark).claims.single;
+      expect(claim.doubt, 'words');
+      expect(checkAnswer(weak, text, mark, agreed: {claim.text}).hasProblems, isFalse);
+    });
   });
 }

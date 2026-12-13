@@ -55,6 +55,9 @@ class ChatMessage {
 
   AnswerCheck? _check;
 
+  /// Statements whose passage was found to say the same by meaning (see [meaningAgrees]); their words are not held against them.
+  final Set<String> agreed = {};
+
   /// The check of an answer that was kept from before.
   AnswerCheck? restoredCheck;
   String? _checked;
@@ -64,10 +67,10 @@ class ChatMessage {
     if (fromUser || failed || text.isEmpty) return null;
     // (a conversation that was kept has the check it had, not the passages to make it again)
     if (known.isEmpty) return restoredCheck;
-    final key = '${text.length}:${given.length}:${known.length}:${text.hashCode}';
+    final key = '${text.length}:${given.length}:${known.length}:${text.hashCode}:${agreed.length}';
     if (_checked != key) {
       _checked = key;
-      _check = checkAnswer(text, given, known);
+      _check = checkAnswer(text, given, known, agreed: agreed);
     }
     return _check;
   }
@@ -367,6 +370,12 @@ class AssistantChat extends ChangeNotifier {
   }
 
   Future<void> ask(String question, {List<NoteRef> refs = const []}) async {
+    final before = messages.length;
+    await _askOnce(question, refs: refs);
+    if (messages.length == before + 2) await _verifyMeaning(messages.last);
+  }
+
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const []}) async {
     final q = question.trim();
     if (q.isEmpty || _busy) return;
     final history = _history();
@@ -434,6 +443,31 @@ class AssistantChat extends ChangeNotifier {
       if (!_disposed) _keepChat();
       notifyListeners();
     }
+  }
+
+  /// The statements of [answer] that few of the words of their passage fit are compared with it by meaning, with the sentence model:
+  /// one put in other words, or in another language than the notes, is not doubted for that. A hint that was wrong is taken back
+  /// once the answer is there; nothing is added.
+  Future<void> _verifyMeaning(ChatMessage answer) async {
+    final read = embed ?? knowledge?.embed;
+    final check = answer.check;
+    if (read == null || check == null || answer.failed || _disposed) return;
+    final weak = [for (final c in check.claims) if (c.doubt == 'words') c].take(8).toList();
+    if (weak.isEmpty) return;
+    final passages = passagesOf(answer.given, answer.known);
+    var changed = false;
+    for (final c in weak) {
+      var agrees = false;
+      for (final s in c.sources) {
+        final passage = passageFor(passages, s.mark) ?? '';
+        if (passage.isEmpty) continue;
+        final r = await meaningAgrees(c.text, passage, read);
+        if (r == null) return;
+        agrees = agrees || r;
+      }
+      if (agrees && answer.agreed.add(c.text)) changed = true;
+    }
+    if (changed && !_disposed) notifyListeners();
   }
 
   /// How many times the model is asked for one request, and how many calls of one answer are looked at. (A model that goes round in
