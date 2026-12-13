@@ -219,6 +219,8 @@ void main() {
         await tester.pump();
       }
       expect(button, findsOneWidget, reason: 'question ${asked + 1}');
+      await tester.ensureVisible(button);
+      await tester.pump();
       await tester.tap(button);
       await tester.pump();
     }
@@ -299,6 +301,8 @@ void main() {
         await tester.pump();
       }
       expect(button, findsOneWidget, reason: 'question ${asked + 1}');
+      await tester.ensureVisible(button);
+      await tester.pump();
       await tester.tap(button);
       await tester.pump();
     }
