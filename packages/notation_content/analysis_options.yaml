@@ -1,0 +1,6 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    # the Flutter side of the shim: it exports dart:ui, which a plain Dart analysis does not have
+    - lib/src/ui_types_flutter.dart

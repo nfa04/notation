@@ -42,6 +42,34 @@ jobs:
         run: dart test
         working-directory: pure_audio
 
+  # The note data model (packages/notation_content) has to work on the plain Dart VM, without Flutter: a server runs it.
+  # So this job runs nothing of Flutter, only `dart`.
+  content:
+    # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # (the Dart that comes with Flutter: the package itself never uses Flutter, only the Dart VM runs it)
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: dart pub get
+        working-directory: packages/notation_content
+      # The analyzer takes the first branch of every conditional export whatever the condition says, and that is the Flutter side
+      # (the real dart:ui types, which the app needs). For this program the other side is the right one, so it is put in by hand.
+      - name: Analyze with the pure copies of the dart:ui types
+        working-directory: packages/notation_content
+        run: |
+          echo "export 'src/ui_types_pure.dart';" > lib/ui_types.dart
+          dart analyze --fatal-infos
+      # (the tests find the copies by themselves: the plain VM has dart:cli, see lib/ui_types.dart)
+      - name: Tests
+        run: git checkout lib/ui_types.dart && dart test
+        working-directory: packages/notation_content
+
   test:
     # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository

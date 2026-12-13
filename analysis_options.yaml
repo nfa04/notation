@@ -16,6 +16,9 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # the content package is analyzed as part of the app (through its imports) and on its own by the `content` job of the CI, with the
+    # pure copies of the dart:ui types: on its own the Flutter analyzer cannot find dart:ui in it, see packages/notation_content/lib/ui_types.dart
+    - packages/notation_content/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

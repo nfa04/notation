@@ -7,6 +7,9 @@ import 'package:path/path.dart' as p;
 /// can run in a program that has no Flutter widgets (a server). This test follows the imports from the files that make up that core
 /// and fails when one of them reaches the editor, the screens, the widgets, the spelling, the languages or Flutter's widget library.
 ///
+/// The data model itself lives in `packages/notation_content` (the files under `lib/` that are in it only export it); that package has no
+/// Flutter at all, see the second test.
+///
 /// `dart:ui`, `flutter/foundation` and `flutter/services` are still allowed (they are put behind small interfaces in a later step).
 const _entries = [
   'lib/collab/replica.dart',
@@ -46,6 +49,8 @@ const _forbiddenImports = [
       if (uri.startsWith('dart:')) continue;
       if (uri.startsWith('package:notes/')) {
         files.add('lib/${uri.substring('package:notes/'.length)}');
+      } else if (uri.startsWith('package:notation_content/')) {
+        files.add('packages/notation_content/lib/${uri.substring('package:notation_content/'.length)}');
       } else if (uri.startsWith('package:')) {
         others.add(uri);
       } else {
@@ -89,5 +94,34 @@ void main() {
     print('note content closure: ${seen.length} files, ${seen.values.fold(0, (a, b) => a + b)} lines');
     expect(problems, isEmpty, reason: problems.join('\n'));
     expect(seen.length, greaterThan(40), reason: 'the walk found too few files: the import reading is broken');
+  });
+
+  test('the content package imports neither Flutter nor dart:ui (only the shim for the real types does)', () {
+    final problems = <String>[];
+    var count = 0;
+    for (final e in Directory('packages/notation_content/lib').listSync(recursive: true)) {
+      if (e is! File || !e.path.endsWith('.dart')) continue;
+      count++;
+      final source = e.readAsStringSync();
+      final isShim = e.path.endsWith('lib/src/ui_types_flutter.dart');
+      for (final m in RegExp(r'^\s*(?:import|export|part)\s+([^;]*);', multiLine: true).allMatches(source)) {
+        for (final u in RegExp('''['"]([^'"]+)['"]''').allMatches(m.group(1)!)) {
+          final uri = u.group(1)!;
+          if (uri.startsWith('package:flutter') || uri.startsWith('package:notes/') || uri.startsWith('package:flutter_') || (uri == 'dart:ui' && !isShim)) {
+            problems.add('${e.path} imports $uri');
+          }
+          if (!uri.startsWith('dart:') && !uri.startsWith('package:') && uri.contains('../../')) {
+            // (a relative path that leaves the package)
+            final target = p.posix.normalize(p.posix.join(p.posix.dirname(e.path.replaceAll(r'\', '/')), uri));
+            if (!target.startsWith('packages/notation_content/')) problems.add('${e.path} reaches out of the package with $uri');
+          }
+        }
+      }
+    }
+    expect(problems, isEmpty, reason: problems.join('\n'));
+    expect(count, greaterThan(30));
+    // the pubspec has no Flutter either
+    final pubspec = File('packages/notation_content/pubspec.yaml').readAsStringSync();
+    expect(pubspec.contains('flutter'), isFalse);
   });
 }

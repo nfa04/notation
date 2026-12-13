@@ -1,0 +1,16 @@
+name: notation_content
+description: "The data model of a Notation note (strokes, text boxes, layers, the note file, the replica that merges edits): pure Dart, no Flutter, so that a server can run it."
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  archive: ^4.0.9
+  characters: ^1.4.0
+  crypto: ^3.0.7
+  path: ^1.9.1
+
+dev_dependencies:
+  test: ^1.24.0
+  lints: ^6.0.0

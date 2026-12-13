@@ -9,6 +9,7 @@ import '../models/brush.dart';
 import '../models/pdf_models.dart';
 import '../models/canvas_models.dart';
 import '../models/canvas_view.dart';
+import '../models/gradient.dart';
 import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/stroke_label.dart';
