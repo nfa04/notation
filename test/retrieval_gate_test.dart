@@ -14,7 +14,7 @@ void main() {
 
   group('retrievalNeed', () {
     test('greetings and thanks need no notes', () {
-      for (final s in ['thanks', 'Thank you!', 'ok', 'Danke', 'merci', 'hello']) {
+      for (final s in ['thanks', 'Thank you!', 'ok', 'Danke', 'merci', 'hello', 'what can you do?', 'Who are you', 'Was kannst du?', 'que peux-tu faire ?']) {
         expect(retrievalNeed(s, hasAnswer: false), RetrievalNeed.none, reason: s);
       }
     });

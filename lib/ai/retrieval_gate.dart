@@ -34,6 +34,14 @@ final _onAnswer = RegExp(
     caseSensitive: false,
     unicode: true);
 
+/// A question about the assistant itself ("what can you do?"): nothing in the notes answers it.
+final _about = RegExp(
+    r'^\s*(?:what (?:can|could) you (?:do|help (?:me )?with)|what are you|who are you|how do(?:es)? (?:you|this) work|what do you do|how can you help(?: me)?|help|'
+    r'was kannst du(?: (?:alles|tun|machen))?|wer bist du|wie funktionierst du|wobei kannst du (?:mir )?helfen|'
+    r'que peux-tu faire|qu.est-ce que tu peux faire|qui es-tu)\b[\s!.?]*$',
+    caseSensitive: false,
+    unicode: true);
+
 final _broad = RegExp(
     r'\b(?:summar\w*|overview|everything|all (?:of )?my|all notes|every note|across (?:all|my)|compare|list (?:all|every)|'
     r'key points|main points|zusammenfass\w*|übersicht|alle (?:meine|notizen)|vergleich\w*|'
@@ -45,7 +53,7 @@ final _broad = RegExp(
 /// named notes with @, which are given anyway.
 RetrievalNeed retrievalNeed(String question, {required bool hasAnswer, bool hasMentions = false}) {
   final q = question.trim();
-  if (_greeting.hasMatch(q)) return RetrievalNeed.none;
+  if (_greeting.hasMatch(q) || _about.hasMatch(q)) return RetrievalNeed.none;
   if (hasAnswer && _onAnswer.hasMatch(q)) return RetrievalNeed.none;
   if (_broad.hasMatch(q)) return RetrievalNeed.broad;
   // with notes named by the person, and nothing in the words that asks to look further, what they named is enough

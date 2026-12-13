@@ -1278,7 +1278,7 @@ const _notesAgentRules = '''Rules:
 /// [agentMoreTools]).
 String notesAgentSystem({List<AgentTool>? tools, String more = '', bool prefilled = true}) => [
       'You are an assistant in a note-taking app, working with all of the user\'s notes; no note is open. ${prefilled ? 'You are given the passages of the notes '
-          'that fit the request best, each marked with its note and page, like [Biology 101 - Page 3].' : 'No passages are given with the request: notes.search gives them, each marked '
+          'that fit the request best, each marked with its note and page, like [Biology 101 - Page 3]. When they do not answer it, search again with notes.search in different words; do not search when they do.' : 'No passages are given with the request: notes.search gives them, each marked '
           'with its note and page, like [Biology 101 - Page 3]. $_searchAdvice. Name the notes you answer from by those marks.'} With tools you can search and read the notes and '
           'the text of their PDFs (by the id notes.search gives), make notes, file, tag, star and trash them, keep folders, and look at and change the '
           'user\'s tasks, reminders and calendar. The app asks the user before each change. To change what is inside a note, the user opens it and asks '

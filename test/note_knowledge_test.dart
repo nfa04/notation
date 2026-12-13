@@ -360,7 +360,7 @@ void main() {
         AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll})..acting = acting;
 
     for (final acting in [false, true]) {
-      test('a model that takes tools is not given passages: it searches, and what it found can be cited (${acting ? 'agent' : 'ask'})', () async {
+      test('a model that takes tools is given the passages that fit and may search again, and what it found can be cited (${acting ? 'agent' : 'ask'})', () async {
         final (_, knowledge, api, bio) = await setUp();
         final model = _ToolModel(chars: 48000)
           ..replies = [
@@ -375,9 +375,8 @@ void main() {
         }
         await done;
         final first = model.prompts.first;
-        expect(first.user, isNot(contains('Mitochondria produce')), reason: 'nothing is pre-stuffed');
-        expect(first.user, contains('notes.search'));
-        expect(first.system, contains('Search only when the question needs'));
+        expect(first.user, contains('Mitochondria produce'), reason: 'the passages that fit are given, so the usual question needs one round');
+        expect(first.system, contains('passages'));
         final result = model.prompts.last.history.firstWhere((t) => t.resultOf == 's1').text;
         expect(result, contains('[Biology - Page 1]'));
         expect(result, contains('note id $bio'));

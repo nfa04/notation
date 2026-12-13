@@ -388,6 +388,12 @@ class AssistantChat extends ChangeNotifier {
         return;
       }
       // a model that takes tools and has room for what they give back may read more of the note than the passages it is given
+      // (a greeting, or work on the answer just given, needs neither the notes nor tools: one plain answer)
+      final needs = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
+      if (knowledge != null && needs == RetrievalNeed.none && !acting) {
+        await _askNotes(knowledge, q, previous, history, answer, cancel);
+        return;
+      }
       if (agent != null && ai.canCallTools && !_textCalls && ai.contextChars >= 20000) {
         await _act(agent, q, previous, history, answer, cancel, readOnly: true);
         return;
@@ -544,9 +550,9 @@ class AssistantChat extends ChangeNotifier {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = this.knowledge;
     final allNotes = knowledge != null;
-    // (a model that calls tools looks in the notes itself, with the query it writes; one that cannot, or writes its calls as text, is
-    // given the passages that fit)
-    final prefill = !(allNotes && ai.canCallTools && !_textCalls);
+    // (the passages that fit are given with the question whatever the model: they are found on the device in a moment, so the usual
+    // question is answered in one round; a model with tools searches again with its own words only when they do not answer it)
+    const prefill = true;
     final all = allNotes ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools()];
     final names = {for (final t in all) t.name};
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
@@ -570,7 +576,7 @@ class AssistantChat extends ChangeNotifier {
     final budget = (ai.contextChars - used).clamp(1000, 1 << 30);
     final String user0;
     if (allNotes) {
-      final given = prefill ? await _readNotes(knowledge, request, previous, budget, answer) : _unread(answer);
+      final given = await _readNotes(knowledge, request, previous, budget, answer);
       user0 = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
       if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history);
     } else {
@@ -808,15 +814,6 @@ class AssistantChat extends ChangeNotifier {
     final notes = ids.isEmpty ? '' : '\n\nThe notes, with their ids: ${ids.entries.map((e) => '"${e.key}" (id ${e.value})').join('; ')}.';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
     return answer.given = '${_today()}$notes$mention\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
-  }
-
-  /// What is given with the question when the model looks in the notes itself: the day, what the person named, and that there is
-  /// nothing from the notes yet. [answer] collects what its searches find (see [_seen]).
-  String _unread(ChatMessage answer) {
-    answer.sources = const [];
-    answer.known = const [];
-    final mention = _mention.isEmpty ? '' : '\n\n$_mention';
-    return answer.given = '${_today()}$mention\n\n(No passages are given. Search the notes with notes.search if the question needs them.)';
   }
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel) async {
