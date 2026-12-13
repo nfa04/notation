@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -107,9 +108,9 @@ Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id) async {
   return chunks;
 }
 
-/// Finds what the notes say about a question. First the few notes that are closest to it (by the vectors that the sorting of
-/// notes made, with the words as a second opinion), then, in those, the passages that are closest: every note is cut into
-/// passages once, each with a vector of its own, and kept until the note changes. Without a sentence model the words alone decide.
+/// Finds what the notes say about a question in one stage: every note is cut into passages once, each with a vector of its own, kept
+/// until the note changes (made in the background while the app is idle, see [startIndexing]) and in memory; a question is matched
+/// against all passages at once, by words and vectors fused by rank. Without a sentence model the words alone decide.
 class NoteKnowledge {
   final NoteRepository _notes;
   final TextEmbedder _embedder;
@@ -239,53 +240,249 @@ class NoteKnowledge {
     return {for (final c in await _notes.knowledge.chunksOf(id)) if (c.vector != null) c.text: c.vector!};
   }
 
-  /// How many of the words of the question [text] has, 0 to 1.
+  static const _rrfK = 60;
+
+  /// What is held in memory of the passages of each note (the words and the vectors), made again for a note that changed.
+  final Map<String, _NoteIndex> _index = {};
+
+  /// Bumped to make everything held out of date at once ([forgetIndex]).
+  int _epoch = 0;
+
+  /// Forgets what is held in memory for the passages (a test, or after the notes were changed behind its back).
+  void forgetIndex() {
+    _index.clear();
+    _epoch++;
+  }
+
+  /// Forgets what is held for note [id] (it is made again at the next question or the next round of the background).
+  void invalidate(String id) => _index.remove(id);
+
+  bool _valid(_NoteIndex? i, NoteSummary n, String model) => i != null && i.epoch == _epoch && i.textVersion == _notes.text.textVersionOf(n.id) && i.stamp == n.updatedAt && (model.isEmpty || i.model == model);
+
+  /// Makes the passages of [n] (when they are not up to date) and holds them in memory.
+  Future<_NoteIndex> _load(NoteSummary n) async {
+    final model = ready() ? _embedder.modelId : '';
+    final epoch = _epoch;
+    final textVersion = _notes.text.textVersionOf(n.id);
+    await analyse(n.id);
+    final rows = await _notes.knowledge.chunksOf(n.id);
+    final entries = <_Entry>[];
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final tf = <String, int>{};
+      for (final t in searchTerms(r.text)) {
+        tf[t] = (tf[t] ?? 0) + 1;
+      }
+      entries.add(_Entry(n.id, i, r.page, r.label, r.text, model.isEmpty ? null : r.vector, tf));
+    }
+    return _index[n.id] = _NoteIndex(n.updatedAt, model, epoch, textVersion, entries);
+  }
+
+  bool _indexing = false;
+  int _left = 0;
+
+  /// Makes the passages of up to [batch] notes that have none (or whose text changed) and holds them in memory; with [pdf] it
+  /// first reads the text of the PDFs not read yet, so that it is part of what the notes say. Returns how many notes are left to do.
+  /// Meant to be called again and again while the app is idle (see [startIndexing]); it does nothing while another call is running.
+  Future<int> indexInBackground({int batch = 5, bool pdf = true, bool Function()? stop}) async {
+    if (_indexing) return _left;
+    _indexing = true;
+    try {
+      if (pdf) {
+        final indexer = PdfIndexer(_notes);
+        if (await indexer.pending() > 0) {
+          await indexer.run(stop: stop);
+        }
+      }
+      final model = ready() ? _embedder.modelId : '';
+      final todo = [for (final n in await _notes.listNotes()) if (!n.locked && !_valid(_index[n.id], n, model)) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      _left = todo.length;
+      for (final n in todo.take(batch)) {
+        if (stop?.call() ?? false) break;
+        try {
+          await _load(n);
+        } catch (_) {
+          break; // (the model went away: the next round tries again)
+        }
+        _left--;
+      }
+      return _left;
+    } finally {
+      _indexing = false;
+    }
+  }
+
+  Timer? _indexTimer;
+  bool _indexStopped = true;
+
+  /// Keeps the passages of all notes up to date while the app is idle: a first look [first] after the start, then a few notes at a
+  /// time, [gap] apart while there are notes to do and [rest] apart after (to see what changed). Nothing is done while [active] says no.
+  void startIndexing({bool Function()? active, Duration first = const Duration(seconds: 20), Duration gap = const Duration(seconds: 3), Duration rest = const Duration(minutes: 5)}) {
+    stopIndexing();
+    _indexStopped = false;
+    void next(Duration after) {
+      _indexTimer = Timer(after, () async {
+        if (_indexStopped) return;
+        var left = 0;
+        try {
+          if (active?.call() ?? true) left = await indexInBackground(stop: () => _indexStopped);
+        } catch (_) {
+          // (it tries again at the next round)
+        }
+        if (!_indexStopped) next(left > 0 ? gap : rest);
+      });
+    }
+
+    next(first);
+  }
+
+  void stopIndexing() {
+    _indexStopped = true;
+    _indexTimer?.cancel();
+    _indexTimer = null;
+  }
+
+  static double _jaccard(Set<String> a, Set<String> b) {
+    if (a.isEmpty || b.isEmpty) return 0;
+    final shared = a.where(b.contains).length;
+    return shared / (a.length + b.length - shared);
+  }
+
+  /// How many of the words of the question [terms] [text] has, 0 to 1.
   static double _overlap(Set<String> terms, String text) {
     if (terms.isEmpty) return 0;
     final has = searchTerms(text).toSet();
     return terms.where(has.contains).length / terms.length;
   }
 
+  /// Up to this many notes that were never read by the sentence model are read at one question (the background does the rest).
+  static const _lazyReads = 12;
+
   /// The [notes] closest notes to [question] and from them the best [passages] passages. [status] tells what is going on.
+  ///
+  /// The passages of all notes are searched at once, by their words (BM25) and by their vectors, and the two orders are fused
+  /// (reciprocal rank fusion); a title that fits the question and a note that cites a source it names weigh in. Near-copies are left
+  /// out, and with [relevant] a note gives at most three passages (unless the question names it, or only one note is asked for); the
+  /// best three get the passage before and after them when there is room (only with [relevant]: a list of hits has no use for them).
   ///
   /// With [relevant] a note or passage has to be worth reading: a note scores at least [minNote] and half of the best, a passage at
   /// least [minPassage] and [passageShare] of the best, so a question that the notes say nothing about finds nothing, and a narrow one
-  /// finds few notes (a question about time is ranked by recency instead, with no such cut).
+  /// finds few notes (a question about time is ranked by recency instead, with no such cut). Without a sentence model the share of
+  /// the question's words that a passage has is what is cut by.
   Future<Retrieval> retrieve(String question,
       {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, void Function(String status)? status}) async {
     final perNoteMost = math.max(relevant ? 3 : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
     final terms = searchTerms(recent ? question.replaceAll(_recent, ' ').replaceAll(RegExp(r'\b(?:notes?|notizen?|summar\w*|zusammenfass\w*)\b', caseSensitive: false), ' ') : question).toSet();
-    await PdfIndexer(_notes).run(); // the text of PDFs not read yet is part of what the notes say
     final useModel = ready();
-    final qv = useModel ? await _embedder.embed(question) : null;
+    final model = useModel ? _embedder.modelId : '';
+    final qv = await embed(question);
 
     status?.call(tr('Looking for the notes that fit...'));
     final citing = await _citingNotes(question);
-    final scored = <({NoteSummary note, double score})>[];
-    final now = DateTime.now();
-    for (final n in await _notes.listNotes()) {
-      if (n.locked) continue;
-      var score = 0.0;
-      // the newer, the closer (a note of today counts fully, one of a month ago hardly)
-      final fresh = recent ? math.exp(-now.difference(n.updatedAt).inHours / (24 * 7)) : 0.0;
-      if (qv != null) {
-        final v = await _sorter.vectorOf(n.id);
-        if (v != null) score += math.max(0, cosine(qv, v));
+    final open = [for (final n in await _notes.listNotes()) if (!n.locked) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    // what is not held yet is made now (the newest first), as far as the background has not done so
+    var reads = _lazyReads, checks = 200;
+    for (final n in open) {
+      if (_valid(_index[n.id], n, model)) continue;
+      final state = useModel ? await _notes.knowledge.chunkState(n.id) : null;
+      if (useModel && (state == null || state.model != model)) {
+        if (reads-- <= 0) continue;
+      } else if (checks-- <= 0) {
+        continue;
       }
-      final text = await _notes.text.noteText(n.id, limit: 6000);
-      score += (qv == null ? 1.0 : 0.5) * _overlap(terms, text) + 0.3 * _overlap(terms, n.title);
-      if (citing.containsKey(n.id)) score += 1.0; // it cites what the question is about
-      // asked about what is new: with nothing else asked, the newest notes; with a subject, the newest of those that fit it
-      if (recent) score = terms.isEmpty ? score * 0.2 + 1.5 * fresh : score * (0.5 + fresh);
-      if (score > 0) scored.add((note: n, score: score));
+      try {
+        await _load(n);
+      } catch (_) {
+        // (the model went away: this note is left out)
+      }
     }
-    scored.sort((a, b) => b.score.compareTo(a.score));
+    final byNote = <String, ({NoteSummary note, _NoteIndex index, double titleOv})>{
+      for (final n in open)
+        if (_index[n.id] case final i? when i.entries.isNotEmpty) n.id: (note: n, index: i, titleOv: _overlap(terms, n.title)),
+    };
+    final all = [for (final h in byNote.values) ...h.index.entries];
+
+    // the words: BM25 over all the passages
+    final bm = List<double>.filled(all.length, 0);
+    if (terms.isNotEmpty && all.isNotEmpty) {
+      for (final term in terms) {
+        var df = 0;
+        for (final e in all) {
+          if (e.tf.containsKey(term)) df++;
+        }
+        if (df == 0) continue;
+        final idf = math.log(1 + all.length / (1 + df));
+        for (var i = 0; i < all.length; i++) {
+          final tf = all[i].tf[term] ?? 0;
+          if (tf > 0) bm[i] += idf * tf / (tf + 1.2);
+        }
+      }
+    }
+    // the vectors
+    final cos = List<double>.filled(all.length, 0);
+    if (qv != null) {
+      for (var i = 0; i < all.length; i++) {
+        final v = all[i].vector;
+        if (v != null) cos[i] = math.max(0, cosine(qv, v));
+      }
+    }
+    // reciprocal rank fusion of the two orders
+    final fusedBy = List<double>.filled(all.length, 0);
+    void fuse(List<double> by) {
+      final order = [for (var i = 0; i < all.length; i++) if (by[i] > 0) i]..sort((a, b) => by[b].compareTo(by[a]));
+      for (var r = 0; r < order.length && r < 100; r++) {
+        fusedBy[order[r]] += 1 / (_rrfK + r + 1);
+      }
+    }
+
+    fuse(bm);
+    fuse(cos);
+    final rrfMax = (qv == null ? 1 : 2) / (_rrfK + 1);
+
+    // each passage: what it fits (for the cut) and how it ranks
+    final abs = List<double>.filled(all.length, 0);
+    final rank = List<double>.filled(all.length, 0);
+    final noteAbs = <String, double>{};
+    final noteRank = <String, List<double>>{};
+    for (var i = 0; i < all.length; i++) {
+      final e = all[i];
+      final h = byNote[e.noteId]!;
+      final ov = terms.isEmpty ? 0.0 : terms.where(e.tf.containsKey).length / terms.length;
+      var a = qv == null ? ov : cos[i] + 0.3 * ov;
+      // (asked about what is new, a note is given from its start when nothing in it fits the words better)
+      if (recent) a += 0.05 / (1 + e.idx);
+      abs[i] = a;
+      rank[i] = recent ? a : fusedBy[i] / rrfMax + 0.3 * h.titleOv + (citing.containsKey(e.noteId) ? 0.5 : 0);
+      if (a > (noteAbs[e.noteId] ?? 0)) noteAbs[e.noteId] = a;
+      if (a > 0) (noteRank[e.noteId] ??= []).add(rank[i]);
+    }
+
+    final now = DateTime.now();
+    final scored = <({NoteSummary note, double score, double rank})>[];
+    for (final h in byNote.values) {
+      final id = h.note.id;
+      var score = (noteAbs[id] ?? 0) + 0.3 * h.titleOv;
+      final ranks = noteRank[id] ?? const <double>[];
+      var order = (ranks.toList()..sort((a, b) => b.compareTo(a))).take(2).fold<double>(0, (s, x) => s + x) + 0.3 * h.titleOv;
+      if (citing.containsKey(id)) {
+        score += 1.0; // it cites what the question is about
+        order += 1.0;
+      }
+      if (recent) {
+        // asked about what is new: with nothing else asked, the newest notes; with a subject, the newest of those that fit it
+        final fresh = math.exp(-now.difference(h.note.updatedAt).inHours / (24 * 7));
+        score = terms.isEmpty ? score * 0.2 + 1.5 * fresh : score * (0.5 + fresh);
+        order = score;
+      }
+      if (score > 0) scored.add((note: h.note, score: score, rank: order));
+    }
     if (relevant && !recent && scored.isNotEmpty) {
-      final top = scored.first.score;
+      final top = scored.map((c) => c.score).reduce(math.max);
       scored.removeWhere((c) => !citing.containsKey(c.note.id) && (c.score < minNote || c.score < top * 0.5));
     }
+    scored.sort((a, b) => b.rank.compareTo(a.rank));
     final chosen = scored.take(notes).toList();
     // the notes that cite what was asked about are all read, however many (up to a few more)
     for (final c in scored.skip(notes)) {
@@ -293,41 +490,107 @@ class NoteKnowledge {
     }
 
     status?.call(tr('Reading the closest notes...'));
-    final found = <Passage>[];
     final style = citations?.style;
+    final chosenIds = {for (final c in chosen) c.note.id};
+    final cites = <_Hit>[];
     for (final c in chosen) {
-      final cites = citing[c.note.id];
-      if (cites != null && style != null) {
+      final cs = citing[c.note.id];
+      if (cs != null && style != null) {
         // what the note cites is not always in its words (a key, a list at the end): it is told to the assistant as a passage
-        final entries = [for (final s in cites) style.entry(s).replaceAll('*', '')];
-        found.add(Passage(c.note.id, c.note.title.isEmpty ? tr('Untitled') : c.note.title, tr('Citations'), null, '${tr('This note cites')}: ${entries.join(' | ')}', 3));
+        final entries = [for (final s in cs) style.entry(s).replaceAll('*', '')];
+        cites.add(_Hit(null, Passage(c.note.id, c.note.title.isEmpty ? tr('Untitled') : c.note.title, tr('Citations'), null, '${tr('This note cites')}: ${entries.join(' | ')}', 3), 0));
       }
-      await analyse(c.note.id);
-      final chunks = await _notes.knowledge.chunksOf(c.note.id);
-      final perNote = <Passage>[];
-      for (final k in chunks) {
-        var s = _overlap(terms, k.text) * (qv == null ? 1.0 : 0.3);
-        if (qv != null && k.vector != null) s += math.max(0, cosine(qv, k.vector!));
-        // (asked about what is new, a note is given from its start when nothing in it fits the words better)
-        if (recent) s += 0.05 / (1 + perNote.length + chunks.indexOf(k));
-        if (s > 0) perNote.add(Passage(c.note.id, c.note.title.isEmpty ? tr('Untitled') : c.note.title, k.label, k.page, k.text, s, edited: recent ? c.note.updatedAt : null));
-      }
-      perNote.sort((a, b) => b.score.compareTo(a.score));
-      found.addAll(perNote.take(perNoteMost));
+    }
+    final titleOf = {for (final c in chosen) c.note.id: c.note.title.isEmpty ? tr('Untitled') : c.note.title};
+    final updated = {for (final c in chosen) c.note.id: c.note.updatedAt};
+    final hits = <_Hit>[];
+    for (var i = 0; i < all.length; i++) {
+      final e = all[i];
+      if (!chosenIds.contains(e.noteId) || abs[i] <= 0) continue;
+      hits.add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null), rank[i]));
     }
     if (relevant && !recent) {
-      // (what a note says about its citations, score 3, is not what the words found)
-      final top = found.where((p) => p.score < 3).fold<double>(0, (m, p) => math.max(m, p.score));
-      found.removeWhere((p) => p.score < 3 && (p.score < minPassage || p.score < top * passageShare));
+      final top = hits.fold<double>(0, (m, h) => math.max(m, h.passage.score));
+      hits.removeWhere((h) => h.passage.score < minPassage || h.passage.score < top * passageShare);
     }
-    found.sort((a, b) => b.score.compareTo(a.score));
-    final best = found.take(passages).toList();
+    hits.sort((a, b) => b.rank.compareTo(a.rank));
+
+    // the question names a note when only one was asked for, or when exactly one title is all in the question
+    final titled = chosen.where((c) {
+      final t = searchTerms(c.note.title).toSet();
+      return t.isNotEmpty && terms.containsAll(t);
+    }).length;
+    final named = notes == 1 || titled == 1;
+    final cap = relevant && !named ? math.min(perNoteMost, 3) : (named ? passages : perNoteMost);
+    final picked = <_Hit>[];
+    final perNote = <String, int>{};
+    for (final h in hits) {
+      if (picked.length >= passages) break;
+      final e = h.entry!;
+      if ((perNote[e.noteId] ?? 0) >= cap) continue;
+      if (picked.any((p) => _similar(p.entry!, e))) continue;
+      picked.add(h);
+      perNote[e.noteId] = (perNote[e.noteId] ?? 0) + 1;
+    }
+    // the best three with what is just before and after them (a heading, the end of a thought), as far as there is room
+    final around = <_Hit>[];
+    for (final h in relevant ? picked.take(3) : const <_Hit>[]) {
+      final entries = byNote[h.entry!.noteId]!.index.entries;
+      for (final j in [h.entry!.idx - 1, h.entry!.idx + 1]) {
+        if (picked.length + around.length >= passages || (perNote[h.entry!.noteId] ?? 0) >= cap) break;
+        if (j < 0 || j >= entries.length || entries[j].page != h.entry!.page) continue;
+        final x = entries[j];
+        if ([...picked, ...around].any((p) => p.entry!.noteId == x.noteId && p.entry!.idx == x.idx)) continue;
+        perNote[x.noteId] = (perNote[x.noteId] ?? 0) + 1;
+        around.add(_Hit(x, Passage(x.noteId, h.passage.title, x.label, x.page, x.text, h.passage.score * 0.5, edited: h.passage.edited), h.rank * 0.5));
+      }
+    }
+    final best = [...cites, ...picked, ...around];
     // back in the order of the notes, then of the pages, so that what belongs together is read together
-    final rank = {for (var i = 0; i < chosen.length; i++) chosen[i].note.id: i};
+    final order = {for (var i = 0; i < chosen.length; i++) chosen[i].note.id: i};
     best.sort((a, b) {
-      final byNote = (rank[a.noteId] ?? chosen.length).compareTo(rank[b.noteId] ?? chosen.length);
-      return byNote != 0 ? byNote : (a.page ?? -1).compareTo(b.page ?? -1);
+      final byNote = (order[a.passage.noteId] ?? chosen.length).compareTo(order[b.passage.noteId] ?? chosen.length);
+      if (byNote != 0) return byNote;
+      final byPage = (a.passage.page ?? -1).compareTo(b.passage.page ?? -1);
+      return byPage != 0 ? byPage : (a.entry?.idx ?? -1).compareTo(b.entry?.idx ?? -1);
     });
-    return Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], best);
+    return Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage]);
   }
+
+  /// Whether [a] and [b] say (nearly) the same: their vectors are closer than 0.92, or, with no vectors, nearly all their words are alike.
+  static bool _similar(_Entry a, _Entry b) {
+    final va = a.vector, vb = b.vector;
+    if (va != null && vb != null) return cosine(va, vb) > 0.92;
+    return _jaccard(a.tf.keys.toSet(), b.tf.keys.toSet()) > 0.9;
+  }
+}
+
+/// What is held in memory of the passages of one note: valid while the note was not changed since [stamp] (and the text of PDFs was not read again).
+class _NoteIndex {
+  final DateTime stamp;
+  final String model;
+  final int epoch;
+  final int textVersion;
+  final List<_Entry> entries;
+  _NoteIndex(this.stamp, this.model, this.epoch, this.textVersion, this.entries);
+}
+
+class _Entry {
+  final String noteId;
+  final int idx;
+  final int? page;
+  final String label;
+  final String text;
+  final Float32List? vector;
+
+  /// How often each word is in the passage.
+  final Map<String, int> tf;
+  _Entry(this.noteId, this.idx, this.page, this.label, this.text, this.vector, this.tf);
+}
+
+class _Hit {
+  final _Entry? entry;
+  final Passage passage;
+  final double rank;
+  _Hit(this.entry, this.passage, this.rank);
 }

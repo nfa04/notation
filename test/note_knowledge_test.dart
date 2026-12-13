@@ -133,6 +133,98 @@ void main() {
     expect(await off.embed('x'), isNull);
   });
 
+  Future<String> noteWith(NoteRepository repo, String title, List<String> boxes) async {
+    final id = await repo.createNote(title: title);
+    final n = (await repo.loadNote(id))!;
+    n.textBoxes[0] = [for (var i = 0; i < boxes.length; i++) TextBoxWidgetModel(id: '$title$i', position: Offset(10, 10.0 + i * 50), initialText: boxes[i])];
+    await repo.saveNote(n);
+    return id;
+  }
+
+  NoteKnowledge wordsOnly(NoteRepository repo) => NoteKnowledge(repo, const NoEmbedder(), NoteSorter(repo, const NoEmbedder(), ready: () => false), ready: () => false);
+
+  test('without a sentence model, the share of the question words a passage has is the floor: what the notes do not say finds nothing', () async {
+    final (repo, bio, _, _) = await notes();
+    final knowledge = wordsOnly(repo);
+    final none = await knowledge.retrieve('quantum chromodynamics gluon confinement', relevant: true);
+    expect(none.notes, isEmpty);
+    expect(none.passages, isEmpty);
+    final some = await knowledge.retrieve('Where does the nucleus keep the DNA?', relevant: true);
+    expect(some.notes.first.id, bio);
+  });
+
+  test('the words and the vectors are fused: a passage found by both comes before one found by one', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    final both = await noteWith(repo, 'Both', ['Photosynthesis turns sunlight into glucose in the chloroplast.']);
+    await noteWith(repo, 'Words', ['Photosynthesis is a word; the rest of this passage speaks about trains and timetables and tickets.']);
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    final found = await knowledge.retrieve('How does photosynthesis turn sunlight into glucose in the chloroplast?', notes: 2);
+    expect(found.notes.first.id, both);
+    expect(found.passages.first.noteId, both);
+  });
+
+  test('near-copies are left out, and a note gives three passages at most unless it is named', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    const twin = 'The enzyme amylase breaks starch into sugar in the mouth.';
+    await noteWith(repo, 'Digestion A', [twin]);
+    await noteWith(repo, 'Digestion B', [twin]);
+    const names = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf'];
+    final many = await noteWith(repo, 'Long note', [for (var i = 0; i < 7; i++) 'Enzyme ${names[i]} does something unique with the substrate.\n\n${'filler ' * 120}']);
+    final knowledge = wordsOnly(repo);
+
+    final dup = await knowledge.retrieve('amylase breaks starch into sugar', relevant: true);
+    expect(dup.passages.where((p) => p.text == twin), hasLength(1));
+
+    final capped = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 3, relevant: true);
+    expect(capped.passages.where((p) => p.noteId == many).length, lessThanOrEqualTo(3));
+    final alone = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 1, passages: 8, relevant: true);
+    expect(alone.passages.where((p) => p.noteId == many).length, greaterThan(3));
+  });
+
+  test('the passage before and after the best hit comes along', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    final id = await noteWith(repo, 'Chapter', ['${'Intro sentence. ' * 40}\n\n${'The zeppelin hangar is in Friedrichshafen. ' * 15}\n\n${'Closing remarks and thanks. ' * 25}']);
+    final found = await wordsOnly(repo).retrieve('zeppelin hangar Friedrichshafen', notes: 1, relevant: true);
+    expect(found.notes.single.id, id);
+    expect(found.passages.map((p) => p.text).join('\n'), contains('zeppelin'));
+    expect(found.passages.length, greaterThan(1));
+  });
+
+  test('the background makes the passages once and a question then needs no reading of notes', () async {
+    final (repo, bio, _, trip) = await notes();
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    final total = (await repo.listNotes()).length;
+    expect(await knowledge.indexInBackground(batch: 2, pdf: false), total - 2);
+    expect(await knowledge.indexInBackground(batch: 100, pdf: false), 0);
+    expect(await repo.knowledge.chunkState(bio), isNotNull);
+    expect(await repo.knowledge.chunkState(trip), isNotNull);
+    final read = embedder.calls;
+    final found = await knowledge.retrieve('Which organelle produces energy and ATP in the cell?', relevant: true);
+    expect(found.notes.first.id, bio);
+    expect(embedder.calls, read + 1, reason: 'only the question is read');
+    // a changed note is made again
+    final n = (await repo.loadNote(bio))!;
+    n.textBoxes[0]!.first.controller.text = 'Ribosomes make proteins.';
+    await repo.saveNote(n);
+    expect(await knowledge.indexInBackground(pdf: false), 0);
+    expect((await knowledge.retrieve('Ribosomes make proteins', relevant: true)).passages.first.text, contains('Ribosomes'));
+  });
+
+  test('text read from a PDF later is part of what the notes say, and a locked note never is', () async {
+    final (repo, bio, _, _) = await notes();
+    final knowledge = wordsOnly(repo);
+    await knowledge.indexInBackground(batch: 100, pdf: false);
+    expect((await knowledge.retrieve('stalactites stalagmites caverns', relevant: true)).passages, isEmpty);
+    await repo.text.savePdfText(bio, ['Stalactites and stalagmites grow in caverns.']);
+    final found = await knowledge.retrieve('stalactites stalagmites caverns', relevant: true);
+    expect(found.passages.map((p) => p.text).join(' '), contains('Stalactites'));
+    expect(found.notes.first.id, bio);
+    await repo.database.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [bio]);
+    expect((await knowledge.retrieve('stalactites stalagmites caverns', relevant: true)).passages, isEmpty);
+  });
+
   test('the assistant of all notes searches, asks before it files, and has no tools of an open note', () async {
     final (repo, bio, _, _) = await notes();
     final embedder = FakeEmbedder();

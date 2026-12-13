@@ -23,6 +23,11 @@ class NoteTextRepository {
   /// Counts up when text that was read out of PDFs or handwriting is kept (a screen that holds [searchSources] for a while compares it).
   int indexVersion = 0;
 
+  final Map<String, int> _noteTextVersions = {};
+
+  /// Counts the times the text read from the PDF or the handwriting of note [id] was saved: what was made of its text before is out of date when it changed.
+  int textVersionOf(String id) => _noteTextVersions[id] ?? 0;
+
   /// The text of each page of a PDF (once read, see PdfIndexer), or null when the note is locked, has none or has not been read yet.
   Future<List<String>?> pdfPages(String id) async {
     final live = await _db.query('notes', columns: ['id'], where: 'id = ? AND lock_mode = 0 AND deleted_at IS NULL AND pdf_path IS NOT NULL', whereArgs: [id]);
@@ -114,6 +119,7 @@ class NoteTextRepository {
   Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
     await _saveInkText(noteId, read, alive);
     indexVersion++;
+    _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
   }
 
   /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed).
@@ -205,6 +211,7 @@ class NoteTextRepository {
   Future<void> savePdfText(String noteId, List<String> pages) async {
     await _savePdfText(noteId, pages);
     indexVersion++;
+    _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
   }
 
   Future<void> _savePdfText(String noteId, List<String> pages) => _db.transaction((txn) async {
