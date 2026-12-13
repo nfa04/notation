@@ -167,11 +167,33 @@ extension _EditorPages on _FixedPageNoteEditorState {
     if (_isDocumentPage(page)) return;
     if (!_isBlank) {
       // (a PDF without pages is none)
-      if (_pageCount < 2) return;
+      if (_pageCount < 2) {
+        _showPageMessage(tr('The last page of a PDF cannot be deleted.'));
+        return;
+      }
+      // a change of the PDF still being made (a quick second tap, an edit being saved) is waited for, not dropped
+      for (var i = 0; i < 100 && _pdfEditBusy && mounted; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (!mounted || page < 0 || page >= _pageCount) return;
+      if (_pdfEditBusy) {
+        _showPageMessage(tr('The PDF is still being changed. Try again in a moment.'));
+        return;
+      }
       final order = <int?>[for (var i = 0; i < _pageCount; i++) if (i != page) i];
       return _reshapePdf(order, jumpTo: math.min(page, _pageCount - 2));
     }
+    // (the empty page after the last written one is not a page of the note: there is nothing to take out)
+    if (page > _lastUsedBlankPage) {
+      _showPageMessage(tr('This page is empty and always stays after the last page.'));
+      return;
+    }
     _reshapePages((i) => i == page ? null : (i > page ? i - 1 : i));
+  }
+
+  void _showPageMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   /// Gives the PDF of the note the pages [order] says (each the number of the page it was, null for a new blank one of the size of

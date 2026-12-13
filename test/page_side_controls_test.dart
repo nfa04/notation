@@ -76,4 +76,32 @@ void main() {
       expect(await saved(), {0: 2});
     },
   );
+
+  testWidgets('deleting the last written page stays deleted once saved', (tester) async {
+    tester.view.physicalSize = const Size(1600, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      note.strokes[0] = [_stroke()];
+      note.strokes[1] = [_stroke(), _stroke()];
+      await repo.saveNote(note);
+    });
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('page-delete-1')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    final left = await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final n = (await repo.loadNote(id))!;
+      return {for (final e in n.strokes.entries) if (e.value.isNotEmpty) e.key: e.value.length};
+    });
+    expect(left, {0: 1});
+  });
 }

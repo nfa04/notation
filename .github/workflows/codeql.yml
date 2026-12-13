@@ -89,22 +89,13 @@ jobs:
       if: matrix.language == 'java-kotlin' || matrix.language == 'swift'
       run: flutter pub get
     # Swift: flutter is a shell script and macOS SIP strips CodeQL's tracer from it, so everything flutter has to do
-    # (generated xcconfig files, pods) happens here, before CodeQL starts, and the traced step runs xcodebuild itself.
+    # (generated xcconfig files, plugin package; the full build, because --config-only leaves the package at a too-low platform version) happens here, before CodeQL starts, and the traced step runs xcodebuild itself.
     - name: Prepare Xcode projects (Swift)
       if: matrix.language == 'swift'
       run: |
-        flutter build macos --config-only
-        flutter build ios --config-only --no-codesign
-        (cd macos && pod install)
-        (cd ios && pod install)
+        flutter build macos --debug
+        flutter build ios --simulator --debug
 
-    # Add any setup steps before running the `github/codeql-action/init` action.
-    # This includes steps like installing compilers or runtimes (`actions/setup-node`
-    # or others). This is typically only required for manual builds.
-    # - name: Setup runtime (example)
-    #   uses: actions/setup-example@v1
-
-    # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4
       with:
@@ -130,8 +121,9 @@ jobs:
     - name: Build macOS and iOS (Swift)
       if: matrix.language == 'swift'
       run: |
-        xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug build CODE_SIGNING_ALLOWED=NO
-        xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -sdk iphonesimulator build CODE_SIGNING_ALLOWED=NO
+        # clean first: the flutter builds above already compiled everything, and CodeQL only sees what is compiled under it
+        xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug clean build CODE_SIGNING_ALLOWED=NO
+        xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -sdk iphonesimulator clean build CODE_SIGNING_ALLOWED=NO
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4
