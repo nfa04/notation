@@ -38,7 +38,7 @@ class _EchoSettingsState extends State<EchoSettings> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13);
+    final muted = Theme.of(context).textTheme.bodySmall!.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Notes that say the same'),
       const SizedBox(height: 4),
