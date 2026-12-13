@@ -200,7 +200,7 @@ for the cloud sync; and opening a note looks for a newer copy of it in its share
   a second device of the same person knows the shares and takes part in them with its own directory in the shared folder. It needs the
   cloud account (handed over between the devices as for the cloud sync) and the notes (which the profile sync brings).
 * Live co-editing needs the signalling server like the one between a person's own devices, and works between people who may write; the
-  viewers are brought up to date by the sync (see above). The sessions of [link copies](../README.md) are separate.
+  viewers are brought up to date by the sync (see above). The sessions of [link copies](features.md) are separate.
 * Notes that are locked are never shared. A note that becomes locked in a shared folder stays where it was published.
 * Deleting a note in a shared folder deletes it for everyone who takes part, like deleting it on one's own other device.
 

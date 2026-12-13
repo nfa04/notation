@@ -228,7 +228,17 @@ Switches, sliders, check boxes and spinners are made with their `.adaptive` cons
    `note_file_service.dart`. Old files without the field must still open.
 4. Wire the service in `main()`, add it to the fitting bundle in `app_services.dart` (nullable, with a flat getter) and read it from `AppScope`; a leaf widget may take it as a nullable parameter.
 5. Words in English in the code, a line in `german.dart`.
-6. A unit test for the logic, a widget test for the screen, and a short section in the README for what the person sees.
+6. A unit test for the logic, a widget test for the screen, and a short section in [features.md](features.md) for what the person sees.
+
+## The note content core
+
+The note content (the model, the `.notation` file, the live-session host) is kept free of the editor so that it can run in a program with no Flutter widgets (a server that hosts live sessions). `test/core_imports_test.dart` follows the imports from `collab/replica.dart`, `text_crdt.dart`, `host_desk.dart`, `note_holder.dart`, `pdf_transfer.dart` and `data/note_file.dart` and fails when one reaches `screens/`, `widgets/`, `editor/`, `block_editor/`, `spelling/`, `l10n/`, `markdown/live_markdown.dart`, or Flutter's widget, material or cupertino libraries. (`dart:ui`, `foundation` and `services` are still allowed.) What had to move for that:
+
+* **Text boxes hold data.** `TextBoxWidgetModel` keeps plain data; the controller, focus node and undo history are made by the `TextBoxEditing` extension (`lib/editor/text_box_editing.dart`) and kept in `editorSide`, let go of by `dispose`. The rich text model (`models/rich_text.dart`, spans and attributes) is data too; the `TextEditingController` over it is `RichInlineTextController` in `lib/editor/rich_text_controller.dart`.
+* **Words for the person** that content code says ("Untitled", "The strokes of the file are cut off") go through `contentTr` (`lib/core/content_text.dart`), which only fills in `{name}`; the app sets `contentTranslator = tr` at start. The German-coverage test reads the literals given to `contentTr` like those given to `tr`.
+* **Brushes** are split: `brush_ids.dart` (ids), `brush_desc.dart` (the designed numbers, the id and the file) and `brush_build.dart` (the `BrushDescBuild` extension that makes the brush classes and icons from them). A PDF's page arrangement is `pdf/page_arrangement.dart`, a reading of handwriting is the record in `data/ink_read.dart`, and the box round a stroke is `models/stroke_bounds.dart`.
+
+New code in the core must not import from the editor or a screen; put the part that needs one behind an interface or an extension in the editor, as above.
 
 ## Exporting a note without the editor
 

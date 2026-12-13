@@ -2,7 +2,7 @@
 
 What a person sees: the brush button in the drawing bar has *Design a brush...* at the end of its menu. The designer shows a live line, a kind of brush (ink, roller, soft, charcoal, stamp, mix), a slider for every number of that kind, and buttons to import and export a `.strokedesc` file, to copy a brush as one line of text and paste one, and to save a changed brush as a copy. *Save and use* puts the brush in the menu and draws with it from the next line on.
 
-Code: `lib/models/brush_desc.dart` (the numbers, the id, the file, `CustomBrushes`), `lib/data/brush_library.dart` (what is kept), `lib/screens/brush_designer.dart` (the dialog), the note-file part in `lib/data/note_file.dart`. Tests: `test/brush_desc_test.dart`, `test/brush_designer_ui_test.dart`, and `test/brush_look_frozen_test.dart`, which holds the brushes that come with the app to exactly the look they always had.
+Code: `lib/models/brush_desc.dart` (the numbers, the id, the file, `CustomBrushes`), `lib/models/brush_build.dart` (the brush classes made from them, `BrushDescBuild`; kept apart so the file code needs no icons), `lib/data/brush_library.dart` (what is kept), `lib/screens/brush_designer.dart` (the dialog), the note-file part in `lib/data/note_file.dart`. Tests: `test/brush_desc_test.dart`, `test/brush_designer_ui_test.dart`, and `test/brush_look_frozen_test.dart`, which holds the brushes that come with the app to exactly the look they always had.
 
 ## The file
 
