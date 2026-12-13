@@ -224,5 +224,26 @@ void main() {
       expect(bc.of(f)!.term, 'Spring');
       expect(bc.of(f)!.parts.single.grade, 70);
     });
+
+    test('a shared timetable update does not change the receiver\'s reminder', () async {
+      final f = await folder('Physics');
+      final slot = TimetableSlot(id: 'a', weekday: 1, startMinutes: 600, endMinutes: 690);
+      final at = TimetableRepository(alice.settings);
+      await at.save(Timetable(folderId: f, slots: [slot], remind: true, remindMinutes: 30));
+      await run(alice, 'alice', given(f));
+      await run(bob, 'bob', received(f));
+      final bt = TimetableRepository(bob.settings);
+      await bt.load();
+      expect(bt.of(f)!.remind, isFalse, reason: 'Alice\'s reminder is hers');
+      await bt.save(bt.of(f)!.copyWith(remind: true, remindMinutes: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await at.save(at.of(f)!.copyWith(slots: [slot, slot.copyWith(weekday: 3)], remindMinutes: 45));
+      await run(alice, 'alice', given(f));
+      await run(bob, 'bob', received(f));
+      await bt.load();
+      expect(bt.of(f)!.slots, hasLength(2), reason: 'the slots travel');
+      expect((bt.of(f)!.remind, bt.of(f)!.remindMinutes), (true, 5));
+      expect(await bob.settings.get('${TimetableRepository.keyPrefix}$f'), isNot(contains('remind')));
+    });
   });
 }

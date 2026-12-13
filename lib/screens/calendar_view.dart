@@ -73,6 +73,9 @@ class CalendarView extends StatefulWidget {
 /// The calendar key of the events of the timetable layer (followed by the course's folder id).
 const timetableKeyPrefix = 'timetable:';
 
+/// Whether the timetable layer is shown in the calendar ('0': hidden). A setting of this device (it is not synced).
+const timetableLayerKey = 'calendar_timetable_layer';
+
 String _formatDay(DateTime d) => tr('{weekday}, {day} {month} {year}',
     {'weekday': weekdayName(d.weekday), 'day': d.day, 'month': monthName(d.month), 'year': d.year});
 
@@ -109,6 +112,7 @@ class _CalendarViewState extends State<CalendarView> {
     widget.device?.addListener(_loadEvents);
     widget.ics?.addListener(_loadEvents);
     widget.app?.timetable?.addListener(_loadEvents);
+    unawaited(_readTimetableLayer());
     _localLive = widget.local?.changes.listen((_) {
       if (mounted) _loadEvents();
     });
@@ -251,7 +255,7 @@ class _CalendarViewState extends State<CalendarView> {
       if (device != null) device.events(from, to),
       if (widget.ics != null) widget.ics!.events(from, to),
       if (widget.local != null) _localEvents(from, to),
-      if (widget.app?.timetable != null) Future.value(_timetableEvents(from, to)),
+      if (widget.app?.timetable != null && _showTimetable) Future.value(_timetableEvents(from, to)),
     ]);
     List<DayEvent> merge(List<DayEvent> served, List<List<DayEvent>> rest) =>
         [...served, for (final l in rest) ...l]..sort((a, b) => a.start.compareTo(b.start));
@@ -266,6 +270,22 @@ class _CalendarViewState extends State<CalendarView> {
     final events = merge(fresh, await others);
     if (mounted && token == _loadToken) setState(() => _events = [for (final e in events) if (!_isMirrorOf(e)) e]);
     _loadWritable();
+  }
+
+  bool _showTimetable = true;
+
+  Future<void> _readTimetableLayer() async {
+    final saved = await widget.app?.timetable?.settings.get(timetableLayerKey);
+    if (saved == '0' && mounted) {
+      _showTimetable = false;
+      unawaited(_loadEvents());
+    }
+  }
+
+  Future<void> _toggleTimetableLayer() async {
+    setState(() => _showTimetable = !_showTimetable);
+    unawaited(widget.app!.timetable!.settings.set(timetableLayerKey, _showTimetable ? '1' : '0'));
+    await _loadEvents();
   }
 
   /// The slots of the courses' timetables in [from, to) as events of the read-only "Timetable" layer.
@@ -579,6 +599,13 @@ class _CalendarViewState extends State<CalendarView> {
               tooltip: tr('Put tasks on a calendar'),
               onPressed: () => mirrorDialog(context, widget.mirror!),
             ),
+          if (widget.app?.timetable != null)
+            IconButton(
+              key: const ValueKey('timetable-layer-toggle'),
+              icon: Icon(_showTimetable ? Symbols.visibility : Symbols.visibility_off),
+              tooltip: tr(_showTimetable ? 'Hide the timetable' : 'Show the timetable'),
+              onPressed: _toggleTimetableLayer,
+            ),
           if (widget.app?.timetable != null) IconButton(key: const ValueKey('open-timetable'), icon: const Icon(Symbols.calendar_view_week), tooltip: tr('Timetable'), onPressed: _openTimetable),
           IconButton(
             icon: const Icon(Symbols.palette),
@@ -645,6 +672,7 @@ class _CalendarViewState extends State<CalendarView> {
           itemBuilder: (_) => [
             if (widget.mirror != null) PopupMenuItem(value: () => mirrorDialog(context, widget.mirror!), child: Text(tr('Put tasks on a calendar'))),
             if (widget.app?.timetable != null) PopupMenuItem(value: _openTimetable, child: Text(tr('Timetable'))),
+            if (widget.app?.timetable != null) PopupMenuItem(value: _toggleTimetableLayer, child: Text(tr(_showTimetable ? 'Hide the timetable' : 'Show the timetable'))),
             PopupMenuItem(value: _openCustomize, child: Text(tr('Make it cute'))),
             if (_caldav != null) PopupMenuItem(value: _openSettings, child: Text(tr('Calendar sync settings'))),
           ],

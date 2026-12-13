@@ -5481,6 +5481,8 @@ const spanishTexts = <String, String>{
   'Term starts: any time': 'Inicio del curso: cualquier momento',
   'The focus timer: pause or stop': 'El temporizador de concentración: pausar o parar',
   'Timetable': 'Horario',
+  'Hide the timetable': 'Ocultar el horario',
+  'Show the timetable': 'Mostrar el horario',
   'Timetable: {course}': 'Horario: {course}',
   'Until {date}': 'Hasta el {date}',
   'Which calendar?': '¿Qué calendario?',

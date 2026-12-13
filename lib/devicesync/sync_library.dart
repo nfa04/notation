@@ -72,6 +72,7 @@ bool syncedSetting(String key) =>
     // the stretches of the focus timer, one key each, and the class timetable of each course (see FocusRepository, TimetableRepository)
     key.startsWith('focus:') ||
     key.startsWith('timetable:') ||
+    key.startsWith('timetable_alarm:') ||
     // shared decks and course notebooks (see DeckShare, SharedExtras): what a deck's owner publishes, what a receiver follows, the course as told
     key.startsWith('deckpub:') ||
     key.startsWith('deckshare:') ||

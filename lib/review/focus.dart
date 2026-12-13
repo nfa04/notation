@@ -253,8 +253,8 @@ class FocusTimer extends ChangeNotifier {
     _begin(FocusPhase.focus, Duration(minutes: config.focusMinutes));
   }
 
-  void _begin(FocusPhase phase, Duration length) {
-    final now = clock();
+  void _begin(FocusPhase phase, Duration length, {DateTime? at}) {
+    final now = at ?? clock();
     _phase = phase;
     _paused = false;
     _length = length;
@@ -285,24 +285,64 @@ class FocusTimer extends ChangeNotifier {
     _finish();
   }
 
-  void _finish() {
+  /// Ends the phase. [quiet]: it ended while the app was closed, so the next phase begins when this one ended and nobody is told.
+  void _finish({bool quiet = false}) {
     final ended = _phase;
+    final at = quiet ? _end : null;
     if (ended == FocusPhase.focus) {
       _log(completed: true, minutes: _length.inMinutes);
       _done++;
       final long = _done >= config.longEvery;
       if (long) _done = 0;
       final next = long ? FocusPhase.longBreak : FocusPhase.shortBreak;
-      _begin(next, Duration(minutes: long ? config.longBreakMinutes : config.breakMinutes));
-      onPhaseEnd?.call(FocusPhaseEnd(ended, next));
+      _begin(next, Duration(minutes: long ? config.longBreakMinutes : config.breakMinutes), at: at);
+      if (!quiet) onPhaseEnd?.call(FocusPhaseEnd(ended, next));
     } else {
-      _idle();
-      onPhaseEnd?.call(FocusPhaseEnd(ended, FocusPhase.idle));
+      _idle(at: at);
+      if (!quiet) onPhaseEnd?.call(FocusPhaseEnd(ended, FocusPhase.idle));
     }
   }
 
-  void _idle() {
-    _lastEnd = clock();
+  /// What is needed to go on after a restart (see [restore]); null when nothing runs.
+  Map<String, Object?>? toState() => !running
+      ? null
+      : {
+          'phase': _phase.name,
+          'began': _began!.millisecondsSinceEpoch,
+          'end': _end!.millisecondsSinceEpoch,
+          'paused': _paused,
+          'left': _left.inMilliseconds,
+          'length': _length.inMilliseconds,
+          'done': _done,
+          if (_lastEnd != null) 'lastEnd': _lastEnd!.millisecondsSinceEpoch,
+          'place': _place.toJson(),
+        };
+
+  /// Takes up the state of [toState] again. Phases that ended in the meantime are logged as they would have been (a stretch that ran to
+  /// its end counts completely) and left quietly: no sound for what is over.
+  void restore(Object? state) {
+    if (running || state is! Map) return;
+    final phase = FocusPhase.values.where((p) => p.name == state['phase']).firstOrNull;
+    if (phase == null || phase == FocusPhase.idle || state['began'] is! num || state['end'] is! num || state['length'] is! num) return;
+    DateTime at(num ms) => DateTime.fromMillisecondsSinceEpoch(ms.toInt());
+    _phase = phase;
+    _began = at(state['began'] as num);
+    _end = at(state['end'] as num);
+    _length = Duration(milliseconds: (state['length'] as num).toInt());
+    _paused = state['paused'] == true;
+    _left = Duration(milliseconds: state['left'] is num ? (state['left'] as num).toInt() : 0);
+    _done = state['done'] is num ? (state['done'] as num).toInt() : 0;
+    _lastEnd = state['lastEnd'] is num ? at(state['lastEnd'] as num) : null;
+    final p = state['place'];
+    _place = p is Map ? FocusPlace.fromJson(p) : const FocusPlace();
+    while (running && !_paused && !clock().isBefore(_end!)) {
+      _finish(quiet: true);
+    }
+    notifyListeners();
+  }
+
+  void _idle({DateTime? at}) {
+    _lastEnd = at ?? clock();
     _phase = FocusPhase.idle;
     _paused = false;
     _began = _end = null;
@@ -359,9 +399,21 @@ class FocusService extends ChangeNotifier {
 
   FocusConfig get config => timer.config;
 
+  /// Where the running timer is kept (on this device only: it is not in the synced keys).
+  static const runningKey = 'focus_running';
+  String? _saved;
+
   Future<void> load() async {
     timer.config = FocusConfig.fromJson(await settings.get(FocusConfig.key));
     await log.load();
+    final saved = await settings.get(runningKey);
+    if (saved != null && saved.isNotEmpty && !timer.running) {
+      try {
+        timer.restore(jsonDecode(saved));
+      } on FormatException {
+        // (a broken line: nothing runs)
+      }
+    }
     notifyListeners();
   }
 
@@ -373,7 +425,16 @@ class FocusService extends ChangeNotifier {
 
   void start([FocusPlace place = const FocusPlace()]) => timer.start(place);
 
+  void _save() {
+    final state = timer.toState();
+    final text = state == null ? '' : jsonEncode(state);
+    if (text == _saved) return;
+    _saved = text;
+    unawaited(settings.set(runningKey, text));
+  }
+
   void _changed() {
+    _save();
     if (timer.running) {
       _beat ??= Timer.periodic(_beatEvery, (_) {
         timer.tick();

@@ -177,7 +177,6 @@ class Timetable {
       : {
           'folder': folderId,
           'slots': [for (final s in slots) s.toJson()],
-          if (remind) 'remind': remindMinutes,
           'template': ?templateId,
         };
 
@@ -254,6 +253,10 @@ List<NewEvent> calendarEventsOf(Timetable t, String course, DateTime from) {
 class TimetableRepository extends ChangeNotifier {
   static const keyPrefix = 'timetable:';
 
+  /// The person's own reminder setting of a course (opt-in and minutes before), synced between their devices only. The timetable line is
+  /// shared with the classmates of a shared course, so the reminder must not live in it.
+  static const alarmPrefix = 'timetable_alarm:';
+
   final SettingsRepository settings;
 
   /// The names of the folders by id (the courses' names); null: no names.
@@ -262,7 +265,7 @@ class TimetableRepository extends ChangeNotifier {
 
   TimetableRepository(this.settings, {this.folderNames}) {
     _sync = settings.changedBySync.listen((key) {
-      if (key.startsWith(keyPrefix)) unawaited(load());
+      if (key.startsWith(keyPrefix) || key.startsWith(alarmPrefix)) unawaited(load());
     });
   }
 
@@ -279,11 +282,21 @@ class TimetableRepository extends ChangeNotifier {
 
   Future<void> load() async {
     final all = await settings.allWhere((k) => k.startsWith(keyPrefix));
+    final alarms = await settings.allWhere((k) => k.startsWith(alarmPrefix));
     final out = <String, Timetable>{};
     for (final e in all.entries) {
       try {
-        final t = Timetable.fromJson(jsonDecode(e.value.value));
-        if (t != null && !t.removed) out[t.folderId] = t;
+        var t = Timetable.fromJson(jsonDecode(e.value.value));
+        if (t == null || t.removed) continue;
+        final own = alarms['$alarmPrefix${t.folderId}'];
+        if (own != null) {
+          final a = _alarmFromJson(own.value);
+          if (a != null) t = t.copyWith(remind: a.on, remindMinutes: a.minutes);
+        } else if (t.remind) {
+          // (an older timetable line still holds the flag: it becomes the person's own setting once)
+          await settings.set('$alarmPrefix${t.folderId}', jsonEncode({'on': true, 'minutes': t.remindMinutes}));
+        }
+        out[t.folderId] = t;
       } on FormatException {
         // (a broken line is left out)
       }
@@ -291,6 +304,17 @@ class TimetableRepository extends ChangeNotifier {
     _tables = out;
     await refreshNames();
     notifyListeners();
+  }
+
+  static ({bool on, int minutes})? _alarmFromJson(String text) {
+    try {
+      final j = jsonDecode(text);
+      if (j is! Map) return null;
+      final m = j['minutes'];
+      return (on: j['on'] == true, minutes: m is num ? m.toInt().clamp(1, 24 * 60) : Timetable.defaultLead);
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Reads the course names again (a folder was renamed).
@@ -305,6 +329,9 @@ class TimetableRepository extends ChangeNotifier {
   Future<void> save(Timetable t) async {
     if (t.slots.isEmpty && !t.remind) return remove(t.folderId);
     await settings.set('$keyPrefix${t.folderId}', jsonEncode(t.toJson()));
+    final own = '$alarmPrefix${t.folderId}';
+    final alarm = jsonEncode({'on': t.remind, 'minutes': t.remindMinutes});
+    if (await settings.get(own) != alarm) await settings.set(own, alarm);
     _tables = {..._tables, t.folderId: t};
     notifyListeners();
   }

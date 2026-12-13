@@ -186,6 +186,75 @@ void main() {
     });
   });
 
+  group('a running timer survives a restart', () {
+    late Database db;
+    late SettingsRepository settings;
+    late DateTime now;
+    setUp(() async {
+      db = await AppDatabase.open(path: inMemoryDatabasePath);
+      await db.delete('settings');
+      settings = SettingsRepository(db);
+      now = DateTime(2026, 12, 14, 9);
+    });
+
+    Future<FocusService> open() async {
+      final s = FocusService(settings, timer: FocusTimer(clock: () => now));
+      await s.load();
+      return s;
+    }
+
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
+
+    test('mid-stretch', () async {
+      final a = await open();
+      a.start(const FocusPlace(noteId: 'n1'));
+      now = now.add(const Duration(minutes: 10));
+      await settle();
+      final b = await open();
+      expect((b.timer.phase, b.timer.paused, b.timer.remaining, b.timer.place.noteId), (FocusPhase.focus, false, const Duration(minutes: 15), 'n1'));
+      expect(syncedSetting(FocusService.runningKey), isFalse);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('after the end: logged as completed, moved on, no sound', () async {
+      final a = await open();
+      a.start(const FocusPlace(noteId: 'n1'));
+      await settle();
+      now = now.add(const Duration(minutes: 27));
+      final ends = <FocusPhaseEnd>[];
+      final b = FocusService(settings, timer: FocusTimer(clock: () => now))..announce = ends.add;
+      await b.load();
+      await settle();
+      expect(ends, isEmpty);
+      expect((b.timer.phase, b.timer.remaining), (FocusPhase.shortBreak, const Duration(minutes: 3)));
+      expect(b.log.entries.single.minutes, 25);
+      expect(b.log.entries.single.completed, isTrue);
+      expect(b.log.entries.single.start, DateTime(2026, 12, 14, 9));
+      expect(b.timer.completedInRound, 1);
+      now = now.add(const Duration(hours: 1));
+      final c = await open();
+      expect(c.timer.running, isFalse, reason: 'the break is over too');
+      a.dispose();
+      b.dispose();
+      c.dispose();
+    });
+
+    test('paused', () async {
+      final a = await open();
+      a.start();
+      now = now.add(const Duration(minutes: 5));
+      a.timer.pause();
+      await settle();
+      now = now.add(const Duration(hours: 3));
+      final b = await open();
+      expect((b.timer.phase, b.timer.paused, b.timer.remaining), (FocusPhase.focus, true, const Duration(minutes: 20)));
+      expect(b.log.entries, isEmpty);
+      a.dispose();
+      b.dispose();
+    });
+  });
+
   test('the stretches and the lengths are synced settings; two devices end up with both devices\' stretches', () async {
     expect(syncedSetting('focus:abc'), isTrue);
     expect(syncedSetting(FocusConfig.key), isTrue);
