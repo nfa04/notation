@@ -9,6 +9,7 @@ import '../data/settings_repository.dart';
 import '../l10n/language.dart';
 import '../sync/caldav_service.dart' show SecretStore, KeystoreSecretStore;
 import 'notation_server_account.dart';
+import 'notation_server_admin.dart';
 
 /// The account on a Notation Server and the cloud folder it gives (the `/api/store` endpoints): address, user name and mode are settings,
 /// the token of this device is in the keystore. See [NotationServerAccount] for signing in and up.
@@ -17,6 +18,7 @@ class NotationServerStorage extends ChangeNotifier {
   static const _kUsername = 'nserver_username';
   static const _kMode = 'nserver_mode';
   static const _kDevice = 'nserver_device_id';
+  static const _kAdmin = 'nserver_admin';
 
   final SettingsRepository? _settings;
   final SecretStore _secret;
@@ -27,6 +29,7 @@ class NotationServerStorage extends ChangeNotifier {
 
   String? _address, _username, _token, _deviceId;
   String _mode = 'blind';
+  bool? _isAdmin;
 
   NotationServerStorage(this._settings, {SecretStore? secret, Dio? dio, NotationServerAccount? account})
       : _secret = secret ?? const KeystoreSecretStore(appSecureStorage, 'notation_server_token'),
@@ -43,6 +46,27 @@ class NotationServerStorage extends ChangeNotifier {
   String get mode => _mode;
   String? get deviceId => _deviceId;
   String? get token => _token;
+
+  /// Whether the account is an admin of the server: from the sign-in, or from the one probe made later ([refreshAdmin]); null when not told yet.
+  bool? get isAdmin => _isAdmin;
+
+  /// The admin API of this server with this account's token; null when there is no account.
+  NotationServerAdmin? admin() => _address == null || _token == null ? null : NotationServerAdmin(address: _address!, token: _token!, dio: _client);
+
+  /// Asks the server once whether this account is an admin (the stats answer, or 403), unless that is known. Never throws.
+  Future<void> refreshAdmin({bool force = false}) async {
+    if (_isAdmin != null && !force) return;
+    final a = admin();
+    if (a == null) return;
+    final r = await a.probe();
+    if (r != null && r != _isAdmin) await _setAdmin(r);
+  }
+
+  Future<void> _setAdmin(bool v) async {
+    _isAdmin = v;
+    await _settings?.set(_kAdmin, v ? '1' : '0');
+    notifyListeners();
+  }
 
   bool get available => _address != null && _token != null;
 
@@ -86,6 +110,8 @@ class NotationServerStorage extends ChangeNotifier {
     _username = await s.get(_kUsername);
     _mode = await s.get(_kMode) ?? 'blind';
     _deviceId = await s.get(_kDevice);
+    final adm = await s.get(_kAdmin);
+    _isAdmin = adm == null ? null : adm == '1';
     _token = await _secret.read();
     notifyListeners();
   }
@@ -98,12 +124,14 @@ class NotationServerStorage extends ChangeNotifier {
       await s.set(_kUsername, session.username);
       await s.set(_kMode, session.mode);
       await s.set(_kDevice, session.deviceId);
+      await s.set(_kAdmin, session.isAdmin ? '1' : '0');
     }
     await _secret.write(session.token);
     _address = address;
     _username = session.username;
     _mode = session.mode;
     _deviceId = session.deviceId;
+    _isAdmin = session.isAdmin;
     _token = session.token;
     notifyListeners();
   }
@@ -112,12 +140,13 @@ class NotationServerStorage extends ChangeNotifier {
   Future<void> remove() async {
     final s = _settings;
     if (s != null) {
-      for (final k in [_kAddress, _kUsername, _kMode, _kDevice]) {
+      for (final k in [_kAddress, _kUsername, _kMode, _kDevice, _kAdmin]) {
         await s.remove(k);
       }
     }
     await _secret.delete();
     _address = _username = _token = _deviceId = null;
+    _isAdmin = null;
     _mode = 'blind';
     notifyListeners();
   }
