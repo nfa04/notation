@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
@@ -404,7 +405,7 @@ class _InvitesTabState extends State<_InvitesTab> {
                         if (i.grantsAdmin) tr('makes an admin'),
                         i.used ? tr('used {date}', {'date': _when(i.usedAt)}) : (i.expiredAt(now) ? tr('ran out {date}', {'date': _when(i.expiresAt)}) : tr('valid until {date}', {'date': _when(i.expiresAt)})),
                       ].join(', ')),
-                      trailing: IconButton(key: ValueKey('admin-invite-delete-${i.id}'), tooltip: tr('Delete'), icon: const Icon(Icons.delete_outline), onPressed: () => _delete(i)),
+                      trailing: IconButton(key: ValueKey('admin-invite-delete-${i.id}'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete), onPressed: () => _delete(i)),
                     ),
                 ]),
         ),
