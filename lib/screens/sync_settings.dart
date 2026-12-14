@@ -729,6 +729,16 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
             value: c.enabled,
             onChanged: c.setEnabled,
           ),
+          // (the Notation server has no place of its own in the sharing settings: its account is made here)
+          for (final p in c.providers.where((p) => p.id == 'notation-server' && p.setup != null))
+            ExpansionTile(
+              key: const ValueKey('cloud-notation-server'),
+              tilePadding: EdgeInsets.zero,
+              initiallyExpanded: !p.available(),
+              title: Text.verbatim(tr('Notation server account')),
+              subtitle: Text.verbatim(p.available() ? tr('{service} is connected.', {'service': p.label}) : tr('not connected'), style: muted),
+              children: [Padding(padding: const EdgeInsets.only(bottom: 8), child: p.setup!(context))],
+            ),
           if (c.enabled) ...[
             const SizedBox(height: 4),
             if (usable.isEmpty && c.provider == null)

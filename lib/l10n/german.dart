@@ -3,6 +3,7 @@
 const germanTexts = <String, String>{
   'Test': 'Testen',
   'Notation server': 'Notation Server',
+  'Notation server account': 'Notation-Server-Konto',
   'Sign in to the Notation Server in the settings first.': 'Melde dich zuerst in den Einstellungen am Notation Server an.',
   'The user name or password is not right.': 'Der Benutzername oder das Passwort stimmt nicht.',
   'This device is not signed in to the server (any more). Sign in again.': 'Dieses Gerät ist nicht (mehr) am Server angemeldet. Melde dich erneut an.',
