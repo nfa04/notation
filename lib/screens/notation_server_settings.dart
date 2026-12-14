@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
@@ -10,6 +11,7 @@ import '../collab/notation_server_storage.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/paper_tokens.dart';
+import 'server_admin_settings.dart';
 import '../widgets/paper.dart';
 
 /// The setup of the Notation Server as a cloud folder: the address (with a test), then sign in, or sign up with an invite, or sign out.
@@ -61,6 +63,13 @@ class _NotationServerSectionState extends State<NotationServerSection> {
   final _notePath = TextEditingController();
   bool _transparent = false, _busy = false, _ok = false;
   String? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    // (an account that signed in before the app knew about admins: one question, kept)
+    if (widget.storage.available && widget.storage.isAdmin == null) unawaited(widget.storage.refreshAdmin());
+  }
 
   @override
   void dispose() {
@@ -206,6 +215,17 @@ class _NotationServerSectionState extends State<NotationServerSection> {
               Text('Work on a note of your account together with your other devices. The server keeps the session going.', style: muted),
               TextField(key: const ValueKey('nserver-note-path'), controller: _notePath, decoration: InputDecoration(labelText: tr('Note on the server (for example notes/a.uninote)'))),
               Align(alignment: Alignment.centerLeft, child: TextButton(key: const ValueKey('nserver-join-room'), onPressed: _busy ? null : _joinRoom, child: const Text('Join live'))),
+            ],
+            if (s.isAdmin == true && s.admin() != null) ...[
+              const SizedBox(height: Paper.gapM),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonal(
+                  key: const ValueKey('nserver-manage'),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ServerAdminScreen(api: s.admin()!, selfUsername: s.username))),
+                  child: const Text('Manage this server'),
+                ),
+              ),
             ],
             const SizedBox(height: Paper.gapM),
             OutlinedButton(
