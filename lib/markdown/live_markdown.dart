@@ -7,7 +7,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
+import 'tex_formula.dart';
 
 import '../citations/citation_document.dart';
 import '../citations/citation_service.dart';
@@ -870,12 +870,9 @@ class _LiveBuilder {
     );
   }
 
-  Widget _math(String tex, {bool display = false}) => Math.tex(
-        tex,
-        textStyle: base,
-        mathStyle: display ? MathStyle.display : MathStyle.text,
-        onErrorFallback: (_) => Text.verbatim(display ? '\$\$$tex\$\$' : '\$$tex\$', style: base),
-      );
+  // (read again where it is built: the same pieces are laid out out of sight and shown on the sheets, see [TexFormula])
+  Widget _math(String tex, {bool display = false}) =>
+      TexFormula(tex, style: base, display: display, fallback: Text.verbatim(display ? '\$\$$tex\$\$' : '\$$tex\$', style: base));
 
   Widget _link(MdRun run) {
     final open = actions.onLink;

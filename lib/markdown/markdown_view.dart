@@ -3,7 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
+import 'tex_formula.dart';
 
 import '../citations/citation_document.dart';
 import '../citations/citation_service.dart';
@@ -315,12 +315,8 @@ class MarkdownBlocksView extends StatelessWidget {
   }
 
   /// A formula; one that cannot be read shows its source.
-  static Widget _math(String tex, TextStyle style, {bool display = false}) => Math.tex(
-        tex,
-        textStyle: style,
-        mathStyle: display ? MathStyle.display : MathStyle.text,
-        onErrorFallback: (_) => Text.verbatim(display ? '\$\$$tex\$\$' : '\$$tex\$', style: style),
-      );
+  static Widget _math(String tex, TextStyle style, {bool display = false}) =>
+      TexFormula(tex, style: style, display: display, fallback: Text.verbatim(display ? '\$\$$tex\$\$' : '\$$tex\$', style: style));
 
   List<InlineSpan> _spans(MdBlock b, TextStyle style, CitationDocument? cites,
           {bool plain = false, Map<String, int> notes = const {}, Map<String, String> refs = const {}}) =>
