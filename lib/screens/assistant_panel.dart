@@ -1,5 +1,6 @@
 import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
@@ -8,6 +9,8 @@ import '../l10n/text.dart';
 import '../style/motion.dart';
 import 'package:flutter/services.dart';
 
+import '../ai/ai_image_util.dart';
+import '../ai/ai_prompt.dart' show AiImage;
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/citations.dart';
@@ -69,6 +72,9 @@ class AssistantPanel extends StatefulWidget {
   /// null) as soon as it is in the field.
   final ValueNotifier<String?>? draft;
 
+  /// Picks images to attach to the next question (defaults to the system file picker).
+  final Future<List<AiImage>> Function()? onPickImages;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -86,6 +92,7 @@ class AssistantPanel extends StatefulWidget {
     this.invitation,
     this.suggestions,
     this.draft,
+    this.onPickImages,
   });
 
   @override
@@ -156,6 +163,33 @@ class _AssistantPanelState extends State<AssistantPanel> {
   int _mentionFrom = -1;
   int _lookups = 0;
 
+  /// Pictures attached by the user to send with the next question (up to 4).
+  final List<AiImage> _attached = [];
+  static const _maxAttachedImages = 4;
+
+  Future<void> _pickImages() async {
+    if (widget.chat.busy) return;
+    final picked = await (widget.onPickImages?.call() ?? _defaultPickImages());
+    if (!mounted || picked.isEmpty) return;
+    setState(() {
+      for (final img in picked) {
+        if (_attached.length >= _maxAttachedImages) break;
+        _attached.add(img);
+      }
+    });
+  }
+
+  static Future<List<AiImage>> _defaultPickImages() async {
+    final files = await FilePicker.pickFiles(type: FileType.image);
+    if (files.isEmpty) return const [];
+    final out = <AiImage>[];
+    for (final file in files.take(_maxAttachedImages)) {
+      final bytes = await file.readAsBytes();
+      out.add(prepareAiImage(bytes, label: file.name));
+    }
+    return out;
+  }
+
   /// The `@word` the cursor is at the end of, if any: offers the notes that fit it.
   void _typed() async {
     final lookup = widget.chat.lookup;
@@ -190,13 +224,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   void _send([String? text]) {
     final q = text ?? _input.text;
-    if (q.trim().isEmpty || widget.chat.busy) return;
+    final images = text == null ? List.of(_attached) : const <AiImage>[];
+    if ((q.trim().isEmpty && images.isEmpty) || widget.chat.busy) return;
     // (a note whose @Title was taken out of the text again is not meant any more)
     final refs = [for (final r in _refs) if (q.contains('@${r.title}')) r];
     _input.clear();
     _refs.clear();
+    if (text == null) _attached.clear();
     setState(() => _offered = const []);
-    widget.chat.ask(q, refs: refs);
+    widget.chat.ask(q, refs: refs, images: images);
   }
 
   @override
@@ -427,7 +463,28 @@ class _AssistantPanelState extends State<AssistantPanel> {
           margin: const EdgeInsetsDirectional.only(bottom: 8, start: 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
-          child: SelectableText(m.text, style: TextStyle(color: scheme.onPrimaryContainer)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (m.images.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final img in m.images)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.memory(img.bytes, height: 72, fit: BoxFit.cover),
+                        ),
+                    ],
+                  ),
+                ),
+              SelectableText(m.text, style: TextStyle(color: scheme.onPrimaryContainer)),
+            ],
+          ),
         ),
       );
     }
@@ -843,6 +900,56 @@ class _AssistantPanelState extends State<AssistantPanel> {
             ]),
             ),
           ),
+        if (_attached.isNotEmpty)
+          Padding(
+            key: const ValueKey('assistant-attached-images'),
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < _attached.length; i++)
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: scheme.outlineVariant),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.memory(_attached[i].bytes, fit: BoxFit.cover),
+                        ),
+                        PositionedDirectional(
+                          top: -4,
+                          end: -4,
+                          child: Material(
+                            color: scheme.surface,
+                            shape: CircleBorder(side: BorderSide(color: scheme.outlineVariant)),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey('assistant-attached-remove-$i'),
+                              onTap: chat.busy ? null : () => setState(() => _attached.removeAt(i)),
+                              child: Tooltip(
+                                message: tr('Remove'),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: Icon(Symbols.close, size: 12, color: scheme.onSurface),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
         Row(children: [
         Expanded(
           child: TextField(
@@ -855,6 +962,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
             decoration: InputDecoration(hintText: chat.acting ? (_allNotes ? tr('Say what to do with your notes...') : tr('Say what to do with this note...')) : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
           ),
         ),
+        if (widget.ai.canSeeImages)
+          IconButton(
+            key: const ValueKey('assistant-attach-image'),
+            tooltip: tr('Attach a picture'),
+            icon: const Icon(Symbols.add_photo_alternate, size: 20),
+            onPressed: chat.busy ? null : _pickImages,
+          ),
         if (chat.lookup != null)
           IconButton(
             key: const ValueKey('assistant-mention'),

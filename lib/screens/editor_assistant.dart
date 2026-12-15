@@ -74,6 +74,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       index: _documentIndex,
       lookup: NoteLookup.of(repo, except: id),
       whereAmI: () => NoteContext(title: _titleController.text.trim(), page: _visiblePage().$1, pageCount: _pageCount, selected: _currentSelectedText?.trim()),
+      visualPages: _visualPages,
+      pageImages: _pageImagesForAi,
+      imageById: _imageByIdForAi,
       embed: widget.knowledge?.embed,
       keptVectors: widget.knowledge == null ? null : () => widget.knowledge!.keptVectors(id),
       loadCards: () async => (await repo.ai.get(id, 'flashcards'))?.content,
@@ -105,6 +108,78 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   static const _agentModeSetting = 'assistant_agent_mode';
+
+  bool _pageHasVisuals(int i) {
+    if (!_isBlank && !_nativePages.contains(i)) return true;
+    if ((_imagesPerPage[i] ?? const []).isNotEmpty) return true;
+    if ((_strokesPerPage[i] ?? const []).isNotEmpty) return true;
+    if (_isDocumentPage(i) && documentImageTargets(_documentController.text).isNotEmpty) return true;
+    for (final b in _textBoxesPerPage[i] ?? const <TextBoxWidgetModel>[]) {
+      if (documentImageTargets(b.controller.text).isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  Set<int> _visualPages() => {
+        for (var i = 0; i < _pageCount; i++)
+          if (_pageHasVisuals(i)) i,
+      };
+
+  Future<List<AiImage>> _pageImagesForAi(int page) async {
+    if (!mounted || page < 0 || page >= _pageCount) return const [];
+    final out = <AiImage>[];
+    final label = tr('Page {n}', {'n': page + 1});
+    final hasCanvas = (!_isBlank && !_nativePages.contains(page)) ||
+        (_imagesPerPage[page] ?? const []).isNotEmpty ||
+        (_strokesPerPage[page] ?? const []).isNotEmpty;
+    if (hasCanvas) {
+      try {
+        final png = await _picturePage(page, ImagePreset.web, seeThrough: false, across: 1024);
+        out.add(prepareAiImage(png, label: label));
+      } catch (e) {
+        debugPrint('rendering page $page for assistant failed: $e');
+        for (final m in _imagesPerPage[page] ?? const <ImageItem>[]) {
+          if (out.length >= 3) break;
+          try {
+            final file = File(m.path);
+            if (await file.exists()) {
+              out.add(prepareAiImage(await file.readAsBytes(), label: label));
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    if (out.length < 3) {
+      final targets = <String>[
+        if (_isDocumentPage(page)) ...documentImageTargets(_documentController.text),
+        for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[])
+          ...documentImageTargets(b.controller.text),
+      ];
+      for (final target in targets) {
+        if (out.length >= 3) break;
+        try {
+          final bytes = await DocumentImages.read(target);
+          if (bytes != null) out.add(prepareAiImage(bytes, label: label));
+        } catch (e) {
+          debugPrint('reading inline image $target failed: $e');
+        }
+      }
+    }
+    return out;
+  }
+
+  Future<AiImage?> _imageByIdForAi(String id) async {
+    for (final entry in _imagesPerPage.entries) {
+      for (final m in entry.value) {
+        if (m.id == id) {
+          final file = File(m.path);
+          if (!await file.exists()) return null;
+          return prepareAiImage(await file.readAsBytes(), label: 'Image $id (Page ${entry.key + 1})', maxSide: 1600);
+        }
+      }
+    }
+    return null;
+  }
 
   /// Where the conversation about a note is kept (with its id after it).
   static const _chatSetting = 'assistant_chat:';

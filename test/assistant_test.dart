@@ -5,15 +5,19 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:notes/ai/ai_image_util.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/document_index.dart';
+import 'package:notes/ai/note_agent.dart';
 import 'package:notes/ai/note_lookup.dart';
 import 'package:notes/ai/openai_provider.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/llm/onnx_chat_provider.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/assistant_panel.dart';
@@ -77,6 +81,31 @@ class _CutProvider extends _Provider {
     return n == 1 ? 'June in room B12.' : 'The exam is on 20 June in room B12.';
   }
 }
+
+class _VisionProvider extends _Provider implements VisionCapable, ToolCalling {
+  _VisionProvider({super.answer = 'The diagram shows A -> B [Page 1].', super.chars = 48000});
+  final List<AiToolReply> toolReplies = [];
+
+  @override
+  bool get supportsImages => true;
+
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    onPartial?.call(answer);
+    return answer;
+  }
+
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    if (toolReplies.isNotEmpty) return toolReplies.removeAt(0);
+    onPartial?.call(answer);
+    return AiToolReply(answer);
+  }
+}
+
+class _EmptyApi extends ExtensionApi {}
 
 class _Secret implements SecretStore {
   @override
@@ -665,4 +694,158 @@ void main() {
     expect(provider.prompts.single.user, contains('[Page 2]\nThe final exam is on 20 June'));
     await tester.pump(const Duration(milliseconds: 600));
   });
+
+  group('vision in assistant', () {
+    Uint8List smallPngBytes() {
+      final image = img.Image(width: 24, height: 24);
+      img.fill(image, color: img.ColorRgb8(20, 90, 200));
+      return Uint8List.fromList(img.encodePng(image));
+    }
+
+    test('prepareAiImage keeps small PNGs lossless, scales/flattens big transparent images to JPEG, and handles invalid bytes', () {
+      final small = smallPngBytes();
+      final kept = prepareAiImage(small, label: 'Small');
+      expect(kept.mimeType, 'image/png');
+      expect(kept.bytes, small);
+      expect(kept.label, 'Small');
+
+      final big = img.Image(width: 2000, height: 1000, numChannels: 4);
+      img.fill(big, color: img.ColorRgba8(10, 20, 30, 128));
+      final resized = prepareAiImage(Uint8List.fromList(img.encodePng(big)), maxSide: 800);
+      expect(resized.mimeType, 'image/jpeg');
+      final decoded = img.decodeJpg(resized.bytes)!;
+      expect(decoded.width, 800);
+      expect(decoded.height, 400);
+
+      final invalid = Uint8List.fromList([137, 80, 78, 71, 0, 1, 2]);
+      final passthrough = prepareAiImage(invalid);
+      expect(passthrough.mimeType, 'image/png');
+      expect(passthrough.bytes, invalid);
+
+      expect(
+        documentImageTargets('![a](image:foo.png) text ![](https://example.com/a.png) ![b](image:foo.png) ![c](image:bar.jpg)'),
+        ['image:foo.png', 'image:bar.jpg'],
+      );
+    });
+
+    test('automatically attaches visual page images for vision providers even when the note has no text', () async {
+      final png = smallPngBytes();
+      final provider = _VisionProvider();
+      final chat = AssistantChat(
+        ai: AiService(providers: [provider]),
+        index: () async => DocumentIndex(const []),
+        whereAmI: () => const NoteContext(page: 0, pageCount: 1),
+        visualPages: () => const {0},
+        pageImages: (page) async => [AiImage(png, mimeType: 'image/png', label: 'Page ${page + 1}')],
+      );
+
+      await chat.ask('What does the diagram show?');
+      expect(provider.prompts, hasLength(1));
+      expect(provider.prompts.single.images, hasLength(1));
+      expect(provider.prompts.single.images.single.label, 'Page 1');
+      expect(provider.prompts.single.user, isNot(contains('(The document has no text.)')));
+      expect(chat.messages.last.text, 'The diagram shows A -> B [Page 1].');
+      expect(chat.messages.last.pages, [0]);
+      expect(chat.messages.last.check?.unknown, isEmpty);
+    });
+
+    test('note.view tool delivers requested page image in a follow-up user turn', () async {
+      final png = smallPngBytes();
+      final provider = _VisionProvider(chars: 48000)
+        ..toolReplies.addAll([
+          const AiToolReply('', [AiToolCall('c1', 'note_view', {'page': 2})]),
+          const AiToolReply('Page 2 has a flowchart [Page 2].'),
+        ]);
+      final chat = AssistantChat(
+        ai: AiService(providers: [provider]),
+        index: () async => DocumentIndex(chunkText('Page 1', 0, 'Architecture overview on page 1.')),
+        whereAmI: () => const NoteContext(page: 0, pageCount: 4),
+        visualPages: () => const {1, 2, 3},
+        pageImages: (page) async => [AiImage(png, mimeType: 'image/png', label: 'Page ${page + 1}')],
+        agent: NoteAgent(api: _EmptyApi()),
+      );
+
+      await chat.ask('Explain the architecture');
+      expect(provider.prompts, hasLength(2));
+      expect(provider.prompts.first.images, isEmpty);
+      final second = provider.prompts.last;
+      expect(second.images, hasLength(1));
+      expect(second.images.single.label, 'Page 2');
+      // Tool result stays text-only; image goes on the follow-up user turn
+      expect(second.history.any((t) => t.resultOf == 'c1' && t.images.isNotEmpty), isFalse);
+      expect(chat.messages.last.text, 'Page 2 has a flowchart [Page 2].');
+    });
+
+    test('gracefully retries without images when provider throws ImagesNotSupported', () async {
+      final png = smallPngBytes();
+      final chat = AssistantChat(
+        ai: AiService(providers: [_FailOnceVisionProvider(png)]),
+        index: () async => DocumentIndex(chunkText('Page 1', 0, 'Circuit diagram notes.')),
+        whereAmI: () => const NoteContext(page: 0, pageCount: 1),
+        visualPages: () => const {0},
+        pageImages: (page) async => [AiImage(png, mimeType: 'image/png', label: 'Page ${page + 1}')],
+      );
+
+      await chat.ask('What is on this page?', images: [AiImage(png)]);
+      expect(chat.messages.last.failed, isFalse);
+      expect(chat.messages.last.text, 'Fallback text answer.');
+    });
+
+    testWidgets('AssistantPanel shows attach-image button for vision providers, previews thumbnails, and sends them', (tester) async {
+      final png = smallPngBytes();
+      final provider = _VisionProvider(answer: 'I see the blue square.');
+      final ai = AiService(providers: [provider]);
+      final chat = AssistantChat(
+        ai: ai,
+        index: () async => DocumentIndex(const []),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 700,
+              child: AssistantPanel(
+                ai: ai,
+                chat: chat,
+                onPickImages: () async => [AiImage(png, mimeType: 'image/png', label: 'diagram.png')],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('assistant-attach-image')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('assistant-attach-image')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('assistant-attached-images')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('assistant-send')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('assistant-attached-images')), findsNothing);
+      expect(provider.prompts, hasLength(1));
+      expect(provider.prompts.single.images, hasLength(1));
+      expect(chat.messages.first.fromUser, isTrue);
+      expect(chat.messages.first.images, hasLength(1));
+      expect(find.text('I see the blue square.'), findsOneWidget);
+    });
+  });
+}
+
+class _FailOnceVisionProvider extends _Provider implements VisionCapable {
+  final Uint8List expectedBytes;
+  _FailOnceVisionProvider(this.expectedBytes);
+
+  @override
+  bool get supportsImages => true;
+
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    if (prompt.images.isNotEmpty) throw ImagesNotSupported('No vision for this model');
+    return 'Fallback text answer.';
+  }
 }

@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
@@ -103,5 +105,63 @@ void main() {
       return {for (final e in n.strokes.entries) if (e.value.isNotEmpty) e.key: e.value.length};
     });
     expect(left, {0: 1});
+  });
+
+  testWidgets('page side controls stay compact, pinned to the top-left outside the page across zoom levels', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      note.strokes[0] = [_stroke()];
+      await repo.saveNote(note);
+    });
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+
+    final controlsFinder = find.byKey(const ValueKey('page-controls-0'));
+    final pageFinder = find.byKey(const ValueKey('page-0'));
+    expect(controlsFinder, findsOneWidget);
+
+    final initialControls = tester.getRect(controlsFinder);
+    final initialPage = tester.getRect(pageFinder);
+    expect(initialControls.width, lessThanOrEqualTo(36));
+    expect(initialControls.height, lessThanOrEqualTo(96));
+    expect(initialControls.right, lessThanOrEqualTo(initialPage.left));
+    expect((initialControls.top - initialPage.top).abs(), lessThanOrEqualTo(2));
+
+    // Zoom in well past viewport width (Ctrl + wheel up)
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendEventToBinding(mouse.hover(const Offset(800, 400)));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -600)));
+    await tester.pumpAndSettle();
+
+    final zoomedInControls = tester.getRect(controlsFinder);
+    final zoomedInPage = tester.getRect(pageFinder);
+    expect(zoomedInPage.width, greaterThan(1600));
+    expect(zoomedInControls.width, closeTo(initialControls.width, 0.5));
+    expect(zoomedInControls.height, closeTo(initialControls.height, 0.5));
+    expect(zoomedInControls.right, lessThanOrEqualTo(zoomedInPage.left));
+    expect((zoomedInControls.top - zoomedInPage.top).abs(), lessThanOrEqualTo(2));
+
+    // Zoom out (Ctrl + wheel down)
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 1200)));
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+
+    final zoomedOutControls = tester.getRect(controlsFinder);
+    final zoomedOutPage = tester.getRect(pageFinder);
+    expect(zoomedOutPage.width, lessThan(initialPage.width));
+    expect(zoomedOutControls.width, closeTo(initialControls.width, 0.5));
+    expect(zoomedOutControls.height, closeTo(initialControls.height, 0.5));
+    expect(zoomedOutControls.right, lessThanOrEqualTo(zoomedOutPage.left));
+    expect((zoomedOutControls.top - zoomedOutPage.top).abs(), lessThanOrEqualTo(2));
   });
 }

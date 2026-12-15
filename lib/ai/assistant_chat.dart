@@ -38,6 +38,9 @@ class ChatMessage {
   /// For a question: the notes it refers to with `@Title`.
   List<NoteRef> refs = const [];
 
+  /// Pictures attached to this user message (kept in memory for this session).
+  List<AiImage> images = const [];
+
   /// The answer stopped at the most it could write: the rest can be asked for ([AssistantChat.continueAnswer]).
   bool cutOff = false;
 
@@ -99,7 +102,14 @@ class _Read {
 
   /// What the model is given: a few lines about the note and what of it this is, then the passages.
   final String text;
-  const _Read(this.excerpts, this.text, this.marks);
+
+  /// Pictures of visual pages attached automatically for vision-capable providers.
+  final List<AiImage> images;
+
+  /// Zero-based page numbers whose images were attached.
+  final List<int> visualPages;
+
+  const _Read(this.excerpts, this.text, this.marks, {this.images = const [], this.visualPages = const []});
 }
 
 /// A note (and the page in it, zero-based) that an answer drew on.
@@ -163,10 +173,19 @@ class AssistantChat extends ChangeNotifier {
   /// What the notes of the question being answered say (see [ask]); read for that question only.
   String _mention = '';
 
+  /// Renders pictures of page [page] (zero-based) for a vision-capable model; null when the note has no pages or no renderer.
+  final Future<List<AiImage>> Function(int page)? pageImages;
+
+  /// Loads a single placed image by its id (as returned by `images.list`); null when unavailable.
+  final Future<AiImage?> Function(String id)? imageById;
+
+  /// Zero-based pages that contain visual content (diagrams, images, strokes, or PDF pages).
+  final Set<int> Function()? visualPages;
+
   /// Told after a tool changed something (a note was made or filed, a task added), so that what is on screen shows it.
   final void Function()? onChanged;
 
-  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup})
+  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages})
       : _acting = acting,
         assert(index != null || knowledge != null);
 
@@ -369,18 +388,21 @@ class AssistantChat extends ChangeNotifier {
     }
   }
 
-  Future<void> ask(String question, {List<NoteRef> refs = const []}) async {
+  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const []}) async {
     final before = messages.length;
-    await _askOnce(question, refs: refs);
+    await _askOnce(question, refs: refs, images: images);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const []}) async {
-    final q = question.trim();
-    if (q.isEmpty || _busy) return;
-    final history = _history();
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const []}) async {
+    final raw = question.trim();
+    if ((raw.isEmpty && images.isEmpty) || _busy) return;
+    final q = raw.isEmpty ? tr('Explain this image.') : raw;
+    final history = _history(includeLastUserImages: images.isEmpty);
     final previous = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    messages.add(ChatMessage(true, q)..refs = refs);
+    messages.add(ChatMessage(true, q)
+      ..refs = refs
+      ..images = images);
     final answer = ChatMessage(false, '');
     messages.add(answer);
     _busy = true;
@@ -393,37 +415,48 @@ class AssistantChat extends ChangeNotifier {
       final knowledge = this.knowledge;
       final agent = this.agent;
       if (acting && agent != null) {
-        await _act(agent, q, previous, history, answer, cancel);
+        await _act(agent, q, previous, history, answer, cancel, attachedImages: images);
         return;
       }
       // a model that takes tools and has room for what they give back may read more of the note than the passages it is given
       // (a greeting, or work on the answer just given, needs neither the notes nor tools: one plain answer)
       final needs = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
       if (knowledge != null && needs == RetrievalNeed.none && !acting) {
-        await _askNotes(knowledge, q, previous, history, answer, cancel);
+        await _askNotes(knowledge, q, previous, history, answer, cancel, attachedImages: images);
         return;
       }
       if (agent != null && ai.canCallTools && !_textCalls && ai.contextChars >= 20000) {
-        await _act(agent, q, previous, history, answer, cancel, readOnly: true);
+        await _act(agent, q, previous, history, answer, cancel, readOnly: true, attachedImages: images);
         return;
       }
       if (knowledge != null) {
-        await _askNotes(knowledge, q, previous, history, answer, cancel);
+        await _askNotes(knowledge, q, previous, history, answer, cancel, attachedImages: images);
         return;
       }
       final used = history.fold<int>(0, (sum, t) => sum + t.text.length);
       final budget = (ai.contextChars - used).clamp(1500, 1 << 30);
       final read = await _read(q, previous, budget);
-      answer.pages = read.excerpts.pages;
+      final allImages = [...images, ...read.images];
+      answer.pages = read.excerpts.pages.isNotEmpty ? read.excerpts.pages : read.visualPages;
       answer.given = read.text;
       answer.known = read.marks;
       status = tr('Writing...');
       notifyListeners();
-      final prompt = answer.prompt = ai.conversePrompt(read.excerpts.text.isEmpty ? '${read.text}\n(The document has no text.)' : read.text, q, history: history);
-      final text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
-        answer.text = partial;
-        notifyListeners();
-      });
+      final body = read.excerpts.text.isEmpty && allImages.isEmpty ? '${read.text}\n(The document has no text.)' : read.text;
+      final prompt = answer.prompt = ai.conversePrompt(body, q, history: history, images: allImages);
+      String text;
+      try {
+        text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+          answer.text = partial;
+          notifyListeners();
+        });
+      } on ImagesNotSupported {
+        final fallback = answer.prompt = _stripImages(prompt);
+        text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+          answer.text = partial;
+          notifyListeners();
+        });
+      }
       answer.text = text.isEmpty && cancel.cancelled ? answer.text : text;
       answer.cutOff = cancel.cutOff && !cancel.cancelled;
       if (answer.text.trim().isEmpty) {
@@ -476,8 +509,8 @@ class AssistantChat extends ChangeNotifier {
   static const _agentCalls = 5;
 
   /// The tools that read the open note itself, from what the assistant reads anyway ([index]): whole pages, and a search in it (with the
-  /// sentence model when there is one). They need no asking.
-  List<AgentTool> _noteTools() => [
+  /// sentence model when there is one), plus visual inspection of pages or pictures when the model supports images. They need no asking.
+  List<AgentTool> _noteTools(List<AiImage> roundImages, ChatMessage answer) => [
         AgentTool(
           name: 'note.pages',
           usage: 'note.pages {"from", "to"?} : the whole text of pages "from" to "to" (numbers from 1) of the note: written text, text boxes, handwriting and PDF text, each under its page.',
@@ -523,6 +556,44 @@ class AssistantChat extends ChangeNotifier {
             return e.pages.isEmpty && asked == null ? 'Nothing in the note has these words.' : e.text;
           },
         ),
+        if (ai.canSeeImages && (pageImages != null || imageById != null))
+          AgentTool(
+            name: 'note.view',
+            usage: 'note.view {"page"?, "imageId"?} : visually inspect a page (1-based number) or a specific picture (by id from images.list) to see diagrams, figures, charts, or handwriting.',
+            parameters: {
+              'type': 'object',
+              'properties': {
+                'page': {'type': 'integer', 'description': '1-based page number to view.'},
+                'imageId': {'type': 'string', 'description': 'ID of a placed picture (from images.list) to view.'},
+              },
+            },
+            describe: (args) {
+              final p = args['page'];
+              return AgentAction(p != null ? tr('Look at page {n}', {'n': '$p'}) : tr('Look at picture'));
+            },
+            run: (api, args) async {
+              final rawId = args['imageId']?.toString().trim();
+              if (rawId != null && rawId.isNotEmpty && imageById != null) {
+                final img = await imageById!(rawId);
+                if (img == null) throw ExtensionError('There is no picture with the id "$rawId".');
+                roundImages.add(img);
+                return 'Attached picture "$rawId" below.';
+              }
+              final rawPage = args['page'];
+              final pageNum = rawPage is num ? rawPage.toInt() : int.tryParse('${rawPage ?? ''}'.trim());
+              if (pageNum == null || pageNum < 1) throw ExtensionError('"page" must be a 1-based page number, or give "imageId".');
+              if (pageImages == null) throw ExtensionError('Page rendering is not available here.');
+              final loaded = await pageImages!(pageNum - 1);
+              if (loaded.isEmpty) return 'Page $pageNum has no visual image available.';
+              roundImages.addAll(loaded);
+              final label = tr('Page {n}', {'n': pageNum});
+              if (!answer.known.any((k) => k.mark == label)) {
+                answer.known = [...answer.known, KnownMark(label, page: pageNum - 1)];
+                answer.given = '${answer.given}\n\n[$label image]';
+              }
+              return 'Attached image of $label below.';
+            },
+          ),
       ];
 
   /// The tool that opens a group of [agentToolGroups]: what it answers is how to use the tools in it.
@@ -547,7 +618,7 @@ class AssistantChat extends ChangeNotifier {
   /// Works on [request]: the model answers, and as long as that answer has calls in it, they are done (with leave) and it is told what
   /// came of them. The answer that has no calls is what the person reads. With [readOnly] (the Ask mode) it only answers, and may
   /// read more of the note on the way; nothing is asked of the person and nothing is changed.
-  Future<void> _act(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false}) async {
+  Future<void> _act(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, List<AiImage> attachedImages = const []}) async {
     // (what the tools may give back in all of this turn, and what the searches and reads of the notes give: the passages to cite)
     _toolLeft = math.max(3000, ai.contextChars ~/ 2);
     final api = agent.api;
@@ -555,7 +626,7 @@ class AssistantChat extends ChangeNotifier {
     reader?.notesKnowledge = knowledge;
     reader?.onNotesSeen = (hits) => _seen(answer, hits);
     try {
-      await _actRounds(agent, request, previous, history, answer, cancel, readOnly: readOnly);
+      await _actRounds(agent, request, previous, history, answer, cancel, readOnly: readOnly, attachedImages: attachedImages);
     } finally {
       reader?.notesKnowledge = null;
       reader?.onNotesSeen = null;
@@ -580,14 +651,15 @@ class AssistantChat extends ChangeNotifier {
     answer.given = given.toString();
   }
 
-  Future<void> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false}) async {
+  Future<void> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, List<AiImage> attachedImages = const []}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = this.knowledge;
     final allNotes = knowledge != null;
     // (the passages that fit are given with the question whatever the model: they are found on the device in a moment, so the usual
     // question is answered in one round; a model with tools searches again with its own words only when they do not answer it)
     const prefill = true;
-    final all = allNotes ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools()];
+    final roundImages = <AiImage>[];
+    final all = allNotes ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)];
     final names = {for (final t in all) t.name};
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
     final open = <String>{};
@@ -600,32 +672,37 @@ class AssistantChat extends ChangeNotifier {
         : [for (final t in all) if (groupOf(t.name) == null || open.contains(groupOf(t.name))) t, if (agentToolGroups.keys.any(closed)) more];
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
+    final canView = ai.canSeeImages && !allNotes && (pageImages != null || imageById != null);
     String systemFor(bool native) => readOnly
-        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill)
+        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView)
         : allNotes
             ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill)
-            : (native ? agentSystemNative(more: moreText()) : agentSystem(usable(), more: moreText()));
+            : (native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView));
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
     final budget = (ai.contextChars - used).clamp(1000, 1 << 30);
     final String user0;
+    var userImages = <AiImage>[...attachedImages];
     if (allNotes) {
       final given = await _readNotes(knowledge, request, previous, budget, answer);
       user0 = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
-      if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history);
+      if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history, images: userImages);
     } else {
       final read = await _read(request, previous, budget);
-      answer.pages = read.excerpts.pages;
+      userImages = [...attachedImages, ...read.images];
+      answer.pages = read.excerpts.pages.isNotEmpty ? read.excerpts.pages : read.visualPages;
       answer.given = read.text;
       answer.known = read.marks;
       // (what is selected is in what was read, when there is a [whereAmI] to say it)
       user0 = readOnly ? ai.conversePrompt(read.text, request).user : agentRequest(read.text, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
-      if (readOnly) answer.prompt = ai.conversePrompt(read.text, request, history: history);
+      if (readOnly) answer.prompt = ai.conversePrompt(read.text, request, history: history, images: userImages);
     }
     var user = user0;
     final turns = [...history];
     final done = <String>{};
+    var visionStripped = false;
     for (var round = 0; round < _agentRounds; round++) {
+      roundImages.clear();
       status = tr('Thinking...');
       notifyListeners();
       final native = !_textCalls && ai.canCallTools;
@@ -639,7 +716,7 @@ class AssistantChat extends ChangeNotifier {
         if (native) {
           // the service takes the tools with the request and answers with calls: nothing for the model to write as text
           final r = await ai.generateWithTools(
-            AiPrompt(system: systemFor(true), user: user, history: turns, exact: true),
+            AiPrompt(system: systemFor(true), user: user, history: turns, exact: true, images: userImages),
             [for (final t in usable()) t.spec],
             maxTokens: math.max(1200, ai.answerTokens),
             cancel: cancel,
@@ -655,7 +732,7 @@ class AssistantChat extends ChangeNotifier {
           ];
         } else {
           reply = await ai.generate(
-            AiPrompt(system: systemFor(false), user: user, history: turns, exact: true),
+            AiPrompt(system: systemFor(false), user: user, history: turns, exact: true, images: userImages),
             maxTokens: math.max(1200, ai.answerTokens),
             cancel: cancel,
             onPartial: (partial) {
@@ -671,6 +748,20 @@ class AssistantChat extends ChangeNotifier {
         if (!native || round > 0) rethrow;
         debugPrint('no tools with the request, calls as text instead: $e');
         _textCalls = true;
+        round--;
+        continue;
+      } on ImagesNotSupported {
+        if (visionStripped) rethrow;
+        visionStripped = true;
+        userImages = const [];
+        for (var i = 0; i < turns.length; i++) {
+          if (turns[i].images.isNotEmpty) {
+            turns[i] = AiTurn(turns[i].fromUser, turns[i].text, calls: turns[i].calls, resultOf: turns[i].resultOf);
+          }
+        }
+        if (user == 'Here are the requested image(s):') {
+          user = 'This model does not support viewing images; answer from the text instead.';
+        }
         round--;
         continue;
       }
@@ -699,17 +790,19 @@ class AssistantChat extends ChangeNotifier {
       }
       if (native) {
         // every call is answered, each under its own id
-        if (user.isNotEmpty) turns.add(AiTurn(true, user));
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
         turns.add(AiTurn(false, reply, calls: sent));
         for (final (i, c) in sent.indexed) {
           turns.add(AiTurn(false, results[i], resultOf: c.id));
         }
-        user = '';
+        user = roundImages.isEmpty ? '' : 'Here are the requested image(s):';
+        userImages = List.of(roundImages);
       } else {
         turns
-          ..add(AiTurn(true, user))
+          ..add(AiTurn(true, user, images: userImages))
           ..add(AiTurn(false, reply));
         user = readOnly ? 'Results:\n${results.join('\n')}\n\nRead more if you need to, otherwise answer the question.' : agentResults(results);
+        userImages = List.of(roundImages);
       }
     }
     answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': _agentRounds});
@@ -850,17 +943,26 @@ class AssistantChat extends ChangeNotifier {
     return answer.given = '${_today()}$notes$mention\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
   }
 
-  Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel) async {
+  Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {List<AiImage> attachedImages = const []}) async {
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length);
     final budget = (ai.contextChars - used).clamp(1500, 1 << 30);
     final given = await _readNotes(knowledge, q, previous, budget, answer);
     status = tr('Writing...');
     notifyListeners();
-    final prompt = answer.prompt = ai.converseNotesPrompt(given, q, history: history);
-    final text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
-      answer.text = partial;
-      notifyListeners();
-    });
+    final prompt = answer.prompt = ai.converseNotesPrompt(given, q, history: history, images: attachedImages);
+    String text;
+    try {
+      text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+        answer.text = partial;
+        notifyListeners();
+      });
+    } on ImagesNotSupported {
+      final fallback = answer.prompt = _stripImages(prompt);
+      text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+        answer.text = partial;
+        notifyListeners();
+      });
+    }
     answer.text = text.isEmpty && cancel.cancelled ? answer.text : text;
     answer.cutOff = cancel.cutOff && !cancel.cancelled;
     if (answer.text.trim().isEmpty) {
@@ -869,26 +971,39 @@ class AssistantChat extends ChangeNotifier {
     }
   }
 
+  static AiPrompt _stripImages(AiPrompt prompt) => AiPrompt(
+        system: prompt.system,
+        user: prompt.user,
+        exact: prompt.exact,
+        history: [
+          for (final t in prompt.history)
+            t.images.isEmpty ? t : AiTurn(t.fromUser, t.text, calls: t.calls, resultOf: t.resultOf),
+        ],
+      );
+
   /// The earlier questions with their answers (of the first [upTo] messages), newest last; a question whose answer failed or was
   /// stopped is left out. The newest answers are given whole as far as a quarter of the room of the model allows ("the second point
   /// of your list" must find it), older ones shortened; at most [_historyMessages] turns.
-  List<AiTurn> _history([int? upTo]) {
+  List<AiTurn> _history({int? upTo, bool includeLastUserImages = false}) {
     final end = upTo ?? messages.length;
-    final pairs = <(String, String)>[];
+    final pairs = <(String, String, List<AiImage>)>[];
     for (var i = 0; i + 1 < end; i += 2) {
       final q = messages[i], a = messages[i + 1];
       if (a.failed || a.text.trim().isEmpty || a.text == '(stopped)') continue;
       // (for what follows, the assistant has to know what it changed)
       final did = a.steps.where((s) => s.state == AgentStepState.done).map((s) => s.action.summary).join('; ');
-      pairs.add((q.text, did.isEmpty ? a.text : '${a.text}\n(Actions taken: $did)'));
+      pairs.add((q.text, did.isEmpty ? a.text : '${a.text}\n(Actions taken: $did)', q.images));
     }
     var room = ai.contextChars ~/ 4;
     final turns = <AiTurn>[];
-    for (final (q, a) in pairs.reversed.take(_historyMessages ~/ 2)) {
+    final recent = pairs.reversed.take(_historyMessages ~/ 2).toList();
+    for (var i = 0; i < recent.length; i++) {
+      final (q, a, imgs) = recent[i];
       final long = math.max(_historyLength, math.min(a.length, room - q.length));
       final said = a.length > long ? '${a.substring(0, long)}...' : a;
       room -= q.length + said.length;
-      turns.insertAll(0, [AiTurn(true, q), AiTurn(false, said)]);
+      final carried = i == 0 && includeLastUserImages && imgs.isNotEmpty ? imgs.take(2).toList() : const <AiImage>[];
+      turns.insertAll(0, [AiTurn(true, q, images: carried), AiTurn(false, said)]);
     }
     return turns;
   }
@@ -908,17 +1023,25 @@ class AssistantChat extends ChangeNotifier {
     try {
       final prompt = AiPrompt(
         system: sent.system,
-        history: [...sent.history, AiTurn(true, sent.user), AiTurn(false, before)],
+        history: [...sent.history, AiTurn(true, sent.user, images: sent.images), AiTurn(false, before)],
         user: 'Your answer was cut off. Go on exactly where it stopped, without repeating anything.',
       );
-      final more = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
-        answer.text = _joined(before, partial);
-        notifyListeners();
-      });
+      String more;
+      try {
+        more = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+          answer.text = _joined(before, partial);
+          notifyListeners();
+        });
+      } on ImagesNotSupported {
+        more = await ai.generate(_stripImages(prompt), maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+          answer.text = _joined(before, partial);
+          notifyListeners();
+        });
+      }
       answer.text = _joined(before, more);
       answer.cutOff = cancel.cutOff && !cancel.cancelled;
       // (asked again from here, the whole of it is the answer)
-      answer.prompt = AiPrompt(system: sent.system, history: sent.history, user: sent.user);
+      answer.prompt = AiPrompt(system: sent.system, history: sent.history, user: sent.user, images: sent.images);
     } catch (e) {
       answer.text = before;
       answer.cutOff = true;
@@ -946,7 +1069,7 @@ class AssistantChat extends ChangeNotifier {
     final question = messages[messages.length - 2];
     if (!question.fromUser) return;
     messages.removeRange(messages.length - 2, messages.length);
-    await ask(question.text, refs: question.refs);
+    await ask(question.text, refs: question.refs, images: question.images);
   }
 
   /// The date of today, for the model: "the latest", "this week" and "the exam next Monday" need it.
@@ -985,6 +1108,12 @@ class AssistantChat extends ChangeNotifier {
     return parts.isEmpty ? '' : 'Notes the user refers to by name (read these first):\n\n${parts.join('\n\n')}';
   }
 
+  static final _visualWord = RegExp(
+    r'\b(diagram|diagrams|figure|figures|chart|charts|graph|graphs|plot|plots|image|images|picture|pictures|photo|photos|illustration|sketch|drawing|drawings|handwriting|visual|show|see|look|bild|bilder|diagramm|diagramme|abbildung|abbildungen|grafik|grafiken|zeichnung|zeichnungen|schéma|figure|graphique|image|dessin)\b',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   /// Reads the note for [question] (with the [previous] question, for a follow-up that says little) in [budget] characters: the whole
   /// of it for a question about all of it, the pages it names, or the passages that fit; with the sentence model when there is one.
   Future<_Read> _read(String question, String previous, int budget) async {
@@ -1002,6 +1131,48 @@ class AssistantChat extends ChangeNotifier {
       if (asked != null) doc = doc.withVectors(await _vectorsOf(doc, query, embed));
     }
     final excerpts = doc.select(query, (budget - _mention.length).clamp(800, 1 << 30), focus: focus, queryVector: asked);
+
+    final attached = <AiImage>[];
+    final attachedPages = <int>[];
+    if (ai.canSeeImages && pageImages != null) {
+      final visuals = visualPages?.call() ?? const <int>{};
+      final wanted = <int>[];
+      if (focus.scope == QuestionScope.pages) {
+        for (final p in focus.pages) {
+          if (visuals.contains(p) && !wanted.contains(p) && wanted.length < 3) wanted.add(p);
+        }
+      } else {
+        final cur = where?.page;
+        if (cur != null && visuals.contains(cur)) wanted.add(cur);
+        final visualMentioned = _visualWord.hasMatch(question);
+        if (visualMentioned || wanted.isEmpty) {
+          for (final p in excerpts.pages) {
+            if (visuals.contains(p) && !wanted.contains(p) && wanted.length < 2) wanted.add(p);
+          }
+        }
+        if (wanted.isEmpty && visuals.isNotEmpty && (visualMentioned || doc.isEmpty || visuals.length <= 2)) {
+          final sorted = visuals.toList()..sort();
+          wanted.addAll(sorted.take(2));
+        }
+      }
+      for (final p in wanted) {
+        if (attached.length >= 3) break;
+        try {
+          final imgs = await pageImages!(p);
+          if (imgs.isNotEmpty) {
+            for (final img in imgs) {
+              if (attached.length >= 3) break;
+              attached.add(img);
+            }
+            if (!attachedPages.contains(p)) attachedPages.add(p);
+          }
+        } catch (e) {
+          debugPrint('reading visual page $p failed: $e');
+        }
+      }
+    }
+
+    final attachedLabels = [for (final p in attachedPages) tr('Page {n}', {'n': p + 1})];
     final about = <String>[
       if (where != null && where.title.isNotEmpty) 'The note is called "${where.title}"${pageCount > 1 ? ' and has $pageCount pages' : ''}.'
       else if (pageCount > 1) 'The note has $pageCount pages.',
@@ -1015,6 +1186,8 @@ class AssistantChat extends ChangeNotifier {
         'You are given ${focus.pages.length == 1 ? 'page ${focus.pages.first + 1}' : 'pages ${focus.pages.map((p) => p + 1).join(', ')}'} and passages chosen for the question; the other pages may say more.'
       else
         'You are given only the passages that fit the question best; the rest of the note may say more.',
+      if (attached.isNotEmpty)
+        'You are also given image(s) of ${attachedLabels.join(', ')}: inspect them directly to answer questions about diagrams, figures, charts, pictures, or handwriting.',
     ];
     final selected = where?.selected?.trim() ?? '';
     final text = [
@@ -1022,13 +1195,16 @@ class AssistantChat extends ChangeNotifier {
       if (_mention.isNotEmpty) _mention,
       if (selected.isNotEmpty) 'Selected by the user:\n${selected.length > 3000 ? '${selected.substring(0, 3000)}...' : selected}',
       if (excerpts.text.isNotEmpty) excerpts.text,
+      for (final l in attachedLabels) '[$l image]',
     ].join('\n\n');
     final seen = <String>{};
     final marks = [
       for (final c in doc.chunks)
         if (seen.add(c.where)) KnownMark(c.where, page: c.page),
+      for (final p in attachedPages)
+        if (seen.add(tr('Page {n}', {'n': p + 1}))) KnownMark(tr('Page {n}', {'n': p + 1}), page: p),
     ];
-    return _Read(excerpts, text, marks);
+    return _Read(excerpts, text, marks, images: attached, visualPages: attachedPages);
   }
 
   /// The vector of each chunk of [doc] that is known: those kept from before, those read earlier in the conversation, and up to

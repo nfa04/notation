@@ -1,4 +1,13 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+/// A picture handed to a model alongside text (PNG or JPEG bytes).
+class AiImage {
+  final Uint8List bytes;
+  final String mimeType;
+  final String label;
+  const AiImage(this.bytes, {this.mimeType = 'image/png', this.label = ''});
+}
 
 /// What to ask a text model: the standing instructions and the request. Written
 /// without anything particular to one model, so a model on the device and one
@@ -14,7 +23,12 @@ class AiPrompt {
   /// penalty for repeated words that keeps prose from going round in circles but breaks such a form.
   final bool exact;
 
-  const AiPrompt({required this.system, required this.user, this.history = const [], this.exact = false});
+  /// Pictures attached to [user], when the model can inspect images.
+  final List<AiImage> images;
+
+  const AiPrompt({required this.system, required this.user, this.history = const [], this.exact = false, this.images = const []});
+
+  AiPrompt withImages(List<AiImage> images) => AiPrompt(system: system, user: user, history: history, exact: exact, images: images);
 }
 
 /// One earlier message of a conversation.
@@ -23,13 +37,16 @@ class AiTurn {
   final bool fromUser;
   final String text;
 
+  /// Pictures attached to this user turn.
+  final List<AiImage> images;
+
   /// For a message of the assistant that asked for tools: what it asked for.
   final List<AiToolCall> calls;
 
   /// For what a tool answered: the id of the call it answers (the [text] is the answer).
   final String? resultOf;
 
-  const AiTurn(this.fromUser, this.text, {this.calls = const [], this.resultOf});
+  const AiTurn(this.fromUser, this.text, {this.images = const [], this.calls = const [], this.resultOf});
 }
 
 /// A tool a model may call (a function of the API of the service): [parameters] is a JSON schema of its arguments, null for none.

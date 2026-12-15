@@ -5904,4 +5904,9 @@ const germanTexts = <String, String>{
   'valid until {date}': 'gültig bis {date}',
   'Version': 'Version',
   'You cannot do this to your own account.': 'Das geht mit deinem eigenen Konto nicht.',
+  'Attach a picture': 'Bild anhängen',
+  'Explain this image.': 'Erkläre dieses Bild.',
+  'Look at page {n}': 'Seite {n} ansehen',
+  'Look at picture': 'Bild ansehen',
+  'This model cannot view images.': 'Dieses Modell kann keine Bilder sehen.',
 };

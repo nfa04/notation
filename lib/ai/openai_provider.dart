@@ -107,7 +107,7 @@ typedef OpenAiTransport = Stream<String> Function(Uri url, Map<String, String> h
 /// Any service that speaks the OpenAI chat API (`/chat/completions`): OpenAI
 /// itself, OpenRouter, Groq, or a server of your own such as Ollama, LM Studio or
 /// vLLM. The text to summarize goes to the address set here and nowhere else.
-class OpenAiProvider extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling, OffDevice, ParallelRequests {
+class OpenAiProvider extends ChangeNotifier implements TextModelProvider, ContextSized, ToolCalling, VisionCapable, OffDevice, ParallelRequests {
   static const _configKey = 'ai_openai_config'; // before there were several: becomes the first profile
   static const _profilesKey = 'ai_openai_profiles';
 
@@ -172,6 +172,12 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   List<OpenAiProfile> _profiles = [const OpenAiProfile(firstProfileId, '', OpenAiConfig())];
   String _activeId = firstProfileId;
   final Map<String, String> _keys = {};
+  final Set<String> _noVision = {};
+
+  String get _modelStamp => '${config.baseUrl.trim()}|${config.model.trim()}';
+
+  @override
+  bool get supportsImages => config.complete && !_noVision.contains(_modelStamp);
 
   OpenAiProfile get _active => _profiles.firstWhere((p) => p.id == _activeId, orElse: () => _profiles.first);
 
@@ -227,6 +233,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     final clean = OpenAiConfig(baseUrl: config.baseUrl.trim(), model: config.model.trim(), pauseSeconds: config.pauseSeconds.clamp(0, OpenAiConfig.maxPauseSeconds), parallel: config.parallel.clamp(1, OpenAiConfig.maxParallel));
     _profiles = [for (final p in _profiles) p.id == id ? p.copyWith(name: name?.trim(), config: clean) : p];
     _keys[id] = key.trim();
+    _noVision.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -392,19 +399,45 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   }) =>
       _complete(prompt, tools, maxTokens, onPartial, cancel);
 
+  static bool _hasImages(AiPrompt prompt) => prompt.images.isNotEmpty || prompt.history.any((t) => t.images.isNotEmpty);
+
+  static bool _isVisionRefusal(String message) =>
+      RegExp(r'\b(image|images|image_url|vision|multimodal|media)\b|expected.*string|content.*string|invalid.*content|unsupported.*type', caseSensitive: false)
+          .hasMatch(message);
+
   Future<AiToolReply> _complete(AiPrompt prompt, List<AiToolSpec> tools, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
     if (!config.complete) throw StateError(reason!);
     if (cancel?.cancelled ?? false) return const AiToolReply('');
+    if (_hasImages(prompt) && _noVision.contains(_modelStamp)) {
+      throw ImagesNotSupported(tr('This model cannot view images.'));
+    }
     try {
       return await _paced(prompt, tools, 'max_tokens', maxTokens, onPartial, cancel);
     } on _Refused catch (e) {
       // newer OpenAI models want another name for the limit
       if (e.message.contains('max_completion_tokens')) {
-        return _paced(prompt, tools, 'max_completion_tokens', maxTokens, onPartial, cancel);
+        try {
+          return await _paced(prompt, tools, 'max_completion_tokens', maxTokens, onPartial, cancel);
+        } on _Refused catch (e2) {
+          if (tools.isNotEmpty && RegExp(r'\b(tools?|functions?)\b', caseSensitive: false).hasMatch(e2.message) && e2.message.contains('400')) {
+            throw ToolsNotSupported(e2.message);
+          }
+          if (_hasImages(prompt) && (e2.status == 400 || e2.status == 422 || e2.message.contains('400') || e2.message.contains('422')) && _isVisionRefusal(e2.message)) {
+            _noVision.add(_modelStamp);
+            notifyListeners();
+            throw ImagesNotSupported(e2.message);
+          }
+          throw StateError(e2.message);
+        }
       }
       // (a model that cannot take tools says so: the caller then asks for the calls as text instead)
       if (tools.isNotEmpty && RegExp(r'\b(tools?|functions?)\b', caseSensitive: false).hasMatch(e.message) && e.message.contains('400')) {
         throw ToolsNotSupported(e.message);
+      }
+      if (_hasImages(prompt) && (e.status == 400 || e.status == 422 || e.message.contains('400') || e.message.contains('422')) && _isVisionRefusal(e.message)) {
+        _noVision.add(_modelStamp);
+        notifyListeners();
+        throw ImagesNotSupported(e.message);
       }
       throw StateError(e.message);
     }
@@ -431,6 +464,20 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   /// limit, and without room for it answers are cut short or empty.
   static const _geminiThinking = 2048;
 
+  static Map<String, Object?> _userMessage(String text, List<AiImage> images) {
+    if (images.isEmpty) return {'role': 'user', 'content': text};
+    return {
+      'role': 'user',
+      'content': [
+        if (text.isNotEmpty) {'type': 'text', 'text': text},
+        for (final img in images) ...[
+          if (img.label.isNotEmpty) {'type': 'text', 'text': '[${img.label}]'},
+          {'type': 'image_url', 'image_url': {'url': 'data:${img.mimeType};base64,${base64Encode(img.bytes)}'}},
+        ],
+      ],
+    };
+  }
+
   /// The conversation as the service wants it: what the assistant asked of tools and what the tools answered keep their form.
   static List<Map<String, Object?>> _messages(AiPrompt prompt) => [
         {'role': 'system', 'content': prompt.system},
@@ -451,9 +498,11 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
                   },
               ],
             }
+          else if (turn.fromUser)
+            _userMessage(turn.text, turn.images)
           else
-            {'role': turn.fromUser ? 'user' : 'assistant', 'content': turn.text},
-        if (prompt.user.isNotEmpty) {'role': 'user', 'content': prompt.user},
+            {'role': 'assistant', 'content': turn.text},
+        if (prompt.user.isNotEmpty || prompt.images.isNotEmpty) _userMessage(prompt.user, prompt.images),
       ];
 
   Future<AiToolReply> _ask(AiPrompt prompt, List<AiToolSpec> tools, String limitName, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -459,5 +460,74 @@ void main() {
     final p = OpenAiProvider(settings: settings, secret: secret);
     await p.load();
     expect((p.profiles.length, p.config.baseUrl, p.currentKey, p.activeProfile.title), (1, 'http://old/v1', 'old-key', 'old'));
+  });
+
+  group('vision / images', () {
+    test('encodes AiImage attachments as OpenAI multimodal content while plain prompts stay string content', () async {
+      final p = make((_, _) => Stream.fromIterable(sse(['It is a triangle.']).split('\n\n').map((e) => '$e\n\n')));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o'), 'k');
+      expect(p.supportsImages, isTrue);
+
+      final imgBytes = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3, 4]);
+      final histBytes = Uint8List.fromList([255, 216, 255, 1, 2]);
+      final answer = await p.complete(
+        AiPrompt(
+          system: 'Be helpful.',
+          user: 'What is in this diagram?',
+          images: [AiImage(imgBytes, mimeType: 'image/png', label: 'Page 1')],
+          history: [
+            AiTurn(true, 'Earlier diagram', images: [AiImage(histBytes, mimeType: 'image/jpeg')]),
+            const AiTurn(false, 'I saw a circle.'),
+          ],
+        ),
+      );
+      expect(answer, 'It is a triangle.');
+
+      final messages = sent.single.body['messages'] as List;
+      expect(messages[0], {'role': 'system', 'content': 'Be helpful.'});
+      expect(messages[1], {
+        'role': 'user',
+        'content': [
+          {'type': 'text', 'text': 'Earlier diagram'},
+          {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,${base64Encode(histBytes)}'}},
+        ],
+      });
+      expect(messages[2], {'role': 'assistant', 'content': 'I saw a circle.'});
+      expect(messages[3], {
+        'role': 'user',
+        'content': [
+          {'type': 'text', 'text': 'What is in this diagram?'},
+          {'type': 'text', 'text': '[Page 1]'},
+          {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,${base64Encode(imgBytes)}'}},
+        ],
+      });
+
+      await p.complete(prompt);
+      final plainMessages = sent.last.body['messages'] as List;
+      expect(plainMessages[1], {'role': 'user', 'content': 'Summarize this.'});
+    });
+
+    test('a 400 image refusal throws ImagesNotSupported and caches per model until switched', () async {
+      final p = make((_, _) => Stream.error(refusal('The service answered 400: model does not support image_url input', status: 400)));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.openai.com/v1', model: 'text-only'), 'k');
+      final img = AiImage(Uint8List.fromList([137, 80, 78, 71]), mimeType: 'image/png');
+      await expectLater(
+        p.complete(AiPrompt(system: 'S', user: 'Look', images: [img])),
+        throwsA(isA<ImagesNotSupported>()),
+      );
+      expect(p.supportsImages, isFalse);
+
+      // Cached refusal skips transport until model changes
+      final countBefore = sent.length;
+      await expectLater(
+        p.complete(AiPrompt(system: 'S', user: 'Look again', images: [img])),
+        throwsA(isA<ImagesNotSupported>()),
+      );
+      expect(sent.length, countBefore);
+
+      // Switching model resets vision capability
+      await p.selectModel('gpt-4o');
+      expect(p.supportsImages, isTrue);
+    });
   });
 }

@@ -60,7 +60,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../ai/ai_prompt.dart' show AiPrompt, AiTask, hasWords, worthSummarizing;
+import '../ai/ai_image_util.dart';
+import '../ai/ai_prompt.dart' show AiImage, AiPrompt, AiTask, hasWords, worthSummarizing;
 import '../citations/cite_picker.dart';
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
@@ -1804,7 +1805,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   double _viewportW = 800;
 
   double get _fitWidth {
-    final room = _commentRoom;
+    final room = _pageRoom;
     return PageViewController.fitWidth(paperWidth: _paperWidth, viewportWidth: _viewportW, roomLeft: room.left, roomRight: room.right);
   }
 
@@ -1813,6 +1814,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   ({double left, double right}) get _commentRoom {
     if (_infinite || _viewportW < 480 || _commentBoxIds().isEmpty) return (left: 0.0, right: 0.0);
     return _viewportW >= 700 ? (left: 210.0, right: 210.0) : (left: 0.0, right: 180.0);
+  }
+
+  /// Room kept beside the pages: comments when there are any, plus room for the page's move/delete pill so it always stays left of the page (never on it), even when zoomed in.
+  ({double left, double right}) get _pageRoom {
+    final c = _commentRoom;
+    final side = _showPageSideControls ? _pageSideGutter : 0.0;
+    if (side == 0.0) return c;
+    return (left: math.max(c.left, side), right: c.right > 0 ? c.right : side);
   }
 
   /// Screen pixels per page unit. On an infinite canvas a zoom of 1 shows 800 units across, as wide as a page would be.
@@ -1827,15 +1836,15 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   double get _inkTolerance => (0.5 / (_pageScale <= 0 ? 1 : _pageScale)).clamp(0.05, 0.5);
 
   /// Width of what scrolls sideways: the pages, or the screen if they are narrower. Zoomed in, the room kept for
-  /// the bubbles of comments is kept beside the pages too, so that they stay next to the page instead of going onto it.
+  /// the bubbles of comments and the page controls is kept beside the pages too, so that they stay next to the page instead of going onto it.
   double get _contentWidth {
-    final room = _commentRoom;
+    final room = _pageRoom;
     return math.max(_viewportW, _paperWidth * _pageScale + room.left + room.right);
   }
 
-  /// Where the pages start in what scrolls sideways: in the middle of it, apart from the room kept for comments.
+  /// Where the pages start in what scrolls sideways: in the middle of it, apart from the room kept beside them.
   double get _pagesLeft {
-    final room = _commentRoom;
+    final room = _pageRoom;
     return room.left + (_contentWidth - room.left - room.right - _paperWidth * _pageScale) / 2;
   }
 

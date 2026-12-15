@@ -1,7 +1,9 @@
 part of 'fixed_page_note_editor.dart';
 
-/// Width of the strip of the page's own move and delete buttons.
-const double _pageSideWidth = 52;
+/// Width of the strip of the page's own move and delete buttons, the gap to the page, and the total room left beside the page.
+const double _pageSideWidth = 32;
+const double _pageSideGap = 6;
+const double _pageSideGutter = _pageSideWidth + _pageSideGap + 4;
 
 /// Moving, adding and deleting the pages of a notebook, or of the PDF a note is made from (which is rewritten with the new pages).
 extension _EditorPages on _FixedPageNoteEditorState {
@@ -733,16 +735,21 @@ extension _EditorPages on _FixedPageNoteEditorState {
     _pdfShaped.clear();
   }
 
+  /// Whether the page's own move and delete pill is shown beside each page (never on a phone or narrow screen where there is no room beside the page).
+  bool get _showPageSideControls => _canShapePages && _rulerExtent == 0 && _viewportW >= 540;
+
   /// Move up, move down and delete for page [page], in a small pill like the one over a selection, left of the page at the top of it
   /// (screen pixels, not scaled by the zoom): the same as the Pages menu, within reach of the pen instead of in the top bar.
   Widget _pageSideControls(int page, double left) {
     final document = _isDocumentPage(page);
     final scheme = Theme.of(context).colorScheme;
+    const buttonSide = _pageSideWidth - 4;
     Widget button(String key, IconData icon, String tooltip, VoidCallback? onTap, {Color? color}) => IconButton(
           key: ValueKey('$key-$page'),
-          icon: Icon(icon, size: 20, color: onTap == null ? null : color),
+          icon: Icon(icon, size: 16, color: onTap == null ? null : color),
           tooltip: tr(tooltip),
-          constraints: const BoxConstraints.tightFor(width: _pageSideWidth - 4, height: 48),
+          constraints: const BoxConstraints.tightFor(width: buttonSide, height: buttonSide),
+          style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: Size.zero, padding: EdgeInsets.zero),
           padding: EdgeInsets.zero,
           onPressed: onTap,
         );
@@ -750,7 +757,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
     final canDown = !(_isBlank && document) && page + 1 < _pageCount;
     return Positioned(
       left: left,
-      top: 12,
+      top: 0,
       child: Material(
         key: ValueKey('page-controls-$page'),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_pageSideWidth / 2), side: BorderSide(color: scheme.outlineVariant)),

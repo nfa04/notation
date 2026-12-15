@@ -97,12 +97,12 @@ class AiService extends ChangeNotifier {
   int get answerTokens => contextChars >= 20000 ? 1500 : 700;
 
   /// The prompt of [converse].
-  AiPrompt conversePrompt(String excerpts, String question, {List<AiTurn> history = const []}) =>
-      template(AiTask.assistant).promptFor(excerpts, question: question, history: history, maxText: contextChars + 2000);
+  AiPrompt conversePrompt(String excerpts, String question, {List<AiTurn> history = const [], List<AiImage> images = const []}) =>
+      template(AiTask.assistant).promptFor(excerpts, question: question, history: history, maxText: contextChars + 2000).withImages(images);
 
   /// The prompt of [converseNotes].
-  AiPrompt converseNotesPrompt(String passages, String question, {List<AiTurn> history = const []}) =>
-      template(AiTask.notesAssistant).promptFor(passages, question: question, history: history, maxText: contextChars + 2000);
+  AiPrompt converseNotesPrompt(String passages, String question, {List<AiTurn> history = const [], List<AiImage> images = const []}) =>
+      template(AiTask.notesAssistant).promptFor(passages, question: question, history: history, maxText: contextChars + 2000).withImages(images);
 
   /// The answer to [question] in a conversation about a document: [excerpts]
   /// are the passages that matter for it, [history] what was said before.
@@ -176,6 +176,12 @@ class AiService extends ChangeNotifier {
 
   /// Whether the model can be given tools with the request (and so does not have to write its calls as text).
   bool get canCallTools => provider is ToolCalling;
+
+  /// Whether the active provider supports sending images alongside prompts.
+  bool get canSeeImages {
+    final p = provider;
+    return p is VisionCapable && (p as VisionCapable).supportsImages;
+  }
 
   /// The answer to [prompt] when the model may call [tools].
   Future<AiToolReply> generateWithTools(

@@ -627,7 +627,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       ),
     );
     final pageLeft = _pagesLeft;
-    final room = _commentRoom;
+    final room = _pageRoom;
     return _BuiltPage(
       index: index,
       onShown: _pageBuilt,
@@ -662,7 +662,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
                       ]),
               ),
             ),
-            if (ruler == 0 && _canShapePages) _pageSideControls(index, math.max(4.0, pageLeft - _pageSideWidth - 6)),
+            if (_showPageSideControls) _pageSideControls(index, pageLeft - _pageSideWidth - _pageSideGap),
             if (ruler > 0)
               Positioned(
                 left: math.max(0.0, pageLeft - VerticalMarginRuler.width),

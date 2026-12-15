@@ -160,6 +160,19 @@ class ToolsNotSupported implements Exception {
   String toString() => message;
 }
 
+/// A provider that may understand pictures alongside text.
+abstract class VisionCapable {
+  bool get supportsImages;
+}
+
+/// The service or chosen model refused the pictures (a text-only model behind an OpenAI-compatible server).
+class ImagesNotSupported implements Exception {
+  final String message;
+  ImagesNotSupported(this.message);
+  @override
+  String toString() => message;
+}
+
 /// A provider that can say how much text it is sensible to hand it at once
 /// (in characters): a small model on a phone reads a few pages, a cloud model
 /// a whole book.
