@@ -80,6 +80,7 @@ import 'automations/automation_service.dart';
 import 'events/event_bus.dart';
 import 'nativeshare/native_share_service.dart';
 import 'nativeshare/dropbox_shares.dart';
+import 'nativeshare/notation_server_shares.dart';
 import 'nativeshare/nextcloud_shares.dart';
 import 'nativeshare/onedrive_shares.dart';
 import 'events/event_sources.dart';
@@ -471,7 +472,7 @@ Future<void> _start() async {
     db: db,
     settings: settings,
     library: sync.library,
-    providers: [NextcloudShares(nextcloud), OneDriveShares(onedrive), DropboxShares(dropbox)],
+    providers: [NextcloudShares(nextcloud), OneDriveShares(onedrive), DropboxShares(dropbox), NotationServerShares(notationServer)],
     deviceId: () => sync.deviceId,
     deviceName: () => sync.deviceName,
     changes: repository.changes,

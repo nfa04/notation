@@ -175,6 +175,12 @@ class NotationServerStorage extends ChangeNotifier {
 
   /// A folder (a directory of the account) for the sync of the library (see `FolderSync`).
   CloudFolder folderFor(String name) => ServerFolder(this, name);
+
+  /// The folder another account shared with this one (`/api/store/shared/<id>`); its paths start at the shared folder.
+  CloudFolder sharedFolder(String shareId) => ServerFolder(this, '', route: '/shared/${Uri.encodeComponent(shareId)}');
+
+  /// The HTTP client of the account, for the sharing calls (`NotationServerShares`).
+  Dio get http => _client;
 }
 
 /// The directory [_name] of the account on the server as a [CloudFolder] with conditional writes (ETag, `If-Match`).
@@ -182,17 +188,20 @@ class ServerFolder implements CloudFolder, ConditionalFolder {
   final NotationServerStorage _storage;
   final String _name;
 
-  ServerFolder(this._storage, this._name);
+  /// What comes after `/api/store` in the address of every call: empty for the account's own files, `/shared/<id>` for a share.
+  final String _route;
+
+  ServerFolder(this._storage, this._name, {String route = ''}) : _route = route;
 
   @override
   String get label => _storage.label;
 
-  String _full(String path) => path.isEmpty ? _name : '$_name/$path';
+  String _full(String path) => _name.isEmpty ? path : (path.isEmpty ? _name : '$_name/$path');
 
   ({String base, String token}) _account() {
     final a = _storage._address, t = _storage._token;
     if (a == null || t == null) throw CloudAccountMissing(_storage.unavailableReason);
-    return (base: '$a/api/store', token: t);
+    return (base: '$a/api/store$_route', token: t);
   }
 
   static String _quote(String etag) => etag == '*' ? etag : '"${etag.replaceAll('"', '')}"';
