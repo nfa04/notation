@@ -36,7 +36,10 @@ class LivePanel extends StatefulWidget {
   /// Takes the reader to the page (zero-based) somebody else has in view.
   final ValueChanged<int>? onShowPage;
 
-  const LivePanel({super.key, required this.service, required this.noteId, required this.onStart, this.onBeforeShare, this.onShowPage});
+  /// Called when the note joined its live room on the server (the editor takes the session in).
+  final VoidCallback? onJoinedServer;
+
+  const LivePanel({super.key, required this.service, required this.noteId, required this.onStart, this.onBeforeShare, this.onShowPage, this.onJoinedServer});
 
   @override
   State<LivePanel> createState() => _LivePanelState();
@@ -46,6 +49,43 @@ class _LivePanelState extends State<LivePanel> {
   late final TextEditingController _server = TextEditingController(text: widget.service.server ?? '');
   bool _starting = false;
   String? _problem;
+
+  /// Where this note is on the Notation server (null: not up there yet), once known; [_serverOffered] says the server can be used at all.
+  String? _serverPath;
+  bool _serverOffered = false;
+  bool _joiningServer = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final link = widget.service.serverRoom;
+    if (link != null && link.offered()) {
+      _serverOffered = true;
+      link.pathOf(widget.noteId).then((p) {
+        if (mounted) setState(() => _serverPath = p);
+      }, onError: (_) {});
+    }
+  }
+
+  Future<void> _joinServer() async {
+    final path = _serverPath;
+    final link = widget.service.serverRoom;
+    if (path == null || link == null) return;
+    await widget.onBeforeShare?.call();
+    setState(() {
+      _joiningServer = true;
+      _problem = null;
+    });
+    try {
+      final attempt = await link.join(path, widget.noteId);
+      if (!mounted) return;
+      await showJoinAttempt(context, attempt);
+      if (attempt.error == null) widget.onJoinedServer?.call();
+    } catch (e) {
+      _problem = userMessage(e);
+    }
+    if (mounted) setState(() => _joiningServer = false);
+  }
 
   @override
   void dispose() {
@@ -161,6 +201,26 @@ class _LivePanelState extends State<LivePanel> {
         icon: _starting ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : const Icon(Symbols.podcasts),
         label: const Text('Start a live session'),
       ),
+      if (_serverOffered) ...[
+        const Divider(height: 28),
+        Text('Edit live on the server', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          _serverPath == null
+              ? 'This note is not on the Notation server yet. It is uploaded with the next sync; then you can edit it live here.'
+              : 'The server keeps the session going for this note, so your other devices can join it any time.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('live-server-room'),
+            onPressed: _serverPath == null || _joiningServer ? null : _joinServer,
+            icon: _joiningServer ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : const Icon(Symbols.cloud_sync),
+            label: const Text('Edit live on the server'),
+          ),
+        ),
+      ],
     ]);
   }
 

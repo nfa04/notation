@@ -5819,6 +5819,9 @@ const germanTexts = <String, String>{
   'Work on a note of your account together with your other devices. The server keeps the session going.': 'Arbeite mit deinen anderen Geräten gemeinsam an einer Notiz deines Kontos. Der Server hält die Sitzung am Laufen.',
   'Note on the server (for example notes/a.uninote)': 'Notiz auf dem Server (zum Beispiel notes/a.uninote)',
   'Join live': 'Live beitreten',
+  'Edit live on the server': 'Live auf dem Server bearbeiten',
+  'This note is not on the Notation server yet. It is uploaded with the next sync; then you can edit it live here.': 'Diese Notiz ist noch nicht auf dem Notation-Server. Sie wird mit dem nächsten Abgleich hochgeladen; danach kannst du sie hier live bearbeiten.',
+  'The server keeps the session going for this note, so your other devices can join it any time.': 'Der Server hält die Sitzung für diese Notiz am Laufen, deine anderen Geräte können jederzeit beitreten.',
   // Manage this server (admin screen)
   'Accounts': 'Konten',
   'Accounts that exist keep their space.': 'Bestehende Konten behalten ihren Platz.',

@@ -187,7 +187,10 @@ extension _EditorCollab on _FixedPageNoteEditorState {
 
   Future<void> _openLivePanel() => showDialog<void>(
         context: context,
-        builder: (context) => LivePanel(service: widget.collab!, noteId: widget.noteId, onStart: _startLive, onBeforeShare: _saveNow, onShowPage: (p) {
+        builder: (context) => LivePanel(service: widget.collab!, noteId: widget.noteId, onStart: _startLive, onBeforeShare: _saveNow, onJoinedServer: () {
+          _bindLive();
+          if (mounted) setState(() {});
+        }, onShowPage: (p) {
           Navigator.pop(context);
           _jumpToPage(p);
         }),

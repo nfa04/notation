@@ -146,6 +146,16 @@ class JoinAttempt extends ChangeNotifier {
   void _update() => notifyListeners();
 }
 
+/// What a note needs to be edited live on the Notation server: where it is in the account ([pathOf], null when it is not there, or
+/// the account cannot do rooms) and how to join its room ([join], with the note kept as it is: the note is [noteId]).
+class ServerRoomLink {
+  /// Whether notes can be edited live on the server from here at all (the sync goes to it, the account has rooms).
+  final bool Function() offered;
+  final Future<String?> Function(String noteId) pathOf;
+  final Future<JoinAttempt> Function(String path, String noteId) join;
+  const ServerRoomLink({required this.offered, required this.pathOf, required this.join});
+}
+
 /// Live sessions of the app: hosting a note, joining one, and which note has which session. The
 /// settings it needs are where the signalling server is, and the name others see.
 class CollabService extends ChangeNotifier implements LiveSource {
@@ -216,6 +226,9 @@ class CollabService extends ChangeNotifier implements LiveSource {
 
   /// Shares copies of notes through a storage service the person has connected (set when there is one to use).
   CloudShare? cloudShare;
+
+  /// Opening the live room of a note on the Notation server (see [ServerRoomLink]); null: not offered.
+  ServerRoomLink? serverRoom;
 
   /// Sharing with the other people of a cloud service (see `NativeShareService`); null: not offered.
   NativeShareService? get nativeShares => _nativeShares;

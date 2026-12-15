@@ -479,6 +479,11 @@ Future<void> _start() async {
     serverOf: () => collab.server,
     iceServers: () => ice.servers,
   );
+  collab.serverRoom = ServerRoomLink(
+    offered: () => cloudSync!.serverRoomsOfferedNow(roomsPossible: notationServer.roomsPossible),
+    pathOf: (id) => cloudSync!.serverPathOf(id, roomsPossible: notationServer.roomsPossible),
+    join: (path, id) => collab.joinServerRoom(notationServer, path, intoNoteId: id),
+  );
   collab.nativeShares = nativeShares;
   nativeSharesRef = nativeShares;
   final liveNotes = CollabLiveNotes(collab);

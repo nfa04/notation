@@ -13,6 +13,7 @@ import 'caching_folder.dart';
 import 'cloud_folder.dart';
 import 'cloud_sign_in.dart';
 import 'folder_sync.dart';
+import 'server_path.dart';
 
 /// A service the library can be synced through: whether an account is connected on this device, and its folder.
 class CloudProvider {
@@ -130,6 +131,22 @@ class CloudSyncService extends ChangeNotifier {
 
   /// Whether the profile has been set up (a cloud folder is for the devices of a profile).
   bool get possible => _devices.isSetUp;
+
+  /// Whether a note can be edited live on the Notation server from here (see [serverRoomsOffered]); whether it is up there yet is
+  /// [serverPathOf].
+  bool serverRoomsOfferedNow({required bool roomsPossible}) => serverRoomsOffered(providerId: _on ? _providerId : null, encrypted: _encrypted, roomsPossible: roomsPossible);
+
+  /// The path of the note [noteId] in the store of the Notation server account [storage] (`Notation Sync/Biology/Cell.notation`), for
+  /// opening its live room; null when this note is not there: the sync is off or goes to another service, the files are sealed, the
+  /// account is sealed or cannot do rooms, or the note was not uploaded yet.
+  Future<String?> serverPathOf(String noteId, {required bool roomsPossible}) => serverPathOfNote(
+        noteId,
+        providerId: _on ? _providerId : null,
+        encrypted: _encrypted,
+        folder: _folder,
+        roomsPossible: roomsPossible,
+        get: _settings.get,
+      );
 
   CloudProvider? get provider => providers.where((p) => p.id == _providerId).firstOrNull;
 
