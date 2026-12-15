@@ -3,6 +3,11 @@
 const germanTexts = <String, String>{
   'Test': 'Testen',
   'Notation server': 'Notation Server',
+  'Sharing needs a readable account on the Notation server. A sealed account cannot share for now.': 'Zum Teilen braucht es ein lesbares Konto auf dem Notation Server. Ein versiegeltes Konto kann vorerst nicht teilen.',
+  'Could not reach the Notation server: {error}': 'Der Notation Server ist nicht erreichbar: {error}',
+  'There is nobody with that name on this server.': 'Auf diesem Server gibt es niemanden mit diesem Namen.',
+  'You cannot share with yourself.': 'Du kannst nicht mit dir selbst teilen.',
+  'Type at least two letters to search for a person.': 'Gib mindestens zwei Buchstaben ein, um nach einer Person zu suchen.',
   'Notation server account': 'Notation-Server-Konto',
   'Sign in to the Notation Server in the settings first.': 'Melde dich zuerst in den Einstellungen am Notation Server an.',
   'The user name or password is not right.': 'Der Benutzername oder das Passwort stimmt nicht.',

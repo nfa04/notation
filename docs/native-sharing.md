@@ -113,7 +113,15 @@ sharing calls.
 | **Nextcloud** (also ownCloud) | OCS Share API: `shareType` 0 (user), `permissions` bitmask (read 1, update 2, create 4, delete 8); the *sharees* search for completion; `shared_with_me` for the shares received, `shares/pending` for those that wait to be accepted | Works with the account already connected for the calendar. Tested against a real Nextcloud 34. |
 | **OneDrive** (personal and work or school) | Microsoft Graph `driveItem: invite` (roles `read`, `write`; the recipient by e-mail); the share is found from a **link** | Works for personal accounts too; needs a wider permission, which is a choice in the settings (below). |
 | **Dropbox** | `sharing/share_folder`, `add_folder_member` (`viewer`, `editor`), `list_mountable_folders` and `mount_folder` for receiving | Needs the **full Dropbox** access type (below). |
+| **Notation server** | `/api/people` (search), `/api/shares` (give, list, change role, remove), `/api/shares/incoming` and `.../accept` for receiving; the files of a share are at `/api/store/shared/<id>` | Own server of the person's choice. See the section below. |
 | **S3** | none | S3 has no users to share with; use link copies. |
+
+**Notation server.** Transparent (readable) accounts only for now: a sealed account says in plain words that it cannot share, because the
+server could not hand over files it cannot read. The shared folder is the owner's own folder (`Notation Shares/<name> (Notation <6 hex>)`),
+so the **quota is charged to the owner** and the files stay plain files in their store; the person it is shared with reads and writes them
+through `/api/store/shared/<id>` with paths relative to the folder (a role of *read* is refused writes by the server). A share given to
+the account is listed with its id as its place, which is how the app tells it from a folder of its own; it must be accepted first. The
+sync of shares works unchanged on top of this.
 
 **OneDrive.** (Microsoft Learn, *driveItem: invite*, *createLink*, *sharedWithMe*.)
 
