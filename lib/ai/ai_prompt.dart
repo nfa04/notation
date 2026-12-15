@@ -29,6 +29,14 @@ class AiPrompt {
   const AiPrompt({required this.system, required this.user, this.history = const [], this.exact = false, this.images = const []});
 
   AiPrompt withImages(List<AiImage> images) => AiPrompt(system: system, user: user, history: history, exact: exact, images: images);
+
+  /// The same request as text only, for a model that cannot view pictures.
+  AiPrompt withoutImages() => AiPrompt(
+        system: system,
+        user: user,
+        exact: exact,
+        history: [for (final t in history) t.images.isEmpty ? t : AiTurn(t.fromUser, t.text, calls: t.calls, resultOf: t.resultOf)],
+      );
 }
 
 /// One earlier message of a conversation.

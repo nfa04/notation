@@ -401,6 +401,10 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
 
   static bool _hasImages(AiPrompt prompt) => prompt.images.isNotEmpty || prompt.history.any((t) => t.images.isNotEmpty);
 
+  /// A refusal of the request itself (not of the key or the rate): with pictures attached, worth another try as text only.
+  static bool _clientRefusal(_Refused e) =>
+      const {400, 404, 413, 415, 422}.contains(e.status) || RegExp(r'\b(400|404|413|415|422)\b').hasMatch(e.message);
+
   static bool _isVisionRefusal(String message) =>
       RegExp(r'\b(image|images|image_url|vision|multimodal|media)\b|expected.*string|content.*string|invalid.*content|unsupported.*type', caseSensitive: false)
           .hasMatch(message);
@@ -409,7 +413,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     if (!config.complete) throw StateError(reason!);
     if (cancel?.cancelled ?? false) return const AiToolReply('');
     if (_hasImages(prompt) && _noVision.contains(_modelStamp)) {
-      throw ImagesNotSupported(tr('This model cannot view images.'));
+      return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel); // text only
     }
     try {
       return await _paced(prompt, tools, 'max_tokens', maxTokens, onPartial, cancel);
@@ -422,10 +426,12 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
           if (tools.isNotEmpty && RegExp(r'\b(tools?|functions?)\b', caseSensitive: false).hasMatch(e2.message) && e2.message.contains('400')) {
             throw ToolsNotSupported(e2.message);
           }
-          if (_hasImages(prompt) && (e2.status == 400 || e2.status == 422 || e2.message.contains('400') || e2.message.contains('422')) && _isVisionRefusal(e2.message)) {
-            _noVision.add(_modelStamp);
-            notifyListeners();
-            throw ImagesNotSupported(e2.message);
+          if (_hasImages(prompt) && _clientRefusal(e2)) {
+            if (_isVisionRefusal(e2.message)) {
+              _noVision.add(_modelStamp);
+              notifyListeners();
+            }
+            return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel);
           }
           throw StateError(e2.message);
         }
@@ -434,10 +440,12 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       if (tools.isNotEmpty && RegExp(r'\b(tools?|functions?)\b', caseSensitive: false).hasMatch(e.message) && e.message.contains('400')) {
         throw ToolsNotSupported(e.message);
       }
-      if (_hasImages(prompt) && (e.status == 400 || e.status == 422 || e.message.contains('400') || e.message.contains('422')) && _isVisionRefusal(e.message)) {
-        _noVision.add(_modelStamp);
-        notifyListeners();
-        throw ImagesNotSupported(e.message);
+      if (_hasImages(prompt) && _clientRefusal(e)) {
+        if (_isVisionRefusal(e.message)) {
+          _noVision.add(_modelStamp);
+          notifyListeners();
+        }
+        return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel);
       }
       throw StateError(e.message);
     }
