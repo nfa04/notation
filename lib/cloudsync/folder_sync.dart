@@ -1045,6 +1045,21 @@ class FolderSync {
     }
   }
 
+  /// The file this device last published the note [noteId] in, from the root of the folder (`Biology/Cell structure.notation`), when it
+  /// did so as readable files of the shared layout in the folder [place] (`service/name`, as the sync of that folder was given). Null:
+  /// the note was never published there, or the files are sealed (their names say nothing). Reads only the settings.
+  static Future<String?> publishedNoteFile(Future<String?> Function(String key) get, String noteId, {required String place, String keyPrefix = ''}) async {
+    try {
+      if (await get('$keyPrefix$_kPublishedMode') != 'plain@$place#shared') return null;
+      final text = await get('$keyPrefix$_kPublished');
+      if (text == null) return null;
+      final f = ((jsonDecode(text) as Map)['n:$noteId'] as Map?)?['f'];
+      return f is String && f.isNotEmpty ? f : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Map<String, Map<String, Object?>>> _readPublished() async {
     try {
       final text = await settings.get('$keyPrefix$_kPublished');
