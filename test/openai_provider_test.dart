@@ -507,23 +507,19 @@ void main() {
       expect(plainMessages[1], {'role': 'user', 'content': 'Summarize this.'});
     });
 
-    test('a 400 image refusal throws ImagesNotSupported and caches per model until switched', () async {
-      final p = make((_, _) => Stream.error(refusal('The service answered 400: model does not support image_url input', status: 400)));
+    test('a 400 image refusal is retried as text only, and remembered per model until switched', () async {
+      final p = make((_, body) => body.contains('image_url')
+          ? Stream.error(refusal('The service answered 400: model does not support image_url input', status: 400))
+          : Stream.value(sse(['Text only.'])));
       await p.save(const OpenAiConfig(baseUrl: 'https://api.openai.com/v1', model: 'text-only'), 'k');
       final img = AiImage(Uint8List.fromList([137, 80, 78, 71]), mimeType: 'image/png');
-      await expectLater(
-        p.complete(AiPrompt(system: 'S', user: 'Look', images: [img])),
-        throwsA(isA<ImagesNotSupported>()),
-      );
+      expect(await p.complete(AiPrompt(system: 'S', user: 'Look', images: [img])), 'Text only.');
       expect(p.supportsImages, isFalse);
 
-      // Cached refusal skips transport until model changes
+      // the remembered refusal skips the picture request until the model changes
       final countBefore = sent.length;
-      await expectLater(
-        p.complete(AiPrompt(system: 'S', user: 'Look again', images: [img])),
-        throwsA(isA<ImagesNotSupported>()),
-      );
-      expect(sent.length, countBefore);
+      expect(await p.complete(AiPrompt(system: 'S', user: 'Look again', images: [img])), 'Text only.');
+      expect(sent.length, countBefore + 1);
 
       // Switching model resets vision capability
       await p.selectModel('gpt-4o');

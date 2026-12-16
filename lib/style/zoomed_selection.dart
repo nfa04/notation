@@ -44,7 +44,14 @@ Widget menuAtScreenSize(BuildContext text, Widget menu) {
       ..translateByDouble(corner.dx, corner.dy, 0, 1)
       ..scaleByDouble(1 / scale, 1 / scale, 1, 1)
       ..translateByDouble(-corner.dx, -corner.dy, 0, 1),
-    child: menu,
+    // (a text shown smaller than its size: the menu is laid out in the whole screen and then enlarged around the corner, so its
+    // last buttons would come out past the edge: it is laid out in a screen that much smaller, and comes out as large as the screen)
+    child: scale < 1
+        ? Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: MediaQuery.sizeOf(text).width * scale, height: MediaQuery.sizeOf(text).height * scale, child: menu),
+          )
+        : menu,
   );
 }
 
