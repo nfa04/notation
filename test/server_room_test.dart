@@ -58,6 +58,8 @@ class FakeSocket extends StreamChannelMixin<dynamic> implements WebSocketChannel
     onClose?.call();
     if (!incoming.isClosed) incoming.close();
   }
+
+  Future<void> close() => _sink.close();
 }
 
 class _Sink implements WebSocketSink {

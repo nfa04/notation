@@ -218,4 +218,6 @@ class FakeLive implements LiveNotes {
     ended.add(noteId);
     if (states[noteId] != null) setState(noteId, (host: states[noteId]!.host, people: 0, ended: true));
   }
+
+  Future<void> dispose() => ready.close();
 }

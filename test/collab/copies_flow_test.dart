@@ -46,7 +46,9 @@ class _Room extends SignalingClient {
   @override
   Future<void> connect({Duration timeout = const Duration(seconds: 10)}) async {}
   @override
-  Future<void> close() async {}
+  Future<void> close() async {
+    if (!knocks.isClosed) await knocks.close();
+  }
   @override
   void wake() {}
 }

@@ -207,6 +207,7 @@ void main() {
       await pause();
       a.add(Uint8List.fromList([1, 2, 3]));
       expect(await closed.future.timeout(const Duration(seconds: 3)), 1008);
+      await a.close();
     });
 
     test('more than 60 frames in a second closes that device, and only that one', () async {
@@ -226,6 +227,7 @@ void main() {
       expect(gotQuiet.length, greaterThan(0));
       expect(quiet.closeCode, isNull);
       await quiet.close();
+      await noisy.close();
     });
   });
 
@@ -259,6 +261,7 @@ void main() {
 
     /// A raw socket in the sync room of [keys]; [frames] fills with what the server says.
     Future<(WebSocket, List<String>)> openSync(String room) async {
+      // ignore: close_sinks
       final socket = await WebSocket.connect('$base/sync/$room');
       final frames = <String>[];
       socket.listen((d) => frames.add('$d'), onError: (_) {}, onDone: () {});
@@ -370,6 +373,7 @@ void main() {
       expect(heard, anyElement(equals({'t': 'left'})));
       expect(silent.closeCode, isNotNull);
       await b.close();
+      await silent.close();
     });
 
     test('ping is answered with pong and not passed on', () async {

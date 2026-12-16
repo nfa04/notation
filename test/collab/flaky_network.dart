@@ -104,19 +104,20 @@ class SlowChannel implements PeerChannel, RoutedChannel, WatchedChannel {
 
   @override
   Stream<Duration?> get roundTrips {
-    final c = _trips ??= StreamController<Duration?>.broadcast();
+    _trips ??= StreamController<Duration?>.broadcast();
     _watchTimer ??= Timer.periodic(guest?.watchEvery ?? const Duration(milliseconds: 50), (_) {
       final g = guest;
-      if (g == null || c.isClosed) return;
+      final t = _trips;
+      if (g == null || t == null || t.isClosed) return;
       if (g.answers) {
         _unanswered = 0;
-        c.add(Duration(milliseconds: 5 + g.random.nextInt(15)));
+        t.add(Duration(milliseconds: 5 + g.random.nextInt(15)));
       } else {
-        c.add(null);
+        t.add(null);
         if (++_unanswered >= g.watchDeadAfter) unawaited(close()); // (the connection gives the link up by itself)
       }
     });
-    return c.stream;
+    return _trips!.stream;
   }
 
   void _stopWatch() {

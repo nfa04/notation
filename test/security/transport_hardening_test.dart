@@ -347,6 +347,7 @@ void main() {
       server.listen((req) async {
         final ws = await WebSocketTransformer.upgrade(req);
         ws.add('boom');
+        addTearDown(() => ws.close());
       });
 
       final sock = ReconnectingSocket(

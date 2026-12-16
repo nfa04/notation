@@ -16,6 +16,7 @@ class _Room implements SignalChannel {
   Future<void> send(Map<String, Object?> message) async {}
   @override
   Future<List<Map<String, Object>>> relayServers() async => const [];
+  Future<void> close() => in_.close();
 }
 
 void main() {
@@ -27,7 +28,7 @@ void main() {
     final linker = WebRtcLinker(room, 'me', create: net.create);
     addTearDown(() async {
       await linker.close();
-      await room.in_.close();
+      await room.close();
     });
     // (offers that are real, as a device that knows the secret can make them)
     final others = FakeRtcNet();
@@ -46,7 +47,7 @@ void main() {
     final linker = WebRtcLinker(room, 'me', create: net.create);
     addTearDown(() async {
       await linker.close();
-      await room.in_.close();
+      await room.close();
     });
     room.in_.add({'t': 'offer', 'from': 'x', 'to': 'me', 'c#': 'c', 'sdp': 'a' * (200 * 1024), 'type': 'offer'});
     room.in_.add({'t': 'offer', 'from': 'y' * 1000, 'to': 'me', 'c#': 'c', 'sdp': 'v=0', 'type': 'offer'});
@@ -60,7 +61,7 @@ void main() {
     final linker = WebRtcLinker(room, 'me', create: FakeRtcNet().create);
     addTearDown(() async {
       await linker.close();
-      await room.in_.close();
+      await room.close();
     });
     for (var i = 0; i < 5000; i++) {
       room.in_.add({'t': 'ice', 'from': 'fake$i', 'to': 'me', 'c#': 'c', 'c': 'candidate:$i', 'mid': '0', 'idx': 0});

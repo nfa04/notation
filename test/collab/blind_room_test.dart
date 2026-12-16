@@ -67,6 +67,10 @@ class _FakeWsSocket implements WebSocketChannel {
   Future<void> get ready => _ready.future;
   @override
   int? get closeCode => null;
+  Future<void> close() async {
+    await sink.close();
+    if (!incoming.isClosed) await incoming.close();
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
