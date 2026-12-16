@@ -691,7 +691,7 @@ void main() {
     await until(() => cb.lastRun != null && !cb.running, reason: 'tablet did not run: ${cb.problem}');
     expect(await b.text(id), 'laptop text abc');
 
-    // not encrypted: readable files, which the other device still reads
+    // not encrypted: readable files; a device still set to encrypted does not fall back to plaintext until it opts in too
     await ca.setEncrypted(false);
     await until(() => cloud.files.keys.any((p) => p.endsWith('manifest.json')), reason: 'no plain manifest');
     await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -699,6 +699,12 @@ void main() {
     await a.edit(id, 'laptop text two');
     await ca.syncNow();
     await until(() => !ca.running);
+    await cb.syncNow();
+    await until(() => !cb.running);
+    expect(await b.text(id), 'laptop text abc');
+
+    await cb.setEncrypted(false);
+    await until(() => !cb.running);
     await cb.syncNow();
     await until(() => !cb.running);
     expect(await b.text(id), 'laptop text two');

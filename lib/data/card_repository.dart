@@ -444,26 +444,40 @@ class CardRepository {
 
   /// Takes away the pictures no card shows any more, nor a question that a practice exam keeps to make its card again.
   Future<void> _prunePictures() async {
-    final used = <String>{
-      for (final r in await _db.query('review_cards', columns: ['media'], where: 'kind = ?', whereArgs: [CardKind.region]))
-        if (_media(r['media'])?['picture'] case final String id) id,
-      ...await _examPictures(),
-    };
-    for (final r in await _db.query('card_pictures', columns: ['id'])) {
-      final id = r['id'] as String;
-      if (!used.contains(id)) {
-        final was = await BlobColumn.cardPicture.shaOf(_db, id);
-        await _db.delete('card_pictures', where: 'id = ?', whereArgs: [id]);
-        await BlobColumn.release(_db, ContentStore.shared, was);
-        _pictures.remove(id);
-      }
+    final pruned = await _prunePicturesRows(_db);
+    for (final sha in pruned.shas) {
+      await BlobColumn.release(_db, ContentStore.shared, sha);
+    }
+    for (final id in pruned.pictures) {
+      _pictures.remove(id);
     }
   }
 
+  Future<({List<String> shas, List<String> pictures})> _prunePicturesRows(DatabaseExecutor db) async {
+    final used = <String>{
+      for (final r in await db.query('review_cards', columns: ['media'], where: 'kind = ?', whereArgs: [CardKind.region]))
+        if (_media(r['media'])?['picture'] case final String id) id,
+      ...await _examPictures(db),
+    };
+    final shas = <String>[];
+    final pictures = <String>[];
+    for (final r in await db.query('card_pictures', columns: ['id'])) {
+      final id = r['id'] as String;
+      if (!used.contains(id)) {
+        final was = await BlobColumn.cardPicture.shaOf(db, id);
+        await db.delete('card_pictures', where: 'id = ?', whereArgs: [id]);
+        if (was != null) shas.add(was);
+        pictures.add(id);
+      }
+    }
+    return (shas: shas, pictures: pictures);
+  }
+
   /// The pictures of the questions the practice exams keep (see `MockExam.inline`).
-  Future<Set<String>> _examPictures() async {
+  Future<Set<String>> _examPictures([DatabaseExecutor? within]) async {
+    final db = within ?? _db;
     final out = <String>{};
-    for (final r in await _db.query('settings', columns: ['value'], where: 'substr(key, 1, 10) = ?', whereArgs: ['mock_exam:'])) {
+    for (final r in await db.query('settings', columns: ['value'], where: 'substr(key, 1, 10) = ?', whereArgs: ['mock_exam:'])) {
       try {
         final exam = jsonDecode(r['value'] as String);
         final questions = exam is Map ? exam['q'] : null;
@@ -722,26 +736,49 @@ class CardRepository {
   /// Suspends the cards [ids] (they are not asked and not counted as due), or takes them back.
   Future<void> setSuspended(Iterable<String> ids, bool suspended) => learning.setSuspended(ids, suspended);
 
-  /// Deletes the cards [ids] with what was answered on them.
-  Future<void> removeAll(Iterable<String> ids) async {
+  Future<T> _inTxn<T>(DatabaseExecutor? within, Future<T> Function(DatabaseExecutor txn) action) =>
+      within != null ? action(within) : _db.transaction((txn) => action(txn));
+
+  Future<void> _finishRemove(DatabaseExecutor? within, ({List<String> shas, List<String> pictures}) pruned, List<String>? pendingBlobReleases) async {
+    for (final id in pruned.pictures) {
+      _pictures.remove(id);
+    }
+    if (within == null) {
+      for (final sha in pruned.shas) {
+        await BlobColumn.release(_db, ContentStore.shared, sha);
+      }
+      _changed();
+    } else if (pendingBlobReleases != null) {
+      pendingBlobReleases.addAll(pruned.shas);
+    } else {
+      for (final sha in pruned.shas) {
+        await BlobColumn.release(within, ContentStore.shared, sha);
+      }
+    }
+  }
+
+  /// Deletes the cards [ids] with what was answered on them. When [within] is given, runs inside the caller's transaction (adding
+  /// any unreferenced picture blob SHAs to [pendingBlobReleases] for post-commit release, and leaving [_changed] to the caller).
+  Future<void> removeAll(Iterable<String> ids, {DatabaseExecutor? within, List<String>? pendingBlobReleases}) async {
     final all = ids.toList();
     if (all.isEmpty) return;
-    await _db.transaction((txn) async {
+    final pruned = await _inTxn(within, (txn) async {
       for (final part in _parts(all)) {
         final marks = List.filled(part.length, '?').join(',');
         await txn.delete('review_cards', where: 'id IN ($marks)', whereArgs: part);
         await txn.delete('review_log', where: 'card_id IN ($marks)', whereArgs: part);
       }
+      await _tomb(txn, all);
+      return _prunePicturesRows(txn);
     });
-    await _tomb(all);
-    await _prunePictures();
-    _changed();
+    await _finishRemove(within, pruned, pendingBlobReleases);
   }
 
   /// Tells the other devices that these cards were deleted (see `CardSync`).
-  Future<void> _tomb(List<String> ids) async {
+  Future<void> _tomb(DatabaseExecutor db, List<String> ids) async {
+    if (ids.isEmpty) return;
     final at = DateTime.now().millisecondsSinceEpoch;
-    final batch = _db.batch();
+    final batch = db.batch();
     for (final id in ids) {
       batch.insert('sync_tombstones', {'kind': 'card', 'id': id, 'deleted_at': at}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
@@ -754,21 +791,18 @@ class CardRepository {
     return [for (final r in rows) (DateTime.fromMillisecondsSinceEpoch(r['at'] as int), Recall.values[(r['recall'] as int) - 1])];
   }
 
-  Future<void> remove(String id) async {
-    await _db.delete('review_cards', where: 'id = ?', whereArgs: [id]);
-    await _db.delete('review_log', where: 'card_id = ?', whereArgs: [id]);
-    await _tomb([id]);
-    await _prunePictures();
-    _changed();
-  }
+  Future<void> remove(String id, {DatabaseExecutor? within, List<String>? pendingBlobReleases}) =>
+      removeAll([id], within: within, pendingBlobReleases: pendingBlobReleases);
 
   /// Forgets every card of [source] (a note that was deleted, say).
-  Future<void> removeSource(String source) async {
-    final ids = [for (final r in await _db.query('review_cards', columns: ['id'], where: 'source = ?', whereArgs: [source])) r['id'] as String];
-    await _tomb(ids);
-    await _db.delete('review_log', where: 'card_id IN (SELECT id FROM review_cards WHERE source = ?)', whereArgs: [source]);
-    await _db.delete('review_cards', where: 'source = ?', whereArgs: [source]);
-    await _prunePictures();
-    _changed();
+  Future<void> removeSource(String source, {DatabaseExecutor? within, List<String>? pendingBlobReleases}) async {
+    final pruned = await _inTxn(within, (txn) async {
+      final ids = [for (final r in await txn.query('review_cards', columns: ['id'], where: 'source = ?', whereArgs: [source])) r['id'] as String];
+      await _tomb(txn, ids);
+      await txn.delete('review_log', where: 'card_id IN (SELECT id FROM review_cards WHERE source = ?)', whereArgs: [source]);
+      await txn.delete('review_cards', where: 'source = ?', whereArgs: [source]);
+      return _prunePicturesRows(txn);
+    });
+    await _finishRemove(within, pruned, pendingBlobReleases);
   }
 }

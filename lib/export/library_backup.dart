@@ -135,6 +135,10 @@ bool isSecretSetting(String key) {
       k.startsWith('lock_guess') ||
       k == 'profile_id' ||
       k == 'shared_with_me' ||
+      k == 'google_drive_client_id' ||
+      k == 'googledrive_client_id' ||
+      k == 'google_drive_client_secret' ||
+      k == 'googledrive_client_secret' ||
       k.startsWith('ice_relay') ||
       k.endsWith('_share_links') ||
       k.endsWith('_links');
@@ -268,7 +272,11 @@ class LibraryBackup {
     final total = noteRows.length + counts.length + 1;
     var done = 0;
     void step(String what) => onProgress?.call(BackupProgress(++done, total, what));
-    final locked = noteRows.where((r) => (r['lock_mode'] as int) != 0).length;
+    final lockedIds = <String>{
+      for (final r in noteRows)
+        if ((r['lock_mode'] as int) != 0) r['id'] as String,
+    };
+    final locked = lockedIds.length;
     Future<void> put(String name, Uint8List bytes, {bool deflate = true}) async {
       await zip.add(name, bytes, deflate: deflate);
       onEntryWritten?.call(name, bytes.length);
@@ -302,7 +310,7 @@ class LibraryBackup {
         // not in the database (the keystore of this device has the data key), so the note opens on a new device with its passphrase
         final lock = await _notes.locks.lockRow(id);
         if (lock == null) {
-          warnings.add('${r['title']}: the note is locked but has no lock record, it was left out');
+          warnings.add('$id: the note is locked but has no lock record, it was left out');
         } else {
           await put(entry, Uint8List.fromList(utf8.encode(jsonEncode(_lockToJson(lock)))));
           written = true;
@@ -329,15 +337,15 @@ class LibraryBackup {
           warnings.add('${r['title']}: $e');
         }
       }
-      meta.add({...r, 'entry': written ? entry : null});
-      step(r['title'] as String);
+      meta.add({...r, if (isLocked) 'title': '', 'entry': written ? entry : null});
+      step(isLocked ? '' : r['title'] as String);
     }
     await _writeRows(zip, 'notes_meta', meta, put);
 
     for (final t in _tables) {
       _checkCancel(cancel);
       if (!existing.contains(t.name)) continue;
-      await _writeTable(t, put);
+      await _writeTable(t, put, lockedIds: lockedIds);
       step(t.name);
     }
     await put('report.json', Uint8List.fromList(utf8.encode(jsonEncode({'warnings': warnings, 'finishedAt': _now().toUtc().toIso8601String()}))));
@@ -386,7 +394,7 @@ class LibraryBackup {
     await flush();
   }
 
-  Future<void> _writeTable(_Table t, Future<void> Function(String, Uint8List, {bool deflate}) put) async {
+  Future<void> _writeTable(_Table t, Future<void> Function(String, Uint8List, {bool deflate}) put, {Set<String> lockedIds = const {}}) async {
     var last = -1;
     var part = 0;
     final buffer = StringBuffer();
@@ -404,6 +412,10 @@ class LibraryBackup {
       for (final r in rows) {
         last = r['_rid'] as int;
         if (t.name == 'settings' && isSecretSetting(r['key'] as String)) continue;
+        if (lockedIds.isNotEmpty) {
+          if ((t.name == 'note_tags' || t.name == 'page_bookmarks') && lockedIds.contains(r['note_id'])) continue;
+          if (t.name == 'reminders' && r['kind'] == 'note' && lockedIds.contains(r['ref_id'])) continue;
+        }
         // (a blob that lives in the content store goes into the backup as its bytes, in the column it used to be in)
         final blob = BlobColumn.forTable(t.name);
         final bytes = blob == null ? null : await blob.unpack(ContentStore.shared, r);

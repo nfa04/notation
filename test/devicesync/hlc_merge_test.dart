@@ -362,6 +362,48 @@ void main() {
       await rounds();
       expect((await b.db.query('folders', where: 'id = ?', whereArgs: [f])).single['name'], 'New name');
     });
+
+    test('concurrent edits with clocks far ahead (clamped to the same HLC) converge deterministically', () async {
+      final id = await drawn(a);
+      await rounds();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final fastA = now + const Duration(days: 3).inMilliseconds;
+      final fastB = now + const Duration(days: 5).inMilliseconds;
+      await change(a, id, (n) => n.strokes[0]!.add(stroke('clamped-a', 120)));
+      await a.db.update('notes', {'updated_at': fastA, 'hlc': Hlc.fromMs(fastA)}, where: 'id = ?', whereArgs: [id]);
+      await change(b, id, (n) => n.strokes[0]!.add(stroke('clamped-b', 180)));
+      await b.db.update('notes', {'updated_at': fastB, 'hlc': Hlc.fromMs(fastB)}, where: 'id = ?', whereArgs: [id]);
+
+      // Neither has a higher clamped HLC, yet tie-breaking converges both devices without silent divergence.
+      await rounds();
+      for (final d in [a, b]) {
+        expect({for (final s in (await read(d, id)).strokes[0]!) s.id}, {'s1', 's2', 'clamped-a', 'clamped-b'}, reason: 'on ${d.name}');
+        expect(await copies(d), 0);
+      }
+      expect((await a.library.noteInfo(id))!.version, (await b.library.noteInfo(id))!.version);
+    });
+
+    test('tombstones compare cleanly across legacy ms and HLC-encoded timestamps (including clamped clocks)', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final noteId = await a.note('Clamped', 'text');
+      // A note version clamped at > 24h ahead is still deleted by a tombstone at +2 days (HLC-encoded or ms)
+      final stray = now + const Duration(days: 5).inMilliseconds;
+      await a.db.update('notes', {'updated_at': stray, 'hlc': Hlc.fromMs(stray)}, where: 'id = ?', whereArgs: [noteId]);
+
+      final hlcTomb = SyncManifest(const [], const [], const [], [SyncTomb('note', noteId, Hlc.fromMs(now + const Duration(days: 2).inMilliseconds))]);
+      final planHlc = await a.library.plan(b.identity.id, a.identity.id, hlcTomb);
+      expect(planHlc.deleteNotes, [noteId]);
+
+      final msTomb = SyncManifest(const [], const [], const [], [SyncTomb('note', noteId, now + const Duration(days: 2).inMilliseconds)]);
+      final planMs = await a.library.plan(b.identity.id, a.identity.id, msTomb);
+      expect(planMs.deleteNotes, [noteId]);
+
+      // A newer local edit after an older HLC-encoded tombstone is not deleted
+      await a.db.insert('sync_tombstones', {'kind': 'note', 'id': 'reborn', 'deleted_at': Hlc.fromMs(now - 5000)});
+      final incoming = SyncManifest(const [], [SyncNote('reborn', Hlc.fromMs(now), now, null, false, null)], const [], const []);
+      final planReborn = await a.library.plan(b.identity.id, a.identity.id, incoming);
+      expect(planReborn.notes.containsKey('reborn'), isTrue);
+    });
   });
 
   group('an older device', () {

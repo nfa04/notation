@@ -41,7 +41,7 @@ void main() {
     await deleteTree(root);
   });
 
-  FolderSync syncOf(Device d, {bool encrypted = true}) => FolderSync(
+  FolderSync syncOf(Device d, {bool encrypted = true, bool allowPlainFallback = false}) => FolderSync(
         folder: cloud,
         library: d.library,
         book: d.book,
@@ -50,10 +50,11 @@ void main() {
         deviceName: d.name,
         key: secret.cloudKey,
         encrypted: encrypted,
+        allowPlainFallback: allowPlainFallback,
       );
 
-  Future<void> run(Device d, {bool encrypted = true}) async {
-    final r = await syncOf(d, encrypted: encrypted).run();
+  Future<void> run(Device d, {bool encrypted = true, bool allowPlainFallback = false}) async {
+    final r = await syncOf(d, encrypted: encrypted, allowPlainFallback: allowPlainFallback).run();
     expect(r.problems, isEmpty);
   }
 
@@ -187,7 +188,7 @@ void main() {
       await run(b);
       await edit(b, id, 'changed on the tablet');
       await run(b, encrypted: false);
-      await run(a);
+      await run(a, allowPlainFallback: true);
       expect(await a.text(id), 'changed on the tablet');
       await noCopies([a, b]);
     });

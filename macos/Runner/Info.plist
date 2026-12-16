@@ -41,5 +41,7 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Records speech to write it down in your notes. The sound stays on this device.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Finds your other devices on the same Wi-Fi so your notes can sync directly between them.</string>
 </dict>
 </plist>

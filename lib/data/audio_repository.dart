@@ -9,6 +9,7 @@ import '../audio/sound_marks.dart';
 import '../audio/wav.dart';
 import '../devicesync/hlc.dart';
 import '../util/whole_number.dart';
+import 'lock_repository.dart' show LockRepository;
 import 'note_repository.dart';
 import 'repo_changes.dart';
 import 'safe_names.dart';
@@ -308,12 +309,22 @@ class AudioRepository {
   }
 
   /// Removes every sound of a note, rows and files (the note is encrypted, or its sounds were put into its sealed block).
-  Future<void> removeAllFor(String noteId) async {
-    final rows = await _db.query('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
-    await _db.delete('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
+  Future<void> removeAllFor(String noteId, {bool wipe = false}) async {
+    final rows = await _db.transaction((txn) async {
+      final rows = await txn.query('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
+      await txn.delete('audio_marks', where: 'note_id = ?', whereArgs: [noteId]);
+      await txn.delete('note_audio', where: 'note_id = ?', whereArgs: [noteId]);
+      return rows;
+    });
     for (final r in rows) {
       final f = await _fileFor(r['file'] as String);
-      if (f != null && await f.exists()) await f.delete();
+      if (f != null && await f.exists()) {
+        if (wipe) {
+          await LockRepository.wipeFile(f.path);
+        } else {
+          await f.delete();
+        }
+      }
     }
     if (rows.isNotEmpty) _changed();
   }

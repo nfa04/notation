@@ -129,6 +129,7 @@ import 'devicesync/server_profile_adoption.dart' show adoptServerProfile;
 import 'devicesync/sync_keys.dart' show SyncSecret;
 import 'screens/collab_ui.dart' show showJoinAttempt;
 import 'history/note_history.dart';
+import 'previews/note_preview.dart' show NotePreviews;
 import 'mcp/mcp_notes.dart';
 import 'mcp/mcp_service.dart';
 import 'mcp/mcp_support.dart';
@@ -277,8 +278,9 @@ Future<void> _start() async {
   noteFiles.audio = audio;
   unawaited(audio.purgeOrphans().catchError((Object _) => 0));
   final locks = NoteLockService(repository, noteFiles, onSealed: (id) async {
-    await history.forgetNote(id);
-    await audio.removeAllFor(id);
+    await history.forgetNote(id, wipe: true);
+    await audio.removeAllFor(id, wipe: true);
+    await NotePreviews.forget(id, supportDirectory: noteFiles.supportDirectory);
   });
   unawaited(applyRefreshRate(settings.get)); // (on Android: the fast rate of the screen, if it was asked for)
   // First wave: what has to be there before anything is made or drawn. The language first (what the services say while they load is in
@@ -483,7 +485,7 @@ Future<void> _start() async {
   collab.serverRoom = ServerRoomLink(
     offered: () => cloudSync!.serverRoomsOfferedNow(roomsPossible: notationServer.roomsPossible),
     pathOf: (id) => cloudSync!.serverPathOf(id, roomsPossible: notationServer.roomsPossible),
-    join: (path, id) => collab.joinServerRoom(notationServer, path, intoNoteId: id),
+    join: (path, id) => collab.joinServerRoom(notationServer, path, intoNoteId: id, blindKey: cloudSync!.key),
   );
   collab.nativeShares = nativeShares;
   nativeSharesRef = nativeShares;

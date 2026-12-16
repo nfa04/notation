@@ -470,16 +470,17 @@ class SyncSession {
         'settings': plan.settings,
       });
       final want = await _next('want');
+      final wantFolders = _wantStrings(want['folders']);
+      final wantNotes = _wantNotes(want);
+      final wantSettings = _wantStrings(want['settings']);
+      final wantGraphs = _wantStrings(want['graphs']);
 
       // the big files: what the notes to be given hold of them is offered by hash, and only what the other device lacks goes over
       final splitting = !lazyNotes && splitFiles && devices['blob'] == 1;
       final sliced = <String, _Sliced>{};
-      final needed = splitting ? await _exchangeBlobs(want, sliced) : <String>{};
+      final needed = splitting ? await _exchangeBlobs(wantNotes, sliced) : <String>{};
 
       // giving
-      final wantFolders = [for (final id in (want['folders'] as List? ?? const [])) id as String];
-      final wantNotes = (want['notes'] as Map? ?? const {}).cast<String, dynamic>();
-      final wantSettings = [for (final k in (want['settings'] as List? ?? const [])) k as String];
       if (splitting) await _sendBlobs(sliced, needed);
       for (final f in await library.foldersFor(wantFolders)) {
         final image = await library.folderImage(f.id);
@@ -489,16 +490,14 @@ class SyncSession {
       for (final e in wantNotes.entries) {
         final info = await library.noteInfo(e.key);
         if (info == null) continue;
-        final wantsData = (e.value as Map)['data'] == true;
+        final wantsData = e.value['data'] == true;
         final cut = sliced[e.key];
         final bytes = wantsData ? (cut?.slim ?? await library.noteBytes(e.key, withRecordings: !_peerAudio)) : null;
         if (wantsData && bytes == null) continue; // locked or gone meanwhile
-        await _send({'t': 'note', 'n': info.toJson(), 'data': wantsData, 'meta': (e.value as Map)['meta'] == true, if (!wantsData) 'title': await library.noteTitle(e.key), if (bytes != null) 'bytes': base64.encode(bytes), if (cut != null) 'blobs': cut.refs});
+        await _send({'t': 'note', 'n': info.toJson(), 'data': wantsData, 'meta': e.value['meta'] == true, if (!wantsData) 'title': await library.noteTitle(e.key), if (bytes != null) 'bytes': base64.encode(bytes), if (cut != null) 'blobs': cut.refs});
         onProgress?.call(tr('Sending notes...'), wantNotes.isEmpty ? null : ++given / wantNotes.length);
       }
-      for (final id in [
-        for (final u in (want['graphs'] as List? ?? const [])) u as String,
-      ]) {
+      for (final id in wantGraphs) {
         final got = await library.graphFor(id);
         if (got != null) {
           await _send({
@@ -699,13 +698,33 @@ class SyncSession {
   Map<String, int> _wanted = {};
   final Set<String> _goneFiles = {};
 
-  /// Cuts the notes about to be given (`want`) into slim notes and files, offers the files, takes the other device's offer, says what is
+  List<String> _wantStrings(Object? raw) {
+    if (raw == null) return const [];
+    if (raw is! List) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+    return [
+      for (final v in raw)
+        v is String ? v : throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol')),
+    ];
+  }
+
+  Map<String, Map<Object?, Object?>> _wantNotes(Map<String, Object?> want) {
+    final raw = want['notes'];
+    if (raw == null) return const {};
+    if (raw is! Map) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+    final out = <String, Map<Object?, Object?>>{};
+    for (final e in raw.entries) {
+      if (e.key is! String || e.value is! Map) throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
+      out[e.key as String] = e.value as Map<Object?, Object?>;
+    }
+    return out;
+  }
+
+  /// Cuts the notes about to be given (`wantNotes`) into slim notes and files, offers the files, takes the other device's offer, says what is
   /// lacking here, and takes the other device's answer. Returns the files the other device needs.
-  Future<Set<String>> _exchangeBlobs(Map<String, Object?> want, Map<String, _Sliced> sliced) async {
-    final wantNotes = (want['notes'] as Map? ?? const {}).cast<String, dynamic>();
+  Future<Set<String>> _exchangeBlobs(Map<String, Map<Object?, Object?>> wantNotes, Map<String, _Sliced> sliced) async {
     final offer = <String, int>{};
     for (final e in wantNotes.entries) {
-      if ((e.value as Map)['data'] != true) continue;
+      if (e.value['data'] != true) continue;
       if (await library.noteInfo(e.key) == null) continue;
       final bytes = await library.noteBytes(e.key, withRecordings: !_peerAudio);
       if (bytes == null || bytes.length < BlobExchange.splitMin) continue;

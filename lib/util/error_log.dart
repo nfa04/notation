@@ -137,13 +137,38 @@ class ErrorLog {
   /// Forgets the report of the run before.
   void dismiss() => pendingReport = null;
 
+  static final _authHeader = RegExp(r'(Authorization\s*[:=]\s*(?:(?:Bearer|Basic|Token)\s+)?)[^\s,;"\x27<>]+', caseSensitive: false);
+  static final _bearerToken = RegExp(r'\b(Bearer\s+)[^\s,;"\x27<>]+', caseSensitive: false);
+  static final _basicToken = RegExp(r'\b(Basic\s+)[A-Za-z0-9+/]{8,}={0,2}\b');
+  static final _notationPayload = RegExp(r'(notation://[^\s?#"\x27<>]*?)([?#])[^\s"\x27<>]+', caseSensitive: false);
+  static final _sensitiveQueryParam = RegExp(
+    r'([?&#](?:token|code|key|secret|password|access_token|refresh_token|sig|x-amz-signature)=)[^&\s#"\x27<>]+',
+    caseSensitive: false,
+  );
+  static final _unixHomePath = RegExp(r'(/(?:Users|home)/)[^/\s:)"\x27<>]+');
+  static final _windowsHomePath = RegExp(r'([A-Za-z]:[/\\]Users[/\\])[^/\\\s:)"\x27<>]+', caseSensitive: false);
+
+  /// Scrubs credentials, `notation://` payloads, sensitive HTTP(S) query parameters, and OS home-directory usernames from [input].
+  static String redact(String input) {
+    if (input.isEmpty) return input;
+    var out = input;
+    out = out.replaceAllMapped(_authHeader, (m) => '${m.group(1)}[redacted]');
+    out = out.replaceAllMapped(_bearerToken, (m) => '${m.group(1)}[redacted]');
+    out = out.replaceAllMapped(_basicToken, (m) => '${m.group(1)}[redacted]');
+    out = out.replaceAllMapped(_notationPayload, (m) => '${m.group(1)}${m.group(2)}[redacted]');
+    out = out.replaceAllMapped(_sensitiveQueryParam, (m) => '${m.group(1)}[redacted]');
+    out = out.replaceAllMapped(_unixHomePath, (m) => '${m.group(1)}[redacted]');
+    out = out.replaceAllMapped(_windowsHomePath, (m) => '${m.group(1)}[redacted]');
+    return out;
+  }
+
   /// Notes an error. Returns at once; the write happens in turn after the ones before. Never throws.
   Future<void> record(Object error, StackTrace? stack, {String? context}) {
     if (_enabled == false) return Future.value();
     String text;
     try {
       final at = _clock().toUtc().toIso8601String();
-      var lines = '$error\n${stack ?? ''}'.trimRight().split('\n');
+      var lines = redact('$error\n${stack ?? ''}').trimRight().split('\n');
       var cutLines = false;
       if (lines.length > maxEntryLines) {
         lines = lines.sublist(0, maxEntryLines);
@@ -151,7 +176,8 @@ class ErrorLog {
       }
       var body = lines.join('\n') + (cutLines ? '\n[cut]' : '');
       if (body.length > maxBytes ~/ 4) body = '${body.substring(0, maxBytes ~/ 4)}\n[cut]';
-      text = '$entryMark$at v$_versionText ${_platform()}${context == null ? '' : ' [$context]'}\n$body\n';
+      final safeContext = context == null ? null : redact(context);
+      text = '$entryMark$at v$_versionText ${_platform()}${safeContext == null ? '' : ' [$safeContext]'}\n$body\n';
     } catch (_) {
       return Future.value();
     }
@@ -249,14 +275,16 @@ class ErrorLog {
   /// The address that opens a new issue on GitHub with [title] and [body] filled in, the body cut so that the whole address stays within
   /// [maxLength] (browsers and servers refuse longer ones).
   static Uri issueUrl(String title, String body, {int maxLength = 7000}) {
-    Uri make(String b) => Uri.parse('https://github.com/nfa04/notation/issues/new?title=${Uri.encodeQueryComponent(title)}&body=${Uri.encodeQueryComponent(b)}');
-    var url = make(body);
+    final safeTitle = redact(title);
+    final safeBody = redact(body);
+    Uri make(String b) => Uri.parse('https://github.com/nfa04/notation/issues/new?title=${Uri.encodeQueryComponent(safeTitle)}&body=${Uri.encodeQueryComponent(b)}');
+    var url = make(safeBody);
     if (url.toString().length <= maxLength) return url;
     const note = '\n[cut: the report was too long for the address]';
-    var cut = body.length;
+    var cut = safeBody.length;
     while (cut > 0) {
-      cut = (cut - ((url.toString().length - maxLength) ~/ 9 + 1)).clamp(0, body.length);
-      var piece = body.substring(0, cut);
+      cut = (cut - ((url.toString().length - maxLength) ~/ 9 + 1)).clamp(0, safeBody.length);
+      var piece = safeBody.substring(0, cut);
       // (not in the middle of a character that takes two units)
       if (piece.isNotEmpty && piece.codeUnitAt(piece.length - 1) >= 0xD800 && piece.codeUnitAt(piece.length - 1) <= 0xDBFF) piece = piece.substring(0, piece.length - 1);
       url = make('$piece$note');

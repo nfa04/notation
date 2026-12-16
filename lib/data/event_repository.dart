@@ -133,8 +133,34 @@ class EventRepository {
       );
 
   static LocalEvent _event(Map<String, Object?> r) {
-    List<T> list<T>(Object? json) => json == null ? <T>[] : (jsonDecode(json as String) as List).cast<T>();
-    final raw = r['overrides'] == null ? <String, dynamic>{} : jsonDecode(r['overrides'] as String) as Map<String, dynamic>;
+    List<T> list<T>(Object? raw) {
+      if (raw is! String || raw.isEmpty) return <T>[];
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! List) return <T>[];
+        return [for (final item in decoded) if (item is T) item];
+      } catch (_) {
+        return <T>[];
+      }
+    }
+
+    final overrides = <int, Map<String, Object?>>{};
+    final rawOverrides = r['overrides'];
+    if (rawOverrides is String && rawOverrides.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawOverrides);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final key = entry.key is int ? entry.key as int : int.tryParse('${entry.key}');
+            final val = entry.value;
+            if (key != null && val is Map) {
+              overrides[key] = {for (final kv in val.entries) if (kv.key is String) kv.key as String: kv.value};
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     return LocalEvent(
       id: r['id'] as String,
       calendarId: r['calendar_id'] as String,
@@ -148,7 +174,7 @@ class EventRepository {
       notes: r['notes'] as String?,
       rrule: r['rrule'] as String?,
       exdates: [for (final ms in list<int>(r['exdates'])) _time(ms)],
-      overrides: {for (final e in raw.entries) int.parse(e.key): Map<String, Object?>.from(e.value as Map)},
+      overrides: overrides,
       alarms: list<int>(r['alarms']),
       attendees: list<String>(r['attendees']),
       updatedAt: r['updated_at'] as int? ?? 0,

@@ -15,6 +15,7 @@ import '../collab/replica.dart';
 import '../data/note_data.dart';
 import '../data/note_pdfs.dart';
 import '../data/file_digest.dart';
+import '../data/lock_repository.dart' show LockRepository;
 import '../data/note_file.dart';
 import '../data/note_repository.dart';
 import '../data/safe_zip.dart';
@@ -255,13 +256,23 @@ class NoteHistory extends ChangeNotifier {
 
   /// Forgets every version of [noteId] and the version that was about to be made: an encrypted note that is put away leaves no
   /// plain copies of itself behind.
-  Future<void> forgetNote(String noteId) async {
+  Future<void> forgetNote(String noteId, {bool wipe = false}) async {
     _pending.remove(noteId)?.cancel();
-    for (final v in await list(noteId)) {
-      await _db.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
-      await _deleteFile(v._file);
+    final versions = await _db.transaction((txn) async {
+      final rows = await txn.query('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
+      await txn.delete('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
+      await txn.delete('note_branches', where: 'note_id = ?', whereArgs: [noteId]);
+      return [for (final r in rows) NoteVersion._fromRow(r)];
+    });
+    for (final v in versions) {
+      _digested.remove(v.id);
+      if (wipe) {
+        await LockRepository.wipeFile(v._file);
+      } else {
+        await _deleteFile(v._file);
+      }
     }
-    await _oneAtATime(_collect);
+    await _oneAtATime(() => _collect(wipe: wipe));
     notifyListeners();
   }
 
@@ -327,10 +338,10 @@ class NoteHistory extends ChangeNotifier {
     return rows.isEmpty ? mainBranch : rows.single['name'] as String;
   }
 
-  Future<void> _activate(String noteId, String name) async {
-    await _db.update('note_branches', {'active': 0}, where: 'note_id = ?', whereArgs: [noteId]);
-    if (name != mainBranch) await _db.update('note_branches', {'active': 1}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
-  }
+  Future<void> _activate(String noteId, String name) => _db.transaction((txn) async {
+        await txn.update('note_branches', {'active': 0}, where: 'note_id = ?', whereArgs: [noteId]);
+        if (name != mainBranch) await txn.update('note_branches', {'active': 1}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+      });
 
   /// The newest version of [branch]; a branch with no version of its own yet is at the version it began from.
   Future<NoteVersion?> head(String noteId, String branch) async {
@@ -377,12 +388,16 @@ class NoteHistory extends ChangeNotifier {
     final ids = {for (final v in versions) v.id};
     final dependent = await _db.query('note_branches', where: 'note_id = ? AND name <> ?', whereArgs: [noteId, name]);
     if (dependent.any((r) => ids.contains(r['base']))) throw StateError('Another branch began from a version of this one');
+    await _db.transaction((txn) async {
+      for (final v in versions) {
+        await txn.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
+      }
+      await txn.delete('note_branches', where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+    });
     for (final v in versions) {
-      await _db.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
       await _deleteFile(v._file);
       _digested.remove(v.id);
     }
-    await _db.delete('note_branches', where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
     await _oneAtATime(_collect);
     notifyListeners();
   }
@@ -589,14 +604,24 @@ class NoteHistory extends ChangeNotifier {
 
   // ---- blame
 
-  /// What a version is, as far as blame goes (kept for the session, since reading a version takes a while).
+  static const _maxDigested = 20;
+
+  /// What a version is, as far as blame goes (kept for the session as a bounded LRU cache, since reading a version takes a while).
   final Map<String, ({Map<String, String> digests, String text})> _digested = {};
 
   Future<({Map<String, String> digests, String text})> _digestOf(NoteVersion v) async {
-    final known = _digested[v.id];
-    if (known != null) return known;
+    final known = _digested.remove(v.id);
+    if (known != null) {
+      _digested[v.id] = known;
+      return known;
+    }
     final note = (await read(v, withPdf: false)).note;
-    return _digested[v.id] = (digests: NoteDelta.digests(note), text: note.documentText);
+    final entry = (digests: NoteDelta.digests(note), text: note.documentText);
+    _digested.remove(v.id);
+    while (_digested.length >= _maxDigested) {
+      _digested.remove(_digested.keys.first);
+    }
+    return _digested[v.id] = entry;
   }
 
   /// The versions that lead to the end of [branch], oldest first: those of the branch, after the part of the branch it began from.
@@ -690,6 +715,7 @@ class NoteHistory extends ChangeNotifier {
 
   Future<void> delete(NoteVersion version) async {
     await _db.delete('note_versions', where: 'id = ?', whereArgs: [version.id]);
+    _digested.remove(version.id);
     await _deleteFile(version._file);
     await _oneAtATime(_collect);
     notifyListeners();
@@ -740,8 +766,12 @@ class NoteHistory extends ChangeNotifier {
       }
     }
     if (gone.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final v in gone) {
+        await txn.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
+      }
+    });
     for (final v in gone) {
-      await _db.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
       await _deleteFile(v._file);
       _digested.remove(v.id);
     }
@@ -757,7 +787,7 @@ class NoteHistory extends ChangeNotifier {
   }
 
   /// Removes the files of the shared folder that no version names any more.
-  Future<void> _collect() async {
+  Future<void> _collect({bool wipe = false}) async {
     final rows = await _db.rawQuery('SELECT blobs FROM note_versions');
     final used = {for (final r in rows) ...((r['blobs'] as String? ?? '').split(',').where((s) => s.isNotEmpty))};
     final blobs = await _dir('blobs');
@@ -765,7 +795,11 @@ class NoteHistory extends ChangeNotifier {
     await for (final f in blobs.list()) {
       if (f is! File) continue;
       if (!used.contains(p.basename(f.path)) && !_inFlight.containsKey(p.basename(f.path))) {
-        await _deleteFile(f.path);
+        if (wipe) {
+          await LockRepository.wipeFile(f.path);
+        } else {
+          await _deleteFile(f.path);
+        }
       } else {
         try {
           left += await f.length();
@@ -805,12 +839,20 @@ class NoteHistory extends ChangeNotifier {
       while (total > budget && next < candidates.length) {
         // the versions' own files first, as far as they bring it under; then the pictures and PDFs nothing names any more are swept
         var estimate = total;
+        final batch = <NoteVersion>[];
         while (estimate > budget && next < candidates.length) {
           final v = candidates[next++];
-          await _db.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
+          batch.add(v);
+          estimate -= v.size;
+        }
+        await _db.transaction((txn) async {
+          for (final v in batch) {
+            await txn.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
+          }
+        });
+        for (final v in batch) {
           await _deleteFile(v._file);
           _digested.remove(v.id);
-          estimate -= v.size;
         }
         await _collect();
         total = await _totalBytes();

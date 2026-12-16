@@ -602,27 +602,18 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
 
   /// One colour of the palette: a tap draws in it, a long press takes an added one away.
   Widget _colorSwatch(Color color) {
-    final primary = Theme.of(context).colorScheme.primary;
     final picked = !_erasing && !_lassoing && _selectedPenColor.toARGB32() == color.toARGB32();
-    return GestureDetector(
-      onLongPress: _customColors.any((c) => c.toARGB32() == color.toARGB32())
-          ? () => _removeCustomColor(color) // only added colours can go
-          : null,
+    return _ColorSwatch(
+      color: color,
+      picked: picked,
+      label: tr('Pen colour: {color}', {'color': colorName(color)}),
       onTap: () {
         _leaveSpecialTools(bucket: false, clearLassoPath: false);
         _tools.useColor(color);
       },
-      child: Semantics(
-        button: true,
-        selected: picked,
-        label: tr('Pen colour: {color}', {'color': colorName(color)}),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: picked ? primary : Colors.transparent, width: 2)),
-          child: CircleAvatar(radius: 9, backgroundColor: color),
-        ),
-      ),
+      onLongPress: _customColors.any((c) => c.toARGB32() == color.toARGB32())
+          ? () => _removeCustomColor(color) // only added colours can go
+          : null,
     );
   }
 
@@ -1072,6 +1063,68 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       // (as wide as the tools, which the larger touch targets make wider)
       child: SteadyBar(child: ToolColumns(children: tools)),
+    );
+  }
+}
+
+/// A keyboard-focusable palette colour swatch with visible focus highlight.
+class _ColorSwatch extends StatefulWidget {
+  final Color color;
+  final bool picked;
+  final String label;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  const _ColorSwatch({
+    required this.color,
+    required this.picked,
+    required this.label,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  State<_ColorSwatch> createState() => _ColorSwatchState();
+}
+
+class _ColorSwatchState extends State<_ColorSwatch> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final borderColor = widget.picked
+        ? scheme.primary
+        : (_focused ? scheme.onSurface.withValues(alpha: 0.7) : Colors.transparent);
+    return Semantics(
+      button: true,
+      selected: widget.picked,
+      label: widget.label,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Material(
+          type: MaterialType.transparency,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            focusColor: scheme.primary.withValues(alpha: 0.22),
+            onFocusChange: (v) {
+              if (_focused != v && mounted) setState(() => _focused = v);
+            },
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: borderColor, width: 2),
+              ),
+              child: CircleAvatar(radius: 9, backgroundColor: widget.color),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -688,6 +688,13 @@ class McpNotes {
 
   // ---- what a card says it is about ---------------------------------------------------------------------------------------------
 
+  Future<void> _rejectIfLocked(Map<String, Object?> a) async {
+    final id = a['note_id'];
+    if (id is String && id.isNotEmpty && await repository.locks.lockModeOf(id) != 0) {
+      throw McpToolError('This note is locked. Locked notes are never available to an agent.');
+    }
+  }
+
   /// The person's name for what a destructive call is about, to show beside the question; null when it cannot be told.
   Future<String?> _targetOf(String tool, Map<String, Object?> a) async {
     String? text(String key) => a[key] is String && (a[key] as String).isNotEmpty ? a[key] as String : null;
@@ -706,6 +713,7 @@ class McpNotes {
     }
     final id = text('note_id');
     if (id == null) return null;
+    if (await repository.locks.lockModeOf(id) != 0) return null;
     final title = (await repository.noteInfo(id))?.title;
     final note = title == null || title.isEmpty ? 'an untitled note' : 'the note "$title"';
     return switch (tool) {
@@ -721,7 +729,14 @@ class McpNotes {
   /// not in the table is a mistake that the tests catch: it is treated as destructive until it is classified.
   List<McpTool> _classified(List<McpTool> all) => [
         for (final t in all)
-          t.withKind(mcpToolKinds[t.name] ?? McpKind.destructive, target: (mcpToolKinds[t.name] ?? McpKind.destructive) == McpKind.destructive ? (a) => _targetOf(t.name, a) : null),
+          () {
+            final kind = mcpToolKinds[t.name] ?? McpKind.destructive;
+            return t.withKind(
+              kind,
+              target: kind == McpKind.destructive ? (a) => _targetOf(t.name, a) : null,
+              guard: kind == McpKind.destructive ? _rejectIfLocked : null,
+            );
+          }(),
       ];
 
   // ---- the list ---------------------------------------------------------------------------------------------------------------

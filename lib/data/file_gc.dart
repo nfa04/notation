@@ -37,7 +37,7 @@ class FileGcResult {
 ///
 /// A locked note keeps no files here while it is locked (they are in its sealed lock) and an open one has its rows, so it is not collected.
 class FileGc {
-  static const folders = ['images', 'pdfs'];
+  static const folders = ['images', 'pdfs', 'note_images', 'folder_images'];
   static const minAge = Duration(hours: 1);
 
   /// The most files one run decides about; the rest wait for the next run (a day later).
@@ -45,12 +45,24 @@ class FileGc {
 
   static const _chunk = 20;
 
-  /// How many times the search of every column was needed (for tests: when every candidate is a known reference it is never reached).
+  /// Explicit allowlist of extra text columns checked after [_known].
+  static const _extraTextColumns = [
+    ('notes', 'document_text'),
+    ('text_boxes', 'text'),
+    ('note_versions', 'file'),
+    ('note_audio', 'file'),
+    ('settings', 'value'),
+  ];
+
+  /// Optional provider of file paths/names currently held by open editors or undo stacks, protected from collection.
+  static Set<String> Function()? activePaths;
+
+  /// How many times the search of extra columns was needed (for tests: when every candidate is a known reference it is never reached).
   static int broadPasses = 0;
 
   /// Looks at the folders under [support] and deletes what [FileGc] describes. Not on the web (the browser's file system is a copy kept
   /// in memory and in IndexedDB, not worth the risk).
-  static Future<FileGcResult> run(Database db, Directory support, {DateTime? now, Duration age = minAge, bool? web}) async {
+  static Future<FileGcResult> run(Database db, Directory support, {DateTime? now, Duration age = minAge, bool? web, Set<String>? activePaths}) async {
     if (web ?? kIsWeb) return const FileGcResult(skipped: 'web');
     try {
       final limit = (now ?? DateTime.now()).subtract(age);
@@ -71,7 +83,13 @@ class FileGc {
       }
       if (old.isEmpty) return FileGcResult(looked: looked);
       final candidates = old.length > maxPerRun ? old.sublist(0, maxPerRun) : old;
-      final inUse = await _referenced(db, [for (final f in candidates) p.basename(f.path)]);
+      final protected = <String>{
+        for (final path in FileGc.activePaths?.call() ?? const <String>{})
+          if (path.isNotEmpty) path.split(RegExp(r'[\\/]')).last,
+        for (final path in activePaths ?? const <String>{})
+          if (path.isNotEmpty) path.split(RegExp(r'[\\/]')).last,
+      };
+      final inUse = await _referenced(db, [for (final f in candidates) p.basename(f.path)], active: protected);
       var deleted = 0, bytes = 0;
       for (final f in candidates) {
         if (inUse.contains(p.basename(f.path))) continue;
@@ -127,53 +145,42 @@ class FileGc {
     return names;
   }
 
-  /// Which of the file [names] are referenced: first against what the known columns hold (no scans), then, for what is left, by a search of
-  /// every text column of every table. A search that runs over [budget] stops, and what it did not get to counts as referenced (the next
+  /// Which of the file [names] are referenced: first against what the known columns (and [active] paths) hold, then, for what is left,
+  /// by checking [_extraTextColumns]. A search that runs over [budget] stops, and what it did not get to counts as referenced (the next
   /// run goes on). Throws when the database cannot be asked.
-  static Future<Set<String>> _referenced(Database db, List<String> names, {Duration budget = const Duration(seconds: 2)}) async {
-    final known = await _known(db);
+  static Future<Set<String>> _referenced(Database db, List<String> names, {Duration budget = const Duration(seconds: 2), Set<String> active = const {}}) async {
+    final known = {...await _known(db), ...active};
     final found = <String>{for (final n in names) if (known.contains(n)) n};
     var left = [for (final n in names) if (!found.contains(n)) n];
     if (left.isEmpty) return found;
     broadPasses++;
     final clock = Stopwatch()..start();
-    final tables = [
-      for (final r in await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'")) r['name'] as String,
-    ];
-    for (final table in tables) {
-      final columns = [
-        for (final c in await db.rawQuery('PRAGMA table_info("${table.replaceAll('"', '""')}")'))
-          if (_holdsText('${c['type'] ?? ''}')) c['name'] as String,
-      ];
-      for (final column in columns) {
-        final q = '"${column.replaceAll('"', '""')}"';
-        final t = '"${table.replaceAll('"', '""')}"';
-        for (var i = 0; i < left.length; i += _chunk) {
-          if (clock.elapsed > budget) {
-            // out of time: what is not decided counts as referenced, and the next run looks again
-            found.addAll(left);
-            return found;
-          }
-          await Future<void>.delayed(Duration.zero); // (other work, saves above all, gets in between the queries)
-          final rest = [for (final n in left.sublist(i, i + _chunk > left.length ? left.length : i + _chunk)) if (!found.contains(n)) n];
-          if (rest.isEmpty) continue;
-          final any = await db.rawQuery('SELECT 1 FROM $t WHERE ${[for (final _ in rest) 'instr($q, ?) > 0'].join(' OR ')} LIMIT 1', rest);
-          if (any.isEmpty) continue;
-          for (final n in rest) {
-            if ((await db.rawQuery('SELECT 1 FROM $t WHERE instr($q, ?) > 0 LIMIT 1', [n])).isNotEmpty) found.add(n);
-          }
+    final tables = {
+      for (final r in await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String,
+    };
+    for (final (table, column) in _extraTextColumns) {
+      if (!tables.contains(table)) continue;
+      final q = '"${column.replaceAll('"', '""')}"';
+      final t = '"${table.replaceAll('"', '""')}"';
+      for (var i = 0; i < left.length; i += _chunk) {
+        if (clock.elapsed > budget) {
+          // out of time: what is not decided counts as referenced, and the next run looks again
+          found.addAll(left);
+          return found;
         }
-        left = [for (final n in left) if (!found.contains(n)) n];
-        if (left.isEmpty) return found;
+        await Future<void>.delayed(Duration.zero); // (other work, saves above all, gets in between the queries)
+        final rest = [for (final n in left.sublist(i, i + _chunk > left.length ? left.length : i + _chunk)) if (!found.contains(n)) n];
+        if (rest.isEmpty) continue;
+        final any = await db.rawQuery('SELECT 1 FROM $t WHERE ${[for (final _ in rest) 'instr($q, ?) > 0'].join(' OR ')} LIMIT 1', rest);
+        if (any.isEmpty) continue;
+        for (final n in rest) {
+          if ((await db.rawQuery('SELECT 1 FROM $t WHERE instr($q, ?) > 0 LIMIT 1', [n])).isNotEmpty) found.add(n);
+        }
       }
+      left = [for (final n in left) if (!found.contains(n)) n];
+      if (left.isEmpty) return found;
     }
     return found;
-  }
-
-  // (numbers and blobs cannot hold a file name; a column with no type or any other type might)
-  static bool _holdsText(String type) {
-    final t = type.toUpperCase();
-    return !(t.contains('INT') || t.contains('REAL') || t.contains('BLOB') || t.contains('FLOA') || t.contains('DOUB'));
   }
 
   static Timer? _timer;

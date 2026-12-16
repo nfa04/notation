@@ -193,6 +193,12 @@ class _CommandPaletteState extends State<CommandPalette> {
     return KeyEventResult.handled;
   }
 
+  String _liveAnnouncement() {
+    if (_results.isEmpty) return tr('Nothing matches');
+    final e = _results[_selected.clamp(0, _results.length - 1)];
+    return '${e.title}, ${tr(e.kind.label)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -204,55 +210,67 @@ class _CommandPaletteState extends State<CommandPalette> {
         constraints: const BoxConstraints(maxWidth: 560),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Paper.marginPhone),
-          child: Material(
-            key: const ValueKey('command-palette'),
-            color: scheme.surface,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: Focus(
-              onKeyEvent: _key,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(Paper.gapL, Paper.gapM, Paper.gapM, Paper.gapM),
-                  child: Row(children: [
-                    Icon(_notesOnly ? Symbols.description : Symbols.search, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: Paper.gapM),
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('palette-field'),
-                        controller: _text,
-                        autofocus: true,
-                        style: theme.textTheme.titleMedium,
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          hintText: tr(_notesOnly ? 'Go to a note' : 'Search notes, commands and settings'),
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: tr('Command palette'),
+            child: Material(
+              key: const ValueKey('command-palette'),
+              color: scheme.surface,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: Focus(
+                onKeyEvent: _key,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Semantics(
+                    key: const ValueKey('palette-live-region'),
+                    liveRegion: true,
+                    label: _liveAnnouncement(),
+                    child: const SizedBox.shrink(),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(Paper.gapL, Paper.gapM, Paper.gapM, Paper.gapM),
+                    child: Row(children: [
+                      Icon(_notesOnly ? Symbols.description : Symbols.search, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: Paper.gapM),
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('palette-field'),
+                          controller: _text,
+                          autofocus: true,
+                          style: theme.textTheme.titleMedium,
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            hintText: tr(_notesOnly ? 'Go to a note' : 'Search notes, commands and settings'),
+                          ),
                         ),
                       ),
-                    ),
-                    if (_notesOnly)
-                      TextButton(
-                        key: const ValueKey('palette-all'),
-                        onPressed: () {
-                          _notesOnly = false;
-                          _refresh();
-                        },
-                        child: const Text('Everything'),
-                      ),
-                  ]),
-                ),
-                Divider(height: 1, color: scheme.outlineVariant),
-                SizedBox(
-                  height: _results.isEmpty ? _rowHeight : (_results.length * _rowHeight).clamp(0, _listHeight),
-                  child: _results.isEmpty
-                      ? Center(child: Text('Nothing matches', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)))
-                      : ListView.builder(
-                          controller: _scroll,
-                          itemExtent: _rowHeight,
-                          itemCount: _results.length,
-                          itemBuilder: _row,
+                      if (_notesOnly)
+                        TextButton(
+                          key: const ValueKey('palette-all'),
+                          onPressed: () {
+                            _notesOnly = false;
+                            _refresh();
+                          },
+                          child: const Text('Everything'),
                         ),
-                ),
-              ]),
+                    ]),
+                  ),
+                  Divider(height: 1, color: scheme.outlineVariant),
+                  SizedBox(
+                    height: _results.isEmpty ? _rowHeight : (_results.length * _rowHeight).clamp(0, _listHeight),
+                    child: _results.isEmpty
+                        ? Center(child: Text('Nothing matches', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)))
+                        : ListView.builder(
+                            controller: _scroll,
+                            itemExtent: _rowHeight,
+                            itemCount: _results.length,
+                            itemBuilder: _row,
+                          ),
+                  ),
+                ]),
+              ),
             ),
           ),
         ),
@@ -265,28 +283,32 @@ class _CommandPaletteState extends State<CommandPalette> {
     final scheme = theme.colorScheme;
     final e = _results[i];
     final selected = i == _selected;
-    return InkWell(
-      key: ValueKey('palette-row-${e.id}'),
-      onTap: () => _choose(i),
-      child: Container(
-        color: selected ? scheme.primary.withValues(alpha: 0.10) : null,
-        padding: const EdgeInsets.symmetric(horizontal: Paper.gapL),
-        child: Row(children: [
-          Icon(e.icon ?? e.kind.icon, size: 20, color: selected ? scheme.primary : scheme.onSurfaceVariant),
-          const SizedBox(width: Paper.gapL - Paper.gapS),
-          Expanded(
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text.verbatim(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge),
-              if (e.subtitle.isNotEmpty) Text.verbatim(e.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-            ]),
-          ),
-          const SizedBox(width: Paper.gapM),
-          if (e.keys.isNotEmpty) ...[
-            Text.verbatim(e.keys, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        key: ValueKey('palette-row-${e.id}'),
+        onTap: () => _choose(i),
+        child: Container(
+          color: selected ? scheme.primary.withValues(alpha: 0.10) : null,
+          padding: const EdgeInsets.symmetric(horizontal: Paper.gapL),
+          child: Row(children: [
+            Icon(e.icon ?? e.kind.icon, size: 20, color: selected ? scheme.primary : scheme.onSurfaceVariant),
+            const SizedBox(width: Paper.gapL - Paper.gapS),
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text.verbatim(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge),
+                if (e.subtitle.isNotEmpty) Text.verbatim(e.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+              ]),
+            ),
             const SizedBox(width: Paper.gapM),
-          ],
-          Text(e.kind.label, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
-        ]),
+            if (e.keys.isNotEmpty) ...[
+              Text.verbatim(e.keys, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+              const SizedBox(width: Paper.gapM),
+            ],
+            Text(e.kind.label, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ]),
+        ),
       ),
     );
   }

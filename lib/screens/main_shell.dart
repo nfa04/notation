@@ -597,14 +597,21 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       }
     }
 
-    if (leaving.isNotEmpty && automations != null) {
+    final flushed = <String, Future<void>>{};
+    if (leaving.isNotEmpty) {
       _navigating = true;
       try {
         for (final id in leaving) {
           final handle = _editorOf(id);
-          await handle?.saveNow(); // automations that read the note from the database see its latest state
-          final info = await _app.repository.noteInfo(id);
-          await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
+          final save = handle?.saveNow();
+          if (save != null) {
+            flushed[id] = save;
+            await save; // automations, history, and shared copies see its latest state
+          }
+          if (automations != null) {
+            final info = await _app.repository.noteInfo(id);
+            await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
+          }
         }
       } finally {
         _navigating = false;
@@ -677,11 +684,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     }
     for (final id in leaving) {
       // the note was left: once the editor has saved it, its shared copies are put up again (if it changed)
+      final afterSave = flushed[id] ?? Future<void>.value();
       final markers = _app.collab?.cloudShare?.markers;
-      if (markers != null) unawaited(Future<void>.delayed(const Duration(seconds: 2), () => markers.refreshCopy(id)));
+      if (markers != null) unawaited(afterSave.then((_) => markers.refreshCopy(id)));
       // and a version of it is kept (if it changed since the last one)
       final history = _app.history;
-      if (history != null) unawaited(Future<void>.delayed(const Duration(seconds: 2), () => history.snapshot(id, reason: VersionReason.left)).catchError((Object _) => null));
+      if (history != null) unawaited(afterSave.then((_) => history.snapshot(id, reason: VersionReason.left)).catchError((Object _) => null));
       unawaited(_loadTitle(id));
     }
     if (automations != null) {
@@ -1885,7 +1893,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           return Stack(fit: StackFit.expand, children: [
             Positioned.fill(child: row),
             for (final k in hidden)
-              Offstage(key: ValueKey('off-$k'), child: TickerMode(enabled: false, child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: _viewFor(k)))),
+              Offstage(key: ValueKey('off-$k'), child: ExcludeFocus(excluding: true, child: TickerMode(enabled: false, child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: _viewFor(k))))),
           ]);
         }),
       ),

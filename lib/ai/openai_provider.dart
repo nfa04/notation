@@ -36,6 +36,15 @@ class OpenAiConfig {
 
   static const defaultBaseUrl = 'https://api.openai.com/v1';
 
+  /// Whether [uri] may be contacted: `https` anywhere, or `http` only for loopback (`localhost`, `127.0.0.1`, `::1`).
+  static bool isAllowedUrl(Uri uri) {
+    if (uri.host.isEmpty) return false;
+    if (uri.scheme == 'https') return true;
+    if (uri.scheme != 'http') return false;
+    final host = uri.host.toLowerCase();
+    return host == 'localhost' || host == '127.0.0.1' || host == '[::1]' || host == '::1';
+  }
+
   bool get complete => baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
 
   /// The address requests go to.
@@ -307,7 +316,11 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       base = base.substring(0, base.length - 1);
     }
     if (base.endsWith('/chat/completions')) base = base.substring(0, base.length - '/chat/completions'.length);
-    final body = await _get(Uri.parse('$base/models'), {
+    final url = Uri.parse('$base/models');
+    if (!OpenAiConfig.isAllowedUrl(url)) {
+      throw StateError('Refusing non-HTTPS remote OpenAI URL: $url');
+    }
+    final body = await _get(url, {
       'Accept': 'application/json',
       if (key.trim().isNotEmpty) 'Authorization': 'Bearer ${key.trim()}',
     });
@@ -332,14 +345,19 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       save(config.withModel(model), _key);
 
   static Future<String> _dioGet(Uri url, Map<String, String> headers) async {
+    if (!OpenAiConfig.isAllowedUrl(url)) {
+      throw StateError('Refusing non-HTTPS remote OpenAI URL: $url');
+    }
+    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 20), receiveTimeout: const Duration(seconds: 30)));
     try {
-      final r = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 20), receiveTimeout: const Duration(seconds: 30)))
-          .getUri<String>(url, options: Options(headers: headers, responseType: ResponseType.plain, validateStatus: (_) => true));
+      final r = await dio.getUri<String>(url, options: Options(headers: headers, responseType: ResponseType.plain, validateStatus: (_) => true));
       final status = r.statusCode ?? 0;
       if (status < 200 || status >= 300) throw StateError(_explain(status, r.data ?? ''));
       return r.data ?? '';
     } on DioException catch (e) {
       throw StateError(tr('Could not reach {host}: {error}', {'host': url.host, 'error': e.message ?? e.error ?? e.type.name}));
+    } finally {
+      dio.close();
     }
   }
 
@@ -531,6 +549,10 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
             },
         ],
     });
+    final chatUri = config.chatUrl;
+    if (_key.isNotEmpty && !OpenAiConfig.isAllowedUrl(chatUri)) {
+      throw StateError('Refusing to send API key over non-HTTPS remote OpenAI URL: $chatUri');
+    }
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'text/event-stream, application/json',
@@ -624,31 +646,50 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   }
 
   static Stream<String> _dioTransport(Uri url, Map<String, String> headers, String body, AiCancel? cancel) async* {
-    final token = CancelToken();
-    final response = await Dio(BaseOptions(connectTimeout: const Duration(seconds: 20))).postUri<ResponseBody>(
-      url,
-      data: body,
-      cancelToken: token,
-      options: Options(
-        headers: headers,
-        responseType: ResponseType.stream,
-        validateStatus: (_) => true,
-        receiveTimeout: const Duration(minutes: 5),
-        sendTimeout: const Duration(seconds: 30),
-      ),
-    );
-    final stream = response.data!.stream.cast<List<int>>().transform(utf8.decoder);
-    final status = response.statusCode ?? 0;
-    if (status < 200 || status >= 300) {
-      final text = await stream.join();
-      throw _Refused(_explain(status, text), status: status, retryAfter: status == 429 ? _retryAfter(response.headers.value('retry-after'), text) : null);
+    if (!OpenAiConfig.isAllowedUrl(url)) {
+      throw StateError('Refusing non-HTTPS remote OpenAI URL: $url');
     }
-    await for (final chunk in stream) {
-      if (cancel?.cancelled ?? false) {
-        token.cancel();
-        return;
+    if (cancel?.cancelled ?? false) return;
+    final token = CancelToken();
+    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 20)));
+    Timer? watcher;
+    if (cancel != null) {
+      watcher = Timer.periodic(const Duration(milliseconds: 50), (_) {
+        if (cancel.cancelled && !token.isCancelled) token.cancel('cancelled');
+      });
+    }
+    try {
+      final response = await dio.postUri<ResponseBody>(
+        url,
+        data: body,
+        cancelToken: token,
+        options: Options(
+          headers: headers,
+          responseType: ResponseType.stream,
+          validateStatus: (_) => true,
+          receiveTimeout: const Duration(minutes: 5),
+          sendTimeout: const Duration(seconds: 30),
+        ),
+      );
+      final stream = response.data!.stream.cast<List<int>>().transform(utf8.decoder);
+      final status = response.statusCode ?? 0;
+      if (status < 200 || status >= 300) {
+        final text = await stream.join();
+        throw _Refused(_explain(status, text), status: status, retryAfter: status == 429 ? _retryAfter(response.headers.value('retry-after'), text) : null);
       }
-      yield chunk;
+      await for (final chunk in stream) {
+        if (cancel?.cancelled ?? false) {
+          if (!token.isCancelled) token.cancel('cancelled');
+          return;
+        }
+        yield chunk;
+      }
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel && (cancel?.cancelled ?? false)) return;
+      rethrow;
+    } finally {
+      watcher?.cancel();
+      dio.close();
     }
   }
 

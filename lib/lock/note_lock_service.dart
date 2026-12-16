@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../data/note_file_service.dart';
-import '../data/lock_repository.dart' show LockRow;
+import '../data/lock_repository.dart' show LockRepository, LockRow;
 import '../data/note_repository.dart';
 import 'lock_crypto.dart';
 import '../data/app_secure_storage.dart';
@@ -132,7 +131,9 @@ class NoteLockService extends ChangeNotifier {
     try {
       final g = _decodeGuess(await repository.settings.get('$_guessKey$noteId'));
       if (g != null) _guesses.putIfAbsent(noteId, () => g);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('NoteLockService._loadGuess($noteId) failed: $e');
+    }
   }
 
   static ({int failures, DateTime until})? _decodeGuess(String? v) {
@@ -149,8 +150,9 @@ class NoteLockService extends ChangeNotifier {
     _guesses[noteId] = (failures: n, until: until);
     try {
       await repository.settings.set('$_guessKey$noteId', '$n,${until.millisecondsSinceEpoch}');
-    } catch (_) {
+    } catch (e) {
       // (the count still holds for this run)
+      debugPrint('NoteLockService._failed($noteId) failed: $e');
     }
   }
 
@@ -158,7 +160,9 @@ class NoteLockService extends ChangeNotifier {
     if (_guesses.remove(noteId) == null) return;
     try {
       await repository.settings.remove('$_guessKey$noteId');
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('NoteLockService._cleared($noteId) failed: $e');
+    }
   }
 
   /// The data key of each locked note that is open, kept in memory only.
@@ -182,12 +186,11 @@ class NoteLockService extends ChangeNotifier {
   /// deleted), and the waits after wrong secrets are read. A lock made before data keys that was left open is not touched: its copy
   /// may be older than what is in the database, so that is put away when the note is opened with its secret.
   Future<void> startup() async {
-    final gone = await repository.locks.purgeLeftOpen();
+    final gone = await repository.locks.purgeLeftOpen(extraPurge: onSealed);
     for (final e in gone.entries) {
       for (final path in e.value) {
-        await _wipe(path);
+        await LockRepository.wipeFile(path);
       }
-      await onSealed?.call(e.key);
     }
     try {
       final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
@@ -197,12 +200,14 @@ class NoteLockService extends ChangeNotifier {
         if (g != null) _guesses.putIfAbsent(id, () => g);
         _guessesRead.add(id);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('NoteLockService.startup failed reading lock guesses: $e');
+    }
   }
 
   /// Overwrites a file with zeros and deletes it. Flash storage gives no guarantee that the blocks overwritten are the ones that held
   /// the file (it remaps writes), so this only makes the content harder to get back, as `secure_delete` does for the database.
-  static Future<void> wipeFile(String path) => _wipe(path);
+  static Future<void> wipeFile(String path) => LockRepository.wipeFile(path);
 
   /// The sync replaced the lock of [noteId] (or took it off): what this device kept to open the old one is dropped.
   Future<void> lockReplacedBySync(String noteId) async {
@@ -212,34 +217,6 @@ class NoteLockService extends ChangeNotifier {
     _forgetRefresh(noteId);
     repository.locks.unlocked.remove(noteId);
     notifyListeners();
-  }
-
-  static Future<void> _wipe(String path) async {
-    try {
-      final f = File(path);
-      if (!await f.exists()) return;
-      final length = await f.length();
-      final raf = await f.open(mode: FileMode.writeOnly);
-      try {
-        final zeros = Uint8List(math.min(length, 1 << 20));
-        var left = length;
-        while (left > 0) {
-          final n = math.min(left, zeros.length);
-          await raf.writeFrom(zeros, 0, n);
-          left -= n;
-        }
-        await raf.flush();
-      } finally {
-        await raf.close();
-      }
-    } on FileSystemException {
-      // (it could not be overwritten: it is deleted all the same)
-    }
-    try {
-      await File(path).delete();
-    } on FileSystemException {
-      // already gone
-    }
   }
 
   Future<T> _serial<T>(String noteId, Future<T> Function() work) {
@@ -553,12 +530,14 @@ class NoteLockService extends ChangeNotifier {
       await repository.locks.putLock(noteId, lock.copyWith(nonce: sealed.nonce, data: sealed.data, open: true));
       // (cards or quizzes made or answered change no note: it counts as an edit, so that the other devices take the new block)
       if (await repository.locks.study.record(noteId, packed.study)) await repository.locks.touch(noteId);
-      final gone = await repository.locks.purgeContent(noteId);
+      final gone = await repository.locks.purgeContent(
+        noteId,
+        extraPurge: onSealed == null ? null : () => onSealed!(noteId),
+      );
       await repository.locks.markClosed(noteId);
       for (final path in gone) {
-        await _wipe(path);
+        await LockRepository.wipeFile(path);
       }
-      await onSealed?.call(noteId);
       _keys.remove(noteId);
     }
     repository.locks.unlocked.remove(noteId);

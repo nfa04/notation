@@ -576,12 +576,16 @@ class ExtensionService extends ChangeNotifier {
       await target.writeAsString(f.value);
     }
     final before = _installed[manifest.id];
+    final newHosts = before != null && manifest.hosts.any((h) => !before.manifest.hosts.contains(h));
     final installed = InstalledExtension(
       manifest,
       combineScripts(manifest, script, files),
       files: files,
       enabled: (before?.enabled ?? false) && !_revokedBy(fromStore, manifest.id, manifest.version),
-      granted: {if (before != null) ...before.granted.where(manifest.permissions.contains)},
+      granted: {
+        if (before != null)
+          ...before.granted.where((p) => manifest.permissions.contains(p) && !(newHosts && p == ExtensionPermission.network)),
+      },
     );
     _installed[manifest.id] = installed;
     // where it came from decides whether the store's updates are offered for it (a file or a folder is not replaced from a store)

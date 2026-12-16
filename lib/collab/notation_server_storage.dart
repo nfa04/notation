@@ -76,13 +76,15 @@ class NotationServerStorage extends ChangeNotifier {
   /// `/sync/<room>` and `/live/<room>` are there). Null when there is no account.
   String? get signalAddress => _address == null ? null : '${_address!.replaceFirst(RegExp(r'^http', caseSensitive: false), 'ws')}/api';
 
-  /// The token for a WebSocket to [uri] when that is this server's own `/api` (never for another host), else null.
+  /// The token for a WebSocket to [uri] when that is this server's own `/api` (never for another host or a weaker scheme), else null.
   String? tokenFor(Uri uri) {
     final a = _address, t = _token;
     if (a == null || t == null) return null;
     final base = Uri.tryParse(a);
     int portOf(Uri u) => u.hasPort ? u.port : (u.scheme == 'https' || u.scheme == 'wss' ? 443 : 80);
-    if (base == null || uri.host != base.host || portOf(uri) != portOf(base)) return null;
+    if (base == null || (base.scheme != 'https' && base.scheme != 'http')) return null;
+    if (uri.scheme != (base.scheme == 'https' ? 'wss' : 'ws')) return null;
+    if (uri.host != base.host || portOf(uri) != portOf(base)) return null;
     final prefix = base.path.endsWith('/') ? base.path.substring(0, base.path.length - 1) : base.path;
     return uri.path.startsWith('$prefix/api/') ? t : null;
   }
@@ -90,18 +92,17 @@ class NotationServerStorage extends ChangeNotifier {
   /// Whether [address] is the server of the signed-in account.
   bool isSignalAddress(String? server) => server != null && signalAddress != null && server.replaceFirst(RegExp(r'/+$'), '') == signalAddress;
 
-  /// Throws, with words, unless this account can join live rooms of the server: signed in, readable (transparent), and the server says
-  /// it hosts them now (`transparent_rooms` in `/api/info`).
+  /// Throws, with words, unless this account can join live rooms of the server: signed in and the server says
+  /// it hosts live rooms (`transparent_rooms` or `blind_rooms` in `/api/info`).
   Future<void> requireRooms() async {
     final a = _address;
     if (a == null || _token == null) throw ServerException(unavailableReason);
-    if (_mode != 'transparent') throw ServerException(tr('Live sessions on the server need a readable account. The notes of a sealed account are never opened by the server.'));
     final info = await account.info(a);
-    if (!info.hasTransparentRooms) throw ServerException(tr('This server does not host live sessions right now.'));
+    if (!info.hasAnyRooms) throw ServerException(tr('This server does not host live sessions right now.'));
   }
 
   /// Whether the live rooms can be offered (no request: what [requireRooms] checks first).
-  bool get roomsPossible => available && _mode == 'transparent';
+  bool get roomsPossible => available;
 
   Future<void> load() async {
     final s = _settings;
@@ -223,23 +224,55 @@ class ServerFolder implements CloudFolder, ConditionalFolder {
 
   String _fileUrl(String path) => '/file/${_full(path).split('/').map(Uri.encodeComponent).join('/')}';
 
-  CloudFolderException _fail(Response<List<int>> r) => serverFailure(r.statusCode, r.data, retryAfter: r.headers.value('retry-after'));
+  static Duration? _parseRetryAfter(String? header) {
+    if (header == null) return null;
+    final seconds = double.tryParse(header.trim());
+    if (seconds == null || seconds.isNaN || seconds.isInfinite || seconds < 0) return null;
+    return Duration(milliseconds: (seconds * 1000).round());
+  }
+
+  CloudFolderException _fail(Response<List<int>> r) {
+    final header = r.headers.value('retry-after');
+    final base = serverFailure(r.statusCode, r.data, retryAfter: header);
+    final retryAfter = _parseRetryAfter(header);
+    if (retryAfter == null || base is CloudWriteConflict) return base;
+    return CloudFolderException(base.message, base.status, retryAfter);
+  }
 
   Map<String, dynamic> _json(Response<List<int>> r) {
     if (r.statusCode != 200) throw _fail(r);
-    return jsonDecode(utf8.decode(r.data ?? const [])) as Map<String, dynamic>;
+    try {
+      final decoded = jsonDecode(utf8.decode(r.data ?? const [], allowMalformed: true));
+      if (decoded is Map) return decoded.cast<String, dynamic>();
+    } catch (_) {}
+    throw CloudFolderException(tr('The server answered with an error ({code}).', {'code': r.statusCode}), r.statusCode);
   }
 
   @override
   Future<List<String>> list(String dir) async {
     final j = _json(await _send('GET', '/list', query: {'dir': _full(dir)}));
-    return [for (final e in (j['entries'] as List? ?? const []).cast<Map<String, dynamic>>()) e['name'] as String];
+    final entries = j['entries'];
+    if (entries is! List) {
+      throw CloudFolderException(tr('The server answered with an error ({code}).', {'code': 200}), 200);
+    }
+    final out = <String>[];
+    for (final e in entries) {
+      if (e is! Map || e['name'] is! String) {
+        throw CloudFolderException(tr('The server answered with an error ({code}).', {'code': 200}), 200);
+      }
+      out.add(e['name'] as String);
+    }
+    return out;
   }
 
   @override
   Future<Map<String, String>?> stamps(String dir) async {
     final j = _json(await _send('GET', '/stamps', query: {'dir': _full(dir)}));
-    return {for (final e in (j['stamps'] as Map? ?? const {}).entries) '${e.key}': '${e.value}'};
+    final raw = j['stamps'];
+    if (raw is! Map) {
+      throw CloudFolderException(tr('The server answered with an error ({code}).', {'code': 200}), 200);
+    }
+    return {for (final e in raw.entries) '${e.key}': '${e.value}'};
   }
 
   @override

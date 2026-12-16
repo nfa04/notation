@@ -827,15 +827,15 @@ class SyncLibrary {
     for (final t in theirs.tombs) {
       if (t.kind == 'note') {
         final n = myNotes[t.id];
-        if (n != null && Hlc.ms(n.version) <= t.at && _isBusy(t.id)) plan.deferred.add('t:note:${t.id}');
-        if (n != null && Hlc.ms(n.version) <= t.at && !_isBusy(t.id)) {
+        if (n != null && Hlc.compare(Hlc.norm(t.at), n.version) >= 0 && _isBusy(t.id)) plan.deferred.add('t:note:${t.id}');
+        if (n != null && Hlc.compare(Hlc.norm(t.at), n.version) >= 0 && !_isBusy(t.id)) {
           plan.deleteNotes.add(t.id);
           plan.deletedAt['note:${t.id}'] = t.at;
         }
       } else if (t.kind == 'graph') {
         // a graph made again or renamed after it was removed elsewhere is kept (and comes back there)
         final g = myGraphs[t.id];
-        if (g != null && Hlc.ms(g.hlc) <= t.at) {
+        if (g != null && Hlc.compare(Hlc.norm(t.at), g.hlc) >= 0) {
           plan.deleteGraphs.add(t.id);
           plan.deletedAt['graph:${t.id}'] = t.at;
         }
@@ -845,7 +845,7 @@ class SyncLibrary {
         plan.deleteAudio[t.id] = t.at;
       } else if (t.kind == 'folder') {
         final f = myFolders[t.id];
-        if (f != null && Hlc.ms(f.hlc) <= t.at) {
+        if (f != null && Hlc.compare(Hlc.norm(t.at), f.hlc) >= 0) {
           plan.deleteFolders.add(t.id);
           plan.deletedAt['folder:${t.id}'] = t.at;
         }
@@ -854,7 +854,7 @@ class SyncLibrary {
 
     for (final r in theirs.folders) {
       final tomb = myTombs['folder:${r.id}'];
-      if (tomb != null && tomb.at >= Hlc.ms(r.hlc)) continue;
+      if (tomb != null && Hlc.compare(Hlc.norm(tomb.at), r.hlc) >= 0) continue;
       final l = myFolders[r.id];
       if (l == null) {
         plan.folders.add(r.id);
@@ -866,7 +866,7 @@ class SyncLibrary {
 
     for (final r in theirs.allNotes) {
       final tomb = myTombs['note:${r.id}'];
-      if (tomb != null && tomb.at >= Hlc.ms(r.version)) continue;
+      if (tomb != null && Hlc.compare(Hlc.norm(tomb.at), r.version) >= 0) continue;
       if (r.locked && (lazy || !carriesLocks)) continue; // (a browser that is here for a while does not take sealed notes)
       final l = myNotes[r.id];
       if (l == null) {
@@ -889,8 +889,9 @@ class SyncLibrary {
       }
       final b = _newer(marked[r.id], r.marks[me]);
       // newer content is taken - unless what is here grew from it (a clock that is behind); and what grew from what is here is
-      // taken even when its time says otherwise
-      var wantData = r.version != l.version && !l.knows(r.version) && (Hlc.compare(r.version, l.version) > 0 || r.knows(l.version));
+      // taken even when its time says otherwise. Equal clamped HLCs from concurrent edits break ties via [theirWin] so both sides converge.
+      final cmp = Hlc.compare(r.version, l.version);
+      var wantData = r.version != l.version && !l.knows(r.version) && (cmp > 0 || r.knows(l.version) || (cmp == 0 && theirWin));
       // (a lock made by a build that did not move the version: at the same version the locked state wins, so the plain copy goes)
       // (and a lock is never undone by a plain edit it did not grow from: the other device takes the lock whatever the two times say, and
       // keeps its own edit as a plain copy)
@@ -906,7 +907,7 @@ class SyncLibrary {
 
     for (final r in theirs.graphs) {
       final tomb = myTombs['graph:${r.uid}'];
-      if (tomb != null && tomb.at >= Hlc.ms(r.hlc)) continue;
+      if (tomb != null && Hlc.compare(Hlc.norm(tomb.at), r.hlc) >= 0) continue;
       final l = myGraphs[r.uid];
       // the newer is taken as a whole (a graph can be made again, so no copy of the older is kept); of two of the same version the device
       // with the lower id wins, on both sides

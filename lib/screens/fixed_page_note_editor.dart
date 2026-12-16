@@ -1961,7 +1961,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   int _confirmedChanges = 0, _writing = 0;
 
   void _settleSaveState() {
-    if (_writing == 0 && _saveFailures == 0 && _confirmedChanges == _changes) _saveState.value = NoteSaveState.saved;
+    if (mounted && _writing == 0 && _saveFailures == 0 && _confirmedChanges == _changes) _saveState.value = NoteSaveState.saved;
   }
   Future<void> _saveChain = Future.value();
   int? _lastSavedSignature;
@@ -2097,6 +2097,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (old.features != widget.features) {
       old.features?.removeListener(_syncMathCheck);
       widget.features?.addListener(_syncMathCheck);
+    }
+    if (old.extensions != widget.extensions) {
+      old.extensions?.removeListener(_onBrushesChanged);
+      widget.extensions?.addListener(_onBrushesChanged);
     }
     if (old.features != widget.features || old.math != widget.math || old.handwriting != widget.handwriting) _syncMathCheck();
     // the AI was switched off or on while the note is open
@@ -2436,11 +2440,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     pdfs: _pdfFilePath == null ? null : _pdfTable,
     nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
     documentPage: _pdfFilePath == null ? null : _documentPageKept,
-    formValues: _forms.values,
-    strokes: _strokesPerPage,
-    textBoxes: _textBoxesPerPage,
-    highlights: _highlightsPerPage,
-    images: _imagesPerPage,
+    formValues: {for (final e in _forms.values.entries) e.key: List.of(e.value)},
+    strokes: {for (final e in _strokesPerPage.entries) e.key: List.of(e.value)},
+    textBoxes: {
+      for (final e in _textBoxesPerPage.entries) e.key: [for (final b in e.value) b.frozenCopy()],
+    },
+    highlights: {for (final e in _highlightsPerPage.entries) e.key: List.of(e.value)},
+    images: {for (final e in _imagesPerPage.entries) e.key: List.of(e.value)},
   );
 
   /// Cheap fingerprint of everything that is saved, so that UI-only setStates
@@ -2459,7 +2465,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     ..._documentController.attributes.map(
       (a) => a.fingerprint
     ),
+    _pdfFilePath == null ? null : _importedPdfName,
     _pdfFilePath,
+    _pdfFilePath == null ? null : _pdfSha256,
     _pdfTable?.toJsonText(),
     _totalPages,
     _forms.signature,
@@ -2475,22 +2483,43 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           b.id,
           b.layer,
           b.group,
+          b.author,
+          b.chainId,
+          b.chainOrder,
           b.position,
           b.size,
           b.fontSize,
           b.style,
-          b.controller.text,
+          b.text,
           Object.hashAll(
-            b.controller.attributes.map(
+            b.attributes.map(
               (a) => a.fingerprint
             )
           ),
         ),
     for (final e in _highlightsPerPage.entries)
-      for (final h in e.value) Object.hash(e.key, h.rect, h.color, h.commentBox),
+      for (final h in e.value) Object.hash(e.key, h.id, h.rect, h.color, h.commentBox, h.author),
     for (final e in _imagesPerPage.entries)
-      for (final m in e.value) Object.hash(e.key, m.id, m.layer, m.group, m.position, m.size),
+      for (final m in e.value) Object.hash(e.key, m.id, m.path, m.layer, m.group, m.author, m.position, m.size),
   ]);
+
+  @visibleForTesting
+  int debugSignature() => _signature();
+
+  @visibleForTesting
+  NoteData debugSnapshot() => _snapshot();
+
+  @visibleForTesting
+  Map<int, List<DrawingStroke>> get debugStrokesPerPage => _strokesPerPage;
+
+  @visibleForTesting
+  Map<int, List<TextBoxWidgetModel>> get debugTextBoxesPerPage => _textBoxesPerPage;
+
+  @visibleForTesting
+  Map<int, List<PdfHighlight>> get debugHighlightsPerPage => _highlightsPerPage;
+
+  @visibleForTesting
+  Map<int, List<ImageItem>> get debugImagesPerPage => _imagesPerPage;
 
   Future<void> _saveNow() {
     final sig = _signature();
@@ -2507,7 +2536,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       return _saveChain;
     }
     _writing++;
-    _saveState.value = NoteSaveState.saving;
+    if (mounted) _saveState.value = NoteSaveState.saving;
     _lastSavedSignature = sig;
     final note = _snapshot();
     // one save at a time, in order
@@ -2526,7 +2555,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           _lastSavedSignature = null; // try again on the next change
           debugPrint('saving note failed: $e');
           _writing--;
-          _saveState.value = NoteSaveState.failed;
+          if (mounted) _saveState.value = NoteSaveState.failed;
           _saveFailed(e);
         });
   }
@@ -2633,6 +2662,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _metaTimer?.cancel();
     _undoTick.dispose();
     _penDownNote.dispose();
+    _gapGuide.dispose();
     for (final n in _inkRevisions.values) {
       n.dispose();
     }
@@ -2692,6 +2722,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       _readPieces.dispose();
       _sheetsNear.dispose();
     });
+    _forms.dispose();
+    _saveState.dispose();
     super.dispose();
   }
 

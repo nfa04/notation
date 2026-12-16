@@ -31,22 +31,84 @@ bool isPrivateAddress(InternetAddress a) {
       (r[0] == 192 && r[1] == 168);
 }
 
-/// Throws if the host of [url] is, or names, an address of this device or of a private network.
-Future<void> checkPublicHost(Uri url, {Future<List<InternetAddress>> Function(String host)? lookup}) async {
-  final host = url.host.toLowerCase();
-  final refuse = StateError(tr('Pages on this device or in a private network cannot be saved.'));
-  if (host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) throw refuse;
-  final literal = InternetAddress.tryParse(host);
+/// Turns a name into addresses (the system's lookup unless a test brings its own).
+typedef HostResolver = Future<List<InternetAddress>> Function(String host);
+
+/// Opens a connection to one address (a test records which one instead of connecting).
+typedef AddressConnector = Future<ConnectionTask<Socket>> Function(InternetAddress address, int port);
+
+const _privateHostMessage = 'Pages on this device or in a private network cannot be saved.';
+const _unreachableHostMessage = 'The server could not be reached. Check the internet connection and try again.';
+
+/// Resolves [host] (or parses it when it is an IP literal) and returns the public address to connect to.
+/// Fails closed on any private/local address, empty result, or lookup failure ([SocketException]).
+Future<InternetAddress> resolvePublicAddress(String host, {HostResolver? resolve}) async {
+  final name = host.toLowerCase();
+  final refuse = StateError(tr(_privateHostMessage));
+  if (name.isEmpty || name == 'localhost' || name.endsWith('.localhost') || name.endsWith('.local') || name.endsWith('.internal')) {
+    throw refuse;
+  }
+  final literal = InternetAddress.tryParse(name);
   if (literal != null) {
     if (isPrivateAddress(literal)) throw refuse;
-    return;
+    return literal;
   }
-  if (kIsWeb) return; // (a browser makes the request, and has its own rules)
   final List<InternetAddress> found;
   try {
-    found = await (lookup ?? InternetAddress.lookup)(host);
+    found = await (resolve ?? InternetAddress.lookup)(name);
   } on SocketException {
-    return; // (the request itself will say that the name is not found)
+    throw StateError(tr(_unreachableHostMessage));
+  }
+  if (found.isEmpty) {
+    throw StateError(tr(_unreachableHostMessage));
   }
   if (found.any(isPrivateAddress)) throw refuse;
+  return found.first;
+}
+
+/// Throws [StateError] if the host of [url] is, or names, an address of this device or of a private network, or cannot be resolved.
+Future<void> checkPublicHost(Uri url, {HostResolver? lookup}) async {
+  if (kIsWeb) {
+    final host = url.host.toLowerCase();
+    final refuse = StateError(tr(_privateHostMessage));
+    if (host.isEmpty || host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) throw refuse;
+    final literal = InternetAddress.tryParse(host);
+    if (literal != null && isPrivateAddress(literal)) throw refuse;
+    return; // (a browser makes the request, and has its own rules)
+  }
+  await resolvePublicAddress(url.host, resolve: lookup);
+}
+
+/// A connection factory that validates [url.host] once per connection and connects directly to the validated public address,
+/// securing HTTPS sockets with the original host for SNI and certificate verification.
+Future<ConnectionTask<Socket>> Function(Uri, String?, int?) publicConnectionFactory({
+  HostResolver? resolve,
+  AddressConnector? connect,
+  SecurityContext? context,
+}) {
+  return (Uri url, String? proxyHost, int? proxyPort) async {
+    if (proxyHost != null) throw StateError(tr(_privateHostMessage));
+    final address = await resolvePublicAddress(url.host, resolve: resolve);
+    final secure = url.scheme == 'https';
+    final port = url.hasPort ? url.port : (secure ? 443 : 80);
+    final task = await (connect ?? Socket.startConnect)(address, port);
+    if (!secure) return task;
+    return ConnectionTask.fromSocket(
+      task.socket.then<Socket>((raw) => SecureSocket.secure(raw, host: url.host, context: context)),
+      task.cancel,
+    );
+  };
+}
+
+/// An [HttpClient] that resolves and validates hosts once per connection, connects directly to the validated public IP,
+/// and bypasses any system proxy (`DIRECT`).
+HttpClient publicPinnedHttpClient({
+  HostResolver? resolve,
+  AddressConnector? connect,
+  SecurityContext? context,
+}) {
+  return HttpClient()
+    ..autoUncompress = true
+    ..findProxy = ((_) => 'DIRECT')
+    ..connectionFactory = publicConnectionFactory(resolve: resolve, connect: connect, context: context);
 }

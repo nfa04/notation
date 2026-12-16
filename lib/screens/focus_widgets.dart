@@ -129,9 +129,9 @@ Future<void> showFocusSettings(BuildContext context, FocusService focus) async {
       builder: (context, set) {
         Widget row(String key, String label, int value, void Function(int) change, int step) => Row(children: [
               Expanded(child: Text.verbatim(label)),
-              IconButton(key: ValueKey('$key-less'), icon: const Icon(Symbols.remove), onPressed: () => set(() => change(value - step))),
+              IconButton(key: ValueKey('$key-less'), tooltip: tr('Decrease'), icon: const Icon(Symbols.remove), onPressed: () => set(() => change(value - step))),
               SizedBox(width: 32, child: Text.verbatim('$value', textAlign: TextAlign.center)),
-              IconButton(key: ValueKey('$key-more'), icon: const Icon(Symbols.add), onPressed: () => set(() => change(value + step))),
+              IconButton(key: ValueKey('$key-more'), tooltip: tr('Increase'), icon: const Icon(Symbols.add), onPressed: () => set(() => change(value + step))),
             ]);
         return PlatformAlertDialog(
           title: const Text('Focus timer'),

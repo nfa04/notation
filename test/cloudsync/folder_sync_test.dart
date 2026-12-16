@@ -44,7 +44,7 @@ void main() {
     await deleteTree(root);
   });
 
-  FolderSync syncOf(Device d, {bool encrypted = true, MemoryCloudFolder? folder}) => FolderSync(
+  FolderSync syncOf(Device d, {bool encrypted = true, bool allowPlainFallback = false, MemoryCloudFolder? folder}) => FolderSync(
         folder: folder ?? cloud,
         library: d.library,
         book: d.book,
@@ -53,10 +53,11 @@ void main() {
         deviceName: d.name,
         key: secret.cloudKey,
         encrypted: encrypted,
+        allowPlainFallback: allowPlainFallback,
       );
 
-  Future<FolderSyncResult> run(Device d, {bool encrypted = true}) async {
-    final r = await syncOf(d, encrypted: encrypted).run();
+  Future<FolderSyncResult> run(Device d, {bool encrypted = true, bool allowPlainFallback = false}) async {
+    final r = await syncOf(d, encrypted: encrypted, allowPlainFallback: allowPlainFallback).run();
     expect(r.problems, isEmpty);
     return r;
   }
@@ -369,19 +370,86 @@ void main() {
     expect(await b.text(onA), 'plain text qwerty');
   });
 
-  test('a device reads the other kind of files too; switching the kind rewrites the files and removes the old ones', () async {
+  test('a device reads the other kind of files too when migration fallback is enabled; switching the kind rewrites the files and removes the old ones', () async {
     final onA = await a.note('Switch', 'before the switch');
     await run(a, encrypted: false);
-    await run(b, encrypted: true); // (the tablet seals, the laptop does not: it still reads)
+    await run(b, encrypted: true, allowPlainFallback: true); // (the tablet seals, the laptop does not: migration reads plain)
     expect(await b.text(onA), 'before the switch');
 
     await Future<void>.delayed(const Duration(milliseconds: 3));
     await a.edit(onA, 'after the switch');
-    await run(a, encrypted: true);
+    await run(a, encrypted: true, allowPlainFallback: true);
     expect(cloud.files.keys.where((p) => p.contains('d-${a.identity.id}')), isEmpty); // the plain files of the laptop are gone
     expect(anyFileHolds('after the switch'), isFalse);
     await run(b, encrypted: true);
     expect(await b.text(onA), 'after the switch');
+  });
+
+  test('encrypted: refuses an attacker-injected plaintext manifest when the encrypted manifest is deleted', () async {
+    await a.note('Legit', 'legit text');
+    await run(a, encrypted: true);
+    final encManifest = '${FolderSync.directory(secret.cloudKey, a.identity.id, true)}/m';
+    expect(cloud.files.containsKey(encManifest), isTrue);
+    cloud.files.remove(encManifest);
+
+    final plainDir = FolderSync.directory(secret.cloudKey, a.identity.id, false);
+    final stranger = await Device.create('Stranger', root);
+    addTearDown(stranger.db.close);
+    cloud.files['$plainDir/manifest.json'] = Uint8List.fromList(utf8.encode(jsonEncode({
+      'v': FolderSync.formatVersion,
+      'device': a.identity.id,
+      'name': 'Laptop',
+      'devices': [PairedDevice(id: stranger.identity.id, name: 'Stranger', publicKey: stranger.identity.publicKey, addedAt: 9).toJson()],
+      'm': {
+        'folders': [],
+        'notes': [
+          {'id': 'injected', 'v': DateTime.now().millisecondsSinceEpoch, 'c': 1, 'f': null, 'star': false, 'del': null},
+        ],
+        'settings': [],
+        'tombs': [],
+      },
+      'notes': {'injected': 'n/injected'},
+      'images': {},
+    })));
+    cloud.files['$plainDir/n/injected'] = (await a.library.noteBytes((await a.repo.listNotes()).first.id))!;
+
+    final r = await syncOf(b, encrypted: true).run();
+    expect(r.problems, isEmpty);
+    expect((await b.repo.listNotes()).where((n) => n.id == 'injected'), isEmpty);
+    expect(b.book.find(stranger.identity.id), isNull);
+  });
+
+  test('encrypted shared layout: refuses a rooted manifest sealed without AAD binding', () async {
+    await a.note('Legit', 'legit text');
+    await FolderSync(
+      folder: cloud,
+      library: a.library,
+      book: a.book,
+      settings: a.settings,
+      deviceId: a.identity.id,
+      deviceName: a.name,
+      key: secret.cloudKey,
+      encrypted: true,
+      layout: FolderLayout.shared,
+    ).run();
+    final manifestPath = '${FolderSync.syncDir}/${FolderSync.directory(secret.cloudKey, a.identity.id, true)}/m';
+    final raw = cloud.files[manifestPath]!;
+    final plain = await openApart(secret.cloudKey, raw, aad: utf8.encode('notation-cloud-file-v1|$manifestPath'));
+    cloud.files[manifestPath] = await sealApart(secret.cloudKey, plain); // stripped AAD
+
+    final r = await FolderSync(
+      folder: cloud,
+      library: b.library,
+      book: b.book,
+      settings: b.settings,
+      deviceId: b.identity.id,
+      deviceName: b.name,
+      key: secret.cloudKey,
+      encrypted: true,
+      layout: FolderLayout.shared,
+    ).run();
+    expect(r.problems, isNotEmpty);
+    expect(await b.repo.listNotes(), isEmpty);
   });
 
   test('a note changed on both devices is kept twice; nothing is lost and a second round changes nothing', () async {

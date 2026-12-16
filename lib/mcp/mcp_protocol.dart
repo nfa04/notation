@@ -46,11 +46,27 @@ class McpTool {
   /// What a call is about, in the person's words (the title of the note, the name of the folder), for the card that asks; null: unknown.
   final Future<String?> Function(Map<String, Object?> args)? target;
 
-  const McpTool({required this.name, required this.description, required this.inputSchema, bool changes = false, bool destructive = false, McpKind? kind, this.target, required this.run})
-      : kind = kind ?? (destructive ? McpKind.destructive : (changes ? McpKind.write : McpKind.read));
+  /// Checked before any approval prompt is shown (throws [McpToolError] to reject early).
+  final Future<void> Function(Map<String, Object?> args)? guard;
 
-  McpTool withKind(McpKind kind, {Future<String?> Function(Map<String, Object?> args)? target}) =>
-      McpTool(name: name, description: description, inputSchema: inputSchema, kind: kind, target: target ?? this.target, run: run);
+  const McpTool({
+    required this.name,
+    required this.description,
+    required this.inputSchema,
+    bool changes = false,
+    bool destructive = false,
+    McpKind? kind,
+    this.target,
+    this.guard,
+    required this.run,
+  }) : kind = kind ?? (destructive ? McpKind.destructive : (changes ? McpKind.write : McpKind.read));
+
+  McpTool withKind(
+    McpKind kind, {
+    Future<String?> Function(Map<String, Object?> args)? target,
+    Future<void> Function(Map<String, Object?> args)? guard,
+  }) =>
+      McpTool(name: name, description: description, inputSchema: inputSchema, kind: kind, target: target ?? this.target, guard: guard ?? this.guard, run: run);
 
   Map<String, Object?> toJson() => {
         'name': name,
@@ -255,16 +271,15 @@ class McpProtocol {
     return _error(id, -32601, 'Method not found: $method', status: modern ? 404 : 200);
   }
 
-  /// Who is calling: a key for what is kept about it, and the name to show the person. An agent that began with `initialize` has a session
-  /// (and a name); one of the stateless revision may say its name in `_meta`; any other is an unnamed agent (all of them one, then).
-  ({String key, String name}) _clientOf(McpHeaders headers, Map<String, Object?> meta) {
+  /// Who is calling: a key for what is kept about it, the name to show the person, and whether it has a verified `initialize` session.
+  ({String key, String name, bool hasSession}) _clientOf(McpHeaders headers, Map<String, Object?> meta) {
     final session = headers.session;
     final named = session == null ? null : _sessions[session];
-    if (named != null) return (key: session!, name: named);
+    if (named != null) return (key: session!, name: named, hasSession: true);
     final info = meta['io.modelcontextprotocol/clientInfo'];
     final who = info is Map && info['name'] is String && (info['name'] as String).trim().isNotEmpty ? (info['name'] as String).trim() : null;
-    if (who != null) return (key: 'name:$who', name: who);
-    return (key: 'unnamed', name: 'An agent');
+    if (who != null) return (key: 'name:$who', name: who, hasSession: false);
+    return (key: 'unnamed', name: 'An agent', hasSession: false);
   }
 
   /// Null when the call may go ahead; otherwise what the agent is told (too fast, or the person said no).
@@ -275,12 +290,15 @@ class McpProtocol {
       final seconds = (wait.inMilliseconds / 1000).ceil();
       return 'Slow down: ${client.name} has made too many ${tool.destructive ? 'deleting' : 'changing'} calls in a minute. Wait about $seconds seconds and try again.';
     }
+    if (tool.guard != null) await tool.guard!(args);
     if (!tool.destructive || allowDeletions() || _trusted.contains(client.key)) return null;
     final asker = approver;
     if (asker == null) return 'This needs the person\'s approval, and Notation has no window to ask in right now. Nothing was changed.';
     String? target;
     try {
       target = await tool.target?.call(args);
+    } on McpToolError {
+      rethrow;
     } catch (_) {
       // (a card without the name of the thing is better than none)
     }
@@ -291,7 +309,7 @@ class McpProtocol {
       decision = McpDecision.deny;
     }
     if (decision == McpDecision.deny) return 'The person did not allow ${tool.name}${target == null ? '' : ' on "$target"'} (denied, or no answer in time). Nothing was changed. Do not try again unless the person asks for it.';
-    if (decision == McpDecision.forClient) _trusted.add(client.key);
+    if (decision == McpDecision.forClient && client.hasSession) _trusted.add(client.key);
     return null;
   }
 

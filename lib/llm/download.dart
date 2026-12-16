@@ -36,11 +36,17 @@ Future<void> downloadToFile(String url, String path, [void Function(double)? pro
     } on DioException catch (e) {
       if (refused != null && e.error is HandshakeException) throw HandshakeException('${(e.error as HandshakeException).message}\nThe certificate was refused: $refused');
       rethrow;
+    } finally {
+      dio.close();
     }
     return;
   }
   final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 20), receiveTimeout: const Duration(hours: 1)));
-  final r = await dio.get<List<int>>(url, options: Options(responseType: ResponseType.bytes), onReceiveProgress: onProgress);
-  final data = r.data ?? const <int>[];
-  await File(path).writeAsBytes(data is Uint8List ? data : Uint8List.fromList(data), flush: true);
+  try {
+    final r = await dio.get<List<int>>(url, options: Options(responseType: ResponseType.bytes), onReceiveProgress: onProgress);
+    final data = r.data ?? const <int>[];
+    await File(path).writeAsBytes(data is Uint8List ? data : Uint8List.fromList(data), flush: true);
+  } finally {
+    dio.close();
+  }
 }

@@ -163,7 +163,10 @@ class _SearchViewState extends State<SearchView> {
       _failure = null;
     });
     try {
-      final allowed = {for (final s in _filter.apply(await _allSources(), _notes, _folders, tagsOfNotes: _tagsOfNotes)) s.noteId};
+      final allowed = {
+        for (final n in _notes.values)
+          if (_filter.allowsNote(n, _folders, noteTags: _tagsOfNotes[n.id] ?? const {})) n.id,
+      };
       final r = await knowledge.retrieve(text, notes: 12, passages: 36);
       if (_gone || turn != _asked) return;
       // (it always names the closest notes, however far off: only those about as close as the best are shown)
@@ -629,10 +632,22 @@ class _SearchViewState extends State<SearchView> {
           ),
         if (_failure != null) Padding(padding: const EdgeInsets.all(16), child: Text.verbatim(_failure!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         Expanded(
-          child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-            if (_query.isEmpty && _recent.isNotEmpty) _recentList(),
-            if (_meaning) ..._meaningCards() else for (final id in order) _noteCard(id, byNote[id]!, r!.countByNote[id] ?? 0),
-          ]),
+          child: () {
+            final hasRecent = _query.isEmpty && _recent.isNotEmpty;
+            final meaningCards = _meaning ? _meaningCards() : const <Widget>[];
+            final head = hasRecent ? 1 : 0;
+            return ListView.builder(
+              padding: const EdgeInsets.only(bottom: 24),
+              itemCount: head + (_meaning ? meaningCards.length : order.length),
+              itemBuilder: (context, index) {
+                if (hasRecent && index == 0) return _recentList();
+                final i = index - head;
+                if (_meaning) return meaningCards[i];
+                final id = order[i];
+                return _noteCard(id, byNote[id]!, r!.countByNote[id] ?? 0);
+              },
+            );
+          }(),
         ),
       ]),
     );

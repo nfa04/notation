@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../data/lock_repository.dart' show LockRepository;
 import '../data/note_repository.dart';
 import '../export/widget_pictures.dart';
 import '../markdown/document_images.dart';
@@ -426,6 +427,33 @@ class NotePreviews {
       ..clear()
       ..add(file.path);
     return file;
+  }
+
+  /// Removes (and by default zero-overwrites) every preview picture of [noteId].
+  static Future<void> forget(
+    String noteId, {
+    required Future<Directory> Function() supportDirectory,
+    bool wipe = true,
+  }) async {
+    final support = await supportDirectory();
+    final dir = Directory(p.join(support.path, kIsWeb ? 'previews-2' : 'previews'));
+    if (!await dir.exists()) return;
+    await for (final f in dir.list(followLinks: false)) {
+      if (f is! File) continue;
+      final name = p.basename(f.path);
+      final end = name.lastIndexOf('-');
+      if (end > 0 && name.substring(0, end) == noteId && name.endsWith('.png')) {
+        if (wipe) {
+          await LockRepository.wipeFile(f.path);
+        } else {
+          try {
+            await f.delete();
+          } on FileSystemException {
+            // already gone
+          }
+        }
+      }
+    }
   }
 
   /// Removes the pictures of notes that no longer exist.

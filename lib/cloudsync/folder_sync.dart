@@ -177,6 +177,9 @@ class FolderSync {
   final Uint8List key;
   final bool encrypted;
 
+  /// Whether an encrypted sync may read a legacy unencrypted (`manifest.json`) manifest from another device (for one-time migration only).
+  final bool allowPlainFallback;
+
   /// What went wrong for single files in the run (a note that would not upload, one that would not be taken in): the run goes on
   /// with the rest, since one bad file must not keep every other change from travelling.
   final List<String> _problems = [];
@@ -213,6 +216,7 @@ class FolderSync {
     required this.deviceName,
     required this.key,
     required this.encrypted,
+    this.allowPlainFallback = false,
     this.place = '',
     this.parallel = 4,
     this.devicesByNewest = true,
@@ -389,18 +393,19 @@ class FolderSync {
   /// The file as it was meant: from the directory of a device that seals ([sealed]) it must open with the key of the profile - one
   /// that does not was not written by a device of the profile (anyone who reaches the folder can put files there) and is refused;
   /// from a plain directory it is taken as it is.
-  Future<Uint8List> _unwrap(Uint8List bytes, String path, {required bool sealed}) async {
+  Future<Uint8List> _unwrap(Uint8List bytes, String path, {required bool sealed, bool allowUnbound = true}) async {
     if (!sealed) return bytes;
     try {
       return await openApart(key, bytes, aad: _placeOf(path));
     } catch (_) {
       // (files written before they were tied to their place open without; the next time they are written they are tied)
     }
-    try {
-      return await openApart(key, bytes);
-    } catch (_) {
-      throw StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
+    if (allowUnbound) {
+      try {
+        return await openApart(key, bytes);
+      } catch (_) {}
     }
+    throw StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
   }
 
   // ---- a run
@@ -586,21 +591,38 @@ class FolderSync {
   }
 
   Future<_Theirs?> _readManifest(String id, {List<bool>? kinds}) async {
-    for (final enc in kinds ?? (plainOnly ? [false] : [encrypted, !encrypted])) {
+    for (final enc in kinds ?? (plainOnly ? [false] : (encrypted ? (allowPlainFallback ? [true, false] : [true]) : [false, true]))) {
       // (the shared layout: where it keeps its manifest now, then where the apps before it did - a device that did not move yet)
       for (final moved in _shared ? [true, false] : [false]) {
         final dir = moved ? _dirOfDevice(id, enc) : dirOf(id, encrypted: enc);
-        final raw = await folder.read('$dir/${_manifestName(enc)}');
+        final manifestPath = '$dir/${_manifestName(enc)}';
+        final raw = await folder.read(manifestPath);
         if (raw == null) continue;
         final Map<String, Object?> json;
+        var bound = true;
         try {
-          json = (jsonDecode(utf8.decode(await unpackMessage(await _unwrap(raw, '$dir/${_manifestName(enc)}', sealed: enc,)))) as Map).cast<String, Object?>();
+          Uint8List unwrapped;
+          if (!enc) {
+            unwrapped = raw;
+          } else {
+            try {
+              unwrapped = await _unwrap(raw, manifestPath, sealed: true, allowUnbound: false);
+            } catch (_) {
+              if (moved) rethrow;
+              bound = false;
+              unwrapped = await _unwrap(raw, manifestPath, sealed: true, allowUnbound: true);
+            }
+          }
+          json = (jsonDecode(utf8.decode(await unpackMessage(unwrapped))) as Map).cast<String, Object?>();
         } catch (_) {
           throw StateError(tr('The manifest of the device {dir} cannot be read (is it from another profile?).', {'dir': dir}));
         }
         if (_shared && !moved && json['v'] == sharedFormatVersion && json['moved'] != null) continue; // (what a device that moved leaves for older apps to read: no manifest)
         final v = json['v'];
         if (v != formatVersion && v != blobFormatVersion && !(moved && _shared && v == sharedFormatVersion)) throw StateError(tr('The other device writes a newer kind of sync files: update the app.'));
+        if (enc && !bound && v is int && v >= sharedFormatVersion) {
+          throw StateError(tr('The manifest of the device {dir} cannot be read (is it from another profile?).', {'dir': dir}));
+        }
         final rooted = v == sharedFormatVersion;
       final manifest = SyncManifest.fromJson(json['m'] as Map);
       // (a manifest older than one seen before is refused: only for sealed files, which the profile's devices wrote; plain ones are not trusted anyway)

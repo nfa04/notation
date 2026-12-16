@@ -174,6 +174,7 @@ class _GraphViewState extends State<GraphView> {
   late final _editor = GraphEditor(widget.service, reread: _read);
   final _controller = TransformationController();
   Size? _fittedFor;
+  final Map<String, TextPainter> _labelCache = {};
 
   /// What the graph in front is compared with (and what differs), or null. Belongs to the graph [graphId] as it was when it was set.
   ({String name, GraphDiff diff, int graphId, KnowledgeGraph now})? _compare;
@@ -264,6 +265,10 @@ class _GraphViewState extends State<GraphView> {
     _editor.dispose();
     _search.dispose();
     _controller.dispose();
+    for (final tp in _labelCache.values) {
+      tp.dispose();
+    }
+    _labelCache.clear();
     super.dispose();
   }
 
@@ -1687,7 +1692,7 @@ _graphMenu(g),
                     RepaintBoundary(
                       child: CustomPaint(
                         size: size,
-                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom),
+                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, viewport: box.biggest, labels: _labelCache, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom),
                       ),
                     ),
                     ..._nodeItems(g, Offset(minX, minY)),
@@ -1943,18 +1948,23 @@ class _GraphPainter extends CustomPainter {
   final int moves;
   final ({Offset from, Offset to})? line;
   final String? linkFrom;
+  final Size viewport;
+  final Map<String, TextPainter> labels;
 
-  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom}) : super(repaint: controller);
-
-  static final _labels = <String, TextPainter>{};
+  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {required this.viewport, required this.labels, this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom}) : super(repaint: controller);
 
   /// The nodes from the biggest to the smallest, worked out once per graph (the painter is made again at every change, and paints at every pan).
   static final _importance = Expando<List<int>>();
 
   TextPainter _label(String text, double size, Color color, {bool bold = false}) {
     final key = '$text|${size.round()}|${color.toARGB32()}|$bold';
-    return _labels.putIfAbsent(key, () {
-      if (_labels.length > 800) _labels.clear();
+    return labels.putIfAbsent(key, () {
+      if (labels.length >= 800) {
+        for (final tp in labels.values) {
+          tp.dispose();
+        }
+        labels.clear();
+      }
       return TextPainter(
         text: TextSpan(
           text: text,
@@ -1970,6 +1980,13 @@ class _GraphPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final scale = controller.value.getMaxScaleOnAxis();
+    Rect? vis;
+    if (!viewport.isEmpty) {
+      final inv = Matrix4.tryInvert(controller.value);
+      if (inv != null) {
+        vis = MatrixUtils.transformRect(inv, Offset.zero & viewport).shift(origin).inflate(48 / math.max(scale, 0.35));
+      }
+    }
     canvas.translate(-origin.dx, -origin.dy);
     final dim = lit != null;
     bool on(int i) => !dim || lit!.contains(i);
@@ -1980,6 +1997,7 @@ class _GraphPainter extends CustomPainter {
     for (final e in filtered.edges) {
       if (e.kind == GraphEdgeKind.similar && e.weight < minWeight) continue;
       final a = graph.nodes[e.a], b = graph.nodes[e.b];
+      if (vis != null && (math.max(a.x, b.x) < vis.left || math.min(a.x, b.x) > vis.right || math.max(a.y, b.y) < vis.top || math.min(a.y, b.y) > vis.bottom)) continue;
       final active = on(e.a) && on(e.b);
       final touches = selected != null && (e.a == selected || e.b == selected);
       var color = switch (e.kind) {
@@ -2002,9 +2020,11 @@ class _GraphPainter extends CustomPainter {
     for (var i = 0; i < graph.nodes.length; i++) {
       if (!filtered.shows(i)) continue;
       final n = graph.nodes[i];
+      final r = 5.0 * n.size;
+      final pad = r + 6 / math.max(scale, 0.5);
+      if (vis != null && (n.x + pad < vis.left || n.x - pad > vis.right || n.y + pad < vis.top || n.y - pad > vis.bottom)) continue;
       final base = tint?[n.cluster] ?? _clusterColor(n.cluster, brightness);
       fill.color = on(i) && !(faded?.contains(n.cluster) ?? false) ? base : base.withValues(alpha: 0.18);
-      final r = 5.0 * n.size;
       final p = Offset(n.x, n.y);
       if (n.kind == GraphNodeKind.topic) {
         canvas.drawCircle(p, r, fill);
@@ -2056,16 +2076,31 @@ class _GraphPainter extends CustomPainter {
 
     // labels at a size that does not change with the zoom; few when far away
     final fontSize = 12 / math.max(scale, 0.35);
+    final cachedSize = fontSize > 18 ? 24.0 : 12.0;
+    final textScale = fontSize / cachedSize;
     final labelled = <Rect>[];
     void label(int i, {bool bold = false, bool force = false}) {
       final n = graph.nodes[i];
       if (n.label.isEmpty) return;
-      final tp = _label(n.label, fontSize, on(i) ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.25), bold: bold);
-      final at = Offset(n.x + 5.0 * n.size + 2, n.y - tp.height / 2);
-      final rect = (at & tp.size).inflate(2);
+      final lx = n.x + 5.0 * n.size + 2;
+      if (vis != null && (lx + fontSize * 14 < vis.left || lx > vis.right || n.y + fontSize * 2 < vis.top || n.y - fontSize * 2 > vis.bottom)) return;
+      final tp = _label(n.label, cachedSize, on(i) ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.25), bold: bold);
+      final w = tp.width * textScale;
+      final h = tp.height * textScale;
+      final at = Offset(lx, n.y - h / 2);
+      final rect = Rect.fromLTWH(at.dx, at.dy, w, h).inflate(2);
+      if (vis != null && !vis.overlaps(rect)) return;
       if (!force && labelled.any(rect.overlaps)) return;
       labelled.add(rect);
-      tp.paint(canvas, at);
+      if (textScale == 1.0) {
+        tp.paint(canvas, at);
+      } else {
+        canvas.save();
+        canvas.translate(at.dx, at.dy);
+        canvas.scale(textScale, textScale);
+        tp.paint(canvas, Offset.zero);
+        canvas.restore();
+      }
     }
 
     final byImportance = _importance[graph] ??= ([for (var i = 0; i < graph.nodes.length; i++) i]..sort((a, b) => graph.nodes[b].size.compareTo(graph.nodes[a].size)));
@@ -2078,5 +2113,5 @@ class _GraphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom;
+  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom;
 }

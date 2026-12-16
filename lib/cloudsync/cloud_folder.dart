@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show Random, min;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -64,7 +65,10 @@ class CloudFolderException implements Exception {
   /// The HTTP status of the answer, when there was one.
   final int? status;
 
-  const CloudFolderException(this.message, [this.status]);
+  /// How long the service asked to wait before trying again (`Retry-After`).
+  final Duration? retryAfter;
+
+  const CloudFolderException(this.message, [this.status, this.retryAfter]);
 
   /// Whether trying again may help: the service is busy or had a hiccup, not "no" (login, full, not allowed).
   bool get transient => const {408, 429, 500, 502, 503, 504}.contains(status);
@@ -87,10 +91,21 @@ class CloudAccountMissing extends CloudFolderException {
 /// A folder that tries again when the service is busy or the connection hiccups (a big sync is many small requests, and a service
 /// that answers "slow down" or a connection that drops for a second should not end it). Gives up after the [delays] have passed.
 class RetryingFolder implements CloudFolder, ConditionalFolder {
+  static final Random _defaultRandom = Random();
+  static const _maxRetryAfter = Duration(seconds: 60);
+
   final CloudFolder inner;
   final List<Duration> delays;
+  final Random? _random;
+  final Future<void> Function(Duration)? _sleep;
 
-  const RetryingFolder(this.inner, {this.delays = const [Duration(seconds: 1), Duration(seconds: 4), Duration(seconds: 10)]});
+  const RetryingFolder(
+    this.inner, {
+    this.delays = const [Duration(seconds: 1), Duration(seconds: 4), Duration(seconds: 10)],
+    Random? random,
+    Future<void> Function(Duration)? sleep,
+  })  : _random = random,
+        _sleep = sleep;
 
   @override
   String get label => inner.label;
@@ -107,13 +122,26 @@ class RetryingFolder implements CloudFolder, ConditionalFolder {
     return e is TimeoutException;
   }
 
+  Duration _delayFor(Object e, int attempt) {
+    if (e is CloudFolderException && e.retryAfter != null) {
+      final ms = e.retryAfter!.inMilliseconds;
+      if (ms <= 0) return Duration.zero;
+      return Duration(milliseconds: min(ms, _maxRetryAfter.inMilliseconds));
+    }
+    final capMs = delays[attempt].inMilliseconds;
+    if (capMs <= 0) return Duration.zero;
+    final half = capMs ~/ 2;
+    final r = _random ?? _defaultRandom;
+    return Duration(milliseconds: half + r.nextInt(capMs - half + 1));
+  }
+
   Future<T> _try<T>(Future<T> Function() job) async {
     for (var i = 0;; i++) {
       try {
         return await job();
       } catch (e) {
         if (i >= delays.length || !_again(e)) rethrow;
-        await Future<void>.delayed(delays[i]);
+        await (_sleep ?? Future<void>.delayed)(_delayFor(e, i));
       }
     }
   }

@@ -54,6 +54,8 @@ void endTemporary() {
   } catch (_) {}
 }
 
+const _fallbackDatabases = ['notation-files', 'notes.db', 'sqflite_databases'];
+
 Future<void> wipeEndedTemporarySession() async {
   try {
     if (_local(_kMarked) != '1') return;
@@ -61,25 +63,55 @@ Future<void> wipeEndedTemporarySession() async {
   } catch (_) {
     return;
   }
+  var allDeleted = true;
   try {
-    final databases = await web.window.indexedDB.databases().toDart;
-    for (final d in databases.toDart) {
-      final name = d.name;
-      final done = Completer<void>();
-      final request = web.window.indexedDB.deleteDatabase(name);
-      request.onsuccess = ((web.Event _) => done.complete()).toJS;
-      request.onerror = ((web.Event _) => done.complete()).toJS;
-      request.onblocked = ((web.Event _) => done.complete()).toJS;
-      await done.future.timeout(const Duration(seconds: 5), onTimeout: () {});
+    List<String> names;
+    try {
+      final databases = await web.window.indexedDB.databases().toDart;
+      names = [for (final d in databases.toDart) d.name];
+    } catch (_) {
+      names = _fallbackDatabases;
+    }
+    for (final name in names) {
+      try {
+        final done = Completer<bool>();
+        final request = web.window.indexedDB.deleteDatabase(name);
+        request.onsuccess = ((web.Event _) {
+          if (!done.isCompleted) done.complete(true);
+        }).toJS;
+        request.onerror = ((web.Event _) {
+          if (!done.isCompleted) done.complete(false);
+        }).toJS;
+        request.onblocked = ((web.Event _) {
+          if (!done.isCompleted) done.complete(false);
+        }).toJS;
+        final ok = await done.future.timeout(const Duration(seconds: 5), onTimeout: () => false);
+        if (!ok) allDeleted = false;
+      } catch (_) {
+        allDeleted = false;
+      }
     }
   } catch (_) {
-    // a browser without the list of databases: the data of the site stays, and so does the mark, so the next start tries again
-    return;
+    allDeleted = false;
+  } finally {
+    try {
+      web.window.sessionStorage.clear();
+    } catch (_) {}
+    try {
+      final storage = web.window.localStorage;
+      if (allDeleted) {
+        storage.clear();
+      } else {
+        // keep _kMarked so the next start retries wiping IndexedDB when deletions were blocked or failed
+        final keys = <String>[
+          for (var i = 0; i < storage.length; i++) ?storage.key(i),
+        ];
+        for (final k in keys) {
+          if (k != _kMarked) storage.removeItem(k);
+        }
+      }
+    } catch (_) {}
   }
-  try {
-    web.window.localStorage.clear();
-    web.window.sessionStorage.clear();
-  } catch (_) {}
 }
 
 JSFunction? _guard;

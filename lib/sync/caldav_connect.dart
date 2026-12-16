@@ -31,6 +31,7 @@ Dio calDavDio(String endpoint, String username, String password) => Dio(BaseOpti
       baseUrl: endpoint,
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 30),
       validateStatus: (status) => status != null && status < 400,
       headers: {
         'Authorization': 'Basic ${base64Encode(utf8.encode('$username:$password'))}',

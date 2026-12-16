@@ -18,6 +18,7 @@ import 'package:notes/data/safe_names.dart';
 import 'package:notes/data/safe_zip.dart';
 import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/extensions/extension_service.dart';
+import 'package:notes/import/import_source.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:notes/models/pdf_models.dart';
@@ -100,6 +101,65 @@ void main() {
       final service = ExtensionService((_) async => null, (_, _) async {});
       final big = zip({'manifest.json': utf8.encode('{}'), 'main.js': List.filled(2 << 20, 0x20)});
       expect(() => service.inspectZip(big), throwsA(isA<ManifestException>().having((e) => e.toString(), 'message', contains('too big'))));
+    });
+
+    test('a zip bomb that lies about its uncompressed size in the header is refused during decompression', () {
+      final bomb = zip({'bomb.txt': List.filled(100000, 0)});
+      final lying = Uint8List.fromList(bomb);
+      final at = _find(lying, [0x50, 0x4b, 0x01, 0x02]);
+      ByteData.sublistView(lying).setUint32(at + 24, 10, Endian.little);
+      expect(() => decodeZipLimited(lying, maxEntryBytes: 50000), throwsA(isA<ArchiveTooBigException>()));
+
+      final smallLying = Uint8List.fromList(zip({'a.txt': List.filled(500, 65)}));
+      final atSmall = _find(smallLying, [0x50, 0x4b, 0x01, 0x02]);
+      ByteData.sublistView(smallLying).setUint32(atSmall + 24, 10, Endian.little);
+      expect(() => decodeZipLimited(smallLying, maxEntryBytes: 50000), throwsFormatException);
+    });
+
+    test('nested zips in sourceFromZip share a single total byte budget', () {
+      final inner1 = zip({'a.md': List.filled(600, 65)});
+      final inner2 = zip({'b.md': List.filled(600, 66)});
+      final outer = zip({'one.zip': inner1, 'two.zip': inner2});
+      expect(() => sourceFromZip(outer, name: 'nested', maxTotalBytes: 1000), throwsA(isA<ArchiveTooBigException>()));
+      final ok = sourceFromZip(outer, name: 'nested', maxTotalBytes: 3000);
+      expect(ok.files.map((f) => f.path), unorderedEquals(['a.md', 'b.md']));
+    });
+  });
+
+  group('extension host expansion', () {
+    test('adding a new host on update revokes previously granted network permission', () async {
+      final dir = await Directory.systemTemp.createTemp('ext_hosts_');
+      addTearDown(() => deleteTree(dir));
+      final saved = <String, String>{};
+      final service = ExtensionService(
+        (k) async => saved[k],
+        (k, v) async => saved[k] = v,
+        directory: () async => Directory('${dir.path}/ext'),
+      );
+      String manifestFor(String version, List<String> hosts) => jsonEncode({
+            'id': 'net-ext',
+            'name': 'Net',
+            'version': version,
+            'permissions': ['network', 'note.read'],
+            'hosts': hosts,
+            'tools': [
+              {'id': 't', 'title': 'T'}
+            ],
+          });
+
+      await service.installSource(manifestFor('1.0.0', ['api.example.org']), "notation.tool('t', (c) => c.text);");
+      await service.setGranted('net-ext', ExtensionPermission.network, true);
+      await service.setGranted('net-ext', ExtensionPermission.noteRead, true);
+
+      final sameHosts = await service.installSource(manifestFor('1.0.1', ['api.example.org']), "notation.tool('t', (c) => c.text);");
+      expect(sameHosts.granted, {ExtensionPermission.network, ExtensionPermission.noteRead});
+
+      final expandedHosts = await service.installSource(
+        manifestFor('1.0.2', ['api.example.org', 'evil.example.org']),
+        "notation.tool('t', (c) => c.text);",
+      );
+      expect(expandedHosts.granted, {ExtensionPermission.noteRead});
+      expect(expandedHosts.granted, isNot(contains(ExtensionPermission.network)));
     });
   });
 

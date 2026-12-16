@@ -110,9 +110,16 @@ void main() {
     return found;
   }
 
-  bool inToolbar(FocusNode n) => n.context?.findAncestorWidgetOfExactType<AppBar>() != null;
+  bool inToolbar(FocusNode n) {
+    var found = false;
+    n.context?.visitAncestorElements((e) {
+      if (e.widget is AppBar || e.widget.key == const ValueKey('bottom-toolbar')) found = true;
+      return !found;
+    });
+    return found;
+  }
 
-  testWidgets('Tab walks through the objects of the page in reading order and goes round', (tester) async {
+  testWidgets('Tab walks through the objects of the page in reading order and exits at the ends', (tester) async {
     final handle = tester.ensureSemantics();
     await open(tester);
     expect(selectedLabel(tester), isNull);
@@ -123,14 +130,34 @@ void main() {
     await tab(tester);
     expect(selectedLabel(tester), 'Selected text box, middle left of page 1'); // B
     await tab(tester);
-    expect(selectedLabel(tester), 'Selected text box, top right of page 1'); // round to A
-    await tab(tester, back: true);
-    expect(selectedLabel(tester), 'Selected text box, middle left of page 1'); // and back round to B
-    await tab(tester, back: true);
-    expect(selectedLabel(tester), 'Selected shape, top left of page 1');
+    expect(selectedLabel(tester), isNull); // exits past the last object
+    expect(FocusManager.instance.primaryFocus, isNotNull);
+    expect(inCanvas(FocusManager.instance.primaryFocus!), isFalse);
+
+    await tester.pump(const Duration(milliseconds: 600));
+    final pageTop = tester.getTopLeft(find.byKey(const ValueKey('page-0')));
+    await tester.tapAt(pageTop + const Offset(700, 850));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(inCanvas(FocusManager.instance.primaryFocus!), isTrue);
+
+    await tab(tester);
+    expect(selectedLabel(tester), 'Selected text box, top right of page 1'); // A
     await _press(tester, LogicalKeyboardKey.escape);
     await tester.pump(const Duration(milliseconds: 100));
     expect(selectedLabel(tester), isNull);
+    expect(inCanvas(FocusManager.instance.primaryFocus!), isTrue);
+
+    await tab(tester, back: true);
+    expect(selectedLabel(tester), 'Selected text box, middle left of page 1'); // B
+    await tab(tester, back: true);
+    expect(selectedLabel(tester), 'Selected shape, top left of page 1'); // the rectangle
+    await tab(tester, back: true);
+    expect(selectedLabel(tester), 'Selected text box, top right of page 1'); // A
+    await tab(tester, back: true);
+    expect(selectedLabel(tester), isNull); // exits before the first object
+    expect(FocusManager.instance.primaryFocus, isNotNull);
+    expect(inCanvas(FocusManager.instance.primaryFocus!), isFalse);
+
     await finish(tester);
     handle.dispose();
   });
@@ -308,12 +335,14 @@ void main() {
     // on the work surface Tab walks through the objects (nothing is selected yet: the first)
     await tab(tester);
     expect(inCanvas(FocusManager.instance.primaryFocus!), isTrue);
-    // Escape lets go of the selection, and with nothing selected it lets go of the work surface: Tab starts from the top again
+    // Escape lets go of the selection, and with nothing selected it moves focus out of the work surface to the next control
     await _press(tester, LogicalKeyboardKey.escape);
     await _press(tester, LogicalKeyboardKey.escape);
     await tester.pump();
     final after = FocusManager.instance.primaryFocus;
-    expect(after is FocusScopeNode || !inCanvas(after!), isTrue);
+    expect(after, isNotNull);
+    expect(after is FocusScopeNode, isFalse);
+    expect(inCanvas(after!), isFalse);
     await tab(tester);
     expect(inToolbar(FocusManager.instance.primaryFocus!), isTrue);
     await finish(tester);

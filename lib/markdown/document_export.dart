@@ -171,6 +171,13 @@ String documentMarkdown(String text) => withoutParagraphFormats(text);
 String _esc(String s) => const HtmlEscape(HtmlEscapeMode.element).convert(s);
 String _attr(String s) => const HtmlEscape(HtmlEscapeMode.attribute).convert(s);
 
+/// Only http, https, mailto, or fragment-only (#...) links are rendered as HTML anchors.
+bool _isSafeHtmlLink(String link) {
+  final uri = Uri.tryParse(link);
+  if (uri == null) return false;
+  return uri.scheme == 'http' || uri.scheme == 'https' || uri.scheme == 'mailto' || (uri.scheme.isEmpty && link.startsWith('#'));
+}
+
 /// The CSS font family for a font of [documentFonts].
 String _cssFont(String font) => switch (font) {
       'Serif' => "'Liberation Serif', 'Times New Roman', serif",
@@ -223,7 +230,7 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
           if (s.superscript) t = '<sup>$t</sup>';
           if (s.subscript) t = '<sub>$t</sub>';
           if (css.isNotEmpty) t = '<span style="${_attr(css.join(';'))}">$t</span>';
-          if (r.link != null && !r.link!.startsWith('note:') && !r.link!.startsWith('wiki:')) t = '<a href="${_attr(r.link!)}">$t</a>';
+          if (r.link != null && _isSafeHtmlLink(r.link!)) t = '<a href="${_attr(r.link!)}">$t</a>';
           if (r.commented) t = '<mark>$t</mark>';
           if (r.inserted) t = '<ins>$t</ins>';
           if (r.deleted) t = '<del>$t</del>';
@@ -325,6 +332,7 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline';">
 <title>${_esc(title)}</title>
 <style>
 ${(int.tryParse(documentSettings(blocks)['columns']?.trim() ?? '') ?? 1) > 1 ? 'main { column-count: ${documentSettings(blocks)['columns']!.trim()}; column-gap: 2em; }' : ''}

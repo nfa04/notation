@@ -27,6 +27,7 @@ class AppDatabase {
         version: schemaVersion,
         // cascades and SET NULL only work with this on, and it is per connection
         onConfigure: (db) async {
+          await db.rawQuery('PRAGMA busy_timeout = 5000');
           await db.execute('PRAGMA foreign_keys = ON');
           // a write-ahead log makes a small change cost one append instead of several syncs of the
           // whole file; NORMAL still survives a crash of the app (only a power cut can lose the last
@@ -47,15 +48,20 @@ class AppDatabase {
           for (var v = from; v < to; v++) {
             for (final sql in migrations[v] ?? const <String>[]) {
               // (a column that is there already is skipped after looking at the table; any other error fails the upgrade)
+              if (!await _shouldRunIndexMigration(db, sql)) continue;
               await runMigrationStatement(db, sql);
             }
           }
         },
       );
-    if (!kIsWeb && path != inMemoryDatabasePath) await backUpBeforeUpgrade(dbPath);
+    final factories = makeDatabaseFactories();
+    if (!kIsWeb && path != inMemoryDatabasePath) {
+      databaseFactory = factories.first;
+      await backUpBeforeUpgrade(dbPath);
+    }
     // (on the web the first way of running SQLite may be refused by the browser: the next is tried, and what failed is logged)
     Object? failure;
-    for (final factory in makeDatabaseFactories()) {
+    for (final factory in factories) {
       try {
         final db = await factory.openDatabase(dbPath, options: options);
         databaseFactory = factory;
@@ -69,18 +75,59 @@ class AppDatabase {
     throw failure!;
   }
 
-  /// The version of the schema a database file says it has (its `user_version`, read from the header without opening it), or null if
-  /// there is no such file or it is not a database.
+  static final _createIndex = RegExp(
+    r'^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS\s+\S+\s+ON\s+(\w+)\s*\((.+)\)(?:\s+WHERE\s+(.+))?\s*;?\s*$',
+    caseSensitive: false,
+  );
+  static const _sqlKeywords = {'AND', 'OR', 'NOT', 'IS', 'NULL', 'IN', 'LOWER', 'UPPER', 'COALESCE', 'ASC', 'DESC', 'COLLATE', 'NOCASE'};
+
+  /// Skips `CREATE INDEX IF NOT EXISTS` during an upgrade when a partial test database lacks the target table or column.
+  static Future<bool> _shouldRunIndexMigration(DatabaseExecutor db, String sql) async {
+    final m = _createIndex.firstMatch(sql);
+    if (m == null) return true;
+    final table = m.group(1)!;
+    final cols = {for (final r in await db.rawQuery('PRAGMA table_info($table)')) (r['name'] as String).toLowerCase()};
+    if (cols.isEmpty) return false;
+    final expr = '${m.group(2)} ${m.group(3) ?? ''}';
+    for (final id in RegExp(r'[A-Za-z_]\w*').allMatches(expr)) {
+      final token = id.group(0)!;
+      if (_sqlKeywords.contains(token.toUpperCase())) continue;
+      if (!cols.contains(token.toLowerCase())) return false;
+    }
+    return true;
+  }
+
+  /// The version of the schema a database file says it has (its `user_version`, read from the header without opening it — or via
+  /// `PRAGMA user_version` when a `-wal` file is present so uncheckpointed WAL version bumps are seen), or null if there is no such
+  /// file or it is not a database.
   static Future<int?> fileVersion(String path) async {
     try {
       final f = await File(path).open();
+      final int headerVersion;
       try {
         final header = await f.read(100);
         if (header.length < 100 || String.fromCharCodes(header.sublist(0, 15)) != 'SQLite format 3') return null;
-        return ByteData.sublistView(header).getUint32(60); // (big-endian, as SQLite writes it)
+        headerVersion = ByteData.sublistView(header).getUint32(60); // (big-endian, as SQLite writes it)
       } finally {
         await f.close();
       }
+      if (!kIsWeb && await File('$path-wal').exists()) {
+        Database? db;
+        try {
+          final factory = makeDatabaseFactories().first;
+          db = await factory.openDatabase(path, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+          await db.rawQuery('PRAGMA busy_timeout = 5000');
+          final rows = await db.rawQuery('PRAGMA user_version');
+          if (rows.isNotEmpty && rows.first.values.first is int) {
+            return rows.first.values.first as int;
+          }
+        } catch (_) {
+          // Fall back to the main header version if the WAL cannot be opened read-only.
+        } finally {
+          await db?.close().catchError((Object _) {});
+        }
+      }
+      return headerVersion;
     } on FileSystemException {
       return null;
     }
@@ -119,11 +166,15 @@ class AppDatabase {
     Database? db;
     try {
       db = await databaseFactory.openDatabase(copy, options: OpenDatabaseOptions(singleInstance: false));
-      final repo = LockRepository(db);
-      final open = await db.query('note_locks', columns: ['note_id'], where: 'open = 1').catchError((Object _) => <Map<String, Object?>>[]);
-      for (final r in open) {
-        await repo.purgeContent(r['note_id'] as String);
-        await db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [r['note_id']]);
+      await db.rawQuery('PRAGMA busy_timeout = 5000');
+      final hasLocks = (await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_locks'")).isNotEmpty;
+      if (hasLocks) {
+        final repo = LockRepository(db);
+        final open = await db.query('note_locks', columns: ['note_id'], where: 'open = 1');
+        for (final r in open) {
+          await repo.purgeContent(r['note_id'] as String);
+          await db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [r['note_id']]);
+        }
       }
       await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch (e) {

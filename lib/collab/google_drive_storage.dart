@@ -54,6 +54,7 @@ class GoogleDriveStorage extends OAuthShareStorage {
   String get settingsKey => 'googledrive_client_id';
 
   final Dio? _dio;
+  final SecretStore _clientSecretStore;
   final String _api, _revoke;
   final bool _loopback;
   final Future<RedirectListener> Function() _listen;
@@ -68,6 +69,7 @@ class GoogleDriveStorage extends OAuthShareStorage {
     String clientSecret = '',
     this.settings,
     SecretStore? store,
+    SecretStore? clientSecretStore,
     Dio? dio,
     DateTime Function()? now,
     String authorizeUrl = 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -80,6 +82,8 @@ class GoogleDriveStorage extends OAuthShareStorage {
   })  : defaultClientId = clientId,
         _defaultSecret = clientSecret,
         _dio = dio,
+        _clientSecretStore = clientSecretStore ??
+            (store == null ? const KeystoreSecretStore(appSecureStorage, 'google_drive_client_secret') : _DriveMemorySecret()),
         _api = apiHost,
         _revoke = revokeUrl,
         _loopback = loopback ?? (!kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS)),
@@ -120,15 +124,12 @@ class GoogleDriveStorage extends OAuthShareStorage {
 
   // ---- the registration (the client id, and for a computer its secret)
 
-  void _apply(String? entry) {
-    var id = defaultClientId, secret = _defaultSecret;
-    if (entry != null && entry.trim().isNotEmpty) {
-      final parts = entry.trim().split(RegExp(r'\s+'));
-      id = parts.first;
-      secret = parts.length > 1 ? parts[1] : '';
-    }
-    oauth.clientId = id;
-    oauth.tokenParams = secret.isEmpty ? const {} : {'client_secret': secret};
+  void _applyParts(String? id, String? secret) {
+    final cleanId = id?.trim() ?? '';
+    final effectiveId = cleanId.isEmpty ? defaultClientId : cleanId;
+    final effectiveSecret = cleanId.isEmpty ? _defaultSecret : (secret?.trim() ?? '');
+    oauth.clientId = effectiveId;
+    oauth.tokenParams = effectiveSecret.isEmpty ? const {} : {'client_secret': effectiveSecret};
     oauth.redirectUri = _redirectUri();
   }
 
@@ -143,17 +144,59 @@ class GoogleDriveStorage extends OAuthShareStorage {
   static String reverseScheme(String clientId) => 'com.googleusercontent.apps.${clientId.replaceFirst('.apps.googleusercontent.com', '')}';
 
   @override
-  Future<void> loadClientId() async => _apply(await settings?.get(settingsKey));
+  Future<void> loadClientId() async {
+    final raw = (await settings?.get(settingsKey))?.trim();
+    var secret = (await _clientSecretStore.read())?.trim();
+    String? id;
+    String? legacySecret;
+    if (raw != null && raw.isNotEmpty) {
+      if (raw.startsWith('{')) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) {
+            id = (decoded['id'] ?? decoded['clientId'] ?? decoded['client_id']) as String?;
+            legacySecret = (decoded['secret'] ?? decoded['clientSecret'] ?? decoded['client_secret']) as String?;
+          }
+        } catch (_) {}
+      } else {
+        final parts = raw.split(RegExp(r'\s+'));
+        id = parts.first;
+        legacySecret = parts.length > 1 ? parts[1] : null;
+      }
+    }
+    if (legacySecret != null && legacySecret.trim().isNotEmpty) {
+      if (secret == null || secret.isEmpty) {
+        secret = legacySecret.trim();
+        await _clientSecretStore.write(secret);
+      }
+      if (id == null || id.trim().isEmpty) {
+        await settings?.remove(settingsKey);
+      } else {
+        await settings?.set(settingsKey, id.trim());
+      }
+    }
+    _applyParts(id, secret);
+  }
 
   @override
   Future<void> setClientId(String id) async {
     final before = '${oauth.clientId} ${oauth.tokenParams['client_secret'] ?? ''}';
-    _apply(id);
+    final trimmed = id.trim();
+    final parts = trimmed.isEmpty ? const <String>[] : trimmed.split(RegExp(r'\s+'));
+    final nextId = parts.isEmpty ? '' : parts.first;
+    final nextSecret = parts.length > 1 ? parts[1] : '';
+    _applyParts(nextId, nextSecret);
     if ('${oauth.clientId} ${oauth.tokenParams['client_secret'] ?? ''}' != before) await oauth.disconnect();
-    if (id.trim().isEmpty) {
+    if (trimmed.isEmpty) {
       await settings?.remove(settingsKey);
+      await _clientSecretStore.delete();
     } else {
-      await settings?.set(settingsKey, id.trim());
+      await settings?.set(settingsKey, nextId);
+      if (nextSecret.isEmpty) {
+        await _clientSecretStore.delete();
+      } else {
+        await _clientSecretStore.write(nextSecret);
+      }
     }
     notifyListeners();
   }
@@ -489,7 +532,11 @@ class GoogleDriveStorage extends OAuthShareStorage {
       final again = status == 0 || status == 429 || status >= 500;
       if (!again || ++failures > 5) throw CloudFolderException(r == null ? tr('Google Drive answered with an error ({code}).', {'code': 0}) : errorText(r), status == 0 ? 503 : status);
       final asked = int.tryParse(r?.headers.value('retry-after') ?? '');
-      await _sleep(Duration(seconds: min(asked ?? (1 << failures), 60)));
+      final baseMs = min(asked ?? (1 << failures), 60) * 1000;
+      final delay = asked != null
+          ? Duration(milliseconds: baseMs)
+          : Duration(milliseconds: (baseMs ~/ 2) + Random().nextInt((baseMs - baseMs ~/ 2) + 1));
+      await _sleep(delay);
       final probe = await _client.put<dynamic>(session, options: Options(followRedirects: false, headers: {'Content-Length': '0', 'Content-Range': 'bytes */$total'}));
       if (probe.statusCode == 200 || probe.statusCode == 201) {
         final id = _json(probe)?['id'] as String?;
@@ -655,4 +702,14 @@ class _DriveFolder implements CloudFolder, BrowsableFolder {
           await _s.trash('${f['id']}');
         }
       });
+}
+
+class _DriveMemorySecret implements SecretStore {
+  String? _value;
+  @override
+  Future<String?> read() async => _value;
+  @override
+  Future<void> write(String value) async => _value = value;
+  @override
+  Future<void> delete() async => _value = null;
 }

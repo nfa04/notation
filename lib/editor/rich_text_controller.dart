@@ -313,14 +313,23 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
     if (_spell == null || text == _checkedText) return;
     // marks that are before the change stay, those after it move with the text, those it touches go
     if (misspelled.isNotEmpty) {
-      var start = 0;
       final old = _checkedText;
-      while (start < old.length && start < text.length && old[start] == text[start]) {
-        start++;
-      }
-      var tail = 0;
-      while (tail < old.length - start && tail < text.length - start && old[old.length - 1 - tail] == text[text.length - 1 - tail]) {
-        tail++;
+      final int start;
+      final int tail;
+      if (identical(lastEdit.of, old) && identical(lastEdit.now, text)) {
+        start = lastEdit.start;
+        tail = lastEdit.tail;
+      } else {
+        var s = 0;
+        while (s < old.length && s < text.length && old.codeUnitAt(s) == text.codeUnitAt(s)) {
+          s++;
+        }
+        var t = 0;
+        while (t < old.length - s && t < text.length - s && old.codeUnitAt(old.length - 1 - t) == text.codeUnitAt(text.length - 1 - t)) {
+          t++;
+        }
+        start = s;
+        tail = t;
       }
       final delta = text.length - old.length;
       misspelled = [

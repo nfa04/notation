@@ -754,6 +754,21 @@ class TextBoxWidgetModel {
     }
   }
 
+  /// Detached plain-data copy for snapshots and persistence (no editor binding or side objects attached).
+  TextBoxWidgetModel frozenCopy() => TextBoxWidgetModel(
+    id: id,
+    position: position,
+    size: size,
+    initialText: text,
+    fontSize: fontSize,
+    style: style,
+    author: author,
+    layer: layer,
+    group: group,
+    chainId: chainId,
+    chainOrder: chainOrder,
+  )..attributes.addAll(attributes);
+
   /// Lets go of what the editor attached, if anything. The box keeps its text.
   void dispose() {
     final c = binding;

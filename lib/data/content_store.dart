@@ -20,8 +20,16 @@ class ContentStore {
   static ContentStore? shared;
 
   final Directory root;
+  Future<void> _tail = Future<void>.value();
 
   ContentStore(this.root);
+
+  /// Runs [action] serially against other mutations and sweeps on this store.
+  Future<T> synchronized<T>(Future<T> Function() action) {
+    final run = _tail.then((_) => action());
+    _tail = run.then((_) {}, onError: (_) {});
+    return run;
+  }
 
   /// Makes the store in the app's data directory, sets [shared] and starts [BlobKeeper] a while later (it moves what is still in the
   /// database and sweeps files nothing refers to).
@@ -42,35 +50,42 @@ class ContentStore {
 
   /// Keeps [bytes]; the answer is their SHA-256. A file that is there with the right size is taken as the same (a name is the hash,
   /// and files only appear whole); [force] writes it again.
-  Future<String> put(Uint8List bytes, {bool force = false}) async {
-    final sha = hashOf(bytes);
-    final file = fileOf(sha);
-    if (!force) {
-      try {
-        if (await file.length() == bytes.length) return sha;
-      } on FileSystemException {
-        // not there yet
-      }
-    }
-    await file.parent.create(recursive: true);
-    final part = File('${file.path}.${Random.secure().nextInt(1 << 30).toRadixString(36)}.part');
-    try {
-      final out = await part.open(mode: FileMode.write);
-      try {
-        await out.writeFrom(bytes);
-        await out.flush();
-      } finally {
-        await out.close();
-      }
-      await part.rename(file.path);
-    } catch (_) {
-      try {
-        if (await part.exists()) await part.delete();
-      } catch (_) {}
-      rethrow;
-    }
-    return sha;
-  }
+  Future<String> put(Uint8List bytes, {bool force = false}) => synchronized(() async {
+        final sha = hashOf(bytes);
+        final file = fileOf(sha);
+        if (!force) {
+          try {
+            if (await file.length() == bytes.length) {
+              try {
+                await file.setLastModified(DateTime.now());
+              } on FileSystemException {
+                // best-effort touch
+              }
+              return sha;
+            }
+          } on FileSystemException {
+            // not there yet
+          }
+        }
+        await file.parent.create(recursive: true);
+        final part = File('${file.path}.${Random.secure().nextInt(1 << 30).toRadixString(36)}.part');
+        try {
+          final out = await part.open(mode: FileMode.write);
+          try {
+            await out.writeFrom(bytes);
+            await out.flush();
+          } finally {
+            await out.close();
+          }
+          await part.rename(file.path);
+        } catch (_) {
+          try {
+            if (await part.exists()) await part.delete();
+          } catch (_) {}
+          rethrow;
+        }
+        return sha;
+      });
 
   /// The bytes named [sha], checked against it; null if there is no such file, a [StateError] if the file is not what its name says.
   Future<Uint8List?> get(String sha) async {
@@ -84,7 +99,9 @@ class ContentStore {
     return bytes;
   }
 
-  Future<void> delete(String sha) async {
+  Future<void> delete(String sha) => synchronized(() => _deleteUnlocked(sha));
+
+  Future<void> _deleteUnlocked(String sha) async {
     try {
       await fileOf(sha).delete();
     } on FileSystemException {
@@ -155,10 +172,22 @@ class BlobColumn {
   static Future<void> release(DatabaseExecutor db, ContentStore? store, String? name) async {
     if (store == null || name == null) return;
     try {
-      for (final c in all) {
-        if ((await c.references(db)).contains(name)) return;
+      Future<bool> isReferenced(DatabaseExecutor exec) async {
+        for (final c in all) {
+          if ((await c.references(exec)).contains(name)) return true;
+        }
+        return false;
       }
-      await store.delete(name);
+
+      if (db is Database) {
+        await db.transaction((txn) async {
+          if (await isReferenced(txn)) return;
+          await store.delete(name);
+        });
+      } else {
+        if (await isReferenced(db)) return;
+        await store.delete(name);
+      }
     } catch (e) {
       debugPrint('A stored file could not be released: $e');
     }
@@ -203,18 +232,33 @@ class BlobKeeper {
             } on StateError {
               back = null;
             }
-            if (back == null || back.length != bytes.length) {
+            if (back == null || !_sameBytes(back, bytes)) {
               sha = await store.put(bytes, force: true);
               back = await store.get(sha);
             }
-            if (back == null || back.length != bytes.length) {
+            if (back == null || !_sameBytes(back, bytes)) {
               skip.add(id);
               continue;
             }
-            final n = await db.update(c.table, {c.data: c.nullable ? null : Uint8List(0), c.sha: sha},
-                where: '${c.key} = ? AND ${c.sha} IS NULL AND length(${c.data}) = ?', whereArgs: [id, bytes.length]);
-            if (n > 0) moved++;
-            if (n == 0) skip.add(id); // (changed meanwhile: the next run looks again)
+            final updated = await db.transaction((txn) async {
+              final current = await txn.query(c.table, columns: [c.data, c.sha], where: '${c.key} = ?', whereArgs: [id]);
+              if (current.isEmpty) return false;
+              final row = current.single;
+              if (row[c.sha] != null) return false;
+              final raw = row[c.data];
+              if (raw is! List<int>) return false;
+              final currentBytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
+              if (!_sameBytes(currentBytes, bytes)) return false;
+              final n = await txn.update(
+                c.table,
+                {c.data: c.nullable ? null : Uint8List(0), c.sha: sha},
+                where: '${c.key} = ? AND ${c.sha} IS NULL',
+                whereArgs: [id],
+              );
+              return n > 0;
+            });
+            if (updated) moved++;
+            if (!updated) skip.add(id); // (changed meanwhile: the next run looks again)
           } catch (e) {
             debugPrint('A blob of ${c.table} could not be moved: $e');
             skip.add(id);
@@ -227,30 +271,40 @@ class BlobKeeper {
     return moved;
   }
 
+  static bool _sameBytes(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   /// Deletes the files (and stray `.part` files) nothing points to that are older than [age] (a file is written before the row that
   /// points to it). Deletes nothing if any table cannot be read. Returns how many files went.
   static Future<int> sweep(Database db, ContentStore store, {Duration age = const Duration(minutes: 10), DateTime? now}) async {
     final Set<String> used;
     try {
-      used = {for (final c in BlobColumn.all) ...await c.references(db)};
+      used = await db.transaction((txn) async => {for (final c in BlobColumn.all) ...await c.references(txn)});
     } catch (e) {
       debugPrint('The stored files were not swept: $e');
       return 0;
     }
     final limit = (now ?? DateTime.now()).subtract(age);
-    var deleted = 0;
-    await for (final f in store.files()) {
-      try {
-        final name = p.basename(f.path);
-        if (used.contains(name)) continue;
-        if ((await f.lastModified()).isAfter(limit)) continue;
-        await f.delete();
-        deleted++;
-      } on FileSystemException {
-        // gone, or busy: next time
+    return store.synchronized(() async {
+      var deleted = 0;
+      await for (final f in store.files()) {
+        try {
+          final name = p.basename(f.path);
+          if (used.contains(name)) continue;
+          if ((await f.lastModified()).isAfter(limit)) continue;
+          await f.delete();
+          deleted++;
+        } on FileSystemException {
+          // gone, or busy: next time
+        }
       }
-    }
-    return deleted;
+      return deleted;
+    });
   }
 
   static Future<void> run(Database db, ContentStore store) async {

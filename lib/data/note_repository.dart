@@ -20,6 +20,7 @@ import '../models/page_format.dart';
 import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
 import 'card_repository.dart';
+import 'content_store.dart';
 import 'knowledge_repository.dart';
 import 'learning_repository.dart';
 import 'lock_repository.dart';
@@ -421,24 +422,39 @@ class NoteRepository {
   /// Deletes the folder and its subfolders; the notes inside are kept and end
   /// up in no folder. [deletedAt]: when it was deleted, if that was somewhere else and this is the news of it (see [_tombstone]).
   Future<void> deleteFolder(String id, {int? deletedAt}) async {
-    final all = await listFolders();
-    // the subfolders go with it (and are told to the other devices)
-    final gone = <String>{id};
-    for (var grew = true; grew;) {
-      grew = false;
-      for (final f in all) {
-        if (f.parentId != null && gone.contains(f.parentId) && gone.add(f.id)) grew = true;
+    // (the folders, saved_graphs cleanup and their tombstones in one go: a folder that went without its tombstone would come back from the other devices)
+    final images = await _db.transaction((txn) async {
+      final rows = await txn.query('folders', columns: ['id', 'parent_id', 'theme_image']);
+      final gone = <String>{id};
+      for (var grew = true; grew;) {
+        grew = false;
+        for (final r in rows) {
+          final fid = r['id'] as String;
+          final pid = r['parent_id'] as String?;
+          if (pid != null && gone.contains(pid) && gone.add(fid)) grew = true;
+        }
       }
-    }
-    // (the folders and their tombstones in one go: a folder that went without its tombstone would come back from the other devices)
-    await _db.transaction((txn) async {
+      final images = <String>[
+        for (final r in rows)
+          if (gone.contains(r['id']) && r['theme_image'] is String && (r['theme_image'] as String).isNotEmpty) r['theme_image'] as String,
+      ];
       await txn.delete('folders', where: 'id = ?', whereArgs: [id]);
+      final goneList = gone.toList();
+      for (var i = 0; i < goneList.length; i += 400) {
+        final part = goneList.sublist(i, min(i + 400, goneList.length));
+        final marks = List.filled(part.length, '?').join(',');
+        await txn.rawUpdate('UPDATE saved_graphs SET folder_id = NULL WHERE folder_id IN ($marks)', part);
+      }
       for (final g in gone) {
         await _tombstone(txn, 'folder', g, deletedAt);
       }
+      return images;
     });
     _changed(id, RepoKind.folder);
     RepoChanges.shared.announce(RepoKind.note); // (the notes in it moved up)
+    for (final path in images) {
+      File(path).delete().catchError((Object _) => File(path));
+    }
   }
 
   /// Remembers that a note or folder was deleted for good, so that the other devices of the profile delete it too. It says when: a
@@ -494,21 +510,44 @@ class NoteRepository {
   /// Deletes the note for good, with all it holds. [deletedAt]: when it was deleted, if that was on another device and this is the
   /// news of it (see [_tombstone]).
   Future<void> deleteNote(String id, {int? deletedAt}) async {
-    // (the note and its tombstone in one go: a note that went without its tombstone would come back from the other devices)
-    var goneMastery = false;
-    final image = await _db.transaction((txn) async {
+    // (the note, its study/aux rows and its tombstone in one go: a note that went without its tombstone would come back from the other devices)
+    final result = await _db.transaction((txn) async {
       final rows = await txn.query('notes', columns: ['theme_image'], where: 'id = ?', whereArgs: [id]);
+      String? dataSha;
+      final lockCols = await txn.rawQuery('PRAGMA table_info(note_locks)');
+      if (lockCols.any((c) => c['name'] == 'data_sha')) {
+        final lockRows = await txn.query('note_locks', columns: ['data_sha'], where: 'note_id = ?', whereArgs: [id]);
+        if (lockRows.isNotEmpty) dataSha = lockRows.single['data_sha'] as String?;
+      }
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
       // (what quizzes showed of it goes with it; the note's tombstone keeps the other devices from bringing it back, see MasterySync)
-      if (await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0) goneMastery = true;
+      final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
+      await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
+      await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
+      await txn.delete('settings', where: 'key = ?', whereArgs: ['assistant_chat:$id']);
+      await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [id]);
+      final pendingBlobs = <String>[];
+      final study = await _forgetStudy(id, txn, pendingBlobs);
       await _tombstone(txn, 'note', id, deletedAt);
-      return rows.isEmpty ? null : rows.single['theme_image'] as String?;
+      return (
+        image: rows.isEmpty ? null : rows.single['theme_image'] as String?,
+        dataSha: dataSha,
+        goneMastery: goneMastery,
+        cardsRemoved: study.cardsRemoved,
+        groups: study.groups,
+        pendingBlobs: pendingBlobs,
+      );
     });
     _changed(id);
-    if (goneMastery) masteryChangedElsewhere();
-    await _forgetStudy(id);
-    if (image != null) {
-      File(image,).delete().catchError((Object _) => File(image)); // already gone is fine
+    if (result.goneMastery) masteryChangedElsewhere();
+    if (result.cardsRemoved) cardsChangedElsewhere();
+    if (result.groups.isNotEmpty) LearningRepository.announce(_db, result.groups);
+    if (result.dataSha != null) await BlobColumn.release(_db, ContentStore.shared, result.dataSha);
+    for (final sha in result.pendingBlobs) {
+      await BlobColumn.release(_db, ContentStore.shared, sha);
+    }
+    if (result.image != null) {
+      File(result.image!).delete().catchError((Object _) => File(result.image!)); // already gone is fine
     }
   }
 
@@ -517,23 +556,28 @@ class NoteRepository {
   /// Takes the flashcards made from the note [id] (with their answers, and the pictures nothing else shows) and the saved quizzes that are
   /// only about it. The cards get their tombstones (see `CardSync`), the quizzes are marked removed (see `LearningSync`), so the other devices
   /// let them go too. Cards of other sources (Anki decks, hand decks, the graph) are kept. Only a note deleted for good gets here, never one in the trash.
-  Future<void> _forgetStudy(String id) async {
-    final cards = [for (final r in await _db.query('review_cards', columns: ['id'], where: 'source = ?', whereArgs: [id])) r['id'] as String];
+  Future<({bool cardsRemoved, Set<String> groups})> _forgetStudy(String id, Transaction txn, List<String> pendingBlobs) async {
+    final cards = [for (final r in await txn.query('review_cards', columns: ['id'], where: 'source = ?', whereArgs: [id])) r['id'] as String];
+    final announcedGroups = <String>{};
     if (cards.isNotEmpty) {
-      await _db.delete('card_meta', where: 'card_id IN (${List.filled(cards.length, '?').join(',')})', whereArgs: cards);
-      await _cards.removeAll(cards);
+      for (var i = 0; i < cards.length; i += 400) {
+        final part = cards.sublist(i, min(i + 400, cards.length));
+        await txn.delete('card_meta', where: 'card_id IN (${List.filled(part.length, '?').join(',')})', whereArgs: part);
+      }
+      for (final c in cards) {
+        announcedGroups.add(LearningRepository.cardGroup(c));
+      }
+      await _cards.removeAll(cards, within: txn, pendingBlobReleases: pendingBlobs);
     }
     // quizzes whose every question is about this note (a quiz over several notes stays; its questions just point at nothing)
     final groups = <String>{};
-    for (final r in await _db.query('learning_items', columns: ['grp', 'data'], where: "kind = 'question' AND removed = 0 AND data LIKE ?", whereArgs: ['%${id.replaceAll('%', '').replaceAll('_', '')}%'])) {
+    for (final r in await txn.query('learning_items', columns: ['grp', 'data'], where: "kind = 'question' AND removed = 0 AND data LIKE ?", whereArgs: ['%${id.replaceAll('%', '').replaceAll('_', '')}%'])) {
       try {
         if ((jsonDecode(r['data'] as String) as Map)['noteId'] == id) groups.add(r['grp'] as String);
       } catch (_) {}
     }
-    if (groups.isEmpty) return;
-    final learning = LearningRepository(_db);
     for (final g in groups) {
-      final others = await _db.query('learning_items', columns: ['data'], where: "grp = ? AND kind = 'question' AND removed = 0", whereArgs: [g]);
+      final others = await txn.query('learning_items', columns: ['data'], where: "grp = ? AND kind = 'question' AND removed = 0", whereArgs: [g]);
       final only = others.every((r) {
         try {
           return (jsonDecode(r['data'] as String) as Map)['noteId'] == id;
@@ -541,8 +585,19 @@ class NoteRepository {
           return false;
         }
       });
-      if (only) await learning.removeGroup(g);
+      if (only) {
+        for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: 'grp = ? AND removed = 0', whereArgs: [g])) {
+          final hlc = Hlc.tick(wholeNumber(r['hlc']));
+          await txn.insert(
+            'learning_items',
+            {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+          announcedGroups.add(r['grp'] as String);
+        }
+      }
     }
+    return (cardsRemoved: cards.isNotEmpty, groups: announcedGroups);
   }
 
   /// The note with all its annotations, or null if it does not exist.
@@ -961,16 +1016,24 @@ class NoteRepository {
     }
   }
 
-  static List<TextSpanAttribute> _decodeSpans(String json) => [
-        for (final m in (jsonDecode(json) as List).cast<Map<String, dynamic>>())
-          if (AttributeType.values.where((t) => t.name == m['t']).firstOrNull case final type?)
-            TextSpanAttribute(
-              start: m['s'] as int,
-              end: m['e'] as int,
-              type: type,
-              value: m['v'] as String?,
-            ),
-      ];
+  static List<TextSpanAttribute> _decodeSpans(String json) {
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is! List) return const [];
+      final out = <TextSpanAttribute>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final s = item['s'], e = item['e'], t = item['t'], v = item['v'];
+        if (s is! int || e is! int || t is! String) continue;
+        final type = AttributeType.values.where((a) => a.name == t).firstOrNull;
+        if (type == null) continue;
+        out.add(TextSpanAttribute(start: s, end: e, type: type, value: v is String ? v : null));
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 /// A stroke to write, as it was when the save looked at it.

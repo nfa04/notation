@@ -48,6 +48,7 @@ class PlotPainter extends CustomPainter {
       if (centerX) o = Offset(at.dx - tp.width / 2, at.dy);
       if (rightAlign) o = Offset(at.dx - tp.width, at.dy);
       tp.paint(canvas, o);
+      tp.dispose();
     }
 
     // where the axes cross: through the origin (kept on screen), or along the left and bottom edges
@@ -190,6 +191,7 @@ class PlotPainter extends CustomPainter {
             final below = m.kind == PlotMarkKind.minimum;
             final o = Offset(px(m.at.dx) - tp.width / 2, py(m.at.dy) + (below ? 6 * k : -6 * k - tp.height));
             tp.paint(canvas, Offset(o.dx.clamp(2 * k, math.max(2 * k, size.width - tp.width - 2 * k)), o.dy.clamp(2 * k, math.max(2 * k, size.height - tp.height - 2 * k))));
+            tp.dispose();
           }
         }
       }
@@ -209,6 +211,7 @@ class PlotPainter extends CustomPainter {
         canvas.drawRRect(RRect.fromRectAndRadius((at & tp.size).inflate(4 * k), Radius.circular(4 * k)), Paint()..color = bg.color.withValues(alpha: 0.85));
       }
       tp.paint(canvas, at);
+      tp.dispose();
     }
     if (style.border) {
       canvas.drawRect(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'backoff.dart';
@@ -83,6 +84,9 @@ class ReconnectingSocket {
   /// Opens the socket (null: [WebSocketChannel.connect]; a test gives a fake).
   final SocketConnector? connector;
 
+  /// Optional callback invoked when frame handling, stream delivery, or reconnection throws.
+  final void Function(Object error, StackTrace stack)? onError;
+
   ReconnectingSocket({
     required this.address,
     required this.onFrame,
@@ -96,7 +100,13 @@ class ReconnectingSocket {
     this.deadAfter = const Duration(seconds: 45),
     Backoff? backoff,
     this.connector,
+    this.onError,
   }) : _backoff = backoff ?? Backoff();
+
+  void _report(String where, Object e, StackTrace s) {
+    debugPrint('socket $where: $e\n$s');
+    onError?.call(e, s);
+  }
 
   SocketLink? _link;
   KeepAlive? _alive;
@@ -132,15 +142,15 @@ class ReconnectingSocket {
         if (data is! String || data == 'pong') return;
         try {
           onFrame(link, data);
-        } catch (_) {
-          // not for this device
+        } catch (e, s) {
+          _report('onFrame', e, s);
         }
       },
       onDone: () {
         if (!through.isCompleted) through.completeError(StateError(refusal));
         _dropped(link);
       },
-      onError: (_) {},
+      onError: (Object e, StackTrace s) => _report('stream', e, s),
     );
     // a frame can complete the handshake only once the listener is there
     final handshaking = link._ready;
@@ -204,7 +214,8 @@ class ReconnectingSocket {
     _connecting = true;
     try {
       await connect();
-    } catch (_) {
+    } catch (e, s) {
+      _report('reconnect', e, s);
       if (!_closing) _scheduleRetry();
     } finally {
       _connecting = false;

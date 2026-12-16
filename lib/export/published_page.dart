@@ -38,6 +38,7 @@ String publishedPageHtml({
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline';">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <title>${_esc.convert(name)}</title>
@@ -75,6 +76,8 @@ ${figures.isEmpty ? '' : '<section class="pages">\n$figures</section>\n'}<footer
 ''';
 }
 
+final _safeDataImage = RegExp(r'^data:image/(png|jpeg|jpg|gif|webp);base64,', caseSensitive: false);
+
 /// Pictures that point at an address (a document may link a picture on the web) are left out: the page asks nothing from anywhere.
 /// What the picture was called stays as text.
 String _withoutOutsideAddresses(String html) => html.replaceAllMapped(
@@ -82,7 +85,7 @@ String _withoutOutsideAddresses(String html) => html.replaceAllMapped(
       (m) {
         final tag = m.group(0)!;
         final src = RegExp(r'''\bsrc\s*=\s*["']([^"']*)["']''', caseSensitive: false).firstMatch(tag)?.group(1) ?? '';
-        if (src.startsWith('data:')) return tag;
+        if (_safeDataImage.hasMatch(src)) return tag;
         final alt = RegExp(r'''\balt\s*=\s*["']([^"']*)["']''', caseSensitive: false).firstMatch(tag)?.group(1) ?? '';
         return alt.isEmpty ? '' : '<em>$alt</em>';
       },

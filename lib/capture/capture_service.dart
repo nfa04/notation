@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -187,6 +189,7 @@ Future<String> fetchPage(Uri url) async {
     responseType: ResponseType.stream,
     headers: {'User-Agent': 'Mozilla/5.0 (compatible; Notation web clipper)', 'Accept': 'text/html,application/xhtml+xml'},
   ));
+  if (!kIsWeb) dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: () => publicPinnedHttpClient());
   try {
     Response<ResponseBody> response;
     var at = url;

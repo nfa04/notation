@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data' show BytesBuilder;
+import 'dart:typed_data' show BytesBuilder, Uint8List;
 
 import 'mcp_protocol.dart';
 
@@ -17,12 +17,25 @@ class McpHttpServer {
   /// The largest request that is read.
   final int maxBytes;
 
+  /// Maximum number of concurrent in-flight requests before returning HTTP 503.
+  final int maxInFlight;
+
+  /// Maximum time allowed to read the request body.
+  final Duration bodyTimeout;
+
   /// The path of the endpoint.
   static const path = '/mcp';
 
-  McpHttpServer(this.protocol, {required this.token, this.maxBytes = 8 * 1024 * 1024});
+  McpHttpServer(
+    this.protocol, {
+    required this.token,
+    this.maxBytes = 8 * 1024 * 1024,
+    this.maxInFlight = 32,
+    this.bodyTimeout = const Duration(seconds: 30),
+  });
 
   HttpServer? _http;
+  int _inFlight = 0;
 
   bool get running => _http != null;
   int get port => _http!.port;
@@ -46,11 +59,12 @@ class McpHttpServer {
   /// Whether [a] and [b] are the same, in a time that tells nothing of where they differ.
   static bool sameToken(String a, String b) {
     final x = utf8.encode(a), y = utf8.encode(b);
+    if (y.isEmpty) return false;
     var diff = x.length ^ y.length;
     for (var i = 0; i < x.length; i++) {
-      diff |= x[i] ^ y[i % (y.isEmpty ? 1 : y.length)];
+      diff |= x[i] ^ y[i % y.length];
     }
-    return diff == 0 && y.isNotEmpty;
+    return diff == 0;
   }
 
   Future<void> _send(HttpResponse response, int status, [Map<String, Object?>? body, Map<String, String> headers = const {}]) async {
@@ -67,6 +81,15 @@ class McpHttpServer {
   Map<String, Object?> _failure(int code, String message) => {'jsonrpc': '2.0', 'id': null, 'error': {'code': code, 'message': message}};
 
   Future<void> _handle(HttpRequest request) async {
+    if (_inFlight >= maxInFlight) {
+      try {
+        await _send(request.response, HttpStatus.serviceUnavailable, _failure(-32000, 'Server busy'));
+      } catch (_) {
+        // the connection is gone
+      }
+      return;
+    }
+    _inFlight++;
     try {
       await _serve(request);
     } catch (e) {
@@ -75,6 +98,8 @@ class McpHttpServer {
       } catch (_) {
         // the connection is gone
       }
+    } finally {
+      _inFlight--;
     }
   }
 
@@ -97,9 +122,45 @@ class McpHttpServer {
     if (request.contentLength > maxBytes) return _send(request.response, HttpStatus.requestEntityTooLarge, _failure(-32600, 'The request is too large'));
 
     final bytes = BytesBuilder(copy: false);
-    await for (final chunk in request) {
-      bytes.add(chunk);
-      if (bytes.length > maxBytes) return _send(request.response, HttpStatus.requestEntityTooLarge, _failure(-32600, 'The request is too large'));
+    final done = Completer<void>();
+    var timedOut = false;
+    late final StreamSubscription<Uint8List> sub;
+    final timer = Timer(bodyTimeout, () {
+      if (done.isCompleted) return;
+      timedOut = true;
+      done.complete();
+    });
+    sub = request.listen(
+      (chunk) {
+        if (timedOut || done.isCompleted) return;
+        bytes.add(chunk);
+        if (bytes.length > maxBytes) {
+          timer.cancel();
+          done.complete();
+        }
+      },
+      onDone: () {
+        timer.cancel();
+        if (!done.isCompleted) done.complete();
+      },
+      onError: (Object e, StackTrace s) {
+        timer.cancel();
+        if (!done.isCompleted) done.completeError(e, s);
+      },
+      cancelOnError: true,
+    );
+    await done.future;
+    if (timedOut) {
+      request.response.persistentConnection = false;
+      await _send(request.response, HttpStatus.requestTimeout, _failure(-32600, 'Request body timeout'), {'Connection': 'close'});
+      await sub.cancel();
+      return;
+    }
+    if (bytes.length > maxBytes) {
+      request.response.persistentConnection = false;
+      await _send(request.response, HttpStatus.requestEntityTooLarge, _failure(-32600, 'The request is too large'), {'Connection': 'close'});
+      await sub.cancel();
+      return;
     }
     Object? message;
     try {

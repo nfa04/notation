@@ -5914,4 +5914,7 @@ const germanTexts = <String, String>{
   'Look at page {n}': 'Seite {n} ansehen',
   'Look at picture': 'Bild ansehen',
   'This model cannot view images.': 'Dieses Modell kann keine Bilder sehen.',
+  'Command palette': 'Befehlspalette',
+  'Decrease': 'Verringern',
+  'Increase': 'Erhöhen',
 };

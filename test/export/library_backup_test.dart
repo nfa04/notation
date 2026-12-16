@@ -136,8 +136,13 @@ void main() {
   }
 
   Future<void> expectSameLibrary(_Lib a, _Lib b) async {
-    List<Object?> listed(List<dynamic> l) => [for (final n in l) (n.id, n.title, n.folderId, n.favorite, n.lockMode)]..sort((x, y) => '$x'.compareTo('$y'));
-    expect(listed(await b.repo.listNotes()), listed(await a.repo.listNotes()));
+    final listB = await b.repo.listNotes();
+    for (final n in listB) {
+      if (n.lockMode != 0) expect(n.title, '');
+    }
+    List<Object?> listed(List<dynamic> l) =>
+        [for (final n in l) (n.id, n.lockMode != 0 ? '' : n.title, n.folderId, n.favorite, n.lockMode)]..sort((x, y) => '$x'.compareTo('$y'));
+    expect(listed(listB), listed(await a.repo.listNotes()));
     for (final n in await a.repo.listNotes()) {
       if (n.lockMode != 0) continue;
       final x = await a.files.exportBytes(n.id);
@@ -169,13 +174,15 @@ void main() {
     await expectSameLibrary(a, b);
     // the locked note is its sealed record, and opens with its passphrase on the other library
     expect((await b.repo.locks.lockRow('note-l'))!.data, (await a.repo.locks.lockRow('note-l'))!.data);
-    expect(await b.db.query('notes', columns: ['document_text'], where: 'id = ?', whereArgs: ['note-l']), [
-      {'document_text': ''}
+    expect(await b.db.query('notes', columns: ['title', 'document_text'], where: 'id = ?', whereArgs: ['note-l']), [
+      {'title': '', 'document_text': ''}
     ]);
     final service = b.locks();
     expect(await service.unlock('note-l', 'wrong'), isFalse);
     expect(await service.unlock('note-l', 'open sesame'), isTrue);
-    expect((await b.repo.loadNote('note-l'))!.documentText, secretPhrase);
+    final unlocked = (await b.repo.loadNote('note-l'))!;
+    expect(unlocked.title, 'Diary');
+    expect(unlocked.documentText, secretPhrase);
     // nothing is left of the work: no .part file, no unsealed copy
     expect(Directory('${root.path}/out').listSync().map((f) => f.path.split(RegExp(r'[/\\]')).last), ['all.notationbackup']);
   });

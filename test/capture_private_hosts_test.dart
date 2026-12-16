@@ -29,4 +29,55 @@ void main() {
     // (the first address is the local one already: refused before anything is sent)
     await expectLater(fetchPage(Uri.parse('http://127.0.0.1:${target.port}/')), throwsStateError);
   });
+
+  test('checkPublicHost fails closed on lookup SocketException or empty DNS response', () async {
+    await expectLater(
+      checkPublicHost(Uri.parse('https://missing.example/'), lookup: (_) async => throw const SocketException('nxdomain')),
+      throwsStateError,
+    );
+    await expectLater(
+      checkPublicHost(Uri.parse('https://empty.example/'), lookup: (_) async => const []),
+      throwsStateError,
+    );
+  });
+
+  test('publicPinnedHttpClient resolves once, connects directly to validated public IP, and bypasses proxies', () async {
+    var lookups = 0;
+    InternetAddress? connectedTo;
+    int? connectedPort;
+    final open = publicConnectionFactory(
+      resolve: (_) async => [InternetAddress(++lookups == 1 ? '93.184.216.34' : '127.0.0.1')],
+      connect: (address, port) async {
+        connectedTo = address;
+        connectedPort = port;
+        throw const SocketException('stop after pin');
+      },
+    );
+
+    await expectLater(open(Uri.parse('https://example.org/page'), null, null), throwsA(isA<SocketException>()));
+    expect(lookups, 1);
+    expect(connectedTo?.address, '93.184.216.34');
+    expect(connectedPort, 443);
+
+    await expectLater(open(Uri.parse('https://example.org/page'), 'proxy.example', 3128), throwsStateError);
+
+    await HttpOverrides.runWithHttpOverrides(() async {
+      InternetAddress? pinnedAddress;
+      final client = publicPinnedHttpClient(
+        resolve: (_) async => [InternetAddress('93.184.216.34')],
+        connect: (address, port) async {
+          pinnedAddress = address;
+          throw const SocketException('stop after pin');
+        },
+      );
+      addTearDown(() => client.close(force: true));
+      await expectLater(
+        client.getUrl(Uri.parse('https://example.org/page')).then((r) => r.close()),
+        throwsA(isA<SocketException>()),
+      );
+      expect(pinnedAddress?.address, '93.184.216.34');
+    }, _DirectHttpOverrides());
+  });
 }
+
+class _DirectHttpOverrides extends HttpOverrides {}

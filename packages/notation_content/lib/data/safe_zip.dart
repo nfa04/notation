@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:archive/archive.dart';
 
 /// A zip that is bigger than the limits it was read with.
@@ -9,12 +11,48 @@ class ArchiveTooBigException implements Exception {
   String toString() => message;
 }
 
-/// Reads the directory of a zip (what each file says it is) and refuses one that has too many files, a file that unpacks to more
-/// than [maxEntryBytes], or files that together unpack to more than [maxTotalBytes]. Nothing is unpacked yet, so a "zip bomb"
-/// is turned away before it takes the memory. (The sizes are what the zip declares; one that lies about them is not caught
-/// by this, only the many files and the honestly huge ones are.)
+class _CountingOutputStream extends OutputStream {
+  final int maxEntryBytes;
+  final int maxRemainingBytes;
+  int _length = 0;
+
+  _CountingOutputStream({required this.maxEntryBytes, required this.maxRemainingBytes})
+      : super(byteOrder: ByteOrder.littleEndian);
+
+  @override
+  int get length => _length;
+
+  @override
+  void clear() => _length = 0;
+
+  @override
+  void flush() {}
+
+  void _add(int n) {
+    if (n < 0) throw const FormatException('Invalid negative byte length.');
+    _length += n;
+    if (_length > maxEntryBytes) throw const ArchiveTooBigException('A file in the archive is too big.');
+    if (_length > maxRemainingBytes) throw const ArchiveTooBigException('The archive is too big.');
+  }
+
+  @override
+  void writeByte(int value) => _add(1);
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) => _add(length ?? bytes.length);
+
+  @override
+  void writeStream(InputStream stream) => _add(stream.length);
+
+  @override
+  Uint8List subset(int start, [int? end]) => Uint8List(0);
+}
+
+/// Reads the directory of a zip (what each file says it is) and verifies actual decompressed byte lengths, refusing one that has
+/// too many files, a file that unpacks to more than [maxEntryBytes], files that together unpack to more than [maxTotalBytes], or
+/// a file whose declared size does not match its actual decompressed byte length.
 ///
-/// Throws [ArchiveTooBigException]; whatever else is wrong with the bytes is thrown as the archive package throws it.
+/// Throws [ArchiveTooBigException] or [FormatException]; whatever else is wrong with the bytes is thrown as the archive package throws it.
 Archive decodeZipLimited(
   List<int> bytes, {
   int maxEntries = 10000,
@@ -24,12 +62,25 @@ Archive decodeZipLimited(
 }) {
   final archive = ZipDecoder().decodeBytes(bytes);
   if (archive.files.length > maxEntries) throw const ArchiveTooBigException('The archive has too many files.');
-  var total = 0;
+  var declaredTotal = 0;
   for (final f in archive.files) {
     if (!f.isFile) continue;
     if (f.size < 0 || f.size > maxEntryBytes) throw const ArchiveTooBigException('A file in the archive is too big.');
-    total += f.size;
-    if (total > maxTotalBytes) throw const ArchiveTooBigException('The archive is too big.');
+    declaredTotal += f.size;
+    if (declaredTotal > maxTotalBytes) throw const ArchiveTooBigException('The archive is too big.');
+  }
+  var actualTotal = 0;
+  for (final f in archive.files) {
+    if (!f.isFile) continue;
+    final counter = _CountingOutputStream(
+      maxEntryBytes: maxEntryBytes,
+      maxRemainingBytes: maxTotalBytes - actualTotal,
+    );
+    f.writeContent(counter, freeMemory: true);
+    if (counter.length != f.size) {
+      throw const FormatException('A file in the archive does not match its declared size.');
+    }
+    actualTotal += counter.length;
   }
   if (strict) _requireConsistent(bytes);
   return archive;

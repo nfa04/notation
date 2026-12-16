@@ -8,8 +8,16 @@ import 'mcp_protocol.dart';
 /// message per line from [input], sends each to the app's endpoint [url] with the [token], and writes each reply as a line to
 /// [output]. It adds what the HTTP transport asks of a request (the headers that repeat the version, the method and the tool), which a
 /// program talking in lines has no place for. When the app is not there, the agent is told so in a reply it can show.
-Future<void> runMcpBridge(Stream<String> input, void Function(String line) output, {required Uri url, required String token, HttpClient? client}) async {
+Future<void> runMcpBridge(
+  Stream<String> input,
+  void Function(String line) output, {
+  required Uri url,
+  required String token,
+  HttpClient? client,
+  Duration requestTimeout = const Duration(seconds: 60),
+}) async {
   final http = client ?? HttpClient();
+  http.connectionTimeout = const Duration(seconds: 15);
   final pending = <Future<void>>[];
   // the version a handshake settled on (the older revisions say it once, and the HTTP transport wants it with every request)
   String? negotiated;
@@ -53,8 +61,8 @@ Future<void> runMcpBridge(Stream<String> input, void Function(String line) outpu
         }
       }
       request.add(utf8.encode(line));
-      final response = await request.close();
-      final body = await utf8.decodeStream(response);
+      final response = await request.close().timeout(requestTimeout);
+      final body = await utf8.decodeStream(response).timeout(requestTimeout);
       if (response.statusCode == HttpStatus.unauthorized) {
         // (the app's own answer has no id: the agent could not tell which request it was for)
         if (id != null) output(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': {'code': -32000, 'message': 'Notation did not accept the token. Copy it again from Connect an AI agent in its settings.'}}));
@@ -70,6 +78,10 @@ Future<void> runMcpBridge(Stream<String> input, void Function(String line) outpu
     } on SocketException {
       if (id != null) {
         output(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': {'code': -32000, 'message': 'Notation is not running, or "Let an agent use my notes" is off in its settings.'}}));
+      }
+    } on TimeoutException {
+      if (id != null) {
+        output(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': {'code': -32000, 'message': 'Notation took too long to answer.'}}));
       }
     } on FormatException {
       if (id != null) output(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': {'code': -32603, 'message': 'Notation answered with something that is not JSON.'}}));

@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'note_pdfs.dart';
 import 'content_store.dart';
@@ -97,14 +99,44 @@ class LockRepository {
 
   /// Takes the content out of every note that is marked open and has a current encrypted copy, and marks it closed (the app stopped
   /// while they were open). Gives back each one with the files that held its pictures and PDFs, for the caller to wipe.
-  Future<Map<String, List<String>>> purgeLeftOpen() async {
+  Future<Map<String, List<String>>> purgeLeftOpen({Future<void> Function(String noteId)? extraPurge}) async {
     final out = <String, List<String>>{};
     for (final r in await openRows()) {
       if (!r.current) continue;
-      out[r.id] = await purgeContent(r.id);
+      out[r.id] = await purgeContent(r.id, extraPurge: extraPurge == null ? null : () => extraPurge(r.id));
       await markClosed(r.id);
     }
     return out;
+  }
+
+  /// Overwrites [path] with zeros and deletes it. Flash storage gives no guarantee that the blocks overwritten are the ones that held
+  /// the file (it remaps writes), so this only makes the content harder to get back, as `secure_delete` does for the database.
+  static Future<void> wipeFile(String path) async {
+    try {
+      final f = File(path);
+      if (!await f.exists()) return;
+      final length = await f.length();
+      final raf = await f.open(mode: FileMode.writeOnly);
+      try {
+        final zeros = Uint8List(math.min(length, 1 << 20));
+        var left = length;
+        while (left > 0) {
+          final n = math.min(left, zeros.length);
+          await raf.writeFrom(zeros, 0, n);
+          left -= n;
+        }
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
+    } on FileSystemException {
+      // (it could not be overwritten: it is deleted all the same)
+    }
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // already gone
+    }
   }
 
   /// Keeps the lock of a note (and its mode, which the lists look at).
@@ -159,11 +191,15 @@ class LockRepository {
 
   /// Takes everything of a note out of the database (its pen strokes, text, pictures, PDF, title, what was read from it) and
   /// gives back the files that held pictures and the PDF, for the caller to delete. The note itself stays, empty.
-  Future<List<String>> purgeContent(String id) async {
+  Future<List<String>> purgeContent(String id, {Future<void> Function()? extraPurge}) async {
     final files = <String>[];
     // (what a database of an older schema has is purged too: this also runs on the copy made before an upgrade)
     final tables = {for (final r in await _db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String};
-    final columns = {for (final r in await _db.rawQuery('PRAGMA table_info(notes)')) r['name'] as String};
+    Future<Set<String>> columnsOf(String table) async =>
+        {for (final r in await _db.rawQuery('PRAGMA table_info($table)')) r['name'] as String};
+    final columns = await columnsOf('notes');
+    final hasMarksBase = tables.contains('sync_marks') && (await columnsOf('sync_marks')).contains('base');
+    final hasDigestBase = tables.contains('sync_digest') && (await columnsOf('sync_digest')).contains('base');
     final rows = await _db.query('notes', columns: [for (final c in ['pdf_path', 'pdf_files', 'theme_image']) if (columns.contains(c)) c], where: 'id = ?', whereArgs: [id]);
     if (rows.isNotEmpty) {
       for (final k in ['pdf_path', 'theme_image']) {
@@ -182,9 +218,10 @@ class LockRepository {
     // is per connection)
     await _db.rawQuery('PRAGMA secure_delete = ON');
     try {
-      await _purge(id, tables, columns);
+      await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
       await study.purge(id);
       await scrubGraphs(_db, {id});
+      if (extraPurge != null) await extraPurge();
     } finally {
       try {
         await _db.rawQuery('PRAGMA secure_delete = OFF');
@@ -200,10 +237,40 @@ class LockRepository {
     return files;
   }
 
-  Future<void> _purge(String id, Set<String> tables, Set<String> columns) async {
+  Future<void> _purge(String id, Set<String> tables, Set<String> columns, {required bool hasMarksBase, required bool hasDigestBase}) async {
     await _db.transaction((txn) async {
-      for (final t in ['strokes', 'text_boxes', 'highlights', 'images', 'pdf_text', 'ink_text', 'ink_reads', 'note_embeddings', 'note_chunks', 'note_chunk_state', 'note_ai', 'facts', 'fact_state']) {
+      for (final t in [
+        'strokes',
+        'text_boxes',
+        'highlights',
+        'images',
+        'pdf_text',
+        'ink_text',
+        'ink_reads',
+        'note_embeddings',
+        'note_chunks',
+        'note_chunk_state',
+        'note_ai',
+        'facts',
+        'fact_state',
+        'note_properties',
+        'audio_marks',
+        'note_branches',
+      ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
+      }
+      if (hasMarksBase) {
+        await txn.update('sync_marks', {'base': null}, where: "kind = 'note' AND id = ? AND base IS NOT NULL", whereArgs: [id]);
+      }
+      if (hasDigestBase) {
+        await txn.update('sync_digest', {'base': null}, where: 'id = ? AND base IS NOT NULL', whereArgs: [id]);
+      }
+      if (tables.contains('sync_bases')) {
+        final checks = <String>[
+          if (hasMarksBase) 'NOT EXISTS (SELECT 1 FROM sync_marks WHERE base = sha)',
+          if (hasDigestBase) 'NOT EXISTS (SELECT 1 FROM sync_digest WHERE base = sha)',
+        ];
+        await txn.delete('sync_bases', where: checks.isEmpty ? null : checks.join(' AND '));
       }
       final cleared = <String, Object?>{
           'title': '',

@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 78;
+const int schemaVersion = 79;
 
 const List<String> createStatements = [
   _createFolders,
@@ -194,6 +194,7 @@ const List<String> createStatements = [
   _indexLearningItems,
   _createLockedStudy,
   _createCardMeta,
+  ..._v79Indexes,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -1034,8 +1035,21 @@ const String _createFolders = '''
   )
 ''';
 
+const List<String> _v79Indexes = [
+  'CREATE INDEX IF NOT EXISTS idx_strokes_ink_link ON strokes(ink_link) WHERE ink_link IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_review_cards_source ON review_cards(source)',
+  'CREATE INDEX IF NOT EXISTS idx_local_events_calendar ON local_events(calendar_id)',
+  'CREATE INDEX IF NOT EXISTS idx_images_path ON images(path)',
+  'CREATE INDEX IF NOT EXISTS idx_notes_deleted ON notes(deleted_at) WHERE deleted_at IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_title_lower ON notes(LOWER(title))',
+  'CREATE INDEX IF NOT EXISTS idx_note_versions_manual ON note_versions(manual, created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_learning_items_kind ON learning_items(kind, removed)',
+];
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // indexes for hot query paths
+  78: _v79Indexes,
   // lassoed ink can be a link (to a note, a web address or a page)
   77: ['ALTER TABLE strokes ADD COLUMN ink_link TEXT'],
   // what a locked note's block holds of its flashcards and quizzes

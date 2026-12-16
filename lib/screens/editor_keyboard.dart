@@ -61,6 +61,18 @@ extension _EditorKeyboard on _FixedPageNoteEditorState {
 
   bool get _busyWithPointer => _drag != null || _currentActiveStroke != null || _sel.resize != null || _xform != null || _strokeDragStart != null;
 
+  void _moveFocusOut({required bool forward}) {
+    final current = FocusManager.instance.primaryFocus;
+    final area = current?.context?.findAncestorStateOfType<_CanvasKeyboardAreaState>();
+    if (area != null) {
+      if (current != area._focus) area._focus.requestFocus();
+      forward ? area._focus.nextFocus() : area._focus.previousFocus();
+      return;
+    }
+    final target = current != null && current is! FocusScopeNode ? current : FocusScope.of(context);
+    forward ? target.nextFocus() : target.previousFocus();
+  }
+
   /// What the shortcut [id] does if it is one of the keyboard actions of the selection; null when it is not one of them.
   bool? _keyboardSelection(String id, {required bool typing}) {
     final nudge = switch (id) {
@@ -88,9 +100,9 @@ extension _EditorKeyboard on _FixedPageNoteEditorState {
         });
         return true;
       }
-      // (nothing to let go of: Escape is the way out of the work surface, which Tab does not leave while it walks through the objects)
+      // (nothing to let go of: Escape leaves the work surface to the next focusable control)
       if (!_canvasFocused) return false;
-      FocusManager.instance.primaryFocus?.unfocus(); // (nothing has it: the next Tab starts from the top again)
+      _moveFocusOut(forward: true);
       return true;
     }
     // Tab walks through the objects when the work surface has the focus, or something is selected and no button has it
@@ -194,13 +206,16 @@ extension _EditorKeyboard on _FixedPageNoteEditorState {
     return ordered;
   }
 
-  /// Selects the next ([by] 1) or previous (-1) object of the page that has the selection, or of the page on screen, going round at the
-  /// ends; the page is scrolled to it if it is out of sight. False when the page has none.
+  /// Selects the next ([by] 1) or previous (-1) object of the page that has the selection, or of the page on screen, leaving the
+  /// canvas via focus traversal at the ends; the page is scrolled to it if it is out of sight.
   bool _selectNextObject(int by) {
     final box = _activeSelectedBox, image = _selectedImage;
     final page = _hasSelection ? _selectedStrokePage : ((box != null ? _pageOfBox(box) : null) ?? (image != null ? _pageOfImage(image) : null) ?? _visiblePage().$1);
     final objects = _pageObjects(page);
-    if (objects.isEmpty) return false;
+    if (objects.isEmpty) {
+      _moveFocusOut(forward: by > 0);
+      return true;
+    }
     // where the selection is in the walk: the object that is all of it (or, for a box or picture on its own, that one)
     var at = -1;
     for (var i = 0; i < objects.length && at < 0; i++) {
@@ -210,8 +225,17 @@ extension _EditorKeyboard on _FixedPageNoteEditorState {
           : o.strokes.isEmpty && o.boxes.length + o.images.length == 1 && (o.boxes.contains(box) || o.images.contains(image));
       if (whole) at = i;
     }
-    final to = at < 0 ? (by > 0 ? 0 : objects.length - 1) : (at + by) % objects.length;
-    final o = objects[to];
+    final next = at < 0 ? (by > 0 ? 0 : objects.length - 1) : at + by;
+    if (next < 0 || next >= objects.length) {
+      setState(() {
+        _clearSelection();
+        _activeSelectedBox = null;
+        _selectedImage = null;
+      });
+      _moveFocusOut(forward: by > 0);
+      return true;
+    }
+    final o = objects[next];
     setState(() {
       _clearSelection();
       _activeSelectedBox = null;
