@@ -84,6 +84,7 @@ class BackupSeal {
     header.setAll(13, salt);
     view.setUint32(29, chunk);
     final key = await deriveKey(passphrase, salt, its);
+    // ignore: close_sinks
     final sink = file.openWrite();
     sink.add(header);
     return SealedWriter._(sink, SecureBox(key), header, chunk);

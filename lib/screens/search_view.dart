@@ -63,6 +63,7 @@ class _SearchViewState extends State<SearchView> {
   Timer? _debounce;
   RunningSearch? _running;
   SearchResults? _results;
+  int _searchTurn = 0;
 
   /// Nothing was found as typed, so these are the matches of similar words (typos allowed).
   bool get _similar => _results?.similar ?? false;
@@ -123,6 +124,7 @@ class _SearchViewState extends State<SearchView> {
       _recent = recent;
     });
     if (!_query.isEmpty) _search();
+    unawaited(widget.repository.text.ensureFtsPopulated());
     unawaited(_readPdfs());
   }
 
@@ -192,6 +194,7 @@ class _SearchViewState extends State<SearchView> {
     if (_meaning) return _searchMeaning();
     final query = _query;
     _running?.cancel();
+    final turn = ++_searchTurn;
     if (query.isEmpty || query.problem != null) {
       setState(() {
         _results = null;
@@ -204,20 +207,44 @@ class _SearchViewState extends State<SearchView> {
       _busy = true;
       _failure = null;
     });
+    if (!query.regex && !query.caseSensitive && !query.wholeWord && !query.fuzzy) {
+      final fts = await widget.repository.text.searchFts(query.text);
+      if (_gone || turn != _searchTurn) return;
+      if (fts != null && fts.isNotEmpty) {
+        final ftsSources = _filter.apply(fts, _notes, _folders, tagsOfNotes: _tagsOfNotes);
+        if (ftsSources.isNotEmpty) {
+          final run = RunningSearch.start(query, ftsSources);
+          _running = run;
+          try {
+            final r = await run.results;
+            if (_gone || turn != _searchTurn || _running != run) return;
+            if (r.total > 0 && !r.similar) {
+              setState(() {
+                _results = r;
+                _busy = false;
+              });
+              return;
+            }
+          } catch (e) {
+            if (_gone || searchWasCancelled(e) || turn != _searchTurn || _running != run) return;
+          }
+        }
+      }
+    }
     final all = await _allSources();
-    if (_gone) return;
+    if (_gone || turn != _searchTurn) return;
     final sources = _filter.apply(all, _notes, _folders, tagsOfNotes: _tagsOfNotes);
     final run = RunningSearch.start(query, sources);
     _running = run;
     try {
       final r = await run.results;
-      if (_gone || _running != run) return;
+      if (_gone || turn != _searchTurn || _running != run) return;
       setState(() {
         _results = r;
         _busy = false;
       });
     } catch (e) {
-      if (_gone || searchWasCancelled(e) || _running != run) return;
+      if (_gone || searchWasCancelled(e) || turn != _searchTurn || _running != run) return;
       setState(() {
         _results = null;
         _busy = false;

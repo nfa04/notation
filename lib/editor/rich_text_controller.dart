@@ -270,18 +270,38 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
 
   // ---- spelling ----
 
+  static const int _incrementalThreshold = 4000;
+  static const int _chunkSize = 4000;
+
   SpellService? _spell;
   Timer? _spellTimer;
   String _checkedText = '';
+  int _spellGen = 0;
+  bool _fullChecked = false;
+  int? _dirtyStart;
+  int? _dirtyEnd;
+  bool _disposed = false;
 
   /// Where words are spelled wrong (drawn with a wavy red line), as of the last look.
   List<TextRange> misspelled = const [];
+
+  static bool _sameRanges(List<TextRange> a, List<TextRange> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   /// Starts (or, with null, stops) checking the spelling of this text, a moment after it changes.
   void useSpelling(SpellService? service) {
     if (identical(service, _spell)) return;
     _spell?.removeListener(recheckSpelling);
     _spell = service;
+    _spellGen++;
+    _fullChecked = false;
+    _dirtyStart = null;
+    _dirtyEnd = null;
     service?.addListener(recheckSpelling);
     scheduleMicrotask(recheckSpelling); // (not now: this is called while building)
   }
@@ -289,61 +309,172 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
   /// Looks at the text again now.
   void recheckSpelling() {
     _spellTimer?.cancel();
+    final gen = ++_spellGen;
+    if (_disposed) return;
     final checker = _spell?.checker;
     _checkedText = text;
     if (checker == null || !checker.active) {
+      _fullChecked = false;
+      _dirtyStart = null;
+      _dirtyEnd = null;
       if (misspelled.isNotEmpty) {
         misspelled = const [];
         notifyListeners();
       }
       return;
     }
+
+    final ds = _dirtyStart;
+    final de = _dirtyEnd;
+    if (_fullChecked && text.length > _incrementalThreshold && ds != null && de != null) {
+      final safeStart = ds.clamp(0, text.length);
+      final safeEnd = de.clamp(safeStart, text.length);
+      final prevNl = safeStart > 0 ? text.lastIndexOf('\n', safeStart - 1) : -1;
+      final paraStart = prevNl < 0 ? 0 : prevNl + 1;
+      final nextNl = safeEnd < text.length ? text.indexOf('\n', safeEnd) : -1;
+      final paraEnd = nextNl < 0 ? text.length : nextNl;
+      _dirtyStart = null;
+      _dirtyEnd = null;
+
+      if (paraEnd - paraStart <= _chunkSize * 2) {
+        final cursor = selection.isValid && selection.isCollapsed ? selection.baseOffset : -1;
+        final sub = text.substring(paraStart, paraEnd);
+        final inPara = <TextRange>[
+          for (final r in checker.misspellings(sub))
+            if (!(cursor > paraStart + r.start && cursor <= paraStart + r.end))
+              TextRange(start: paraStart + r.start, end: paraStart + r.end),
+        ];
+        final updated = <TextRange>[
+          for (final r in misspelled)
+            if (r.end <= paraStart) r,
+          ...inPara,
+          for (final r in misspelled)
+            if (r.start >= paraEnd) r,
+        ];
+        final same = _sameRanges(updated, misspelled);
+        misspelled = updated;
+        if (!same) notifyListeners();
+        return;
+      }
+    }
+
+    _dirtyStart = null;
+    _dirtyEnd = null;
+
+    if (text.length <= _incrementalThreshold) {
+      final cursor = selection.isValid && selection.isCollapsed ? selection.baseOffset : -1;
+      // the word being typed is not marked until it is finished
+      final found = [
+        for (final r in checker.misspellings(text))
+          if (!(cursor > r.start && cursor <= r.end)) r,
+      ];
+      _fullChecked = true;
+      final same = _sameRanges(found, misspelled);
+      misspelled = found;
+      if (!same) notifyListeners();
+      return;
+    }
+
+    _fullChecked = false;
+    unawaited(_checkChunked(gen, text));
+  }
+
+  Future<void> _checkChunked(int gen, String snapshotText) async {
+    final found = <TextRange>[];
+    var start = 0;
+    while (start < snapshotText.length) {
+      if (_disposed || _spellGen != gen || text != snapshotText) return;
+      final checker = _spell?.checker;
+      if (checker == null || !checker.active) return;
+
+      var end = math.min(snapshotText.length, start + _chunkSize);
+      if (end < snapshotText.length) {
+        final nl = snapshotText.indexOf('\n', end);
+        end = nl >= 0 ? nl + 1 : snapshotText.length;
+      }
+
+      final chunk = snapshotText.substring(start, end);
+      for (final r in checker.misspellings(chunk)) {
+        found.add(TextRange(start: start + r.start, end: start + r.end));
+      }
+
+      start = end;
+      if (start < snapshotText.length) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    if (_disposed || _spellGen != gen || text != snapshotText) return;
     final cursor = selection.isValid && selection.isCollapsed ? selection.baseOffset : -1;
-    // the word being typed is not marked until it is finished
-    final found = [
-      for (final r in checker.misspellings(text))
+    final filtered = [
+      for (final r in found)
         if (!(cursor > r.start && cursor <= r.end)) r,
     ];
-    final same = found.length == misspelled.length && !found.asMap().entries.any((e) => e.value != misspelled[e.key]);
-    misspelled = found;
+    _fullChecked = true;
+    final same = _sameRanges(filtered, misspelled);
+    misspelled = filtered;
     if (!same) notifyListeners();
   }
 
   void _changed() {
-    if (_spell == null || text == _checkedText) return;
+    if (_disposed || _spell == null || text == _checkedText) return;
+    _spellGen++;
+    final old = _checkedText;
+    final int start;
+    final int tail;
+    if (identical(lastEdit.of, old) && identical(lastEdit.now, text)) {
+      start = lastEdit.start;
+      tail = lastEdit.tail;
+    } else {
+      var s = 0;
+      while (s < old.length && s < text.length && old.codeUnitAt(s) == text.codeUnitAt(s)) {
+        s++;
+      }
+      var t = 0;
+      while (t < old.length - s && t < text.length - s && old.codeUnitAt(old.length - 1 - t) == text.codeUnitAt(text.length - 1 - t)) {
+        t++;
+      }
+      start = s;
+      tail = t;
+    }
+    final oldEditEnd = old.length - tail;
+    final newEditEnd = text.length - tail;
+    final delta = text.length - old.length;
+
     // marks that are before the change stay, those after it move with the text, those it touches go
     if (misspelled.isNotEmpty) {
-      final old = _checkedText;
-      final int start;
-      final int tail;
-      if (identical(lastEdit.of, old) && identical(lastEdit.now, text)) {
-        start = lastEdit.start;
-        tail = lastEdit.tail;
-      } else {
-        var s = 0;
-        while (s < old.length && s < text.length && old.codeUnitAt(s) == text.codeUnitAt(s)) {
-          s++;
-        }
-        var t = 0;
-        while (t < old.length - s && t < text.length - s && old.codeUnitAt(old.length - 1 - t) == text.codeUnitAt(text.length - 1 - t)) {
-          t++;
-        }
-        start = s;
-        tail = t;
-      }
-      final delta = text.length - old.length;
       misspelled = [
         for (final r in misspelled)
-          if (r.end <= start) r else if (r.start >= old.length - tail) TextRange(start: r.start + delta, end: r.end + delta),
+          if (r.end <= start) r else if (r.start >= oldEditEnd) TextRange(start: r.start + delta, end: r.end + delta),
       ];
-      _checkedText = text;
     }
+
+    if (_fullChecked) {
+      final prevStart = _dirtyStart;
+      final prevEnd = _dirtyEnd;
+      if (prevStart == null || prevEnd == null) {
+        _dirtyStart = start;
+        _dirtyEnd = newEditEnd;
+      } else {
+        final mappedStart = prevStart <= start ? prevStart : (prevStart >= oldEditEnd ? prevStart + delta : start);
+        final mappedEnd = prevEnd <= start ? prevEnd : (prevEnd >= oldEditEnd ? prevEnd + delta : newEditEnd);
+        _dirtyStart = math.min(mappedStart, start);
+        _dirtyEnd = math.max(mappedEnd, newEditEnd);
+      }
+    }
+
+    _checkedText = text;
     _spellTimer?.cancel();
     _spellTimer = Timer(const Duration(milliseconds: 600), recheckSpelling);
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _spellGen++;
+    _fullChecked = false;
+    _dirtyStart = null;
+    _dirtyEnd = null;
     _spellTimer?.cancel();
     _spell?.removeListener(recheckSpelling);
     super.dispose();

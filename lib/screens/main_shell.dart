@@ -1241,7 +1241,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void initState() {
     super.initState();
-    _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
+    final _ = _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests
     _app.navigation.attachShell(owner: this, editorOf: _editorOf, heldNotes: () => _heldNotes, context: () => mounted ? context : null, activeNote: () {

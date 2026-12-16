@@ -35,7 +35,7 @@ class EchoIndex {
         final t = normalize(raw);
         if (!_usable(t)) continue;
         _notesOf.putIfAbsent(t, () => {}).add(f.noteId);
-        (_pageOf.putIfAbsent(f.noteId, () => {})[t] ??= f.page);
+        _pageOf.putIfAbsent(f.noteId, () => {})[t] ??= f.page;
       }
     }
     _notes = notes.length;

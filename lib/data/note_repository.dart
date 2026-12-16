@@ -23,6 +23,7 @@ import 'card_repository.dart';
 import 'content_store.dart';
 import 'knowledge_repository.dart';
 import 'learning_repository.dart';
+import 'link_repository.dart';
 import 'lock_repository.dart';
 import 'note_ai_repository.dart';
 import 'property_repository.dart';
@@ -282,6 +283,8 @@ class NoteRepository {
             'chain_order': box.chainId == null ? 0 : box.chainOrder,
           },
           conflictAlgorithm: ConflictAlgorithm.replace);
+      await NoteTextRepository.reindexNoteFts(txn, noteId);
+      await LinkRepository.reindexNoteLinks(txn, noteId);
       return true;
     });
     if (written) _changed(noteId);
@@ -297,6 +300,7 @@ class NoteRepository {
       'created_at': now,
       'updated_at': now,
     });
+    if (title.isNotEmpty) await NoteTextRepository.reindexNoteFts(_db, id);
     _createdNotes.add(id);
     RepoChanges.shared.announce(RepoKind.note, [id]);
     return id;
@@ -380,7 +384,11 @@ class NoteRepository {
   Future<void> removeTextBox(String noteId, int page, String id) async {
     final removed = await _db.transaction((txn) async {
       final n = await txn.delete('text_boxes', where: 'note_id = ? AND page_index = ? AND id = ?', whereArgs: [noteId, page, id]);
-      if (n > 0) await txn.update('notes', {'updated_at': _now()}, where: 'id = ?', whereArgs: [noteId]); // (an edit, as in [putTextBox])
+      if (n > 0) {
+        await txn.update('notes', {'updated_at': _now()}, where: 'id = ?', whereArgs: [noteId]); // (an edit, as in [putTextBox])
+        await NoteTextRepository.reindexNoteFts(txn, noteId);
+        await LinkRepository.reindexNoteLinks(txn, noteId);
+      }
       return n > 0;
     });
     if (removed) _changed(noteId);
@@ -388,7 +396,10 @@ class NoteRepository {
 
   /// Gives note [id] the title [title] without touching the rest of it. For a note that is not open: an open one is named through its editor.
   Future<void> renameNote(String id, String title) async {
-    await _db.update('notes', {'title': title, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
+    await _db.transaction((txn) async {
+      await txn.update('notes', {'title': title, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
+      await NoteTextRepository.reindexNoteFts(txn, id);
+    });
     _changed(id);
   }
 
@@ -470,12 +481,20 @@ class NoteRepository {
 
   /// Puts the note in the trash (it can be brought back until the trash is emptied, see [purgeTrash]).
   Future<void> trashNote(String id) async {
-    await _db.update('notes', {'deleted_at': _now()}, where: 'id = ? AND deleted_at IS NULL', whereArgs: [id]);
+    await _db.transaction((txn) async {
+      await txn.update('notes', {'deleted_at': _now()}, where: 'id = ? AND deleted_at IS NULL', whereArgs: [id]);
+      await NoteTextRepository.deleteNoteFts(txn, id);
+      await LinkRepository.deleteNoteLinks(txn, id);
+    });
     _changed(id);
   }
 
   Future<void> restoreNote(String id) async {
-    await _db.update('notes', {'deleted_at': null}, where: 'id = ?', whereArgs: [id]);
+    await _db.transaction((txn) async {
+      await txn.update('notes', {'deleted_at': null}, where: 'id = ?', whereArgs: [id]);
+      await NoteTextRepository.reindexNoteFts(txn, id);
+      await LinkRepository.reindexNoteLinks(txn, id);
+    });
     _changed(id);
   }
 
@@ -519,6 +538,8 @@ class NoteRepository {
         final lockRows = await txn.query('note_locks', columns: ['data_sha'], where: 'note_id = ?', whereArgs: [id]);
         if (lockRows.isNotEmpty) dataSha = lockRows.single['data_sha'] as String?;
       }
+      await NoteTextRepository.deleteNoteFts(txn, id);
+      await LinkRepository.deleteNoteLinks(txn, id);
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
       // (what quizzes showed of it goes with it; the note's tombstone keeps the other devices from bringing it back, see MasterySync)
       final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
@@ -740,9 +761,18 @@ class NoteRepository {
   /// rows) are written afresh each time; the strokes, which are by far the most, only where
   /// they differ from what is stored: new ones are added, changed ones updated, removed
   /// ones deleted.
-  Future<void> saveNote(NoteData n) async {
+  ///
+  /// When [expectedUpdatedAt] is provided, the update is guarded by `updated_at = expectedUpdatedAt`;
+  /// if another writer updated the note in the meantime, [onConflict] is invoked and the write
+  /// returns early without touching child tables or indexes.
+  Future<void> saveNote(NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
     final written = <(DrawingStroke, _StoredStroke)>[];
-    await _db.transaction((txn) => _writeNote(txn, n, written));
+    final result = await _db.transaction((txn) => _writeNote(txn, n, written, expectedUpdatedAt: expectedUpdatedAt));
+    if (result == _WriteResult.conflict) {
+      onConflict?.call();
+      return;
+    }
+    if (result == _WriteResult.missing) return;
     _savedAfterCommit(n, written);
     // (a locked note that is open: its encrypted copy is written again, so that it is current if the app stops)
     if (locks.unlocked.contains(n.id)) await locks.afterSave?.call(n.id);
@@ -753,9 +783,14 @@ class NoteRepository {
 
   /// Like [saveNote], but inside the transaction [txn] of the caller, who writes other rows in it too. Returns what is to be run once the
   /// transaction has committed (tells the screens that the note is saved); never run it if the transaction fails.
-  Future<void Function()> saveNoteIn(Transaction txn, NoteData n) async {
+  Future<void Function()> saveNoteIn(Transaction txn, NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
     final written = <(DrawingStroke, _StoredStroke)>[];
-    await _writeNote(txn, n, written);
+    final result = await _writeNote(txn, n, written, expectedUpdatedAt: expectedUpdatedAt);
+    if (result == _WriteResult.conflict) {
+      onConflict?.call();
+      return () {};
+    }
+    if (result == _WriteResult.missing) return () {};
     return () => _savedAfterCommit(n, written);
   }
 
@@ -797,7 +832,7 @@ class NoteRepository {
     return false;
   }
 
-  Future<void> _writeNote(DatabaseExecutor txn, NoteData n, List<(DrawingStroke, _StoredStroke)> written) async {
+  Future<_WriteResult> _writeNote(DatabaseExecutor txn, NoteData n, List<(DrawingStroke, _StoredStroke)> written, {int? expectedUpdatedAt}) async {
     {
       final filesBefore = (await txn.query('notes', columns: ['pdf_files'], where: 'id = ?', whereArgs: [n.id])).firstOrNull?['pdf_files'];
       final updated = await txn.update(
@@ -825,10 +860,16 @@ class NoteRepository {
           'form_values': encodeFormValues(n.formValues),
           'updated_at': _now(),
         },
-        where: 'id = ?',
-        whereArgs: [n.id],
+        where: expectedUpdatedAt == null ? 'id = ?' : 'id = ? AND updated_at = ?',
+        whereArgs: expectedUpdatedAt == null ? [n.id] : [n.id, expectedUpdatedAt],
       );
-      if (updated == 0) return; // deleted meanwhile: do not resurrect its rows
+      if (updated == 0) {
+        if (expectedUpdatedAt != null) {
+          final exists = (await txn.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [n.id])).isNotEmpty;
+          if (exists) return _WriteResult.conflict;
+        }
+        return _WriteResult.missing; // deleted meanwhile: do not resurrect its rows
+      }
       // (the text read from the pages of the PDFs is by page: when the files or the order of their pages changed it is read again)
       if (filesBefore != n.pdfs?.toJsonText()) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
 
@@ -968,6 +1009,9 @@ class NoteRepository {
         }
       });
       await batch.commit(noResult: true);
+      await NoteTextRepository.reindexNoteFts(txn, n.id);
+      await LinkRepository.reindexNoteLinks(txn, n.id);
+      return _WriteResult.written;
     }
   }
 
@@ -1076,3 +1120,5 @@ class _StoredStroke {
 
   const _StoredStroke(this.noteId, this.rowId, this.page, this.stamp);
 }
+
+enum _WriteResult { written, conflict, missing }

@@ -11,6 +11,8 @@ import 'package:file/file.dart' as f;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'chunk_store_codec.dart';
+
 /// The files of the web. A browser has no file system the app can open files in, so the rest of the app, which reads and
 /// writes `dart:io` files, gets a file system that lives in memory. What is kept under /support (the PDFs and pictures of the
 /// notes) is copied into the browser's IndexedDB ([keepWebFiles]) and put back when the page is opened again.
@@ -111,27 +113,36 @@ Future<void> keepWebFiles(Database db) async {
   }
 
   var busy = false;
+  var pendingSave = false;
   Future<void> save() async {
-    if (busy) return;
+    if (busy) {
+      pendingSave = true;
+      return;
+    }
     busy = true;
     try {
-      final now = <String, int>{};
-      for (final e in _fs.directory('/support').listSync(recursive: true)) {
-        if (e is f.File) now[e.path] = _signature(e);
-      }
-      for (final e in now.entries) {
-        if (_known[e.key] == e.value) continue;
-        _lazy.remove(e.key); // (written anew: what is in the store is the old one)
-        await store.put(e.key, _fs.file(e.key).readAsBytesSync());
-        _known[e.key] = e.value;
-      }
-      for (final gone in _known.keys.where((k) => !now.containsKey(k)).toList()) {
-        await store.delete(gone);
-        _known.remove(gone);
-        _lazy.remove(gone);
-      }
-    } catch (e) {
-      debugPrint('The files could not be kept in the browser: $e'); // (the next turn tries again)
+      do {
+        pendingSave = false;
+        try {
+          final now = <String, int>{};
+          for (final e in _fs.directory('/support').listSync(recursive: true)) {
+            if (e is f.File) now[e.path] = _signature(e);
+          }
+          for (final e in now.entries) {
+            if (_known[e.key] == e.value) continue;
+            _lazy.remove(e.key); // (written anew: what is in the store is the old one)
+            await store.put(e.key, _fs.file(e.key).readAsBytesSync());
+            _known[e.key] = e.value;
+          }
+          for (final gone in _known.keys.where((k) => !now.containsKey(k)).toList()) {
+            await store.delete(gone);
+            _known.remove(gone);
+            _lazy.remove(gone);
+          }
+        } catch (e) {
+          debugPrint('The files could not be kept in the browser: $e'); // (the next turn tries again)
+        }
+      } while (pendingSave);
     } finally {
       busy = false;
     }
@@ -203,6 +214,7 @@ int _signature(f.File file) => Object.hash(file.lengthSync(), file.lastModifiedS
 class _FileStore {
   static const _name = 'notation-files', _store = 'files';
   final web.IDBDatabase _db;
+  late final AtomicChunkStore _chunks = AtomicChunkStore(_IdbChunkAdapter(this));
   _FileStore._(this._db);
 
   static Future<_FileStore> open() async {
@@ -216,61 +228,46 @@ class _FileStore {
 
   web.IDBObjectStore _objects(String mode) => _db.transaction(_store.toJS, mode).objectStore(_store);
 
-  /// A file bigger than [_chunk] is kept in pieces (under keys `path\u0000n`) with a marker string under `path` itself, written
-  /// last: one huge value is refused by some browsers, and a view of a typed array would be cloned with its whole buffer.
-  static const _chunk = 32 * 1024 * 1024;
-
   Future<List<String>> keys() async => [
         for (final k in (await _done(_objects('readonly').getAllKeys()) as JSArray<JSAny?>).toDart)
           if (!(k as JSString).toDart.contains('\u0000')) k.toDart
       ];
 
-  Future<Uint8List?> get(String path) async {
-    final v = await _done(_objects('readonly').get(path.toJS));
+  Future<Uint8List?> get(String path) => _chunks.get(path);
+
+  Future<void> put(String path, Uint8List bytes) => _chunks.put(path, bytes);
+
+  Future<void> delete(String path) => _chunks.delete(path);
+}
+
+class _IdbChunkAdapter implements ChunkStorageAdapter {
+  final _FileStore _store;
+  _IdbChunkAdapter(this._store);
+
+  @override
+  Future<Object?> getRaw(String key) async {
+    final v = await _done(_store._objects('readonly').get(key.toJS));
     if (v == null) return null;
-    if (v.isA<JSString>()) {
-      final fields = (v as JSString).toDart.split(':'); // chunks:<pieces>[:<bytes>]
-      final n = int.parse(fields[1]);
-      final total = fields.length > 2 ? int.parse(fields[2]) : null;
-      final whole = total == null ? null : Uint8List(total);
-      final parts = <Uint8List>[];
-      var at = 0;
-      for (var i = 0; i < n; i++) {
-        final part = (await _done(_objects('readonly').get('$path\u0000$i'.toJS)) as JSUint8Array?)?.toDart;
-        if (part == null) return null; // (kept only in part: as if it was not there)
-        if (whole != null) {
-          whole.setRange(at, at + part.length, part); // (one piece at a time: the whole is there once)
-          at += part.length;
-        } else {
-          parts.add(part);
-        }
-      }
-      if (whole != null) return whole;
-      final joined = BytesBuilder(copy: false);
-      parts.forEach(joined.add);
-      return joined.takeBytes();
-    }
-    return (v as JSUint8Array).toDart;
+    if (v.isA<JSString>()) return (v as JSString).toDart;
+    if (v.isA<JSUint8Array>()) return (v as JSUint8Array).toDart;
+    return null;
   }
 
-  Future<void> put(String path, Uint8List bytes) async {
-    await delete(path);
-    if (bytes.length <= _chunk) {
-      await _done(_objects('readwrite').put(bytes.toJS, path.toJS));
-      return;
-    }
-    var n = 0;
-    for (var at = 0; at < bytes.length; at += _chunk, n++) {
-      final piece = Uint8List.fromList(Uint8List.sublistView(bytes, at, at + _chunk > bytes.length ? bytes.length : at + _chunk));
-      await _done(_objects('readwrite').put(piece.toJS, '$path\u0000$n'.toJS));
-    }
-    await _done(_objects('readwrite').put('chunks:$n:${bytes.length}'.toJS, path.toJS));
-  }
+  @override
+  Future<void> putRawBytes(String key, Uint8List bytes) =>
+      _done(_store._objects('readwrite').put(bytes.toJS, key.toJS));
 
-  Future<void> delete(String path) async {
-    await _done(_objects('readwrite').delete(path.toJS));
-    await _done(_objects('readwrite').delete(web.IDBKeyRange.bound('$path\u0000'.toJS, '$path\u0001'.toJS)));
-  }
+  @override
+  Future<void> putRawMarker(String key, String marker) =>
+      _done(_store._objects('readwrite').put(marker.toJS, key.toJS));
+
+  @override
+  Future<void> deleteRaw(String key) =>
+      _done(_store._objects('readwrite').delete(key.toJS));
+
+  @override
+  Future<void> deleteRange(String startKey, String endKey) =>
+      _done(_store._objects('readwrite').delete(web.IDBKeyRange.bound(startKey.toJS, endKey.toJS)));
 }
 
 /// What [request] gives, when it is done.

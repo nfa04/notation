@@ -52,51 +52,153 @@ class LinkRepository {
 
   LinkRepository(this._db);
 
+  static final RegExp _anyNoteLink = RegExp(r'\[([^\]]*)\]\(note:([^)\s#]+)(?:#[^)\s]*)?\)');
+  static final RegExp _anyWikiLink = RegExp(r'!?\[\[(?:[^\]\n]+)\]\]');
+
+  static Future<bool> _hasLinksTable(DatabaseExecutor db) async {
+    final rows = await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_links'");
+    return rows.isNotEmpty;
+  }
+
+  /// Removes every materialized link row originating from [noteId] inside [txn].
+  static Future<void> deleteNoteLinks(DatabaseExecutor txn, String noteId) async {
+    if (!await _hasLinksTable(txn)) return;
+    await txn.delete('note_links', where: 'source_id = ?', whereArgs: [noteId]);
+  }
+
+  /// Rebuilds materialized `note_links` rows originating from [noteId] inside [txn]; removes them if missing, trashed, or locked.
+  static Future<void> reindexNoteLinks(DatabaseExecutor txn, String noteId) async {
+    if (!await _hasLinksTable(txn)) return;
+    await txn.delete('note_links', where: 'source_id = ?', whereArgs: [noteId]);
+    final notes = await txn.query(
+      'notes',
+      columns: ['document_text'],
+      where: 'id = ? AND deleted_at IS NULL AND lock_mode = 0',
+      whereArgs: [noteId],
+    );
+    if (notes.isEmpty) return;
+    final doc = notes.single['document_text'] as String;
+    final batch = txn.batch();
+    var any = false;
+    void add({String? targetId, String? targetTitle, int? page, required String kind, required String snippet}) {
+      any = true;
+      batch.insert('note_links', {
+        'source_id': noteId,
+        'target_id': targetId,
+        'target_title': targetTitle,
+        'page': page,
+        'kind': kind,
+        'snippet': snippet,
+      });
+    }
+
+    for (final b in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, seq')) {
+      final text = b['text'] as String;
+      if (text.isEmpty) continue;
+      final page = b['page_index'] as int;
+      final seenTargets = <String>{};
+      for (final m in _anyNoteLink.allMatches(text)) {
+        final targetId = m.group(2)!;
+        if (!seenTargets.add(targetId)) continue;
+        add(targetId: targetId, page: page, kind: 'md', snippet: snippetAround(text, m));
+      }
+    }
+
+    if (doc.isNotEmpty) {
+      final seenDocMd = <String>{};
+      for (final m in _anyNoteLink.allMatches(doc)) {
+        final targetId = m.group(2)!;
+        if (!seenDocMd.add(targetId)) continue;
+        add(targetId: targetId, page: null, kind: 'md', snippet: snippetAround(doc, m));
+      }
+      if (doc.contains('[[')) {
+        final seenDocWiki = <String>{};
+        for (final m in _anyWikiLink.allMatches(doc)) {
+          final raw = m.group(0)!;
+          final inside = raw.substring(raw.startsWith('!') ? 3 : 2, raw.length - 2);
+          final ref = EmbedRef.parse(inside);
+          if (ref == null) continue;
+          final byId = ref.target.length > 5 && ref.target.substring(0, 5).toLowerCase() == 'note:';
+          final targetId = byId ? ref.target.substring(5) : null;
+          final targetTitle = byId ? null : ref.target.toLowerCase();
+          final key = targetId != null ? 'id:$targetId' : 'title:$targetTitle';
+          if (!seenDocWiki.add(key)) continue;
+          add(targetId: targetId, targetTitle: targetTitle, page: null, kind: 'wiki', snippet: snippetAround(doc, m));
+        }
+      }
+    }
+
+    final seenInk = <String>{};
+    for (final r in await txn.query('strokes', columns: ['page_index', 'ink_link'], where: 'note_id = ? AND ink_link IS NOT NULL', whereArgs: [noteId], orderBy: 'page_index, id')) {
+      final link = InkLink.decode(r['ink_link'] as String?);
+      if (link == null || link.kind != InkLinkKind.note || link.noteId == null || link.noteId!.isEmpty) continue;
+      final page = r['page_index'] as int;
+      if (!seenInk.add('${link.noteId}/$page')) continue;
+      add(targetId: link.noteId, page: page, kind: 'ink', snippet: '');
+    }
+
+    if (any) await batch.commit(noResult: true);
+  }
+
+  /// One-time lazy backfill of `note_links` for existing live, unlocked notes.
+  Future<void> ensureLinksPopulated() async {
+    if (!await _hasLinksTable(_db)) return;
+    try {
+      final flag = await _db.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['links_indexed']);
+      if (flag.isNotEmpty && flag.single['value'] == '1') return;
+      await _db.transaction((txn) async {
+        final again = await txn.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['links_indexed']);
+        if (again.isNotEmpty && again.single['value'] == '1') return;
+        final live = await txn.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0');
+        if (live.isEmpty) return;
+        final existing = await txn.rawQuery('SELECT 1 FROM note_links LIMIT 1');
+        if (existing.isEmpty) {
+          for (final r in live) {
+            await reindexNoteLinks(txn, r['id'] as String);
+          }
+        } else {
+          for (final r in live) {
+            final id = r['id'] as String;
+            final has = await txn.rawQuery('SELECT 1 FROM note_links WHERE source_id = ? LIMIT 1', [id]);
+            if (has.isEmpty) await reindexNoteLinks(txn, id);
+          }
+        }
+        await txn.insert('settings', {'key': 'links_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
+      });
+    } on DatabaseException {
+      // Partial schema without settings table.
+    }
+  }
+
   static String _escape(String s) => s.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
 
   /// The places that link to [noteId], the note most recently changed first.
   Future<List<Backlink>> linksTo(String noteId) async {
-    final pattern = noteLinkPattern(noteId);
-    final like = '%](note:${_escape(noteId)})%', likeAt = '%](note:${_escape(noteId)}#%';
+    await ensureLinksPopulated();
     final titleRows = await _db.query('notes', columns: ['title'], where: 'id = ?', whereArgs: [noteId]);
-    final title = titleRows.isEmpty ? '' : titleRows.single['title'] as String;
-    final wiki = wikiLinkPattern(noteId, title);
+    final title = titleRows.isEmpty ? '' : (titleRows.single['title'] as String).trim();
+    final whereTarget = title.isEmpty ? 'l.target_id = ?' : '(l.target_id = ? OR l.target_title = LOWER(?))';
+    final rows = await _db.rawQuery('''
+      SELECT l.source_id AS id, n.title AS title, l.page AS page, l.kind AS kind, l.snippet AS snippet
+      FROM note_links l
+      JOIN notes n ON n.id = l.source_id
+      WHERE $whereTarget AND n.deleted_at IS NULL AND n.lock_mode = 0 AND l.source_id != ?
+      ORDER BY n.updated_at DESC, l.page, l.rowid
+    ''', [noteId, if (title.isNotEmpty) title, noteId]);
     final out = <Backlink>[];
-    final boxes = await _db.rawQuery('''
-      SELECT t.note_id AS id, n.title AS title, t.page_index AS page, t.text AS text
-      FROM text_boxes t JOIN notes n ON n.id = t.note_id
-      WHERE (t.text LIKE ? ESCAPE '\\' OR t.text LIKE ? ESCAPE '\\') AND n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ?
-      ORDER BY n.updated_at DESC, t.page_index, t.seq
-    ''', [like, likeAt, noteId]);
-    for (final r in boxes) {
-      final m = pattern.firstMatch(r['text'] as String);
-      if (m == null) continue;
-      out.add(Backlink(noteId: r['id'] as String, title: r['title'] as String, page: r['page'] as int, snippet: snippetAround(r['text'] as String, m), linked: true));
-    }
-    final docs = await _db.rawQuery('''
-      SELECT id, title, document_text AS text FROM notes
-      WHERE (document_text LIKE ? ESCAPE '\\' OR document_text LIKE ? ESCAPE '\\' OR (document_text LIKE '%[[%' AND (document_text LIKE ? ESCAPE '\\' OR document_text LIKE ? ESCAPE '\\')))
-        AND deleted_at IS NULL AND lock_mode = 0 AND id != ?
-      ORDER BY updated_at DESC
-    ''', [like, likeAt, '%[[note:${_escape(noteId)}%', '%[[%${_escape(title.trim())}%', noteId]);
-    for (final r in docs) {
-      // (an embed `![[Note]]` or a link `[[Note#^id]]` of the written document is a link too)
-      final m = pattern.firstMatch(r['text'] as String) ?? wiki.firstMatch(r['text'] as String);
-      if (m == null) continue;
-      out.add(Backlink(noteId: r['id'] as String, title: r['title'] as String, page: null, snippet: snippetAround(r['text'] as String, m), linked: true));
-    }
-    // handwriting that was made a link to the note (see `ink_link.dart`): one place for each page
-    final inkRows = await _db.rawQuery('''
-      SELECT s.note_id AS id, n.title AS title, s.page_index AS page, s.ink_link AS link
-      FROM strokes s JOIN notes n ON n.id = s.note_id
-      WHERE s.ink_link LIKE ? ESCAPE '\\' AND n.deleted_at IS NULL AND n.lock_mode = 0 AND s.note_id != ?
-      ORDER BY n.updated_at DESC, s.page_index, s.id
-    ''', ['%"n":"${_escape(noteId)}"%', noteId]);
-    final seen = <String>{};
-    for (final r in inkRows) {
-      final link = InkLink.decode(r['link'] as String?);
-      if (link == null || link.kind != InkLinkKind.note || link.noteId != noteId || !seen.add('${r['id']}/${r['page']}')) continue;
-      out.add(Backlink(noteId: r['id'] as String, title: r['title'] as String, page: r['page'] as int, snippet: tr('Handwriting that links here'), linked: true));
+    final seenDoc = <String>{};
+    final seenInk = <String>{};
+    for (final r in rows) {
+      final id = r['id'] as String;
+      final page = r['page'] as int?;
+      final kind = r['kind'] as String;
+      if (kind == 'ink') {
+        if (!seenInk.add('$id/$page')) continue;
+        out.add(Backlink(noteId: id, title: r['title'] as String, page: page, snippet: tr('Handwriting that links here'), linked: true));
+      } else {
+        if (page == null && !seenDoc.add(id)) continue;
+        out.add(Backlink(noteId: id, title: r['title'] as String, page: page, snippet: r['snippet'] as String, linked: true));
+      }
     }
     return out;
   }

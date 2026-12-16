@@ -180,6 +180,7 @@ class _Pending {
   final int duration, bytes, created, hlc, marksHlc;
   int got = 0;
   File? part;
+  // ignore: close_sinks
   IOSink? sink;
   _Pending(this.noteId, this.id, this.title, this.duration, this.bytes, this.created, this.sha, this.hlc, this.marksHlc);
 }

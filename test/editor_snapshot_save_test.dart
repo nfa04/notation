@@ -20,7 +20,7 @@ class _RecordingRepository extends NoteRepository {
   _RecordingRepository(super.db);
 
   @override
-  Future<void> saveNote(NoteData n) async {
+  Future<void> saveNote(NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
     recordedSaves.add(n);
     if (gate != null) await gate!.future;
     // Iterate every collection to verify no ConcurrentModificationError occurs.
@@ -42,7 +42,7 @@ class _RecordingRepository extends NoteRepository {
     for (final e in n.formValues.entries) {
       for (final _ in e.value) {}
     }
-    await super.saveNote(n);
+    await super.saveNote(n, expectedUpdatedAt: expectedUpdatedAt, onConflict: onConflict);
   }
 }
 

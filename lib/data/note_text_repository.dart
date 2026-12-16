@@ -18,6 +18,9 @@ class NoteTextRepository {
   /// Counts up when text that was read out of PDFs or handwriting is kept (a screen that holds [searchSources] for a while compares it).
   int indexVersion = 0;
 
+  bool? _hasFts;
+  bool _ftsPopulated = false;
+
   final Map<String, int> _noteTextVersions = {};
 
   /// Counts the times the text read from the PDF or the handwriting of note [id] was saved: what was made of its text before is out of date when it changed.
@@ -60,6 +63,153 @@ class NoteTextRepository {
     ].where((t) => t.trim().isNotEmpty).toList();
     final text = parts.join('\n');
     return text.length > limit ? text.substring(0, limit) : text;
+  }
+
+  static final RegExp _ftsToken = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+
+  static Future<bool> _hasFtsTable(DatabaseExecutor db) async {
+    final rows = await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_fts'");
+    return rows.isNotEmpty;
+  }
+
+  /// Removes every FTS5 entry for [noteId] inside [txn].
+  static Future<void> deleteNoteFts(DatabaseExecutor txn, String noteId) async {
+    if (!await _hasFtsTable(txn)) return;
+    try {
+      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+    } on DatabaseException {
+      // FTS5 unavailable in this environment.
+    }
+  }
+
+  /// Rebuilds FTS5 rows for [noteId] inside [txn]; removes them if the note is missing, trashed, or locked.
+  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId) async {
+    if (!await _hasFtsTable(txn)) return;
+    try {
+      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+      final notes = await txn.query(
+        'notes',
+        columns: ['title', 'pdf_name', 'document_text'],
+        where: 'id = ? AND deleted_at IS NULL AND lock_mode = 0',
+        whereArgs: [noteId],
+      );
+      if (notes.isEmpty) return;
+      final n = notes.single;
+      final batch = txn.batch();
+      var any = false;
+      void add(SearchPlace place, int page, String text) {
+        if (text.isEmpty) return;
+        any = true;
+        batch.insert('note_fts', {
+          'note_id': noteId,
+          'place': place.name,
+          'page': page,
+          'text': text,
+        });
+      }
+
+      add(SearchPlace.title, -1, n['title'] as String);
+      final pdfName = n['pdf_name'] as String?;
+      if (pdfName != null) add(SearchPlace.pdfName, -1, pdfName);
+      add(SearchPlace.document, 0, n['document_text'] as String);
+
+      for (final b in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, seq')) {
+        add(SearchPlace.textBox, b['page_index'] as int, b['text'] as String);
+      }
+      for (final b in await txn.query('pdf_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index')) {
+        add(SearchPlace.pdfText, b['page_index'] as int, b['text'] as String);
+      }
+      for (final b in await txn.query('ink_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, top, left')) {
+        add(SearchPlace.handwriting, b['page_index'] as int, b['text'] as String);
+      }
+      if (any) await batch.commit(noResult: true);
+    } on DatabaseException {
+      // FTS5 unavailable in this environment.
+    }
+  }
+
+  /// Removes every FTS5 entry for [noteId] inside [txn].
+  Future<void> deleteNoteFtsIn(DatabaseExecutor txn, String noteId) => deleteNoteFts(txn, noteId);
+
+  /// Rebuilds FTS5 rows for [noteId] inside [txn].
+  Future<void> reindexNoteFtsIn(DatabaseExecutor txn, String noteId) => reindexNoteFts(txn, noteId);
+
+  /// One-time lazy backfill of `note_fts` for existing live, unlocked notes.
+  Future<void> ensureFtsPopulated() async {
+    if (_ftsPopulated) return;
+    _hasFts ??= await _hasFtsTable(_db);
+    if (!_hasFts!) return;
+    try {
+      final flag = await _db.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['fts_indexed']);
+      if (flag.isNotEmpty && flag.single['value'] == '1') {
+        _ftsPopulated = true;
+        return;
+      }
+      await _db.transaction((txn) async {
+        final again = await txn.query('settings', columns: ['value'], where: 'key = ?', whereArgs: ['fts_indexed']);
+        if (again.isNotEmpty && again.single['value'] == '1') {
+          _ftsPopulated = true;
+          return;
+        }
+        final live = await txn.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0');
+        if (live.isEmpty) return;
+        final existing = await txn.rawQuery('SELECT 1 FROM note_fts LIMIT 1');
+        if (existing.isEmpty) {
+          for (final r in live) {
+            await reindexNoteFts(txn, r['id'] as String);
+          }
+        } else {
+          for (final r in live) {
+            final id = r['id'] as String;
+            final has = await txn.rawQuery('SELECT 1 FROM note_fts WHERE note_id = ? LIMIT 1', [id]);
+            if (has.isEmpty) await reindexNoteFts(txn, id);
+          }
+        }
+        await txn.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
+        _ftsPopulated = true;
+      });
+    } on DatabaseException {
+      // FTS5 or settings unavailable in this partial database.
+    }
+  }
+
+  /// Queries `note_fts` with sanitized prefix-quoted tokens; returns `null` when FTS5 cannot be used or [query] has no tokens.
+  Future<List<SearchSource>?> searchFts(String query, {int limit = 500}) async {
+    _hasFts ??= await _hasFtsTable(_db);
+    if (!_hasFts!) return null;
+    final tokens = [
+      for (final m in _ftsToken.allMatches(query)) '"${m.group(0)!.replaceAll('"', '""')}"*',
+    ];
+    if (tokens.isEmpty) return null;
+    await ensureFtsPopulated();
+    final ftsQuery = tokens.join(' ');
+    try {
+      final rows = await _db.rawQuery('''
+        SELECT note_id, place, page, text
+        FROM note_fts
+        WHERE note_fts MATCH ?
+          AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL AND lock_mode = 0)
+        ORDER BY bm25(note_fts)
+        LIMIT ?
+      ''', [ftsQuery, limit]);
+      final placeByName = {for (final p in SearchPlace.values) p.name: p};
+      final out = <SearchSource>[];
+      for (final r in rows) {
+        final place = placeByName[r['place'] as String?];
+        if (place == null) continue;
+        final rawPage = r['page'];
+        final page = rawPage is int ? rawPage : int.tryParse('$rawPage') ?? -1;
+        out.add(SearchSource(
+          r['note_id'] as String,
+          place,
+          r['text'] as String,
+          page: page < 0 ? -1 : page,
+        ));
+      }
+      return out;
+    } on DatabaseException {
+      return null;
+    }
   }
 
   /// Every piece of text there is to search: titles, the names of PDFs, written documents, text boxes and the text of PDF pages
@@ -145,6 +295,7 @@ class NoteTextRepository {
           );
         }
         await batch.commit(noResult: true);
+        await reindexNoteFts(txn, noteId);
   }
 
   /// What was read of the handwriting of [noteId] that is not for the search (see `ink_reads`): formulas, and conversions of
@@ -216,5 +367,6 @@ class NoteTextRepository {
           batch.insert('pdf_text', {'note_id': noteId, 'page_index': i, 'text': pages[i]});
         }
         await batch.commit(noResult: true);
+        await reindexNoteFts(txn, noteId);
       });
 }

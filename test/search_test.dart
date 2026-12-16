@@ -690,6 +690,8 @@ void meaningSearchTests() {
     // back to the words
     await tester.tap(find.byKey(const ValueKey('search-meaning')));
     await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
     expect(find.byKey(const ValueKey('search-regex')), findsOneWidget);
   });
 }

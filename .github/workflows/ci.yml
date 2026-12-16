@@ -113,7 +113,7 @@ jobs:
   # The same tests on macOS and Windows. There is no Linux bundle there: what needs one is skipped, and says so (test/support/native_libs.dart:
   # PDFium comes from the native assets that `flutter test` builds itself; the script engine is only there when a build of the app is;
   # the calls to the ONNX Runtime plugin are faked in the tests). So the tests that can run do run.
-  # continue-on-error until the first runs have shown what is left to fix; take it out then, so that these two block a merge like the Linux job.
+  # Runs blocking desktop tests on macOS and Windows.
   test-desktop:
     # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
@@ -122,7 +122,6 @@ jobs:
     # (the macOS run of 2026-12-04 was cut off by the 60 minutes with about 95 % of the tests done: one process at a time would make
     # it longer still, so two stay, and the time is more)
     timeout-minutes: 100
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -145,13 +144,12 @@ jobs:
 
   # The tests that need no dart:io, FFI or native library, in Chrome. Which ones: test/web_tests.txt (add a file when nothing it imports,
   # all the way down, has dart:io, dart:ffi or a plugin with native code).
-  # continue-on-error until the first runs have shown that the whole list passes in a browser (int and double are the same thing there).
+  # Runs blocking browser tests in Chrome.
   web-tests:
     # (a pull request from a branch of this repository has had its run when the branch was pushed: only one from a fork runs here)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0

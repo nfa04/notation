@@ -14,13 +14,13 @@ class _FailingRepository extends NoteRepository {
   int tried = 0;
 
   @override
-  Future<void> saveNote(NoteData n) async {
+  Future<void> saveNote(NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
     tried++;
     if (failures > 0) {
       failures--;
       throw StateError('no room left on the device');
     }
-    return super.saveNote(n);
+    return super.saveNote(n, expectedUpdatedAt: expectedUpdatedAt, onConflict: onConflict);
   }
 }
 

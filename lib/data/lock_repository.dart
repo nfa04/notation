@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'note_pdfs.dart';
 import 'content_store.dart';
+import 'link_repository.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
+import 'note_text_repository.dart';
 import 'repo_changes.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -169,6 +171,13 @@ class LockRepository {
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
+        if (lock.mode != 0) {
+          await NoteTextRepository.deleteNoteFts(txn, id);
+          await LinkRepository.deleteNoteLinks(txn, id);
+        } else {
+          await NoteTextRepository.reindexNoteFts(txn, id);
+          await LinkRepository.reindexNoteLinks(txn, id);
+        }
       });
 
   Future<void> removeLock(String id) {
@@ -187,6 +196,8 @@ class LockRepository {
         await txn.delete('note_locks', where: 'note_id = ?', whereArgs: [id]);
         await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
         await txn.update('notes', {'lock_mode': 0}, where: 'id = ?', whereArgs: [id]);
+        await NoteTextRepository.reindexNoteFts(txn, id);
+        await LinkRepository.reindexNoteLinks(txn, id);
       });
 
   /// Takes everything of a note out of the database (its pen strokes, text, pictures, PDF, title, what was read from it) and
@@ -259,6 +270,8 @@ class LockRepository {
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }
+      await NoteTextRepository.deleteNoteFts(txn, id);
+      if (tables.contains('note_links')) await txn.delete('note_links', where: 'source_id = ?', whereArgs: [id]);
       if (hasMarksBase) {
         await txn.update('sync_marks', {'base': null}, where: "kind = 'note' AND id = ? AND base IS NOT NULL", whereArgs: [id]);
       }

@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 79;
+const int schemaVersion = 80;
 
 const List<String> createStatements = [
   _createFolders,
@@ -195,6 +195,9 @@ const List<String> createStatements = [
   _createLockedStudy,
   _createCardMeta,
   ..._v79Indexes,
+  _createNoteFts,
+  _createNoteLinks,
+  ..._noteLinkIndexes,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -1046,8 +1049,37 @@ const List<String> _v79Indexes = [
   'CREATE INDEX IF NOT EXISTS idx_learning_items_kind ON learning_items(kind, removed)',
 ];
 
+const String _createNoteFts = '''
+  CREATE VIRTUAL TABLE IF NOT EXISTS note_fts USING fts5(
+    note_id UNINDEXED,
+    place UNINDEXED,
+    page UNINDEXED,
+    text,
+    tokenize='unicode61 remove_diacritics 2'
+  )
+''';
+
+const String _createNoteLinks = '''
+  CREATE TABLE IF NOT EXISTS note_links (
+    source_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    target_id    TEXT,
+    target_title TEXT,
+    page         INTEGER,
+    kind         TEXT NOT NULL,
+    snippet      TEXT NOT NULL DEFAULT ''
+  )
+''';
+
+const List<String> _noteLinkIndexes = [
+  'CREATE INDEX IF NOT EXISTS idx_note_links_target_id ON note_links(target_id) WHERE target_id IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_note_links_target_title ON note_links(target_title) WHERE target_title IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_note_links_source ON note_links(source_id)',
+];
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // FTS5 search index and materialized note links
+  79: [_createNoteFts, _createNoteLinks, ..._noteLinkIndexes],
   // indexes for hot query paths
   78: _v79Indexes,
   // lassoed ink can be a link (to a note, a web address or a page)

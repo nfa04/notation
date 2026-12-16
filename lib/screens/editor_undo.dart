@@ -1,5 +1,17 @@
 part of 'fixed_page_note_editor.dart';
 
+bool _sameSpan(TextSpanAttribute a, TextSpanAttribute b) =>
+    a.start == b.start && a.end == b.end && a.type == b.type && a.value == b.value;
+
+bool _sameSpans(List<TextSpanAttribute> a, List<TextSpanAttribute> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!_sameSpan(a[i], b[i])) return false;
+  }
+  return true;
+}
+
 /// A text box as it was: the box itself (kept, so that older steps still find it) and what can change in it.
 class _BoxCopy {
   final TextBoxWidgetModel box;
@@ -7,21 +19,55 @@ class _BoxCopy {
   final Size size;
   final String text;
   final List<TextSpanAttribute> spans;
+  final int spansFingerprint;
   final double fontSize;
   final TextBoxStyle style;
   final String layer;
   final String? chainId;
   final int chainOrder;
-  _BoxCopy(this.box)
-      : layer = box.layer,
-        chainId = box.chainId,
-        chainOrder = box.chainOrder,
-        position = box.position,
-        size = box.size,
-        text = box.controller.text,
-        spans = [for (final a in box.controller.attributes) a.copy()],
-        fontSize = box.fontSize,
-        style = box.style;
+
+  _BoxCopy._({
+    required this.box,
+    required this.layer,
+    required this.chainId,
+    required this.chainOrder,
+    required this.position,
+    required this.size,
+    required this.text,
+    required this.spans,
+    required this.spansFingerprint,
+    required this.fontSize,
+    required this.style,
+  });
+
+  factory _BoxCopy(TextBoxWidgetModel box) {
+    final spans = List<TextSpanAttribute>.unmodifiable([for (final a in box.attributes) a.copy()]);
+    return _BoxCopy._(
+      box: box,
+      layer: box.layer,
+      chainId: box.chainId,
+      chainOrder: box.chainOrder,
+      position: box.position,
+      size: box.size,
+      text: box.text,
+      spans: spans,
+      spansFingerprint: Object.hashAll([for (final a in spans) a.fingerprint]),
+      fontSize: box.fontSize,
+      style: box.style,
+    );
+  }
+
+  bool matches(TextBoxWidgetModel b) =>
+      identical(box, b) &&
+      layer == b.layer &&
+      chainId == b.chainId &&
+      chainOrder == b.chainOrder &&
+      position == b.position &&
+      size == b.size &&
+      fontSize == b.fontSize &&
+      style == b.style &&
+      text == b.text &&
+      _sameSpans(spans, b.attributes);
 
   void restore() {
     box.layer = layer;
@@ -29,10 +75,12 @@ class _BoxCopy {
     box.chainOrder = chainOrder;
     box.position = position;
     box.size = size;
-    if (box.controller.text != text) box.controller.text = text;
-    box.controller.attributes
-      ..clear()
-      ..addAll(spans);
+    if (box.text != text) box.text = text;
+    if (!_sameSpans(box.attributes, spans)) {
+      box.attributes
+        ..clear()
+        ..addAll(spans);
+    }
     box.fontSize = fontSize;
     box.style = style;
   }
@@ -48,10 +96,102 @@ class _ImageCopy {
         position = image.position,
         size = image.size;
 
+  bool matches(ImageItem m) =>
+      identical(image, m) && layer == m.layer && position == m.position && size == m.size;
+
   void restore() {
     image.layer = layer;
     image.position = position;
     image.size = size;
+  }
+}
+
+/// Immutable per-page snapshot of text boxes, structurally shared across [_Meta] steps.
+class _PageBoxesSnapshot {
+  final List<_BoxCopy> boxes;
+  final int fingerprint;
+
+  _PageBoxesSnapshot._(this.boxes, this.fingerprint);
+
+  factory _PageBoxesSnapshot.capture(int page, List<TextBoxWidgetModel> current, _PageBoxesSnapshot? previous) {
+    if (previous != null && previous.boxes.length == current.length) {
+      var allMatch = true;
+      for (var i = 0; i < current.length; i++) {
+        if (!previous.boxes[i].matches(current[i])) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) return previous;
+    }
+    final copies = List<_BoxCopy>.unmodifiable([
+      for (var i = 0; i < current.length; i++)
+        previous != null && i < previous.boxes.length && previous.boxes[i].matches(current[i])
+            ? previous.boxes[i]
+            : _BoxCopy(current[i]),
+    ]);
+    final fp = Object.hashAll([
+      for (final b in copies)
+        Object.hash(page, b.box.id, b.position, b.size, b.fontSize, b.style, b.text, b.spansFingerprint, b.layer, b.chainId, b.chainOrder),
+    ]);
+    return _PageBoxesSnapshot._(copies, fp);
+  }
+}
+
+/// Immutable per-page snapshot of images, structurally shared across [_Meta] steps.
+class _PageImagesSnapshot {
+  final List<_ImageCopy> images;
+  final int fingerprint;
+
+  _PageImagesSnapshot._(this.images, this.fingerprint);
+
+  factory _PageImagesSnapshot.capture(int page, List<ImageItem> current, _PageImagesSnapshot? previous) {
+    if (previous != null && previous.images.length == current.length) {
+      var allMatch = true;
+      for (var i = 0; i < current.length; i++) {
+        if (!previous.images[i].matches(current[i])) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) return previous;
+    }
+    final copies = List<_ImageCopy>.unmodifiable([
+      for (var i = 0; i < current.length; i++)
+        previous != null && i < previous.images.length && previous.images[i].matches(current[i])
+            ? previous.images[i]
+            : _ImageCopy(current[i]),
+    ]);
+    final fp = Object.hashAll([
+      for (final m in copies) Object.hash(page, m.image.id, m.position, m.size, m.layer),
+    ]);
+    return _PageImagesSnapshot._(copies, fp);
+  }
+}
+
+/// Immutable per-page snapshot of PDF highlights, structurally shared across [_Meta] steps.
+class _PageHighlightsSnapshot {
+  final List<PdfHighlight> highlights;
+  final int fingerprint;
+
+  _PageHighlightsSnapshot._(this.highlights, this.fingerprint);
+
+  factory _PageHighlightsSnapshot.capture(int page, List<PdfHighlight> current, _PageHighlightsSnapshot? previous) {
+    if (previous != null && previous.highlights.length == current.length) {
+      var allMatch = true;
+      for (var i = 0; i < current.length; i++) {
+        if (!identical(previous.highlights[i], current[i]) && previous.highlights[i].id != current[i].id) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) return previous;
+    }
+    final copies = List<PdfHighlight>.unmodifiable(current);
+    final fp = Object.hashAll([
+      for (final h in copies) Object.hash(page, h.id),
+    ]);
+    return _PageHighlightsSnapshot._(copies, fp);
   }
 }
 
@@ -67,14 +207,30 @@ class _Meta {
   final String? themeImage;
   final String documentText;
   final List<TextSpanAttribute> documentSpans;
-  final Map<int, List<_BoxCopy>> boxes;
-  final Map<int, List<_ImageCopy>> images;
-  final Map<int, List<PdfHighlight>> highlights;
+  final int documentSpansFingerprint;
+  final Map<int, _PageBoxesSnapshot> boxes;
+  final Map<int, _PageImagesSnapshot> images;
+  final Map<int, _PageHighlightsSnapshot> highlights;
   final int fingerprint;
 
-  _Meta._(this.title, this.background, this.layers, this.format, this.landscape, this.marginLeft, this.marginRight, this.marginTop, this.marginBottom, this.themeImage, this.documentText, this.documentSpans,
-      this.boxes, this.images, this.highlights)
-      : fingerprint = Object.hashAll([
+  _Meta._(
+    this.title,
+    this.background,
+    this.layers,
+    this.format,
+    this.landscape,
+    this.marginLeft,
+    this.marginRight,
+    this.marginTop,
+    this.marginBottom,
+    this.themeImage,
+    this.documentText,
+    this.documentSpans,
+    this.documentSpansFingerprint,
+    this.boxes,
+    this.images,
+    this.highlights,
+  ) : fingerprint = Object.hashAll([
           title,
           background,
           layers.fingerprint,
@@ -86,14 +242,47 @@ class _Meta {
           marginBottom,
           themeImage,
           documentText,
-          ...documentSpans.map((a) => a.fingerprint),
+          documentSpansFingerprint,
           for (final e in boxes.entries)
-            for (final b in e.value) Object.hash(e.key, b.box.id, b.position, b.size, b.fontSize, b.style, b.text, Object.hashAll(b.spans.map((a) => a.fingerprint)), b.layer, b.chainId, b.chainOrder),
+            if (e.value.boxes.isNotEmpty) e.value.fingerprint,
           for (final e in images.entries)
-            for (final m in e.value) Object.hash(e.key, m.image.id, m.position, m.size, m.layer),
+            if (e.value.images.isNotEmpty) e.value.fingerprint,
           for (final e in highlights.entries)
-            for (final h in e.value) Object.hash(e.key, h.id),
+            if (e.value.highlights.isNotEmpty) e.value.fingerprint,
         ]);
+}
+
+@visibleForTesting
+Object? debugMetaBoxesPage(State state, int page) =>
+    state is _FixedPageNoteEditorState ? state._metaBase?.boxes[page] : null;
+
+@visibleForTesting
+Object? debugMetaBoxCopy(State state, int page, int index) {
+  if (state is! _FixedPageNoteEditorState) return null;
+  final list = state._metaBase?.boxes[page]?.boxes;
+  if (list == null || index < 0 || index >= list.length) return null;
+  return list[index];
+}
+
+@visibleForTesting
+Object? debugMetaImagesPage(State state, int page) =>
+    state is _FixedPageNoteEditorState ? state._metaBase?.images[page] : null;
+
+@visibleForTesting
+Object? debugMetaHighlightsPage(State state, int page) =>
+    state is _FixedPageNoteEditorState ? state._metaBase?.highlights[page] : null;
+
+@visibleForTesting
+Object? debugMetaDocumentSpans(State state) =>
+    state is _FixedPageNoteEditorState ? state._metaBase?.documentSpans : null;
+
+@visibleForTesting
+int? debugMetaFingerprint(State state) =>
+    state is _FixedPageNoteEditorState ? state._metaBase?.fingerprint : null;
+
+@visibleForTesting
+void debugRecordEditorMeta(State state) {
+  if (state is _FixedPageNoteEditorState) state._recordMeta();
 }
 
 /// Taking back and redoing drawing, erasing and moving, and every other change to the note.
@@ -244,23 +433,49 @@ extension _EditorUndo on _FixedPageNoteEditorState {
 
   // ---- everything that is not a stroke: noticed a moment after it happened, and taken back as a whole
 
-  _Meta _captureMeta() => _Meta._(
-        _titleController.text,
-        _background,
-        _layers,
-        _pageFormat,
-        _landscape,
-        _marginLeft,
-        _marginRight,
-        _marginTop,
-        _marginBottom,
-        _themeImage,
-        _documentController.text,
-        [for (final a in _documentController.attributes) a.copy()],
-        {for (final e in _textBoxesPerPage.entries) e.key: [for (final b in e.value) _BoxCopy(b)]},
-        {for (final e in _imagesPerPage.entries) e.key: [for (final m in e.value) _ImageCopy(m)]},
-        {for (final e in _highlightsPerPage.entries) e.key: List.of(e.value)},
-      );
+  _Meta _captureMeta([_Meta? previous]) {
+    final prev = previous ?? _metaBase;
+    final currentSpans = _documentController.attributes;
+    final List<TextSpanAttribute> documentSpans;
+    final int documentSpansFingerprint;
+    if (prev != null && _sameSpans(prev.documentSpans, currentSpans)) {
+      documentSpans = prev.documentSpans;
+      documentSpansFingerprint = prev.documentSpansFingerprint;
+    } else {
+      documentSpans = List<TextSpanAttribute>.unmodifiable([for (final a in currentSpans) a.copy()]);
+      documentSpansFingerprint = Object.hashAll([for (final a in documentSpans) a.fingerprint]);
+    }
+    final boxes = Map<int, _PageBoxesSnapshot>.unmodifiable({
+      for (final e in _textBoxesPerPage.entries)
+        e.key: _PageBoxesSnapshot.capture(e.key, e.value, prev?.boxes[e.key]),
+    });
+    final images = Map<int, _PageImagesSnapshot>.unmodifiable({
+      for (final e in _imagesPerPage.entries)
+        e.key: _PageImagesSnapshot.capture(e.key, e.value, prev?.images[e.key]),
+    });
+    final highlights = Map<int, _PageHighlightsSnapshot>.unmodifiable({
+      for (final e in _highlightsPerPage.entries)
+        e.key: _PageHighlightsSnapshot.capture(e.key, e.value, prev?.highlights[e.key]),
+    });
+    return _Meta._(
+      _titleController.text,
+      _background,
+      _layers,
+      _pageFormat,
+      _landscape,
+      _marginLeft,
+      _marginRight,
+      _marginTop,
+      _marginBottom,
+      _themeImage,
+      _documentController.text,
+      documentSpans,
+      documentSpansFingerprint,
+      boxes,
+      images,
+      highlights,
+    );
+  }
 
   void _applyMeta(_Meta m) {
     _titleController.text = m.title;
@@ -282,7 +497,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       ..addAll({
         for (final e in m.boxes.entries)
           e.key: [
-            for (final c in e.value)
+            for (final c in e.value.boxes)
               () {
                 c.restore();
                 return c.box;
@@ -294,7 +509,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       ..addAll({
         for (final e in m.images.entries)
           e.key: [
-            for (final c in e.value)
+            for (final c in e.value.images)
               () {
                 c.restore();
                 return c.image;
@@ -303,7 +518,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       });
     _highlightsPerPage
       ..clear()
-      ..addAll({for (final e in m.highlights.entries) e.key: List.of(e.value)});
+      ..addAll({for (final e in m.highlights.entries) e.key: List.of(e.value.highlights)});
     _boxes.layouts.clear();
     _boxes.reflowAll(); // (the frames of a chain show the parts of the text as it is now)
     final present = {for (final l in _textBoxesPerPage.values) for (final b in l) b};
@@ -335,7 +550,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       _metaTimer = Timer(const Duration(milliseconds: 300), _recordMeta);
       return;
     }
-    final after = _captureMeta();
+    final after = _captureMeta(before);
     if (after.fingerprint == before.fingerprint) return;
     _recordingMeta = true;
     _undoStack.push(UndoStep(

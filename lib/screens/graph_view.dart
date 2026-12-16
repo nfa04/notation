@@ -197,6 +197,23 @@ class _GraphViewState extends State<GraphView> {
     return _filtered;
   }
 
+  /// The picture of the nodes indexed for O(1) hit-testing (made again when the graph, its node count or drags change).
+  KnowledgeGraph? _gridOf;
+  int _gridNodes = -1;
+  int _gridMoves = -1;
+  GraphSpatialGrid? _grid;
+
+  GraphSpatialGrid _gridFor(KnowledgeGraph g) {
+    final moves = _editor.moves;
+    if (!identical(_gridOf, g) || _gridNodes != g.nodes.length || _gridMoves != moves || _grid == null) {
+      _gridOf = g;
+      _gridNodes = g.nodes.length;
+      _gridMoves = moves;
+      _grid = GraphSpatialGrid(g);
+    }
+    return _grid!;
+  }
+
   /// What the canvas was last laid out with, to move the picture to a node.
   Size _viewport = Size.zero;
   Offset _origin = Offset.zero;
@@ -1769,15 +1786,18 @@ _graphMenu(g),
 
   int? _hit(KnowledgeGraph g, Offset p) {
     final scale = _controller.value.getMaxScaleOnAxis();
+    final grid = _gridFor(g);
+    final pad = 8 / scale;
+    final candidates = grid.query(p.dx, p.dy, grid.maxNodeRadius + pad);
     int? best;
     var bestDistance = double.infinity;
     final f = _through(g);
-    for (var i = 0; i < g.nodes.length; i++) {
+    for (final i in candidates) {
       if (!f.shows(i)) continue;
       final n = g.nodes[i];
       final d = (Offset(n.x, n.y) - p).distance;
-      final reach = 5.0 * n.size + 8 / scale;
-      if (d <= reach && d < bestDistance) {
+      final reach = 5.0 * n.size + pad;
+      if (d <= reach && (d < bestDistance || (d == bestDistance && (best == null || i < best)))) {
         best = i;
         bestDistance = d;
       }
@@ -2114,4 +2134,62 @@ class _GraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom;
+}
+
+/// Uniform 2D spatial grid indexing [KnowledgeGraph.nodes] by `(x, y)` for O(1) average hit-testing.
+@visibleForTesting
+class GraphSpatialGrid {
+  final double cellSize;
+  final Map<int, List<int>> _cells = {};
+  double _maxNodeRadius = 0.0;
+
+  /// Largest visual node radius (`5.0 * n.size`) among all indexed nodes.
+  double get maxNodeRadius => _maxNodeRadius;
+
+  GraphSpatialGrid(KnowledgeGraph g, {this.cellSize = 64.0}) {
+    for (var i = 0; i < g.nodes.length; i++) {
+      final n = g.nodes[i];
+      final r = 5.0 * n.size;
+      if (r > _maxNodeRadius) _maxNodeRadius = r;
+      if (!n.x.isFinite || !n.y.isFinite) continue;
+      final cx = (n.x / cellSize).floor();
+      final cy = (n.y / cellSize).floor();
+      (_cells[_key(cx, cy)] ??= []).add(i);
+    }
+  }
+
+  static const int _offset = 1 << 20;
+  static const int _mask = 0x1FFFFF;
+  static const int _shift = 1 << 21;
+
+  static int _key(int cx, int cy) {
+    final ux = (cx + _offset) & _mask;
+    final uy = (cy + _offset) & _mask;
+    return ux * _shift + uy;
+  }
+
+  /// Returns candidate node indices whose cells overlap `[x - radius, x + radius] x [y - radius, y + radius]`.
+  List<int> query(double x, double y, double radius) {
+    if (radius < 0 || _cells.isEmpty || !x.isFinite || !y.isFinite) return const [];
+    if (radius.isInfinite) {
+      return [for (final bucket in _cells.values) ...bucket];
+    }
+    final minCx = ((x - radius) / cellSize).floor();
+    final maxCx = ((x + radius) / cellSize).floor();
+    final minCy = ((y - radius) / cellSize).floor();
+    final maxCy = ((y + radius) / cellSize).floor();
+    final spanX = maxCx - minCx + 1;
+    final spanY = maxCy - minCy + 1;
+    if (spanX > 64 && spanY > 64 && spanX * spanY > _cells.length * 4) {
+      return [for (final bucket in _cells.values) ...bucket];
+    }
+    final out = <int>[];
+    for (var cx = minCx; cx <= maxCx; cx++) {
+      for (var cy = minCy; cy <= maxCy; cy++) {
+        final bucket = _cells[_key(cx, cy)];
+        if (bucket != null) out.addAll(bucket);
+      }
+    }
+    return out;
+  }
 }

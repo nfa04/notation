@@ -8,6 +8,7 @@ Stream<void> debouncedChanges(Iterable<Stream<Object?>?> sources, {Duration wait
   final list = [for (final s in sources) ?s];
   final subscriptions = <StreamSubscription<Object?>>[];
   Timer? timer;
+  // ignore: close_sinks
   late final StreamController<void> controller;
   controller = StreamController<void>(
     onListen: () {
