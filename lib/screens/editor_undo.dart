@@ -20,7 +20,7 @@ class _BoxCopy {
   final String text;
   final List<TextSpanAttribute> spans;
   final int spansFingerprint;
-  final double fontSize;
+  final double textSize;
   final TextBoxStyle style;
   final String layer;
   final String? chainId;
@@ -36,7 +36,7 @@ class _BoxCopy {
     required this.text,
     required this.spans,
     required this.spansFingerprint,
-    required this.fontSize,
+    required this.textSize,
     required this.style,
   });
 
@@ -52,7 +52,7 @@ class _BoxCopy {
       text: box.text,
       spans: spans,
       spansFingerprint: Object.hashAll([for (final a in spans) a.fingerprint]),
-      fontSize: box.fontSize,
+      textSize: box.fontSize,
       style: box.style,
     );
   }
@@ -64,7 +64,7 @@ class _BoxCopy {
       chainOrder == b.chainOrder &&
       position == b.position &&
       size == b.size &&
-      fontSize == b.fontSize &&
+      textSize == b.fontSize &&
       style == b.style &&
       text == b.text &&
       _sameSpans(spans, b.attributes);
@@ -81,7 +81,7 @@ class _BoxCopy {
         ..clear()
         ..addAll(spans);
     }
-    box.fontSize = fontSize;
+    box.fontSize = textSize;
     box.style = style;
   }
 }
@@ -132,7 +132,7 @@ class _PageBoxesSnapshot {
     ]);
     final fp = Object.hashAll([
       for (final b in copies)
-        Object.hash(page, b.box.id, b.position, b.size, b.fontSize, b.style, b.text, b.spansFingerprint, b.layer, b.chainId, b.chainOrder),
+        Object.hash(page, b.box.id, b.position, b.size, b.textSize, b.style, b.text, b.spansFingerprint, b.layer, b.chainId, b.chainOrder),
     ]);
     return _PageBoxesSnapshot._(copies, fp);
   }

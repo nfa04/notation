@@ -39,6 +39,7 @@ void main() {
     expect(find.byKey(const ValueKey('side-favourites')), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w.key is ValueKey && (w.key as ValueKey).value.toString().startsWith('side-fav-')), findsNWidgets(5));
     await tester.tap(find.byKey(const ValueKey('side-favourites')));
+    await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Fav 7'), findsWidgets);

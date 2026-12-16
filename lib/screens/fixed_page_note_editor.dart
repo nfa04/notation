@@ -1935,7 +1935,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     final page = _pageScroll.hasClients ? _visiblePage().$1 : _currentPage;
     if (page == null || page == _lastSavedPage) return;
     _lastSavedPage = page;
-    unawaited(widget.repository.settings.set(_lastPageKey, '$page').catchError((Object _) {}));
+    unawaited(_saveCtrl.enqueue(() => widget.repository.settings.set(_lastPageKey, '$page').catchError((Object _) {})));
   }
 
   /// Page that is mostly on screen, and how far down it the screen starts.
@@ -2350,8 +2350,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _openFind(query: find, page: math.max(0, widget.initialPage)) : null);
       } else {
         final target = widget.initialPage > 0 ? widget.initialPage : savedPage;
+        _lastSavedPage = target;
         if (target > 0) {
-          _lastSavedPage = target;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             _jumpToPage(target.clamp(0, math.max(0, _pageCount - 1)));
@@ -2485,6 +2485,34 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     },
     highlights: {for (final e in _highlightsPerPage.entries) e.key: List.of(e.value)},
     images: {for (final e in _imagesPerPage.entries) e.key: List.of(e.value)},
+  );
+
+  /// Live mutable view of the editor's current collections (for collab sync and history restore).
+  NoteData _liveNote() => NoteData(
+    id: widget.noteId,
+    title: _titleController.text,
+    background: _background,
+    layers: _layers,
+    pageFormat: _pageFormat,
+    landscape: _landscape,
+    marginLeft: _marginLeft,
+    marginRight: _marginRight,
+    marginTop: _marginTop,
+    marginBottom: _marginBottom,
+    documentText: _documentController.text,
+    documentSpans: _documentController.attributes,
+    pdfName: _pdfFilePath == null ? null : _importedPdfName,
+    pdfPath: _pdfFilePath,
+    pdfSha256: _pdfFilePath == null ? null : _pdfSha256,
+    pdfPageCount: _pdfFilePath == null ? null : _totalPages,
+    pdfs: _pdfFilePath == null ? null : _pdfTable,
+    nativePages: _pdfFilePath == null ? null : _nativePages,
+    documentPage: _pdfFilePath == null ? null : _documentPageKept,
+    formValues: _forms.values,
+    strokes: _strokesPerPage,
+    textBoxes: _textBoxesPerPage,
+    highlights: _highlightsPerPage,
+    images: _imagesPerPage,
   );
 
   /// Cheap fingerprint of everything that is saved, so that UI-only setStates

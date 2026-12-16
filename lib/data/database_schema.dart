@@ -1080,7 +1080,7 @@ const List<String> _noteLinkIndexes = [
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // key derivation parameters for note locks (Argon2id / PBKDF2)
-  80: ['ALTER TABLE note_locks ADD COLUMN kdf TEXT'],
+  80: [_createNoteLocks, 'ALTER TABLE note_locks ADD COLUMN kdf TEXT'],
   // FTS5 search index and materialized note links
   79: [_createNoteFts, _createNoteLinks, ..._noteLinkIndexes],
   // indexes for hot query paths

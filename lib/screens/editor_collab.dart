@@ -4,7 +4,7 @@ part of 'fixed_page_note_editor.dart';
 extension _EditorCollab on _FixedPageNoteEditorState {
   /// What a session needs of this editor: the note as it is, and ways to change it that redraw and save.
   CollabBinding _collabBinding() => CollabBinding(
-        note: _snapshot,
+        note: _liveNote,
         change: (f) {
           if (!mounted) return;
           setState(f);
@@ -57,7 +57,7 @@ extension _EditorCollab on _FixedPageNoteEditorState {
 
   /// A change from another device to the title, the look of the pages or the written document.
   void _takeNoteField(String field, Map<String, Object?> data) {
-    final n = _snapshot();
+    final n = _liveNote();
     Replica.applyNoteField(n, field, data);
     switch (field) {
       case 'title':

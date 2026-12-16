@@ -44,6 +44,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pump();
     await tester.tap(find.text('Favourites'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pump();
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsNothing);

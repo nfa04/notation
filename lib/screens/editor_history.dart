@@ -54,7 +54,7 @@ extension _EditorHistory on _FixedPageNoteEditorState {
       if (!mounted) return;
       final raw = Replica('restore');
       setState(() {
-        final note = _snapshot();
+        final note = _liveNote();
         for (final op in changes) {
           raw.apply(note, op,
               makeBox: (id) {

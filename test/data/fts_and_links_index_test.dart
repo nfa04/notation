@@ -80,7 +80,7 @@ void main() {
     final upgraded = await AppDatabase.open(path: legacyPath);
     addTearDown(upgraded.close);
 
-    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, 80);
+    expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
     final tables = {
       for (final r in await upgraded.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String,
     };

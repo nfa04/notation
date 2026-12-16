@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
@@ -111,7 +112,7 @@ void main() {
 
     // dragging one of the selected ones onto a folder takes both
     final archive = find.descendant(of: find.byType(ListTile), matching: find.text('Archive')).first;
-    final gesture = await tester.startGesture(tester.getCenter(find.text('Alpha')));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Alpha')), kind: PointerDeviceKind.mouse);
     await tester.pump(const Duration(milliseconds: 100));
     await gesture.moveTo(tester.getCenter(find.text('Alpha')) + const Offset(30, 0));
     await tester.pump();

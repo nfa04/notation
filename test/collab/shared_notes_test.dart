@@ -113,6 +113,7 @@ void main() {
       expect(find.byIcon(Symbols.group), findsNWidgets(3));
 
       await tester.tap(find.text('Shared with me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await tester.pump();
       expect(find.text('From Anna'), findsOneWidget);
       expect(find.text('Both ways'), findsOneWidget);
