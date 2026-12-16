@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../cloudsync/cloud_folder.dart';
@@ -128,7 +130,7 @@ class NextcloudShares extends NativeShareProvider {
   }
 
   @override
-  Future<ProviderShare> share(String place, SharePerson person, ShareRole role) async {
+  Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey}) async {
     try {
       final data = _data(await _call('POST', '/shares', form: {'path': _absolute(place), 'shareType': 0, 'shareWith': person.id, 'permissions': rights(role)}));
       final s = _share(data);

@@ -27,8 +27,8 @@ class _Linked extends FakeShareProvider {
   @override
   bool recognizes(String text) => text.contains('link:');
   @override
-  Future<ProviderShare> share(String place, SharePerson person, ShareRole role) async {
-    final s = await super.share(place, person, role);
+  Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey}) async {
+    final s = await super.share(place, person, role, shareKey: shareKey);
     return ProviderShare(s.id, s.person, s.role, link: 'link:${s.id}');
   }
 

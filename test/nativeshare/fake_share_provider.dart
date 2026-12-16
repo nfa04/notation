@@ -53,7 +53,7 @@ class FakeShareProvider extends NativeShareProvider {
   }
 
   @override
-  Future<ProviderShare> share(String place, SharePerson person, ShareRole role) async {
+  Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey}) async {
     _up();
     final key = '$user/$place';
     if (!hub.people.containsKey(person.id)) throw const NativeShareException('No such user.');

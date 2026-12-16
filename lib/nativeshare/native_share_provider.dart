@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../cloudsync/cloud_folder.dart';
 
 /// What a person who is given a share may do with it.
@@ -21,7 +23,10 @@ class SharePerson {
   /// More to tell two people with the same name apart (an e-mail address, the server).
   final String detail;
 
-  const SharePerson(this.id, this.label, {this.detail = ''});
+  /// Optional 32-byte public share key for wrapping sealed share keys.
+  final Uint8List? publicKey;
+
+  const SharePerson(this.id, this.label, {this.detail = '', this.publicKey});
 
   @override
   bool operator ==(Object other) => other is SharePerson && other.id == id;
@@ -61,7 +66,23 @@ class IncomingShare {
   /// Where its files are, in the terms of the service ([NativeShareProvider.folderAt]); empty while it is [pending].
   final String place;
 
-  const IncomingShare({required this.id, required this.name, required this.owner, required this.role, this.pending = false, this.roleKnown = true, this.place = ''});
+  /// Wrapped share key (base64url) when the share is sealed.
+  final String? wrappedKey;
+
+  /// Whether the files in this share are end-to-end sealed with a share key.
+  final bool sealed;
+
+  const IncomingShare({
+    required this.id,
+    required this.name,
+    required this.owner,
+    required this.role,
+    this.pending = false,
+    this.roleKnown = true,
+    this.place = '',
+    this.wrappedKey,
+    this.sealed = false,
+  });
 }
 
 /// The service did not do what a share needed, with words for the person.
@@ -92,6 +113,9 @@ abstract class NativeShareProvider {
   /// Why sharing with people cannot be used with this service or this account (null when it can). Shown to the person.
   String? get unsupportedReason => null;
 
+  /// Whether outgoing shares created by this account seal file contents with a per-share key.
+  bool get sealsShares => false;
+
   /// Whether a share given to the person is found from a link that comes with the invitation, because the service cannot list them (or
   /// not for long). Then [recognizes] and [addLink] read the link, and [ProviderShare.link] is what to give to the person.
   bool get acceptsLinks => false;
@@ -106,8 +130,11 @@ abstract class NativeShareProvider {
   Future<List<SharePerson>> searchPeople(String query);
 
   /// Gives the folder [place] (in the account of the signed-in person) to [person]. A service may return the share that is there
-  /// already, with the role it has now changed.
-  Future<ProviderShare> share(String place, SharePerson person, ShareRole role);
+  /// already, with the role it has now changed. When [sealsShares] is true, [shareKey] carries the 32-byte key to wrap for [person].
+  Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey});
+
+  /// Unwraps the 32-byte share key carried by a sealed [IncomingShare], if any.
+  Future<Uint8List?> unwrapShareKey(IncomingShare share) async => null;
 
   /// Who the folder [place] is shared with.
   Future<List<ProviderShare>> sharesOf(String place);

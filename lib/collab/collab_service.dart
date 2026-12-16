@@ -826,19 +826,31 @@ class CollabService extends ChangeNotifier implements LiveSource {
   }
 
   /// Joins the live session of the note at [path] in the store of the Notation server account [storage] (transparent or blind).
-  /// Throws a [ServerException] with words when this account or server cannot do it, or when the server refuses the room; otherwise the
-  /// attempt tells how it goes like any other join ([JoinAttempt.noteId] once the note is there).
-  Future<JoinAttempt> joinServerRoom(NotationServerStorage storage, String path, {String? intoNoteId, RoomSocketOpener? opener, Duration restartWait = const Duration(seconds: 2), Uint8List? blindKey}) async {
+  /// When [shareId] is set, [path] is relative to that incoming share. When [blindOnly] is true, forces a blind relay room.
+  /// [roomSecret] supplies the local key (e.g. for a sealed share) when the server does not hold one.
+  Future<JoinAttempt> joinServerRoom(
+    NotationServerStorage storage,
+    String path, {
+    String? intoNoteId,
+    RoomSocketOpener? opener,
+    Duration restartWait = const Duration(seconds: 2),
+    Uint8List? blindKey,
+    String? shareId,
+    bool blindOnly = false,
+    Uint8List? roomSecret,
+  }) async {
     final clean = path.trim().replaceAll(RegExp(r'^/+'), '');
     if (clean.isEmpty) throw ServerException(tr('Say which note on the server.'));
     await storage.requireRooms();
     final address = storage.address!;
     final token = storage.token!;
-    final room = await storage.account.roomInvite(address, token, clean);
+    final room = await storage.account.roomInvite(address, token, clean, shareId: shareId, blindOnly: blindOnly);
     final isBlind = room.mode == 'blind';
     final Uint8List secret;
     if (room.secret != null) {
       secret = room.secret!;
+    } else if (roomSecret != null) {
+      secret = roomSecret;
     } else if (isBlind && blindKey != null) {
       secret = await deriveBlindRoomKey(blindKey, room.path);
     } else {

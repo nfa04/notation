@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/collab/notation_server_account.dart';
 import 'package:notes/collab/notation_server_storage.dart';
+import 'package:notes/collab/share_crypto.dart';
 import 'package:notes/nativeshare/native_share_provider.dart';
 import 'package:notes/nativeshare/notation_server_shares.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
@@ -53,23 +54,25 @@ void main() {
     await signIn('transparent');
   });
 
-  test('identity, availability and the reason for a blind account', () async {
+  test('identity, availability, and sealsShares for transparent vs blind accounts', () async {
     expect(shares.id, 'notation-server');
     expect(shares.label, 'Notation server');
     expect(shares.available, isTrue);
     expect(shares.unsupportedReason, isNull);
+    expect(shares.sealsShares, isFalse);
     await signIn('blind');
-    expect(shares.unsupportedReason, contains('readable account'));
+    expect(shares.unsupportedReason, isNull);
+    expect(shares.sealsShares, isTrue);
     await storage.remove();
     expect(shares.available, isFalse);
   });
 
-  test('listed as usable only when signed in with a readable account (the rule of NativeShareService.usable and .unsupported)', () async {
+  test('listed as usable when signed in for both transparent and blind accounts', () async {
     bool usable() => shares.available && shares.unsupportedReason == null;
     bool unsupported() => shares.available && shares.unsupportedReason != null;
     expect((usable(), unsupported()), (true, false));
     await signIn('blind');
-    expect((usable(), unsupported()), (false, true));
+    expect((usable(), unsupported()), (true, false));
     await storage.remove();
     expect((usable(), unsupported()), (false, false));
   });
@@ -129,14 +132,81 @@ void main() {
   });
 
   test('errors have plain words', () async {
-    ad.answers['POST /api/shares'] = (409, {'error': 'mode_blind', 'message': 'x'});
-    await expectLater(shares.share('P', const SharePerson('bob', 'bob'), ShareRole.viewer), throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('readable account'))));
+    ad.answers['POST /api/shares'] = (400, {'error': 'wrapped_key_required', 'message': 'x'});
+    await expectLater(
+      shares.share('P', const SharePerson('bob', 'bob'), ShareRole.viewer),
+      throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('encryption key'))),
+    );
+    ad.answers['POST /api/shares'] = (400, {'error': 'bad_wrapped_key', 'message': 'x'});
+    await expectLater(
+      shares.share('P', const SharePerson('bob', 'bob'), ShareRole.viewer),
+      throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('unexpected format'))),
+    );
     ad.answers['POST /api/shares'] = (404, {'error': 'no_such_person', 'message': 'x'});
     await expectLater(shares.share('P', const SharePerson('zed', 'zed'), ShareRole.viewer), throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('nobody'))));
     ad.answers['POST /api/shares'] = (400, {'error': 'self_share', 'message': 'x'});
     await expectLater(shares.share('P', const SharePerson('alice', 'alice'), ShareRole.viewer), throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('yourself'))));
     ad.answers['POST /api/shares'] = (401, {'error': 'unauthorized'});
     await expectLater(shares.share('P', const SharePerson('bob', 'bob'), ShareRole.viewer), throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('Sign in again'))));
+  });
+
+  test('sealed share key publish, wrapped_key creation, incoming, and unwrapShareKey round-trip', () async {
+    final aliceSecret = Uint8List.fromList(List.generate(32, (i) => i + 1));
+    final bobSecret = Uint8List.fromList(List.generate(32, (i) => i + 40));
+    final bobPub = await deriveAccountSharePublicKey(bobSecret);
+
+    final aliceShares = NotationServerShares(storage, profileSecret: () async => aliceSecret);
+    await signIn('blind');
+
+    // ensureShareKeyPublished sends PUT /api/account/share-key once per session+key.
+    ad.answers['PUT /api/account/share-key'] = (204, null);
+    await aliceShares.ensureShareKeyPublished();
+    await aliceShares.ensureShareKeyPublished();
+    expect(ad.log.where((r) => r.method == 'PUT' && r.uri.path == '/api/account/share-key').length, 1);
+
+    // searchPeople decodes share_public_key.
+    ad.answers['GET /api/people'] = (200, {
+      'people': [
+        {'id': 'u2', 'username': 'bob', 'share_public_key': b64u(bobPub)},
+      ],
+    });
+    final people = await aliceShares.searchPeople('bo');
+    expect(people.single.publicKey, equals(bobPub));
+
+    // Sharing in blind mode wraps shareKey into wrapped_key (using fallback lookup when publicKey missing).
+    final shareKey = randomShareKey();
+    ad.answers['GET /api/people/bob/share-key'] = (200, {'id': 'u2', 'username': 'bob', 'share_public_key': b64u(bobPub)});
+    ad.answers['POST /api/shares'] = (200, {..._share, 'sealed': true});
+    await aliceShares.share('Notation Shares/Secret', const SharePerson('bob', 'bob'), ShareRole.editor, shareKey: shareKey);
+    final postBody = jsonDecode(ad.log.last.data as String) as Map;
+    final wrappedB64 = postBody['wrapped_key'] as String?;
+    expect(wrappedB64, isNotNull);
+    expect(unb64u(wrappedB64!).length, 104);
+
+    // Missing recipient public key gives a friendly message.
+    ad.answers['GET /api/people/carol/share-key'] = (404, {'error': 'not_found', 'message': 'not found'});
+    await expectLater(
+      aliceShares.share('Notation Shares/Secret', const SharePerson('carol', 'carol'), ShareRole.editor, shareKey: shareKey),
+      throwsA(isA<NativeShareException>().having((e) => e.message, 'm', contains('open the app once'))),
+    );
+
+    // Bob's account receives the sealed share and unwraps the shareKey.
+    final bobStorage = NotationServerStorage(null, secret: _Secret(), dio: Dio()..httpClientAdapter = ad);
+    await bobStorage.save('https://s.org', ServerSession(token: 'tok-bob', username: 'bob', mode: 'blind', deviceId: 'd2', accountId: 'u2', isAdmin: false));
+    final bobShares = NotationServerShares(bobStorage, profileSecret: () async => bobSecret);
+    ad.answers['GET /api/shares/incoming'] = (200, {
+      'shares': [
+        {..._share, 'name': 'Secret', 'sealed': true, 'wrapped_key': wrappedB64},
+      ],
+    });
+    final inc = await bobShares.incoming();
+    expect(inc.single.sealed, isTrue);
+    expect(inc.single.wrappedKey, wrappedB64);
+
+    ad.answers['POST /api/shares/$_id/accept'] = (200, {..._share, 'accepted': true, 'sealed': true, 'wrapped_key': wrappedB64});
+    final acc = await bobShares.accept(inc.single);
+    final unwrapped = await bobShares.unwrapShareKey(acc);
+    expect(unwrapped, equals(shareKey));
   });
 
   test('folderAt: an own place uses /api/store, a share id uses /api/store/shared/<id> with paths relative to it', () async {

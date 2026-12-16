@@ -1,6 +1,7 @@
 import 'util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Directory;
 import 'package:path/path.dart' as p;
 import 'data/locked_study.dart';
@@ -63,6 +64,8 @@ import 'collab/ice_settings.dart';
 import 'collab/dropbox_storage.dart';
 import 'collab/live_marker.dart';
 import 'collab/nextcloud_storage.dart';
+import 'collab/notation_server_account.dart';
+import 'collab/share_crypto.dart';
 import 'collab/share_storage.dart';
 import 'collab/oauth.dart';
 import 'collab/google_drive_storage.dart';
@@ -474,7 +477,12 @@ Future<void> _start() async {
     db: db,
     settings: settings,
     library: sync.library,
-    providers: [NextcloudShares(nextcloud), OneDriveShares(onedrive), DropboxShares(dropbox), NotationServerShares(notationServer)],
+    providers: [
+      NextcloudShares(nextcloud),
+      OneDriveShares(onedrive),
+      DropboxShares(dropbox),
+      NotationServerShares(notationServer, profileSecret: () async => sync.profileSecret?.bytes),
+    ],
     deviceId: () => sync.deviceId,
     deviceName: () => sync.deviceName,
     changes: repository.changes,
@@ -483,9 +491,47 @@ Future<void> _start() async {
     iceServers: () => ice.servers,
   );
   collab.serverRoom = ServerRoomLink(
-    offered: () => cloudSync!.serverRoomsOfferedNow(roomsPossible: notationServer.roomsPossible),
-    pathOf: (id) => cloudSync!.serverPathOf(id, roomsPossible: notationServer.roomsPossible),
-    join: (path, id) => collab.joinServerRoom(notationServer, path, intoNoteId: id, blindKey: cloudSync!.key),
+    offered: () =>
+        cloudSync!.serverRoomsOfferedNow(roomsPossible: notationServer.roomsPossible) ||
+        (notationServer.roomsPossible && nativeShares.hasWritableServerShare),
+    pathOf: (id) async {
+      if (notationServer.roomsPossible) {
+        final shared = await nativeShares.serverShareForNote(id);
+        if (shared != null) {
+          return shared.share.outgoing
+              ? '${shared.share.place}/${shared.relPath}'
+              : 'share:${shared.share.providerShareId}:${shared.relPath}';
+        }
+      }
+      return cloudSync!.serverPathOf(id, roomsPossible: notationServer.roomsPossible);
+    },
+    join: (path, id) async {
+      if (notationServer.roomsPossible) {
+        final shared = await nativeShares.serverShareForNote(id);
+        if (shared != null) {
+          final s = shared.share;
+          final blindOnly = s.isSealed || shared.relPath.startsWith('blind/');
+          Uint8List? roomSecret;
+          if (s.isSealed) {
+            roomSecret = await deriveSharedBlindRoomKey(unb64u(s.shareKey!), id);
+          } else if (shared.relPath.startsWith('blind/') && s.liveSecret != null) {
+            roomSecret = await deriveSharedBlindRoomKey(
+              Uint8List.fromList(base64.decode(s.liveSecret!)),
+              id,
+            );
+          }
+          return collab.joinServerRoom(
+            notationServer,
+            s.outgoing ? '${s.place}/${shared.relPath}' : shared.relPath,
+            intoNoteId: id,
+            shareId: s.outgoing ? null : s.providerShareId,
+            blindOnly: blindOnly,
+            roomSecret: roomSecret,
+          );
+        }
+      }
+      return collab.joinServerRoom(notationServer, path, intoNoteId: id, blindKey: cloudSync!.key);
+    },
   );
   collab.nativeShares = nativeShares;
   nativeSharesRef = nativeShares;

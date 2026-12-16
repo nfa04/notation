@@ -83,7 +83,7 @@ class OneDriveShares extends NativeShareProvider {
   Future<List<SharePerson>> searchPeople(String query) async => const []; // (the address is typed: the app has no right to look in the address book)
 
   @override
-  Future<ProviderShare> share(String place, SharePerson person, ShareRole role) async {
+  Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey}) async {
     final item = await _item(place);
     final r = await _storage.http.post<dynamic>(
       '$_graph/me/drive/items/${item.id}/invite',

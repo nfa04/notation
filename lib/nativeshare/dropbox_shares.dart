@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -124,7 +125,7 @@ class DropboxShares extends NativeShareProvider {
   Future<List<SharePerson>> searchPeople(String query) async => const []; // (the address is typed)
 
   @override
-  Future<ProviderShare> share(String place, SharePerson person, ShareRole role) async {
+  Future<ProviderShare> share(String place, SharePerson person, ShareRole role, {Uint8List? shareKey}) async {
     final sfid = await _sharedFolderId(place);
     final r = await _post('sharing/add_folder_member', {
       'shared_folder_id': sfid,

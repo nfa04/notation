@@ -5923,4 +5923,11 @@ const germanTexts = <String, String>{
   'Decrease': 'Verringern',
   'Increase': 'Erhöhen',
   'This device has no sync key for sealed live sessions yet.': 'Dieses Gerät hat noch keinen Synchronisationsschlüssel für verschlüsselte Live-Sitzungen.',
+  'A sealed account must include an encryption key when sharing.': 'Ein versiegeltes Konto muss beim Teilen einen Verschlüsselungsschlüssel mitsenden.',
+  'The shared encryption key has an unexpected format.': 'Der geteilte Verschlüsselungsschlüssel hat ein unerwartetes Format.',
+  'Your share public key has an unexpected format.': 'Dein öffentlicher Freigabeschlüssel hat ein unerwartetes Format.',
+  'This person needs to open the app once before they can receive a sealed share.': 'Diese Person muss die App einmal öffnen, bevor sie eine versiegelte Freigabe erhalten kann.',
+  'The encryption key for this sealed share is missing.': 'Der Verschlüsselungsschlüssel für diese versiegelte Freigabe fehlt.',
+  'Your profile encryption key is missing on this device.': 'Dein Profil-Verschlüsselungsschlüssel fehlt auf diesem Gerät.',
+  'Could not open the key of this sealed share. Ask the owner to share it again.': 'Der Schlüssel dieser versiegelten Freigabe konnte nicht geöffnet werden. Bitte die Eigentümerin oder den Eigentümer, sie erneut zu teilen.',
 };

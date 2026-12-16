@@ -9,6 +9,7 @@ import '../cloudsync/cloud_folder.dart';
 import '../l10n/language.dart';
 import '../util/apart.dart';
 import 'secure_box.dart';
+import 'share_crypto.dart';
 
 /// The account side of the Notation Server (see `docs/server/api.md` of the server and `docs/notation-server-sign-in.md` here): the check
 /// of an address, sign-up with an invite, sign-in, the list of devices, and the keys that are made of the password.
@@ -304,12 +305,21 @@ class NotationServerAccount {
     required String mode,
     required String deviceName,
     Uint8List? profileSecret,
+    Uint8List? sharePublicKey,
   }) async {
     final name = normalizeServerUsername(username);
     final keys = await deriveServerKeys(password, address, name, kdf: kdf);
     final keybag = await ServerKeybag.seal(keys.keybagKey, name, profileSecret);
-    final r = await _call('POST', address, '/auth/register',
-        body: {'invite': invite.trim(), 'username': name, 'auth_key': keys.authKeyText, 'mode': mode, 'keybag': b64u(keybag), 'device_name': deviceName});
+    final pubKey = sharePublicKey ?? (profileSecret != null && profileSecret.length == 32 ? await deriveAccountSharePublicKey(profileSecret) : null);
+    final r = await _call('POST', address, '/auth/register', body: {
+      'invite': invite.trim(),
+      'username': name,
+      'auth_key': keys.authKeyText,
+      'mode': mode,
+      'keybag': b64u(keybag),
+      'device_name': deviceName,
+      if (pubKey != null) 'share_public_key': b64u(pubKey),
+    });
     return ServerLogin(ServerSession.fromJson(_ok(r)), profileSecret);
   }
 
@@ -337,9 +347,22 @@ class NotationServerAccount {
     return ServerLogin(session, secret);
   }
 
-  /// What a device of the owner needs to join the live room of the note at [path].
-  Future<ServerRoomInvite> roomInvite(String address, String token, String path, {int editFormat = 1}) async {
-    final j = _ok(await _call('GET', address, '/room-invite', token: token, query: {'path': path, 'edit_format': '$editFormat'}));
+  /// What a device of the owner (or an accepted write grantee when [shareId] is given) needs to join the live room of the note at [path].
+  Future<ServerRoomInvite> roomInvite(
+    String address,
+    String token,
+    String path, {
+    int editFormat = 1,
+    String? shareId,
+    bool blindOnly = false,
+  }) async {
+    final query = <String, Object?>{
+      'path': path,
+      'edit_format': '$editFormat',
+      if (shareId != null && shareId.isNotEmpty) 'share': shareId,
+      if (blindOnly) 'mode': 'blind',
+    };
+    final j = _ok(await _call('GET', address, '/room-invite', token: token, query: query));
     final mode = j['mode'] as String? ?? 'transparent';
     final rawSecret = j['secret'] as String?;
     Uint8List? secret;

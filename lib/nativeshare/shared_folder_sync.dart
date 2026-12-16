@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../cloudsync/caching_folder.dart';
 import '../cloudsync/cloud_folder.dart';
 import '../cloudsync/folder_sync.dart';
+import '../collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/sync_library.dart';
 import 'native_share_provider.dart';
@@ -41,6 +42,23 @@ class ShareDescriptor {
   static final _id = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
 
   Uint8List encode() => Uint8List.fromList(utf8.encode(jsonEncode({'v': formatVersion, 'kind': kind.name, 'root': rootId, 'name': name, if (live != null) 'live': live})));
+
+  static Uint8List _sealKey(Uint8List shareKey) => deriveKey(shareKey, 'notation-share-descriptor-v1');
+  static final _sealAad = utf8.encode('notation-share-descriptor-v1');
+
+  /// Encrypts and authenticates this descriptor for a sealed share using [shareKey].
+  Future<Uint8List> encodeSealed(Uint8List shareKey) => SecureBox(_sealKey(shareKey)).seal(encode(), aad: _sealAad);
+
+  /// Decrypts and parses a sealed descriptor produced by [encodeSealed], or null when invalid.
+  static Future<ShareDescriptor?> decodeSealed(Uint8List? bytes, Uint8List shareKey) async {
+    if (bytes == null || bytes.length > 8192) return null;
+    try {
+      final plain = await SecureBox(_sealKey(shareKey)).open(bytes, aad: _sealAad);
+      return decode(plain);
+    } catch (_) {
+      return null;
+    }
+  }
 
   static String? _secret(Object? text) {
     if (text is! String) return null;
@@ -162,6 +180,8 @@ class SharedFolderSync {
 
   /// The public key of this device, told to the others in the participants' file (what a live session checks the proof against).
   final Uint8List? deviceKey;
+  /// Optional 32-byte key for sealed shares (encrypts descriptor, participants, manifests, and blobs).
+  final Uint8List? shareKey;
   final List<Duration> retryDelays;
 
   /// How long what a run saw counts: after this, a quick run reads everything again (a safety net for a service whose stamps do not
@@ -179,9 +199,15 @@ class SharedFolderSync {
     required this.deviceName,
     this.deviceKey,
     this.deviceOwnerName,
+    this.shareKey,
     this.retryDelays = const [Duration(seconds: 1), Duration(seconds: 4), Duration(seconds: 10)],
     this.maxAge = const Duration(minutes: 10),
   });
+
+  bool get _sealed => shareKey != null;
+
+  static Uint8List _participantKey(Uint8List shareKey) => deriveKey(shareKey, 'notation-share-participant-v1');
+  static List<int> _participantAad(String file) => utf8.encode('$participantsDir/$file');
 
   static String _safe(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
 
@@ -199,24 +225,29 @@ class SharedFolderSync {
   String get _kAnnounced => 'share_${share.id}_announced';
   String get _kSeen => 'share_${share.id}_seen';
 
+  String get _announcedTag => '${provider.id}/${share.place}:${_sealed ? 'sealed:' : ''}$_payload';
+
   /// Says that this device takes part (when it may write).
   Future<void> announce([CloudFolder? folder]) async {
     if (!share.writes) return;
     final payload = _payload;
+    final safe = _safe(deviceId);
+    var bytes = Uint8List.fromList(utf8.encode(payload));
+    if (shareKey != null) {
+      bytes = await SecureBox(_participantKey(shareKey!)).seal(bytes, aad: _participantAad(safe));
+    }
     await (folder ?? _folder).write(
-      '$participantsDir/${_safe(deviceId)}',
-      Uint8List.fromList(utf8.encode(payload)),
+      '$participantsDir/$safe',
+      bytes,
     );
-    await settings.set(_kAnnounced, '${provider.id}/${share.place}:$payload');
+    await settings.set(_kAnnounced, _announcedTag);
   }
 
   /// Says that this device takes part unless it did so already, in the same words and in this folder, and the file is still there
   /// ([names] are the participants' files). True when it wrote.
   Future<bool> _announceIfNeeded(CloudFolder folder, List<String> names) async {
     if (!share.writes) return false;
-    if (names.contains(_safe(deviceId)) &&
-        await settings.get(_kAnnounced) ==
-            '${provider.id}/${share.place}:$_payload') {
+    if (names.contains(_safe(deviceId)) && await settings.get(_kAnnounced) == _announcedTag) {
       return false;
     }
     await announce(folder);
@@ -231,8 +262,11 @@ class SharedFolderSync {
     for (final file in names ?? await f.list(participantsDir)) {
       if (out.length >= maxParticipants) break;
       try {
-        final raw = await f.read('$participantsDir/$file');
-        if (raw == null || raw.length > 2048) continue;
+        var raw = await f.read('$participantsDir/$file');
+        if (raw == null || raw.length > 4096) continue;
+        if (shareKey != null) {
+          raw = await SecureBox(_participantKey(shareKey!)).open(raw, aad: _participantAad(file));
+        }
         final j = jsonDecode(utf8.decode(raw)) as Map;
         final id = j['id'];
         // (the name of the file has to say whose it is: one device cannot write as another)
@@ -259,13 +293,13 @@ class SharedFolderSync {
         library: scoped,
         peers: peers,
         keyPrefix: 'share_${share.id}_',
-        plainOnly: true,
+        plainOnly: !_sealed,
     devicesByNewest: false,
         settings: settings,
         deviceId: deviceId,
         deviceName: deviceName,
-        key: Uint8List(32), // (nothing is sealed in a share: the service does the access control)
-        encrypted: false,
+        key: shareKey ?? Uint8List(32),
+        encrypted: _sealed,
         place: '${share.providerId}/${share.place}',
       );
 
@@ -326,7 +360,7 @@ class SharedFolderSync {
     if (stamps == null) return (unchanged: unchanged, now: now);
     for (final r in records) {
       final stamp =
-          stamps[sync.dirOf(r.id, encrypted: false)] ??
+          stamps[sync.dirOf(r.id, encrypted: _sealed)] ??
           '-'; // ('-': there is none, which the listing tells for sure)
       now[r.id] = stamp;
       if (seen != null && seen.dirs[r.id] == stamp) unchanged.add(r.id);

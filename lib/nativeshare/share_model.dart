@@ -71,6 +71,9 @@ class NativeShare {
 
   /// The secret for working on a note live with the others of the share (base64; see `ShareLive`); null for a share that has none yet.
   final String? liveSecret;
+
+  /// The 32-byte symmetric key for sealed shares (base64url); null for unsealed shares.
+  final String? shareKey;
   final int createdAt;
   final int? lastSync;
 
@@ -93,6 +96,7 @@ class NativeShare {
     this.providerShareId = '',
     this.targetFolderId,
     this.liveSecret,
+    this.shareKey,
     required this.createdAt,
     this.lastSync,
     int? updatedAt,
@@ -100,10 +104,22 @@ class NativeShare {
 
   bool get outgoing => direction == ShareDirection.outgoing;
 
+  bool get isSealed => shareKey != null && shareKey!.isNotEmpty;
+
   /// Whether this device writes to the shared folder (the owner always does; a person who received it only with edit rights).
   bool get writes => outgoing || role == ShareRole.editor;
 
-  NativeShare copyWith({String? name, ShareState? state, List<ShareRecipient>? recipients, int? lastSync, ShareRole? role, int? updatedAt, String? liveSecret}) => NativeShare(
+  NativeShare copyWith({
+    String? name,
+    ShareState? state,
+    List<ShareRecipient>? recipients,
+    int? lastSync,
+    ShareRole? role,
+    int? updatedAt,
+    String? liveSecret,
+    String? shareKey,
+  }) =>
+      NativeShare(
         id: id,
         providerId: providerId,
         direction: direction,
@@ -118,6 +134,7 @@ class NativeShare {
         providerShareId: providerShareId,
         targetFolderId: targetFolderId,
         liveSecret: liveSecret ?? this.liveSecret,
+        shareKey: shareKey ?? this.shareKey,
         createdAt: createdAt,
         lastSync: lastSync ?? this.lastSync,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -132,6 +149,7 @@ class NativeShare {
         'shareId': providerShareId,
         if (targetFolderId != null) 'target': targetFolderId,
         if (liveSecret != null) 'live': liveSecret,
+        if (shareKey != null) 'shareKey': shareKey,
         if (lastSync != null) 'last': lastSync,
         'at': updatedAt,
       };
@@ -184,6 +202,7 @@ class NativeShare {
         providerShareId: d['shareId'] as String? ?? '',
         targetFolderId: d['target'] as String?,
         liveSecret: d['live'] as String?,
+        shareKey: d['shareKey'] as String?,
         createdAt: r['created_at'] as int,
         lastSync: d['last'] as int?,
         updatedAt: d['at'] as int?,

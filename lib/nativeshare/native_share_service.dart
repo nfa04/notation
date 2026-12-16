@@ -9,6 +9,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../cloudsync/caching_folder.dart';
 import '../cloudsync/cloud_folder.dart';
+import '../cloudsync/folder_sync.dart';
+import '../collab/notation_server_account.dart';
+import '../collab/share_crypto.dart';
 import '../collab/shared_notes.dart' show NativeMarks, SharedKind;
 import '../data/note_data.dart';
 import '../data/settings_repository.dart';
@@ -524,6 +527,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     final id = _newId();
     final place = 'Notation Shares/${ShareNaming.folderName(title, id)}';
     final liveSecret = base64.encode(SyncSecret.create().bytes);
+    final shareKey = provider.sealsShares ? randomShareKey() : null;
     var share = NativeShare(
       id: id,
       providerId: provider.id,
@@ -533,15 +537,18 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
       name: title,
       place: place,
       liveSecret: liveSecret,
+      shareKey: shareKey == null ? null : b64u(shareKey),
       createdAt: _now().millisecondsSinceEpoch,
     );
     await _store.save(share,); // (so that the notes and folders that belong to it are remembered from the first run)
     try {
-      await RetryingFolder(provider.folderAt(place), delays: retryDelays).write(ShareDescriptor.fileName, ShareDescriptor(kind, rootId, title, live: liveSecret).encode());
+      final desc = ShareDescriptor(kind, rootId, title, live: liveSecret);
+      final descBytes = shareKey == null ? desc.encode() : await desc.encodeSealed(shareKey);
+      await RetryingFolder(provider.folderAt(place), delays: retryDelays).write(ShareDescriptor.fileName, descBytes);
       // what is shared is up there before anyone is told
       final first = await _runner(share, provider).run();
       if (!first.sync.ok) throw NativeShareException(first.sync.problems.join('\n'));
-      final given = await provider.share(place, person, role);
+      final given = await provider.share(place, person, role, shareKey: shareKey);
       share = share.copyWith(recipients: [ShareRecipient(person, given.role, given.id, link: given.link)], lastSync: _now().millisecondsSinceEpoch);
     } catch (e) {
       // nothing is left half made
@@ -558,7 +565,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
   /// Gives a share that exists to one more person.
   Future<NativeShare> addPerson(NativeShare share, SharePerson person, ShareRole role) async {
     final provider = _providerFor(share);
-    final given = await provider.share(share.place, person, role);
+    final given = await provider.share(share.place, person, role, shareKey: _shareKeyOf(share));
     final r = ShareRecipient(person, given.role, given.id, link: given.link);
     final updated = share.copyWith(recipients: [for (final x in share.recipients) if (x.person != person) x, r]);
     await _put(updated);
@@ -674,7 +681,18 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     var incoming = pending.share;
     if (incoming.pending) incoming = await provider.accept(incoming);
 
-    final descriptor = ShareDescriptor.decode(await RetryingFolder(provider.folderAt(incoming.place), delays: retryDelays).read(ShareDescriptor.fileName));
+    final rawDescriptor = await RetryingFolder(provider.folderAt(incoming.place), delays: retryDelays).read(ShareDescriptor.fileName);
+    Uint8List? shareKey;
+    final ShareDescriptor? descriptor;
+    if (incoming.sealed) {
+      shareKey = await provider.unwrapShareKey(incoming);
+      if (shareKey == null || shareKey.length != 32) {
+        throw NativeShareException(tr('Could not open the key of this sealed share. Ask the owner to share it again.'));
+      }
+      descriptor = await ShareDescriptor.decodeSealed(rawDescriptor, shareKey);
+    } else {
+      descriptor = ShareDescriptor.decode(rawDescriptor);
+    }
     if (descriptor == null) throw NativeShareException(tr('This is not a share from Notation, or from a newer version of it.'));
     // an id that is here already would make the share write this note or folder to the others
     final rootHere = descriptor.kind == ShareKind.note
@@ -699,6 +717,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
       providerShareId: incoming.id,
       targetFolderId: targetFolderId,
       liveSecret: descriptor.live,
+      shareKey: shareKey == null ? null : b64u(shareKey),
       createdAt: _now().millisecondsSinceEpoch,
     );
     await _put(share);
@@ -741,6 +760,42 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
   /// What was read of each shared folder, kept from run to run (see [CachingFolder]).
   final Map<String, CachingFolder> _caches = {};
 
+  static Uint8List? _shareKeyOf(NativeShare share) {
+    final k = share.shareKey;
+    if (k == null || k.isEmpty) return null;
+    final bytes = unb64u(k);
+    if (bytes.length != 32) {
+      throw NativeShareException(tr('The shared encryption key has an unexpected format.'));
+    }
+    return bytes;
+  }
+
+  /// Whether there is at least one active writable Notation Server share.
+  bool get hasWritableServerShare =>
+      _shares.any((s) => s.providerId == 'notation-server' && s.state == ShareState.active && s.writes);
+
+  /// Returns the active writable Notation Server share and relative room path for [noteId], or null.
+  Future<({NativeShare share, String relPath})?> serverShareForNote(String noteId) async {
+    for (final s in _shares) {
+      if (s.providerId != 'notation-server' || s.state != ShareState.active || !s.writes) continue;
+      final inMembers = _membersOf[s.id]?.contains(noteId) ?? false;
+      final isRoot = s.kind == ShareKind.note && s.rootId == noteId;
+      if (!inMembers && !isRoot) continue;
+      if (!s.isSealed) {
+        final published = await FolderSync.publishedNoteFile(
+          _settings.get,
+          noteId,
+          place: '${s.providerId}/${s.place}',
+          keyPrefix: 'share_${s.id}_',
+        );
+        if (published != null) return (share: s, relPath: published);
+        if (s.liveSecret == null || s.liveSecret!.isEmpty) continue;
+      }
+      return (share: s, relPath: 'blind/$noteId');
+    }
+    return null;
+  }
+
   SharedFolderSync _runner(NativeShare share, NativeShareProvider provider) => SharedFolderSync(
         cache: _caches.putIfAbsent('${provider.id}/${share.place}', () => CachingFolder(provider.folderAt(share.place))),
         share: share,
@@ -751,6 +806,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
         deviceId: _deviceId()!,
         deviceName: _deviceName(),
         deviceKey: _identity()?.publicKey,
+        shareKey: _shareKeyOf(share),
         retryDelays: retryDelays,
       );
 
@@ -852,11 +908,15 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
     if (share.liveSecret != null) return share;
     try {
       final folder = RetryingFolder(provider.folderAt(share.place), delays: retryDelays);
-      final d = ShareDescriptor.decode(await folder.read(ShareDescriptor.fileName));
+      final sk = _shareKeyOf(share);
+      final raw = await folder.read(ShareDescriptor.fileName);
+      final d = sk != null ? await ShareDescriptor.decodeSealed(raw, sk) : ShareDescriptor.decode(raw);
       var secret = d?.live;
       if (secret == null && share.outgoing) {
         secret = base64.encode(SyncSecret.create().bytes);
-        await folder.write(ShareDescriptor.fileName, ShareDescriptor(share.kind, share.rootId, d?.name ?? share.name, live: secret).encode());
+        final updatedDesc = ShareDescriptor(share.kind, share.rootId, d?.name ?? share.name, live: secret);
+        final encoded = sk != null ? await updatedDesc.encodeSealed(sk) : updatedDesc.encode();
+        await folder.write(ShareDescriptor.fileName, encoded);
       }
       if (secret != null) {
         final updated = share.copyWith(liveSecret: secret);
