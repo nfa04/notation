@@ -61,7 +61,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../ai/ai_image_util.dart';
-import '../ai/ai_prompt.dart' show AiImage, AiPrompt, AiTask, hasWords, worthSummarizing;
+import '../ai/ai_prompt.dart' show AiImage, AiPrompt, AiTask, aiContextFor, hasWords, worthSummarizing;
 import '../citations/cite_picker.dart';
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
@@ -1913,6 +1913,26 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _scrollingBack = false;
   double _lastScrollOffset = 0;
   Timer? _scrollLook;
+  Timer? _pageSaveTimer;
+  int? _currentPage;
+  int? _lastSavedPage;
+
+  String get _lastPageKey => 'note_page_${widget.noteId}';
+
+  void _scheduleSavePage() {
+    if (!_loaded || _infinite || !_pageScroll.hasClients) return;
+    _currentPage = _visiblePage().$1;
+    _pageSaveTimer?.cancel();
+    _pageSaveTimer = Timer(const Duration(milliseconds: 300), _saveLastPage);
+  }
+
+  void _saveLastPage() {
+    if (!_loaded || _infinite) return;
+    final page = _pageScroll.hasClients ? _visiblePage().$1 : _currentPage;
+    if (page == null || page == _lastSavedPage) return;
+    _lastSavedPage = page;
+    unawaited(widget.repository.settings.set(_lastPageKey, '$page').catchError((Object _) {}));
+  }
 
   /// Page that is mostly on screen, and how far down it the screen starts.
   (int, double) _visiblePage() {
@@ -1997,6 +2017,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_lookForSheets);
     _pageScroll.addListener(_echoesOnView);
     _pageScroll.addListener(_followWrittenPages);
+    _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
     _toolsSeen = _toolsLook();
     _tools.addListener(_toolsChanged);
@@ -2228,6 +2249,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
 
+      int savedPage = 0;
+      if (!reload && widget.initialFind == null && widget.initialPage == 0) {
+        final raw = await widget.repository.settings.get(_lastPageKey);
+        savedPage = int.tryParse(raw ?? '') ?? 0;
+      }
       if (!mounted) {
         doc?.dispose();
         for (final d in opened.values) {
@@ -2316,8 +2342,15 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       final find = widget.initialFind;
       if (find != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _openFind(query: find, page: math.max(0, widget.initialPage)) : null);
-      } else if (widget.initialPage > 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _jumpToPage(widget.initialPage) : null);
+      } else {
+        final target = widget.initialPage > 0 ? widget.initialPage : savedPage;
+        if (target > 0) {
+          _lastSavedPage = target;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _jumpToPage(target.clamp(0, math.max(0, _pageCount - 1)));
+          });
+        }
       }
       if (warning != null && mounted) {
         ScaffoldMessenger.of(
@@ -2631,15 +2664,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     widget.features?.removeListener(_syncMathCheck);
     _reader.dispose();
     _saveTimer?.cancel();
+    _pageSaveTimer?.cancel();
+    _saveLastPage();
     _scrollLook?.cancel();
     _sharpenTimer?.cancel();
     _jobs.dispose();
     _pdfLinks.dispose();
-    _forms.dispose();
     _pageScroll.removeListener(_schedulePrefetch);
     _pageScroll.removeListener(_echoesOnView);
     _pageScroll.removeListener(_announceView);
     _pageScroll.removeListener(_lookForSheets);
+    _pageScroll.removeListener(_scheduleSavePage);
     _pageScroll.dispose();
     _view.dispose();
     _hScroll.dispose();

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
@@ -88,7 +89,7 @@ void main() {
     }
 
     Future<void> dragTo(Finder from, Finder to) async {
-      final g = await tester.startGesture(tester.getCenter(from));
+      final g = await tester.startGesture(tester.getCenter(from), kind: PointerDeviceKind.mouse);
       await tester.pump(const Duration(milliseconds: 50));
       await g.moveTo(tester.getCenter(from) + const Offset(20, 0));
       await tester.pump(const Duration(milliseconds: 50));
@@ -159,6 +160,42 @@ void main() {
     await settle();
     await settle(); // (the order is read once the notes are)
     expect(top('Zz sort first'), lessThan(top('Aa sort second')));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('long list of notes still scrolls with touch drag', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      for (final f in await repo.listFolders()) {
+        await repo.deleteFolder(f.id);
+      }
+      for (final n in await repo.listNotes()) {
+        await repo.deleteNote(n.id);
+      }
+      for (var i = 0; i < 30; i++) {
+        await repo.createNote(title: 'Scroll note ${i.toString().padLeft(2, '0')}');
+      }
+    });
+    Future<void> settle() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
+    await settle();
+
+    // Dragging vertically with a finger on a note tile must scroll the list rather than starting a drag-and-drop.
+    await tester.drag(find.text('Scroll note 28'), const Offset(0, -400));
+    await tester.pumpAndSettle();
+
+    final list = tester.widget<ListView>(find.byType(ListView).last);
+    final scrollable = tester.state<ScrollableState>(find.descendant(of: find.byWidget(list), matching: find.byType(Scrollable)));
+    expect(scrollable.position.pixels, greaterThan(0));
     await tester.pumpWidget(const SizedBox());
   });
 }

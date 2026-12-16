@@ -759,7 +759,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
   /// them in without the host being asked.
   ///
   /// With [transport] the host is reached that way instead of through the signalling server.
-  JoinAttempt join(SessionInvite invite, {String? intoNoteId, List<CollabOp> offline = const [], Uint8List? proofKey, JoinTransport? transport}) {
+  JoinAttempt join(SessionInvite invite, {String? intoNoteId, List<CollabOp> offline = const [], Uint8List? proofKey, JoinTransport? transport, bool blind = false}) {
     final attempt = JoinAttempt(invite);
     final sessionMade = Completer<CollabSession>(); // (the host may answer before the session object is handed back)
     () async {
@@ -771,31 +771,43 @@ class CollabService extends ChangeNotifier implements LiveSource {
           };
         if (intoNoteId != null) await _keepVersion(intoNoteId, VersionReason.joined, who: invite.from);
         final into = intoNoteId == null ? null : await _notes.loadNote(intoNoteId);
-        final session = await CollabSession.join(
-          invite,
-          joinTransport,
-          name: name,
-          imageSaver: saveImage,
-          into: into,
-          offline: offline,
-          proofKey: proofKey,
-          userId: userId,
-          // (sessions between one person's own devices carry on in their own way when the host is lost: see joinOwn)
-          warmNet: transport == null ? _warmNet(invite) : null,
-          budget: transport == null ? _deviceBudget : null,
-          onWelcome: (w) async {
-            try {
-              if (attempt.cancelled) return;
-              // into a note that was there: the session has merged the host's note into it; it is kept
-              final id = into != null ? await _keepJoinedNote(into) : await _noteFromWelcome(w, attemptSession: attempt.session ?? await sessionMade.future);
-              _track(id, attempt.session ?? await sessionMade.future, invite, w.note.title);
-              attempt.noteId = id;
-            } catch (e) {
-              attempt.error = tr('Could not make a note of it: {error}', {'error': userMessage(e)});
-            }
-            attempt._update();
-          },
-        );
+        Future<void> welcomeHandler(Welcome w) async {
+          try {
+            if (attempt.cancelled) return;
+            // into a note that was there: the session has merged the host's note into it; it is kept
+            final id = into != null ? await _keepJoinedNote(into) : await _noteFromWelcome(w, attemptSession: attempt.session ?? await sessionMade.future);
+            _track(id, attempt.session ?? await sessionMade.future, invite, w.note.title);
+            attempt.noteId = id;
+          } catch (e) {
+            attempt.error = tr('Could not make a note of it: {error}', {'error': userMessage(e)});
+          }
+          attempt._update();
+        }
+        final session = blind
+            ? await CollabSession.joinBlind(
+                invite,
+                joinTransport,
+                name: name,
+                imageSaver: saveImage,
+                into: into,
+                offline: offline,
+                userId: userId,
+                onWelcome: welcomeHandler,
+              )
+            : await CollabSession.join(
+                invite,
+                joinTransport,
+                name: name,
+                imageSaver: saveImage,
+                into: into,
+                offline: offline,
+                proofKey: proofKey,
+                userId: userId,
+                // (sessions between one person's own devices carry on in their own way when the host is lost: see joinOwn)
+                warmNet: transport == null ? _warmNet(invite) : null,
+                budget: transport == null ? _deviceBudget : null,
+                onWelcome: welcomeHandler,
+              );
         attempt.session = session;
         if (!sessionMade.isCompleted) sessionMade.complete(session);
         session.addListener(() {
@@ -813,20 +825,28 @@ class CollabService extends ChangeNotifier implements LiveSource {
     return attempt;
   }
 
-  /// Joins the live session of the note at [path] in the store of the Notation server account [storage] (a readable account: the server
-  /// hosts the session itself). Throws a [ServerException] with words when this account or server cannot do it, or when the server
-  /// refuses the room; otherwise the attempt tells how it goes like any other join ([JoinAttempt.noteId] once the note is there).
-  /// The server lets its owner's own devices in without asking.
-  Future<JoinAttempt> joinServerRoom(NotationServerStorage storage, String path, {String? intoNoteId, RoomSocketOpener? opener, Duration restartWait = const Duration(seconds: 2)}) async {
+  /// Joins the live session of the note at [path] in the store of the Notation server account [storage] (transparent or blind).
+  /// Throws a [ServerException] with words when this account or server cannot do it, or when the server refuses the room; otherwise the
+  /// attempt tells how it goes like any other join ([JoinAttempt.noteId] once the note is there).
+  Future<JoinAttempt> joinServerRoom(NotationServerStorage storage, String path, {String? intoNoteId, RoomSocketOpener? opener, Duration restartWait = const Duration(seconds: 2), Uint8List? blindKey}) async {
     final clean = path.trim().replaceAll(RegExp(r'^/+'), '');
     if (clean.isEmpty) throw ServerException(tr('Say which note on the server.'));
     await storage.requireRooms();
     final address = storage.address!;
     final token = storage.token!;
     final room = await storage.account.roomInvite(address, token, clean);
-    final invite = SessionInvite(webSocketAddress(address), room.secret, from: storage.username);
+    final isBlind = room.mode == 'blind';
+    final Uint8List secret;
+    if (room.secret != null) {
+      secret = room.secret!;
+    } else if (isBlind && blindKey != null) {
+      secret = await deriveBlindRoomKey(blindKey, room.path);
+    } else {
+      throw ServerException(tr('This device has no sync key for sealed live sessions yet.'));
+    }
+    final invite = SessionInvite(webSocketAddress(address), secret, from: storage.username);
     final transport = ServerRoomJoin(roomUri(address, clean, roomPath: room.roomPath), () => storage.token, opener: opener, restartWait: restartWait);
-    return join(invite, intoNoteId: intoNoteId, transport: transport);
+    return join(invite, intoNoteId: intoNoteId, transport: transport, blind: isBlind);
   }
 
   Future<String> _keepJoinedNote(NoteData note) async {

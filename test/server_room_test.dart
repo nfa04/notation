@@ -286,11 +286,11 @@ void main() {
       return l;
     }
 
-    test('only offered to a signed-in readable account on a server that lists transparent_rooms', () async {
+    test('offered to a signed-in account when the server lists transparent_rooms or blind_rooms', () async {
       expect(storage.roomsPossible, isFalse);
       await signUp('blind');
-      expect(storage.roomsPossible, isFalse);
-      await expectLater(storage.requireRooms(), throwsA(isA<ServerException>()));
+      expect(storage.roomsPossible, isTrue);
+      await storage.requireRooms();
       await storage.remove();
       server.invites.add('good-invite');
       server.users.clear();
@@ -321,13 +321,23 @@ void main() {
       expect(attempt.error, isNotNull); // (no such note: the words of the refusal)
     });
 
-    test('a sealed account cannot join a room', () async {
+    test('a sealed account needs a blindKey and derives its room secret locally for /api/blind-room', () async {
       await signUp('blind');
       final db = await AppDatabase.open(path: ':memory:');
       addTearDown(db.close);
       final service = CollabService(NoteRepository(db), builtInServer: '');
       addTearDown(service.dispose);
-      await expectLater(service.joinServerRoom(storage, 'notes/a.uninote'), throwsA(isA<ServerException>()));
+      await expectLater(service.joinServerRoom(storage, 'blind/n1'), throwsA(isA<ServerException>()));
+
+      final cloudKey = Uint8List.fromList(List.generate(32, (i) => i + 10));
+      Uri? seen;
+      final attempt = await service.joinServerRoom(storage, 'blind/n1', blindKey: cloudKey, opener: (u, p) {
+        seen = u;
+        return FakeSocket()..refuse(WebSocketChannelException('HTTP status code: 404'));
+      });
+      await attempt.finished;
+      expect(seen.toString(), 'wss://notes.example.org/api/blind-room/blind/n1');
+      expect(attempt.invite.secret, await deriveBlindRoomKey(cloudKey, 'blind/n1'));
     });
 
     test('login FAILS when the keybag cannot be opened, and the new token is revoked again', () async {

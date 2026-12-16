@@ -13,6 +13,7 @@ import '../data/note_data.dart';
 import '../models/canvas_models.dart';
 import '../models/authorship.dart' show Author;
 import '../pdf/page_arrangement.dart';
+import 'blind_link.dart';
 import 'guest_link.dart';
 import 'host_desk.dart';
 import 'invite.dart';
@@ -133,6 +134,9 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   /// How many of the successors the guests keep links to.
   static const warmSuccessors = 2;
 
+  @override
+  final bool isBlind;
+
   /// Whether this device is a web page (said in the request to join; see [RosterMember.web]).
   @override
   bool isWeb = kIsWeb;
@@ -162,6 +166,8 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   late final HostDesk desk = HostDesk(this);
   @override
   late final GuestLink guestLink = GuestLink(this);
+  @override
+  late final BlindLink blindLink = BlindLink(this);
 
   /// The id of the person here ([UserProfile.id]), sent to the others so that people of one name can be told apart.
   @override
@@ -171,7 +177,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   @override
   final CollabTimings timings;
 
-  CollabSession._(this.role, this.invite, this.name, this.site, {this.userId, this.timings = const CollabTimings()});
+  CollabSession._(this.role, this.invite, this.name, this.site, {this.userId, this.timings = const CollabTimings(), this.isBlind = false});
 
   static String _newSite() {
     final r = Random.secure();
@@ -328,7 +334,9 @@ class CollabSession extends ChangeNotifier implements SessionHub {
 
   @override
   void tell(Map<String, Object?> message) {
-    if (role == SessionRole.host) {
+    if (isBlind) {
+      unawaited(blindLink.sendEphemeral(message));
+    } else if (role == SessionRole.host) {
       unawaited(broadcast(message));
     } else {
       unawaited(hostPeer?.send(message).then((_) {}, onError: (Object _) {}));
@@ -377,6 +385,35 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     return s;
   }
 
+  /// Joins a blind-mode server room (sequencing relay, op log, sealed client snapshots, watermark collection).
+  static Future<CollabSession> joinBlind(
+    SessionInvite invite,
+    JoinTransport transport, {
+    String name = 'Guest',
+    void Function(Welcome)? onWelcome,
+    ImageSaver? imageSaver,
+    NoteData? into,
+    List<CollabOp> offline = const [],
+    String? userId,
+    bool? web,
+    CollabTimings timings = const CollabTimings(),
+  }) async {
+    final s = CollabSession._(SessionRole.guest, invite, name, _newSite(), userId: userId, timings: timings, isBlind: true)
+      ..isWeb = web ?? kIsWeb
+      ..onWelcome = onWelcome
+      ..headlessImageSaver = imageSaver
+      ..hostPv = protocolVersion;
+    s.replica
+      ..wholeTexts = false
+      ..mergesTexts = true;
+    s.blindLink
+      ..offline = offline
+      ..joinTransport = transport;
+    s.holder.headless = into ?? NoteData(id: '');
+    await s.blindLink.connect(await transport.connect());
+    return s;
+  }
+
   /// The host is gone for good: the session ends here, or - for a session between a person's own devices - the guests carry on without it.
   @override
   void hostLeft(String reason) {
@@ -402,7 +439,9 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   /// The app is back in front: a host makes sure it can be reached again; a guest that lost the host tries now.
   void wake() {
     if (_state == SessionState.ended) return;
-    if (role == SessionRole.host) {
+    if (isBlind) {
+      blindLink.wake();
+    } else if (role == SessionRole.host) {
       desk.wake();
     } else {
       guestLink.wake();
@@ -481,7 +520,9 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   /// Sends changes made here: the host to every guest, a guest to the host.
   void _sendOwn(List<CollabOp> ops) {
     final json = [for (final o in ops) o.toJson()];
-    if (role == SessionRole.host) {
+    if (isBlind) {
+      unawaited(blindLink.sendOps(json));
+    } else if (role == SessionRole.host) {
       unawaited(relayOps(json));
     } else {
       unawaited(hostPeer?.send({'t': 'ops', 'ops': json}).then((_) {}, onError: (Object _) {}));
@@ -533,8 +574,8 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   @override
   void setState(SessionState s) {
     _state = s;
-    if (s == SessionState.live) collector.start();
-    if (s == SessionState.live && role == SessionRole.guest) {
+    if (s == SessionState.live && !isBlind) collector.start();
+    if (s == SessionState.live && role == SessionRole.guest && !isBlind) {
       final h = hostPeer;
       if (h != null && !h.watched) heartbeat.start(h, heartbeat.hostStats);
     }
@@ -562,6 +603,8 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     finish(wasHost ? contentTr('You ended the session') : contentTr('You left the session'));
     if (wasHost) {
       await desk.close();
+    } else if (isBlind) {
+      await blindLink.leave();
     } else {
       await guestLink.leave();
     }

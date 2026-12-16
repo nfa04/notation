@@ -152,8 +152,9 @@ class AiService extends ChangeNotifier {
     void Function(String partial)? onPartial,
     AiCancel? cancel,
     int maxTokens = 320,
+    String context = '',
   }) =>
-      _need().complete(template(AiTask.explain).promptFor(text), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+      _need().complete(template(AiTask.explain).promptFor(text, context: context), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
 
   /// The answer to [question] about [text].
   Future<String> ask(
@@ -162,8 +163,9 @@ class AiService extends ChangeNotifier {
     void Function(String partial)? onPartial,
     AiCancel? cancel,
     int maxTokens = 320,
+    String context = '',
   }) =>
-      _need().complete(template(AiTask.ask).promptFor(text, question: question), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+      _need().complete(template(AiTask.ask).promptFor(text, question: question, context: context), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
 
   /// The answer to a prompt that is not one of the usual tasks (what the extension maker asks for).
   Future<String> generate(

@@ -1,3 +1,4 @@
+import 'blind_link.dart';
 import 'guest_link.dart';
 import 'host_desk.dart';
 import 'invite.dart';
@@ -31,6 +32,9 @@ abstract class SessionHub {
   /// Whether the session was disposed: what a link that is not closed yet still delivers is not acted on.
   bool get disposed;
   SecureBox get box;
+
+  /// Whether this session uses the server's blind-mode sequencing relay.
+  bool get isBlind;
 
   /// Whether this device is a web page (said in the request to join).
   bool get isWeb;
@@ -103,4 +107,5 @@ abstract class SessionHub {
   TextCollector get collector;
   HostDesk get desk;
   GuestLink get guestLink;
+  BlindLink get blindLink;
 }

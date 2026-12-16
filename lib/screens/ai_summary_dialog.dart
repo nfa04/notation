@@ -23,11 +23,23 @@ class AiSummaryDialog extends StatefulWidget {
   /// null is the summary.
   final AiTask? task;
 
-  const AiSummaryDialog({super.key, required this.ai, required this.text, this.task});
+  /// What the passage is part of (the note's title, the text around it), told to the AI with explanations and questions.
+  final String context;
+
+  const AiSummaryDialog({super.key, required this.ai, required this.text, this.task, this.context = ''});
 
   @override
   State<AiSummaryDialog> createState() => _AiSummaryDialogState();
 }
+
+/// Questions to ask with one press (put in the field and sent).
+const _quickQuestions = [
+  'What does that mean?',
+  'Explain it in easier words.',
+  'Put it into context.',
+  'Give me an example.',
+  'Why is that important?',
+];
 
 enum _Stage { download, question, working, done, failed }
 
@@ -105,9 +117,9 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
       }
 
       final text = switch (widget.task) {
-        AiTask.explain => await widget.ai.explain(widget.text, cancel: _cancel, onPartial: partial),
+        AiTask.explain => await widget.ai.explain(widget.text, context: widget.context, cancel: _cancel, onPartial: partial),
         null => await widget.ai.summarize(widget.text, cancel: _cancel, onPartial: partial),
-        _ => await widget.ai.ask(widget.text, _question.text, cancel: _cancel, onPartial: partial),
+        _ => await widget.ai.ask(widget.text, _question.text, context: widget.context, cancel: _cancel, onPartial: partial),
       };
       if (!mounted) return;
       _result.text = text;
@@ -142,6 +154,18 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
             if (_stage == _Stage.question) ...[
               Text.verbatim(widget.text.length > 240 ? '${widget.text.substring(0, 240)}...' : widget.text,
                   maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final q in _quickQuestions)
+                  ActionChip(
+                    key: ValueKey('quick-$q'),
+                    label: Text.verbatim(tr(q)),
+                    onPressed: () {
+                      _question.text = tr(q);
+                      _run();
+                    },
+                  ),
+              ]),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('ask-question'),

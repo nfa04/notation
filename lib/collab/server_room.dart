@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../l10n/language.dart';
@@ -17,6 +19,13 @@ import 'transport.dart';
 typedef RoomSocketOpener = WebSocketChannel Function(Uri uri, Iterable<String> protocols);
 
 WebSocketChannel _defaultOpener(Uri uri, Iterable<String> protocols) => WebSocketChannel.connect(uri, protocols: protocols);
+
+/// Derives the 32-byte session secret for a blind-mode room from the profile's [cloudKey] and [path].
+Future<Uint8List> deriveBlindRoomKey(Uint8List cloudKey, String path) async {
+  final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
+  final key = await hkdf.deriveKey(secretKey: SecretKey(cloudKey), nonce: const [], info: utf8.encode('notation-server blind-room v1\n$path'));
+  return Uint8List.fromList(await key.extractBytes());
+}
 
 /// The subprotocol that carries the device token.
 String tokenSubprotocol(String token) => 'notation-token.$token';

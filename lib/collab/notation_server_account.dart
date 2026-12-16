@@ -148,6 +148,12 @@ class ServerInfo {
 
   /// Whether the server hosts the live sessions of readable (transparent) accounts itself.
   bool get hasTransparentRooms => features.contains('transparent_rooms');
+
+  /// Whether the server hosts blind-mode sequencing relay rooms.
+  bool get hasBlindRooms => features.contains('blind_rooms');
+
+  /// Whether the server hosts any kind of live room.
+  bool get hasAnyRooms => hasTransparentRooms || hasBlindRooms;
 }
 
 /// The answer to a sign-in or sign-up.
@@ -167,15 +173,25 @@ class ServerSession {
       );
 }
 
-/// `GET /api/room-invite`: the session secret of the room of a note and where its WebSocket is.
+/// `GET /api/room-invite`: the session secret (when transparent or fallback) and room path of a note's live room.
 class ServerRoomInvite {
+  final String mode;
   final String path;
-  final Uint8List secret;
+  final Uint8List? secret;
 
-  /// Path of the WebSocket on the server, e.g. `/api/room/notes/a.uninote`.
+  /// Path of the WebSocket on the server, e.g. `/api/room/notes/a.uninote` or `/api/blind-room/...`.
   final String? roomPath;
+  final bool fallback;
+  final String? fallbackReason;
 
-  const ServerRoomInvite({required this.path, required this.secret, this.roomPath});
+  const ServerRoomInvite({
+    this.mode = 'transparent',
+    required this.path,
+    this.secret,
+    this.roomPath,
+    this.fallback = false,
+    this.fallbackReason,
+  });
 }
 
 /// A sign-in with what the keybag held.
@@ -321,12 +337,26 @@ class NotationServerAccount {
     return ServerLogin(session, secret);
   }
 
-  /// What a device of the owner needs to join the live room of the note at [path] (transparent accounts only).
-  Future<ServerRoomInvite> roomInvite(String address, String token, String path) async {
-    final j = _ok(await _call('GET', address, '/room-invite', token: token, query: {'path': path}));
-    final secret = unb64u(j['secret'] as String? ?? '');
-    if (secret.length != 32) throw ServerException(tr('The server answered with something this app does not understand.'));
-    return ServerRoomInvite(path: j['path'] as String? ?? path, secret: secret, roomPath: j['room_path'] as String?);
+  /// What a device of the owner needs to join the live room of the note at [path].
+  Future<ServerRoomInvite> roomInvite(String address, String token, String path, {int editFormat = 1}) async {
+    final j = _ok(await _call('GET', address, '/room-invite', token: token, query: {'path': path, 'edit_format': '$editFormat'}));
+    final mode = j['mode'] as String? ?? 'transparent';
+    final rawSecret = j['secret'] as String?;
+    Uint8List? secret;
+    if (rawSecret != null && rawSecret.isNotEmpty) {
+      secret = unb64u(rawSecret);
+      if (secret.length != 32) throw ServerException(tr('The server answered with something this app does not understand.'));
+    } else if (mode != 'blind') {
+      throw ServerException(tr('The server answered with something this app does not understand.'));
+    }
+    return ServerRoomInvite(
+      mode: mode,
+      path: j['path'] as String? ?? path,
+      secret: secret,
+      roomPath: j['room_path'] as String?,
+      fallback: j['fallback'] == true,
+      fallbackReason: j['fallback_reason'] as String?,
+    );
   }
 
   /// Revokes the token of this device.

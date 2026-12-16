@@ -138,6 +138,9 @@ class CollabTimings {
   /// The times past which a link is fair or poor (see [LinkStats.timing]).
   final LinkTiming linkTiming;
 
+  /// How many sequenced ops a blind-mode room accumulates before the designated leader uploads a sealed snapshot.
+  final int snapshotEveryOps;
+
   const CollabTimings({
     this.collectEvery = const Duration(seconds: 5),
     this.heartbeatEvery = const Duration(seconds: 10),
@@ -150,5 +153,6 @@ class CollabTimings {
     this.wetEndedFor = const Duration(seconds: 3),
     this.wetAbandonedAfter = const Duration(seconds: 30),
     this.linkTiming = const LinkTiming(),
+    this.snapshotEveryOps = 50,
   });
 }

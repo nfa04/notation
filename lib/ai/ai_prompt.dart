@@ -662,7 +662,7 @@ class PromptTemplate {
 
   /// The prompt for [text] (and [question]). A template that leaves out a
   /// placeholder gets that part added at the end, so nothing the user gave is lost.
-  AiPrompt promptFor(String text, {String question = '', List<AiTurn> history = const [], int? maxText}) {
+  AiPrompt promptFor(String text, {String question = '', List<AiTurn> history = const [], int? maxText, String context = ''}) {
     final t = text.trim();
     final limit = maxText ?? SummaryConfig.maxTextLength;
     final clipped = t.length > limit ? '${t.substring(0, limit)}...' : t;
@@ -671,6 +671,10 @@ class PromptTemplate {
       user = user.contains('{question}') ? user.replaceAll('{question}', question.trim()) : '$user\n\n${question.trim()}';
     }
     user = user.contains('{text}') ? user.replaceAll('{text}', clipped) : '$user\n\n$clipped';
+    final ctx = context.trim();
+    if (ctx.isNotEmpty) {
+      user = '$user\n\nBackground, only to help you understand the passage (it is not what was asked about):\n$ctx';
+    }
     return AiPrompt(system: system, user: user, history: history);
   }
 
@@ -701,3 +705,18 @@ bool worthSummarizing(String? text) {
 
 /// Whether there is any text to ask about or explain.
 bool hasWords(String? text) => text != null && RegExp(r'\S').hasMatch(text);
+
+
+/// What the AI is told besides a highlighted passage, so that it knows what the passage is part of: the title of the note and the
+/// text before and after the passage ([around] is the text of the box or document, [start] and [end] where the passage is in it).
+String aiContextFor({String title = '', String around = '', int start = 0, int end = 0, int reach = 700}) {
+  final parts = <String>[];
+  if (title.trim().isNotEmpty) parts.add('Note: ${title.trim()}');
+  if (around.isNotEmpty && start >= 0 && end <= around.length && start <= end) {
+    final before = around.substring((start - reach).clamp(0, start), start).trimLeft();
+    final after = around.substring(end, (end + reach).clamp(end, around.length)).trimRight();
+    if (before.trim().isNotEmpty) parts.add('Text before the passage: ${start > reach ? '...' : ''}$before');
+    if (after.trim().isNotEmpty) parts.add('Text after the passage: $after${end + reach < around.length ? '...' : ''}');
+  }
+  return parts.join('\n');
+}

@@ -273,10 +273,14 @@ extension _EditorLookup on _FixedPageNoteEditorState {
   List<ContextMenuButtonItem> _summarizeItems(
     String? selected,
     VoidCallback hide,
-    FutureOr<void Function(String summary)> Function() prepare,
-  ) {
+    FutureOr<void Function(String summary)> Function() prepare, {
+    String around = '',
+    int start = 0,
+    int end = 0,
+  }) {
     final ai = widget.ai;
     if (ai == null || !ai.canSummarize || !hasWords(selected)) return const [];
+    final background = aiContextFor(title: noteTitle, around: around, start: start, end: end);
     ContextMenuButtonItem item(String label, AiTask? task) => ContextMenuButtonItem(
           label: label,
           onPressed: () async {
@@ -286,7 +290,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
             final answer = await showDialog<String>(
               context: context,
               barrierDismissible: false,
-              builder: (_) => AiSummaryDialog(ai: ai, text: selected!, task: task),
+              builder: (_) => AiSummaryDialog(ai: ai, text: selected!, task: task, context: background),
             );
             if (answer != null && mounted) place(answer);
           },
@@ -326,7 +330,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
             selection: TextSelection.collapsed(offset: lineEnd + insert.length),
           );
         };
-      });
+      }, around: state.value.text, start: selection.start, end: selection.end);
       if (picked.trim().isNotEmpty && !isPlainWords(picked) && (canCalculate(picked) || canPlot(picked))) {
         items.insert(
           0,

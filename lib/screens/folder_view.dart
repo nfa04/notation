@@ -13,7 +13,9 @@ import '../data/repo_changes.dart';
 import '../l10n/language.dart';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 import '../l10n/text.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -472,41 +474,43 @@ class _FolderViewState extends State<FolderView> {
   }
 
   Widget _draggable(_Dragged data, String label, IconData icon, Widget child) {
-    // (a phone: the note is picked up with a long press, so that a finger can still scroll the list)
-    if (_narrow && data is _DraggedNote) {
-      return LongPressDraggable<_Dragged>(
+    final feedback = _narrow && data is _DraggedNote
+        ? DraggedNoteChip(label: label, icon: icon)
+        : Material(
+            elevation: 6,
+            borderRadius: BorderRadius.circular(10),
+            color: Theme.of(context).colorScheme.surface,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 18),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+                  ],
+                ),
+              ),
+            ),
+          );
+    final ghost = Opacity(opacity: 0.35, child: child);
+    // Touch/stylus/trackpad drags wait for a long press so swiping still scrolls the list;
+    // mouse drags start immediately.
+    return _MouseDraggable<_Dragged>(
+      data: data,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: feedback,
+      childWhenDragging: ghost,
+      child: _TouchLongPressDraggable<_Dragged>(
         data: data,
         hapticFeedbackOnStart: true,
         dragAnchorStrategy: pointerDragAnchorStrategy,
-        feedback: DraggedNoteChip(label: label, icon: icon),
-        childWhenDragging: Opacity(opacity: 0.35, child: child),
+        feedback: feedback,
+        childWhenDragging: ghost,
         child: child,
-      );
-    }
-    return Draggable<_Dragged>(
-      data: data,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Material(
-        elevation: 6,
-        borderRadius: BorderRadius.circular(10),
-        color: Theme.of(context).colorScheme.surface,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 240),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 18),
-                const SizedBox(width: 8),
-                Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-              ],
-            ),
-          ),
-        ),
       ),
-      childWhenDragging: Opacity(opacity: 0.35, child: child),
-      child: child,
     );
   }
 
@@ -1359,4 +1363,49 @@ class _FolderViewState extends State<FolderView> {
     if (d.inHours < 24) return tr('{n} hours ago', {'n': d.inHours});
     return tr('{n} days ago', {'n': d.inDays});
   }
+}
+
+class _MouseDraggable<T extends Object> extends Draggable<T> {
+  const _MouseDraggable({
+    required super.data,
+    required super.feedback,
+    required super.child,
+    super.dragAnchorStrategy,
+    super.childWhenDragging,
+  });
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
+      ImmediateMultiDragGestureRecognizer(supportedDevices: const {PointerDeviceKind.mouse}, debugOwner: this)
+        ..onStart = onStart;
+}
+
+class _TouchLongPressDraggable<T extends Object> extends LongPressDraggable<T> {
+  const _TouchLongPressDraggable({
+    required super.data,
+    required super.feedback,
+    required super.child,
+    super.dragAnchorStrategy,
+    super.childWhenDragging,
+    super.hapticFeedbackOnStart,
+  });
+
+  static const _nonMouse = {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.invertedStylus,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.unknown,
+  };
+
+  @override
+  DelayedMultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
+      DelayedMultiDragGestureRecognizer(delay: delay, supportedDevices: _nonMouse, debugOwner: this)
+        ..onStart = (Offset position) {
+          final result = onStart(position);
+          if (result != null && hapticFeedbackOnStart) {
+            HapticFeedback.selectionClick();
+          }
+          return result;
+        };
 }

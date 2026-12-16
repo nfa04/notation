@@ -22,8 +22,9 @@ void main() {
   setUpAll(AppDatabase.initFfi);
 
   group('serverPathOfNote', () {
-    test('the store path is the folder and the file the sync wrote', () async {
+    test('the store path is the folder and file for readable sync, and blind/<id> for sealed sync', () async {
       expect(await path(published()), 'Notation Sync/Biology/Cell.notation');
+      expect(await path({}, encrypted: true, id: 'note-42'), 'blind/note-42');
     });
     test('null when it cannot be', () async {
       expect(await path(published(file: null)), isNull); // not uploaded yet
@@ -31,8 +32,8 @@ void main() {
       expect(await path({}), isNull); // never synced
       expect(await path(published(), provider: 'nextcloud'), isNull);
       expect(await path(published(), provider: null), isNull); // sync off
-      expect(await path(published(), rooms: false), isNull); // sealed account
-      expect(await path(published(), encrypted: true), isNull); // sealed files
+      expect(await path(published(), rooms: false), isNull); // server without rooms
+      expect(await path(published(), encrypted: true, rooms: false), isNull);
       expect(await path(published(mode: 'plain@notation-server/Other#shared')), isNull); // published to another folder
       expect(await path(published(mode: 'enc@notation-server/Notation Sync#shared')), isNull);
     });

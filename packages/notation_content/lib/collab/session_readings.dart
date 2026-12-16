@@ -19,7 +19,7 @@ class ReadingsShare {
   /// ([announceReadings]). A guest whose link broke reads for itself until it is back, and so does a guest whose host is gone.
   /// When the host cannot read (its handwriting reader is switched off or not installed) it says so, and the guests read for
   /// themselves.
-  bool get readsInk => role == SessionRole.host || hub.state != SessionState.live || !_hostReadsInk;
+  bool get readsInk => role == SessionRole.host || hub.isBlind || hub.state != SessionState.live || !_hostReadsInk;
 
   /// On the host: whether it can read the handwriting for the guests ([offerInkReading]). On a guest: whether the host said it can.
   /// True until a host says otherwise (an older app never says anything, and reads as it always did).
@@ -61,7 +61,7 @@ class ReadingsShare {
   }
 
   void sendOwnCheck() {
-    if (role != SessionRole.guest || hub.state != SessionState.live) return;
+    if (hub.isBlind || role != SessionRole.guest || hub.state != SessionState.live) return;
     unawaited(hub.hostPeer?.send({'t': 'check', 'on': _ownCheck}).then((_) {}, onError: (Object _) {}));
   }
 
@@ -76,7 +76,7 @@ class ReadingsShare {
   }
 
   /// On a guest: whether the host reads the formulas for the maths check. When it does not, the check reads here.
-  bool get hostReadsMaths => role == SessionRole.guest && hub.state == SessionState.live && _hostReadsMaths;
+  bool get hostReadsMaths => !hub.isBlind && role == SessionRole.guest && hub.state == SessionState.live && _hostReadsMaths;
 
   /// The guest [site] left: it does not check the maths any more.
   void dropGuest(String? site) => _checkers.remove(site);

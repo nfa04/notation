@@ -387,6 +387,11 @@ const germanTexts = <String, String>{
   'Solve, differentiate or integrate': 'Lösen, ableiten oder integrieren',
   'Tell me more': 'Mehr dazu',
   'Ask a question': 'Eine Frage stellen',
+  'What does that mean?': 'Was bedeutet das?',
+  'Explain it in easier words.': 'Erkläre es mit einfacheren Worten.',
+  'Put it into context.': 'Ordne es in den Zusammenhang ein.',
+  'Give me an example.': 'Gib mir ein Beispiel.',
+  'Why is that important?': 'Warum ist das wichtig?',
   'Summary': 'Zusammenfassung',
   'This provider cannot be used here.': 'Dieser Anbieter kann hier nicht verwendet werden.',
   'The download did not finish.': 'Der Download wurde nicht abgeschlossen.',
@@ -5917,4 +5922,5 @@ const germanTexts = <String, String>{
   'Command palette': 'Befehlspalette',
   'Decrease': 'Verringern',
   'Increase': 'Erhöhen',
+  'This device has no sync key for sealed live sessions yet.': 'Dieses Gerät hat noch keinen Synchronisationsschlüssel für verschlüsselte Live-Sitzungen.',
 };

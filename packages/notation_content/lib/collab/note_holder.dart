@@ -45,8 +45,14 @@ class NoteHolder {
     _sendAllLater = false;
     replica.localChanges(note); // (what is in the note counts as known from now on)
     final ops = replica.state(note, includeDeleted: true);
-    if (ops.isEmpty || hub.hostPeer == null) return;
-    unawaited(hub.hostPeer!.send({'t': 'ops', 'ops': [for (final o in ops) o.toJson()]}).then((_) {}, onError: (Object _) {}));
+    if (ops.isEmpty) return;
+    final json = [for (final o in ops) o.toJson()];
+    if (hub.isBlind) {
+      unawaited(hub.blindLink.sendOps(json));
+      return;
+    }
+    if (hub.hostPeer == null) return;
+    unawaited(hub.hostPeer!.send({'t': 'ops', 'ops': json}).then((_) {}, onError: (Object _) {}));
   }
 
   /// The note's owner (the editor) takes over a note that was made from the welcome: from now on changes

@@ -16,7 +16,8 @@ class FakeNotationServer implements HttpClientAdapter {
   final List<RequestOptions> log = [];
   /// The session secret of every room (32 bytes), and what `/api/info` lists.
   Uint8List roomSecret = Uint8List.fromList(List.generate(32, (i) => i + 1));
-  List<String> features = ['accounts', 'store', 'transparent_rooms'];
+  List<String> features = ['accounts', 'store', 'transparent_rooms', 'blind_rooms'];
+  String? fallbackReason;
   bool keybagFails = false;
   int? forceStatus; // answers every store request with it
   String? forceRetryAfter;
@@ -89,9 +90,14 @@ class FakeNotationServer implements HttpClientAdapter {
     }
     if (api == '/keybag' && keybagFails) return _err(500, 'internal');
     if (api == '/room-invite') {
-      if (users[user]!['mode'] != 'transparent') return _err(409, 'blind_account');
       final path = o.uri.queryParameters['path'] ?? '';
-      return _json(200, {'path': path, 'secret': base64Url.encode(roomSecret).replaceAll('=', ''), 'room_path': '/api/room/$path', 'frames': 'binary', 'token_subprotocol_prefix': 'notation-token.'});
+      if (users[user]!['mode'] != 'transparent') {
+        return _json(200, {'mode': 'blind', 'path': path, 'room_path': '/api/blind-room/$path', 'frames': 'binary', 'token_subprotocol_prefix': 'notation-token.'});
+      }
+      if (fallbackReason != null) {
+        return _json(200, {'mode': 'blind', 'fallback': true, 'fallback_reason': fallbackReason, 'path': path, 'secret': base64Url.encode(roomSecret).replaceAll('=', ''), 'room_path': '/api/blind-room/$path', 'frames': 'binary', 'token_subprotocol_prefix': 'notation-token.'});
+      }
+      return _json(200, {'mode': 'transparent', 'path': path, 'secret': base64Url.encode(roomSecret).replaceAll('=', ''), 'room_path': '/api/room/$path', 'frames': 'binary', 'token_subprotocol_prefix': 'notation-token.'});
     }
     if (api == '/keybag') return _json(200, {'keybag': users[user]!['keybag'], 'version': 1});
     if (api == '/devices') {

@@ -91,6 +91,6 @@ class PagePresence {
   void sendOwn() {
     final page = viewing[site];
     if (page == null) return;
-    unawaited(hub.hostPeer?.send(atMessage(site, page, sheets[site], seq: ++_atSeq)).then((_) {}, onError: (Object _) {}));
+    hub.tell(atMessage(site, page, sheets[site], seq: ++_atSeq));
   }
 }
