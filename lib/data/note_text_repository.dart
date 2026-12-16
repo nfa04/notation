@@ -82,6 +82,17 @@ class NoteTextRepository {
     }
   }
 
+  /// Removes every FTS5 entry for [noteId] and rebuilds `note_fts` so plaintext tokens in FTS5 shadow segments are overwritten.
+  static Future<void> purgeNoteFts(DatabaseExecutor txn, String noteId) async {
+    if (!await _hasFtsTable(txn)) return;
+    try {
+      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+      await txn.execute("INSERT INTO note_fts(note_fts) VALUES('rebuild')");
+    } on DatabaseException {
+      // FTS5 unavailable in this environment.
+    }
+  }
+
   /// Rebuilds FTS5 rows for [noteId] inside [txn]; removes them if the note is missing, trashed, or locked.
   static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId) async {
     if (!await _hasFtsTable(txn)) return;

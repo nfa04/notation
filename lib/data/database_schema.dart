@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 80;
+const int schemaVersion = 81;
 
 const List<String> createStatements = [
   _createFolders,
@@ -725,7 +725,8 @@ const String _createNoteLocks = '''
     data        BLOB,                             -- the encrypted copy of the note; NULL when it is in the content store (data_sha)
     open        INTEGER NOT NULL DEFAULT 0,
     wrapped_key BLOB,                             -- the note's random data key, encrypted under the key the secret makes (nonce first)
-    data_sha    TEXT                              -- the SHA-256 naming the file of the encrypted copy in the content store (version 69)
+    data_sha    TEXT,                             -- the SHA-256 naming the file of the encrypted copy in the content store (version 69)
+    kdf         TEXT                              -- key derivation parameters ('pbkdf2' or 'argon2id:<m>:<t>:<p>', version 81)
   )
   ''';
 
@@ -1078,6 +1079,8 @@ const List<String> _noteLinkIndexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // key derivation parameters for note locks (Argon2id / PBKDF2)
+  80: ['ALTER TABLE note_locks ADD COLUMN kdf TEXT'],
   // FTS5 search index and materialized note links
   79: [_createNoteFts, _createNoteLinks, ..._noteLinkIndexes],
   // indexes for hot query paths

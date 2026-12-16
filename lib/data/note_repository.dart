@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:notation_content/core/content_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../models/canvas_models.dart';
@@ -30,6 +31,7 @@ import 'property_repository.dart';
 import 'note_activity.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
+import 'note_sort.dart';
 import 'note_text_repository.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
@@ -168,6 +170,151 @@ class NoteRepository {
           lockMode: r['lock_mode'] as int,
         ),
     ];
+  }
+
+  static NoteSummary _summaryFromRow(Map<String, Object?> r) => NoteSummary(
+        id: r['id'] as String,
+        title: r['title'] as String,
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+        isPdf: r['pdf_path'] != null,
+        folderId: r['folder_id'] as String?,
+        themeImage: r['theme_image'] as String?,
+        favorite: (r['favorite'] as int) == 1,
+        lockMode: r['lock_mode'] as int,
+      );
+
+  /// A page of non-deleted notes filtered and ordered to match [sortNotes].
+  Future<List<NoteSummary>> listNotesPage({
+    String? folderId,
+    bool unfiledOnly = false,
+    bool favoritesOnly = false,
+    Set<String>? onlyIds,
+    NoteSort sort = NoteSort.changed,
+    bool starredFirst = true,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    if (limit <= 0) return const [];
+    final safeOffset = offset < 0 ? 0 : offset;
+    if (onlyIds != null && onlyIds.isEmpty) return const [];
+
+    const selectFrom = '''
+      SELECT n.id, n.title, n.updated_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
+             CASE WHEN n.lock_mode = 0 THEN COALESCE(n.theme_image, f.theme_image) ELSE NULL END AS theme_image
+        FROM notes n LEFT JOIN folders f ON f.id = n.folder_id
+    ''';
+
+    final whereParts = <String>['n.deleted_at IS NULL'];
+    final whereArgs = <Object?>[];
+    if (folderId != null) {
+      whereParts.add('n.folder_id = ?');
+      whereArgs.add(folderId);
+    }
+    if (unfiledOnly) {
+      whereParts.add('n.folder_id IS NULL');
+    }
+    if (favoritesOnly) {
+      whereParts.add('n.favorite = 1');
+    }
+
+    // Keep within SQLite's 999 bind-parameter limit: chunk large id sets, otherwise paginate directly in SQL.
+    if (onlyIds != null && onlyIds.length > 500) {
+      final ids = onlyIds.toList();
+      final matched = <NoteSummary>[];
+      final baseWhere = whereParts.join(' AND ');
+      for (var i = 0; i < ids.length; i += 500) {
+        final part = ids.sublist(i, min(i + 500, ids.length));
+        final marks = List.filled(part.length, '?').join(',');
+        final rows = await _db.rawQuery(
+          '$selectFrom WHERE $baseWhere AND n.id IN ($marks)',
+          [...whereArgs, ...part],
+        );
+        for (final r in rows) {
+          matched.add(_summaryFromRow(r));
+        }
+      }
+      final sorted = sortNotes(matched, sort, starredFirst: starredFirst);
+      if (safeOffset >= sorted.length) return const [];
+      return sorted.sublist(safeOffset, min(safeOffset + limit, sorted.length));
+    }
+
+    if (onlyIds != null) {
+      final marks = List.filled(onlyIds.length, '?').join(',');
+      whereParts.add('n.id IN ($marks)');
+      whereArgs.addAll(onlyIds);
+    }
+
+    final lockedTitle = contentTr('Locked note').toLowerCase();
+    final untitledTitle = contentTr('Untitled').toLowerCase();
+    const titleExpr =
+        "CASE WHEN n.lock_mode != 0 THEN ? WHEN TRIM(n.title) = '' OR TRIM(n.title) = 'Untitled Note' THEN ? ELSE LOWER(n.title) END";
+    final titleArgs = [lockedTitle, untitledTitle];
+
+    final orderParts = <String>[];
+    final orderArgs = <Object?>[];
+    if (starredFirst) {
+      orderParts.add('n.favorite DESC');
+    }
+    switch (sort) {
+      case NoteSort.changed:
+        orderParts.add('n.updated_at DESC');
+      case NoteSort.oldest:
+        orderParts.add('n.updated_at ASC');
+      case NoteSort.titleAscending:
+        orderParts.add('$titleExpr ASC');
+        orderArgs.addAll(titleArgs);
+      case NoteSort.titleDescending:
+        orderParts.add('$titleExpr DESC');
+        orderArgs.addAll(titleArgs);
+      case NoteSort.type:
+        orderParts.add('(n.pdf_path IS NOT NULL) ASC');
+        orderParts.add('n.updated_at DESC');
+    }
+    orderParts.add('$titleExpr ASC');
+    orderArgs.addAll(titleArgs);
+    orderParts.add('n.id ASC');
+
+    final rows = await _db.rawQuery(
+      '$selectFrom WHERE ${whereParts.join(' AND ')} ORDER BY ${orderParts.join(', ')} LIMIT ? OFFSET ?',
+      [...whereArgs, ...orderArgs, limit, safeOffset],
+    );
+    return [for (final r in rows) _summaryFromRow(r)];
+  }
+
+  /// Counts of non-deleted notes across the sidebar pseudo-folders.
+  Future<({int all, int favorites, int unfiled})> noteScopeCounts() async {
+    final row = (await _db.rawQuery('''
+      SELECT COUNT(*) AS all_count,
+             COALESCE(SUM(CASE WHEN favorite = 1 THEN 1 ELSE 0 END), 0) AS fav_count,
+             COALESCE(SUM(CASE WHEN folder_id IS NULL THEN 1 ELSE 0 END), 0) AS unfiled_count
+        FROM notes
+       WHERE deleted_at IS NULL
+    ''')).single;
+    return (
+      all: wholeNumber(row['all_count']),
+      favorites: wholeNumber(row['fav_count']),
+      unfiled: wholeNumber(row['unfiled_count']),
+    );
+  }
+
+  /// Ids of non-deleted notes directly inside [folderIds].
+  Future<List<String>> noteIdsInFolders(Set<String> folderIds, {bool excludeLocked = false}) async {
+    if (folderIds.isEmpty) return const [];
+    final ids = folderIds.toList();
+    final lockFilter = excludeLocked ? ' AND lock_mode = 0' : '';
+    final out = <String>[];
+    for (var i = 0; i < ids.length; i += 500) {
+      final part = ids.sublist(i, min(i + 500, ids.length));
+      final marks = List.filled(part.length, '?').join(',');
+      final rows = await _db.rawQuery(
+        'SELECT id FROM notes WHERE deleted_at IS NULL$lockFilter AND folder_id IN ($marks)',
+        part,
+      );
+      for (final r in rows) {
+        out.add(r['id'] as String);
+      }
+    }
+    return out;
   }
 
   /// Stars a note, or takes the star away. (Not an edit: the note keeps its place in the list of recent ones.)

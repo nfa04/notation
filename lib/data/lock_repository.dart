@@ -62,6 +62,7 @@ class LockRepository {
       data: r['data_sha'] == null ? (r['data'] == null ? null : Uint8List.fromList(r['data'] as List<int>)) : await BlobColumn.lockData.unpack(_blobs, r),
       open: (r['open'] as int) == 1,
       wrappedKey: r['wrapped_key'] == null ? null : Uint8List.fromList(r['wrapped_key'] as List<int>),
+      kdf: r['kdf'] as String?,
     );
   }
 
@@ -154,7 +155,11 @@ class LockRepository {
     RepoChanges.shared.announce(RepoKind.note, [id]);
   }
 
-  Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) => _db.transaction((txn) async {
+  Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) async {
+    final secure = lock.mode != 0;
+    if (secure) await _db.rawQuery('PRAGMA secure_delete = ON');
+    try {
+      await _db.transaction((txn) async {
         await txn.insert(
           'note_locks',
           {
@@ -167,18 +172,27 @@ class LockRepository {
             ...blob,
             'open': lock.open ? 1 : 0,
             'wrapped_key': lock.wrappedKey,
+            'kdf': lock.kdf,
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
         if (lock.mode != 0) {
-          await NoteTextRepository.deleteNoteFts(txn, id);
+          await NoteTextRepository.purgeNoteFts(txn, id);
           await LinkRepository.deleteNoteLinks(txn, id);
         } else {
           await NoteTextRepository.reindexNoteFts(txn, id);
           await LinkRepository.reindexNoteLinks(txn, id);
         }
       });
+    } finally {
+      if (secure) {
+        try {
+          await _db.rawQuery('PRAGMA secure_delete = OFF');
+        } catch (_) {}
+      }
+    }
+  }
 
   Future<void> removeLock(String id) {
     if (_blobs == null) return _dropLock(id).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
@@ -270,7 +284,7 @@ class LockRepository {
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }
-      await NoteTextRepository.deleteNoteFts(txn, id);
+      await NoteTextRepository.purgeNoteFts(txn, id);
       if (tables.contains('note_links')) await txn.delete('note_links', where: 'source_id = ?', whereArgs: [id]);
       if (hasMarksBase) {
         await txn.update('sync_marks', {'base': null}, where: "kind = 'note' AND id = ? AND base IS NOT NULL", whereArgs: [id]);
@@ -321,8 +335,11 @@ class LockRow {
   /// tag. Null for a lock made before data keys (its note is encrypted under the secret's key itself, or, for a passcode, not at all).
   final Uint8List? wrappedKey;
 
-  const LockRow({required this.mode, required this.salt, required this.iterations, this.verifier, this.nonce, this.data, this.open = false, this.wrappedKey});
+  /// Key derivation parameters (`'pbkdf2'`, `'argon2id:<m>:<t>:<p>'`, or null for legacy PBKDF2).
+  final String? kdf;
 
-  LockRow copyWith({Uint8List? nonce, Uint8List? data, bool? open}) => LockRow(
-      mode: mode, salt: salt, iterations: iterations, verifier: verifier, nonce: nonce ?? this.nonce, data: data ?? this.data, open: open ?? this.open, wrappedKey: wrappedKey);
+  const LockRow({required this.mode, required this.salt, required this.iterations, this.verifier, this.nonce, this.data, this.open = false, this.wrappedKey, this.kdf});
+
+  LockRow copyWith({Uint8List? nonce, Uint8List? data, bool? open, String? kdf}) => LockRow(
+      mode: mode, salt: salt, iterations: iterations, verifier: verifier, nonce: nonce ?? this.nonce, data: data ?? this.data, open: open ?? this.open, wrappedKey: wrappedKey, kdf: kdf ?? this.kdf);
 }

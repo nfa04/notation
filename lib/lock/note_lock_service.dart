@@ -66,21 +66,69 @@ abstract class PassphraseVault {
   Future<void> delete(String noteId);
 }
 
+/// Optional companion interface for [PassphraseVault] implementations that can check whether a key exists without triggering
+/// a hardware biometric prompt.
+abstract interface class PresenceCheckableVault {
+  Future<bool> has(String noteId);
+}
+
 /// [PassphraseVault] in the secure storage of the system (Keystore, Keychain), so the device can unlock a note without asking.
-class KeystoreVault implements PassphraseVault {
+class KeystoreVault implements PassphraseVault, PresenceCheckableVault {
   final FlutterSecureStorage _storage;
-  const KeystoreVault([this._storage = appSecureStorage]);
+  final FlutterSecureStorage _biometric;
+  const KeystoreVault([this._storage = appSecureStorage, this._biometric = biometricSecureStorage]);
 
   String _key(String id) => 'note_lock_$id';
+  String _bioKey(String id) => 'note_lock_bio_$id';
+  String _presenceKey(String id) => 'note_lock_has_$id';
 
   @override
-  Future<String?> read(String noteId) => _storage.read(key: _key(noteId));
+  Future<bool> has(String noteId) async {
+    if (await _storage.read(key: _presenceKey(noteId)) == '1') return true;
+    return _storage.containsKey(key: _key(noteId));
+  }
 
   @override
-  Future<void> write(String noteId, String secret) => _storage.write(key: _key(noteId), value: secret);
+  Future<String?> read(String noteId) async {
+    String? bio;
+    try {
+      bio = await _biometric.read(key: _bioKey(noteId));
+    } catch (_) {}
+    if (bio != null) return bio;
+    final legacy = await _storage.read(key: _key(noteId));
+    if (legacy != null) {
+      try {
+        await _biometric.write(key: _bioKey(noteId), value: legacy);
+        await _storage.write(key: _presenceKey(noteId), value: '1');
+        await _storage.delete(key: _key(noteId));
+      } catch (_) {}
+    }
+    return legacy;
+  }
 
   @override
-  Future<void> delete(String noteId) => _storage.delete(key: _key(noteId));
+  Future<void> write(String noteId, String secret) async {
+    var bioWritten = false;
+    try {
+      await _biometric.write(key: _bioKey(noteId), value: secret);
+      bioWritten = true;
+    } catch (_) {
+      await _storage.write(key: _key(noteId), value: secret);
+    }
+    if (bioWritten) {
+      await _storage.delete(key: _key(noteId));
+    }
+    await _storage.write(key: _presenceKey(noteId), value: '1');
+  }
+
+  @override
+  Future<void> delete(String noteId) async {
+    try {
+      await _biometric.delete(key: _bioKey(noteId));
+    } catch (_) {}
+    await _storage.delete(key: _key(noteId));
+    await _storage.delete(key: _presenceKey(noteId));
+  }
 }
 
 /// Locks notes, opens them and puts them away again.
@@ -106,8 +154,8 @@ class NoteLockService extends ChangeNotifier {
   /// Told when an encrypted note is put away (its earlier versions in the history are removed, for one).
   final Future<void> Function(String noteId)? onSealed;
 
-  /// How hard a passphrase is stirred into a key (tests use less).
-  final int _iterations;
+  /// Key derivation configuration for newly created or strengthened locks.
+  final LockKdf _kdf;
 
   /// Wrong secrets in a row for each note, and when the next try is allowed: each one after the third doubles the wait (up to 15 minutes).
   /// Kept in the settings too (on this device only, they do not sync), so that closing the app does not start the count again; this
@@ -172,8 +220,8 @@ class NoteLockService extends ChangeNotifier {
   final Map<String, Future<void>> _chain = {};
   final Map<String, Future<void>> _queuedRefresh = {};
 
-  NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
-      : _iterations = iterations ?? lockIterations,
+  NoteLockService(this.repository, this.files, {DeviceAuth? deviceAuth, PassphraseVault? vault, this.onSealed, int? iterations, LockKdf? kdf, DateTime Function()? clock, this.refreshEvery = const Duration(seconds: 20)})
+      : _kdf = kdf ?? (iterations != null ? LockKdf.pbkdf2(iterations) : LockKdf.standardArgon2id),
         _clock = clock ?? DateTime.now,
         deviceAuth = deviceAuth ?? LocalDeviceAuth(),
         vault = vault ?? const KeystoreVault() {
@@ -319,7 +367,10 @@ class NoteLockService extends ChangeNotifier {
   Future<bool> deviceCanUnlock() => deviceAuth.available();
 
   /// Whether the device may unlock this note (the person allowed it when locking).
-  Future<bool> deviceUnlockAllowed(String noteId) async => await vault.read(noteId) != null;
+  Future<bool> deviceUnlockAllowed(String noteId) async {
+    if (vault case final PresenceCheckableVault v) return v.has(noteId);
+    return await vault.read(noteId) != null;
+  }
 
   // ---- keys
 
@@ -339,11 +390,11 @@ class NoteLockService extends ChangeNotifier {
   /// A lock of [mode] holding [bytes] under a new data key, which is wrapped under [secret] (with a new salt); gives the row and the key.
   Future<(LockRow, Uint8List)> _newLock(int mode, String secret, Uint8List bytes, {required bool open}) async {
     final salt = randomBytes(16);
-    final kek = await deriveKey(secret, salt, _iterations);
+    final kek = await deriveKeyWithKdf(secret, salt, _kdf);
     final dataKey = randomBytes(32);
     final wrapped = await _wrap(kek, dataKey);
     final sealed = await encrypt(dataKey, bytes);
-    return (LockRow(mode: mode, salt: salt, iterations: _iterations, nonce: sealed.nonce, data: sealed.data, open: open, wrappedKey: wrapped), dataKey);
+    return (LockRow(mode: mode, salt: salt, iterations: _kdf.iterations, nonce: sealed.nonce, data: sealed.data, open: open, wrappedKey: wrapped, kdf: _kdf.encode()), dataKey);
   }
 
   // ---- locking
@@ -402,7 +453,8 @@ class NoteLockService extends ChangeNotifier {
     Uint8List dataKey;
     final wrapped = lock.wrappedKey;
     if (wrapped != null) {
-      final kek = await deriveKey(secret, lock.salt, lock.iterations);
+      final rowKdf = LockKdf.parse(lock.kdf, lock.iterations);
+      final kek = await deriveKeyWithKdf(secret, lock.salt, rowKdf);
       final key = await _unwrap(kek, wrapped);
       if (key == null) return false;
       dataKey = key;
@@ -450,17 +502,17 @@ class NoteLockService extends ChangeNotifier {
     return true;
   }
 
-  /// A lock made when passphrases were stirred fewer times keeps its data key and wraps it again under a key made with [_iterations]
+  /// A lock made with a weaker KDF keeps its data key and wraps it again under [_kdf]
   /// (and a new salt), now that the secret is known. It is only a better lock: if anything goes wrong the old one is still there.
   Future<void> _strengthen(String noteId, String secret, Uint8List dataKey) async {
     try {
       final lock = await repository.locks.lockRow(noteId);
-      if (lock == null || lock.iterations >= _iterations) return;
+      if (lock == null || !LockKdf.parse(lock.kdf, lock.iterations).isWeakerThan(_kdf)) return;
       final salt = randomBytes(16);
-      final kek = await deriveKey(secret, salt, _iterations);
+      final kek = await deriveKeyWithKdf(secret, salt, _kdf);
       final wrapped = await _wrap(kek, dataKey);
       await repository.locks.putLock(
-          noteId, LockRow(mode: lock.mode, salt: salt, iterations: _iterations, nonce: lock.nonce, data: lock.data, open: true, wrappedKey: wrapped));
+          noteId, LockRow(mode: lock.mode, salt: salt, iterations: _kdf.iterations, nonce: lock.nonce, data: lock.data, open: true, wrappedKey: wrapped, kdf: _kdf.encode()));
     } catch (_) {
       // (tried again the next time it is opened)
     }

@@ -8,6 +8,21 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;import 'package
 /// which works for any signed or ad-hoc signed app. Nothing changes on the other platforms.
 const FlutterSecureStorage appSecureStorage = FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false));
 
+/// Hardware-backed biometric/user-presence keystore used for locked-note data keys when supported by the platform.
+const FlutterSecureStorage biometricSecureStorage = FlutterSecureStorage(
+  aOptions: AndroidOptions.biometric(
+    enforceBiometrics: false,
+    requireBiometricsPerOperation: true,
+    biometricType: AndroidBiometricType.biometricOrDeviceCredential,
+    resetOnError: false,
+  ),
+  iOptions: IOSOptions(
+    accessibility: KeychainAccessibility.unlocked_this_device,
+    accessControlFlags: [AccessControlFlag.userPresence],
+  ),
+  mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+);
+
 /// Makes the browser's keystore ready before anything uses it. The web keystore encrypts every entry with one key that it makes when the
 /// first entry is written; two entries written at the same moment on a fresh browser each make a key, the second replaces the first
 /// in the browser, and what was written with the first can never be read again (the read throws, and what it held - the identity of

@@ -175,6 +175,9 @@ class AppDatabase {
           await repo.purgeContent(r['note_id'] as String);
           await db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [r['note_id']]);
         }
+        if (open.isNotEmpty) {
+          await db.execute('VACUUM');
+        }
       }
       await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
     } catch (e) {

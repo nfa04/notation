@@ -51,8 +51,11 @@ class NoteViewScreen extends StatefulWidget {
 }
 
 class _NoteViewScreenState extends State<NoteViewScreen> {
+  static const int _tablePageSize = 100;
+
   late NoteViewDef _view = widget.view;
   List<ViewRow> _rows = const [];
+  int _visibleRows = _tablePageSize;
   Map<String, String> _folderNames = const {}, _titles = const {};
   Map<String, PropertyType> _keys = const {};
   List<FolderEntry> _folders = const [];
@@ -90,6 +93,7 @@ class _NoteViewScreenState extends State<NoteViewScreen> {
     if (!mounted) return;
     setState(() {
       _rows = rows;
+      _visibleRows = _tablePageSize;
       _folderNames = names;
       _titles = titles;
       _keys = keys;
@@ -116,35 +120,48 @@ class _NoteViewScreenState extends State<NoteViewScreen> {
   Widget _table() {
     final cols = [viewTitleKey, ..._columns];
     final sortIndex = cols.indexOf(_view.sortKey ?? viewTitleKey);
+    final shown = _rows.length <= _visibleRows ? _rows : _rows.sublist(0, _visibleRows);
     return Scrollbar(
-      child: SingleChildScrollView(
-        key: const ValueKey('view-table-scroll'),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.axis == Axis.vertical &&
+              _visibleRows < _rows.length &&
+              notification.metrics.pixels >= notification.metrics.maxScrollExtent - 200) {
+            setState(() {
+              _visibleRows = (_visibleRows + _tablePageSize).clamp(0, _rows.length);
+            });
+          }
+          return false;
+        },
         child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            key: const ValueKey('view-table'),
-            sortColumnIndex: sortIndex < 0 ? null : sortIndex,
-            sortAscending: !_view.sortDescending,
-            columns: [
-              for (final c in cols)
-                DataColumn(
-                  label: Text.verbatim(viewColumnLabel(c)),
-                  onSort: (_, ascending) => _change(_view.copyWith(sortKey: c, sortDescending: !ascending)),
-                ),
-            ],
-            rows: [
-              for (final r in _rows)
-                DataRow(
-                  key: ValueKey('view-row-${r.note.id}'),
-                  cells: [
-                    for (final c in cols)
-                      DataCell(
-                        ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: Text.verbatim(_cell(r, c), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        onTap: c == viewTitleKey ? () => widget.onOpenNote(r.note.id) : null,
-                      ),
-                  ],
-                ),
-            ],
+          key: const ValueKey('view-table-scroll'),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              key: const ValueKey('view-table'),
+              sortColumnIndex: sortIndex < 0 ? null : sortIndex,
+              sortAscending: !_view.sortDescending,
+              columns: [
+                for (final c in cols)
+                  DataColumn(
+                    label: Text.verbatim(viewColumnLabel(c)),
+                    onSort: (_, ascending) => _change(_view.copyWith(sortKey: c, sortDescending: !ascending)),
+                  ),
+              ],
+              rows: [
+                for (final r in shown)
+                  DataRow(
+                    key: ValueKey('view-row-${r.note.id}'),
+                    cells: [
+                      for (final c in cols)
+                        DataCell(
+                          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: Text.verbatim(_cell(r, c), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          onTap: c == viewTitleKey ? () => widget.onOpenNote(r.note.id) : null,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),

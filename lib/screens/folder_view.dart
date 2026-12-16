@@ -165,7 +165,17 @@ class _FolderViewState extends State<FolderView> {
       (_folderKids[f.parentId] ??= []).add(f);
     }
   }
+  static const int _pageSize = 100;
+
   List<NoteSummary> _notes = [];
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  ({int all, int favorites, int unfiled}) _counts = (all: 0, favorites: 0, unfiled: 0);
+  int _sharedCount = 0;
+  List<String> _courseNoteIds = const [];
+  List<String> _courseStudyIds = const [];
+  int _reloadGen = 0;
+  String? _notesScope;
 
   /// Ids of the notes that appeared with the last reload.
   Set<String> _fresh = const {};
@@ -253,8 +263,12 @@ class _FolderViewState extends State<FolderView> {
     if (widget.showFavourites?.value != true) return;
     widget.showFavourites!.value = false;
     if (_scope != _favorites) {
-      _scope = _favorites;
-      if (mounted) setState(() {});
+      if (mounted && _reloadGen > 0) {
+        _selectScope(_favorites);
+      } else {
+        _scope = _favorites;
+        if (mounted) setState(() {});
+      }
     }
   }
 
@@ -278,10 +292,14 @@ class _FolderViewState extends State<FolderView> {
     final name = await _repo.settings.get(_sortKey);
     final starred = await _repo.settings.get(_starredFirstKey);
     if (!mounted || _sortChosen) return; // (a choice made while this was read wins)
+    final nextSort = NoteSort.values.where((s) => s.name == name).firstOrNull ?? NoteSort.changed;
+    final nextStarred = starred != 'false';
+    final changed = nextSort != _sort || nextStarred != _starredFirst;
     setState(() {
-      _sort = NoteSort.values.where((s) => s.name == name).firstOrNull ?? NoteSort.changed;
-      _starredFirst = starred != 'false';
+      _sort = nextSort;
+      _starredFirst = nextStarred;
     });
+    if (changed) unawaited(_reload());
   }
 
   void _setSort({NoteSort? sort, bool? starredFirst}) {
@@ -292,6 +310,7 @@ class _FolderViewState extends State<FolderView> {
     });
     _repo.settings.set(_sortKey, _sort.name);
     _repo.settings.set(_starredFirstKey, '$_starredFirst');
+    unawaited(_reload());
   }
 
   String _sortLabel(NoteSort s) => switch (s) {
@@ -324,33 +343,200 @@ class _FolderViewState extends State<FolderView> {
         ),
       );
 
+  ({String? folderId, bool unfiledOnly, bool favoritesOnly, Set<String>? onlyIds}) _scopeFilter([
+    String? scope,
+    Map<String, Set<String>>? noteTags,
+  ]) {
+    final s = scope ?? _scope;
+    final tags = noteTags ?? _noteTags;
+    if (s == _all) return (folderId: null, unfiledOnly: false, favoritesOnly: false, onlyIds: null);
+    if (s == _unfiled) return (folderId: null, unfiledOnly: true, favoritesOnly: false, onlyIds: null);
+    if (s == _favorites) return (folderId: null, unfiledOnly: false, favoritesOnly: true, onlyIds: null);
+    if (s == _shared) return (folderId: null, unfiledOnly: false, favoritesOnly: false, onlyIds: _sharedWithMe);
+    if (s == _trash) return (folderId: null, unfiledOnly: false, favoritesOnly: false, onlyIds: const <String>{});
+    if (s.startsWith(_tagPrefix)) {
+      final tag = s.substring(_tagPrefix.length);
+      final ids = <String>{
+        for (final e in tags.entries)
+          if (e.value.any((t) => tagIsUnder(t, tag))) e.key,
+      };
+      return (folderId: null, unfiledOnly: false, favoritesOnly: false, onlyIds: ids);
+    }
+    return (folderId: s, unfiledOnly: false, favoritesOnly: false, onlyIds: null);
+  }
+
+  void _selectScope(String scope) {
+    if (_scope == scope) return;
+    setState(() {
+      _scope = scope;
+      _notes = [];
+      _notesScope = null;
+      _hasMore = false;
+      _loadingMore = false;
+      _fresh = const {};
+      _courseNoteIds = const [];
+      _courseStudyIds = const [];
+    });
+    unawaited(_reload());
+  }
+
   Future<void> _reload() async {
-    final folders = await _repo.listFolders();
-    final notes = await _repo.listNotes();
-    final trashed = (await _repo.listTrash()).length;
-    final noteTags = await widget.tags?.all() ?? const <String, Set<String>>{};
-    if (!mounted) return;
+    final gen = ++_reloadGen;
+    final initialScope = _scope;
+    final initialIsTag = initialScope.startsWith(_tagPrefix);
+    final initialPrefetchFilter = (!initialIsTag && initialScope != _trash) ? _scopeFilter(initialScope) : null;
+
+    final foldersF = _repo.listFolders();
+    final countsF = _repo.noteScopeCounts();
+    final trashedF = _repo.listTrash();
+    final noteTagsF = widget.tags?.all() ?? Future<Map<String, Set<String>>>.value(const <String, Set<String>>{});
+    final sharedIds = _sharedWithMe;
+    final sharedCountF = sharedIds.isEmpty
+        ? Future<int>.value(0)
+        : _repo.listNotesPage(onlyIds: sharedIds, limit: sharedIds.length).then((l) => l.length);
+    final prefetchPageF = initialPrefetchFilter == null
+        ? Future<List<NoteSummary>?>.value(null)
+        : _repo.listNotesPage(
+            folderId: initialPrefetchFilter.folderId,
+            unfiledOnly: initialPrefetchFilter.unfiledOnly,
+            favoritesOnly: initialPrefetchFilter.favoritesOnly,
+            onlyIds: initialPrefetchFilter.onlyIds,
+            sort: _sort,
+            starredFirst: _starredFirst,
+            limit: _pageSize,
+            offset: 0,
+          ).then<List<NoteSummary>?>((p) => p);
+
+    final results = await Future.wait<Object?>([foldersF, countsF, trashedF, noteTagsF, sharedCountF, prefetchPageF]);
+    if (!mounted || gen != _reloadGen) return;
+
+    final folders = results[0]! as List<FolderEntry>;
+    final counts = results[1]! as ({int all, int favorites, int unfiled});
+    final trashed = (results[2]! as List).length;
+    final noteTags = results[3]! as Map<String, Set<String>>;
+    final sharedCount = results[4]! as int;
+    final prefetchedPage = results[5] as List<NoteSummary>?;
+
+    var scope = initialScope;
+    final isTag = scope.startsWith(_tagPrefix);
+    if (!isTag &&
+        scope != _all &&
+        scope != _unfiled &&
+        scope != _shared &&
+        scope != _favorites &&
+        scope != _trash &&
+        !folders.any((f) => f.id == scope)) {
+      scope = _all;
+    }
+    if (isTag && !noteTags.values.any((t) => t.any((x) => tagIsUnder(x, scope.substring(_tagPrefix.length))))) {
+      scope = _all;
+    }
+
+    final List<NoteSummary> page;
+    if (scope == _trash) {
+      page = const <NoteSummary>[];
+    } else if (scope == initialScope && prefetchedPage != null) {
+      page = prefetchedPage;
+    } else {
+      final filter = _scopeFilter(scope, noteTags);
+      page = await _repo.listNotesPage(
+        folderId: filter.folderId,
+        unfiledOnly: filter.unfiledOnly,
+        favoritesOnly: filter.favoritesOnly,
+        onlyIds: filter.onlyIds,
+        sort: _sort,
+        starredFirst: _starredFirst,
+        limit: _pageSize,
+        offset: 0,
+      );
+      if (!mounted || gen != _reloadGen) return;
+    }
+
+    final inRealFolder = !scope.startsWith(_tagPrefix) &&
+        scope != _all &&
+        scope != _unfiled &&
+        scope != _shared &&
+        scope != _favorites &&
+        scope != _trash;
+    List<String> courseNoteIds = const [];
+    List<String> courseStudyIds = const [];
+    if (inRealFolder && widget.courses != null) {
+      final kids = <String?, List<FolderEntry>>{};
+      for (final f in folders) {
+        (kids[f.parentId] ??= []).add(f);
+      }
+      final subtree = <String>{scope};
+      final todo = <String>[scope];
+      while (todo.isNotEmpty) {
+        for (final c in kids[todo.removeLast()] ?? const <FolderEntry>[]) {
+          if (subtree.add(c.id)) todo.add(c.id);
+        }
+      }
+      courseNoteIds = await _repo.noteIdsInFolders(subtree);
+      courseStudyIds = await _repo.noteIdsInFolders(subtree, excludeLocked: true);
+      if (!mounted || gen != _reloadGen) return;
+    }
+
     setState(() {
       _noteTags = noteTags;
       _tagTree = buildTagTree(noteTags);
-      // notes that were not there at the last load come in with a fade (not the first load: everything is new then)
-      if (_loaded) {
+      // notes that were not there at the last load come in with a fade (not the first load or a scope switch)
+      if (_loaded && _notesScope == scope) {
         final had = {for (final n in _notes) n.id};
-        _fresh = {for (final n in notes) if (!had.contains(n.id)) n.id};
+        _fresh = {for (final n in page) if (!had.contains(n.id)) n.id};
+      } else {
+        _fresh = const {};
       }
       _folders = folders;
-      _notes = notes;
+      _notes = page;
+      _notesScope = scope;
+      _hasMore = page.length == _pageSize;
+      _loadingMore = false;
+      _counts = counts;
+      _sharedCount = sharedCount;
       _trashCount = trashed;
+      _courseNoteIds = courseNoteIds;
+      _courseStudyIds = courseStudyIds;
       _loaded = true;
-      if (!_isTagScope && _scope != _all && _scope != _unfiled && _scope != _shared && _scope != _favorites && _scope != _trash && !folders.any((f) => f.id == _scope)) _scope = _all;
-      if (_isTagScope && !noteTags.values.any((t) => t.any((x) => tagIsUnder(x, _scope.substring(_tagPrefix.length))))) _scope = _all;
+      _scope = scope;
     });
     // (the saved views come after the first picture: they are not what the page waits for; awaited, so that what is read next (the sort)
     // does not wait on the database behind it)
     try {
       final views = await ViewRepository(_repo.settings).all();
-      if (mounted) setState(() => _savedViews = views);
+      if (mounted && gen == _reloadGen) setState(() => _savedViews = views);
     } catch (_) {}
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || !_hasMore) return;
+    final gen = _reloadGen;
+    setState(() => _loadingMore = true);
+    try {
+      final filter = _scopeFilter();
+      final next = await _repo.listNotesPage(
+        folderId: filter.folderId,
+        unfiledOnly: filter.unfiledOnly,
+        favoritesOnly: filter.favoritesOnly,
+        onlyIds: filter.onlyIds,
+        sort: _sort,
+        starredFirst: _starredFirst,
+        limit: _pageSize,
+        offset: _notes.length,
+      );
+      if (!mounted || gen != _reloadGen) return;
+      final seen = {for (final n in _notes) n.id};
+      final added = [for (final n in next) if (seen.add(n.id)) n];
+      setState(() {
+        _notes = [..._notes, ...added];
+        _hasMore = next.length == _pageSize;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted && gen == _reloadGen) {
+        setState(() => _loadingMore = false);
+      }
+    }
   }
 
   /// Runs a change, reloads and reports failures instead of failing silently.
@@ -401,17 +587,7 @@ class _FolderViewState extends State<FolderView> {
   }
 
   /// The notes of the place shown, in the order chosen.
-  List<NoteSummary> get _visibleNotes {
-    final list = switch (_scope) {
-      _all => _notes,
-      _unfiled => _notes.where((n) => n.folderId == null).toList(),
-      _shared => _notes.where((n) => _sharedWithMe.contains(n.id)).toList(),
-      _favorites => _notes.where((n) => n.favorite).toList(),
-      _ when _isTagScope => _notes.where((n) => (_noteTags[n.id] ?? const <String>{}).any((t) => tagIsUnder(t, _shownTag!))).toList(),
-      _ => _notes.where((n) => n.folderId == _scope).toList(),
-    };
-    return sortNotes(list, _sort, starredFirst: _starredFirst);
-  }
+  List<NoteSummary> get _visibleNotes => _notes;
 
   // ---- drag and drop ---------------------------------------------------------
 
@@ -605,7 +781,7 @@ class _FolderViewState extends State<FolderView> {
   Future<void> _course(FolderEntry f) async {
     final courses = widget.courses!;
     final course = courses.of(f.id) ?? Course(folderId: f.id);
-    setState(() => _scope = f.id);
+    _selectScope(f.id);
     await showCourseDialog(context, courses, course, onAddTask: widget.onAddTask);
   }
 
@@ -808,11 +984,11 @@ class _FolderViewState extends State<FolderView> {
 
   Widget _buildTree() {
     final rows = <Widget>[
-      _pseudoRow(_all, 'All notes', Symbols.notes_rounded, _notes.length),
-      _pseudoRow(_favorites, 'Favourites', Symbols.star_outline_rounded, _notes.where((n) => n.favorite).length),
-      _pseudoRow(_unfiled, 'No folder', Symbols.inbox, _notes.where((n) => n.folderId == null).length),
+      _pseudoRow(_all, 'All notes', Symbols.notes_rounded, _counts.all),
+      _pseudoRow(_favorites, 'Favourites', Symbols.star_outline_rounded, _counts.favorites),
+      _pseudoRow(_unfiled, 'No folder', Symbols.inbox, _counts.unfiled),
       if (widget.collab != null)
-        _pseudoRow(_shared, 'Shared with me', Symbols.folder_shared, _notes.where((n) => _sharedWithMe.contains(n.id)).length,
+        _pseudoRow(_shared, 'Shared with me', Symbols.folder_shared, _sharedCount,
             waiting: widget.collab?.nativeShares?.pending.length ?? 0),
       _pseudoRow(_trash, 'Trash', Symbols.delete_outline, _trashCount),
       const Divider(height: 16),
@@ -911,7 +1087,7 @@ class _FolderViewState extends State<FolderView> {
           title: Text.verbatim(tagLeaf(n.tag), overflow: TextOverflow.ellipsis),
           trailing: Text('${n.notes}', style: const TextStyle(fontSize: 12)),
           onTap: () {
-            setState(() => _scope = '$_tagPrefix${n.tag}');
+            _selectScope('$_tagPrefix${n.tag}');
             _closeDrawer();
           },
         ));
@@ -940,7 +1116,7 @@ class _FolderViewState extends State<FolderView> {
           ? Badge(key: const ValueKey('invitations-badge'), label: Text('$waiting'), child: Text('$count', style: const TextStyle(fontSize: 12)))
           : Text('$count', style: const TextStyle(fontSize: 12)),
       onTap: () {
-        setState(() => _scope = scope);
+        _selectScope(scope);
         _closeDrawer();
       },
     );
@@ -1010,23 +1186,21 @@ class _FolderViewState extends State<FolderView> {
         ],
       ),
       onTap: () {
-        setState(() {
-          _scope = f.id;
-          if (hasChildren) _expanded.add(f.id);
-        });
+        if (hasChildren && _expanded.add(f.id)) setState(() {});
+        _selectScope(f.id);
         _closeDrawer();
       },
     );
     return _dropTarget(f.id, _draggable(_DraggedFolder(f.id), f.name, Symbols.folder, row));
   }
 
-  void _openFolder(FolderEntry f) => setState(() {
-        if (_inRealFolder) _expanded.add(_scope);
-        _scope = f.id;
-      });
+  void _openFolder(FolderEntry f) {
+    if (_inRealFolder) _expanded.add(_scope);
+    _selectScope(f.id);
+  }
 
   /// One level up from the folder shown (to "All notes" from a top-level folder).
-  void _goUp() => setState(() => _scope = _folder(_scope)?.parentId ?? _all);
+  void _goUp() => _selectScope(_folder(_scope)?.parentId ?? _all);
 
   /// Where you are as a path of plain text ("All notes > Uni > Maths"); each part above the current folder goes back to it.
   Widget _upRow() {
@@ -1049,8 +1223,8 @@ class _FolderViewState extends State<FolderView> {
       key: const ValueKey('folder-path'),
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        part(tr('All notes'), () => setState(() => _scope = _all)),
-        for (final f in chain) ...[sep, part(f.name, f.id == _scope ? null : () => setState(() => _scope = f.id))],
+        part(tr('All notes'), () => _selectScope(_all)),
+        for (final f in chain) ...[sep, part(f.name, f.id == _scope ? null : () => _selectScope(f.id))],
       ],
     );
   }
@@ -1074,7 +1248,7 @@ class _FolderViewState extends State<FolderView> {
           if (inFolder) {
             _goUp();
           } else {
-            setState(() => _scope = _unfiled);
+            _selectScope(_unfiled);
           }
         } else if (f != null) {
           _openFolder(f);
@@ -1139,7 +1313,7 @@ class _FolderViewState extends State<FolderView> {
           shared: _sharedCourseLabel(_scope),
           course: course,
           courses: widget.courses!,
-          noteIds: [for (final n in _notes) if (n.folderId != null && _subtreeOf(_scope).contains(n.folderId)) n.id],
+          noteIds: _courseNoteIds,
           cards: widget.cards,
           exams: widget.exams,
           examTools: widget.examTools,
@@ -1147,7 +1321,7 @@ class _FolderViewState extends State<FolderView> {
           name: _folder(_scope)?.name ?? '',
           events: widget.events,
           onAddTask: widget.onAddTask,
-          onStudyNow: widget.planner == null ? null : () => _studyNow(noteIds: [for (final n in _notes) if (n.folderId != null && _subtreeOf(_scope).contains(n.folderId) && !n.locked) n.id], course: true),
+          onStudyNow: widget.planner == null ? null : () => _studyNow(noteIds: _courseStudyIds, course: true),
         ),
       if (subfolders.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -1180,8 +1354,23 @@ class _FolderViewState extends State<FolderView> {
     ];
     return ListView.builder(
       padding: EdgeInsets.all(_narrow ? 12 : 24),
-      itemCount: head.length + notes.length,
-      itemBuilder: (_, i) => i < head.length ? head[i] : _noteTile(notes[i - head.length]),
+      itemCount: head.length + notes.length + (_hasMore ? 1 : 0),
+      itemBuilder: (_, i) {
+        if (i >= head.length + notes.length - 10 && _hasMore && !_loadingMore) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_loadMore());
+          });
+        }
+        if (i == head.length + notes.length) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: CircularProgressIndicator.adaptive(),
+            ),
+          );
+        }
+        return i < head.length ? head[i] : _noteTile(notes[i - head.length]);
+      },
     );
   }
 

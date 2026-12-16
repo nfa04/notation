@@ -193,8 +193,11 @@ import '../models/ink_table.dart';
 import '../models/neaten_ink.dart';
 import 'audio_controller.dart';
 import 'collab_editor_controller.dart';
+import 'document_layout_controller.dart';
+import 'editor_save_controller.dart';
 import 'ink_reader_controller.dart';
 import 'layer_controller.dart';
+import 'pdf_edit_controller.dart';
 import 'zoom_box_controller.dart';
 import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
 import 'selection_controller.dart';
@@ -1021,7 +1024,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// How many sheets the written document is on while it is written, as `DocumentSheet` has it.
-  int _writtenSheets = 1;
+  int get _writtenSheets => _docLayout.writtenSheets;
+  set _writtenSheets(int v) => _docLayout.writtenSheets = v;
   final GlobalKey<BlockEditorState> _documentEditor = GlobalKey();
 
   /// Takes the screen to the place [at] of the written document.
@@ -1044,33 +1048,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// The page stop [stop] of the scrollbar is on, and which sheet of the written document it is when it is one (null: a page).
-  (int, int?) _stopAt(int stop) {
-    final sheets = _sheetsOfDocument, at = _hasDocument ? _documentAt : null;
-    if (at == null || sheets == 1 || stop < at) return (stop, null);
-    if (stop < at + sheets) return (at, stop - at);
-    return (stop - sheets + 1, null);
-  }
+  (int, int?) _stopAt(int stop) => _docLayout.stopAt(stop, documentAt: _hasDocument ? _documentAt : null, sheets: _sheetsOfDocument);
 
   /// The stop of the scrollbar for [page] (its first sheet, for the page of the written document), and [sheet] of the document's.
-  int _stopOf(int page, [int sheet = 0]) {
-    final sheets = _sheetsOfDocument, at = _hasDocument ? _documentAt : null;
-    if (at == null || page < at) return page;
-    if (page == at) return at + sheet.clamp(0, sheets - 1);
-    return page + sheets - 1;
-  }
+  int _stopOf(int page, [int sheet = 0]) => _docLayout.stopOf(page, sheet, documentAt: _hasDocument ? _documentAt : null, sheets: _sheetsOfDocument);
 
   /// How far the pages scroll at the zoom there is now, which the list may not have been laid out for yet (once it is, it says the same).
   double _scrollReach() => math.max(0.0, _pageTop(_pageCount) + 16 - (_pageScroll.hasClients ? _pageScroll.position.viewportDimension : 0.0));
 
   /// Where [y], a distance down the text of the written document, is on page 1 as it is laid out (below the sheets before it).
-  double _documentY(double y) {
-    if (_documentSheets <= 1) return y;
-    var k = 0;
-    while (k < _docBreaks.length && y >= _docBreaks[k]) {
-      k++;
-    }
-    return k * (basePageHeight + _sheetGap) + _marginTop + y - (k == 0 ? 0.0 : _docBreaks[k - 1]);
-  }
+  double _documentY(double y) => _documentSheets <= 1 ? y : _docLayout.documentY(y, basePageHeight: basePageHeight, sheetGap: _sheetGap);
 
   /// The entry of the table of contents for the heading at [at] in the written document, tapped while it is only read: the screen goes
   /// there. Where the heading is comes from the piece it is in once that is laid out (a piece begins where the one before it ended, a
@@ -1145,20 +1132,31 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
 
-  /// Left and right margin of the written document (adjusted with the ruler).
-  double _marginLeft = documentMargin;
-  double _marginRight = documentMargin;
-  double _marginTop = documentMargin;
-  double _marginBottom = documentMargin;
-  final GlobalKey _documentMeasureKey = GlobalKey();
-  double _documentContentHeight = 0;
+  /// Written-document layout, margins, measurement cache, and sheet pagination (see [DocumentLayoutController]).
+  final _docLayout = DocumentLayoutController(
+    marginLeft: documentMargin,
+    marginRight: documentMargin,
+    marginTop: documentMargin,
+    marginBottom: documentMargin,
+  );
+  double get _marginLeft => _docLayout.marginLeft;
+  set _marginLeft(double v) => _docLayout.marginLeft = v;
+  double get _marginRight => _docLayout.marginRight;
+  set _marginRight(double v) => _docLayout.marginRight = v;
+  double get _marginTop => _docLayout.marginTop;
+  set _marginTop(double v) => _docLayout.marginTop = v;
+  double get _marginBottom => _docLayout.marginBottom;
+  set _marginBottom(double v) => _docLayout.marginBottom = v;
+  GlobalKey get _documentMeasureKey => _docLayout.measureKey;
+  double get _documentContentHeight => _docLayout.contentHeight;
+  set _documentContentHeight(double v) => _docLayout.contentHeight = v;
 
   /// Where the sheets of the written document end, down from the top of its text: each at the end of a line (or at a page break), a
   /// sheet's height without its margins after the one before. Empty while the text fits on one.
-  List<double> _docBreaks = const [];
+  List<double> get _docBreaks => _docLayout.breaks;
 
   /// Where each piece of the written document begins, down from the top of its text (see `liveMarkdownPieces`).
-  List<double> _docPieceTops = const [];
+  List<double> get _docPieceTops => _docLayout.pieceTops;
 
   /// Reads the words of the written document that is only read (see `_readDocumentWords`), and what it was read for.
   final DocumentWordReader _docWordReader = DocumentWordReader();
@@ -1170,7 +1168,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Stopwatch _sinceMeasured = Stopwatch()..start();
 
   /// Which sheets of the written document show their text, the first and the last: a document can have hundreds, and the page is one item.
-  final ValueNotifier<(int, int)> _sheetsNear = ValueNotifier((0, 8));
+  ValueNotifier<(int, int)> get _sheetsNear => _docLayout.sheetsNear;
   late final Listenable _readSheets = Listenable.merge([_readPieces, _sheetsNear]);
 
   bool _lookingSoon = false;
@@ -1203,8 +1201,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// What is known of the lines of the pieces, for the width they were measured at.
-  final Map<InlineSpan, List<double>> _docLines = Map.identity();
-  double _docLinesWidth = 0;
+  Map<InlineSpan, List<double>> get _docLines => _docLayout.docLines;
+  double get _docLinesWidth => _docLayout.docLinesWidth;
+  set _docLinesWidth(double v) => _docLayout.docLinesWidth = v;
 
   /// Measures the written document as it is shown (one piece, however many sheets it is on) and works out where its sheets end.
   void _measureDocument() {
@@ -1219,13 +1218,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       _docLinesWidth = box.size.width;
       _sinceMeasured.reset();
       final (:breaks, :pieceTops) = documentSheetBreaks(box, context, basePageHeight - _marginTop - _marginBottom, _docLines);
-      bool same(List<double> a, List<double> b) => a.length == b.length && !a.asMap().entries.any((e) => (e.value - b[e.key]).abs() > 0.5);
-      if ((h - _documentContentHeight).abs() > 1 || !same(breaks, _docBreaks) || !same(pieceTops, _docPieceTops)) {
-        setState(() {
-          _documentContentHeight = h;
-          _docBreaks = breaks;
-          _docPieceTops = pieceTops;
-        });
+      if (_docLayout.updateMeasurement(height: h, breaks: breaks, pieceTops: pieceTops)) {
+        setState(() {});
       }
       _readDocumentWords();
     });
@@ -1258,32 +1252,45 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   String? _pdfFilePath;
   int _totalPages = 0;
 
-  // editing the imported PDF itself in document mode (editor_pdf_edit.dart)
-  NotePdfEditor? _pdfEditor;
-  bool _pdfEditOpening = false;
-  bool _pdfEditBusy = false;
-  Future<void>? _pdfEditWork; // (the edit being made, if any: the editor stays open until it is done)
-  final Map<int, List<PdfEditObject>> _pdfEditObjects = {};
-  final Set<int> _pdfEditLoading = {};
+  // editing the imported PDF itself in document mode (editor_pdf_edit.dart, see [PdfEditController])
+  final _pdfEdit = PdfEditController();
+  NotePdfEditor? get _pdfEditor => _pdfEdit.editor;
+  set _pdfEditor(NotePdfEditor? v) => _pdfEdit.editor = v;
+  bool get _pdfEditOpening => _pdfEdit.opening;
+  set _pdfEditOpening(bool v) => _pdfEdit.opening = v;
+  bool get _pdfEditBusy => _pdfEdit.busy;
+  set _pdfEditBusy(bool v) => _pdfEdit.busy = v;
+  Future<void>? get _pdfEditWork => _pdfEdit.work;
+  set _pdfEditWork(Future<void>? v) => _pdfEdit.work = v;
+  Map<int, List<PdfEditObject>> get _pdfEditObjects => _pdfEdit.objects;
+  Set<int> get _pdfEditLoading => _pdfEdit.loading;
   final Map<String, int> _hintLevels = {}; // (how far the hints of a wrong line of maths went, while the note is open; see editor_math_hint.dart)
-  (int, PdfEditObject)? _pdfEditSelected;
-  (int, PdfEditObject, TextEditingController, FocusNode)? _pdfInline;
-  ({String family, double factor, TextStyle style})? _pdfInlineFit;
+  (int, PdfEditObject)? get _pdfEditSelected => _pdfEdit.selected;
+  set _pdfEditSelected((int, PdfEditObject)? v) => _pdfEdit.selected = v;
+  (int, PdfEditObject, TextEditingController, FocusNode)? get _pdfInline => _pdfEdit.inline;
+  set _pdfInline((int, PdfEditObject, TextEditingController, FocusNode)? v) => _pdfEdit.inline = v;
+  ({String family, double factor, TextStyle style})? get _pdfInlineFit => _pdfEdit.inlineFit;
+  set _pdfInlineFit(({String family, double factor, TextStyle style})? v) => _pdfEdit.inlineFit = v;
   /// Where the picked object is while it is dragged or resized (in screen units); null when it is at rest.
-  final ValueNotifier<Rect?> _pdfEditBox = ValueNotifier(null);
-  final ValueNotifier<double?> _pdfEditTurn = ValueNotifier(null); // degrees while a picture is being turned
-  Offset _pdfTurnMoved = Offset.zero;
-  Rect? _pdfResizeStart;
-  Offset _pdfResizeMoved = Offset.zero;
-  PdfEditObject? _pdfEditInfoFor;
-  Future<PdfFontInfo>? _pdfEditInfo;
+  ValueNotifier<Rect?> get _pdfEditBox => _pdfEdit.box;
+  ValueNotifier<double?> get _pdfEditTurn => _pdfEdit.turn;
+  Offset get _pdfTurnMoved => _pdfEdit.turnMoved;
+  set _pdfTurnMoved(Offset v) => _pdfEdit.turnMoved = v;
+  Rect? get _pdfResizeStart => _pdfEdit.resizeStart;
+  set _pdfResizeStart(Rect? v) => _pdfEdit.resizeStart = v;
+  Offset get _pdfResizeMoved => _pdfEdit.resizeMoved;
+  set _pdfResizeMoved(Offset v) => _pdfEdit.resizeMoved = v;
+  PdfEditObject? get _pdfEditInfoFor => _pdfEdit.infoFor;
+  set _pdfEditInfoFor(PdfEditObject? v) => _pdfEdit.infoFor = v;
+  Future<PdfFontInfo>? get _pdfEditInfo => _pdfEdit.info;
+  set _pdfEditInfo(Future<PdfFontInfo>? v) => _pdfEdit.info = v;
 
   /// The files the PDF was in before each edit (path, checksum) and the file the edit made, latest last, to take edits back.
-  final List<(String, String?, String)> _pdfEditUndo = [];
+  List<(String, String?, String)> get _pdfEditUndo => _pdfEdit.undo;
 
   /// For a file of a note with several PDFs that an edit replaced: the file it is now, by the path it had (so a step that is taken back or done
   /// again later, which has the table as it was, still finds the file as it is).
-  final Map<String, NotePdf> _fileHeads = {};
+  Map<String, NotePdf> get _fileHeads => _pdfEdit.fileHeads;
 
   /// The pages of the PDF that are notebook pages (added ones): the paper of the note shows on them, not the file.
   Set<int> _nativePages = {};
@@ -1304,11 +1311,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final LiveMarkdownController _documentController = LiveMarkdownController();
 
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
-  final ValueNotifier<bool> _documentThere = ValueNotifier(false);
+  ValueNotifier<bool> get _documentThere => _docLayout.documentThere;
 
   /// Whether the written document has anything but white space (which is what holds its page: [_hasDocument]); the page menu follows it,
   /// as typing does not build the editor.
-  final ValueNotifier<bool> _documentHeld = ValueNotifier(false);
+  ValueNotifier<bool> get _documentHeld => _docLayout.documentHeld;
 
   void _documentHeldChanged() {
     final held = _documentController.text.trim().isNotEmpty;
@@ -1317,10 +1324,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     if (held) return;
     // (the document was taken out: what was worked out for its old text must not stay, or the next text appears on its sheets - blank
     // pages that only the third mode shows the text on)
-    _docBreaks = const [];
-    _docPieceTops = const [];
-    _documentContentHeight = 0;
-    _writtenSheets = 1;
+    _docLayout.resetEmpty();
     _readPieces
       ..shown = const []
       ..whole = false
@@ -1970,7 +1974,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _loaded = false;
   Object? _loadError;
   String? _pdfSha256;
-  Timer? _saveTimer;
+  final _saveCtrl = EditorSaveController();
 
   /// Whether what is on screen is written (the word beside the title); [_changes] counts the changes, so that a save that
   /// finishes after a newer change does not say "Saved".
@@ -1983,14 +1987,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void _settleSaveState() {
     if (mounted && _writing == 0 && _saveFailures == 0 && _confirmedChanges == _changes) _saveState.value = NoteSaveState.saved;
   }
-  Future<void> _saveChain = Future.value();
-  int? _lastSavedSignature;
+  Future<void> get _saveChain => _saveCtrl.chain;
+  int? get _lastSavedSignature => _saveCtrl.lastSavedSignature;
+  set _lastSavedSignature(int? v) => _saveCtrl.lastSavedSignature = v;
 
   /// When the database's copy was last edited, as far as this editor knows (what it loaded or wrote).
   DateTime? _dbStamp;
 
   /// How many saves failed one after the other (0: the last one went through).
-  int _saveFailures = 0;
+  int get _saveFailures => _saveCtrl.failures;
+  set _saveFailures(int v) => _saveCtrl.failures = v;
   /// The live session this note takes part in, and what was last told to the others (see [CollabEditorController]).
   final _collab = CollabEditorController();
   CollabSession? get _live => _collab.session;
@@ -2422,8 +2428,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void _scheduleSave() {
     if (!_loaded) return;
     _changes++; // (the word changes only when something is really written: opening a note asks for saves that find nothing new)
-    _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(milliseconds: 800), _saveNow);
+    _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
     _inkMaybeChanged(); // the writing that changed is read again, a moment later
     _refreshInkSpellingSoon();
@@ -2573,31 +2578,36 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _lastSavedSignature = sig;
     final note = _snapshot();
     // one save at a time, in order
-    return _saveChain = _saveChain
-        .then((_) => widget.repository.saveNote(note))
-        .then((_) async {
-          _writing--;
-          if (changes > _confirmedChanges) _confirmedChanges = changes;
-          _savedNow();
-          _settleSaveState();
-          _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
-          // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
-          if (_modeSettingsChanged) await _writeModeSettings();
-        })
-        .catchError((Object e) {
-          _lastSavedSignature = null; // try again on the next change
-          debugPrint('saving note failed: $e');
-          _writing--;
-          if (mounted) _saveState.value = NoteSaveState.failed;
-          _saveFailed(e);
-        });
+    return _saveCtrl.enqueue(
+      () => widget.repository
+          .saveNote(note)
+          .then((_) async {
+            _writing--;
+            if (changes > _confirmedChanges) _confirmedChanges = changes;
+            _savedNow();
+            _settleSaveState();
+            _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
+            // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
+            if (_modeSettingsChanged) await _writeModeSettings();
+          })
+          .catchError((Object e) {
+            _saveCtrl.recordFailure(); // try again on the next change
+            debugPrint('saving note failed: $e');
+            _writing--;
+            if (mounted) _saveState.value = NoteSaveState.failed;
+            _saveFailed(e);
+          }),
+    );
   }
 
   /// A save did not go through (no room left on the device, the database is locked): the person is told, once, and it is tried again
   /// after 3 seconds, then 10, then every 30, for as long as the note is open, and not only when something changes.
   void _saveFailed(Object e) {
-    _saveFailures++;
-    if (!mounted) return;
+    if (!mounted) {
+      _saveFailures++;
+      return;
+    }
+    _saveCtrl.scheduleRetry(() => unawaited(_saveNow()));
     if (_saveFailures == 1) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         duration: const Duration(seconds: 30),
@@ -2605,9 +2615,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         action: SnackBarAction(label: tr('Try now'), onPressed: () => unawaited(_saveNow())),
       ));
     }
-    const waits = [3, 10, 30];
-    _saveTimer?.cancel();
-    _saveTimer = Timer(Duration(seconds: waits[math.min(_saveFailures, waits.length) - 1]), () => unawaited(_saveNow()));
   }
 
   /// A save went through; after failed ones, the person is told that the note is safe.
@@ -2625,7 +2632,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      _saveTimer?.cancel();
+      _saveCtrl.cancelTimers();
       _saveNow();
     }
   }
@@ -2663,7 +2670,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _endPictureEdit(null);
     widget.features?.removeListener(_syncMathCheck);
     _reader.dispose();
-    _saveTimer?.cancel();
+    _saveCtrl.dispose();
     _pageSaveTimer?.cancel();
     _saveLastPage();
     _scrollLook?.cancel();
@@ -2727,8 +2734,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     final superseded = [for (final (path, _, _) in _pdfEditUndo) path, ..._pdfShaped, ..._tableDocs.keys].where((path) => path != keep && !inUse.contains(path)).toList();
     _pdfEditUndo.clear();
     _pdfShaped.clear();
-    _pdfEditBox.dispose();
-    _pdfEditTurn.dispose();
+    _pdfEdit.dispose();
     for (final data in _pagesRead.values) {
       data.release();
     }
@@ -2752,11 +2758,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
       _documentController.dispose();
-      _documentThere.dispose();
-      _documentHeld.dispose();
       _readPieces.dispose();
-      _sheetsNear.dispose();
     });
+    _docLayout.dispose();
     _forms.dispose();
     _saveState.dispose();
     super.dispose();
