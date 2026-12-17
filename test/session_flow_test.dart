@@ -41,10 +41,10 @@ void main() {
     final parts = partsOfSession(_items, _of);
     final flow = sessionFlow(_guided, parts: parts, items: _items, facts: const FlowFacts(dueCards: 3, quiz: {'b'}));
     // (no warm-up: nothing to ask; the mistakes have no step in this routine)
-    expect(_ids(flow), ['overview', 'slides', 'cards', 'quiz', 'also']);
+    expect(_ids(flow), ['slides', 'overview', 'cards', 'quiz', 'also']);
     expect(flow.last.items, [3]);
     expect(flow[3].parts.map((p) => p.id), ['b']);
-    expect(flow[1].parts.map((p) => p.id), ['a', 'b']);
+    expect(flow[0].parts.map((p) => p.id), ['a', 'b']);
   });
 
   test('a last look and a routine with nothing to do', () {
@@ -60,7 +60,7 @@ void main() {
     final routine = _guided.copyWith(steps: [..._guided.steps, RoutineStep(StepKind.mistakes)]);
     const facts = FlowFacts();
     final flow = sessionFlow(routine, parts: parts, items: _items, facts: facts);
-    expect(_ids(flow), ['overview', 'slides', 'also']);
+    expect(_ids(flow), ['slides', 'overview', 'also']);
     expect(flow.last.items, [4], reason: 'nothing can be quizzed: the quiz stays in sight');
     expect(doneItems(_items, flow, const {}, routine, facts), isEmpty);
     expect(doneItems(_items, flow, const {'slides'}, routine, facts), {0, 1, 2, 3});
@@ -72,15 +72,15 @@ void main() {
     final routine = _guided.copyWith(steps: [..._guided.steps, RoutineStep(StepKind.mistakes)]);
     const facts = FlowFacts(dueCards: 3, mistakes: {'a'}, quiz: {'b'});
     final flow = sessionFlow(routine, parts: parts, items: _items, facts: facts);
-    expect(_ids(flow), ['overview', 'slides', 'cards', 'quiz', 'mistakes']);
+    expect(_ids(flow), ['slides', 'overview', 'cards', 'quiz', 'mistakes']);
     expect(doneItems(_items, flow, const {'cards', 'mistakes'}, routine, facts), {0, 3});
     expect(doneItems(_items, flow, _ids(flow).toSet(), routine, facts), {0, 1, 2, 3, 4});
   });
 
-  test('part by part: overview and pages of one part, then of the next, then the cards and the quiz', () {
+  test('part by part: pages and summary of one part, then of the next, then the cards and the quiz', () {
     final parts = partsOfSession(_items, _of);
     final flow = sessionFlow(_guided.copyWith(byPart: true), parts: parts, items: _items, facts: const FlowFacts(dueCards: 1, warmup: {'b'}, quiz: {'a', 'b'}));
-    expect(_ids(flow), ['overview:a', 'slides:a', 'overview:b', 'warmup:b', 'slides:b', 'cards', 'quiz', 'also']);
+    expect(_ids(flow), ['slides:a', 'overview:a', 'slides:b', 'overview:b', 'cards', 'quiz', 'also']);
     expect(doneItems(_items, flow, const {'slides:a'}, _guided, const FlowFacts(dueCards: 1)), {1});
   });
 
@@ -95,7 +95,7 @@ void main() {
   test('without a plan: parts and no items', () {
     final parts = [GuidedPart(_units['a']!), GuidedPart(_units['m']!)];
     final flow = sessionFlow(_guided, parts: parts, facts: const FlowFacts(quiz: {'a'}));
-    expect(_ids(flow), ['overview', 'slides', 'quiz']);
-    expect(flow[1].parts.map((p) => p.id), ['a'], reason: 'a part written by hand has no pages');
+    expect(_ids(flow), ['slides', 'overview', 'quiz']);
+    expect(flow[0].parts.map((p) => p.id), ['a'], reason: 'a part written by hand has no pages');
   });
 }

@@ -122,14 +122,14 @@ void main() {
     final learned = session.session.items[itemOf(WorkKind.learn)];
     final unit = plan.unit(learned.unitId!)!;
     expect(stepName(tester), startsWith('Step 1 of '));
-    expect(stepName(tester), endsWith('Overview'));
-    expect(find.textContaining('The point of ${unit.title}.'), findsOneWidget);
+    expect(stepName(tester), endsWith('Slides'), reason: 'the slides are read first');
+    await until(tester, () => find.textContaining(unit.title == 'Cells' ? 'unit of life' : 'are').evaluate().isNotEmpty);
     expect(find.text('00:00'), findsOneWidget);
 
     await press(tester, 'guided-next');
     expect(planner.running?.key, session.key, reason: 'going on starts the clock');
-    expect(stepName(tester), endsWith('Slides'));
-    await until(tester, () => find.textContaining(unit.title == 'Cells' ? 'unit of life' : 'are').evaluate().isNotEmpty);
+    expect(stepName(tester), endsWith('Overview'), reason: 'the summary comes after the slides');
+    expect(find.textContaining('The point of ${unit.title}.'), findsOneWidget);
     now = now.add(const Duration(minutes: 7));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('07:00'), findsOneWidget);
@@ -174,8 +174,8 @@ void main() {
   testWidgets('a skipped step is not ticked, and the session comes back at the step it was left at', (tester) async {
     await setUpSession(tester);
     await open(tester);
-    await press(tester, 'guided-next');
     await press(tester, 'guided-skip'); // the pages
+    await press(tester, 'guided-next'); // the summary
     expect(stepName(tester), endsWith('Flashcards'));
     expect(planner.running!.checked, isNot(contains(itemOf(WorkKind.learn))));
 
@@ -197,12 +197,12 @@ void main() {
   testWidgets('the note opens in the editor from the pages, the clock goes on, and the session resumes there', (tester) async {
     await setUpSession(tester, pages: true);
     await open(tester);
-    await press(tester, 'guided-next');
     final learned = session.session.items[itemOf(WorkKind.learn)];
     final unit = plan.unit(learned.unitId!)!;
     await until(tester, () => find.byType(NotePagesBuilder).evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('preview-page-${unit.fromPage!}')), findsOneWidget);
     await tester.tap(key('guided-open-${unit.id}'));
+    await real(tester, 3);
     await tester.pumpAndSettle();
     expect(opened.single.$1, noteId);
     expect(opened.single.$2, isNotNull);

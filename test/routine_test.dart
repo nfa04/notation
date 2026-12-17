@@ -36,7 +36,7 @@ void main() {
     test('has the built-in routines before anything is written', () async {
       final all = await routines.all();
       expect([for (final r in all) r.id], [Routine.guided, Routine.quick, Routine.drill]);
-      expect(_kinds(all.first), [StepKind.overview, StepKind.warmup, StepKind.slides, StepKind.cards, StepKind.quiz]);
+      expect(_kinds(all.first), [StepKind.slides, StepKind.overview, StepKind.cards, StepKind.quiz]);
       expect(_kinds(all[1]), [StepKind.cards, StepKind.mistakes, StepKind.quiz]);
       expect(all[1].steps.last.count, 5);
       expect(all[2].steps.first.count, 15);
@@ -207,10 +207,12 @@ void main() {
       expect(await tester.runAsync(() => routines.store.list(_group)), isEmpty);
 
       await tap(tester, 'routine-by-part');
-      await tap(tester, 'step-more-1');
-      await tap(tester, 'step-from-both-1');
-      await tap(tester, 'step-today-only-3');
-      await tap(tester, 'step-again-4');
+      await tap(tester, 'routine-add-step');
+      await tap(tester, 'routine-add-warmup');
+      await tap(tester, 'step-more-4');
+      await tap(tester, 'step-from-both-4');
+      await tap(tester, 'step-today-only-2');
+      await tap(tester, 'step-again-3');
       await tap(tester, 'routine-add-step');
       await tap(tester, 'routine-add-own');
       await tester.enterText(find.byKey(const ValueKey('step-text-5')), 'Stretch');
@@ -218,9 +220,9 @@ void main() {
       await settle(tester);
       var r = await stored(tester, Routine.guided);
       expect(r.byPart, isTrue);
-      expect((r.steps[1].count, r.steps[1].from), (4, WarmupFrom.both));
-      expect(r.steps[3].todayOnly, isTrue);
-      expect(r.steps[4].again, isFalse);
+      expect((r.steps[4].count, r.steps[4].from), (4, WarmupFrom.both));
+      expect(r.steps[2].todayOnly, isTrue);
+      expect(r.steps[3].again, isFalse);
       expect(r.steps[5], RoutineStep(StepKind.own, text: 'Stretch', minutes: 7));
 
       // (a moved step takes its text with it; a removed one is gone)
@@ -230,7 +232,7 @@ void main() {
       await tap(tester, 'step-menu-0');
       await tap(tester, 'step-remove');
       r = await stored(tester, Routine.guided);
-      expect(_kinds(r), [StepKind.warmup, StepKind.slides, StepKind.cards, StepKind.own, StepKind.quiz]);
+      expect(_kinds(r), [StepKind.overview, StepKind.cards, StepKind.quiz, StepKind.own, StepKind.warmup]);
       expect(tester.takeException(), isNull);
     });
 

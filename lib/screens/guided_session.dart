@@ -576,7 +576,12 @@ class _GuidedSessionState extends State<GuidedSession> {
                 if (widget.onOpenNote != null)
                   TextButton.icon(
                     key: ValueKey('guided-open-${p.id}'),
-                    onPressed: () => widget.onOpenNote!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to)?.$1),
+                    onPressed: () async {
+                      // reading the slides is the first step now, so opening the note there is where the clock starts
+                      if (!widget.run.started) await widget.run.start();
+                      await _keep();
+                      widget.onOpenNote!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to)?.$1);
+                    },
                     icon: const Icon(Symbols.open_in_new, size: 18),
                     label: Text('Open in the editor'),
                   ),

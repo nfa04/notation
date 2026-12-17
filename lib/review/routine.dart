@@ -125,7 +125,7 @@ class Routine {
 
   /// The routines there are before any is made or changed, the one used by default first.
   static List<Routine> get builtIns => [
-        Routine(id: guided, steps: [RoutineStep(StepKind.overview), RoutineStep(StepKind.warmup), RoutineStep(StepKind.slides), RoutineStep(StepKind.cards), RoutineStep(StepKind.quiz)]),
+        Routine(id: guided, steps: [RoutineStep(StepKind.slides), RoutineStep(StepKind.overview), RoutineStep(StepKind.cards), RoutineStep(StepKind.quiz)]),
         Routine(id: quick, steps: [RoutineStep(StepKind.cards), RoutineStep(StepKind.mistakes), RoutineStep(StepKind.quiz, count: 5)]),
         Routine(id: drill, steps: [RoutineStep(StepKind.quiz, count: 15), RoutineStep(StepKind.mistakes), RoutineStep(StepKind.cards)]),
       ];
