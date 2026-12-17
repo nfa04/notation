@@ -112,6 +112,20 @@ void main() {
       expect((reg['auth_key'] as String).length, 43);
     });
 
+    test('an empty keybag (an account the admin made) is filled at the first sign-in, and the next device gets that secret', () async {
+      await signUp(); // (no profile secret: an empty keybag)
+      final ps = Uint8List.fromList(List.generate(32, (i) => i * 3));
+      final first = await storage.account.login(address: address, username: 'alice', password: 'pw', deviceName: 'Laptop', fillEmptyKeybag: () async => ps);
+      expect(first.profileSecret, ps);
+      var asked = false;
+      final second = await storage.account.login(address: address, username: 'alice', password: 'pw', deviceName: 'Phone', fillEmptyKeybag: () async {
+        asked = true;
+        return Uint8List(32);
+      });
+      expect(second.profileSecret, ps);
+      expect(asked, isFalse, reason: 'a keybag that holds a secret is never overwritten');
+    });
+
     test('wrong password, bad invite, taken name', () async {
       await signUp();
       await expectLater(storage.account.login(address: address, username: 'alice', password: 'nope', deviceName: 'x'),

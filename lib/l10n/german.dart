@@ -5850,6 +5850,7 @@ const germanTexts = <String, String>{
   'Use this server for device sync': 'Diesen Server für den Geräteabgleich nutzen',
   'Use this server for the cloud folder sync': 'Diesen Server für den Cloud-Ordner-Abgleich nutzen',
   'The cloud folder sync now uses this server.': 'Der Cloud-Ordner-Abgleich nutzt jetzt diesen Server.',
+  'Your notes now sync through this server.': 'Deine Notizen werden jetzt über diesen Server abgeglichen.',
   'Your notes can also be kept in sync through this server\'s storage, also when your devices are not online at the same time.':
       'Deine Notizen können auch über den Speicher dieses Servers abgeglichen werden, auch wenn deine Geräte nicht gleichzeitig online sind.',
   'Device sync now uses this server.': 'Der Geräteabgleich nutzt jetzt diesen Server.',

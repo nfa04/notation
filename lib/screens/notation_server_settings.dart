@@ -42,6 +42,14 @@ class NotationServerSection extends StatefulWidget {
   /// Whether the sync through a cloud folder is on and uses this server now.
   final bool Function()? cloudInUse;
 
+  /// Makes sure this device has a profile (before an account is made, so its keybag holds the secret, and before an empty keybag is
+  /// filled at a sign-in); null in tests of the form.
+  final Future<void> Function()? ensureProfile;
+
+  /// After a sign-in or a new account, with what happened to the profile ([ProfileAdoption.joined] etc.; [ProfileAdoption.same] for a new
+  /// account): sets up the sync through the server. Returns words for the person, or null.
+  final Future<String?> Function(ProfileAdoption adoption)? afterSignIn;
+
   /// For the live session of a note on the server; null hides it.
   final CollabService? collab;
 
@@ -59,6 +67,8 @@ class NotationServerSection extends StatefulWidget {
     this.releaseSync,
     this.useForCloud,
     this.cloudInUse,
+    this.ensureProfile,
+    this.afterSignIn,
     this.collab,
     this.showJoin,
   });
@@ -140,6 +150,7 @@ class _NotationServerSectionState extends State<NotationServerSection> {
         if (_user.text.trim().isEmpty || _password.text.isEmpty) throw CloudFolderException(tr('Fill in the user name and the password.'));
         await _check();
         final acc = widget.storage.account;
+        if (create) await widget.ensureProfile?.call();
         final login = create
             ? await acc.register(
                 address: a,
@@ -149,17 +160,26 @@ class _NotationServerSectionState extends State<NotationServerSection> {
                 mode: _transparent ? 'transparent' : 'blind',
                 deviceName: widget.deviceName(),
                 profileSecret: widget.profileSecret())
-            : await acc.login(address: a, username: _user.text, password: _password.text, deviceName: widget.deviceName());
+            : await acc.login(
+                address: a,
+                username: _user.text,
+                password: _password.text,
+                deviceName: widget.deviceName(),
+                fillEmptyKeybag: widget.ensureProfile == null
+                    ? null
+                    : () async {
+                        await widget.ensureProfile!();
+                        return widget.profileSecret();
+                      });
         await widget.storage.save(a, login.session);
         _password.clear();
         _invite.clear();
         final done = create ? tr('The account is made and this device is signed in.') : tr('Signed in.');
         final adopt = widget.adoptProfile;
-        if (create || adopt == null) return done;
         // a device that signs in takes over the profile secret of the account, so it reads the same library without a pairing
-        final taken = await adopt(login.profileSecret, _askReplace);
-        final more = adoptionMessage(taken);
-        return more == null ? done : '$done $more';
+        final taken = create || adopt == null ? ProfileAdoption.same : await adopt(login.profileSecret, _askReplace);
+        final words = [done, adoptionMessage(taken), await widget.afterSignIn?.call(taken)];
+        return words.whereType<String>().join(' ');
       });
 
   Future<bool> _askReplace() async {

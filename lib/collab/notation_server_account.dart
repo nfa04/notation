@@ -340,16 +340,28 @@ class NotationServerAccount {
   /// Signs in with a new device. The keybag is opened with the password's second key. A keybag that cannot be fetched or does not open
   /// FAILS the sign-in (the device would be in the account without the secret of the profile, and would later start a profile of its
   /// own): the token that was just made is revoked again. An empty keybag (an account made by the admin) is no failure: no secret yet.
-  Future<ServerLogin> login({required String address, required String username, required String password, required String deviceName}) async {
+  ///
+  /// An empty keybag is filled with what [fillEmptyKeybag] gives (the secret of this device's profile), so that the devices that sign
+  /// in after this one join the same profile; that secret is then the one returned.
+  Future<ServerLogin> login({
+    required String address,
+    required String username,
+    required String password,
+    required String deviceName,
+    Future<Uint8List?> Function()? fillEmptyKeybag,
+  }) async {
     final name = normalizeServerUsername(username);
     final keys = await deriveServerKeys(password, address, name, kdf: kdf, kdfSalt: (await info(address)).kdfSalt);
     final r = await _call('POST', address, '/auth/login', body: {'username': name, 'auth_key': keys.authKeyText, 'device_name': deviceName});
     final session = ServerSession.fromJson(_ok(r));
+    final owner = session.username.isEmpty ? name : session.username;
     Uint8List? secret;
+    int? version;
     try {
-      final k = await _call('GET', address, '/keybag', token: session.token);
-      final text = _ok(k)['keybag'] as String? ?? '';
-      secret = await ServerKeybag.open(keys.keybagKey, session.username.isEmpty ? name : session.username, unb64u(text));
+      final k = _ok(await _call('GET', address, '/keybag', token: session.token));
+      final text = k['keybag'] as String? ?? '';
+      version = (k['version'] as num?)?.toInt();
+      secret = await ServerKeybag.open(keys.keybagKey, owner, unb64u(text));
     } catch (_) {
       try {
         await logout(address, session.token);
@@ -357,6 +369,15 @@ class NotationServerAccount {
         // (the token stays valid until it is revoked from another device)
       }
       throw ServerException(tr('Signed in, but the keys of your profile could not be opened. Nothing was changed on this device. Try again, or ask the admin.'));
+    }
+    if (secret == null && fillEmptyKeybag != null && version != null) {
+      final mine = await fillEmptyKeybag();
+      if (mine != null) {
+        final put = await _call('PUT', address, '/keybag', token: session.token, body: {'keybag': b64u(await ServerKeybag.seal(keys.keybagKey, owner, mine)), 'base_version': version});
+        final s = put.statusCode ?? 0;
+        // (412: another device filled it meanwhile; that one stays, and signing in again takes it over)
+        if (s >= 200 && s < 300) secret = mine;
+      }
     }
     return ServerLogin(session, secret);
   }

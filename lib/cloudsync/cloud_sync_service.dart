@@ -31,8 +31,12 @@ class CloudProvider {
   /// Whether the service says what changed in a folder ([CloudFolder.stamps]), which taking in changes made outside the app needs.
   final bool seesFolderChanges;
 
+  /// Done before every run through this service, before the list of devices is read (the Notation server: the devices signed in to
+  /// the account find each other, see `ServerDeviceDirectory`). A failure is logged and the run goes on.
+  final Future<void> Function()? beforeRun;
+
   const CloudProvider({required this.id, required this.label, required this.available, required this.folderFor, required this.changes,
-    this.setup, this.seesFolderChanges = false,});
+    this.setup, this.seesFolderChanges = false, this.beforeRun,});
 }
 
 /// The sync of the library through a folder on cloud storage (see [FolderSync]), for devices that are not online at the same time.
@@ -250,6 +254,35 @@ class CloudSyncService extends ChangeNotifier {
     if (_on) _moved(wasProvider, wasFolder);
   }
 
+  /// Moves the sync through a folder to the service [id] and switches it on, in one step: with [folder] and [encrypted] (what the other
+  /// devices of the profile use there, when known; else what this device has). The others are told in the old place, as with
+  /// [setProvider].
+  Future<void> useService(String id, {String? folder, bool? encrypted}) async {
+    final (wasProvider, wasFolder, wasOn, wasEncrypted) = (_providerId, _folder, _on, _encrypted);
+    final n = folder?.trim().replaceAll(RegExp(r'[\\/]+'), ' ').trim();
+    if (n != null && n.isNotEmpty && n != _folder) {
+      _folder = n;
+      await _settings.set(kFolder, n);
+    }
+    if (encrypted != null && encrypted != _encrypted) {
+      _encrypted = encrypted;
+      await _settings.set(kMode, encrypted ? 'enc' : 'plain');
+    }
+    _providerId = id;
+    await _settings.set(kProvider, id);
+    await _settings.set(kProviderDevice, id);
+    if (!wasOn) {
+      await setEnabled(true); // (runs at once)
+      return;
+    }
+    notifyListeners();
+    if (wasProvider != id || wasFolder != _folder) {
+      _moved(wasProvider, wasFolder);
+    } else if (wasEncrypted != _encrypted) {
+      unawaited(syncNow());
+    }
+  }
+
   Future<void> setEncrypted(bool value) async {
     if (value == _encrypted) return;
     _encrypted = value;
@@ -405,6 +438,16 @@ class CloudSyncService extends ChangeNotifier {
     _what = tr('Syncing through {service}...', {'service': p.label});
     notifyListeners();
     try {
+      final before = p.beforeRun;
+      if (before != null) {
+        try {
+          await before();
+        } on CloudAccountMissing {
+          rethrow;
+        } catch (e) {
+          debugPrint('[cloud] the step before the run through ${p.id} failed: $e');
+        }
+      }
       final sync = _folderSync(p, folderName, secret, id);
       if (!quick) _cacheFor(p, folderName).invalidate(); // (a person who asked for the run gets what is up there now)
       if (signIn.enabled) {

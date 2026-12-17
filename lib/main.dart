@@ -127,8 +127,9 @@ import 'screens/main_shell.dart';
 import 'screens/share_storage_settings.dart' show storageAccountSection;
 import 'screens/notation_server_settings.dart' show NotationServerSection;
 import 'collab/notation_server_storage.dart' show NotationServerStorage;
+import 'cloudsync/server_devices.dart';
 import 'collab/reconnecting_socket.dart' show ReconnectingSocket;
-import 'devicesync/server_profile_adoption.dart' show adoptServerProfile;
+import 'devicesync/server_profile_adoption.dart' show ProfileAdoption, adoptServerProfile;
 import 'devicesync/sync_keys.dart' show SyncSecret;
 import 'screens/collab_ui.dart' show showJoinAttempt;
 import 'history/note_history.dart';
@@ -427,6 +428,13 @@ Future<void> _start() async {
       nativeSharesRef?.load();
     },
   );
+  // the devices signed in to the same Notation server account find each other there (see ServerDeviceDirectory)
+  final serverDevices = ServerDeviceDirectory(settings: settings, folder: () => notationServer.folderFor(''), available: () => notationServer.available);
+  Future<void> exchangeServerDevices() => serverDevices.exchangeFor(sync, cloudSync!);
+  // (a sealed account keeps its files sealed when no other device says otherwise)
+  Future<void> useServerForCloud() =>
+      serverDevices.useForCloud(sync, cloudSync!, providerId: 'notation-server', encryptedWhenAlone: notationServer.mode == 'blind' ? true : null);
+
   sync.cloud = cloudSync = CloudSyncService(
     settings,
     sync,
@@ -442,6 +450,7 @@ Future<void> _start() async {
         folderFor: notationServer.folderFor,
         changes: notationServer,
         seesFolderChanges: true,
+        beforeRun: exchangeServerDevices,
         setup: (_) => NotationServerSection(
           storage: notationServer,
           profileSecret: () => sync.profileSecret?.bytes,
@@ -458,11 +467,14 @@ Future<void> _start() async {
           useForSync: sync.useSignalServer,
           syncServer: () => sync.signalServer,
           releaseSync: sync.releaseSignalServer,
-          useForCloud: () async {
-            await cloudSync!.setProvider('notation-server');
-            await cloudSync!.setEnabled(true);
-          },
+          useForCloud: useServerForCloud,
           cloudInUse: () => cloudSync?.enabled == true && cloudSync?.providerId == 'notation-server',
+          ensureProfile: sync.ensureProfile,
+          afterSignIn: (taken) async {
+            if (taken == ProfileAdoption.kept) return null; // (this device stays in a profile of its own: its sync stays as it is)
+            await useServerForCloud();
+            return tr('Your notes now sync through this server.');
+          },
           collab: collab,
           showJoin: showJoinAttempt,
         ),

@@ -99,7 +99,15 @@ class FakeNotationServer implements HttpClientAdapter {
       }
       return _json(200, {'mode': 'transparent', 'path': path, 'secret': base64Url.encode(roomSecret).replaceAll('=', ''), 'room_path': '/api/room/$path', 'frames': 'binary', 'token_subprotocol_prefix': 'notation-token.'});
     }
-    if (api == '/keybag') return _json(200, {'keybag': users[user]!['keybag'], 'version': 1});
+    if (api == '/keybag' && o.method == 'PUT') {
+      final j = o.data is String ? jsonDecode(o.data as String) as Map : o.data as Map;
+      final now = users[user]!['keybag_version'] as int? ?? 1;
+      if (j['base_version'] != now) return _err(412, 'precondition_failed');
+      users[user]!['keybag'] = j['keybag'];
+      users[user]!['keybag_version'] = now + 1;
+      return _json(200, {'version': now + 1});
+    }
+    if (api == '/keybag') return _json(200, {'keybag': users[user]!['keybag'], 'version': users[user]!['keybag_version'] ?? 1});
     if (api == '/devices') {
       return _json(200, {
         'devices': [
