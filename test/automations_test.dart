@@ -228,12 +228,14 @@ void main() {
       addTearDown(withCloud.dispose);
       expect(withCloud.cloudChoices, [(id: 'nextcloud', label: 'Nextcloud')]);
       await withCloud.add(const Automation(id: '1', event: AutomationEvent.noteClosed, action: AutomationAction.exportPdf, params: {'dir': '/Notes//PDFs/', 'cloud': 'nextcloud'}));
+      Set<String> temps() => {for (final e in Directory.systemTemp.listSync()) if (e.path.contains('notation_pdf')) e.path};
+      final before = temps(); // (a crashed earlier run can leave one behind)
       final out = await withCloud.run(AutomationEvent.noteClosed, noteId: 'n', title: 'My/Note', editor: _Editor('My/Note'));
       expect(out.single, 'Uploaded to Nextcloud: Notes/PDFs/My_Note.pdf');
       expect(roots, ['Notes/PDFs']);
       expect(String.fromCharCodes(cloud.files['My_Note.pdf']!), '%PDF');
       // the temporary file is gone
-      expect(Directory.systemTemp.listSync().where((e) => e.path.contains('notation_pdf')), isEmpty);
+      expect(temps().difference(before), isEmpty);
       // no account on this device (the rule came with a sync): said, not thrown
       connected = false;
       expect((await withCloud.run(AutomationEvent.noteClosed, noteId: 'n', title: 'T', editor: _Editor('T'))).single, 'Nextcloud is not connected on this device');
