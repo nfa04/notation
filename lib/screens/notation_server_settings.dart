@@ -36,6 +36,12 @@ class NotationServerSection extends StatefulWidget {
   /// Called after a sign-out with the signalling address of the account that was removed: the device sync stops using it if it still does.
   final Future<void> Function(String url)? releaseSync;
 
+  /// Makes the server the service of the sync through a cloud folder (and switches that sync on); null hides the button.
+  final Future<void> Function()? useForCloud;
+
+  /// Whether the sync through a cloud folder is on and uses this server now.
+  final bool Function()? cloudInUse;
+
   /// For the live session of a note on the server; null hides it.
   final CollabService? collab;
 
@@ -51,6 +57,8 @@ class NotationServerSection extends StatefulWidget {
     this.useForSync,
     this.syncServer,
     this.releaseSync,
+    this.useForCloud,
+    this.cloudInUse,
     this.collab,
     this.showJoin,
   });
@@ -210,6 +218,21 @@ class _NotationServerSectionState extends State<NotationServerSection> {
                     return tr('Device sync now uses this server.');
                   }),
                   child: const Text('Use this server for device sync'),
+                ),
+              ),
+            ],
+            if (widget.useForCloud != null && widget.cloudInUse?.call() != true) ...[
+              const SizedBox(height: Paper.gapM),
+              Text('Your notes can also be kept in sync through this server\'s storage, also when your devices are not online at the same time.', style: muted),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const ValueKey('nserver-use-cloud'),
+                  onPressed: _busy ? null : () => _run(() async {
+                    await widget.useForCloud!();
+                    return tr('The cloud folder sync now uses this server.');
+                  }),
+                  child: const Text('Use this server for the cloud folder sync'),
                 ),
               ),
             ],

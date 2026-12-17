@@ -5848,6 +5848,10 @@ const germanTexts = <String, String>{
   'Joined the live session.': 'Der Live-Sitzung beigetreten.',
   'Your devices can find each other through this server, and no other server is needed.': 'Deine Geräte können sich über diesen Server finden, ein anderer Server ist nicht nötig.',
   'Use this server for device sync': 'Diesen Server für den Geräteabgleich nutzen',
+  'Use this server for the cloud folder sync': 'Diesen Server für den Cloud-Ordner-Abgleich nutzen',
+  'The cloud folder sync now uses this server.': 'Der Cloud-Ordner-Abgleich nutzt jetzt diesen Server.',
+  'Your notes can also be kept in sync through this server\'s storage, also when your devices are not online at the same time.':
+      'Deine Notizen können auch über den Speicher dieses Servers abgeglichen werden, auch wenn deine Geräte nicht gleichzeitig online sind.',
   'Device sync now uses this server.': 'Der Geräteabgleich nutzt jetzt diesen Server.',
   'Live on the server': 'Live auf dem Server',
   'Work on a note of your account together with your other devices. The server keeps the session going.': 'Arbeite mit deinen anderen Geräten gemeinsam an einer Notiz deines Kontos. Der Server hält die Sitzung am Laufen.',

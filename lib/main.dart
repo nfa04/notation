@@ -458,6 +458,11 @@ Future<void> _start() async {
           useForSync: sync.useSignalServer,
           syncServer: () => sync.signalServer,
           releaseSync: sync.releaseSignalServer,
+          useForCloud: () async {
+            await cloudSync!.setProvider('notation-server');
+            await cloudSync!.setEnabled(true);
+          },
+          cloudInUse: () => cloudSync?.enabled == true && cloudSync?.providerId == 'notation-server',
           collab: collab,
           showJoin: showJoinAttempt,
         ),
