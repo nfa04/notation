@@ -457,6 +457,7 @@ Future<void> _start() async {
           ),
           useForSync: sync.useSignalServer,
           syncServer: () => sync.signalServer,
+          releaseSync: sync.releaseSignalServer,
           collab: collab,
           showJoin: showJoinAttempt,
         ),

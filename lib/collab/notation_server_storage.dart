@@ -155,14 +155,15 @@ class NotationServerStorage extends ChangeNotifier {
   /// Revokes this device's token on the server (if it can be reached) and forgets the account here.
   Future<void> signOut() async {
     final a = _address, t = _token;
+    // forgotten here first, so an unreachable server can never keep the account from being removed
+    await remove();
     if (a != null && t != null) {
       try {
-        await account.logout(a, t);
+        await account.logout(a, t).timeout(const Duration(seconds: 5));
       } catch (_) {
         // (offline: the token stays valid on the server until it is revoked from another device)
       }
     }
-    await remove();
   }
 
   Dio? _made;

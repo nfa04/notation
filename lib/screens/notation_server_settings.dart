@@ -33,6 +33,9 @@ class NotationServerSection extends StatefulWidget {
   /// The signalling address now in use by the device sync (to show whether the button is needed).
   final String? Function()? syncServer;
 
+  /// Called after a sign-out with the signalling address of the account that was removed: the device sync stops using it if it still does.
+  final Future<void> Function(String url)? releaseSync;
+
   /// For the live session of a note on the server; null hides it.
   final CollabService? collab;
 
@@ -47,6 +50,7 @@ class NotationServerSection extends StatefulWidget {
     this.adoptProfile,
     this.useForSync,
     this.syncServer,
+    this.releaseSync,
     this.collab,
     this.showJoin,
   });
@@ -231,12 +235,33 @@ class _NotationServerSectionState extends State<NotationServerSection> {
             OutlinedButton(
               key: const ValueKey('nserver-signout'),
               onPressed: _busy ? null : () => _run(() async {
+                final signal = s.signalAddress;
                 await s.signOut();
+                if (signal != null) await widget.releaseSync?.call(signal);
                 return tr('Signed out.');
               }),
               child: const Text('Sign out'),
             ),
           ] else ...[
+            if (s.address != null) ...[
+              // (an address without a token, e.g. when the keystore could not be read: there is no account to sign out of, but it can be forgotten)
+              Text.verbatim(tr('Not signed in to {host}.', {'host': Uri.tryParse(s.address!)?.authority ?? s.address!})),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  key: const ValueKey('nserver-forget'),
+                  onPressed: _busy ? null : () => _run(() async {
+                    final signal = s.signalAddress;
+                    await s.signOut();
+                    if (signal != null) await widget.releaseSync?.call(signal);
+                    _address.clear();
+                    return tr('Signed out.');
+                  }),
+                  child: const Text('Forget this server'),
+                ),
+              ),
+              const SizedBox(height: Paper.gapM),
+            ],
             Text('Your own server for syncing notes. Sealed (blind) accounts keep your notes unreadable to the server; a readable account lets the server and its admin read them.', style: muted),
             const SizedBox(height: Paper.gapM),
             TextField(

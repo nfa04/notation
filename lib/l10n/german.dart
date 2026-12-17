@@ -32,6 +32,8 @@ const germanTexts = <String, String>{
   'The account is made and this device is signed in.': 'Das Konto ist angelegt und dieses Gerät angemeldet.',
   'Signed in.': 'Angemeldet.',
   'Signed out.': 'Abgemeldet.',
+  'Not signed in to {host}.': 'Nicht bei {host} angemeldet.',
+  'Forget this server': 'Diesen Server vergessen',
   'Signed in as {user} at {host} ({mode})': 'Angemeldet als {user} auf {host} ({mode})',
   'sealed on this device': 'auf diesem Gerät versiegelt',
   'readable by the server': 'für den Server lesbar',

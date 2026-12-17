@@ -421,6 +421,16 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     notifyListeners();
   }
 
+  /// Stops using [url] as the signalling address (after signing out of that Notation server) and falls back to the default one.
+  Future<void> releaseSignalServer(String url) async {
+    if (server == null || server!.replaceFirst(RegExp(r'/+$'), '') != url) return;
+    await _settings.remove(SyncSettingKeys.server);
+    server = null;
+    await rooms.close();
+    await rooms.applyPolicy();
+    notifyListeners();
+  }
+
   Future<void> setAuto(bool value) async {
     if (_auto == value) return;
     _auto = value;
