@@ -177,6 +177,9 @@ class DocumentIndex {
 
   static int _cost(DocChunk c) => c.text.length + c.where.length + 6;
 
+  /// The share of the best match's score a further passage needs to be given along with it.
+  static const _relevanceFloor = 0.35;
+
   /// The chunks that best answer [query], at most [budget] characters of them,
   /// back in document order. A document that fits is given whole. [focus] says
   /// what the question is about (see [focusOf]); [queryVector] is the question
@@ -244,7 +247,11 @@ class DocumentIndex {
           return select(query, budget, focus: const QuestionFocus(QuestionScope.whole));
         }
         // the best passages, each of the first few with what comes just before and after it (a heading, the end of a thought)
+        // (only what is close to the best match: a weak match fills the room and says nothing, so the first three are always kept and
+        // after them anything that scores under [_relevanceFloor] of the best is left out)
+        final floor = scores[ranked.first] * _relevanceFloor;
         for (final (n, i) in ranked.indexed) {
+          if (n >= 3 && scores[i] < floor) break;
           if (!take(i) && picked.isEmpty) {
             // even the best one is too long: a part of it
             picked.add(i);

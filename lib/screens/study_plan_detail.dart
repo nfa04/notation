@@ -516,6 +516,13 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                   onPressed: () => practiseUnit(context, planner: planner, plan: e, unit: u, index: _index, cards: cards, clock: clock),
                   child: Text('Practise'),
                 ),
+              if (planner.facts?.canQuiz ?? false)
+                OutlinedButton(
+                  key: ValueKey('plan-part-quiz-${u.id}'),
+                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                  onPressed: () => quizUnit(context, planner: planner, plan: e, unit: u, cards: cards),
+                  child: Text('Quiz'),
+                ),
               if (widget.onShowInGraph != null && covering != null)
                 OutlinedButton(
                   key: ValueKey('plan-part-graph-${u.id}'),

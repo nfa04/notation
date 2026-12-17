@@ -37,17 +37,32 @@ class UnitMaterial {
   int get hashCode => Object.hash(cards, points.length);
 }
 
+/// How much detail the summaries and flashcards of a plan go into: "brief" keeps to the core ideas (a slide gets two or three cards),
+/// "thorough" goes through the page in more depth.
+enum MaterialDetail {
+  brief(0.5, 0.7),
+  standard(1, 1),
+  thorough(1.6, 1.3);
+
+  const MaterialDetail(this.cards, this.points);
+
+  /// What the number of cards and of summary points is multiplied by.
+  final double cards, points;
+
+  static MaterialDetail byName(Object? name) => values.where((d) => d.name == name).firstOrNull ?? standard;
+}
+
 /// How much is made for one part: summary points and flashcards (none of either: the part has too little to make anything of).
 typedef MaterialBudget = ({int points, int cards});
 
 /// How much to make for a part of [words] words that has [learnMinutes] to learn it and [reviewMinutes] to go over it, when the plan has
 /// [minutesAvailable] minutes in all for it (its share of the days to the exam): more words mean more points and cards; short time
 /// means fewer of them (a summary to read and a few cards that can be gone over in the time that is left); a lot of time means more.
-/// The cards are also limited to how many can be gone over three times in the time after the first going-through.
-MaterialBudget materialBudget({required int words, required int learnMinutes, required int reviewMinutes, required int minutesAvailable, int secondsPerCard = 20}) {
+/// The cards are also limited to how many can be gone over three times in the time after the first going-through; [detail] scales both.
+MaterialBudget materialBudget({required int words, required int learnMinutes, required int reviewMinutes, required int minutesAvailable, int secondsPerCard = 20, MaterialDetail detail = MaterialDetail.standard}) {
   if (words < 40) return (points: 0, cards: 0);
   var points = (words / 70).round().clamp(3, 12);
-  var cards = (words / 45).round().clamp(3, 30);
+  var cards = (words / 70).round().clamp(2, 30);
   final need = math.max(1, learnMinutes + reviewMinutes);
   final room = minutesAvailable / need;
   if (room < 1) {
@@ -59,7 +74,8 @@ MaterialBudget materialBudget({required int words, required int learnMinutes, re
   }
   final spare = math.max(0, minutesAvailable - learnMinutes);
   cards = math.min(cards, math.max(3, spare * 60 ~/ (secondsPerCard * 3)));
-  return (points: points, cards: cards);
+  // (the detail the person chose comes last, so "brief" really is brief and "thorough" is not held back by the rounding above)
+  return (points: math.max(3, (points * detail.points).round()), cards: math.max(2, (cards * detail.cards).round()));
 }
 
 /// The minutes a plan has in all before the exam (the study days from [today] up to the day before it, at most [perDay] minutes of each

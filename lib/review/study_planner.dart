@@ -1408,7 +1408,7 @@ class StudyPlanner extends ChangeNotifier {
   /// little text read is left as it is. With [cancel] cancelled, what was made so far is kept. A [StateError] says why when nothing
   /// could be made.
   Future<({StudyPlanEntry entry, int units, int cards, int skipped})> makeMaterial(StudyPlanEntry e,
-      {bool again = false, AiCancel? cancel, void Function(double done)? onProgress}) async {
+      {bool again = false, MaterialDetail detail = MaterialDetail.standard, AiCancel? cancel, void Function(double done)? onProgress}) async {
     final m = maker;
     if (m == null || !m.ready) throw StateError(tr('No AI model is ready.'));
     m.forget();
@@ -1427,6 +1427,7 @@ class StudyPlanner extends ChangeNotifier {
         learnMinutes: u.learnMinutes,
         reviewMinutes: u.reviewMinutes,
         minutesAvailable: shares[u.id] ?? 0,
+        detail: detail,
       );
       final mine = e.material[u.id];
       final own = mine != null && mine.edited ? mine : null;

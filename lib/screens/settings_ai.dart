@@ -50,6 +50,18 @@ class _AiSettingsState extends State<_AiSettings> {
           ),
           const SizedBox(height: 12),
           for (final p in ai.providers) _provider(context, p, p.id == ai.provider?.id),
+          const SizedBox(height: 16),
+          Text('How much text is sent', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          SegmentedButton<AiInputSize>(
+            key: const ValueKey('ai-input-size'),
+            showSelectedIcon: false,
+            segments: [for (final v in AiInputSize.values) ButtonSegment(value: v, label: Text(v.label))],
+            selected: {ai.inputSize},
+            onSelectionChanged: (v) => ai.setInputSize(v.first),
+          ),
+          const SizedBox(height: 4),
+          Text(ai.inputSize.help, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
           AdvancedSection(label: 'Prompts', children: [
           const SizedBox(height: 16),
           Text('Prompt for "Summarise"', style: Theme.of(context).textTheme.titleSmall),

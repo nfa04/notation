@@ -9,6 +9,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/study_calendar.dart';
 import '../review/study_edits.dart';
+import '../review/study_generate.dart' show MaterialDetail;
 import '../review/study_material.dart';
 import '../review/study_planner.dart';
 import '../review/study_schedule.dart';
@@ -448,6 +449,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
 
   /// Makes the summaries and the flashcards of the parts that have none (with the AI model), as much as the words and the time call for.
   bool _autoMake = true;
+  MaterialDetail _detail = MaterialDetail.standard;
 
   Future<void> _make({bool again = false}) async {
     final cancel = AiCancel();
@@ -458,7 +460,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       _madeText = null;
     });
     try {
-      final r = await widget.planner.makeMaterial(_e, again: again, cancel: cancel, onProgress: (d) {
+      final r = await widget.planner.makeMaterial(_e, again: again, detail: _detail, cancel: cancel, onProgress: (d) {
         if (mounted) setState(() => _madeDone = d);
       });
       final counts = await widget.planner.sourceCounts();
@@ -651,6 +653,31 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                         onChanged: (v) => setState(() => _autoMake = v),
                         title: Text('Make them when I look at the plan'),
                       ),
+                    const SizedBox(height: 8),
+                    Text('How much detail', style: Theme.of(context).textTheme.bodySmall),
+                    const SizedBox(height: 4),
+                    SegmentedButton<MaterialDetail>(
+                      key: const ValueKey('study-make-detail'),
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(value: MaterialDetail.brief, label: Text('Brief')),
+                        ButtonSegment(value: MaterialDetail.standard, label: Text('Normal')),
+                        ButtonSegment(value: MaterialDetail.thorough, label: Text('Thorough')),
+                      ],
+                      selected: {_detail},
+                      onSelectionChanged: _making ? null : (v) => setState(() => _detail = v.first),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        switch (_detail) {
+                          MaterialDetail.brief => 'The core ideas only: a few cards for a page or slide.',
+                          MaterialDetail.standard => 'The main ideas of each page, as far as it has material for.',
+                          MaterialDetail.thorough => 'Goes through the page in depth: many cards for a long page.',
+                        },
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
                       if (_making)

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import '../data/settings_repository.dart';
@@ -14,6 +16,7 @@ import '../l10n/language.dart';
 class AiService extends ChangeNotifier {
   static const _providerKey = 'ai_provider';
   static const _summaryKey = 'ai_summary_config';
+  static const _inputKey = 'ai_input_size';
 
   final SettingsRepository? _settings;
   final List<TextModelProvider> providers;
@@ -46,11 +49,43 @@ class AiService extends ChangeNotifier {
   Future<void> load() async {
     _providerId = await _settings?.get(_providerKey);
     _summary = SummaryConfig.decode(await _settings?.get(_summaryKey));
+    _input = AiInputSize.byName(await _settings?.get(_inputKey));
     for (final t in AiTask.values) {
       _templates[t] = PromptTemplate.decode(t, await _settings?.get(t.settingsKey));
       PromptTemplate.use(_templates[t]!); // (for the prompts made where no service is at hand: AiTask.template)
     }
     notifyListeners();
+  }
+
+  AiInputSize _input = AiInputSize.balanced;
+
+  /// How much of a note or a selection is handed to the model (see [AiInputSize]).
+  AiInputSize get inputSize => _input;
+
+  Future<void> setInputSize(AiInputSize size) async {
+    _input = size;
+    notifyListeners();
+    await _settings?.set(_inputKey, size.name);
+  }
+
+  /// [text] cut to what [inputSize] allows for one selection (the start and the end are kept, the middle is left out).
+  String fit(String text, {int base = SummaryConfig.maxTextLength}) => fitText(text, (base * _input.share).round());
+
+  /// The text before and after a selection that is sent along with it.
+  int get aroundChars => (700 * _input.share).round();
+
+  /// Whether [e] says the request was too large for the service (HTTP 413, or a limit of tokens per minute or of the context).
+  static bool tooLarge(Object e) => RegExp(r'\b413\b|too large|too long|tokens per minute|\bTPM\b|context.{0,12}(length|window)|maximum context|reduce the length', caseSensitive: false).hasMatch('$e');
+
+  /// Runs [run] with the text as it is; when the service refuses it as too large, once more with half of it (and none of the background).
+  Future<String> _shrinking(String text, String context, Future<String> Function(String text, String context) run) async {
+    final t = fit(text);
+    try {
+      return await run(t, context);
+    } catch (e) {
+      if (!tooLarge(e) || t.length < 600) rethrow;
+      return run(fitText(t, t.length ~/ 2), '');
+    }
   }
 
   Future<void> chooseProvider(String id) async {
@@ -84,7 +119,7 @@ class AiService extends ChangeNotifier {
   }) {
     final p = provider;
     if (p == null) throw StateError(tr('No AI provider is set up.'));
-    return _whole(p, _summary.promptFor(text), maxTokens, onPartial, cancel);
+    return _shrinking(text, '', (t, _) => _whole(p, _summary.promptFor(t), maxTokens, onPartial, cancel));
   }
 
   /// The answer to [prompt] that does not stop in the middle: one that ran into its limit is asked for again with room for twice as
@@ -104,7 +139,9 @@ class AiService extends ChangeNotifier {
   /// How much text (characters) the chosen provider should be given at once.
   int get contextChars {
     final p = provider;
-    return p is ContextSized ? (p as ContextSized).contextChars : 6000;
+    final room = p is ContextSized ? (p as ContextSized).contextChars : 6000;
+    // (a model that takes little anyway is not cut further, except in Compact: the setting is for services that take far more than a question needs)
+    return _input == AiInputSize.compact ? (room * _input.share).round().clamp(1500, math.max(1500, room)) : math.max(math.min(room, 6000), (room * _input.share).round());
   }
 
   /// How long an answer of the assistant may be (tokens): a service in the cloud writes a summary of a long note whole, a model on the
@@ -169,7 +206,7 @@ class AiService extends ChangeNotifier {
     int maxTokens = 600,
     String context = '',
   }) =>
-      _whole(_need(), template(AiTask.explain).promptFor(text, context: context), maxTokens, onPartial, cancel);
+      _shrinking(text, context, (t, c) => _whole(_need(), template(AiTask.explain).promptFor(t, context: c), maxTokens, onPartial, cancel));
 
   /// The answer to [question] about [text].
   Future<String> ask(
@@ -180,7 +217,7 @@ class AiService extends ChangeNotifier {
     int maxTokens = 600,
     String context = '',
   }) =>
-      _whole(_need(), template(AiTask.ask).promptFor(text, question: question, context: context), maxTokens, onPartial, cancel);
+      _shrinking(text, context, (t, c) => _whole(_need(), template(AiTask.ask).promptFor(t, question: question, context: c), maxTokens, onPartial, cancel));
 
   /// The answer to a prompt that is not one of the usual tasks (what the extension maker asks for).
   Future<String> generate(
@@ -226,4 +263,28 @@ class AiService extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+
+/// How much of the user's text goes to the AI at once: a smaller share is faster, cheaper and stays under the limits of free services.
+enum AiInputSize {
+  compact(0.25, 'Compact', 'Only what is needed: a short selection with a little around it, a few passages for the assistant.'),
+  balanced(0.5, 'Balanced', 'Enough for most questions (the default).'),
+  full(1, 'Full', 'As much as the model can take. Slower, and a free service may refuse it as too large.');
+
+  const AiInputSize(this.share, this.label, this.help);
+
+  /// The share of the usual amount that is sent.
+  final double share;
+  final String label, help;
+
+  static AiInputSize byName(Object? name) => values.where((v) => v.name == name).firstOrNull ?? balanced;
+}
+
+/// [text] in at most [max] characters: the start and the end, with the middle left out (a long text says what it is about at both ends).
+String fitText(String text, int max) {
+  final t = text.trim();
+  if (t.length <= max || max < 200) return t.length <= max ? t : t.substring(0, max);
+  final head = (max * 0.6).round(), tail = max - head;
+  return '${t.substring(0, head).trimRight()}\n[...]\n${t.substring(t.length - tail).trimLeft()}';
 }

@@ -280,7 +280,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
   }) {
     final ai = widget.ai;
     if (ai == null || !ai.canSummarize || !hasWords(selected)) return const [];
-    final background = aiContextFor(title: noteTitle, around: around, start: start, end: end);
+    final background = aiContextFor(title: noteTitle, around: around, start: start, end: end, reach: ai.aroundChars);
     ContextMenuButtonItem item(String label, AiTask? task) => ContextMenuButtonItem(
           label: label,
           onPressed: () async {

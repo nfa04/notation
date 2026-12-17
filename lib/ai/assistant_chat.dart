@@ -996,10 +996,14 @@ class AssistantChat extends ChangeNotifier {
     }
     var room = ai.contextChars ~/ 4;
     final turns = <AiTurn>[];
-    final recent = pairs.reversed.take(_historyMessages ~/ 2).toList();
+    // (the share of the history that is kept follows the setting for how much text is sent; the last exchange stays whole, the ones
+    // before it shrink to their first lines: a follow-up refers to what was just said, not to what was said ten turns ago)
+    final recent = pairs.reversed.take((_historyMessages * ai.inputSize.share).round().clamp(2, _historyMessages ~/ 2)).toList();
     for (var i = 0; i < recent.length; i++) {
-      final (q, a, imgs) = recent[i];
-      final long = math.max(_historyLength, math.min(a.length, room - q.length));
+      final (q0, a, imgs) = recent[i];
+      final old = i >= 2;
+      final q = old && q0.length > 300 ? '${q0.substring(0, 300)}...' : q0;
+      final long = old ? math.min(a.length, (_historyLength * ai.inputSize.share).round().clamp(250, 700)) : math.max(_historyLength, math.min(a.length, room - q.length));
       final said = a.length > long ? '${a.substring(0, long)}...' : a;
       room -= q.length + said.length;
       final carried = i == 0 && includeLastUserImages && imgs.isNotEmpty ? imgs.take(2).toList() : const <AiImage>[];

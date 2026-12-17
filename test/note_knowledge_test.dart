@@ -473,7 +473,7 @@ void main() {
           const AiToolReply('', [AiToolCall('r2', 'notes_search', {'query': 'lorem ipsum'})]),
           const AiToolReply('Enough.'),
         ];
-      final chat = chatWith(model, knowledge, api);
+      final chat = AssistantChat(ai: AiService(providers: [model])..setInputSize(AiInputSize.full), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll});
       await chat.ask('Read the long note to me');
       final results = [for (final t in model.prompts.last.history) if (t.resultOf != null) t.text];
       expect(results, hasLength(3));

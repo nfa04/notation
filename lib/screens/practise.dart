@@ -39,6 +39,14 @@ Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, 
     ),
   );
   if (quiz != true || !context.mounted) return;
+  await quizUnit(context, planner: planner, plan: plan, unit: unit, cards: cards);
+}
+
+/// Runs the quiz of one part at once (no cards first): the one kept for it, or one made now from its summary, cards and graph facts.
+Future<void> quizUnit(BuildContext context, {required StudyPlanner planner, required StudyPlanEntry plan, required StudyUnit unit, CardRepository? cards}) async {
+  final key = quizKeyOf(plan.id, unit.id);
+  final kept = await planner.facts?.kept(key) ?? false;
+  if (!context.mounted) return;
   final facts = kept ? const <StudyFact>[] : await planner.factsOf(unit, material: plan.material[unit.id]);
   if (!context.mounted) return;
   if (!kept && facts.isEmpty) {
