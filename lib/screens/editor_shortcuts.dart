@@ -104,10 +104,10 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         if (!_on(Feature.pdf) || _infinite || _isLoadingPdf) return false;
         unawaited(_exportPdf());
       case 'note.dictate':
-        if (widget.speech == null || !_on(Feature.dictate)) return false;
+        if (widget.speech == null || !_on(Feature.audio)) return false;
         unawaited(_dictate());
       case 'note.readAloud':
-        if (widget.readAloud == null || !_on(Feature.readAloud)) return false;
+        if (widget.readAloud == null || !_on(Feature.audio)) return false;
         unawaited(_readAloud());
       case 'note.translate':
         if (widget.ai == null || !_on(Feature.translate)) return false;
@@ -163,7 +163,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         if (!_canMakeVocabulary) return false;
         unawaited(_makeVocabularyCards());
       case 'tool.straighten':
-        if (!_on(Feature.straighten)) return false;
+        if (!_on(Feature.shapes)) return false;
         setState(() => _straighten = !_straighten);
         widget.repository.settings.set('straighten_lines', _straighten ? '1' : '0');
       case 'tool.plot':

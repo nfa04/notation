@@ -5,7 +5,7 @@ extension _EditorAlign on _FixedPageNoteEditorState {
   /// How far [moving] (the box of what is dragged, on [page]) is to be nudged so that it lines up with something, and the lines for the
   /// page to show meanwhile. Holding Alt, or the feature being off, moves it freely. [exclude] is what is being moved (it does not line up with itself).
   Offset _alignMoved(int page, Rect moving, {required Set<Object> exclude}) {
-    if (!_on(Feature.alignLines) || HardwareKeyboard.instance.isAltPressed) {
+    if (!_on(Feature.arrange) || HardwareKeyboard.instance.isAltPressed) {
       _alignLines = const [];
       return Offset.zero;
     }

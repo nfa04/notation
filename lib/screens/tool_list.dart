@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import 'advanced_section.dart';
 
 /// Every tool of the app with a switch, in groups. [selected] says which are on; [onChanged] is told of a change.
 class ToolList extends StatelessWidget {
@@ -11,16 +12,21 @@ class ToolList extends StatelessWidget {
 
   const ToolList({super.key, required this.selected, required this.onChanged});
 
+  /// The tools whose switch is shown only while the advanced settings are (they stay on or off as they are, and a use still switches
+  /// them on).
+  static const advancedOnly = {Feature.symmetry, Feature.freeTransform, Feature.pathText, Feature.ideas, Feature.stabiliser};
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final advanced = AdvancedScope.shown(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final group in FeatureGroup.values) ...[
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 4),
           child: Text(group.title, style: TextStyle(fontWeight: FontWeight.bold, color: scheme.primary)),
         ),
-        for (final f in Feature.values.where((f) => f.group == group))
+        for (final f in Feature.values.where((f) => f.group == group && (advanced || !advancedOnly.contains(f))))
           SwitchListTile.adaptive(
             key: ValueKey('tool-${f.name}'),
             contentPadding: EdgeInsets.zero,

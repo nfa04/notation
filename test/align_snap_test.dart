@@ -191,7 +191,7 @@ void main() {
         (k, v) async => store[k] = v,
       );
       await features.apply(
-        {...FeaturePresets.everything}..remove(Feature.alignLines),
+        {...FeaturePresets.everything}..remove(Feature.arrange),
       );
       await pull(tester, features: features, snaps: false);
     });

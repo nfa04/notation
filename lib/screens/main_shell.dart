@@ -178,7 +178,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           repository: _app.repository,
           cards: _cardsOn ? _app.cards : null,
           handwriting: _aiOn && _f(Feature.handwriting) ? _app.handwriting : null,
-          math: _aiOn && _f(Feature.mathInk) ? _app.math : null,
+          math: _aiOn && _f(Feature.checkMaths) ? _app.math : null,
           onOpenNote: (id) => _go(index: 3, note: id),
           onOpenLearning: _learnOn ? () => _go(index: 10) : null,
         );
@@ -2108,7 +2108,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
                   return fromCloud || await (_app.collab?.nativeShares?.refreshNote(noteId, allow: allow) ?? Future.value(false));
                 },
           handwriting: _aiOn && _f(Feature.handwriting) ? _app.handwriting : null,
-          math: _aiOn && _f(Feature.mathInk) ? _app.math : null,
+          math: _aiOn && _f(Feature.checkMaths) ? _app.math : null,
           onOpenNote: (other) => _go(note: other),
           onOpenBeside: _maxPanes < 2 ? null : _openBeside,
           splitBelow: _stacked,

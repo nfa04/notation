@@ -110,7 +110,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   List<Widget> _toolbarButtons(BuildContext context, {bool bottom = false}) {
     final sections = <String, List<Widget>>{
       'more': [
-      if (!_infinite && _on(Feature.flipbook)) _flipbookButton(),
+      if (!_infinite && _on(Feature.present)) _flipbookButton(),
       if (_on(Feature.tables))
       IconButton(
         key: const ValueKey('add-truth-table'),
@@ -366,14 +366,14 @@ extension _EditorLayout on _FixedPageNoteEditorState {
 
       ],
       'tools': [
-      if (widget.speech != null && _on(Feature.dictate))
+      if (widget.speech != null && _on(Feature.audio))
         IconButton(
           key: const ValueKey('dictate'),
           tooltip: tr('Dictate: write down what is said'),
           icon: const Icon(Symbols.mic_none, size: 20),
           onPressed: _dictate,
         ),
-      if (widget.readAloud != null && _on(Feature.readAloud))
+      if (widget.readAloud != null && _on(Feature.audio))
         ListenableBuilder(
           listenable: widget.readAloud!,
           builder: (context, _) => IconButton(

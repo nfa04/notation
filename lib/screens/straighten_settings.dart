@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 
 import '../data/note_repository.dart';
+import '../features/feature.dart';
 import '../l10n/text.dart';
 import '../models/straighten.dart';
 
@@ -17,6 +18,7 @@ class StraightenSettings extends StatefulWidget {
 
 class _StraightenSettingsState extends State<StraightenSettings> {
   double _looseness = 1;
+  bool _on = true;
 
   @override
   void initState() {
@@ -24,14 +26,26 @@ class _StraightenSettingsState extends State<StraightenSettings> {
     widget.repository.settings.get(straightenStrengthSetting).then((v) {
       if (mounted) setState(() => _looseness = straightenLooseness(v));
     });
+    widget.repository.settings.get(FeatureSettings.straightenSetting).then((v) {
+      if (mounted) setState(() => _on = v != '0');
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Line and shape correction'),
-      const SizedBox(height: 4),
+      SwitchListTile.adaptive(
+        key: const ValueKey('straighten-on'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Line and shape correction'),
+        subtitle: Text('Straighten lines drawn nearly straight and turn drawings close to a shape into that shape. Also a button in the drawing bar.', style: muted),
+        value: _on,
+        onChanged: (v) {
+          setState(() => _on = v);
+          widget.repository.settings.set(FeatureSettings.straightenSetting, v ? '1' : '0');
+        },
+      ),
       Text('How close to straight a line, or to a rectangle, ellipse, triangle or diamond a drawing, must be before it is corrected. Applies to notes opened after the change.', style: muted),
       Slider.adaptive(
         key: const ValueKey('straighten-strength'),

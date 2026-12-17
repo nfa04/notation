@@ -9,6 +9,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/features/feature.dart';
 import 'package:notes/features/toolbar_profiles.dart';
 import 'package:notes/profile/user_profile.dart';
+import 'package:notes/screens/tool_list.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/intro_screen.dart';
 import 'package:notes/screens/main_shell.dart';
@@ -98,7 +99,7 @@ void main() {
       expect(profile.authorship.current, '${profile.id}:Sokrates');
       expect(features.on(Feature.solve), isTrue);
       expect(features.on(Feature.lookup), isFalse);
-      expect(features.on(Feature.mathInk), isFalse);
+      expect(features.on(Feature.checkMaths), isFalse);
       expect(features.on(Feature.assistant), isTrue);
       expect(features.areas, {UseArea.humanities, UseArea.languages});
     });
@@ -203,8 +204,14 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: SettingsScreen(theme: AppTheme.inMemory(), profile: profile, features: features)));
       await tester.tap(find.byKey(const ValueKey('settings-tab-Tools and writing')));
       await tester.pumpAndSettle();
-      expect(find.byType(SwitchListTile).evaluate().length, greaterThanOrEqualTo(Feature.values.length));
+      expect(find.byType(SwitchListTile).evaluate().length, greaterThanOrEqualTo(Feature.values.length - ToolList.advancedOnly.length));
       for (final f in Feature.values) {
+        expect(find.byKey(ValueKey('tool-${f.name}')), ToolList.advancedOnly.contains(f) ? findsNothing : findsOneWidget, reason: f.name);
+      }
+      // (the rarely wanted tools have their switch with the advanced settings)
+      await tester.tap(find.byKey(const ValueKey('settings-advanced')));
+      await tester.pumpAndSettle();
+      for (final f in ToolList.advancedOnly) {
         expect(find.byKey(ValueKey('tool-${f.name}')), findsOneWidget, reason: f.name);
       }
       final all = tester.widget<FilledButton>(find.byKey(const ValueKey('tools-all')));

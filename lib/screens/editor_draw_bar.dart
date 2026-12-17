@@ -780,12 +780,12 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           tooltip: tr('Clear the drawings and highlights on this page'),
           onPressed: _clearPage,
         ),
-        if (_on(Feature.flipbook) && !_infinite) 'onion': _onionButton(),
+        if (_on(Feature.present) && !_infinite) 'onion': _onionButton(),
         if (!_infinite) 'zoom-box': _zoomBoxButton(),
         if (_on(Feature.guides)) 'guides': _guidesButton(),
         if (_on(Feature.stabiliser)) 'stabiliser': _stabiliserButton(),
         if (_on(Feature.symmetry)) 'symmetry': _symmetryButton(),
-        if (_on(Feature.straighten))
+        if (_on(Feature.shapes))
           'straighten': IconButton.filledTonal(
             key: const ValueKey('straighten-toggle'),
             isSelected: _straighten,

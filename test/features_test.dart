@@ -27,7 +27,7 @@ void main() {
     test('no uses: the basics; a use adds its tools to them', () {
       expect(FeaturePresets.forAreas(const []), FeaturePresets.basics);
       final maths = FeaturePresets.forAreas({UseArea.maths});
-      expect(maths, containsAll([...FeaturePresets.basics, Feature.solve, Feature.plots, Feature.mathInk]));
+      expect(maths, containsAll([...FeaturePresets.basics, Feature.solve, Feature.plots, Feature.checkMaths]));
       expect(FeaturePresets.forAreas({UseArea.maths, UseArea.together}), containsAll(maths));
       // (working together is everybody's: a device without it takes no part in the live sessions of the person's own devices)
       expect(maths, contains(Feature.live));
@@ -125,7 +125,7 @@ void main() {
       final f = FeatureSettings(store.read, store.write);
       await f.load();
       // (citations, diagrams, the creative tools and the buttons of the note came after such a list was saved, so the person never chose against them)
-      expect(f.enabled, {Feature.tables, Feature.citations, Feature.diagrams, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.flipbook, Feature.ideas, Feature.exportImages, Feature.alignLines, Feature.favorites, Feature.lock, Feature.reminders, Feature.outline, Feature.echoes, Feature.present, Feature.audio, Feature.translate, Feature.dictate, Feature.readAloud, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.neaten});
+      expect(f.enabled, {Feature.tables, Feature.citations, Feature.diagrams, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.ideas, Feature.exportImages, Feature.favorites, Feature.lock, Feature.reminders, Feature.outline, Feature.echoes, Feature.present, Feature.audio, Feature.translate, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.neaten});
       store.values[FeatureSettings.enabledKey] = 'not json';
       final g = FeatureSettings(store.read, store.write);
       await g.load();

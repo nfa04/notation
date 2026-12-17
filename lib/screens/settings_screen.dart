@@ -323,7 +323,7 @@ class SettingsScreen extends StatelessWidget {
             if (history != null) ...[const SizedBox(height: 28), AdvancedSection(label: 'Room for earlier versions', children: [const SizedBox(height: 8), HistorySettings(history: history!)])],
             const SizedBox(height: 28),
           ],
-          if (repository != null && (features?.on(Feature.straighten) ?? true)) ...[
+          if (repository != null && (features?.on(Feature.shapes) ?? true)) ...[
             StraightenSettings(repository: repository!),
             const SizedBox(height: 28),
           ],
@@ -356,7 +356,7 @@ class SettingsScreen extends StatelessWidget {
               DeviceSetupCard(settings: repository!.settings, handwriting: handwriting, math: math, prepare: _precompile),
             if (aiSwitch != null) _AiSwitchCard(aiSwitch: aiSwitch!),
             if (handwriting != null && _tool(Feature.handwriting)) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
-            if (math != null && (_tool(Feature.mathInk) || _tool(Feature.checkMaths))) _MathSettings(service: math!),
+            if (math != null && _tool(Feature.checkMaths)) _MathSettings(service: math!),
             if (ocr != null && (_tool(Feature.images) || _tool(Feature.handwriting))) _OcrSettings(service: ocr!),
             if (subject != null && (features?.on(Feature.pictureEdit) ?? true))
               _ModelSettings(
@@ -375,7 +375,7 @@ class SettingsScreen extends StatelessWidget {
                     'it is loaded only while it works. It needs a fair amount of memory while it does.',
               ),]),
             if (embeddings != null) _EmbeddingSettings(service: embeddings!),
-            if (speech != null && _tool(Feature.dictate)) _SpeechSettings(service: speech!),
+            if (speech != null && _tool(Feature.audio)) _SpeechSettings(service: speech!),
             if (_otherModels().isNotEmpty)
               ExpansionTile(
                 key: const ValueKey('other-models'),
@@ -492,9 +492,9 @@ class SettingsScreen extends StatelessWidget {
   /// The settings of the models whose tools are switched off: shown under "Other models", so that the page holds what is in use.
   List<Widget> _otherModels() => [
         if (handwriting != null && !_tool(Feature.handwriting)) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
-        if (math != null && !(_tool(Feature.mathInk) || _tool(Feature.checkMaths))) _MathSettings(service: math!),
+        if (math != null && !_tool(Feature.checkMaths)) _MathSettings(service: math!),
         if (ocr != null && !(_tool(Feature.images) || _tool(Feature.handwriting))) _OcrSettings(service: ocr!),
-        if (speech != null && !_tool(Feature.dictate)) _SpeechSettings(service: speech!),
+        if (speech != null && !_tool(Feature.audio)) _SpeechSettings(service: speech!),
       ];
 
   /// The models that are downloaded files (the sizes of the summary model count with the provider that has them).

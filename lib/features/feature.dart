@@ -23,9 +23,8 @@ enum FeatureGroup {
 enum Feature {
   highlighter(FeatureGroup.writing, 'Highlighter', 'A see-through marker for the drawing bar.', Symbols.border_color),
   roller(FeatureGroup.writing, 'Roller pen', 'A paint roller for the drawing bar: a wide band with streaks.', Symbols.format_paint),
-  shapes(FeatureGroup.writing, 'Shapes', 'Lines, arrows, rectangles and ellipses drawn with the pen.', Symbols.crop_square),
+  shapes(FeatureGroup.writing, 'Shapes', 'Lines, arrows, rectangles and ellipses drawn with the pen. Lines drawn nearly straight are straightened, and drawings very close to a rectangle, ellipse, triangle or diamond become that shape (straightening has its own switch in the drawing bar and the settings).', Symbols.crop_square),
   lasso(FeatureGroup.writing, 'Lasso', 'Select, move, copy and delete drawings, text boxes and pictures by drawing around them.', Symbols.gesture),
-  straighten(FeatureGroup.writing, 'Straight lines and shapes', 'Lines drawn nearly straight are straightened, and drawings very close to a rectangle, ellipse, triangle or diamond become that shape.', Symbols.show_chart),
   images(FeatureGroup.writing, 'Pictures', 'Put pictures on a page.', Symbols.add_photo_alternate),
   themeImages(FeatureGroup.writing, 'Theme images', 'A picture at the top of a note, a folder or a day of the calendar.', Symbols.wallpaper),
   spelling(FeatureGroup.writing, 'Spell checking', 'Underlines misspelled words in text boxes, the written document and (once read) handwriting, with suggestions. Needs a dictionary from the settings.', Symbols.spellcheck),
@@ -34,13 +33,11 @@ enum Feature {
 
   brushes(FeatureGroup.creative, 'More brushes', 'Pencil, fountain pen, calligraphy nib, marker, charcoal, airbrush and watercolour for the drawing bar.', Symbols.brush),
   guides(FeatureGroup.creative, 'Guides and rulers', 'Overlays for composition (thirds, golden ratio, grid) and perspective, and a ruler or set square that the lines you draw along it follow.', Symbols.straighten),
-  flipbook(FeatureGroup.creative, 'Flipbook', 'Play the pages of a note one after the other like the frames of an animation, round and round, at a speed you choose; while drawing, the pages before and after can show through faintly (onion skin).', Symbols.movie_filter),
-  ideas(FeatureGroup.creative, 'Ideas from the assistant', 'Ask the assistant for a colour palette for a mood or subject, or for ideas to start from: a drawing, a character, a story, a song, a design. Needs the assistant.', Symbols.lightbulb_outline),
+    ideas(FeatureGroup.creative, 'Ideas from the assistant', 'Ask the assistant for a colour palette for a mood or subject, or for ideas to start from: a drawing, a character, a story, a song, a design. Needs the assistant.', Symbols.lightbulb_outline),
   pathText(FeatureGroup.creative, 'Text on lines and shapes', 'Write words along a line, a curve or round a shape, or inside a shape. The text belongs to the drawing and goes where it goes.', Symbols.text_rotation_angleup),
-  alignLines(FeatureGroup.creative, 'Alignment lines', 'Lines that show where a text box, picture or shape you are moving lines up with the others on the page (or the middle and edges of the page), and let it fall into place. Hold Alt to move freely.', Symbols.align_horizontal_center),
   exportImages(FeatureGroup.creative, 'Export as pictures', 'Save the pages of a note as pictures (PNG) in a size for the web, a screen, print, a post, a slide or a story, with the background left out if you like.', Symbols.image),
   stamps(FeatureGroup.creative, 'Stamp library', 'Keep drawings (a symbol, a logo, a flourish) as stamps and put them on any page again.', Symbols.approval),
-  arrange(FeatureGroup.creative, 'Align, distribute and group', 'Line up several selected drawings, text boxes and pictures along an edge or their middle, space them evenly, or group them so that they are selected, moved and copied together.', Symbols.align_horizontal_left),
+  arrange(FeatureGroup.creative, 'Align, distribute and group', 'Line up several selected drawings, text boxes and pictures along an edge or their middle, space them evenly, or group them so that they are selected, moved and copied together. Lines show where what you move lines up with the others on the page (hold Alt to move freely).', Symbols.align_horizontal_left),
   pictureEdit(FeatureGroup.creative, 'Picture editing', 'Crop, turn, adjust the colours of, filter, and take the background out of a picture on a page.', Symbols.tune),
   layers(FeatureGroup.creative, 'Layers', 'Draw on layers that can be hidden, locked, reordered and made see-through, and move drawings between them.', Symbols.layers),
   symmetry(FeatureGroup.creative, 'Symmetry drawing', 'Draw with a mirror or around a centre: what you draw is repeated on the other side or in turns (mandalas, patterns).', Symbols.flip),
@@ -55,8 +52,7 @@ enum Feature {
 
   solve(FeatureGroup.maths, 'Calculate and solve', 'Calculate, solve, differentiate and integrate in text.', Symbols.functions),
   plots(FeatureGroup.maths, 'Plots', 'Graphs of functions, and empty plots to draw into.', Symbols.auto_graph),
-  checkMaths(FeatureGroup.maths, 'Check my maths', 'Marks the maths you write as right or wrong, line by line, a moment after you wrote it, and gives the result of a line that ends with =. Needs the formula model from the settings.', Symbols.rule),
-  mathInk(FeatureGroup.maths, 'Handwritten formulas', 'Turn a handwritten formula into LaTeX (needs the model from the settings).', Symbols.draw),
+  checkMaths(FeatureGroup.maths, 'Handwritten maths', 'Marks the maths you write as right or wrong, line by line, a moment after you wrote it, gives the result of a line that ends with =, and turns a handwritten formula into LaTeX. Needs the formula model from the settings.', Symbols.rule),
 
   pdf(FeatureGroup.reading, 'PDF', 'Import a PDF to write on, and export a note as a PDF.', Symbols.picture_as_pdf),
   citations(FeatureGroup.reading, 'Citations', 'Keep the papers and books you read, quote them in a note with [@key] and have the sources listed in the style you need (APA, MLA, Chicago, Harvard, IEEE).', Symbols.format_quote),
@@ -67,11 +63,9 @@ enum Feature {
   reminders(FeatureGroup.note, 'Reminders', 'Be reminded about a note at a time you choose.', Symbols.add_alert),
   echoes(FeatureGroup.note, 'Notes that say the same', 'While you write, a small note names the other notes that have facts about the same things (from the facts of the graph view), to open them.', Symbols.hub),
   outline(FeatureGroup.note, 'Outline and bookmarks', 'The outline of a note, bookmarks on its pages and the links to other notes.', Symbols.format_list_bulleted),
-  present(FeatureGroup.note, 'Presenting', 'Show the pages of a note full screen, one after the other, like slides.', Symbols.slideshow),
-  audio(FeatureGroup.note, 'Sounds', 'Keep sounds with a note and play them, and have a note read into a sound file.', Symbols.headphones),
+  present(FeatureGroup.note, 'Play pages', 'Show the pages of a note full screen, like slides, or play them round and round like an animation, at a speed you choose; while drawing, the pages before and after can show through faintly (onion skin).', Symbols.slideshow),
+  audio(FeatureGroup.note, 'Sound', 'Keep sounds with a note and play them, record while you write, write down what is said (dictation needs the speech model from the settings) and have a note read aloud (needs a voice from the settings).', Symbols.headphones),
   translate(FeatureGroup.note, 'Translate a note', 'Translate the whole note into another language with the assistant.', Symbols.translate),
-  dictate(FeatureGroup.note, 'Dictation', 'Write down what is said (needs the speech model from the settings).', Symbols.mic_none),
-  readAloud(FeatureGroup.note, 'Read aloud', 'Have the note read to you (needs a voice from the settings).', Symbols.volume_up),
 
   handwriting(FeatureGroup.ai, 'Handwriting to text', 'Turn handwriting into text (needs the model from the settings).', Symbols.text_snippet),
   assistant(FeatureGroup.ai, 'Assistant', 'Ask questions about a document and have it summarised.', Symbols.auto_awesome),
@@ -90,8 +84,15 @@ enum Feature {
 
   const Feature(this.group, this.title, this.description, this.icon);
 
-  /// The tool [id] names, null for one this version does not know.
-  static Feature? byId(String id) => values.where((f) => f.name == id).firstOrNull;
+  /// The tools that were merged into another: the old id and the tool it is part of now. (A list saved with an old id has the merged
+  /// tool on if any of its parts was.)
+  static const _alias = {'straighten': shapes, 'alignLines': arrange, 'mathInk': checkMaths, 'dictate': audio, 'readAloud': audio, 'flipbook': present};
+
+  /// Whether [id] is the id of a tool that no longer exists on its own.
+  static bool isMerged(String id) => _alias.containsKey(id);
+
+  /// The tool [id] names (the one a merged tool is part of now), null for one this version does not know.
+  static Feature? byId(String id) => values.where((f) => f.name == id).firstOrNull ?? _alias[id];
 }
 
 /// What a person uses the app for, which decides what is switched on to begin with.
@@ -144,15 +145,15 @@ enum UseArea {
 
   /// The tools this use adds to the ones everybody gets ([FeaturePresets.basics]).
   Set<Feature> get features => switch (this) {
-        UseArea.maths => {Feature.solve, Feature.plots, Feature.mathInk, Feature.checkMaths, Feature.handwriting, Feature.tables, Feature.shapes, Feature.straighten},
-        UseArea.sciences => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.shapes, Feature.straighten, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.plots, Feature.solve, Feature.echoes, Feature.present},
-        UseArea.computing => {Feature.diagrams, Feature.tables, Feature.shapes, Feature.straighten, Feature.automations, Feature.lookup, Feature.assistant, Feature.noteFiles},
-        UseArea.humanities => {Feature.studyTape, Feature.diagrams, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.readAloud, Feature.outline, Feature.echoes},
-        UseArea.languages => {Feature.vocabulary, Feature.studyTape, Feature.lookup, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.neaten, Feature.translate, Feature.readAloud, Feature.dictate},
+        UseArea.maths => {Feature.solve, Feature.plots, Feature.checkMaths, Feature.handwriting, Feature.tables, Feature.shapes},
+        UseArea.sciences => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.shapes, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.plots, Feature.solve, Feature.echoes, Feature.present},
+        UseArea.computing => {Feature.diagrams, Feature.tables, Feature.shapes, Feature.automations, Feature.lookup, Feature.assistant, Feature.noteFiles},
+        UseArea.humanities => {Feature.studyTape, Feature.diagrams, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.audio, Feature.outline, Feature.echoes},
+        UseArea.languages => {Feature.vocabulary, Feature.studyTape, Feature.lookup, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.neaten, Feature.translate, Feature.audio},
         UseArea.society => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.automations, Feature.present, Feature.outline},
-        UseArea.arts => {Feature.diagrams, Feature.shapes, Feature.straighten, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.flipbook, Feature.ideas, Feature.exportImages, Feature.pathText, Feature.alignLines, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.roller, Feature.present},
+        UseArea.arts => {Feature.diagrams, Feature.shapes, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.ideas, Feature.exportImages, Feature.pathText, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.roller, Feature.present},
         UseArea.together => {Feature.live, Feature.history, Feature.noteFiles, Feature.present},
-        UseArea.everyday => {Feature.shapes, Feature.tables, Feature.straighten, Feature.handwriting, Feature.audio, Feature.dictate, Feature.lock, Feature.outline, Feature.noteFiles},
+        UseArea.everyday => {Feature.shapes, Feature.tables, Feature.handwriting, Feature.audio, Feature.lock, Feature.outline, Feature.noteFiles},
       };
 }
 
@@ -181,9 +182,12 @@ class FeatureSettings extends ChangeNotifier {
   static const areasKey = 'features_areas';
   static const knownKey = 'features_known';
 
+  /// The setting that says whether lines and shapes drawn with the pen are straightened ('0': not; the button of the drawing bar).
+  static const straightenSetting = 'straighten_lines';
+
   /// The tools that came after the lists of tools were first saved. A list saved without a record of what it knew leaves these on
   /// (a new tool is there for a person who never chose against it).
-  static const _added = {Feature.citations, Feature.diagrams, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.flipbook, Feature.ideas, Feature.exportImages, Feature.alignLines, Feature.favorites, Feature.lock, Feature.reminders, Feature.outline, Feature.echoes, Feature.present, Feature.audio, Feature.translate, Feature.dictate, Feature.readAloud, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.neaten};
+  static const _added = {Feature.citations, Feature.diagrams, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.ideas, Feature.exportImages, Feature.favorites, Feature.lock, Feature.reminders, Feature.outline, Feature.echoes, Feature.present, Feature.audio, Feature.translate, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.neaten};
 
   /// Tools that belong to one use and are not switched on for everybody when they come after a list was saved (a person who chose
   /// other uses does not get them; one who has every tool does).
@@ -221,19 +225,31 @@ class FeatureSettings extends ChangeNotifier {
   Future<void> load() async {
     final text = await _read(enabledKey);
     _chosen = text != null;
+    // a list saved by a version with tools that are merged now: written again without their old ids
+    var migrate = false;
     if (text != null) {
       try {
-        _enabled = {for (final id in jsonDecode(text) as List) ?Feature.byId(id as String)};
+        final ids = [for (final id in jsonDecode(text) as List) id as String];
+        _enabled = {for (final id in ids) ?Feature.byId(id)};
         // tools the saved list did not know of are on
         final known = await _read(knownKey);
-        final knew = known == null ? {for (final f in Feature.values) if (!_added.contains(f)) f} : {for (final id in jsonDecode(known) as List) ?Feature.byId(id as String)};
+        final knownIds = known == null ? null : [for (final id in jsonDecode(known) as List) id as String];
+        final knew = knownIds == null ? {for (final f in Feature.values) if (!_added.contains(f)) f} : {for (final id in knownIds) ?Feature.byId(id)};
         final saved = await _read(areasKey);
         final chosen = {for (final id in (saved == null ? const [] : jsonDecode(saved) as List)) ...UseArea.values.where((a) => a.name == id)};
         // (a tool of one use is not added for a person who chose others; a list that has every tool the app knew has it)
         final everything = Feature.values.where((f) => knew.contains(f)).every(_enabled.contains);
         _enabled = {for (final f in _enabled) f, for (final f in Feature.values) if (!knew.contains(f) && (!_ofUse.containsKey(f) || everything || chosen.contains(_ofUse[f]))) f};
+        // straightening was a tool of its own: Shapes on and Straight lines off keeps straightening off, with the setting that says so
+        final hadStraighten = knownIds == null || knownIds.contains('straighten');
+        if (hadStraighten && ids.contains('shapes') && !ids.contains('straighten')) {
+          await _write(straightenSetting, '0');
+          migrate = true;
+        }
+        migrate = migrate || ids.any(Feature.isMerged) || (knownIds?.any(Feature.isMerged) ?? false);
       } catch (_) {
         _enabled = FeaturePresets.everything;
+        migrate = false;
       }
     }
     final areas = await _read(areasKey);
@@ -244,6 +260,7 @@ class FeatureSettings extends ChangeNotifier {
         _areas = {};
       }
     }
+    if (migrate) await _save();
     notifyListeners();
   }
 

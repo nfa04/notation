@@ -917,7 +917,7 @@ IntroSmart? _introSmart(AppServices services) {
         description: 'Reads handwritten formulas and marks your working line by line.',
         icon: Symbols.rule,
         service: services.math!,
-        wantedFor: const {Feature.mathInk, Feature.checkMaths},
+        wantedFor: const {Feature.checkMaths},
       ),
     // (the model the assistant really uses: the chat model on the device, not the small one that titles tasks)
     if (chat != null)

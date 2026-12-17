@@ -7,7 +7,7 @@ part of 'fixed_page_note_editor.dart';
 extension _EditorMathCheck on _FixedPageNoteEditorState {
   /// Starts or stops checking to match the tool being on and the readers being there.
   void _syncMathCheck() {
-    final want = _on(Feature.checkMaths) && _on(Feature.mathInk) && widget.math != null;
+    final want = _on(Feature.checkMaths) && widget.math != null;
     if (want == _checkOn) {
       if (want) _startInk();
       return;

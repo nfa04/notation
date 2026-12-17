@@ -6,7 +6,7 @@ extension _EditorOnionSkin on _FixedPageNoteEditorState {
   static const _backColor = Color(0xFFE53935), _nextColor = Color(0xFF43A047);
   static const _backOpacity = [0.30, 0.18, 0.10];
 
-  bool get _onionOn => _mode == CanvasInteractionMode.draw && !_infinite && _on(Feature.flipbook) && (_onionBack > 0 || _onionNext);
+  bool get _onionOn => _mode == CanvasInteractionMode.draw && !_infinite && _on(Feature.present) && (_onionBack > 0 || _onionNext);
 
   /// The ghosts over page [pageIndex], or none.
   List<Widget> _onionLayers(int pageIndex, double pageHeight) {

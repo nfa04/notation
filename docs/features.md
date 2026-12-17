@@ -180,13 +180,13 @@ forgotten. Selecting some blocks with the lasso (exactly whole blocks) and choos
 button says the result is ready. A selection that cuts a block is read as before. The readers are used one job at a
 time: a conversion that is asked for goes after the piece being read and before the next. Nothing in the note is
 changed by the reading. It needs the models from the settings, and the AI switch and the tools *Handwriting to text* /
-*Handwritten formulas* on.
+*Handwritten maths* on.
 
 The handwriting reader is **GLM-OCR** (MIT) or PaddleOCR-VL 1.5 (Apache 2.0), a choice in Settings, *Handwriting*, kept in `handwriting_reader` (GLM-OCR unless chosen otherwise). **GLM-OCR** (`lib/ink/glm_ocr*.dart`, `onnx_glm_ocr.dart`) is a vision-language model of 0.9 billion parameters that reads a whole line of ink as a picture (`renderInkForGlmOcr`: 140 pixels high, a multiple of 28 wide, cut into 14 x 14 patches in blocks of 2 x 2) and writes the text with a language model's idea of which words are likely. The app runs two ONNX networks made from it by `tool/handwriting_bench/glm_onnx/` (the vision network with 8-bit weights, 430 MB; the language model with 4-bit weights, 297 MB; plus its table of word vectors as int8 rows, 88 MB: about 815 MB to download from `huggingface.co/nfa04/glm-ocr-onnx` (the original model converted and quantised, not retrained), checked against SHA-256 sums); unlike the Paddle files the language model is given the three-part rotary positions of the picture (`glmPromptPositions`, checked against the Python of the model). On 68 lines of real handwriting (German, English and a little maths; `tool/handwriting_bench/`) it reads with a character error rate of 11 % against 31 % for PaddleOCR-VL as the app ran it; the 8-bit/4-bit files read as well as the full ones (11.2 %). The vision network is three quarters of the time (about 2.3 seconds a line on a desktop at 10 rows of patches, 1.5 at 8 and 1.0 at 6: the *Standard*, *Quick* and *Light* choices, with 10.8, 12.0 and 14.3 % error; it grows with the square of the rows). It tends to write maths as LaTeX and to turn a German word into the English one; nothing corrects that. The quantisation, speeds and every number are in `tool/handwriting_bench/README.md`. PaddleOCR-VL (`lib/ink/paddle_vl*.dart`, `onnx_paddle_vl.dart`) is a vision-language model of 0.9 billion parameters, run in ONNX Runtime from the 4-bit files of `onnx-community` (vision network 231 MB, language model 234 MB, table of embeddings 424 MB read row by row from its file, tokenizer 11 MB: about 900 MB to download, a gigabyte or two of memory while it reads). Each line of ink is drawn 112 pixels high, cut into 14 x 14 patches, and the model is asked `OCR:`; it writes the line with a language model's idea of which words are likely, which the small readers lack. On printed text set in an italic font (two lines, English and German with umlauts) it read both exactly, about 6 seconds a line on a desktop in a debug build (`integration_test/paddle_vl_onnx_test.dart`); on a tablet it will be slower. The decoder has no input for the 3-D positions the model was trained with, so the picture's tokens get plain running positions; that read fine on those lines. A line it cannot read may come out as LaTeX (`\(x^{2}\)`), and a loop it falls into is cut off.
 
 ## Checking maths
 
-The tool *Check my maths* (Maths group; off or on in the settings, on with the maths preset) marks what you write
+The tool *Handwritten maths* (Maths group, with the turning of a handwritten formula into LaTeX; it was *Check my maths* and *Handwritten formulas*; off or on in the settings, on with the maths preset) marks what you write
 as right or wrong, a little behind the pen. While it is on and the formula model is installed, the writing is read in
 the background (`lib/ink/ink_prefetcher.dart`, in rows mode: a block of several lines is cut into rows by
 `rowsOf` in `lib/ink/ink_clusters.dart`; the parts of a fraction or a power stay in their row: a bar with its numerator and denominator, also in a line of
@@ -588,7 +588,7 @@ points of this line* to see them again and pull them; the line follows when they
 was moved or resized since (even in another copy of the note) is fitted again from its box (`CurvedPath.fittedTo`); one that was changed
 some other way has lost its points.
 
-**Straight lines and shapes.** With the toggle in the drawing bar on (the default), a stroke drawn nearly straight - from about 5 mm
+**Straight lines and shapes.** (Part of the tool *Shapes*, which was a tool of its own; the toggle in the drawing bar and the switch in Settings, *Line and shape correction*, keep it on or off.) With the toggle in the drawing bar on (the default), a stroke drawn nearly straight - from about 5 mm
 on - is made straight (and exactly horizontal or vertical when it was nearly so), and a closed drawing that is very close to a rectangle,
 ellipse, triangle or diamond is replaced by that shape (`lib/models/straighten.dart`, `shape_snap.dart`). Small loops - a letter "o" -
 are left alone, and so is anything that is not clearly one of them; the replacement can be taken back like any stroke.
@@ -638,7 +638,7 @@ the arrangement and the profiles (as before); on, this device keeps its own, whi
 
 ## Creative tools
 
-Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`, `stabiliser`, `layers`, `pictureEdit`, `guides`, `arrange`, `stamps`, `flipbook`); the first six have a button in the drawing bar.
+Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`, `stabiliser`, `layers`, `pictureEdit`, `guides`, `arrange`, `stamps`); the first six have a button in the drawing bar.
 
 - **More brushes** (`lib/models/brush.dart`): pencil, fountain pen, calligraphy nib, marker and charcoal are `ParamBrush` presets (pressure,
   taper, jitter, a flat nib at an angle); the airbrush and the watercolour wash are `SoftBrush`es, the same line drawn in layers that get
@@ -736,7 +736,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   selection's tools have a menu to align them on the left, centres, right, top, middles or bottoms (of the box around all of them) and,
   with three or more, to space them evenly across or down (the outer two stay). A *thing* is a text box, a picture, or the drawings that
   lie over each other (a shape with the lines drawn over it is one thing; connectors go with what they join). One step to take back.
-- **Alignment lines while moving** (`lib/models/align_snap.dart`, `editor_align.dart`, `AlignLinesPainter`; `Feature.alignLines`, on by default): dragging a text
+- **Alignment lines while moving** (`lib/models/align_snap.dart`, `editor_align.dart`, `AlignLinesPainter`; `Feature.arrange` (*Align, distribute and group*), on by default): dragging a text
   box, picture or the selection shows a line wherever its left/middle/right or top/middle/bottom meets that of another text box, picture
   or shape on the page (or the page's edges and middle), and pulls it onto the line when it is within 6 page units. Handwriting is
   not a target (only closed, filled, curved or straight lines of at least 24 units). Hold Alt to move freely.
@@ -810,7 +810,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   perspective, skew and rotate are one perspective map (`Homography`), so straight lines stay straight; a shape that would fold is not followed.
   Changing the kind keeps what was done; the whole go is one step to take back, "start again" and "cancel" return to the lines at the start.
   Connectors, text boxes and pictures in the selection are not bent. A fill of the bucket can be selected by touching inside it (`pickedAt`).
-- **Onion skin** (`lib/painters/onion_skin.dart`, `lib/screens/editor_onion_skin.dart`; `Feature.flipbook`, paged notes only): the
+- **Onion skin** (`lib/painters/onion_skin.dart`, `lib/screens/editor_onion_skin.dart`; `Feature.present` (*Play pages*), paged notes only): the
   layers-shaped button in the drawing bar lets up to three earlier pages show through behind the lines (red, 30 / 18 / 10 %) and,
   if chosen, the next page (green, 25 %), to draw the frames of an animation that the flipbook then plays. Each ghost is the page's
   lines drawn as they are (visible layers, `paintLayered`) and taken to one colour by a `srcIn` colour filter in a `saveLayer`; it sits
@@ -824,7 +824,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   the colours of the drawing bar.
 - **Sketch and line drawing**: two more filters of the picture editor (`PictureFilter.sketch`, the grey picture dodged by its blurred
   negative; `lineDrawing`, Sobel edges, dark on white).
-- **Flipbook** (`Feature.flipbook`, the button beside *Present*): the presentation screen with the pages following each other by
+- **Flipbook** (`Feature.present`, *Play pages*, the button beside *Present*): the presentation screen with the pages following each other by
   themselves, 2 to 24 to a second, round and round; the bar has a play/stop button and the speed.
 
 ## Paper and templates for creative work
@@ -1365,7 +1365,7 @@ before keep what they had.
     read, the circles are numbered `q0`, `q1`... from the left and the dialog is where to rename them. Checked on drawings made by a program (wobbly circles, lines with
     one-stroke or two-stroke arrowheads, 40 different hands); not on real hand-drawn diagrams. Not read: circles drawn in two strokes, arrows with a head at both ends
     only as two edges, diagrams drawn from left to right as trees.
-* **Presenting** (the screen button): the pages one at a time, full screen. Arrow keys, space, a tap on the right or the left third, or a
+* **Presenting** (the screen button; the tool is *Play pages*): the pages one at a time, full screen. Arrow keys, space, a tap on the right or the left third, or a
   swipe turn the page; **L** is a laser pointer (the mouse, or a finger held down), **B** blacks the screen, **Esc** leaves. The note
   stays where it was. `lib/screens/presentation_view.dart`. Not offered for an infinite canvas.
 
@@ -1436,3 +1436,7 @@ Texts that carry values use places — `tr('Page {n}', {'n': 3})`, `trCount(n, '
 and a text missing from the table is shown in English. `test/l10n_test.dart` checks that a translation keeps
 the places of its original. To add a language: add its code to `AppLanguage.names` and `AppLanguage.supportedLocales`, and a table like
 `german.dart` to `_tables` in `language.dart`.
+
+## Merged tools
+
+To keep the list of tools short, some switches were merged; no ability went away. An older saved list that had any part on has the merged tool on (`Feature.byId`, `FeatureSettings.load`): *Straight lines and shapes* into *Shapes* (a list with Shapes on and Straight lines off leaves straightening off: the setting `straighten_lines` is written `0` once), *Alignment lines* into *Align, distribute and group*, *Handwritten formulas* into *Handwritten maths* (`checkMaths`), *Dictation* and *Read aloud* into *Sound* (`audio`), *Flipbook* into *Play pages* (`present`). The list is saved again without the old ids. In *Settings → Tools* the switches of symmetry drawing, free transform, text on lines, ideas from the assistant and the line stabiliser show only with *Show advanced settings* on; they stay as they are, and a use still switches them on.
