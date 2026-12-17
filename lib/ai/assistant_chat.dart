@@ -446,13 +446,13 @@ class AssistantChat extends ChangeNotifier {
       final prompt = answer.prompt = ai.conversePrompt(body, q, history: history, images: allImages);
       String text;
       try {
-        text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+        text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
           answer.text = partial;
           notifyListeners();
         });
       } on ImagesNotSupported {
         final fallback = answer.prompt = _stripImages(prompt);
-        text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+        text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
           answer.text = partial;
           notifyListeners();
         });
@@ -735,6 +735,7 @@ class AssistantChat extends ChangeNotifier {
             AiPrompt(system: systemFor(false), user: user, history: turns, exact: true, images: userImages),
             maxTokens: math.max(1200, ai.answerTokens),
             cancel: cancel,
+            whole: false,
             onPartial: (partial) {
               answer.text = visibleAnswer(partial);
               notifyListeners();
@@ -952,13 +953,13 @@ class AssistantChat extends ChangeNotifier {
     final prompt = answer.prompt = ai.converseNotesPrompt(given, q, history: history, images: attachedImages);
     String text;
     try {
-      text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+      text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
         answer.text = partial;
         notifyListeners();
       });
     } on ImagesNotSupported {
       final fallback = answer.prompt = _stripImages(prompt);
-      text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+      text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
         answer.text = partial;
         notifyListeners();
       });
@@ -1032,12 +1033,12 @@ class AssistantChat extends ChangeNotifier {
       );
       String more;
       try {
-        more = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+        more = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
           answer.text = _joined(before, partial);
           notifyListeners();
         });
       } on ImagesNotSupported {
-        more = await ai.generate(_stripImages(prompt), maxTokens: ai.answerTokens, cancel: cancel, onPartial: (partial) {
+        more = await ai.generate(_stripImages(prompt), maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
           answer.text = _joined(before, partial);
           notifyListeners();
         });

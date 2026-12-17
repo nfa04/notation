@@ -78,7 +78,7 @@ Future<String> runReadingAgent(
         continue;
       }
     } else {
-      reply = await ai.generate(AiPrompt(system: textSystem, user: user, history: turns, exact: true), maxTokens: maxTokens, cancel: cancel);
+      reply = await ai.generate(AiPrompt(system: textSystem, user: user, history: turns, exact: true), maxTokens: maxTokens, cancel: cancel, whole: false);
       sent = const [];
       calls = parseToolCalls(reply);
     }

@@ -219,14 +219,17 @@ class AiService extends ChangeNotifier {
   }) =>
       _shrinking(text, context, (t, c) => _whole(_need(), template(AiTask.ask).promptFor(t, question: question, context: c), maxTokens, onPartial, cancel));
 
-  /// The answer to a prompt that is not one of the usual tasks (what the extension maker asks for).
+  /// The answer to a prompt that is not one of the usual tasks (what the extension maker asks for). [whole] false: the answer as the
+  /// model gave it, cut off or not (for callers that look at [AiCancel.cutOff] themselves, such as the chat's "Continue", or need
+  /// the exact text, such as tool calls and code, where dropping the last piece would break it).
   Future<String> generate(
     AiPrompt prompt, {
     void Function(String partial)? onPartial,
     AiCancel? cancel,
     int maxTokens = 1800,
+    bool whole = true,
   }) =>
-      _whole(_need(), prompt, maxTokens, onPartial, cancel);
+      whole ? _whole(_need(), prompt, maxTokens, onPartial, cancel) : _need().complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
 
   /// Whether the model can be given tools with the request (and so does not have to write its calls as text).
   bool get canCallTools => provider is ToolCalling;

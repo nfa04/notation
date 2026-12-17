@@ -77,7 +77,7 @@ class MagicExtension {
     var ask = previous == null ? 'Make this: ${request.trim()}' : 'Change it like this and answer again in full, in the same format: ${change?.trim() ?? ''}';
     MagicProblem? last;
     for (var i = 0; i < attempts; i++) {
-      final raw = await ai.generate(AiPrompt(system: magicSystem, user: ask, history: List.of(history), exact: true), onPartial: onPartial, cancel: cancel);
+      final raw = await ai.generate(AiPrompt(system: magicSystem, user: ask, history: List.of(history), exact: true), onPartial: onPartial, cancel: cancel, whole: false);
       try {
         return check(raw);
       } on MagicProblem catch (e) {
