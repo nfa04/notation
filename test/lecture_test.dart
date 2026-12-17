@@ -188,7 +188,9 @@ void main() {
 
     testWidgets('a line written while the sound is recorded is tied to its moment, and can be played from there', (tester) async {
       await open(tester);
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
       await tester.pumpAndSettle();
       expect(mic.recording, isTrue);
 
@@ -206,7 +208,7 @@ void main() {
       await tester.pumpAndSettle();
       mic.heard = const Duration(seconds: 12);
 
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
       // (the saving is real work: on a slow machine it takes longer than a fixed wait, so it is waited for)
       for (var i = 0; i < 40 && find.textContaining('Kept the sound with 1 line').evaluate().isEmpty; i++) {
         await real(tester, 400);
@@ -245,9 +247,13 @@ void main() {
       await open(tester);
       mic.opening = Completer();
       // (two presses before the microphone is open)
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
       await tester.pump();
       mic.opening!.complete();
       await tester.pumpAndSettle();
@@ -268,10 +274,12 @@ void main() {
       await g.up();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
       await tester.pumpAndSettle();
       mic.heard = const Duration(seconds: 4);
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
       await real(tester, 400);
       await tester.pumpAndSettle();
       expect(find.textContaining('Kept the sound with 0 lines'), findsOneWidget);

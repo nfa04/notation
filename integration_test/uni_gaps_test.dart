@@ -479,11 +479,12 @@ void main() {
       await openNote('Gap fixed', fixedId);
       // ("skip" in the intro leaves the tools of the basics on: the sounds are a switch away, as the lecture button is)
       t.widget<FixedPageNoteEditor>(find.byType(FixedPageNoteEditor)).features!.showAll();
-      final headphones = find.byKey(const ValueKey('audio-button'));
+      final headphones = find.byKey(const ValueKey('sound-button'));
       await settle(t, 1500);
       await shoot(t, p.join(shots, '6-note-with-recording.png'));
       await until(t, headphones, seconds: 5, what: 'the sound button');
       await tap(t, headphones, wait: 1000);
+      await tap(t, find.byKey(const ValueKey('sound-mode-sounds')), wait: 1000);
       await until(t, find.byKey(const ValueKey('audio-panel')), what: 'the follow-along panel');
       expect(find.text('Lecture 1'), findsWidgets);
       await shoot(t, p.join(shots, '6-recording-panel.png'));

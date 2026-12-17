@@ -1463,7 +1463,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// How readily lines and shapes are corrected (the setting straightenStrengthSetting): 0.5 only very neat ones .. 2 rough ones too.
   double _straightenLooseness = 1;
 
-  /// The draw bar shows its rarely used tools (guides, stabiliser, symmetry, onion skin, straightening, clearing the page, a plot).
+  /// The draw bar shows its rarely used tools (guides, stabiliser, symmetry, straightening, clearing the page, a plot).
   bool _moreTools = false;
 
   /// The tools that stand in the drawing row of a phone (null: the ones that are there until the person chooses; saved as draw_phone_pins).

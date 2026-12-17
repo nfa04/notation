@@ -211,7 +211,9 @@ void main() {
     final player = FakePlayer();
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: notes, audio: audio, readAloud: voice, soundPlayer: () => player)));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('audio-button')));
+    await tester.tap(find.byKey(const ValueKey('sound-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sound-mode-sounds')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await settle(tester);

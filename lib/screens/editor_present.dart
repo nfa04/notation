@@ -2,21 +2,39 @@ part of 'fixed_page_note_editor.dart';
 
 /// Presenting the note: its pages one at a time, full screen.
 extension _EditorPresent on _FixedPageNoteEditorState {
-  Widget _presentButton() => IconButton(
-        key: const ValueKey('present-note'),
-        tooltip: tr('Present the note, page by page'),
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Symbols.slideshow, size: 20),
-        onPressed: _present,
-      );
-
-  /// The button that plays the pages as a flipbook: the same screen as a presentation, but the pages follow each other by themselves.
-  Widget _flipbookButton() => IconButton(
-        key: const ValueKey('flipbook-note'),
-        tooltip: tr('Play the pages as a flipbook'),
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Symbols.movie_filter, size: 20),
-        onPressed: () => _present(flipbook: true),
+  /// The one Play pages button: the pages as slides (full screen, with a laser), or as an animation (a flipbook that plays round and round,
+  /// with the onion skin as a drawing aid for its frames).
+  Widget _playPagesButton() => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        child: PopupMenuButton<String>(
+          key: const ValueKey('play-pages-button'),
+          tooltip: tr('Play pages'),
+          position: PopupMenuPosition.under,
+          icon: Icon(Symbols.slideshow, size: 20, color: _onionBack > 0 || _onionNext ? Theme.of(context).colorScheme.primary : null),
+          onSelected: (v) {
+            if (v == 'slides') {
+              unawaited(_present());
+            } else if (v == 'animation') {
+              unawaited(_present(flipbook: true));
+            } else {
+              _onionSelected(v);
+            }
+          },
+          itemBuilder: (context) => [
+            PopupMenuItem<String>(
+              key: const ValueKey('play-mode-slides'),
+              value: 'slides',
+              child: Row(children: [const Icon(Symbols.slideshow, size: 20), const SizedBox(width: 12), Text(tr('As slides'))]),
+            ),
+            PopupMenuItem<String>(
+              key: const ValueKey('play-mode-animation'),
+              value: 'animation',
+              child: Row(children: [const Icon(Symbols.movie_filter, size: 20), const SizedBox(width: 12), Text(tr('As animation'))]),
+            ),
+            const PopupMenuDivider(),
+            ..._onionItems(),
+          ],
+        ),
       );
 
   /// Page [index] as it is shown in a presentation: the page itself, whatever the editor is doing.

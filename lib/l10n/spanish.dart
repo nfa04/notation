@@ -1934,7 +1934,7 @@ const spanishTexts = <String, String>{
   'Thicker lines where the pen presses harder': 'Líneas más gruesas donde el lápiz presiona más',
   'Sensitivity': 'Sensibilidad',
   'Fewer tools': 'Menos herramientas',
-  'More tools: guides, stabiliser, symmetry, onion skin, straightening, clear the page': 'Más herramientas: guías, estabilizador, simetría, papel cebolla, enderezado, limpiar la página',
+  'More tools: guides, stabiliser, symmetry, straightening, clear the page': 'Más herramientas: guías, estabilizador, simetría, papel cebolla, enderezado, limpiar la página',
   'Export with layers (OpenRaster, for Krita or GIMP)': 'Exportar con capas (OpenRaster, para Krita o GIMP)',
   'Response': 'Respuesta',
   'Soft: a light touch already gives a thick line. Firm: it takes a hard press.': 'Suave: un toque ligero ya da una línea gruesa. Firme: hace falta presionar fuerte.',

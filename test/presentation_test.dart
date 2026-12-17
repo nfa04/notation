@@ -155,7 +155,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('present-note')));
+    await tester.tap(find.byKey(const ValueKey('play-pages-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('play-mode-slides')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('presentation-pages')), findsOneWidget);
     expect(pageLabel(tester), startsWith('Page 1 of '));
@@ -167,7 +169,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('presentation-pages')), findsNothing);
-    expect(find.byKey(const ValueKey('present-note')), findsOneWidget);
+    expect(find.byKey(const ValueKey('play-pages-button')), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 

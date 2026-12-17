@@ -63,9 +63,7 @@ void main() {
       await tester.tap(find.text('Draw'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('onion-skin-0')), findsNothing, reason: 'off to begin with');
-      await tester.ensureVisible(find.byKey(const ValueKey('onion-skin')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('onion-skin')));
+      await tester.tap(find.byKey(const ValueKey('play-pages-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('onion-back-3')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('onion-next')));

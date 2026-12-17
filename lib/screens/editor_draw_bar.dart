@@ -780,7 +780,6 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           tooltip: tr('Clear the drawings and highlights on this page'),
           onPressed: _clearPage,
         ),
-        if (_on(Feature.present) && !_infinite) 'onion': _onionButton(),
         if (!_infinite) 'zoom-box': _zoomBoxButton(),
         if (_on(Feature.guides)) 'guides': _guidesButton(),
         if (_on(Feature.stabiliser)) 'stabiliser': _stabiliserButton(),
@@ -1042,7 +1041,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         child: IconButton(
           key: const ValueKey('more-tools'),
           icon: Icon(_moreTools ? Symbols.expand_less : Symbols.more_horiz, size: 22),
-          tooltip: _moreTools ? tr('Fewer tools') : tr('More tools: guides, stabiliser, symmetry, onion skin, straightening, clear the page'),
+          tooltip: _moreTools ? tr('Fewer tools') : tr('More tools: guides, stabiliser, symmetry, straightening, clear the page'),
           onPressed: () {
             setState(() => _moreTools = !_moreTools);
             unawaited(widget.repository.settings.set('draw_bar_more', _moreTools ? '1' : '0'));
@@ -1050,7 +1049,6 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         ),
       ),
       ?rare('clear-page'),
-      ?rare('onion'),
       ?rare('zoom-box'),
       ?rare('guides'),
       ?rare('stabiliser'),

@@ -6,7 +6,7 @@ const _toolbarSections = <String, String>{
   'mode': 'Select, draw or document',
   'insert': 'Insert text, tables and pictures',
   'page': 'Page background and size',
-  'tools': 'Dictate, read aloud and assistant',
+  'tools': 'Assistant',
   'history': 'History and live work',
   'files': 'PDF and files',
   'more': 'Stamps, mood board and other tools',
