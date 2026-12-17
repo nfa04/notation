@@ -107,6 +107,22 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the summary at the top says which cloud service the folder sync uses, or that it is off, and each account says whether it is in use', (tester) async {
+    await open(tester);
+    Finder inKey(String key, String text) => find.descendant(of: find.byKey(ValueKey(key)), matching: find.text(text));
+    expect(inKey('sync-summary-cloud', 'Not syncing through a cloud folder.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cloud-provider')), findsOneWidget); // (the service choice is there with the sync off)
+    expect(inKey('cloud-account-memory', 'Connected, not used'), findsOneWidget);
+
+    await tap(tester, 'cloud-on');
+    await tester.runAsync(() => cloud.idle);
+    await tester.pump();
+    expect(inKey('sync-summary-cloud', 'Syncing through Memory, folder "Notation Sync", files sealed.'), findsOneWidget);
+    expect(inKey('cloud-account-memory', 'In use for the cloud folder sync'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sync-summary-direct')), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('the cloud switch moves at once, also while a run hangs', (tester) async {
     await open(tester);
     await tap(tester, 'cloud-on');

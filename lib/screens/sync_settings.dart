@@ -18,6 +18,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'advanced_section.dart';
 import 'cloud_sign_in_ui.dart';
+import 'sync_summary.dart';
 import 'qr_code_view.dart';
 import 'scan_link_screen.dart';
 import '../style/motion.dart';
@@ -126,12 +127,14 @@ class _SyncSettingsState extends State<SyncSettings> {
         return Smooth(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Sync profile', style: PaperSection.style(context)),
           const SizedBox(height: 6),
-          Text(
-            'Use Notation on several devices as one person: the same id and name, the same notes and folders, the same settings. '
-            'The devices connect directly to each other; the signalling server only introduces them.',
-            style: muted,
-          ),
+          Text('Use Notation on several devices as one person: the same notes, folders and settings everywhere.', style: muted),
           const SizedBox(height: 12),
+          SyncSummary(service: s),
+          const SizedBox(height: 16),
+          Text('Your devices', style: PaperSection.style(context)),
+          const SizedBox(height: 4),
+          Text('Devices of your profile sync directly with each other when they are online together. A signalling server only introduces them.', style: muted),
+          const SizedBox(height: 8),
           if (!s.isSetUp)
             Wrap(spacing: 8, runSpacing: 8, children: [
               FilledButton.icon(key: const ValueKey('sync-add'), onPressed: () => showAddDeviceDialog(context, s), icon: const Icon(Symbols.add_link, size: 18), label: const Text('Add a device')),
@@ -163,7 +166,7 @@ class _SyncSettingsState extends State<SyncSettings> {
               ),
             ],
           if (!s.isSetUp && s.cloud != null) ...[
-            const Divider(height: 28),
+            const SizedBox(height: 20),
             _CloudSyncCard(service: s.cloud!, settings: s.settings),
           ],
           if (s.isSetUp) ...[
@@ -255,7 +258,7 @@ class _SyncSettingsState extends State<SyncSettings> {
               ),
             if (s.problem != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text.verbatim(s.problem!, key: const ValueKey('sync-problem'), style: TextStyle(color: scheme.error, fontSize: 13))),
             if (s.cloud != null) ...[
-              const Divider(height: 28),
+              const SizedBox(height: 20),
               _CloudSyncCard(service: s.cloud!, settings: s.settings),
             ],
             const SizedBox(height: 8),
@@ -721,96 +724,46 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
         final c = widget.service;
         if (_folder.text != c.folderName && !FocusScope.of(context).hasFocus) _folder.text = c.folderName;
         final usable = c.usable;
+        final inUse = c.enabled ? c.provider : null;
         return Smooth(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Cloud folder', style: PaperSection.style(context)),
+          const SizedBox(height: 4),
+          Text('Devices that are not online together sync through one folder on a cloud service. Being signed in to a service does not turn this on.', style: muted),
+          const SizedBox(height: 8),
           SwitchListTile.adaptive(
             key: const ValueKey('cloud-on'),
             contentPadding: EdgeInsets.zero,
             title: const Text('Sync through a cloud folder'),
             subtitle: Text(
-              'For devices that are not online at the same time: each puts what changed in a folder on your cloud storage and takes in what the others put there, '
-              'without the signalling server. Two things still need it: handing the cloud accounts to your other devices (when two of them sync directly; '
-              'or connect the account on each device yourself), and working on one note on two devices at the same time.',
+              c.enabled
+                  ? 'On: each device puts what changed in the folder and takes in what the others put there, without the signalling server. Handing the cloud accounts to your other devices and working on one note together still need the signalling server.'
+                  : 'Off: nothing is synced through a cloud folder, whatever accounts are connected below.',
               style: muted,
             ),
             value: c.enabled,
             onChanged: c.setEnabled,
           ),
-          // (the Notation server has no place of its own in the sharing settings: its account is made here)
-          for (final p in c.providers.where((p) => p.id == 'notation-server' && p.setup != null))
-            ExpansionTile(
-              key: const ValueKey('cloud-notation-server'),
-              tilePadding: EdgeInsets.zero,
-              initiallyExpanded: !p.available(),
-              title: Text.verbatim(tr('Notation server account')),
-              subtitle: Text.verbatim(p.available() ? tr('{service} is connected.', {'service': p.label}) : tr('not connected'), style: muted),
-              children: [Padding(padding: const EdgeInsets.only(bottom: 8), child: p.setup!(context))],
-            ),
-          if (c.enabled) ...[
+          if (usable.isEmpty && c.provider == null && c.enabled)
+            Text('No cloud account is connected on this device. Connect one (Nextcloud in the settings under Sync and sharing, or S3, Dropbox, OneDrive or Google Drive under sharing), or sync directly with the device that has one.',
+                key: const ValueKey('cloud-no-account'), style: TextStyle(color: scheme.error, fontSize: 13))
+          else if (c.providers.isNotEmpty) ...[
             const SizedBox(height: 4),
-            if (usable.isEmpty && c.provider == null)
-              Text('No cloud account is connected on this device. Connect one (Nextcloud in the settings under Sync and sharing, or S3, Dropbox, OneDrive or Google Drive under sharing), or sync directly with the device that has one.',
-                  key: const ValueKey('cloud-no-account'), style: TextStyle(color: scheme.error, fontSize: 13))
-            else
-              DropdownButtonFormField<String>(
+            KeyedSubtree(
+              key: ValueKey('cloud-provider-${c.providerId}'),
+              child: DropdownButtonFormField<String>(
                 key: const ValueKey('cloud-provider'),
                 initialValue: c.providerId != null && c.providers.any((p) => p.id == c.providerId) ? c.providerId : null,
-                decoration: InputDecoration(labelText: tr('Service'), border: const OutlineInputBorder(), isDense: true),
+                decoration: InputDecoration(labelText: tr('Service the cloud folder uses'), border: const OutlineInputBorder(), isDense: true),
                 items: [
                   for (final p in c.providers)
                     DropdownMenuItem(value: p.id, enabled: p.available(), child: Text.verbatim(p.available() ? p.label : '${p.label} (${tr('not connected')})')),
                 ],
                 onChanged: (id) => id == null ? null : c.setProvider(id),
               ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('cloud-folder'),
-              controller: _folder,
-              decoration: InputDecoration(labelText: tr('Folder name'), border: const OutlineInputBorder(), isDense: true),
-              onSubmitted: c.setFolderName,
-              onTapOutside: (_) => c.setFolderName(_folder.text),
             ),
+          ],
+          if (c.enabled) ...[
             const SizedBox(height: 10),
-            RadioGroup<bool>(
-              groupValue: c.encrypted,
-              onChanged: (v) => v == null ? null : c.setEncrypted(v),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                RadioListTile<bool>.adaptive(
-                  key: const ValueKey('cloud-encrypted'),
-                  contentPadding: EdgeInsets.zero,
-                  value: true,
-                  title: const Text('Encrypted'),
-                  subtitle: Text('Every file is sealed with a key from your profile, and the names say nothing. The cloud holds files nobody can read; only your devices can.', style: muted),
-                ),
-                RadioListTile<bool>.adaptive(
-                  key: const ValueKey('cloud-plain'),
-                  contentPadding: EdgeInsets.zero,
-                  value: false,
-                  title: const Text('Not encrypted'),
-                  subtitle: Text('Notes are normal Notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.', style: muted),
-                ),
-              ]),
-            ),
-            if (!c.encrypted) ...[
-              Text('In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.', key: const ValueKey('cloud-plain-hint'), style: muted),
-              AdvancedSection(label: 'Changes made in the folder', changed: _outside && (c.provider?.seesFolderChanges ?? false), children: [
-                if (!(c.provider?.seesFolderChanges ?? false))
-                  Text('Taking in changes made in the folder works with Nextcloud for now.', key: const ValueKey('cloud-outside-unavailable'), style: muted)
-                else
-                  SwitchListTile.adaptive(
-                  key: const ValueKey('cloud-outside'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Take in changes made in the cloud folder'),
-                  subtitle: Text(
-                    'Notes added, edited, renamed, moved or deleted in the folder (for example in the Nextcloud web page) are taken in on the next sync. '
-                    'When this is off, such changes are ignored and overwritten the next time the note is changed in the app.',
-                    style: muted,
-                  ),
-                  value: _outside,
-                  onChanged: _setOutside,
-                ),
-              ]),
-            ],
-            const SizedBox(height: 4),
             Row(children: [
               FilledButton.icon(
                 key: const ValueKey('cloud-now'),
@@ -828,13 +781,111 @@ class _CloudSyncCardState extends State<_CloudSyncCard> {
               ),
             ]),
             if (c.problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text.verbatim(c.problem!, key: const ValueKey('cloud-problem'), style: TextStyle(color: scheme.error, fontSize: 13))),
+            AdvancedSection(label: 'Folder and encryption', changed: !c.encrypted || c.folderName != CloudSyncService.defaultFolder, children: [
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('cloud-folder'),
+                controller: _folder,
+                decoration: InputDecoration(labelText: tr('Folder name'), border: const OutlineInputBorder(), isDense: true),
+                onSubmitted: c.setFolderName,
+                onTapOutside: (_) => c.setFolderName(_folder.text),
+              ),
+              const SizedBox(height: 10),
+              RadioGroup<bool>(
+                groupValue: c.encrypted,
+                onChanged: (v) => v == null ? null : c.setEncrypted(v),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  RadioListTile<bool>.adaptive(
+                    key: const ValueKey('cloud-encrypted'),
+                    contentPadding: EdgeInsets.zero,
+                    value: true,
+                    title: const Text('Encrypted'),
+                    subtitle: Text('Every file is sealed with a key from your profile, and the names say nothing. The cloud holds files nobody can read; only your devices can.', style: muted),
+                  ),
+                  RadioListTile<bool>.adaptive(
+                    key: const ValueKey('cloud-plain'),
+                    contentPadding: EdgeInsets.zero,
+                    value: false,
+                    title: const Text('Not encrypted'),
+                    subtitle: Text('Notes are normal Notation files and the list is readable text, so you can open them yourself from the cloud. Anyone who can see the folder can read your notes.', style: muted),
+                  ),
+                ]),
+              ),
+              if (!c.encrypted) ...[
+                Text('In the folder your notes are ordinary Notation files under their titles, in folders like yours, so you can open them from the cloud.', key: const ValueKey('cloud-plain-hint'), style: muted),
+                AdvancedSection(label: 'Changes made in the folder', changed: _outside && (c.provider?.seesFolderChanges ?? false), children: [
+                  if (!(c.provider?.seesFolderChanges ?? false))
+                    Text('Taking in changes made in the folder works with Nextcloud for now.', key: const ValueKey('cloud-outside-unavailable'), style: muted)
+                  else
+                    SwitchListTile.adaptive(
+                      key: const ValueKey('cloud-outside'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Take in changes made in the cloud folder'),
+                      subtitle: Text(
+                        'Notes added, edited, renamed, moved or deleted in the folder (for example in the Nextcloud web page) are taken in on the next sync. '
+                        'When this is off, such changes are ignored and overwritten the next time the note is changed in the app.',
+                        style: muted,
+                      ),
+                      value: _outside,
+                      onChanged: _setOutside,
+                    ),
+                ]),
+              ],
+            ]),
           ],
-            if (c.enabled || c.signIn.enabled) ...[
+          if (c.providers.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text('Cloud accounts', style: PaperSection.style(context)),
+            const SizedBox(height: 4),
+            Text('Accounts connected on this device. Only the one marked "In use" carries the cloud folder sync.', style: muted),
+            const SizedBox(height: 4),
+            for (final p in c.providers) _accountRow(context, p, inUse: inUse?.id == p.id, chosen: c.providerId == p.id),
+          ],
+          // (the Notation server has no place of its own in the sharing settings: its account is made here)
+          for (final p in c.providers.where((p) => p.id == 'notation-server' && p.setup != null))
+            ExpansionTile(
+              key: const ValueKey('cloud-notation-server'),
+              tilePadding: EdgeInsets.zero,
+              initiallyExpanded: !p.available(),
+              title: Text.verbatim(tr('Notation server account')),
+              subtitle: Text.verbatim(p.available() ? tr('{service} is connected.', {'service': p.label}) : tr('not connected'), style: muted),
+              children: [Padding(padding: const EdgeInsets.only(bottom: 8), child: p.setup!(context))],
+            ),
+          if (c.enabled || c.signIn.enabled) ...[
+            AdvancedSection(label: 'Sign in with the cloud folder', changed: c.signIn.enabled, children: [
               const SizedBox(height: 8),
               CloudSignInCard(cloud: c),
-            ],
+            ]),
+          ],
         ]));
       },
+    );
+  }
+
+  /// One cloud account with what it does for this device: carrying the cloud folder sync, or only being connected.
+  Widget _accountRow(BuildContext context, CloudProvider p, {required bool inUse, required bool chosen}) {
+    final scheme = Theme.of(context).colorScheme;
+    final connected = p.available();
+    final state = inUse
+        ? tr('In use for the cloud folder sync')
+        : !connected
+            ? tr('Not connected')
+            : chosen
+                ? tr('Connected, chosen, but the cloud folder sync is off')
+                : tr('Connected, not used');
+    return Padding(
+      key: ValueKey('cloud-account-${p.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(children: [
+        Icon(inUse ? Symbols.check_circle : (connected ? Symbols.cloud_done : Symbols.cloud_off), size: 18, color: inUse ? scheme.primary : scheme.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text.verbatim(p.label),
+            Text.verbatim(state, key: ValueKey('cloud-account-state-${p.id}'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: inUse ? scheme.primary : scheme.onSurfaceVariant)),
+          ]),
+        ),
+      ]),
     );
   }
 }
