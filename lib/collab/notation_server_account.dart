@@ -80,6 +80,16 @@ String normalizeServerUsername(String typed) => typed.trim().toLowerCase();
 Uint8List serverSalt(String address, String username) =>
     Uint8List.fromList(hash.sha256.convert(utf8.encode('$_saltLabel\n$address\n$username')).bytes);
 
+/// The Argon2 salt of a server that names its own: SHA-256 of `notation-server salt v2`, a newline, the server's random `kdf_salt` (from
+/// `/api/info`), a newline and the normalised user name. It does not depend on the address, so the same account opens from `localhost`,
+/// a tunnel, a LAN address and a domain alike.
+Uint8List serverSaltV2(String kdfSalt, String username) =>
+    Uint8List.fromList(hash.sha256.convert(utf8.encode('notation-server salt v2\n$kdfSalt\n$username')).bytes);
+
+/// The salt for [username]: from the server's own [kdfSalt] when it has one, otherwise (a server from before it had one) the address.
+Uint8List _saltFor(String address, String username, String? kdfSalt) =>
+    kdfSalt == null || kdfSalt.isEmpty ? serverSalt(address, username) : serverSaltV2(kdfSalt, username);
+
 Future<ServerKeys> _deriveKeys(String password, Uint8List salt, ServerKdf kdf) async {
   final out = await Argon2id(memory: kdf.memoryKiB, parallelism: kdf.parallelism, iterations: kdf.iterations, hashLength: 32)
       .deriveKey(secretKey: SecretKey(utf8.encode(password)), nonce: salt);
@@ -97,9 +107,9 @@ Future<List<Uint8List>> _deriveApart(String password, Uint8List salt, int memory
     });
 
 /// The keys of [password] for [username] on the server at [address] (both as typed: they are normalised here). Runs on another isolate.
-Future<ServerKeys> deriveServerKeys(String password, String address, String username, {ServerKdf kdf = ServerKdf.standard}) async {
+Future<ServerKeys> deriveServerKeys(String password, String address, String username, {ServerKdf kdf = ServerKdf.standard, String? kdfSalt}) async {
   final a = normalizeServerAddress(address, allowInsecure: true) ?? address;
-  final salt = serverSalt(a, normalizeServerUsername(username));
+  final salt = _saltFor(a, normalizeServerUsername(username), kdfSalt);
   final r = await _deriveApart(password, salt, kdf.memoryKiB, kdf.iterations, kdf.parallelism);
   return ServerKeys(r[0], r[1], r[2]);
 }
@@ -135,7 +145,10 @@ class ServerInfo {
   final List<String> features;
   final int maxFileBytes;
 
-  const ServerInfo({required this.name, required this.version, required this.registration, required this.features, required this.maxFileBytes});
+  /// The random salt of this server (null for a server from before it had one: the address is the salt then).
+  final String? kdfSalt;
+
+  const ServerInfo({required this.name, required this.version, required this.registration, required this.features, required this.maxFileBytes, this.kdfSalt});
 
   factory ServerInfo.fromJson(Map<String, dynamic> j) => ServerInfo(
         name: j['name'] as String? ?? '',
@@ -143,6 +156,7 @@ class ServerInfo {
         registration: j['registration'] as String? ?? '',
         features: [for (final f in (j['features'] as List? ?? const [])) '$f'],
         maxFileBytes: (j['max_file_bytes'] as num?)?.toInt() ?? 0,
+        kdfSalt: j['kdf_salt'] as String?,
       );
 
   bool get isNotationServer => name == 'notation-server';
@@ -308,7 +322,7 @@ class NotationServerAccount {
     Uint8List? sharePublicKey,
   }) async {
     final name = normalizeServerUsername(username);
-    final keys = await deriveServerKeys(password, address, name, kdf: kdf);
+    final keys = await deriveServerKeys(password, address, name, kdf: kdf, kdfSalt: (await info(address)).kdfSalt);
     final keybag = await ServerKeybag.seal(keys.keybagKey, name, profileSecret);
     final pubKey = sharePublicKey ?? (profileSecret != null && profileSecret.length == 32 ? await deriveAccountSharePublicKey(profileSecret) : null);
     final r = await _call('POST', address, '/auth/register', body: {
@@ -328,7 +342,7 @@ class NotationServerAccount {
   /// own): the token that was just made is revoked again. An empty keybag (an account made by the admin) is no failure: no secret yet.
   Future<ServerLogin> login({required String address, required String username, required String password, required String deviceName}) async {
     final name = normalizeServerUsername(username);
-    final keys = await deriveServerKeys(password, address, name, kdf: kdf);
+    final keys = await deriveServerKeys(password, address, name, kdf: kdf, kdfSalt: (await info(address)).kdfSalt);
     final r = await _call('POST', address, '/auth/login', body: {'username': name, 'auth_key': keys.authKeyText, 'device_name': deviceName});
     final session = ServerSession.fromJson(_ok(r));
     Uint8List? secret;

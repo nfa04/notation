@@ -69,6 +69,16 @@ void main() {
       expect(a.authKeyText.contains('='), isFalse);
     });
 
+    test('with the salt of the server, the keys do not depend on the address (localhost, tunnel, domain), but do on the server and the user', () async {
+      final local = await deriveServerKeys('pw', 'http://127.0.0.1:8790', 'alice', kdf: cheap, kdfSalt: 'abc');
+      final tunnel = await deriveServerKeys('pw', 'https://x-8790.devtunnels.ms', 'Alice', kdf: cheap, kdfSalt: 'abc');
+      final otherServer = await deriveServerKeys('pw', 'http://127.0.0.1:8790', 'alice', kdf: cheap, kdfSalt: 'abd');
+      final otherUser = await deriveServerKeys('pw', 'http://127.0.0.1:8790', 'bob', kdf: cheap, kdfSalt: 'abc');
+      expect(local.authKey, tunnel.authKey);
+      expect(local.authKey, isNot(otherServer.authKey));
+      expect(local.authKey, isNot(otherUser.authKey));
+    });
+
     test('a keybag opens with its key and name only', () async {
       final keys = await deriveServerKeys('pw', address, 'alice', kdf: cheap);
       final sealed = await ServerKeybag.seal(keys.keybagKey, 'alice', Uint8List.fromList(List.generate(32, (i) => i)));
