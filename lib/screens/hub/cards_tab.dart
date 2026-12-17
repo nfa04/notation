@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../../ai/ai_service.dart';
 import '../../data/card_repository.dart';
 import '../../data/note_repository.dart';
 import '../../l10n/language.dart';
@@ -23,6 +24,7 @@ import 'card_settings_dialog.dart';
 import 'common.dart';
 import 'deck_dialogs.dart';
 import 'deck_share_dialogs.dart';
+import 'make_cards.dart';
 
 /// The cards kept for review by where they came from. Needs no AI.
 class HubCardsTab extends StatefulWidget {
@@ -30,6 +32,9 @@ class HubCardsTab extends StatefulWidget {
   final CardRepository cards;
   final MasteryService? mastery;
   final HubScope scope;
+
+  /// The assistant that writes cards from a note ("Make cards from a note..."); null: it is not there (or switched off).
+  final AiService? ai;
 
   /// The courses a deck can be given to; null: none.
   final CourseRepository? courses;
@@ -41,7 +46,7 @@ class HubCardsTab extends StatefulWidget {
   /// Sharing with people (decks can be shared through it); null: not offered.
   final NativeShareService? shares;
 
-  const HubCardsTab({super.key, required this.repository, required this.cards, required this.scope, this.courses, this.mastery, this.clock, this.onOpenNoteAt, this.shares});
+  const HubCardsTab({super.key, required this.repository, required this.cards, required this.scope, this.courses, this.mastery, this.clock, this.onOpenNoteAt, this.shares, this.ai});
 
   @override
   State<HubCardsTab> createState() => _HubCardsTabState();
@@ -187,6 +192,15 @@ class _HubCardsTabState extends State<HubCardsTab> {
         newButton: HubNewButton(name: 'cards', ways: [
           (key: 'hub-new-card', icon: Symbols.edit, label: tr('New card'), onPressed: _newCard),
           (key: 'hub-new-deck', icon: Symbols.style, label: tr('New deck'), onPressed: _newDeck),
+          (
+            key: 'hub-cards-from-note',
+            icon: Symbols.auto_awesome,
+            label: tr('Make cards from a note...'),
+            onPressed: () async {
+              await makeCardsFromNote(context, repository: widget.repository, cards: widget.cards, course: widget.scope.courseId, ai: widget.ai, clock: widget.clock);
+              _load();
+            },
+          ),
           (
             key: 'hub-new-occlusion',
             icon: Symbols.select,

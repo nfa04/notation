@@ -527,10 +527,24 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             cards: _cardsOn ? _app.cards : null, onOpenNoteAt: (note, page) => _openAtPage(note, page));
       }
     } else if (kind == ReminderKind.review && _app.review != null) {
-      // the review is offered on the dashboard, where its button is
-      _go(index: 0).then((_) {
-        if (mounted) showWeeklyReview(context, service: _app.review!, reminders: _app.reminders, onOpenNote: (id) => _go(index: 3, note: id));
-      });
+      _openWeeklyReview();
+    }
+  }
+
+  /// The weekly review lives in the learning hub (the card "Your week" on its Today tab); without the hub it opens as its own dialog.
+  bool _hubReview = false;
+  bool _takeHubReview() {
+    final was = _hubReview;
+    _hubReview = false;
+    return was;
+  }
+
+  void _openWeeklyReview() {
+    if (_learnOn) {
+      _hubReview = true;
+      _go(index: 10);
+    } else {
+      showWeeklyReview(context, service: _app.review!, reminders: _app.reminders, onOpenNote: (id) => _go(index: 3, note: id));
     }
   }
 
@@ -1783,6 +1797,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             exams: _cardsOn ? MockExamRepository(_app.repository.settings) : null,
             examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
             shares: _app.collab?.nativeShares,
+            ai: _aiOn ? _app.ai : null,
+            review: _app.review,
+            reminders: _app.reminders,
+            onOpenNote: (id) => _go(index: 3, note: id),
+            showReview: _takeHubReview(),
             onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 3:
         return const Center(child: Text('Open a note from the dashboard or create a new one.'));
@@ -1821,6 +1840,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           audio: _app.audio,
           capture: _app.capture,
           review: _app.review,
+          onOpenWeeklyReview: _learnOn ? _openWeeklyReview : null,
           onJoinSession: _app.collab == null || !_f(Feature.live) ? null : _joinByLink,
           sync: _app.sync,
           onOpenNote: (id) => _go(index: 3, note: id),

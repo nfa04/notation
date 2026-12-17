@@ -114,6 +114,9 @@ class DashboardView extends StatefulWidget {
   /// The weekly review (a button on top); null hides it.
   final WeeklyReviewService? review;
 
+  /// Opens the weekly review in the learning hub; null: the review opens here.
+  final VoidCallback? onOpenWeeklyReview;
+
   /// The automations: notes that a rule asks about are listed on top; null: none.
   final AutomationService? automations;
 
@@ -135,7 +138,7 @@ class DashboardView extends StatefulWidget {
   /// The tags notes can have (the tags of imported notes are set through it); null: none are set.
   final TagRepository? tags;
 
-  const DashboardView({super.key, this.exporter, this.publisher, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.automations, this.onOpenLearning, this.onOpenFolders, this.firstWin});
+  const DashboardView({super.key, this.exporter, this.publisher, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.onOpenWeeklyReview, this.automations, this.onOpenLearning, this.onOpenFolders, this.firstWin});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -410,7 +413,7 @@ class _DashboardViewState extends State<DashboardView> {
           key: 'weekly-review',
           icon: Symbols.event_note,
           label: tr('Weekly review'),
-          onTap: () => showWeeklyReview(context, service: widget.review!, reminders: widget.reminders, onOpenNote: widget.onOpenNote),
+          onTap: widget.onOpenWeeklyReview ?? () => showWeeklyReview(context, service: widget.review!, reminders: widget.reminders, onOpenNote: widget.onOpenNote),
           widget: null,
         ),
       if (widget.reminders != null)

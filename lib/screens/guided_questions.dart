@@ -23,7 +23,6 @@ import '../review/study_schedule.dart';
 import 'guided_steps.dart';
 import 'quiz_editor.dart';
 import 'quiz_launch.dart';
-import 'quiz_runner.dart';
 
 enum JobPhase { working, ready, none, failed, stopped }
 
@@ -336,8 +335,7 @@ class _QuestionListState extends State<_QuestionList> {
     final titles = await _source.noteTitles();
     if (!mounted) return;
     var finished = false;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => QuizRunnerScreen(
+    await pushQuizRunner(context,
         quizzes: _source.quizzes,
         quizId: quizId,
         // (what a warm-up of today's material answers leaves nothing behind: no evidence of what is known, no cards of wrong answers)
@@ -347,9 +345,7 @@ class _QuestionListState extends State<_QuestionList> {
         marker: quizMarker(_source.model()),
         clock: r.clock,
         startAtOnce: true,
-        onFinished: () => finished = true,
-      ),
-    ));
+        onFinished: () => finished = true);
     if (finished && mounted) {
       setState(() => _done.add(spec.id));
       r.asked?.call();

@@ -17,7 +17,6 @@ import '../ai/spaced_repetition.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import 'quiz_launch.dart';
-import 'quiz_runner.dart';
 import 'review_view.dart';
 
 /// The facts of the kept graphs (those made of facts), for the quizzes of study sessions. They are read again only when a graph changed.
@@ -344,7 +343,5 @@ Future<String?> makeQuiz(BuildContext context, GraphService service, String titl
 Future<void> _runQuiz(NavigatorState navigator, GraphService service, String quizId, {CardRepository? cards, MasteryRepository? mastery}) async {
   final titles = await service.noteTitles();
   if (!navigator.mounted) return;
-  await navigator.push(MaterialPageRoute<void>(
-      builder: (_) => QuizRunnerScreen(
-          quizzes: QuizRepository(service.edits.learning), quizId: quizId, cards: cards, mastery: mastery, noteTitles: titles, marker: quizMarker(service.canStudy ? service.studyComplete : null))));
+  await pushQuizRunner(navigator.context, quizzes: QuizRepository(service.edits.learning), quizId: quizId, cards: cards, mastery: mastery, noteTitles: titles, marker: quizMarker(service.canStudy ? service.studyComplete : null));
 }
