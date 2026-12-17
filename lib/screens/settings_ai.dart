@@ -61,7 +61,7 @@ class _AiSettingsState extends State<_AiSettings> {
             onSelectionChanged: (v) => ai.setInputSize(v.first),
           ),
           const SizedBox(height: 4),
-          Text(ai.inputSize.help, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+          Text(ai.inputSize.help, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
           AdvancedSection(label: 'Prompts', children: [
           const SizedBox(height: 16),
           Text('Prompt for "Summarise"', style: Theme.of(context).textTheme.titleSmall),
