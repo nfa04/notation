@@ -7,7 +7,7 @@ Test vectors: `test/vectors/server_auth_vectors.json` (checked by `test/server_a
 1. **Address**: `https://` when no scheme was typed, scheme and host in lower case, the port only when it is not 443/80, no closing
    slash, path kept. `http` is accepted for localhost only.
 2. **User name**: trimmed and lower-cased (the server lower-cases it too).
-3. **Salt** (32 bytes): `SHA-256("notation-server salt v1" "\n" address "\n" username)` (UTF-8, `\n` = 0x0A).
+3. **Salt** (32 bytes): `SHA-256("notation-server salt v2" "\n" kdf_salt "\n" username)` (UTF-8, `\n` = 0x0A), where `kdf_salt` is the random text the server shows in `GET /api/info`. It does not depend on the address, so one account opens from every address of the server (localhost, a tunnel, a domain). A server from before `kdf_salt` existed (the field is missing) uses `SHA-256("notation-server salt v1" "\n" address "\n" username)` with the normalised address instead.
 4. **Argon2id** (version 0x13): password as typed in UTF-8 (no normalisation), the salt above, 64 MiB (65536 KiB), 3 passes, 1 lane,
    32 bytes out. About a second on a desktop, a few on a phone; run on another isolate (`runApart`).
 5. **HKDF-SHA256** (RFC 5869) over the 32 bytes, empty salt, 32 bytes each:

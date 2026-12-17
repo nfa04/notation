@@ -14,8 +14,9 @@ String hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).joi
 
 Future<Map<String, dynamic>> _build() async {
   const cases = [
-    (name: 'ascii', address: 'Notes.Example.org/', username: 'Alice', password: 'correct horse battery staple'),
-    (name: 'unicode-port', address: 'https://example.org:8443/notation', username: 'bob_2', password: 'pässwörd 日本語 🙂'),
+    (name: 'ascii', address: 'Notes.Example.org/', username: 'Alice', password: 'correct horse battery staple', kdfSalt: null),
+    (name: 'unicode-port', address: 'https://example.org:8443/notation', username: 'bob_2', password: 'pässwörd 日本語 🙂', kdfSalt: null),
+    (name: 'server-salt', address: 'https://tunnel.example.net', username: 'Carol', password: 'correct horse battery staple', kdfSalt: '0123456789abcdef0123456789abcdef'),
   ];
   final secret = Uint8List.fromList(List.generate(32, (i) => i));
   final nonce = Uint8List.fromList(List.generate(24, (i) => 100 + i));
@@ -23,15 +24,16 @@ Future<Map<String, dynamic>> _build() async {
   for (final c in cases) {
     final address = normalizeServerAddress(c.address)!;
     final user = normalizeServerUsername(c.username);
-    final keys = await deriveServerKeys(c.password, c.address, c.username);
+    final keys = await deriveServerKeys(c.password, c.address, c.username, kdfSalt: c.kdfSalt);
     final plain = ServerKeybag.plain(secret);
     final box = await Xchacha20.poly1305Aead().encrypt(plain, secretKey: SecretKey(keys.keybagKey), nonce: nonce, aad: ServerKeybag.aad(user));
     out.add({
       'name': c.name,
       'input': {'address': c.address, 'username': c.username, 'password_utf8_hex': hex(utf8.encode(c.password))},
+      if (c.kdfSalt != null) 'kdf_salt': c.kdfSalt,
       'address_normalised': address,
       'username_normalised': user,
-      'salt_hex': hex(serverSalt(address, user)),
+      'salt_hex': hex(c.kdfSalt == null ? serverSalt(address, user) : serverSaltV2(c.kdfSalt!, user)),
       'argon2id_hex': hex(keys.argon),
       'auth_key': keys.authKeyText,
       'keybag_key_hex': hex(keys.keybagKey),
@@ -47,7 +49,7 @@ Future<Map<String, dynamic>> _build() async {
   return {
     'about': 'Notation Server sign-in vectors: see docs/notation-server-sign-in.md',
     'argon2id': {'memory_kib': 65536, 'iterations': 3, 'parallelism': 1, 'hash_length': 32, 'version': '0x13'},
-    'salt': 'sha256("notation-server salt v1" \\n address \\n username)',
+    'salt': 'sha256("notation-server salt v1" \\n address \\n username), or when the server has a kdf_salt: sha256("notation-server salt v2" \\n kdf_salt \\n username)',
     'hkdf': {'hash': 'sha256', 'salt': '', 'auth_info': 'notation-server auth v1', 'keybag_info': 'notation-server keybag v1', 'length': 32},
     'cases': out,
   };
