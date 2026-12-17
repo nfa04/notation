@@ -127,7 +127,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/editor_ink_prefetch.dart': 1,
     'lib/screens/editor_ink_spelling.dart': 3,
     'lib/screens/editor_layout.dart': 1,
-    'lib/screens/editor_lecture.dart': 1,
     'lib/screens/editor_math_check.dart': 8,
     'lib/screens/editor_page_tile.dart': 10,
     'lib/screens/editor_pages.dart': 3,
