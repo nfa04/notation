@@ -3824,6 +3824,7 @@ const germanTexts = <String, String>{
   'Point the camera at the code that the web version shows.': 'Richte die Kamera auf den Code, den die Webversion zeigt.',
   'temporary': 'vorübergehend',
   'Sign in with your cloud folder': 'Mit deinem Cloud-Ordner anmelden',
+  'Sign in with a Notation server': 'Mit einem Notation-Server anmelden',
   'signed in with the recovery key': 'mit dem Wiederherstellungsschlüssel angemeldet',
   'Your recovery key': 'Dein Wiederherstellungsschlüssel',
   'Keep it in a password manager or write it on paper. It is shown only now and the app does not keep it. With this key and your cloud account you can sign in to your profile on a new device; without it, only a link from one of your devices works.': 'Bewahre ihn in einem Passwortmanager auf oder schreib ihn auf Papier. Er wird nur jetzt angezeigt, die App speichert ihn nicht. Mit diesem Schlüssel und deinem Cloud-Konto kannst du dich auf einem neuen Gerät an deinem Profil anmelden; ohne ihn funktioniert nur ein Link von einem deiner Geräte.',

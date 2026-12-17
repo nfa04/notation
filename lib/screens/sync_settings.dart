@@ -143,6 +143,12 @@ class _SyncSettingsState extends State<SyncSettings> {
                       onPressed: () => showCloudSignInDialog(context, s.cloud!),
                       icon: const Icon(Symbols.cloud_download, size: 18),
                       label: const Text('Sign in with your cloud folder')),
+                  if (s.cloud != null && s.cloud!.providers.any((p) => p.id == 'notation-server'))
+                    OutlinedButton.icon(
+                        key: const ValueKey('sync-signin-server'),
+                        onPressed: () => showNotationServerSignInDialog(context, s.cloud!),
+                        icon: const Icon(Symbols.dns, size: 18),
+                        label: const Text('Sign in with a Notation server')),
               if (kIsWeb)
                 OutlinedButton.icon(key: const ValueKey('sync-connect'), onPressed: () => showConnectDialog(context, s), icon: const Icon(Symbols.qr_code_2, size: 18), label: const Text('Connect temporarily')),
               if (canScanQr)

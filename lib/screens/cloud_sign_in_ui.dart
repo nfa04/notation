@@ -82,6 +82,22 @@ Future<bool> showCloudSignInDialog(BuildContext context, CloudSyncService cloud)
   return done ?? false;
 }
 
+/// Signing in to a Notation server (address, user name, password; or making an account with an invite) on a device that is not part
+/// of a profile yet: the server's own sign-in, in a dialog. True when the device is signed in after it closes.
+Future<bool> showNotationServerSignInDialog(BuildContext context, CloudSyncService cloud) async {
+  final p = cloud.providers.where((p) => p.id == 'notation-server').firstOrNull;
+  if (p == null || p.setup == null) return false;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => PlatformAlertDialog(
+      title: const Text('Sign in with a Notation server'),
+      content: SizedBox(width: 460, child: SingleChildScrollView(child: p.setup!(context))),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+    ),
+  );
+  return p.available();
+}
+
 class _SignInDialog extends StatefulWidget {
   final CloudSyncService cloud;
 
