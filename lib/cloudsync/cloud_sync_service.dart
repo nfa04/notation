@@ -41,6 +41,10 @@ class CloudProvider {
 class CloudSyncService extends ChangeNotifier {
   static const kOn = 'sync_cloud_on';
   static const kProvider = 'sync_cloud_provider';
+
+  /// The service this device chose itself (not shared with the other devices): it wins over [kProvider], which the devices of a profile
+  /// pass around, so a device still on another service cannot switch this one back.
+  static const kProviderDevice = 'sync_cloud_provider_device';
   static const kMode = 'sync_cloud_mode';
   static const kFolder = 'sync_cloud_folder';
   static const _kLast = 'sync_cloud_last';
@@ -157,7 +161,7 @@ class CloudSyncService extends ChangeNotifier {
   Future<void> load() async {
     final before = '$_on/$_providerId/$_folder';
     _on = (await _settings.get(kOn)) == '1';
-    _providerId = await _settings.get(kProvider);
+    _providerId = await _settings.get(kProviderDevice) ?? await _settings.get(kProvider);
     _encrypted = (await _settings.get(kMode)) != 'plain';
     final folder = (await _settings.get(kFolder))?.trim();
     _folder = folder == null || folder.isEmpty ? defaultFolder : folder;
@@ -224,7 +228,7 @@ class CloudSyncService extends ChangeNotifier {
     _on = on;
     if (on && _providerId == null && usable.isNotEmpty) {
       _providerId = usable.first.id;
-      await _settings.set(kProvider, _providerId!);
+      await _settings.set(kProvider, _providerId!); // (a first pick is no choice of this device: it goes on following the profile)
     }
     _schedule();
     notifyListeners();
@@ -239,6 +243,7 @@ class CloudSyncService extends ChangeNotifier {
   Future<void> setProvider(String id) async {
     if (id == _providerId) return;
     await _settings.set(kProvider, id);
+    await _settings.set(kProviderDevice, id);
     final (wasProvider, wasFolder) = (_providerId, _folder);
     _providerId = id;
     notifyListeners();
@@ -549,6 +554,7 @@ class CloudSyncService extends ChangeNotifier {
     }
     await _settings.set(kOn, '1');
     await _settings.set(kProvider, provider.id);
+    await _settings.set(kProviderDevice, provider.id);
     await _settings.set(kMode, 'enc');
     await _settings.set(kFolder, folderChoice);
     await load(); // (switches the sync on: the first run follows)
