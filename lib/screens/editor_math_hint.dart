@@ -77,7 +77,7 @@ class _MathHelpPanelState extends State<_MathHelpPanel> {
       _failed = null;
     });
     try {
-      final text = await ai.generate(widget.help.aiPrompt(language: AppLanguage.instance.code), maxTokens: 400);
+      final text = await ai.generate(widget.help.aiPrompt(language: AppLanguage.instance.code), maxTokens: 700);
       if (mounted) setState(() => _answer = text.trim());
     } catch (_) {
       if (mounted) setState(() => _failed = tr('The assistant could not answer'));
@@ -132,7 +132,7 @@ class _MathHelpPanelState extends State<_MathHelpPanel> {
         if (_answer != null) ...[
           const SizedBox(height: 8),
           Text(tr('The assistant says:'), style: theme.textTheme.labelMedium),
-          SelectableText(_answer!, key: const ValueKey('math-help-ai-answer')),
+          ChatText(_answer!, key: const ValueKey('math-help-ai-answer'), color: theme.colorScheme.onSurface),
         ],
       ],
     );

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../data/settings_repository.dart';
 import 'ai_prompt.dart';
 import 'flashcards.dart';
+import 'note_ai.dart' show NoteAi;
 import 'text_provider.dart';
 import '../l10n/language.dart';
 
@@ -79,11 +80,25 @@ class AiService extends ChangeNotifier {
     String text, {
     void Function(String partial)? onPartial,
     AiCancel? cancel,
-    int maxTokens = 220,
+    int maxTokens = 400,
   }) {
     final p = provider;
     if (p == null) throw StateError(tr('No AI provider is set up.'));
-    return p.complete(_summary.promptFor(text), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+    return _whole(p, _summary.promptFor(text), maxTokens, onPartial, cancel);
+  }
+
+  /// The answer to [prompt] that does not stop in the middle: one that ran into its limit is asked for again with room for twice as
+  /// much, and if that still runs into it, what is half written at its end is left out (as for the note's own summaries).
+  static Future<String> _whole(TextModelProvider p, AiPrompt prompt, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
+    final stop = cancel ?? AiCancel();
+    stop.cutOff = false;
+    var text = await p.complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: stop);
+    if (stop.cutOff && !stop.cancelled) {
+      stop.cutOff = false;
+      text = await p.complete(prompt, maxTokens: maxTokens * 2, onPartial: onPartial, cancel: stop);
+      if (stop.cutOff && !stop.cancelled) text = NoteAi.withoutLastPiece(text);
+    }
+    return text;
   }
 
   /// How much text (characters) the chosen provider should be given at once.
@@ -151,10 +166,10 @@ class AiService extends ChangeNotifier {
     String text, {
     void Function(String partial)? onPartial,
     AiCancel? cancel,
-    int maxTokens = 320,
+    int maxTokens = 600,
     String context = '',
   }) =>
-      _need().complete(template(AiTask.explain).promptFor(text, context: context), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+      _whole(_need(), template(AiTask.explain).promptFor(text, context: context), maxTokens, onPartial, cancel);
 
   /// The answer to [question] about [text].
   Future<String> ask(
@@ -162,10 +177,10 @@ class AiService extends ChangeNotifier {
     String question, {
     void Function(String partial)? onPartial,
     AiCancel? cancel,
-    int maxTokens = 320,
+    int maxTokens = 600,
     String context = '',
   }) =>
-      _need().complete(template(AiTask.ask).promptFor(text, question: question, context: context), maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+      _whole(_need(), template(AiTask.ask).promptFor(text, question: question, context: context), maxTokens, onPartial, cancel);
 
   /// The answer to a prompt that is not one of the usual tasks (what the extension maker asks for).
   Future<String> generate(
@@ -174,7 +189,7 @@ class AiService extends ChangeNotifier {
     AiCancel? cancel,
     int maxTokens = 1800,
   }) =>
-      _need().complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+      _whole(_need(), prompt, maxTokens, onPartial, cancel);
 
   /// Whether the model can be given tools with the request (and so does not have to write its calls as text).
   bool get canCallTools => provider is ToolCalling;

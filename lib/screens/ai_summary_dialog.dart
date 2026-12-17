@@ -9,6 +9,7 @@ import '../ai/ai_service.dart';
 import '../ai/text_provider.dart';
 import '../ink/ink_recognizer.dart' show DownloadableModel;
 import '../style/platform_dialog.dart';
+import 'assistant_panel.dart' show ChatText;
 import 'openai_model_switcher.dart';
 
 /// Writes a summary of [text] (or, for another [task], an explanation of it, or
@@ -49,6 +50,9 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
   _Stage _stage = _Stage.working;
   String? _error;
   final _question = TextEditingController();
+
+  /// The finished text is shown as it will look in the note; this shows the plain text to change.
+  bool _editing = false;
 
   bool get _asking => widget.task == AiTask.ask;
 
@@ -110,6 +114,7 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
     setState(() {
       _stage = _Stage.working;
       _result.clear();
+      _editing = false;
     });
     try {
       void partial(String text) {
@@ -202,10 +207,18 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
               ]),
               if (_result.text.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                ListenableBuilder(listenable: _result, builder: (context, _) => Text.verbatim(_result.text)),
+                ListenableBuilder(listenable: _result, builder: (context, _) => ChatText(_result.text, color: scheme.onSurface)),
               ],
             ],
-            if (_stage == _Stage.done)
+            if (_stage == _Stage.done && !_editing)
+              Container(
+                key: const ValueKey('summary-preview'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(border: Border.all(color: scheme.outlineVariant), borderRadius: BorderRadius.circular(4)),
+                child: ChatText(_result.text, color: scheme.onSurface),
+              ),
+            if (_stage == _Stage.done && _editing)
               TextField(
                 key: const ValueKey('summary-text'),
                 controller: _result,
@@ -240,6 +253,11 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
           ],
         _Stage.done => [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            TextButton(
+              key: const ValueKey('summary-edit'),
+              onPressed: () => setState(() => _editing = !_editing),
+              child: Text(_editing ? tr('Preview') : tr('Edit')),
+            ),
             TextButton(
               key: const ValueKey('summary-copy'),
               onPressed: () => Clipboard.setData(ClipboardData(text: _result.text)),

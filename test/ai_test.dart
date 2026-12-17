@@ -61,6 +61,18 @@ class _FakeProvider extends ChangeNotifier implements TextModelProvider {
   }
 }
 
+/// Always runs into its limit, ending in the middle of a sentence.
+class _CutProvider extends _FakeProvider {
+  _CutProvider() : super('cut');
+  final limits = <int>[];
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    limits.add(maxTokens);
+    cancel?.cutOff = true;
+    return 'First sentence. Second sen';
+  }
+}
+
 class _FakeLm implements CausalLm {
   List<int> answer;
   final prompts = <List<int>>[];
@@ -546,6 +558,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ask-send')));
       await tester.pumpAndSettle();
       expect(p.prompts.single.user, 'Passage:\nThe cat sat on the mat.\n\nQuestion: Who sat?');
+      await tester.tap(find.byKey(const ValueKey('summary-edit')));
+      await tester.pump();
       expect(tester.widget<TextField>(find.byKey(const ValueKey('summary-text'))).controller!.text, 'The cat.');
       await tester.tap(find.byKey(const ValueKey('summary-add')));
       await tester.pumpAndSettle();
@@ -559,7 +573,7 @@ void main() {
       expect(find.text('Tell me more'), findsOneWidget);
       expect(p.prompts.single.user, contains('The cat sat on the mat.'));
       expect(p.prompts.single.system, AiTask.explain.defaultSystem);
-      expect(find.byKey(const ValueKey('summary-text')), findsOneWidget);
+      expect(find.byKey(const ValueKey('summary-preview')), findsOneWidget);
     });
 
     testWidgets('a provider that needs a download asks before the question', (tester) async {
@@ -570,6 +584,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(p.prepared, 1);
       expect(find.byKey(const ValueKey('ask-question')), findsOneWidget);
+    });
+  });
+
+  group('answers that run into their limit', () {
+    test('explain asks again with twice the room, and leaves out a half-written end if it still does not fit', () async {
+      final p = _CutProvider();
+      final ai = AiService(providers: [p]);
+      final text = await ai.explain('x');
+      expect(p.limits, [600, 1200]);
+      expect(text, 'First sentence.');
     });
   });
 
@@ -595,6 +619,8 @@ void main() {
       await open(tester, ai);
       await tester.pumpAndSettle();
       expect(p.prompts.single.user, contains('one two three four'));
+      await tester.tap(find.byKey(const ValueKey('summary-edit')));
+      await tester.pump();
       expect(tester.widget<TextField>(find.byKey(const ValueKey('summary-text'))).controller!.text, 'Four words in total.');
       await tester.enterText(find.byKey(const ValueKey('summary-text')), 'Four words.');
       await tester.tap(find.byKey(const ValueKey('summary-add')));
@@ -612,7 +638,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('summary-stop')));
       p.hold!.complete();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('summary-text')), findsOneWidget); // done, with the start
+      expect(find.byKey(const ValueKey('summary-preview')), findsOneWidget); // done, with the start
+      await tester.tap(find.byKey(const ValueKey('summary-edit')));
+      await tester.pump();
       expect(tester.widget<TextField>(find.byKey(const ValueKey('summary-text'))).controller!.text, startsWith('one'));
     });
 
@@ -626,7 +654,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('summary-download')));
       await tester.pumpAndSettle();
       expect(p.prepared, 1);
-      expect(find.byKey(const ValueKey('summary-text')), findsOneWidget);
+      expect(find.byKey(const ValueKey('summary-preview')), findsOneWidget);
     });
 
     testWidgets('a provider that cannot work here says why', (tester) async {

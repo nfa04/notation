@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
@@ -132,7 +131,6 @@ class NoteAi {
       : _notes.keepAi(NoteAiRow(noteId: noteId, kind: kind.id, content: text.trim(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
 
   /// [text] without its last, unfinished line, or - when it is a single paragraph - without the sentence at its end.
-  @visibleForTesting
   static String withoutLastPiece(String text) {
     final t = text.trimRight();
     final line = t.lastIndexOf('\n');
