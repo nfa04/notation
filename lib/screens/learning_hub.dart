@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../ai/ai_service.dart';
 import '../data/card_repository.dart';
 import '../nativeshare/native_share_service.dart';
 import '../data/note_data.dart';
@@ -16,6 +17,8 @@ import '../review/mastery_repository.dart';
 import '../review/mastery_service.dart';
 import '../review/mock_exam.dart';
 import '../review/study_planner.dart';
+import '../review/weekly_review_service.dart';
+import '../reminders/reminder_service.dart';
 import 'hub/cards_tab.dart';
 import 'hub/common.dart';
 import 'hub/courses.dart';
@@ -26,6 +29,7 @@ import 'hub/today_tab.dart';
 import 'mock_exam_screen.dart';
 import 'study_plan_detail.dart';
 import 'study_session_screen.dart';
+import 'weekly_review_dialog.dart';
 
 export 'hub/card_settings_dialog.dart';
 export 'hub/common.dart' show cardSourceName;
@@ -81,6 +85,16 @@ class LearningHub extends StatefulWidget {
   /// Sharing with people, for sharing decks; null: not offered.
   final NativeShareService? shares;
 
+  /// The weekly review (a card on the Today tab); null: not offered. [reminders] offers the Sunday evening reminder in it, [onOpenNote] opens
+  /// the note the review is made as. [showReview] opens the review at once (once: when it turns true on a hub that is there, or it starts true).
+  final WeeklyReviewService? review;
+  final ReminderService? reminders;
+  final ValueChanged<String>? onOpenNote;
+  final bool showReview;
+
+  /// The assistant, for "Make cards from a note..." on the Cards tab; null: not there.
+  final AiService? ai;
+
   const LearningHub({
     super.key,
     required this.repository,
@@ -101,6 +115,11 @@ class LearningHub extends StatefulWidget {
     this.exams,
     this.examTools = const ExamTools(),
     this.shares,
+    this.review,
+    this.reminders,
+    this.onOpenNote,
+    this.showReview = false,
+    this.ai,
   });
 
   @override
@@ -136,6 +155,25 @@ class _LearningHubState extends State<LearningHub> {
     unawaited(_loadHasExams());
     _cardChanges = widget.cards?.changes.listen((_) => unawaited(_loadHasCards()));
     unawaited(_loadHasCards());
+    if (widget.showReview) _askForReview();
+  }
+
+  @override
+  void didUpdateWidget(LearningHub old) {
+    super.didUpdateWidget(old);
+    if (widget.showReview && !old.showReview) _askForReview();
+  }
+
+  void _askForReview() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openReview();
+      });
+
+  /// The weekly review of the Today tab (also what the dashboard's entry and the Sunday reminder open the hub for).
+  void _openReview() {
+    final review = widget.review;
+    final open = widget.onOpenNote ?? (widget.onOpenNoteAt == null ? null : (String id) => widget.onOpenNoteAt!(id, 0));
+    if (review == null || open == null) return;
+    unawaited(showWeeklyReview(context, service: review, reminders: widget.reminders, onOpenNote: open));
   }
 
   @override
@@ -296,11 +334,12 @@ class _LearningHubState extends State<LearningHub> {
             graphs: widget.graphs,
             masteryLog: widget.masteryLog,
             onOpenNoteAt: widget.onOpenNoteAt,
+            onOpenReview: widget.review != null && (widget.onOpenNote != null || widget.onOpenNoteAt != null) ? _openReview : null,
             onShowInGraph: widget.onShowInGraph,
             onShowTopicInGraph: widget.onShowTopicInGraph,
             defaultGraphId: widget.defaultGraphId,
             clock: widget.clock),
-        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt, shares: widget.shares),
+        _HubTab.cards => HubCardsTab(repository: widget.repository, cards: widget.cards!, scope: scope, courses: widget.courses, mastery: widget.mastery ?? widget.planner?.mastery, clock: widget.clock, onOpenNoteAt: widget.onOpenNoteAt, shares: widget.shares, ai: widget.ai),
         _HubTab.quizzes => HubQuizzesTab(repository: widget.repository, scope: scope, cards: widget.cards, courses: widget.courses, masteryLog: widget.masteryLog, graphs: widget.graphs, clock: widget.clock),
         _HubTab.exams => HubExamsTab(
             repository: widget.repository,

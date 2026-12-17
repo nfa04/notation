@@ -1214,6 +1214,11 @@ card, a new number adds one and a number that is gone takes its card with it. *A
 suspend (not asked and not counted as due until taken back), move to another deck or delete, one card or several. Cards of notes that are
 gone are collected under *Deleted notes*. `lib/screens/card_editor.dart`, `lib/screens/card_browser.dart`.
 
+**Make cards from a note.** *New > Make cards from a note...* on the *Cards* tab asks which note (the note picker, locked notes are left out), then the
+assistant reads the note's text and writes about eight cards, kept for review with the note as their source (the same writer as the assistant's
+*Flashcards* and the automation, `ai.flashcards` and `parseFlashcards`; a card that is kept already is not added again). Without the assistant (not
+set up, or the AI switched off) it says plainly that this needs it and offers *Write a card*, the card editor with that note as the deck. `lib/screens/hub/make_cards.dart`.
+
 **Decks.** Every note, Anki deck and so on has its deck, and you can make empty ones with a name. A deck can be renamed (a note keeps its
 title), merged into another, given to a course or deleted with the cards in it, and cards can be moved between decks. A moved card still
 counts for the note it comes from, in the plans and the recall figures. The daily limit of new cards is per deck.
@@ -1269,6 +1274,8 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   earlier results are kept. A written answer is marked by you, or by the AI when a model is ready. Answers to questions that name a note
   count as evidence of what you know, and a wrong one becomes a flashcard (a switch for each quiz). The quizzes made from a note, from the
   graph or in a study session are saved here too, and the quizzes kept with notes by earlier versions are taken over.
+  Every quiz is started through one launcher, `pushQuizRunner` in `lib/screens/quiz_launch.dart` (the Quizzes tab, a note's assistant list, the
+  graph's study, the guided sessions and the weak-topic quiz of the Today tab), and taken in the one runner screen, so it looks and records the same everywhere.
   `lib/review/quiz.dart`, `lib/screens/quiz_editor.dart`, `lib/screens/quiz_runner.dart`.
 * **Practice exams**: a timed exam made of the cards of a course, or of the pages of a past paper (a PDF note of the course), or of questions the assistant writes while a model is ready. The answers are not shown while the clock runs;
   afterwards you mark each one (wrong, partly, right). The cards made for the exam that you got right are taken away again, so only the mistakes stay as cards for the reviews. An exam under way survives a restart.
@@ -1385,7 +1392,9 @@ Quick notes and clipped pages land in an *Inbox* folder, to be sorted later.
 
 ## Weekly review
 
-The calendar button on the dashboard makes a note of the week (this one or the last, Monday to Sunday) in a *Reviews* folder: the notes written or
+The review lives in the Learning hub: the *Your week* card on the *Today* tab (the button *Weekly review*) opens it. The calendar button on the
+dashboard and the Sunday reminder open the hub on that review instead of being a place of their own (without the hub the review opens as a dialog
+where they are). It makes a note of the week (this one or the last, Monday to Sunday) in a *Reviews* folder: the notes written or
 changed, what their facts say (the graph's, definitions first), tasks done, still open and due next week, the events of the week ahead, older
 notes that talk about the same things ("worth another look"), and the flashcards due. Notes are linked, so *Outline → Links* shows them
 in reverse. With the assistant on, it is given that review and works from it like the agent of a note, but only reading: it opens the
@@ -1395,7 +1404,7 @@ for the week ahead. It has no tool that changes or sends anything, so nothing is
 them) writes the short summary from the review alone instead. `lib/ai/reading_agent.dart` is the loop; the note-reading calls are shared
 with the editor in `lib/extensions/notes_read_api.dart`.
 Making it again for the same week updates the note. *Remind me every Sunday evening* sets a repeating reminder that offers the review.
-`lib/review/`.
+`lib/review/`, `lib/screens/weekly_review_dialog.dart`, `lib/screens/hub/today_tab.dart`.
 
 ## Translating a note
 

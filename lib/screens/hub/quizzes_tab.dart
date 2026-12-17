@@ -103,13 +103,7 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
   Future<void> _edit(String id) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => QuizEditorScreen(quizzes: _quizzes, quizId: id, courses: _courses, notes: widget.scope.notes)));
 
-  Future<void> _take(String id) => Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => QuizRunnerScreen(
-              quizzes: _quizzes, quizId: id, cards: widget.cards, mastery: widget.masteryLog, noteTitles: widget.scope.noteTitles, marker: _marker, clock: widget.clock),
-        ),
-      );
+  Future<void> _take(String id) => pushQuizRunner(context, quizzes: _quizzes, quizId: id, cards: widget.cards, mastery: widget.masteryLog, noteTitles: widget.scope.noteTitles, marker: _marker, clock: widget.clock);
 
   Future<void> _menu(String choice, Quiz quiz) async {
     switch (choice) {

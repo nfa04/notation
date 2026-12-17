@@ -40,12 +40,15 @@ class HubTodayTab extends StatefulWidget {
   final GraphService? graphs;
   final MasteryRepository? masteryLog;
   final OpenNoteAt? onOpenNoteAt;
+
+  /// Opens the weekly review; null: it is not offered here.
+  final VoidCallback? onOpenReview;
   final void Function(String planId, String unitId, int graphId)? onShowInGraph;
   final void Function(int graphId, int cluster)? onShowTopicInGraph;
   final int? Function()? defaultGraphId;
   final DateTime Function()? clock;
 
-  const HubTodayTab({super.key, required this.repository, required this.scope, this.planner, this.cards, this.mastery, this.graphs, this.masteryLog, this.onOpenNoteAt, this.onShowInGraph, this.onShowTopicInGraph, this.defaultGraphId, this.clock});
+  const HubTodayTab({super.key, required this.repository, required this.scope, this.planner, this.cards, this.mastery, this.graphs, this.masteryLog, this.onOpenNoteAt, this.onOpenReview, this.onShowInGraph, this.onShowTopicInGraph, this.defaultGraphId, this.clock});
 
   @override
   State<HubTodayTab> createState() => _HubTodayTabState();
@@ -145,6 +148,17 @@ class _HubTodayTabState extends State<HubTodayTab> {
           ),
         ),
       ..._weakest(context),
+      if (widget.onOpenReview != null && scope.all)
+        Card(
+          key: const ValueKey('hub-week'),
+          margin: const EdgeInsets.only(bottom: 16),
+          child: ListTile(
+            leading: const Icon(Symbols.event_note),
+            title: Text('Your week'),
+            subtitle: Text('The weekly review: what you wrote, learned and left open this week.'),
+            trailing: FilledButton.tonal(key: const ValueKey('hub-weekly-review'), onPressed: widget.onOpenReview, child: Text('Weekly review')),
+          ),
+        ),
       if (due == 0 && session == null && (widget.cards == null || decks != null)) HubQuiet(tr('Nothing is due today.'), key: const ValueKey('hub-nothing-due')),
       if (planner != null)
         Align(

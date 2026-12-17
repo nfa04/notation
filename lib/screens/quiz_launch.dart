@@ -32,12 +32,23 @@ QuizMarker? quizMarker(QuizModel? model) {
   };
 }
 
-/// Opens the runner of the saved quiz [quizId].
+/// The one way every quiz is started (the hub's Quizzes tab, a note's AI sheet, the graph's study, the guided sessions): opens [QuizRunnerScreen]
+/// on the saved quiz [quizId] (or on [unsaved], a quiz that is only taken). How it went is kept the same way wherever it was started from.
 Future<void> pushQuizRunner(BuildContext context,
-        {required QuizRepository quizzes, required String quizId, CardRepository? cards, MasteryRepository? mastery, Map<String, String> noteTitles = const {}, QuizMarker? marker, DateTime Function()? clock}) =>
+        {required QuizRepository quizzes,
+        required String quizId,
+        CardRepository? cards,
+        MasteryRepository? mastery,
+        Map<String, String> noteTitles = const {},
+        QuizMarker? marker,
+        DateTime Function()? clock,
+        SavedQuiz? unsaved,
+        bool startAtOnce = false,
+        VoidCallback? onFinished}) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => QuizRunnerScreen(quizzes: quizzes, quizId: quizId, cards: cards, mastery: mastery, noteTitles: noteTitles, marker: marker, clock: clock),
+        builder: (_) => QuizRunnerScreen(
+            quizzes: quizzes, quizId: quizId, cards: cards, mastery: mastery, noteTitles: noteTitles, marker: marker, clock: clock, unsaved: unsaved, startAtOnce: startAtOnce, onFinished: onFinished),
       ),
     );
 
@@ -58,11 +69,7 @@ Future<void> openNoteQuiz(BuildContext context, {required NoteRepository notes, 
   final questions = [
     for (final (i, q) in asked.indexed) QuizItem(id: '$i', type: QuizType.choice, prompt: q.question, options: q.choices, correct: [q.answer], explanation: q.why),
   ];
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => QuizRunnerScreen(quizzes: quizzes, quizId: '', unsaved: SavedQuiz(Quiz(id: '', name: title, origin: Quiz.fromNote), questions, const [])),
-    ),
-  );
+  await pushQuizRunner(context, quizzes: quizzes, quizId: '', unsaved: SavedQuiz(Quiz(id: '', name: title, origin: Quiz.fromNote), questions, const []));
 }
 
 /// Runs [work] behind a dialog that can stop it. Null: it was stopped, or it failed (and the dialog said why).
