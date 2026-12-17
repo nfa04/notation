@@ -123,6 +123,11 @@ class _IntroScreenState extends State<IntroScreen> {
     await widget.profile.finishIntro();
   }
 
+  Future<void> _signInWithServer() async {
+    if (!await showNotationServerSignInDialog(context, widget.sync!.cloud!)) return;
+    await widget.profile.finishIntro();
+  }
+
   /// Web: a computer that is not the person's own, connected for a while through a code the phone scans.
   Future<void> _connectTemporarily() async {
     if (!await showConnectDialog(context, widget.sync!)) return;
@@ -279,6 +284,15 @@ class _IntroScreenState extends State<IntroScreen> {
                               ),
                               onPressed: _signInWithFolder,
                             ),
+                            if (widget.sync!.cloud!.providers.any((p) => p.id == 'notation-server')) ...[
+                              const SizedBox(height: 6),
+                              OutlinedButton.icon(
+                                key: const ValueKey('intro-signin-server'),
+                                icon: const Icon(Symbols.dns, size: 18),
+                                label: const Text('Sign in with a Notation server'),
+                                onPressed: _signInWithServer,
+                              ),
+                            ],
                           ],
                     if (kIsWeb) ...[
                       const SizedBox(height: 6),
