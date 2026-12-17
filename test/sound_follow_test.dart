@@ -140,7 +140,9 @@ void main() {
     /// Records two lines (at 5 s and at 15 s) and plays the recording from its panel; the player is then at the start.
     Future<void> recordAndPlay(WidgetTester tester) async {
       await open(tester);
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Draw'));
       await tester.pumpAndSettle();
@@ -149,7 +151,7 @@ void main() {
       mic.heard = const Duration(seconds: 15);
       await line(tester, const Offset(300, 500));
       mic.heard = const Duration(seconds: 20);
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
       // (the file, the recording and its marks are written one after the other, each needing real time: on a slow machine more
       // than a fixed wait gives, so it is waited for until they are there)
       var marks = <String, SoundPoint>{};
@@ -161,7 +163,9 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       expect(marks, hasLength(2));
 
-      await tester.tap(find.byKey(const ValueKey('audio-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-sounds')));
       await tester.pump();
       await real(tester, 300);
       await tester.pumpAndSettle();
@@ -173,7 +177,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(player.playing, isTrue);
       // the panel is put away, the note is in view
-      await tester.tap(find.byKey(const ValueKey('audio-button'))); // (a panel beside the note: the button puts it away)
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-sounds'))); // (a panel beside the note: the button puts it away)
       await tester.pumpAndSettle();
     }
 
@@ -241,7 +247,9 @@ void main() {
 
     testWidgets('the page of the line that lights up is brought into view when the sound gets to it', (tester) async {
       await open(tester);
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Draw'));
       await tester.pumpAndSettle();
@@ -265,7 +273,7 @@ void main() {
       await g.up();
       await tester.pumpAndSettle();
       mic.heard = const Duration(seconds: 20);
-      await tester.tap(find.byKey(const ValueKey('lecture-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
       // (the file, the recording and its marks are written one after the other, each needing real time: on a slow machine more
       // than a fixed wait gives, so it is waited for until they are there)
       var marks = <String, SoundPoint>{};
@@ -277,7 +285,9 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       expect(marks, hasLength(2));
 
-      await tester.tap(find.byKey(const ValueKey('audio-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-sounds')));
       await tester.pump();
       await real(tester, 300);
       await tester.pumpAndSettle();
@@ -285,7 +295,9 @@ void main() {
       await tester.tap(find.byKey(ValueKey('audio-play-${sound.id}')));
       await real(tester, 400);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('audio-button'))); // (a panel beside the note: the button puts it away)
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-sounds'))); // (a panel beside the note: the button puts it away)
       await tester.pumpAndSettle();
 
       final scroll = tester.stateList<ScrollableState>(find.ancestor(of: find.byKey(const ValueKey('page-1')), matching: find.byType(Scrollable))).firstWhere((s) => s.widget.axis == Axis.vertical);
@@ -310,7 +322,9 @@ void main() {
 
     testWidgets('the bar of the playing sound shows ticks where lines were written', (tester) async {
       await recordAndPlay(tester);
-      await tester.tap(find.byKey(const ValueKey('audio-button')));
+      await tester.tap(find.byKey(const ValueKey('sound-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sound-mode-sounds')));
       await tester.pump();
       await real(tester, 300);
       await tester.pumpAndSettle();

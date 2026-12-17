@@ -39,29 +39,24 @@ extension _EditorOnionSkin on _FixedPageNoteEditorState {
     widget.repository.settings.set('onion_next', _onionNext ? '1' : '0');
   }
 
-  /// How many earlier pages show through, and whether the next one does.
-  Widget _onionButton() => PopupMenuButton<String>(
-        key: const ValueKey('onion-skin'),
-        tooltip: tr('Onion skin: show the pages before and after this one faintly, to draw the frames of an animation'),
-        position: PopupMenuPosition.under,
-        icon: Icon(Symbols.layers, size: 20, color: _onionBack > 0 || _onionNext ? Theme.of(context).colorScheme.primary : null),
-        onSelected: (v) {
-          if (v == 'next') {
-            _setOnion(next: !_onionNext);
-          } else {
-            _setOnion(back: int.parse(v));
-          }
-        },
-        itemBuilder: (context) => [
-          for (var n = 0; n <= 3; n++)
-            CheckedPopupMenuItem(
-              key: ValueKey('onion-back-$n'),
-              value: '$n',
-              checked: _onionBack == n,
-              child: Text(n == 0 ? tr('No earlier page') : trCount(n, '1 earlier page (red)', '{n} earlier pages (red)')),
-            ),
-          const PopupMenuDivider(),
-          CheckedPopupMenuItem(key: const ValueKey('onion-next'), value: 'next', checked: _onionNext, child: Text(tr('The next page (green)'))),
-        ],
-      );
+  /// The menu items of the onion skin: how many earlier pages show through, and whether the next one does.
+  List<PopupMenuEntry<String>> _onionItems() => [
+        PopupMenuItem<String>(enabled: false, height: 32, child: Text(tr('Onion skin: show the pages before and after this one faintly, to draw the frames of an animation'), style: Theme.of(context).textTheme.bodySmall)),
+        for (var n = 0; n <= 3; n++)
+          CheckedPopupMenuItem(
+            key: ValueKey('onion-back-$n'),
+            value: 'onion-$n',
+            checked: _onionBack == n,
+            child: Text(n == 0 ? tr('No earlier page') : trCount(n, '1 earlier page (red)', '{n} earlier pages (red)')),
+          ),
+        CheckedPopupMenuItem(key: const ValueKey('onion-next'), value: 'onion-next', checked: _onionNext, child: Text(tr('The next page (green)'))),
+      ];
+
+  void _onionSelected(String v) {
+    if (v == 'onion-next') {
+      _setOnion(next: !_onionNext);
+    } else {
+      _setOnion(back: int.parse(v.substring('onion-'.length)));
+    }
+  }
 }

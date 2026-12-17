@@ -1934,7 +1934,7 @@ const frenchTexts = <String, String>{
   'Thicker lines where the pen presses harder': 'Lignes plus épaisses là où le stylo appuie plus fort',
   'Sensitivity': 'Sensibilité',
   'Fewer tools': 'Moins d’outils',
-  'More tools: guides, stabiliser, symmetry, onion skin, straightening, clear the page': 'Plus d’outils : repères, stabilisateur, symétrie, papier calque, redressement, vider la page',
+  'More tools: guides, stabiliser, symmetry, straightening, clear the page': 'Plus d’outils : repères, stabilisateur, symétrie, papier calque, redressement, vider la page',
   'Export with layers (OpenRaster, for Krita or GIMP)': 'Exporter avec les calques (OpenRaster, pour Krita ou GIMP)',
   'Response': 'Réponse',
   'Soft: a light touch already gives a thick line. Firm: it takes a hard press.': 'Souple : un toucher léger donne déjà un trait épais. Ferme : il faut appuyer fort.',

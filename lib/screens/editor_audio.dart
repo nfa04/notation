@@ -7,15 +7,88 @@ final _noPlayer = ValueNotifier<int>(0);
 extension _EditorAudio on _FixedPageNoteEditorState {
   SoundPlayer get _sounds => _audio.sounds;
 
-  Widget _audioButton() => ListenableBuilder(
-        listenable: _soundPlayer ?? _noPlayer,
-        builder: (context, _) => IconButton(
-          key: const ValueKey('audio-button'),
-          tooltip: tr('Sound kept with this note'),
-          visualDensity: VisualDensity.compact,
-          icon: Icon((_soundPlayer?.playing ?? false) ? Symbols.graphic_eq : Symbols.headphones, size: 20, color: _audioOpen ? Theme.of(context).colorScheme.primary : null),
-          onPressed: _openAudio,
-        ),
+  /// The one Sound button: a menu of the ways to work with sound (record while writing, dictate, read aloud, the sounds kept with the note).
+  /// While one of them runs it shows that and a press stops it.
+  Widget _soundButton() => ListenableBuilder(
+        listenable: Listenable.merge([_soundPlayer ?? _noPlayer, widget.readAloud ?? _noPlayer]),
+        builder: (context, _) {
+          final scheme = Theme.of(context).colorScheme;
+          const touch = BoxConstraints(minWidth: 44, minHeight: 44);
+          final rec = _lecture, reader = widget.readAloud;
+          if (rec != null && rec.recording) {
+            return StreamBuilder<int>(
+              stream: Stream.periodic(const Duration(seconds: 1), (n) => n),
+              builder: (context, _) => ConstrainedBox(
+                constraints: touch,
+                child: TextButton.icon(
+                  key: const ValueKey('sound-button'),
+                  onPressed: _stopLecture,
+                  style: TextButton.styleFrom(foregroundColor: scheme.error, visualDensity: VisualDensity.compact),
+                  icon: const Icon(Symbols.stop_circle, size: 20),
+                  label: Text.verbatim('${rec.length.inMinutes}:${(rec.length.inSeconds % 60).toString().padLeft(2, '0')}'),
+                ),
+              ),
+            );
+          }
+          if (reader != null && (reader.preparing || reader.speaking)) {
+            return ConstrainedBox(
+              constraints: touch,
+              child: IconButton(
+                key: const ValueKey('sound-button'),
+                tooltip: tr(reader.preparing ? 'Getting the voice ready... (press to stop)' : 'Stop reading'),
+                visualDensity: VisualDensity.compact,
+                icon: reader.preparing
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(key: ValueKey('read-aloud-preparing'), strokeWidth: 2))
+                    : Icon(Symbols.stop_circle, size: 20, color: scheme.error),
+                onPressed: _readAloud,
+              ),
+            );
+          }
+          final playing = _soundPlayer?.playing ?? false;
+          PopupMenuItem<String> mode(String id, IconData icon, String label, {bool available = true, String? needs}) => PopupMenuItem<String>(
+                key: ValueKey('sound-mode-$id'),
+                value: id,
+                enabled: available,
+                height: 48,
+                child: Row(children: [
+                  Icon(icon, size: 20),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr(label)),
+                      if (!available && needs != null) Text(tr(needs), style: Theme.of(context).textTheme.bodySmall),
+                    ]),
+                  ),
+                ]),
+              );
+          return ConstrainedBox(
+            constraints: touch,
+            child: PopupMenuButton<String>(
+              key: const ValueKey('sound-button'),
+              tooltip: tr('Sound'),
+              position: PopupMenuPosition.under,
+              icon: Icon(playing ? Symbols.graphic_eq : Symbols.volume_up, size: 20, color: _audioOpen || playing ? scheme.primary : null),
+              onSelected: (id) {
+                switch (id) {
+                  case 'record':
+                    unawaited(_startLecture());
+                  case 'dictate':
+                    unawaited(_dictate());
+                  case 'read':
+                    unawaited(_readAloud());
+                  case 'sounds':
+                    unawaited(_openAudio());
+                }
+              },
+              itemBuilder: (context) => [
+                mode('record', Symbols.fiber_manual_record, 'Record while writing', available: widget.audio != null, needs: 'Not available on this device'),
+                mode('dictate', Symbols.mic_none, 'Dictate', available: widget.speech != null, needs: 'Needs a speech model (see the settings)'),
+                mode('read', Symbols.volume_up, 'Read aloud', available: widget.readAloud != null, needs: 'Needs a voice (see the settings)'),
+                mode('sounds', Symbols.headphones, 'Sounds of this note', available: widget.audio != null, needs: 'Not available on this device'),
+              ],
+            ),
+          );
+        },
       );
 
   /// The sounds beside the note on a wide screen: a sound can go on while the person writes, and the lines written to it light up.

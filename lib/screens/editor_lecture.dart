@@ -97,29 +97,6 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     if (player.paused) await player.resume();
   }
 
-  Widget _lectureButton() {
-    final rec = _lecture;
-    if (rec == null || !rec.recording) {
-      return IconButton(
-        key: const ValueKey('lecture-button'),
-        tooltip: tr('Record the sound while you write: each line is tied to the moment it was written'),
-        visualDensity: VisualDensity.compact,
-        icon: const Icon(Symbols.fiber_manual_record, size: 20),
-        onPressed: _startLecture,
-      );
-    }
-    return StreamBuilder<int>(
-      stream: Stream.periodic(const Duration(seconds: 1), (n) => n),
-      builder: (context, _) => TextButton.icon(
-        key: const ValueKey('lecture-button'),
-        onPressed: _stopLecture,
-        style: TextButton.styleFrom(foregroundColor: Colors.red, visualDensity: VisualDensity.compact),
-        icon: const Icon(Symbols.stop_circle, size: 20),
-        label: Text.verbatim('${rec.length.inMinutes}:${(rec.length.inSeconds % 60).toString().padLeft(2, '0')}'),
-      ),
-    );
-  }
-
   /// A lecture note opened from the timetable asks for the offer of a recording (a message with a button; the recording starts only when
   /// the button is pressed).
   void _listenForRecordingOffer() {

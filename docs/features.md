@@ -383,7 +383,7 @@ The Automations tab holds rules: *when* something happens, *do* something. The w
 
 ### Recording while you write
 
-The red dot in a note's bar records the sound while you go on writing (not in a dialog): every stroke and text box that appears is tied to the moment it
+The *Record while writing* mode of the one *Sound* button (`sound-button` in the note part of the top bar; while recording the button shows a red stop with the time, and a press stops it) records the sound while you go on writing (not in a dialog): every stroke and text box that appears is tied to the moment it
 appeared, and the marks are kept with the recording. Select a line and *Play the sound from when this was written* starts the recording two seconds
 before it. While a recording plays (from the sound panel or from that button) the lines that were written at that moment are lit, and the page they are
 on is brought into view when the light moves to another page (not while it stays on one, so scrolling away meanwhile is fine). In the *Select* mode a tap
@@ -796,7 +796,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   an infinite canvas is left out. `exportSvgTo` on the editor state is the hook for automations and tests.
 - **Pen response** (`StylusSettings.curve` / `tilt`, Settings → Pen and fingers): a pressure curve from soft to firm (a power curve, so a light or hard press can be tuned to the tablet), tilt that thickens the line when the pen is held flat (the pen's reported lean is added to the pressure), and a test pad with the curve drawn beside it. Both are folded into the pressure stored with a line, so exports (PDF, SVG) keep them.
 - **OpenRaster export** (`lib/export/ora_export.dart`, `lib/screens/editor_ora_export.dart`): the layers button beside SVG writes a .ora file for Krita, GIMP and others: one PNG per layer (name, opacity, visibility, blend mode, groups as groups), the paper (with a PDF page, the written document and highlights) as the bottom layer, the whole picture and a thumbnail. Sizes as for pictures. Text boxes and pictures are on the layer they belong to; a clipped layer is not clipped in the file.
-- **More tools**: the draw bar folds its rarely used tools (clear page, onion skin, guides, stabiliser, symmetry, straightening, empty plot) behind the `more-tools` button; whether it is open is remembered.
+- **More tools**: the draw bar folds its rarely used tools (clear page, guides, stabiliser, symmetry, straightening, empty plot) behind the `more-tools` button; whether it is open is remembered.
 - **Color harmonies**: the color wheel dialog (the add-color button) offers complementary, triadic and analogous palettes from the color on the wheel; take one of them, or add the whole palette to the bar.
 - **Neaten** (`lib/models/neaten_ink.dart`, `lib/screens/editor_neaten.dart`; `Feature.neaten`): the neaten button over a selection of handwriting levels each line (robust baseline fit), puts the words on one baseline, draws their sizes (60 %, 0.8-1.25x) and gaps (70 %) towards the middle ones; shapes, fills, connectors and drawing-sized strokes are left alone. One step to take back.
 - **Make a table** (`lib/screens/editor_ink_table.dart`): draw a grid by hand (lines across and lines down that make at least two cells), lasso it with the writing in its cells and press *Make a table*. The handwriting reader (the handwriting model; it is offered for download if it is missing) reads each cell ("Reading the table... 3 of 12 cells"), and the table is put on the page as a real table, beside the drawing or, with *Replace my drawing with the table* on, in its place. One undo step. A cell that cannot be read is left empty and listed; a line that does not reach across leaves the cells it should divide as one.
@@ -824,7 +824,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   the colours of the drawing bar.
 - **Sketch and line drawing**: two more filters of the picture editor (`PictureFilter.sketch`, the grey picture dodged by its blurred
   negative; `lineDrawing`, Sobel edges, dark on white).
-- **Flipbook** (`Feature.present`, *Play pages*, the button beside *Present*): the presentation screen with the pages following each other by
+- **Flipbook** (`Feature.present`, *Play pages*, the *As animation* choice of the one *Play pages* button, `play-pages-button`): the presentation screen with the pages following each other by
   themselves, 2 to 24 to a second, round and round; the bar has a play/stop button and the speed.
 
 ## Paper and templates for creative work
@@ -1372,7 +1372,7 @@ before keep what they had.
     read, the circles are numbered `q0`, `q1`... from the left and the dialog is where to rename them. Checked on drawings made by a program (wobbly circles, lines with
     one-stroke or two-stroke arrowheads, 40 different hands); not on real hand-drawn diagrams. Not read: circles drawn in two strokes, arrows with a head at both ends
     only as two edges, diagrams drawn from left to right as trees.
-* **Presenting** (the screen button; the tool is *Play pages*): the pages one at a time, full screen. Arrow keys, space, a tap on the right or the left third, or a
+* **Presenting** (*As slides* in the one *Play pages* button; the tool is *Play pages*): the pages one at a time, full screen. Arrow keys, space, a tap on the right or the left third, or a
   swipe turn the page; **L** is a laser pointer (the mouse, or a finger held down), **B** blacks the screen, **Esc** leaves. The note
   stays where it was. `lib/screens/presentation_view.dart`. Not offered for an infinite canvas.
 
@@ -1427,6 +1427,8 @@ A line no font can show stays as it was. The PDF is replaced as a whole and Undo
   `lib/transcript/`, `lib/screens/transcript_import.dart`, `pure_audio/`.
 
 ## Sound kept with a note
+
+* **One Sound button** (`lib/screens/editor_audio.dart`, `Feature.audio`, title *Sound*): a menu with *Record while writing*, *Dictate*, *Read aloud* and *Sounds of this note* (the panel). A mode whose part is missing on the device is greyed with a line that says what it needs (the speech model itself is offered by the dictation dialog). While recording the button is a red stop with the time; while reading aloud it is a stop button; a playing sound shows as a sound-wave icon. The separate `audio-button`, `lecture-button`, `dictate` and `read-aloud` buttons are gone; the shortcuts and palette entries (`note.dictate`, `note.readAloud`) stay. *Play pages* is the same: `present-note`, `flipbook-note` and the draw bar's `onion-skin` button became one menu (As slides, As animation, the onion skin choices). Saved toolbar layouts name sections (not buttons), so they need no change.
 
 * **Recordings**: *Record a meeting* and *Dictate* have a *Keep the sound with the note* choice. The sound is stored small (G.711 mu-law
   WAV at 8 kHz: about 29 MB an hour) and travels in the note's `.notation` file (`media/audio/`); an encrypted note puts it in its sealed block.

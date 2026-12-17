@@ -110,7 +110,6 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   List<Widget> _toolbarButtons(BuildContext context, {bool bottom = false}) {
     final sections = <String, List<Widget>>{
       'more': [
-      if (!_infinite && _on(Feature.present)) _flipbookButton(),
       if (_on(Feature.tables))
       IconButton(
         key: const ValueKey('add-truth-table'),
@@ -152,9 +151,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       'note': [
       if (_canShapePages) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _replayWriting),
       if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _outlineButton(),
-      if (!_infinite && _on(Feature.present)) _presentButton(),
-      if (widget.audio != null && _on(Feature.audio)) _audioButton(),
-      if (widget.audio != null && _on(Feature.audio)) _lectureButton(),
+      if (!_infinite && _on(Feature.present)) _playPagesButton(),
+      if ((widget.audio != null || widget.speech != null || widget.readAloud != null) && _on(Feature.audio)) _soundButton(),
       if (AppScope.maybeOf(context)?.focus case final focus?) FocusStartButton(focus: focus, placeNow: () => FocusPlace(noteId: widget.noteId, page: _infinite ? null : _penPage)),
       if (widget.ai != null && _on(Feature.translate)) _translateButton(),
       if (widget.reminders != null && _on(Feature.reminders))
@@ -366,25 +364,6 @@ extension _EditorLayout on _FixedPageNoteEditorState {
 
       ],
       'tools': [
-      if (widget.speech != null && _on(Feature.audio))
-        IconButton(
-          key: const ValueKey('dictate'),
-          tooltip: tr('Dictate: write down what is said'),
-          icon: const Icon(Symbols.mic_none, size: 20),
-          onPressed: _dictate,
-        ),
-      if (widget.readAloud != null && _on(Feature.audio))
-        ListenableBuilder(
-          listenable: widget.readAloud!,
-          builder: (context, _) => IconButton(
-            key: const ValueKey('read-aloud'),
-            tooltip: tr(widget.readAloud!.preparing ? 'Getting the voice ready... (press to stop)' : widget.readAloud!.speaking ? 'Stop reading' : 'Read the note aloud'),
-            icon: widget.readAloud!.preparing
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator.adaptive(key: ValueKey('read-aloud-preparing'), strokeWidth: 2))
-                : Icon(widget.readAloud!.speaking ? Symbols.stop_circle : Symbols.volume_up, size: 20),
-            onPressed: _readAloud,
-          ),
-        ),
       if (widget.ai != null && _on(Feature.assistant)) ...[
         IconButton(
           key: const ValueKey('assistant-button'),

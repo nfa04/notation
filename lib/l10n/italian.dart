@@ -1934,7 +1934,7 @@ const italianTexts = <String, String>{
   'Thicker lines where the pen presses harder': 'Linee più spesse dove la penna preme di più',
   'Sensitivity': 'Sensibilità',
   'Fewer tools': 'Meno strumenti',
-  'More tools: guides, stabiliser, symmetry, onion skin, straightening, clear the page': 'Più strumenti: guide, stabilizzatore, simmetria, carta velina, raddrizzamento, pulisci la pagina',
+  'More tools: guides, stabiliser, symmetry, straightening, clear the page': 'Più strumenti: guide, stabilizzatore, simmetria, carta velina, raddrizzamento, pulisci la pagina',
   'Export with layers (OpenRaster, for Krita or GIMP)': 'Esporta con livelli (OpenRaster, per Krita o GIMP)',
   'Response': 'Risposta',
   'Soft: a light touch already gives a thick line. Firm: it takes a hard press.': 'Morbida: un tocco leggero dà già una linea spessa. Decisa: serve premere forte.',
