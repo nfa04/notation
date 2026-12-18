@@ -1279,7 +1279,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _shortcuts.addHandler(_onShortcut);
     _app.extensions?.addListener(_syncCommandKeys);
     _syncCommandKeys();
-    _app.repository.purgeTrash().catchError((Object _) => 0); // what lay in the trash for long enough
+    _app.repository.autoEmptyTrash().catchError((Object _) => 0); // what lay in the trash for long enough
     _knowledge.startIndexing(active: () => mounted && _aiOn); // (the passages of all notes are made while the app is idle, so that the first question does not wait for them)
     _app.repository.listNotes().then((all) => _previews.tidy({for (final n in all) n.id})).catchError((Object _) {}); // pictures of notes that are gone
     _app.aiSwitch?.addListener(_aiSwitched);

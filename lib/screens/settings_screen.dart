@@ -924,6 +924,7 @@ class _HandwritingSettings extends StatelessWidget {
         ),
         if (repository != null) _InkIndexSwitch(repository: repository!),
         if (repository != null) _PdfInkTextSwitch(repository: repository!),
+        if (repository != null) _TrashKeepSetting(repository: repository!),
       ]);
 }
 
@@ -959,6 +960,47 @@ class _InkIndexSwitchState extends State<_InkIndexSwitch> {
           widget.repository.settings.set(inkIndexSetting, v ? '1' : '0');
         },
       );
+}
+
+/// How long a note stays in the trash before it is deleted for good (never: it stays until the trash is emptied).
+class _TrashKeepSetting extends StatefulWidget {
+  final NoteRepository repository;
+  const _TrashKeepSetting({required this.repository});
+
+  @override
+  State<_TrashKeepSetting> createState() => _TrashKeepSettingState();
+}
+
+class _TrashKeepSettingState extends State<_TrashKeepSetting> {
+  int _days = 30;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.repository.trashKeepDays().then((d) {
+      if (mounted) setState(() => _days = d);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final choices = {0, 7, 14, 30, 60, 90, _days}.toList()..sort();
+    return ListTile(
+      key: const ValueKey('trash-keep-days'),
+      contentPadding: EdgeInsets.zero,
+      title: Text(tr('Empty the trash by itself')),
+      subtitle: Text(tr('Notes in the trash are deleted for good after this time. Checked when the app starts, at most once a day.')),
+      trailing: DropdownButton<int>(
+        value: _days,
+        items: [for (final d in choices) DropdownMenuItem(value: d, child: Text.verbatim(d == 0 ? tr('Never') : tr('{n} days', {'n': d})))],
+        onChanged: (v) {
+          if (v == null) return;
+          setState(() => _days = v);
+          widget.repository.settings.set(trashKeepDaysKey, '$v');
+        },
+      ),
+    );
+  }
 }
 
 /// Whether an exported PDF has the text of the handwriting under it, so that a viewer can select and search it.

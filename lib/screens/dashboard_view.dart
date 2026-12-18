@@ -201,7 +201,7 @@ class _DashboardViewState extends State<DashboardView> {
   Future<void> _moveSelected() async {
     final ids = _selectedIds;
     if (ids.isEmpty) return;
-    if (await moveNotesTo(context, widget.repository, ids)) _endSelecting();
+    if (await moveNotesTo(context, widget.repository, ids, onUndone: _reload)) _endSelecting();
     _reload();
   }
 
@@ -222,9 +222,9 @@ class _DashboardViewState extends State<DashboardView> {
   }
 
   Future<void> _starSelected(bool value) async {
-    for (final id in _selectedIds) {
-      await widget.repository.setFavorite(id, value);
-    }
+    final ids = _selectedIds;
+    if (ids.isEmpty) return;
+    await favoriteNotes(context, widget.repository, ids, value, onUndone: _reload);
     _reload();
   }
 

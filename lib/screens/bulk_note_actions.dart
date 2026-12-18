@@ -17,10 +17,12 @@ import '../style/platform_dialog.dart';
 /// Whether a click should add to a selection instead of opening (a Ctrl or Cmd click, as in a file manager).
 bool get selectModifierPressed => HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
 
-/// Asks where [ids] should go and moves them there. Returns whether they were moved.
-Future<bool> moveNotesTo(BuildContext context, NoteRepository repository, List<String> ids, {String? current}) async {
+/// Asks where [ids] should go and moves them there, and says so ("3 notes moved to Maths") with an Undo that puts each back where it was.
+/// Returns whether they were moved. [onUndone] runs when the Undo is used (for a list to read again).
+Future<bool> moveNotesTo(BuildContext context, NoteRepository repository, List<String> ids, {String? current, VoidCallback? onUndone}) async {
   final folders = await repository.listFolders();
   if (!context.mounted) return false;
+  final messenger = ScaffoldMessenger.maybeOf(context);
   final target = await pickFolder(
     context,
     folders: folders,
@@ -28,10 +30,53 @@ Future<bool> moveNotesTo(BuildContext context, NoteRepository repository, List<S
     current: current,
   );
   if (target == null) return false;
+  final before = {for (final n in await repository.listNotesPage(onlyIds: ids.toSet(), limit: ids.length)) n.id: n.folderId};
   for (final id in ids) {
     await repository.moveNote(id, target.$1);
   }
+  final name = target.$1 == null ? tr('No folder') : (folders.where((f) => f.id == target.$1).firstOrNull?.name ?? '');
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: const Duration(seconds: 8),
+      content: Text.verbatim(tr(ids.length == 1 ? '1 note moved to {folder}' : '{n} notes moved to {folder}', {'n': ids.length, 'folder': name})),
+      action: SnackBarAction(
+        key: const ValueKey('undo-move-notes'),
+        label: tr('Undo'),
+        onPressed: () async {
+          for (final id in ids) {
+            if (before.containsKey(id)) await repository.moveNote(id, before[id]);
+          }
+          onUndone?.call();
+        },
+      ),
+    ));
   return true;
+}
+
+/// Stars or unstars [ids], and says so with an Undo that puts each note's star back as it was. [onUndone] runs when the Undo is used.
+Future<void> favoriteNotes(BuildContext context, NoteRepository repository, List<String> ids, bool value, {VoidCallback? onUndone}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final before = {for (final n in await repository.listNotesPage(onlyIds: ids.toSet(), limit: ids.length)) n.id: n.favorite};
+  for (final id in ids) {
+    await repository.setFavorite(id, value);
+  }
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      duration: const Duration(seconds: 8),
+      content: Text.verbatim(tr(value ? (ids.length == 1 ? '1 note added to the favourites' : '{n} notes added to the favourites') : (ids.length == 1 ? '1 note removed from the favourites' : '{n} notes removed from the favourites'), {'n': ids.length})),
+      action: SnackBarAction(
+        key: const ValueKey('undo-favorite-notes'),
+        label: tr('Undo'),
+        onPressed: () async {
+          for (final id in ids) {
+            if (before.containsKey(id)) await repository.setFavorite(id, before[id]!);
+          }
+          onUndone?.call();
+        },
+      ),
+    ));
 }
 
 /// What the export menus offer: the value each gives, and its words.
@@ -164,6 +209,9 @@ Future<bool> trashNotes(BuildContext context, NoteRepository repository, List<St
   return true;
 }
 
+/// The least size of a button in the bar: a finger needs 44 px.
+const _target = BoxConstraints(minWidth: 44, minHeight: 44);
+
 /// How many selection bars are showing; the phone's floating menu button steps aside while there is one, as it would cover the bar's close button.
 final ValueNotifier<int> selectionBarsShowing = ValueNotifier(0);
 
@@ -230,13 +278,14 @@ class _SelectionBarState extends State<SelectionBar> {
     final onMove = widget.onMove, onDelete = widget.onDelete, onFavorite = widget.onFavorite, allFavorite = widget.allFavorite;
     return AppBar(
       backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-      leading: IconButton(key: const ValueKey('selection-close'), tooltip: tr('Stop selecting'), icon: const Icon(Symbols.close), onPressed: onClose),
+      leading: IconButton(key: const ValueKey('selection-close'), tooltip: tr('Stop selecting'), icon: const Icon(Symbols.close), constraints: _target, onPressed: onClose),
       title: Text.verbatim(trCount(count, '1 note selected', '{n} notes selected'), key: const ValueKey('selection-count')),
       actions: [
         IconButton(
           key: const ValueKey('selection-all'),
           tooltip: tr('Select all'),
           icon: const Icon(Symbols.select_all),
+          constraints: _target,
           onPressed: count == total ? null : onSelectAll,
         ),
         if (widget.onExport != null)
@@ -255,10 +304,11 @@ class _SelectionBarState extends State<SelectionBar> {
           key: const ValueKey('selection-star'),
           tooltip: tr(allFavorite ? 'Remove from favourites' : 'Add to favourites'),
           icon: FavouriteStar(on: allFavorite),
+          constraints: _target,
           onPressed: count == 0 ? null : () => onFavorite(!allFavorite),
         ),
-        IconButton(key: const ValueKey('selection-move'), tooltip: tr('Move to...'), icon: const Icon(Symbols.drive_file_move_outline), onPressed: count == 0 ? null : onMove),
-        IconButton(key: const ValueKey('selection-delete'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete_outline), onPressed: count == 0 ? null : onDelete),
+        IconButton(key: const ValueKey('selection-move'), tooltip: tr('Move to...'), icon: const Icon(Symbols.drive_file_move_outline), constraints: _target, onPressed: count == 0 ? null : onMove),
+        IconButton(key: const ValueKey('selection-delete'), tooltip: tr('Delete'), icon: const Icon(Symbols.delete_outline), constraints: _target, onPressed: count == 0 ? null : onDelete),
         const SizedBox(width: 8),
       ],
     );

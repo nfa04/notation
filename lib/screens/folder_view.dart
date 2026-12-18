@@ -128,6 +128,7 @@ const _unfiled = '__unfiled__';
 const _shared = '__shared__';
 const _favorites = '__favorites__';
 const _sortKey = 'notes_sort';
+const _kindKey = 'notes_kind';
 const _starredFirstKey = 'notes_starred_first';
 const _trash = '__trash__';
 
@@ -192,6 +193,7 @@ class _FolderViewState extends State<FolderView> {
   /// How the notes are put in order, and whether starred ones come first (kept on this device).
   NoteSort _sort = NoteSort.changed;
   bool _starredFirst = true;
+  NoteKind _kind = NoteKind.all;
   bool _sortChosen = false;
 
   // ---- selecting several notes
@@ -217,7 +219,7 @@ class _FolderViewState extends State<FolderView> {
   Future<void> _moveSelected() async {
     final ids = _selectedHere;
     if (ids.isEmpty) return;
-    if (await moveNotesTo(context, _repo, ids)) _endSelecting();
+    if (await moveNotesTo(context, _repo, ids, onUndone: () => unawaited(_reload()))) _endSelecting();
     await _reload();
   }
 
@@ -248,9 +250,9 @@ class _FolderViewState extends State<FolderView> {
   }
 
   Future<void> _starSelected(bool value) async {
-    for (final id in _selectedHere) {
-      await _repo.setFavorite(id, value);
-    }
+    final ids = _selectedHere;
+    if (ids.isEmpty) return;
+    await favoriteNotes(context, _repo, ids, value, onUndone: () => unawaited(_reload()));
     await _reload();
   }
 
@@ -291,23 +293,28 @@ class _FolderViewState extends State<FolderView> {
   Future<void> _loadSort() async {
     final name = await _repo.settings.get(_sortKey);
     final starred = await _repo.settings.get(_starredFirstKey);
+    final kind = await _repo.settings.get(_kindKey);
     if (!mounted || _sortChosen) return; // (a choice made while this was read wins)
     final nextSort = NoteSort.values.where((s) => s.name == name).firstOrNull ?? NoteSort.changed;
     final nextStarred = starred != 'false';
-    final changed = nextSort != _sort || nextStarred != _starredFirst;
+    final nextKind = NoteKind.values.where((k) => k.name == kind).firstOrNull ?? NoteKind.all;
+    final changed = nextSort != _sort || nextStarred != _starredFirst || nextKind != _kind;
     setState(() {
       _sort = nextSort;
       _starredFirst = nextStarred;
+      _kind = nextKind;
     });
     if (changed) unawaited(_reload());
   }
 
-  void _setSort({NoteSort? sort, bool? starredFirst}) {
+  void _setSort({NoteSort? sort, bool? starredFirst, NoteKind? kind}) {
     _sortChosen = true;
     setState(() {
       _sort = sort ?? _sort;
       _starredFirst = starredFirst ?? _starredFirst;
+      _kind = kind ?? _kind;
     });
+    _repo.settings.set(_kindKey, _kind.name);
     _repo.settings.set(_sortKey, _sort.name);
     _repo.settings.set(_starredFirstKey, '$_starredFirst');
     unawaited(_reload());
@@ -319,7 +326,32 @@ class _FolderViewState extends State<FolderView> {
         NoteSort.titleAscending => tr('Title A to Z'),
         NoteSort.titleDescending => tr('Title Z to A'),
         NoteSort.type => tr('Notes before PDFs'),
+        NoteSort.created => tr('Recently created'),
       };
+
+  String _kindLabel(NoteKind k) => switch (k) {
+        NoteKind.all => tr('All kinds'),
+        NoteKind.notes => tr('Notes only'),
+        NoteKind.pdfs => tr('PDFs only'),
+      };
+
+  /// The menu that picks which kind of notes are shown (all, written notes, PDFs); kept on this device like the order.
+  Widget _kindMenu() => PopupMenuButton<NoteKind>(
+        key: const ValueKey('folder-kind'),
+        tooltip: tr('Show'),
+        onSelected: (k) => _setSort(kind: k),
+        itemBuilder: (_) => [
+          for (final k in NoteKind.values) CheckedPopupMenuItem<NoteKind>(key: ValueKey('folder-kind-${k.name}'), value: k, checked: _kind == k, child: Text.verbatim(_kindLabel(k))),
+        ],
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 15 : 4, horizontal: 8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Symbols.filter_list, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            const SizedBox(width: 4),
+            Text.verbatim(_kindLabel(_kind), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ]),
+        ),
+      );
 
   /// The menu that sets the order of the notes.
   Widget _sortMenu() => PopupMenuButton<Object>(
@@ -400,6 +432,7 @@ class _FolderViewState extends State<FolderView> {
             folderId: initialPrefetchFilter.folderId,
             unfiledOnly: initialPrefetchFilter.unfiledOnly,
             favoritesOnly: initialPrefetchFilter.favoritesOnly,
+            kind: _kind,
             onlyIds: initialPrefetchFilter.onlyIds,
             sort: _sort,
             starredFirst: _starredFirst,
@@ -443,6 +476,7 @@ class _FolderViewState extends State<FolderView> {
         folderId: filter.folderId,
         unfiledOnly: filter.unfiledOnly,
         favoritesOnly: filter.favoritesOnly,
+        kind: _kind,
         onlyIds: filter.onlyIds,
         sort: _sort,
         starredFirst: _starredFirst,
@@ -518,6 +552,7 @@ class _FolderViewState extends State<FolderView> {
         folderId: filter.folderId,
         unfiledOnly: filter.unfiledOnly,
         favoritesOnly: filter.favoritesOnly,
+        kind: _kind,
         onlyIds: filter.onlyIds,
         sort: _sort,
         starredFirst: _starredFirst,
@@ -1344,12 +1379,12 @@ class _FolderViewState extends State<FolderView> {
           ),
       ],
       const SizedBox(height: 8),
-      if (notes.length > 1) Align(alignment: AlignmentDirectional.centerEnd, child: _sortMenu()),
+      if (notes.length > 1 || _kind != NoteKind.all) Align(alignment: AlignmentDirectional.centerEnd, child: Wrap(alignment: WrapAlignment.end, children: [_kindMenu(), _sortMenu()])),
       const SizedBox(height: 8),
       if (notes.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 32),
-          child: Text(_inRealFolder ? 'This folder has no notes yet.' : 'No notes here.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          child: Text(_kind != NoteKind.all ? 'No notes of this kind here. Choose "All kinds" to see the rest.' : (_inRealFolder ? 'This folder has no notes yet.' : 'No notes here.'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
     ];
     return ListView.builder(

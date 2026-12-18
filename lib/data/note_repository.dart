@@ -41,6 +41,10 @@ import '../util/whole_number.dart';
 import '../devicesync/hlc.dart';
 import '../review/mastery_repository.dart';
 
+/// The settings of the trash: the days a note stays (0: never emptied by itself) and when it was last emptied by itself.
+const trashKeepDaysKey = 'trash_keep_days';
+const trashLastAutoEmptyKey = 'trash_last_auto_empty';
+
 /// Reads and writes notes. Saving replaces a note's annotations wholesale in
 /// one transaction: simple, and fast enough for a few thousand strokes.
 class NoteRepository {
@@ -151,7 +155,7 @@ class NoteRepository {
   Future<List<NoteSummary>> listNotes() async {
     // a note without a banner of its own shows the one of its folder
     final rows = await _db.rawQuery('''
-      SELECT n.id, n.title, n.updated_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
+      SELECT n.id, n.title, n.updated_at, n.created_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
              CASE WHEN n.lock_mode = 0 THEN COALESCE(n.theme_image, f.theme_image) ELSE NULL END AS theme_image
         FROM notes n LEFT JOIN folders f ON f.id = n.folder_id
        WHERE n.deleted_at IS NULL
@@ -163,6 +167,7 @@ class NoteRepository {
           id: r['id'] as String,
           title: r['title'] as String,
           updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+          created: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
           isPdf: r['pdf_path'] != null,
           folderId: r['folder_id'] as String?,
           themeImage: r['theme_image'] as String?,
@@ -176,6 +181,7 @@ class NoteRepository {
         id: r['id'] as String,
         title: r['title'] as String,
         updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
+        created: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
         isPdf: r['pdf_path'] != null,
         folderId: r['folder_id'] as String?,
         themeImage: r['theme_image'] as String?,
@@ -188,6 +194,7 @@ class NoteRepository {
     String? folderId,
     bool unfiledOnly = false,
     bool favoritesOnly = false,
+    NoteKind kind = NoteKind.all,
     Set<String>? onlyIds,
     NoteSort sort = NoteSort.changed,
     bool starredFirst = true,
@@ -199,7 +206,7 @@ class NoteRepository {
     if (onlyIds != null && onlyIds.isEmpty) return const [];
 
     const selectFrom = '''
-      SELECT n.id, n.title, n.updated_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
+      SELECT n.id, n.title, n.updated_at, n.created_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
              CASE WHEN n.lock_mode = 0 THEN COALESCE(n.theme_image, f.theme_image) ELSE NULL END AS theme_image
         FROM notes n LEFT JOIN folders f ON f.id = n.folder_id
     ''';
@@ -216,6 +223,8 @@ class NoteRepository {
     if (favoritesOnly) {
       whereParts.add('n.favorite = 1');
     }
+    if (kind == NoteKind.notes) whereParts.add('n.pdf_path IS NULL');
+    if (kind == NoteKind.pdfs) whereParts.add('n.pdf_path IS NOT NULL');
 
     // Keep within SQLite's 999 bind-parameter limit: chunk large id sets, otherwise paginate directly in SQL.
     if (onlyIds != null && onlyIds.length > 500) {
@@ -260,6 +269,8 @@ class NoteRepository {
         orderParts.add('n.updated_at DESC');
       case NoteSort.oldest:
         orderParts.add('n.updated_at ASC');
+      case NoteSort.created:
+        orderParts.add('n.created_at DESC');
       case NoteSort.titleAscending:
         orderParts.add('$titleExpr ASC');
         orderArgs.addAll(titleArgs);
@@ -662,15 +673,34 @@ class NoteRepository {
   }
 
   /// Deletes for good what has lain in the trash for longer than [keep] (everything when [keep] is null).
-  Future<int> purgeTrash({Duration? keep = const Duration(days: 30)}) async {
+  Future<int> purgeTrash({Duration? keep = const Duration(days: 30), DateTime? now}) async {
     final rows = keep == null
         ? await _db.query('notes', columns: ['id'], where: 'deleted_at IS NOT NULL')
         : await _db.query('notes',
-            columns: ['id'], where: 'deleted_at IS NOT NULL AND deleted_at <= ?', whereArgs: [DateTime.now().subtract(keep).millisecondsSinceEpoch]);
+            columns: ['id'], where: 'deleted_at IS NOT NULL AND deleted_at <= ?', whereArgs: [(now ?? DateTime.now()).subtract(keep).millisecondsSinceEpoch]);
     for (final r in rows) {
       await deleteNote(r['id'] as String);
     }
     return rows.length;
+  }
+
+  /// How many days a note stays in the trash before it is deleted for good (0: never), a setting; 30 when none was chosen.
+  Future<int> trashKeepDays() async {
+    final v = int.tryParse(await settings.get(trashKeepDaysKey) ?? '');
+    return v == null || v < 0 ? 30 : v;
+  }
+
+  /// Empties the trash of what lay in it for longer than the setting says, at most once a day (so a start-up does not read the trash every
+  /// time). It goes through [purgeTrash] and so [deleteNote]: the tombstones are written and the other devices delete the notes too.
+  /// Returns how many notes were deleted.
+  Future<int> autoEmptyTrash({DateTime? now}) async {
+    final at = now ?? DateTime.now();
+    final days = await trashKeepDays();
+    if (days == 0) return 0;
+    final last = int.tryParse(await settings.get(trashLastAutoEmptyKey) ?? '');
+    if (last != null && at.millisecondsSinceEpoch - last < const Duration(days: 1).inMilliseconds && at.millisecondsSinceEpoch >= last) return 0;
+    await settings.set(trashLastAutoEmptyKey, '${at.millisecondsSinceEpoch}');
+    return purgeTrash(keep: Duration(days: days), now: at);
   }
 
   /// Deletes the note for good, with all it holds. [deletedAt]: when it was deleted, if that was on another device and this is the

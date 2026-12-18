@@ -34,6 +34,11 @@ class NoteSummary {
   /// 0 not locked, 1 locked with a passcode, 2 encrypted (see `NoteLockService`).
   final int lockMode;
 
+  /// When the note was made (null: not read; then [createdAt] is the time of the last change).
+  final DateTime? created;
+
+  DateTime get createdAt => created ?? updatedAt;
+
   bool get locked => lockMode != 0;
 
   /// What the lists call the note: its title, or that it is locked (a locked note shows nothing of itself).
@@ -48,6 +53,7 @@ class NoteSummary {
     this.themeImage,
     this.favorite = false,
     this.lockMode = 0,
+    this.created,
   });
 }
 
