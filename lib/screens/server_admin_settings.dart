@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -33,7 +34,7 @@ String _duration(int secs) {
   return '$m min';
 }
 
-String _words(Object e) => e is CloudFolderException ? e.message : tr('Could not reach the server: {error}', {'error': e});
+String _words(Object e) => e is CloudFolderException ? e.message : userMessage(e);
 
 void _say(BuildContext context, String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text.verbatim(text)));
 

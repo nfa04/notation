@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -58,7 +59,7 @@ class NotationServerShares extends NativeShareProvider {
         ),
       );
     } on DioException catch (e) {
-      throw NativeShareException(tr('Could not reach the Notation server: {error}', {'error': e.message ?? e.type.name}));
+      throw NativeShareException(tr('Could not reach the Notation server: {error}', {'error': explainError(e)}));
     }
     final status = r.statusCode ?? 0;
     if (!ok.contains(status)) throw _fail(status, r.data, r.headers.value('retry-after'));
@@ -133,7 +134,7 @@ class NotationServerShares extends NativeShareProvider {
         ),
       );
     } on DioException catch (e) {
-      throw NativeShareException(tr('Could not reach the Notation server: {error}', {'error': e.message ?? e.type.name}));
+      throw NativeShareException(tr('Could not reach the Notation server: {error}', {'error': explainError(e)}));
     }
     final status = r.statusCode ?? 0;
     if (status == 404) {

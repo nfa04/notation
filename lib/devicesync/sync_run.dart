@@ -1,4 +1,5 @@
 import '../util/user_message.dart';
+import '../util/tab_visibility.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -44,7 +45,9 @@ class SyncRun {
   void scheduleChecks() {
     _checkTimer?.cancel();
     if (!hub.check || !hub.isSetUp) return;
-    _checkTimer = Timer.periodic(hub.checkEvery, (_) => startCheck());
+    _checkTimer = Timer.periodic(hub.checkEvery, (_) {
+      if (!TabVisibility.hidden) startCheck(); // (wake() looks when the tab shows again)
+    });
     startCheck();
   }
 

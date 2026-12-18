@@ -517,6 +517,10 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
   void wake() {
     rooms.room?.wake();
     run.startCheck();
+    if (rooms.missedWhileHidden) {
+      rooms.missedWhileHidden = false;
+      run.syncOnlinePeers();
+    }
   }
 
   @override

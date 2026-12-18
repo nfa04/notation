@@ -41,9 +41,19 @@ class SyncNowButton extends StatelessWidget {
 
   Future<void> _run(BuildContext context, bool viaCloud) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    void say(String text) => messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text.verbatim(text), duration: const Duration(seconds: 6)));
+    // a problem is told in plain words (the first line); several lines (one per note that did not go) are behind "Details"
+    void say(String text, {bool problem = false}) {
+      final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+      final more = problem && lines.length > 1;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text.verbatim(more ? lines.first : text),
+          duration: const Duration(seconds: 6),
+          action: more ? SnackBarAction(label: tr('Details'), onPressed: () => _details(context, text)) : null,
+        ));
+    }
+
     final shared = shares;
     final sharing = shared != null && shared.shares.any((s) => s.state == ShareState.active);
     if (sharing) await shared.syncNow();
@@ -52,10 +62,19 @@ class SyncNowButton extends StatelessWidget {
       final cloud = sync.cloud!;
       await cloud.syncNow();
       final problem = cloud.problem ?? sharesProblem;
-      say(problem ?? cloud.what ?? tr('Synced'));
+      say(problem ?? cloud.what ?? tr('Synced'), problem: problem != null);
     } else {
       await sync.syncNow();
-      say(sharesProblem ?? tr('Looking for your other devices. They have to be looking too: press "Sync now" there, or turn on the automatic sync.'));
+      say(sharesProblem ?? tr('Looking for your other devices. They have to be looking too: press "Sync now" there, or turn on the automatic sync.'), problem: sharesProblem != null);
     }
   }
+
+  static void _details(BuildContext context, String text) => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text.verbatim(tr('Details')),
+          content: SingleChildScrollView(child: SelectableText(text)),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text.verbatim(tr('Close')))],
+        ),
+      );
 }

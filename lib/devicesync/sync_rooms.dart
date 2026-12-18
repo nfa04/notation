@@ -1,4 +1,5 @@
 import '../util/user_message.dart';
+import '../util/tab_visibility.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -32,6 +33,9 @@ class SyncRooms {
   StreamSubscription<bool>? _connectionSub;
   // (the signs of life, the sync every [resync], and the next try to open the room after the server could not be reached)
   Timer? _beat, _resyncTimer, _reopen;
+
+  /// A periodic sync with the online devices was skipped because the web tab was hidden: [DeviceSyncService.wake] makes it up.
+  bool missedWhileHidden = false;
   bool _opening = false;
 
   /// The secret of the room this device is in.
@@ -123,7 +127,13 @@ class SyncRooms {
         hello();
         expire();
       });
-      _resyncTimer = Timer.periodic(hub.resync, (_) => hub.run.syncOnlinePeers());
+      _resyncTimer = Timer.periodic(hub.resync, (_) {
+        if (TabVisibility.hidden) {
+          missedWhileHidden = true;
+          return;
+        }
+        hub.run.syncOnlinePeers();
+      });
     } catch (e) {
       syncDiag('room: could not be opened: $e');
       hub.problemText = tr('The signalling server could not be reached: {error}', {'error': userMessage(e)});

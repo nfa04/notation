@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
+import 'package:notes/cloudsync/cloud_folder.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
@@ -12,6 +14,11 @@ import '../cloudsync/memory_cloud_folder.dart';
 import '../support/temp_dir.dart';
 import 'fakes.dart';
 import 'harness.dart';
+
+class _FullFolder extends MemoryCloudFolder {
+  @override
+  Future<void> write(String path, Uint8List bytes) async => throw const CloudFolderException('PUT https://x/dav/a.bin failed: 507 Insufficient Storage', 507);
+}
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -106,6 +113,36 @@ void main() {
     expect(service.lookingForDevices, isFalse, reason: 'and no direct connection was tried');
     expect(cloud.running, isFalse);
     expect(tester.widget<IconButton>(find.byKey(const ValueKey('sync-now-top'))).onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a failed run says what is wrong in plain words, with the raw text behind Details', (tester) async {
+    final full = _FullFolder();
+    await tester.runAsync(() async {
+      cloud.dispose();
+      cloud = CloudSyncService(
+        a.settings,
+        service,
+        [CloudProvider(id: 'memory', label: 'Memory', available: () => true, folderFor: (_) => full, changes: ValueNotifier(0))],
+        every: const Duration(minutes: 5),
+        afterChange: const Duration(minutes: 5),
+        retryDelays: const [],
+      );
+      service.cloud = cloud;
+      await cloud.load();
+      await service.offerLink();
+      await cloud.setEnabled(true);
+      await cloud.idle;
+    });
+    await show(tester);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('sync-now-top')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await cloud.idle;
+    });
+    await tester.pump();
+    expect(find.textContaining('The cloud storage is full'), findsWidgets);
+    expect(find.textContaining('507 Insufficient'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

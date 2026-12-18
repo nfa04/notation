@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -337,7 +338,7 @@ class S3Storage extends ShareStorage {
       }
       return null;
     } on DioException catch (e) {
-      return tr('Could not reach {host}: {error}', {'host': Uri.tryParse(c.endpoint)?.host ?? c.endpoint, 'error': e.message ?? e.type.name});
+      return tr('Could not reach {host}: {error}', {'host': Uri.tryParse(c.endpoint)?.host ?? c.endpoint, 'error': explainError(e)});
     }
   }
 

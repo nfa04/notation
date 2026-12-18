@@ -657,7 +657,7 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
         }
       } catch (e) {
         debugPrint('[nativeshare] could not look for shares on ${p.label}: $e');
-        problem = '${p.label}: ${e is NativeShareException ? e.message : e}';
+        problem = '${p.label}: ${userMessage(e)}';
       }
     }
     _pending = found;

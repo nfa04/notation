@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
+import 'package:notes/cloudsync/cloud_folder.dart';
 import 'package:notes/util/user_message.dart';
 
 class _OwnError implements Exception {
@@ -41,5 +43,20 @@ void main() {
     expect(explainError(Exception("type 'Null' is not a subtype of type 'int'")), 'Something went wrong.');
     expect(explainError(Exception('')), 'Something went wrong.');
     expect(explainError(Exception('x' * 400)), 'Something went wrong.');
+  });
+
+  test('sync problems are told in plain words with a next step', () {
+    expect(explainError(const CloudFolderException('x', 401)), contains('Sign in again'));
+    expect(explainError(const CloudFolderException('x', 403)), contains('Sign in again'));
+    expect(explainError(const CloudFolderException('x', 404)), contains('moved or deleted'));
+    expect(explainError(const CloudFolderException('x', 507)), contains('storage is full'));
+    expect(explainError(Exception('storageQuotaExceeded')), contains('storage is full'));
+    expect(explainError(const CloudWriteConflict()), contains('tries again by itself'));
+    expect(explainError(const CloudFolderException('x', 423)), contains('locked'));
+    expect(explainError(Exception('HandshakeException: CERTIFICATE_VERIFY_FAILED')), contains('certificate'));
+    expect(explainError(Exception('WebDAV PROPFIND returned invalid XML')), contains('WebDAV'));
+    final dio = DioException(requestOptions: RequestOptions(), type: DioExceptionType.badCertificate);
+    expect(explainError(dio), contains('certificate'));
+    expect(explainError(DioException(requestOptions: RequestOptions(), type: DioExceptionType.connectionError)), contains('could not be reached'));
   });
 }
