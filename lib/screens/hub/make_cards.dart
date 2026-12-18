@@ -40,7 +40,7 @@ Future<bool> makeCardsFromNote(BuildContext context, {required NoteRepository re
     if (by != true || !context.mounted) return false;
     return openCardEditor(context, cards, repository: repository, source: note.id, course: course);
   }
-  final text = await repository.text.noteText(note.id, limit: ai0!.contextChars);
+  final text = await repository.text.noteText(note.id, limit: ai0!.readLimit);
   if (!context.mounted) return false;
   String message;
   if (text.trim().length < 80) {

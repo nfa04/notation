@@ -123,7 +123,7 @@ class _AiSummaryDialogState extends State<AiSummaryDialog> {
 
       final text = switch (widget.task) {
         AiTask.explain => await widget.ai.explain(widget.text, context: widget.context, cancel: _cancel, onPartial: partial),
-        null => await widget.ai.summarize(widget.text, cancel: _cancel, onPartial: partial),
+        null => await widget.ai.summarize(widget.text, cancel: _cancel, onPartial: partial, onProgress: partial),
         _ => await widget.ai.ask(widget.text, _question.text, context: widget.context, cancel: _cancel, onPartial: partial),
       };
       if (!mounted) return;

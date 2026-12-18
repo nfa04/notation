@@ -73,6 +73,7 @@ class NoteAi {
     bool again = false,
     int? summaryWords,
     void Function(String partial)? onPartial,
+    void Function(String progress)? onProgress,
     AiCancel? cancel,
   }) async {
     if (!again) {
@@ -82,11 +83,17 @@ class NoteAi {
     final chunks = await chunksOfNote(_notes, noteId);
     if (chunks.every((c) => c.text.trim().isEmpty)) throw StateError(tr('The note has no text to work from.'));
     final index = DocumentIndex(chunks);
-    // a long note is read as an even spread of it; a short one whole
-    final passages = index.select('', ai.contextChars).text;
     final hash = NoteSorter.hashOf(chunks.map((c) => c.text).join('\n'));
     final provider = ai.provider;
     if (provider == null) throw StateError(tr('No AI provider is set up.'));
+    // a note that fits one call is read whole; a longer one is read part by part (notes on every part), so that its middle counts too
+    // (more than AiService.maxParts parts: an even spread of them)
+    final String passages;
+    if (index.totalChars <= ai.contextChars) {
+      passages = index.select('', ai.contextChars).text;
+    } else {
+      passages = await ai.condense(AiService.evenly(index.parts(ai.contextChars)), budget: ai.contextChars, onProgress: onProgress ?? onPartial, cancel: cancel);
+    }
 
     final prompt = _prompt(kind, passages, summaryWords: summaryWords);
     final stop = cancel ?? AiCancel();

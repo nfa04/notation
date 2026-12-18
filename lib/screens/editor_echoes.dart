@@ -29,6 +29,10 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
       for (var page = first; page <= last; page++)
         for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[])
           if (b.text.trim().isNotEmpty && seen(page, b.position & b.size)) b.text.trim(),
+      // the text of the PDF pages on screen (as far as it has been read for the text layer: when a page's words arrive, the look is made again)
+      if (!infinite)
+        for (var page = first; page <= last; page++)
+          if (!_isDocumentPage(page) && _wordsOf[page]?.value != null) _wordsOf[page]!.value!.lines.map((l) => l.text.trim()).where((t) => t.isNotEmpty).join('\n'),
       for (final r in _ink?.readings() ?? const <({InkCluster block, String? text, String? latex})>[])
         if ((r.text ?? '').trim().isNotEmpty && seen(r.block.page, r.block.bounds)) r.text!.trim(),
     ];

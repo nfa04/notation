@@ -497,6 +497,11 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       if (mounted && identical(_wordFutures[index]?.future, loading)) {
         _wordsNotifier(index).value = words;
         _trimWords();
+        // (what the page says counts for the echoes when it is on screen)
+        if (!_infinite && _echoesOn) {
+          final (first, last) = _screenPages();
+          if (index >= first && index <= last) _echoesOnView();
+        }
       }
       return words;
     }();

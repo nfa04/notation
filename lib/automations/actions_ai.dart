@@ -11,7 +11,7 @@ class AiActions {
 
   Future<String> summarize(String noteId) async {
     final ai = _hub.ai!;
-    final text = await _hub.noteActions.bodyOf(noteId, ai.contextChars);
+    final text = await _hub.noteActions.bodyOf(noteId, ai.readLimit);
     if (text == null) return tr('Too little text to summarise');
     final summary = (await ai.summarize(text)).trim();
     if (summary.isEmpty) return tr('The model wrote no summary');
@@ -47,7 +47,7 @@ class AiActions {
   Future<String> flashcardsOf(String noteId, int count) async {
     final ai = _hub.ai!;
     final cardsRepo = _hub.cards!;
-    final text = await _hub.notes.text.noteText(noteId, limit: ai.contextChars);
+    final text = await _hub.notes.text.noteText(noteId, limit: ai.readLimit);
     if (text.trim().length < 80) return tr('Too little text to make flashcards from');
     final answer = await ai.flashcards(text, count);
     final cards = parseFlashcards(answer);
