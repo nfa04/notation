@@ -41,6 +41,14 @@ bool sharpPatchCovers(Rect patch, Rect visible, {required double paperWidth, req
   return grown.contains(visible.topLeft) && grown.contains(visible.bottomRight);
 }
 
+/// A touch whose contact is this wide (the radius of its ellipse, in logical pixels, as the screen reports it; 0 when it cannot tell) is
+/// a resting palm or the flat of a hand, not a fingertip: it does not write, and it is no finger of a two-finger gesture.
+const palmRadius = 50.0;
+
+/// Whether [e] is a palm, by the size of its contact (a pen and a mouse never are).
+@visibleForTesting
+bool isPalmContact(PointerEvent e) => e.kind == PointerDeviceKind.touch && e.radiusMajor > palmRadius;
+
 extension _EditorZoom on _FixedPageNoteEditorState {
   FingerMode get _fingerMode => widget.stylus?.fingers ?? FingerMode.auto;
 
@@ -53,8 +61,13 @@ extension _EditorZoom on _FixedPageNoteEditorState {
         e.kind == PointerDeviceKind.invertedStylus;
     if (stylus) _stylusSeen = true;
     if (e.kind != PointerDeviceKind.touch) return true;
+    if (isPalmContact(e)) return false;
     return _fingerMode == FingerMode.draw || !_fingersScroll;
   }
+
+  /// A finger or palm that touches down while the pen (or another finger that writes) is on the page: it is the hand that rests there,
+  /// and it neither adds to the line nor starts one.
+  bool _alongsideWriting(PointerEvent e) => e.kind == PointerDeviceKind.touch && _penDown && _penPointer != -1 && e.pointer != _penPointer;
 
   bool _barrelHeld(PointerEvent e) => e.kind == PointerDeviceKind.stylus && (e.buttons & (kPrimaryStylusButton | kSecondaryStylusButton)) != 0;
 
@@ -142,7 +155,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
   }
 
   void _onTouchDown(PointerDownEvent e) {
-    if (e.kind != PointerDeviceKind.touch) return;
+    if (e.kind != PointerDeviceKind.touch || isPalmContact(e)) return;
     _touches[e.pointer] = e.position;
     if (_touches.length != 2 || _touchGesture) return;
     if (_penDown && _currentActiveStroke == null) return; // (a finger pulls a handle)

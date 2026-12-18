@@ -780,6 +780,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 behavior: HitTestBehavior.opaque,
                 onPointerDown: (event) {
                   if (_xform != null) return; // (a free transform is going on: the pen draws nothing)
+                  if (_alongsideWriting(event)) return; // (a palm beside the pen)
                   // a finger that does not write (it scrolls) taps linked ink to open it; so does a click with Ctrl or Command
                   if (!_drawsWith(event) && event.kind == PointerDeviceKind.touch && _inkLinkAtPoint(pageIndex, event.localPosition) != null) {
                     _inkLinkTap = (pointer: event.pointer, at: event.localPosition, time: DateTime.now(), page: pageIndex);
@@ -931,10 +932,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                   if (!(widget.stylus?.hoverRing ?? true) || _lassoing || (event.kind != PointerDeviceKind.stylus && event.kind != PointerDeviceKind.mouse)) return;
                   final erasing = _erasesWith(event);
-                  _hover.value = (page: pageIndex, at: event.localPosition, radius: erasing ? _eraserRadius : (_highlighter ? _highlighterWidth : _strokeWidth) / 2, erasing: erasing);
+                  _hover.value = (page: pageIndex, at: event.localPosition, radius: erasing ? _tools.eraserRadius : (_highlighter ? _highlighterWidth : _strokeWidth) / 2, erasing: erasing);
                 },
                 onPointerMove: (event) {
-                  if (!_drawsWith(event)) return;
+                  if (!_drawsWith(event) || _alongsideWriting(event)) return;
                   if (event.kind == PointerDeviceKind.touch && _touchGesture) return;
                   if (event.pointer == _pickPointer) return _pickMove(event.position);
                   if (_erasesWith(event)) {
@@ -1003,6 +1004,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     }
                   }
                   if (event.kind == PointerDeviceKind.touch && _touchGesture) return;
+                  if (_alongsideWriting(event)) return;
                   if (event.pointer == _pickPointer) {
                     _stylusDown = false;
                     unawaited(_pickUp());
@@ -1184,7 +1186,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     }
                   }
                 },
-                onPointerCancel: (_) {
+                onPointerCancel: (event) {
+                  if (_alongsideWriting(event)) return; // (the system lets go of a palm when the pen goes down: the line goes on)
                   _commitErase();
                   _gapCancel();
                   _penGrab = null;

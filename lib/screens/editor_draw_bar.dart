@@ -23,19 +23,31 @@ const _penWidthOptions = <(double, String)>[
   (24.0, 'Extra thick (24pt)'),
 ];
 
+/// How far the eraser reaches, in the width menu while it erases (the keys of the line width step through them too).
+const _eraserSizeOptions = <(double, String)>[
+  (5.0, 'Fine (5pt)'),
+  (10.0, 'Normal (10pt)'),
+  (20.0, 'Wide (20pt)'),
+  (35.0, 'Broad (35pt)'),
+  (50.0, 'Huge (50pt)'),
+];
+
+/// What the width menu answers while the eraser is on, besides a size: the two switches of the eraser.
+const _erasePartlyChoice = -1.0, _eraseHighlighterChoice = -2.0;
+
 /// The drawing menu on the right: pens, colours, shapes and plots.
 extension _EditorDrawBar on _FixedPageNoteEditorState {
   /// The last entry of the width menu: a slider for any width in between (the pen's or the highlighter's, whichever is in use).
   /// It changes the width as it is moved and leaves the menu open, so the others stay the quick way.
   PopupMenuEntry<double> _customWidthSlider() {
-    final (min, max) = _highlighter ? (5.0, 100.0) : (0.5, 40.0);
+    final (min, max) = _erasing ? (3.0, 60.0) : _highlighter ? (5.0, 100.0) : (0.5, 40.0);
     return PopupMenuItem<double>(
       key: const ValueKey('custom-width'),
       enabled: false, // (it is not picked: it is moved)
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: StatefulBuilder(
         builder: (context, setLocal) {
-          final value = (_highlighter ? _highlighterWidth : _strokeWidth).clamp(
+          final value = _tools.widthInUse.clamp(
             min,
             max,
           );
@@ -626,16 +638,31 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 6 + (_highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(1.5, 20.0),
-              height: 6 + (_highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(1.5, 20.0),
-              decoration: BoxDecoration(color: _selectedPenColor, shape: BoxShape.circle),
+              width: 6 + (_erasing ? _tools.eraserRadius : _highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(1.5, 20.0),
+              height: 6 + (_erasing ? _tools.eraserRadius : _highlighter ? _highlighterWidth / 2 : _strokeWidth).clamp(1.5, 20.0),
+              decoration: _erasing
+                  ? BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.onSurface, width: 1.5), shape: BoxShape.circle)
+                  : BoxDecoration(color: _selectedPenColor, shape: BoxShape.circle),
             ),
             const Icon(Symbols.arrow_drop_down, size: 16),
           ],
         ),
-        onSelected: (newWidth) => _tools.widthInUse = newWidth,
+        onSelected: (newWidth) {
+          if (newWidth == _erasePartlyChoice) {
+            _tools.erasesPartly = !_tools.erasesPartly;
+          } else if (newWidth == _eraseHighlighterChoice) {
+            _tools.erasesOnlyHighlighter = !_tools.erasesOnlyHighlighter;
+          } else {
+            _tools.widthInUse = newWidth;
+          }
+        },
         itemBuilder: (context) => [
-          if (_highlighter)
+          if (_erasing) ...[
+            for (final (size, label) in _eraserSizeOptions) PopupMenuItem(value: size, child: Text(label)),
+            const PopupMenuDivider(),
+            CheckedPopupMenuItem(key: const ValueKey('erase-partly'), value: _erasePartlyChoice, checked: _tools.erasesPartly, child: Text(tr('Erase only the part under the eraser'))),
+            CheckedPopupMenuItem(key: const ValueKey('erase-highlighter'), value: _eraseHighlighterChoice, checked: _tools.erasesOnlyHighlighter, child: Text(tr('Erase only the highlighter'))),
+          ] else if (_highlighter)
             for (final (width, label) in _highlighterWidthOptions) PopupMenuItem(value: width, child: Text(label))
           else
             for (final (width, label) in _penWidthOptions) PopupMenuItem(value: width, child: Text(label)),

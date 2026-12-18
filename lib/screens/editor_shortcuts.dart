@@ -6,6 +6,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
 
   /// The line widths of the pen and of the highlighter that the thinner and thicker keys step through.
   static final _penWidths = [for (final (width, _) in _penWidthOptions) width];
+  static final _eraserSizes = [for (final (size, _) in _eraserSizeOptions) size];
   static final _highlighterWidths = [for (final (width, _) in _highlighterWidthOptions) width];
 
   /// Whether the note's own undo (or redo) takes the key while a text box is being typed in: the box is a frame of a chain, or its
@@ -265,8 +266,8 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
 
   /// The next thicker ([by] 1) or thinner (-1) of the line widths the width menu has, for the pen or the highlighter.
   void _stepStrokeWidth(int by) {
-    final widths = _highlighter ? _highlighterWidths : _penWidths;
-    final now = _highlighter ? _highlighterWidth : _strokeWidth;
+    final widths = _erasing ? _eraserSizes : _highlighter ? _highlighterWidths : _penWidths;
+    final now = _tools.widthInUse;
     // (the width in use may be none of them: the closest one counts)
     var at = 0;
     for (var i = 1; i < widths.length; i++) {
