@@ -106,6 +106,29 @@ void main() {
       expect(hidden, isNot(contains('b1')));
     });
 
+    test('a clipped layer is masked by the lines of the layer below it, a layer that is not clipped is as before', () {
+      const view = Rect.fromLTWH(0, 0, 100, 100);
+      final parts = {0: SvgLayerParts()..ink.add('<path id="base-line"/>'), 1: SvgLayerParts()..ink.add('<path id="top-line"/>')};
+      final plainStack = LayerStack(const [NoteLayer('', 'Base'), NoteLayer('t', 'Top')]);
+      final plain = svgDocument(view: view, layers: plainStack, parts: parts, defs: SvgDefs());
+      expect(plain, isNot(contains('mask')));
+      final defs = SvgDefs();
+      final clipped = svgDocument(view: view, layers: LayerStack(const [NoteLayer('', 'Base', opacity: 0.5), NoteLayer('t', 'Top', clip: true)]), parts: parts, defs: defs);
+      expect(clipped, contains('mask="url(#clip1)"'));
+      expect(defs.toString(), contains('<mask id="clip1"'));
+      expect(defs.toString(), contains('base-line'));
+      expect(defs.toString(), isNot(contains('top-line')));
+      expect(clipped, contains('<defs>'));
+      expect(clipped.indexOf('<mask'), lessThan(clipped.indexOf('mask="url')));
+      expect(clipped, contains('top-line'));
+      XmlDocument.parse(clipped);
+      // the base's opacity belongs to base and clipped layers together
+      expect(RegExp(r'<g opacity="0.5"><g id="layer-base"').hasMatch(clipped), isTrue);
+      // a base with nothing on it shows nothing, and nor does its clipped layer
+      final empty = svgDocument(view: view, layers: LayerStack(const [NoteLayer('', 'Base'), NoteLayer('t', 'Top', clip: true)]), parts: {1: parts[1]!}, defs: SvgDefs());
+      expect(empty, isNot(contains('top-line')));
+    });
+
     test('a picture is embedded with its place', () {
       expect(svgImage([1, 2, 3], 'image/png', const Rect.fromLTWH(10, 20, 30, 40)), allOf(contains('xlink:href="data:image/png;base64,AQID"'), contains('x="10" y="20" width="30" height="40"')));
     });

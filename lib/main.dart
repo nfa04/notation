@@ -272,6 +272,7 @@ Future<void> _start() async {
   final settings = SettingsRepository(db);
   // (a brush that comes with a line in a live session is kept, so that the line looks right after a restart)
   CustomBrushes.keeper = BrushLibrary(settings).keep;
+  CustomBrushes.extensionKeeper = BrushLibrary(settings).keepExtensionBrush;
   AppLanguage.instance = AppLanguage(settings);
   FirstWeekday.instance = FirstWeekday(settings);
   final repository = NoteRepository(db);

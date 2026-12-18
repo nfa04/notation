@@ -3,8 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'brush_build.dart' show BuiltBrushes;
-import 'brush_desc.dart' show CustomBrushes;
+import 'brush_build.dart' show BrushDescBuild, BuiltBrushes;
+import 'brush_desc.dart' show BrushDesc, CustomBrushes;
 import 'brush_effects.dart';
 import 'canvas_models.dart';
 import 'outline.dart';
@@ -1492,6 +1492,7 @@ class Brushes {
     if (_sinkSet) return;
     _sinkSet = true;
     CustomBrushes.sink = const BuiltBrushes();
+    CustomBrushes.extensionSink = setEmbeddedExtensionBrushes;
   }
   static final Set<String> _builtIn = {for (final b in _builtIns) b.id};
 
@@ -1532,10 +1533,23 @@ class Brushes {
     changes.value++;
   }
 
-  /// The brush called [id]; null if there is none (a brush that is not here), when a line is drawn as the pen draws it.
+  /// The brush called [id]; null if there is none (a brush that is not here), when a line is drawn as the pen draws it. A brush of
+  /// an extension that is not on this device is the copy of its look that came with a note, if there is one.
   static Brush? byId(String id) {
     _ready();
-    return _all[id];
+    return _all[id] ?? _embeddedExt[id];
+  }
+
+  /// The brushes of extensions built from the copies that came with notes: not in the list of brushes, only for lines to be drawn.
+  static Map<String, Brush> _embeddedExt = {};
+
+  /// Makes the copies of extension brushes [descs] (by the id of the brush) the ones that draw lines of an extension that is not here.
+  static void setEmbeddedExtensionBrushes(Map<String, BrushDesc> descs) {
+    _ready();
+    final next = {for (final e in descs.entries) e.key: e.value.build(asId: e.key)};
+    if (next.length == _embeddedExt.length && next.entries.every((e) => _embeddedExt[e.key] == e.value)) return;
+    _embeddedExt = next;
+    changes.value++;
   }
 
   /// Adds a brush, or replaces the one with its id.

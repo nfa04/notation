@@ -27,11 +27,18 @@ class BrushLibrary {
     final all = await _settings.allWhere((k) => k.startsWith(keyPrefix));
     final out = <LibraryBrush>[];
     final seen = <String>{};
+    final extensions = <String, BrushDesc>{};
     for (final e in all.entries) {
       try {
         final json = jsonDecode(e.value.value);
         if (json is Map && json['removed'] == true) continue;
         final desc = BrushDesc.fromJson(json);
+        // (the look of a brush of an extension: not a brush of the menu, only for lines to be drawn when the extension is not here)
+        final forExtension = BrushDesc.extensionBrushOf(json);
+        if (forExtension != null) {
+          if (desc.kind == BrushKind.ink) extensions[forExtension] = desc;
+          continue;
+        }
         if (!seen.add(desc.id)) continue;
         out.add((desc: desc, listed: json is Map ? json['listed'] != false : true));
       } on FormatException {
@@ -42,7 +49,36 @@ class BrushLibrary {
     }
     out.sort((a, b) => a.desc.name.toLowerCase().compareTo(b.desc.name.toLowerCase()));
     CustomBrushes.sync(out);
+    CustomBrushes.syncEmbeddedExtension(extensions);
     return out;
+  }
+
+  static String _extensionKey(String id) => '$keyPrefix$id';
+
+  static final _extensionWrites = <String>{};
+
+  /// Keeps the look of the extension brush [id] (see [CustomBrushes.extensionDesc]) when it is not kept as it is: the lines of the
+  /// brush are drawn like that where the extension is not, on this device or another one the settings are synced to.
+  Future<void> keepExtensionBrush(String id, BrushDesc desc) async {
+    if (CustomBrushes.keptExtensionDesc(id) == desc || !_extensionWrites.add(id)) return;
+    try {
+      await _settings.set(_extensionKey(id), jsonEncode({...desc.toJson(), 'for': id}));
+      await load();
+    } finally {
+      _extensionWrites.remove(id);
+    }
+  }
+
+  /// Takes in the looks of extension brushes that came with a note: only those this device has no look of yet are kept (the
+  /// extension's own, if it is here, or an earlier copy, wins).
+  Future<void> adoptExtensionBrushes(Map<String, BrushDesc> looks) async {
+    await load();
+    var count = CustomBrushes.all.length;
+    for (final e in looks.entries) {
+      if (CustomBrushes.extensionDesc(e.key) != null) continue;
+      if (++count > maxBrushes) break;
+      await keepExtensionBrush(e.key, e.value);
+    }
   }
 
   Future<void> _write(BrushDesc desc, bool listed) =>

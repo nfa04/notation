@@ -364,6 +364,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
     final theirs = await share.readCopy(c.invite);
     // (the brushes the owner drew with: kept before the changes are worked out, which send a line together with its brush)
     await BrushLibrary(_notes.settings).adopt(theirs.brushes);
+    await BrushLibrary(_notes.settings).adoptExtensionBrushes(theirs.extensionBrushes);
     final mine = {for (final op in NoteDelta.changesSince(local, c.baseline)) Replica.keyOf(op.kind, op.id)};
     final pictures = {
       for (final list in theirs.note.images.values)

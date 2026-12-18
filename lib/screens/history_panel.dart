@@ -617,6 +617,9 @@ class _VersionViewState extends State<_VersionView> {
       for (final desc in file.brushes) {
         CustomBrushes.learn(desc);
       }
+      // (and the look of an extension's brush, for a device without the extension; kept for this session)
+      final fresh = {for (final e in file.extensionBrushes.entries) if (CustomBrushes.extensionDesc(e.key) == null) e.key: e.value};
+      if (fresh.isNotEmpty) CustomBrushes.syncEmbeddedExtension({for (final d in CustomBrushes.allExtensionCopies.entries) d.key: d.value, ...fresh});
       final now = await widget.current();
       final before = widget.previous == null ? null : (await widget.history.read(widget.previous!, withPdf: false)).note;
       if (!mounted) return;

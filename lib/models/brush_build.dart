@@ -11,8 +11,10 @@ extension BrushDescBuild on BrushDesc {
   double _p(String key) => valueOf(key);
 
   /// The brush this describes, ready for [Brushes].
-  Brush build() {
-    final id = this.id;
+  ///
+  /// [asId] gives it another id: an extension's brush that came with a note is built from its copy and has the extension's id.
+  Brush build({String? asId}) {
+    final id = asId ?? this.id;
     switch (kind) {
       case BrushKind.ink:
         return ParamBrush(id, name, _inkParams(), icon: Symbols.brush);

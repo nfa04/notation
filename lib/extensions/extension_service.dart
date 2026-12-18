@@ -17,6 +17,8 @@ import 'package:path_provider/path_provider.dart';
 import '../events/event_bus.dart';
 import 'pinned_connection.dart';
 import '../models/brush.dart';
+import '../models/brush_desc.dart';
+import 'extension_brush_desc.dart';
 import 'draw_result.dart';
 import '../models/canvas_models.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -237,11 +239,26 @@ class ExtensionService extends ChangeNotifier {
 
   /// Makes the brushes of the extensions that are on the brushes there are; lets go of the others. (A brush needs no permission:
   /// it is numbers, not code.)
-  void _syncBrushes() => Brushes.sync('ext:', [
-        for (final e in _installed.values)
-          if (e.enabled)
-            for (final b in e.manifest.brushes) ParamBrush(b.brushId(e.id), b.title, b.params),
-      ]);
+  void _syncBrushes() {
+    Brushes.sync('ext:', [
+      for (final e in _installed.values)
+        if (e.enabled)
+          for (final b in e.manifest.brushes) ParamBrush(b.brushId(e.id), b.title, b.params),
+    ]);
+    // their looks go with the notes drawn with them (and are kept, so that the lines look the same on a device without the extension)
+    final looks = {
+      for (final e in _installed.values)
+        if (e.enabled)
+          for (final b in e.manifest.brushes) b.brushId(e.id): descOfExtensionBrush(b.title, b.params),
+    };
+    CustomBrushes.syncInstalledExtension(looks);
+    final keep = CustomBrushes.extensionKeeper;
+    if (keep != null) {
+      for (final e in looks.entries) {
+        if (CustomBrushes.keptExtensionDesc(e.key) != e.value) keep(e.key, e.value);
+      }
+    }
+  }
 
   @override
   void notifyListeners() {
