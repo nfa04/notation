@@ -29,6 +29,37 @@ double _gap(KnowledgeGraph g) {
 }
 
 void main() {
+  test('a pinned node stays exactly where it was pinned and the others arrange themselves around it', () {
+    final plain = _ring(30);
+    layoutGraph(plain);
+    final pins = {'n0': (900.0, -700.0), 'n7': (-500.0, 400.0)};
+    final g = _ring(30);
+    layoutGraph(g, pinned: pins);
+    for (final e in pins.entries) {
+      final n = g.nodes.firstWhere((n) => n.id == e.key);
+      expect((n.x, n.y), e.value);
+    }
+    // the free nodes still do not overlap, also not the pinned ones
+    expect(_gap(g), greaterThan(0));
+    // and they came to the pinned node: its neighbour n1 is much nearer to n0 than it was when n0 was free
+    final n0 = g.nodes[0], n1 = g.nodes[1];
+    expect(math.sqrt(math.pow(n0.x - n1.x, 2) + math.pow(n0.y - n1.y, 2)), lessThan(600));
+    // the same pins give the same picture
+    final again = _ring(30);
+    layoutGraph(again, pinned: pins);
+    expect([for (final n in again.nodes) (n.x, n.y)], [for (final n in g.nodes) (n.x, n.y)]);
+  });
+
+  test('pinned nodes are kept when the graph is made again over an earlier picture, and a pin that is not in the graph is ignored', () {
+    final first = _ring(30);
+    layoutGraph(first);
+    final again = _ring(30, extra: 3);
+    layoutGraph(again, start: placesOf(first), pinned: {'n5': (321.0, 123.0), 'gone': (1.0, 1.0)});
+    final n5 = again.nodes.firstWhere((n) => n.id == 'n5');
+    expect((n5.x, n5.y), (321.0, 123.0));
+    expect(again.nodes.length, 33);
+  });
+
   test('no two dots overlap, even when many nodes crowd together', () {
     // 400 nodes with no edges and one topic: the forces alone leave many on top of each other
     final g = KnowledgeGraph(

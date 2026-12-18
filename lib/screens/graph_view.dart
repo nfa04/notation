@@ -2072,6 +2072,18 @@ class _GraphPainter extends CustomPainter {
             ..color = on(i) ? ring : ring.withValues(alpha: 0.3),
         );
       }
+      if (n.pinned) {
+        // a pin: a short stem up and to the right of the dot with a round head
+        final k = 1 / math.max(scale, 0.5);
+        final head = p + Offset(r * 0.7 + 7 * k, -r * 0.7 - 7 * k);
+        final pin = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6 * k
+          ..strokeCap = StrokeCap.round
+          ..color = on(i) ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.25);
+        canvas.drawLine(p + Offset(r * 0.7, -r * 0.7), head, pin);
+        canvas.drawCircle(head, 3.2 * k, Paint()..color = on(i) ? scheme.error : scheme.error.withValues(alpha: 0.25));
+      }
       if (i == selected || (linkFrom != null && n.id == linkFrom)) {
         canvas.drawCircle(
           p,

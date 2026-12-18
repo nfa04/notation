@@ -5278,6 +5278,8 @@ const germanTexts = <String, String>{
   'Merge the topic into': 'Thema zusammenführen mit',
   'This topic': 'Dieses Thema',
   'Reset position': 'Position zurücksetzen',
+  'Pin in place': 'Festpinnen',
+  'Unpin': 'Lösen',
   'Rename or edit': 'Umbenennen oder bearbeiten',
   'Link to': 'Verbinden mit',
   'Merge into': 'Zusammenführen mit',

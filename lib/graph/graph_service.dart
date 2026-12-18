@@ -583,6 +583,7 @@ class GraphService extends ChangeNotifier {
     final modelId = emb.modelId;
     // making a graph again keeps what is there where it was (the picture changes only where the notes did)
     Map<String, (double, double)>? start;
+    Map<String, (double, double)>? pins;
     KnowledgeGraph? before;
     if (replace != null) {
       before = await loadRaw(replace);
@@ -590,10 +591,13 @@ class GraphService extends ChangeNotifier {
       if (before != null && before.embedder == manualEmbedder) throw StateError(tr('This graph was made by hand: it cannot be generated from notes.'));
       if (before != null && before.mode != mode) before = null;
       if (before != null) start = placesOf(before);
+      // (what the person pinned stays where it was put, and the rest is laid out around it)
+      final shown = before == null ? null : await loadEdited(replace);
+      if (shown != null) pins = {for (final n in shown.graph.nodes) if (n.pinned && n.kind != GraphNodeKind.topic) n.id: (n.x, n.y)};
     }
     final encoded = await runApart(() {
       final g = buildGraph(mode, inputs, links: links, shared: shared, clashes: clashes, settings: settings, embedder: modelId);
-      layoutGraph(g, iterations: inputs.length > 2500 ? 70 : 150, start: start);
+      layoutGraph(g, iterations: inputs.length > 2500 ? 70 : 150, start: start, pinned: pins);
       return g.encode();
     });
     final graph = KnowledgeGraph.decode(encoded)!;

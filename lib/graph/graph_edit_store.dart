@@ -101,14 +101,20 @@ class GraphEditStore {
         await s.patch(nodeId, {'topic': ref});
       });
 
-  /// Puts a node, or the hub of a topic, at a place.
-  Future<GraphChange> moveNode(GraphDoc doc, String nodeId, double x, double y) {
+  /// Puts a node, or the hub of a topic, at a place, and pins it there (so that making the picture again leaves it where it is).
+  Future<GraphChange> moveNode(GraphDoc doc, String nodeId, double x, double y, {bool pin = true}) {
     double round(double v) => (v * 100).roundToDouble() / 100;
-    return _place(doc, nodeId, {'x': round(x), 'y': round(y)});
+    return _place(doc, nodeId, {'x': round(x), 'y': round(y), if (pin) 'pin': true});
   }
 
+  /// Pins a node, or the hub of a topic, where it is shown now ([x], [y]).
+  Future<GraphChange> pinNode(GraphDoc doc, String nodeId, double x, double y) => moveNode(doc, nodeId, x, y);
+
+  /// Lets a pinned node go: it stays where it was put, but making the picture again lays it out like the others.
+  Future<GraphChange> unpinNode(GraphDoc doc, String nodeId) => _place(doc, nodeId, const {'pin': null});
+
   /// Lets a node, or the hub of a topic, go back to the place the layout gave it.
-  Future<GraphChange> resetPosition(GraphDoc doc, String nodeId) => _place(doc, nodeId, const {'x': null, 'y': null});
+  Future<GraphChange> resetPosition(GraphDoc doc, String nodeId) => _place(doc, nodeId, const {'x': null, 'y': null, 'pin': null});
 
   Future<GraphChange> _place(GraphDoc doc, String nodeId, Map<String, Object?> at) => _edit(doc, (s) async {
         final hub = s.topicOfHub(nodeId);

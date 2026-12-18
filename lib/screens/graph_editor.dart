@@ -426,6 +426,9 @@ class GraphNodeEditActions extends StatelessWidget {
     final hub = node.kind == GraphNodeKind.topic;
     final topic = hub ? _topics(editor, graphId).where((t) => t.cluster == node.cluster).firstOrNull : null;
     final reset = _action('graph-node-reset', Symbols.restart_alt, tr('Reset position'), () => editor.apply(context, graphId, (doc) => _store.resetPosition(doc, node.id)));
+    final pin = node.pinned
+        ? _action('graph-node-unpin', Symbols.keep_off, tr('Unpin'), () => editor.apply(context, graphId, (doc) => _store.unpinNode(doc, node.id)))
+        : _action('graph-node-pin', Symbols.keep, tr('Pin in place'), () => editor.apply(context, graphId, (doc) => _store.pinNode(doc, node.id, node.x, node.y)));
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -434,6 +437,7 @@ class GraphNodeEditActions extends StatelessWidget {
           _action('graph-node-link', Symbols.add_link, tr('Link to'), () => _link(context)),
           _action('graph-node-merge', Symbols.merge, tr('Merge into'), () => _merge(context)),
           _action('graph-node-topic', Symbols.drive_file_move, tr('Move to a topic'), () => _move(context)),
+          pin,
           reset,
           _action('graph-node-delete', Symbols.delete, tr('Delete'), () async {
             await editor.apply(context, graphId, (doc) => _store.deleteNode(doc, node.id));
@@ -446,6 +450,7 @@ class GraphNodeEditActions extends StatelessWidget {
           }),
           _action('graph-hub-rename', Symbols.edit, tr('Rename the topic'), () => _renameTopic(context, editor, graphId, topic.key, topic.name)),
           _action('graph-hub-merge', Symbols.merge, tr('Merge the topic into'), () => _mergeTopic(context, editor, graphId, topic.key)),
+          pin,
           reset,
           _action('graph-hub-delete', Symbols.delete, tr('Delete the topic'), () async {
             await _deleteTopic(context, editor, graphId, topic.key);

@@ -329,6 +329,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
         x: _double(c['x']) ?? n.x,
         y: _double(c['y']) ?? n.y,
         size: n.size,
+        pinned: c['pin'] == true,
       );
 
   String? topicFor(String? base, Map<String, Object?> c, LearningItem? row) {
@@ -486,7 +487,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
       }
     }
     final hub = nodes.length;
-    nodes.add(GraphNode(id: old?.id ?? 'topic:$key', kind: GraphNodeKind.topic, label: clusters[c].label, cluster: c, x: x, y: y, size: 2 + math.min(3.0, math.log(math.max(1, members.length)) * 0.7)));
+    nodes.add(GraphNode(id: old?.id ?? 'topic:$key', kind: GraphNodeKind.topic, label: clusters[c].label, cluster: c, x: x, y: y, size: 2 + math.min(3.0, math.log(math.max(1, members.length)) * 0.7), pinned: topicChanges[key]?['pin'] == true));
     for (final m in members) {
       edges.add(GraphEdge(hub, m, 0.6, GraphEdgeKind.member));
     }

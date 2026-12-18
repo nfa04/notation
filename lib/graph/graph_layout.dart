@@ -12,7 +12,10 @@ import 'graph_model.dart';
 /// [start] holds places from an earlier layout, by node id (see [placesOf]). A node found there begins where it was, one that is not
 /// begins among its neighbours that are, and the run is gentle (it starts cool), so that a graph made again looks like the one it
 /// replaces and only what is new finds its place. Topic hubs are not taken over: their ids are numbers that change between runs.
-void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (double, double)>? start}) {
+///
+/// [pinned] holds the places of nodes the person pinned (by node id): they are put there and do not move, and the others arrange
+/// themselves around them. Nothing is centred then, so that they end exactly where they were pinned.
+void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (double, double)>? start, Map<String, (double, double)>? pinned}) {
   final n = graph.nodes.length;
   if (n == 0) return;
   final xs = Float64List(n), ys = Float64List(n);
@@ -82,6 +85,20 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
         ys[i] = sy / c + k * 0.3 * math.sin(a);
         placed[i] = true;
       }
+    }
+  }
+  // pinned nodes begin, and stay, where they were pinned
+  final fixed = List<bool>.filled(n, false);
+  var anyFixed = false;
+  if (pinned != null && pinned.isNotEmpty) {
+    for (var i = 0; i < n; i++) {
+      final node = graph.nodes[i];
+      final at = node.kind == GraphNodeKind.topic ? null : pinned[node.id];
+      if (at == null) continue;
+      xs[i] = at.$1;
+      ys[i] = at.$2;
+      fixed[i] = true;
+      anyFixed = true;
     }
   }
   // the hubs start in the middle of what they hold
@@ -155,6 +172,7 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     }
     var moved = 0.0;
     for (var i = 0; i < n; i++) {
+      if (fixed[i]) continue;
       final len = math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]);
       if (len < 1e-9) continue;
       final move = math.min(len, temperature);
@@ -166,7 +184,7 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     // settled: on average a node moves less than a hundredth of the distance between two joined ones
     if (step >= 25 && moved / n < k * 0.01) break;
   }
-  _pushApart(graph, xs, ys, k);
+  _pushApart(graph, xs, ys, k, fixed);
   // centred on the middle of the nodes
   var mx = 0.0, my = 0.0;
   for (var i = 0; i < n; i++) {
@@ -175,6 +193,10 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
   }
   mx /= n;
   my /= n;
+  if (anyFixed) {
+    mx = 0;
+    my = 0;
+  }
   for (var i = 0; i < n; i++) {
     graph.nodes[i]
       ..x = xs[i] - mx
@@ -190,7 +212,7 @@ double _clearance(GraphNode a, GraphNode b) => 5.0 * (a.size + b.size) + 4;
 
 /// Moves nodes whose dots overlap apart, each by half of what is missing, until none does (or after 40 rounds). The forces leave
 /// such pairs where many nodes crowd the same few cells; this makes the dots readable and the hit test of a tap unambiguous.
-void _pushApart(KnowledgeGraph graph, Float64List xs, Float64List ys, double k) {
+void _pushApart(KnowledgeGraph graph, Float64List xs, Float64List ys, double k, List<bool> fixed) {
   final n = graph.nodes.length;
   if (n < 2) return;
   var biggest = 0.0;
@@ -225,10 +247,12 @@ void _pushApart(KnowledgeGraph graph, Float64List xs, Float64List ys, double k) 
             }
             final d = math.sqrt(d2);
             final push = (need - d) / 2 + 0.01;
-            xs[i] += ex / d * push;
-            ys[i] += ey / d * push;
-            xs[j] -= ex / d * push;
-            ys[j] -= ey / d * push;
+            // (a pinned dot does not give way: the other one makes room for both)
+            final pi = fixed[i] ? 0.0 : (fixed[j] ? 2.0 : 1.0), pj = fixed[j] ? 0.0 : (fixed[i] ? 2.0 : 1.0);
+            xs[i] += ex / d * push * pi;
+            ys[i] += ey / d * push * pi;
+            xs[j] -= ex / d * push * pj;
+            ys[j] -= ey / d * push * pj;
             touching++;
           }
         }

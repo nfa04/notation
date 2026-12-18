@@ -229,6 +229,22 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a dragged node is pinned, the menu unpins it and pins it again', (tester) async {
+    await open(tester);
+    final g = await shown(tester);
+    expect(node(g, 'Cells').pinned, isFalse);
+    await tester.dragFrom(at(tester, g, 'Cells'), const Offset(0, 120));
+    await settle(tester);
+    expect(node(await shown(tester), 'Cells').pinned, isTrue);
+    await choose(tester, 'Cells');
+    await tap(tester, 'graph-node-unpin');
+    expect(node(await shown(tester), 'Cells').pinned, isFalse);
+    await choose(tester, 'Cells');
+    await tap(tester, 'graph-node-pin');
+    expect(node(await shown(tester), 'Cells').pinned, isTrue);
+    await close(tester);
+  });
+
   testWidgets('delete, the hidden list and restore; merge into another node', (tester) async {
     await open(tester);
     await choose(tester, 'Cells');

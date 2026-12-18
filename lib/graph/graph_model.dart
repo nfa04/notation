@@ -52,6 +52,10 @@ class GraphNode {
   double x, y;
   double size;
 
+  /// Whether the person pinned it: it stays where it is when the picture is made again. Not part of the made graph (see `encode`):
+  /// it comes from the person's edits.
+  bool pinned;
+
   GraphNode({
     required this.id,
     required this.kind,
@@ -64,6 +68,7 @@ class GraphNode {
     this.x = 0,
     this.y = 0,
     this.size = 1,
+    this.pinned = false,
   });
 }
 
