@@ -7,6 +7,7 @@ import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/features/feature.dart';
 import 'package:notes/graph/echo_prefs.dart';
+import 'package:notes/models/pdf_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -131,6 +132,27 @@ void main() {
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
     await wait(tester);
     expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the words of the PDF page on screen count for the echoes, and a page whose words arrive later brings them', (tester) async {
+    await open(tester);
+    await tester.runAsync(() => repo.settings.set(EchoPrefs.settingKey, const EchoPrefs().encode())); // (an earlier test chose otherwise)
+    final editor = tester.state(find.byType(FixedPageNoteEditor)) as dynamic;
+    expect(editor.debugVisibleEchoText() as String, isNot(contains('eigenvalue')));
+    const text = 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.';
+    final words = [for (final w in text.split(' ')) PdfTextWord(xMin: 0, yMin: 0, xMax: 10, yMax: 10, text: w, startIndex: 0, endIndex: w.length)];
+    // (the words of the page are read after the page shows: they arrive while the person looks at it)
+    (editor.debugWordsOf(0) as ValueNotifier<PdfPageWords?>).value = PdfPageWords(
+      pageWidth: 400,
+      pageHeight: 400,
+      lines: [PdfTextLine(xMin: 0, yMin: 0, xMax: 100, yMax: 10, text: text, words: words)],
+    );
+    expect(editor.debugVisibleEchoText() as String, contains('eigenvalue of the matrix'));
+    editor.debugEchoesOnView();
+    await wait(tester);
+    expect(find.byKey(const ValueKey('echoes')), findsOneWidget);
+    expect(find.text('Linear algebra 3'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

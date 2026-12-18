@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/settings_repository.dart';
 import 'ai_prompt.dart';
+import 'document_index.dart' show chunkText;
 import 'flashcards.dart';
 import 'note_ai.dart' show NoteAi;
 import 'text_provider.dart';
@@ -110,16 +111,86 @@ class AiService extends ChangeNotifier {
   /// Whether summaries can be offered at all (a provider that can work here).
   bool get canSummarize => provider != null && provider!.state != ProviderState.unavailable;
 
-  /// A summary of [text], written by the provider with the prompt of the settings.
+  /// A summary of [text], written by the provider with the prompt of the settings. A text that is longer than one call takes (see
+  /// [fit]) is read part by part first ([condense]), so that its middle counts as much as its start and end; [onProgress] says which
+  /// part is being read.
   Future<String> summarize(
     String text, {
     void Function(String partial)? onPartial,
+    void Function(String progress)? onProgress,
     AiCancel? cancel,
     int maxTokens = 400,
-  }) {
+  }) async {
     final p = provider;
     if (p == null) throw StateError(tr('No AI provider is set up.'));
-    return _shrinking(text, '', (t, _) => _whole(p, _summary.promptFor(t), maxTokens, onPartial, cancel));
+    final budget = (SummaryConfig.maxTextLength * _input.share).round();
+    var t = text;
+    if (text.trim().length > budget && budget >= 600) {
+      t = await condense(splitParts(text, budget), budget: budget, onProgress: onProgress, cancel: cancel);
+      onProgress?.call(tr('Writing the summary...'));
+    }
+    return _shrinking(t, '', (t, _) => _whole(p, _summary.promptFor(t), maxTokens, onPartial, cancel));
+  }
+
+  /// The most parts a text that does not fit one call is read in (a longer one is read as an even spread of its parts).
+  static const maxParts = 8;
+
+  /// How much of a note a task that reads all of it takes at most: what [maxParts] calls can read (and not more than a book).
+  int get readLimit => math.min(contextChars * maxParts, 400000);
+
+  /// [text] cut into parts of about [budget] characters (at paragraph and sentence breaks), at most [maxParts] of them: of a longer
+  /// text an even spread of its parts is kept, the first and the last among them.
+  static List<String> splitParts(String text, int budget) {
+    final parts = <String>[];
+    final current = StringBuffer();
+    for (final c in chunkText('', null, text, maxLength: math.min(700, budget ~/ 2))) {
+      if (current.length > 0 && current.length + c.text.length + 1 > budget) {
+        parts.add(current.toString());
+        current.clear();
+      }
+      if (current.length > 0) current.write('\n');
+      current.write(c.text);
+    }
+    if (current.length > 0) parts.add(current.toString());
+    return evenly(parts);
+  }
+
+  /// [parts] when there are at most [maxParts], else [maxParts] of them spread evenly over the list (the first and the last included).
+  static List<String> evenly(List<String> parts) {
+    if (parts.length <= maxParts) return parts;
+    return [for (var i = 0; i < maxParts; i++) parts[(i * (parts.length - 1) / (maxParts - 1)).round()]];
+  }
+
+  /// The notes on a long text that is read in [parts] (each at most [budget] characters): the model writes notes on every part, and
+  /// when the notes together are still more than [budget] they are read again the same way, so that what comes out fits one call. A
+  /// text that fits is returned as it is. Honours [cancel] (stops with an error, nothing is half done); [onProgress] gets a line like
+  /// "Reading part 2 of 5...".
+  Future<String> condense(List<String> parts, {required int budget, void Function(String progress)? onProgress, AiCancel? cancel}) async {
+    final p = _need();
+    final stop = cancel ?? AiCancel();
+    var current = [for (final t in parts) if (t.trim().isNotEmpty) t.trim()];
+    for (var round = 0;; round++) {
+      final joined = current.join('\n\n');
+      if (joined.length <= budget) return joined;
+      if (round >= 3) return fitText(joined, budget);
+      if (round > 0) current = splitParts(joined, budget);
+      final words = ((budget / 6) * 0.8 / current.length).floor().clamp(40, 400);
+      final notes = <String>[];
+      for (var i = 0; i < current.length; i++) {
+        if (stop.cancelled) throw StateError(tr('(stopped)'));
+        onProgress?.call(tr('Reading part {i} of {n}...', {'i': '${i + 1}', 'n': '${current.length}'}));
+        final prompt = AiPrompt(
+          system: 'You condense a long text that is read in parts. Write notes on the part you are given, for someone who will make a summary or study material from the notes of all parts and never sees the text itself.',
+          user: 'Write notes on this part (part ${i + 1} of ${current.length}) in at most $words words. Keep every important fact, definition, formula, name and number, and the order of the ideas. '
+              'Write the notes only: no introduction, no remarks. Write in the language of the text.\n\nPart ${i + 1}:\n${current[i]}',
+        );
+        final note = (await _whole(p, prompt, words * 2 + 100, null, stop)).trim();
+        if (stop.cancelled) throw StateError(tr('(stopped)'));
+        if (note.isNotEmpty) notes.add(note);
+      }
+      if (notes.isEmpty) return fitText(joined, budget);
+      current = notes;
+    }
   }
 
   /// The answer to [prompt] that does not stop in the middle: one that ran into its limit is asked for again with room for twice as
@@ -189,14 +260,39 @@ class AiService extends ChangeNotifier {
         cancel: cancel,
       );
 
-  /// Flashcards: the model's answer to the request for [count] cards from [passages], for [parseFlashcards].
+  /// Flashcards: the model's answer to the request for [count] cards from [passages], for [parseFlashcards]. [passages] longer than one
+  /// call takes ([contextChars]) are read part by part, each part asked for its share of the cards, and the cards of the parts are
+  /// handed back one from each part in turn, so that the cards cover the whole text and not only its start.
   Future<String> flashcards(
     String passages,
     int count, {
     void Function(String partial)? onPartial,
+    void Function(String progress)? onProgress,
     AiCancel? cancel,
-  }) =>
-      _need().complete(flashcardPrompt(passages, count), maxTokens: 120 * count + 150, onPartial: onPartial, cancel: cancel);
+  }) async {
+    final p = _need();
+    final budget = contextChars;
+    if (passages.length <= budget || budget < 600) {
+      return p.complete(flashcardPrompt(passages, count), maxTokens: 120 * count + 150, onPartial: onPartial, cancel: cancel);
+    }
+    final stop = cancel ?? AiCancel();
+    final parts = splitParts(passages, budget);
+    final each = (count / parts.length).ceil().clamp(1, count);
+    final lists = <List<String>>[];
+    for (var i = 0; i < parts.length; i++) {
+      if (stop.cancelled) break;
+      onProgress?.call(tr('Reading part {i} of {n}...', {'i': '${i + 1}', 'n': '${parts.length}'}));
+      final answer = await p.complete(flashcardPrompt(parts[i], each), maxTokens: 120 * each + 150, cancel: stop);
+      lists.add([for (final b in answer.split(RegExp(r'\n\s*\n(?=\s*(?:[-*]\s*)?(?:\d+[.)]\s*)?(?:Q|Question|Front|Frage|Vorderseite)\b)', caseSensitive: false))) if (b.trim().isNotEmpty) b.trim()]);
+    }
+    final out = <String>[];
+    for (var k = 0; lists.any((l) => k < l.length); k++) {
+      for (final l in lists) {
+        if (k < l.length) out.add(l[k]);
+      }
+    }
+    return out.join('\n\n');
+  }
 
   /// An explanation of [text] ("Tell me more").
   Future<String> explain(

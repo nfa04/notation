@@ -361,11 +361,15 @@ class AssistantChat extends ChangeNotifier {
     try {
       final doc = await index!();
       if (doc.isEmpty) throw StateError(tr('The document has no text to make flashcards from.'));
-      final excerpts = doc.select('', ai.contextChars);
+      // (a long document is read whole, part by part, by the flashcard request)
+      final excerpts = doc.select('', ai.readLimit);
       status = tr('Writing flashcards...');
       notifyListeners();
       var written = '';
-      final answer = await ai.flashcards(excerpts.text, count, cancel: cancel, onPartial: (partial) {
+      final answer = await ai.flashcards(excerpts.text, count, cancel: cancel, onProgress: (line) {
+        status = line;
+        notifyListeners();
+      }, onPartial: (partial) {
         written = partial;
         final n = parseFlashcards(partial).length;
         status = n == 0 ? tr('Writing flashcards...') : tr('Writing flashcards... ({n} so far)', {'n': n});

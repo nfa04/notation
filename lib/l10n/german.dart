@@ -1077,6 +1077,8 @@ const germanTexts = <String, String>{
   'Sun': 'So',
   'The document has no text to make flashcards from.': 'Das Dokument enthält keinen Text, aus dem sich Karteikarten machen ließen.',
   'Writing flashcards...': 'Schreibe Karteikarten...',
+  'Reading part {i} of {n}...': 'Lese Teil {i} von {n}...',
+  'Writing the summary...': 'Schreibe die Zusammenfassung...',
   'Writing flashcards... ({n} so far)': 'Schreibe Karteikarten... (bisher {n})',
   'The model did not make any flashcards. Try again.': 'Das Modell hat keine Karteikarten gemacht. Versuche es noch einmal.',
   'Back to the conversation': 'Zurück zum Gespräch',

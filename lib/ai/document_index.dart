@@ -177,6 +177,26 @@ class DocumentIndex {
 
   static int _cost(DocChunk c) => c.text.length + c.where.length + 6;
 
+  /// The whole document in order as texts of about [budget] characters at most, each made of whole passages and marked with their
+  /// places like [select] does (for reading a long document part by part).
+  List<String> parts(int budget) {
+    final out = <String>[];
+    var group = <int>[];
+    var used = 0;
+    for (var i = 0; i < chunks.length; i++) {
+      final cost = _cost(chunks[i]);
+      if (group.isNotEmpty && used + cost > budget) {
+        out.add(_render(group));
+        group = [];
+        used = 0;
+      }
+      group.add(i);
+      used += cost;
+    }
+    if (group.isNotEmpty) out.add(_render(group));
+    return out;
+  }
+
   /// The share of the best match's score a further passage needs to be given along with it.
   static const _relevanceFloor = 0.35;
 

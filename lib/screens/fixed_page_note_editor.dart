@@ -2579,6 +2579,15 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Map<int, List<DrawingStroke>> get debugStrokesPerPage => _strokesPerPage;
 
   @visibleForTesting
+  ValueNotifier<PdfPageWords?> debugWordsOf(int page) => _wordsNotifier(page);
+
+  @visibleForTesting
+  String debugVisibleEchoText() => _visibleEchoText();
+
+  @visibleForTesting
+  void debugEchoesOnView() => _echoesOnView();
+
+  @visibleForTesting
   Map<int, List<TextBoxWidgetModel>> get debugTextBoxesPerPage => _textBoxesPerPage;
 
   @visibleForTesting
