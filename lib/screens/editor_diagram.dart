@@ -40,30 +40,46 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
     _placeDiagram(made, source: DiagramSource(request.mode, request.text, options: request.options, rootTitle: title));
   }
 
-  /// The source of the diagram that anything in the selection belongs to (see `DiagramSource`), or null if the selection is no diagram's.
-  DiagramSource? _selectedDiagramSource() {
-    for (final s in _selection) {
-      final d = DiagramSource.fromGroupId(s.group);
-      if (d != null) return d;
-    }
-    for (final b in [..._groupBoxes, ?_activeSelectedBox]) {
-      final d = DiagramSource.fromGroupId(b.group);
-      if (d != null) return d;
+  /// The group of the diagram that anything in the selection belongs to, or null if the selection is no diagram's.
+  String? _selectedDiagramGroup() {
+    for (final g in [for (final s in _selection) s.group, for (final b in [..._groupBoxes, ?_activeSelectedBox]) b.group]) {
+      if (DiagramSource.keyOf(g) != null) return g;
     }
     return null;
   }
 
+  /// The text the diagram of [group] was made from: inside the group id (older notes) or in the note's store; null if it is not there (a
+  /// note that came from another device before its text did).
+  Future<DiagramSource?> _diagramSource(String group) async {
+    final inside = DiagramSource.fromGroupId(group);
+    if (inside != null) return inside;
+    final key = DiagramSource.keyOf(group);
+    if (key == null) return null;
+    final row = await widget.repository.ai.get(widget.noteId, DiagramSource.kind, key);
+    return row == null ? null : DiagramSource.fromJson(row.content);
+  }
+
+  /// Keeps [source] with the note under the group [group] (written by hand: the person's, so that the sync carries it).
+  Future<void> _keepDiagramSource(String group, DiagramSource source) async {
+    final key = DiagramSource.keyOf(group);
+    if (key == null) return;
+    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: DiagramSource.kind, key: key, content: source.toJson(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
+    await _adoptStamp();
+  }
+
   /// Opens the text the selected diagram was made from, and makes the diagram again from what it is changed to, where the old one was,
-  /// as one step to take back. (Whatever was changed by hand on the old diagram is not kept: it is made again from its text.)
+  /// as one step to take back. (Whatever was changed by hand on the old diagram is not kept: it is made again from its text.) The new
+  /// diagram is a new group with its own row of text, so that taking the step back finds the old text for the old diagram.
   Future<void> _editDiagram() async {
-    final source = _selectedDiagramSource();
-    if (source == null) return;
-    final group = [
-      for (final s in _selection)
-        if (DiagramSource.fromGroupId(s.group) != null) s.group,
-      for (final b in [..._groupBoxes, ?_activeSelectedBox])
-        if (DiagramSource.fromGroupId(b.group) != null) b.group,
-    ].first;
+    final group = _selectedDiagramGroup();
+    if (group == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final source = await _diagramSource(group);
+    if (!mounted) return;
+    if (source == null) {
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('The text of this diagram is not on this device (yet).'))));
+      return;
+    }
     final page = _selection.isNotEmpty ? _selectedStrokePage : (_activeSelectedBox != null ? _pageOfBox(_activeSelectedBox!) : _groupBoxes.isNotEmpty ? _pageOfBox(_groupBoxes.first) : null);
     if (page == null) return;
     final oldStrokes = [for (final s in _strokesPerPage[page] ?? const <DrawingStroke>[]) if (s.group == group) s];
@@ -173,8 +189,9 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
 
     final placed = placeLayout(layout, at, author: _authorship.current, layer: _placeLayer);
     final boxes = placed.boxes, strokes = placed.strokes;
-    if (source != null && source.keepable) {
-      final group = source.toGroupId();
+    if (source != null) {
+      final group = DiagramSource.newGroupId();
+      unawaited(_keepDiagramSource(group, source));
       for (final b in boxes) {
         b.group = group;
       }

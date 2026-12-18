@@ -1346,37 +1346,12 @@ before keep what they had.
   assistant can draft an outline from the note. It lands on the page in view as text boxes and lines, selected, in one step to take back.
   `lib/diagram/` (parsing and layout are pure), `lib/screens/diagram_dialog.dart`.
 * **Edit diagram** (`edit-diagram` in the toolbar of a selection, command *Edit the selected diagram…*, `lib/diagram/diagram_source.dart`, `lib/screens/editor_diagram.dart`): the
-  items of a diagram are one group, and the group id holds the text it was made from (kind, text, options, root title; `diagram1.<id>.<base64 of JSON>`). No new field in the
-  note file or the sync: the group is saved, synced and in the history already, and an older app version just sees an opaque group. *Edit diagram…* opens the same dialog with
-  that text, makes the diagram again where the old one's top left was and takes the old items away, as one step to take back. Hand changes to the old boxes are not kept (it is
-  made again from the text). Ungrouping drops the link (the items stay, as plain items). A source over 4000 characters is not kept (the text is repeated in each item's id).
-* **Advanced diagrams** (the kind buttons at the top of the same dialog: *Automaton*, *Tree*, *Graph*; `lib/diagram/automaton.dart`, `tree.dart`, `graph.dart`, with
-  `*_layout.dart`, all pure): each has its own text and a preview that follows it, and says things about what it drew. They land on the page the same way (round boxes,
-  lines with arrowheads, labels).
-  * *Automaton*: one line for each arrow, `q0 -a-> q1`, `q0 --a,b--> q1`, `q0 -eps-> q1` (also `q0 -> q1 : a`, chains), `start: q0`, `accept: q2, q3` or the marks `>q0`, `*q2`,
-    `((q2))`. States stand in columns by their distance from the start, accepting ones have a double ring, the start an arrow, loops are above the state, arrows that would lie on
-    each other are bent. Tells whether it is a DFA or an NFA (with ε moves), whether it is complete, which states are never reached or are dead ends, and the shortest words it
-    accepts; *Try a word* runs a word through it and shows the path (the set of states for an NFA, where it got stuck); *Make it deterministic* (subset construction with ε
-    closure) and *Make it smallest* (unreachable and dead states dropped, equal states made one) replace the text by the result, so the new machine can be drawn.
-  * *Tree*: brackets, `A(B(D,E),C)` (a gap for a missing child, `8(3,10(,14)`, makes it a binary tree), or numbers put into a search tree (`bst: 8 3 10 1`, `avl:` with
-    the four rotations, `minheap:`/`maxheap:`, `array: 1 3 2 - 5` from a level order) with `insert 7`, `delete 3` (`extract` for a heap) on the lines after. Tells the
-    pre-, in-, post- and level order, height, leaves, whether it is full, complete, perfect, a search tree, balanced, a heap; *Show the balance factors* writes them beside the nodes.
-  * *Graph*: `A - B`, `A -> B`, `A <-> B`, `A -3- B` or `A - B : 3` for a weight, chains, nodes on their own, `start: A`. Force-directed (the same every time), or in rows from top
-    to bottom when every arrow goes forward. Tells components, cycle, bipartite, degrees, topological order, strongly connected parts, breadth- and depth-first order, shortest
-    paths (Dijkstra) and a minimum spanning tree; the buttons *Shortest paths*, *Spanning tree*, *Breadth first*, *Depth first* draw those edges thick and orange, with the
-    distance or the order beside each node.
-  * *From a drawing* (`lib/diagram/ink_diagram.dart`, button in the toolbar of a selection of three or more strokes, with *Mind maps and diagrams* on): the circles, lines and
-    writing of the selected pen drawing are read as a diagram and shown in the same dialog, to be put right, then the clean diagram takes the place of the drawing (one step
-    to take back, the drawing comes back in its order). Pure geometry, no model: a closed round stroke is a node (a second ring inside it: accepting), a stroke that ends at a
-    node is an edge (an arrowhead drawn on at its end, or as strokes of its own, says which way; with none, the way it was drawn), an arrow from nowhere into a node says where
-    it starts, a small loop on a node or a line from a node back to itself is a loop. Writing inside a circle names it, writing near a line labels it. The kind is chosen from
-    what was drawn (rings, a start arrow or letters on the lines: automaton; no arrowheads or labels and one line fewer than circles: a tree, root = the highest circle,
-    children from left to right, a single child keeps the side it was drawn on; else a graph, with numbers on the lines as weights). The names are read with the formula
-    reader (TexTeller): on synthetic labels made of real handwritten MathWriting symbols it read about 70 % of the names and weights right (a text reader read
-    none: it takes a letter for a word), and the cleaning of its output (`q_{0}` to `q0`, `qO` to `q0`) is in `tidyDiagramLabel`. Without the model, or when a name is not
-    read, the circles are numbered `q0`, `q1`... from the left and the dialog is where to rename them. Checked on drawings made by a program (wobbly circles, lines with
-    one-stroke or two-stroke arrowheads, 40 different hands); not on real hand-drawn diagrams. Not read: circles drawn in two strokes, arrows with a head at both ends
-    only as two edges, diagrams drawn from left to right as trees.
+  items of a diagram are one group with a short id `diagram1.<id>`; the text it was made from (kind, text, options, root title, as JSON, no length limit) is kept once in the
+  note's store beside what the AI made (`note_ai`, kind `diagram`, key `<id>`, model `hand`, so it is the person's: it is in the note file and the sync carries it, and the *Made by
+  the AI* panel lists known kinds only). No new field in the note file or the sync; an older app version sees an opaque group. Notes from the first version of this, with the text
+  inside the group id (`diagram1.<id>.<base64 of JSON>`), are still read. *Edit diagram…* opens the same dialog with that text, makes the diagram again where the old one's top left
+  was as a new group with its own row, and takes the old items away, as one step to take back (the old row stays so that undo finds its text; rows of deleted diagrams stay too,
+  they are small). Hand changes to the old boxes are not kept. Ungrouping drops the link. If the row has not arrived yet from another device, a line says so.
 * **Presenting** (*As slides* in the one *Play pages* button; the tool is *Play pages*): the pages one at a time, full screen. Arrow keys, space, a tap on the right or the left third, or a
   swipe turn the page; **L** is a laser pointer (the mouse, or a finger held down), **B** blacks the screen, **Esc** leaves. The note
   stays where it was. `lib/screens/presentation_view.dart`. Not offered for an infinite canvas.

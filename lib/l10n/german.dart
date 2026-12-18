@@ -3150,6 +3150,7 @@ const germanTexts = <String, String>{
   'Thicker line': 'Dickere Linie',
   'Add a text box': 'Textfeld hinzufügen',
   'Make a mind map or a flowchart': 'Mindmap oder Flussdiagramm erstellen',
+  'The text of this diagram is not on this device (yet).': 'Der Text dieses Diagramms ist noch nicht auf diesem Gerät.',
   'Edit the selected diagram…': 'Markiertes Diagramm bearbeiten…',
   'Edit diagram…': 'Diagramm bearbeiten…',
   'Zoom back to 100%': 'Zurück auf 100 % zoomen',

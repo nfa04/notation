@@ -186,7 +186,7 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         if (!_on(Feature.diagrams)) return false;
         unawaited(_insertDiagram());
       case 'insert.editDiagram':
-        if (!_on(Feature.diagrams) || _selectedDiagramSource() == null) return false;
+        if (!_on(Feature.diagrams) || _selectedDiagramGroup() == null) return false;
         unawaited(_editDiagram());
       case 'insert.image':
         if (!_on(Feature.images)) return false;
