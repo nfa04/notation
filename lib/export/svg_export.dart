@@ -13,7 +13,9 @@ import '../painters/canvas_painters.dart' show brushShape;
 /// closed shape its fill), so that a vector program opens them as shapes to edit. The layers are groups with their names (Inkscape
 /// layers), with their opacity and blend mode; pictures and the text boxes (which are drawn as the editor draws them, formulas
 /// included) are pictures in the file. What cannot be written as a shape - a brush that blurs, text along a line - is a picture of
-/// that line. A clipped layer is not clipped here.
+/// that line. A clipped layer is clipped as on the screen: it shows only where the lines of the layer below it (its base) have drawn,
+/// by a mask made from the base's lines (see [SvgDefs.clipMask]). The editor takes the base's lines alone; so does the mask (a group
+/// as base: its layers' lines, without their opacity). The pictures and text boxes of a clipped layer are masked with the rest.
 
 /// Gradients the shapes of a page use, written once into the file.
 class SvgDefs {
@@ -32,6 +34,20 @@ class SvgDefs {
       final (from, to) = g.line(box);
       _xml.write('<linearGradient id="$id" gradientUnits="userSpaceOnUse" x1="${_n(from.dx)}" y1="${_n(from.dy)}" x2="${_n(to.dx)}" y2="${_n(to.dy)}">$stops</linearGradient>');
     }
+    return id;
+  }
+
+  bool _toWhite = false;
+
+  /// A mask that lets through what [baseContent] (SVG elements) covers, as much as it covers it (its alpha, not its colour: the
+  /// lines are turned white first, a luminance mask then reads the alpha); its id. [view] is the area it is good for.
+  String clipMask(String baseContent, Rect view) {
+    final id = 'clip${++_count}';
+    if (!_toWhite) {
+      _toWhite = true;
+      _xml.write('<filter id="clip-white" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>');
+    }
+    _xml.write('<mask id="$id" maskUnits="userSpaceOnUse" x="${_n(view.left)}" y="${_n(view.top)}" width="${_n(view.width)}" height="${_n(view.height)}" style="mask-type:alpha"><g filter="url(#clip-white)">$baseContent</g></mask>');
     return id;
   }
 
@@ -238,21 +254,60 @@ class SvgLayerParts {
 /// [parts] holds what lies on the layer at each place of the [layers]; [behind] is everything under the layers (the paper, its
 /// ruling, a PDF page, a written document, highlights).
 String svgDocument({required Rect view, required LayerStack layers, required Map<int, SvgLayerParts> parts, required SvgDefs defs, List<String> behind = const [], String? title}) {
-  String node(int i) {
+  // what a layer draws, whole (a group: its layers), for the mask of a layer clipped to it
+  String linesOf(int i) {
     final l = layers.layers[i];
     if (!layers.isShown(i)) return '';
-    String attrs() =>
-        ' id="layer-${svgEscape(l.id.isEmpty ? 'base' : l.id)}" inkscape:groupmode="layer" inkscape:label="${svgEscape(l.name)}"${_opacityAttr('opacity', l.opacity)}${l.blend != LayerBlend.normal ? ' style="mix-blend-mode:${_blendCss(l.blend)}"' : ''}';
+    if (l.isGroup) return [for (final m in layers.membersOf(l.id)) linesOf(m)].join();
+    return parts[i]?.ink.join() ?? '';
+  }
+
+  String attrs(NoteLayer l, {bool own = true, bool paint = true}) =>
+      '${own ? ' id="layer-${svgEscape(l.id.isEmpty ? 'base' : l.id)}" inkscape:groupmode="layer" inkscape:label="${svgEscape(l.name)}"' : ''}${paint ? '${_opacityAttr('opacity', l.opacity)}${l.blend != LayerBlend.normal ? ' style="mix-blend-mode:${_blendCss(l.blend)}"' : ''}' : ''}';
+
+  late final String Function(List<int>) level;
+  String node(int i, {String? mask, bool paint = true}) {
+    final l = layers.layers[i];
+    if (!layers.isShown(i)) return '';
+    final m = mask == null ? '' : ' mask="url(#$mask)"';
     if (l.isGroup) {
-      final inner = [for (final m in layers.membersOf(l.id)) node(m)].join();
-      return inner.isEmpty ? '' : '<g${attrs()}>$inner</g>';
+      final inner = level(layers.membersOf(l.id));
+      return inner.isEmpty ? '' : '<g${attrs(l, paint: paint)}$m>$inner</g>';
     }
     final p = parts[i];
     if (p == null || p.isEmpty) return '';
-    return '<g${attrs()}>${p.pictures.join()}${p.ink.join()}${p.boxes.join()}</g>';
+    return '<g${attrs(l, paint: paint)}$m>${p.pictures.join()}${p.ink.join()}${p.boxes.join()}</g>';
   }
 
-  final body = [for (final i in layers.topLevel) node(i)].join();
+  // a level of the stack, bottom first; a layer clipped to the one below goes with that one, as the editor draws it: the base and its
+  // clipped layers are one picture laid over the rest with the base's opacity and blend, each clipped layer masked by the base's lines
+  // (a base with nothing on it shows nothing, and nor do the layers clipped to it)
+  level = (List<int> places) {
+    final out = StringBuffer();
+    for (var k = 0; k < places.length; k++) {
+      final base = places[k];
+      final clipped = <int>[];
+      while (k + 1 < places.length && layers.layers[places[k + 1]].clip) {
+        clipped.add(places[++k]);
+      }
+      if (clipped.isEmpty) {
+        out.write(node(base));
+        continue;
+      }
+      final lines = linesOf(base);
+      if (lines.isEmpty) continue;
+      final mask = defs.clipMask(lines, view);
+      final inner = StringBuffer(node(base, paint: false));
+      for (final c in clipped) {
+        inner.write(node(c, mask: mask));
+      }
+      if (inner.isEmpty) continue;
+      out.write('<g${attrs(layers.layers[base], own: false)}>$inner</g>');
+    }
+    return out.toString();
+  };
+
+  final body = level(layers.topLevel);
   final defsText = defs.isEmpty ? '' : '<defs>$defs</defs>';
   return '<?xml version="1.0" encoding="UTF-8"?>\n'
       '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '

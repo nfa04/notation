@@ -190,7 +190,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
             painter: (pw.PdfGraphics canvas, pw.PdfPoint size) {
               var blendNow = LayerBlend.normal;
               for (final st in list) {
-              // a layer laid over the others by a blend mode: its lines are drawn with it (a clipped layer is not clipped here)
+              // a layer laid over the others by a blend mode: its lines are drawn with it (a clipped layer is not clipped here: the strokes are drawn one by one into one painter, and a clip to the lines of another layer needs those lines as a soft mask over a group of their own, which the pdf package does not offer)
               final blend = scene.layers.byId(st.layer).blend;
               if (blend != blendNow) {
                 canvas.setGraphicState(pw.PdfGraphicState(blendMode: pdfBlendOf(blend)));
