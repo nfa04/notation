@@ -153,6 +153,7 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
     ShortcutAction('insert.textBox', 'Add a text box', insert, [cmd(LogicalKeyboardKey.keyT, shift: true)]),
     ShortcutAction('insert.table', 'Add a table', insert, [cmd(LogicalKeyboardKey.keyT, alt: true)]),
     ShortcutAction('insert.diagram', 'Make a mind map or a flowchart', insert, [cmd(LogicalKeyboardKey.keyD, alt: true)]),
+    ShortcutAction('insert.editDiagram', 'Edit the selected diagram…', insert),
     ShortcutAction('insert.image', 'Add a picture', insert, [cmd(LogicalKeyboardKey.keyI, shift: true)]),
 
     ShortcutAction('toolbar.nextProfile', 'Next toolbar profile', view, [cmd(LogicalKeyboardKey.keyP, alt: true)]),

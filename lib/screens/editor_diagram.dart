@@ -37,7 +37,86 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
       if (advanced.isEmpty) return;
       made = advanced.layout;
     }
-    _placeDiagram(made);
+    _placeDiagram(made, source: DiagramSource(request.mode, request.text, options: request.options, rootTitle: title));
+  }
+
+  /// The group of the diagram that anything in the selection belongs to, or null if the selection is no diagram's.
+  String? _selectedDiagramGroup() {
+    for (final g in [for (final s in _selection) s.group, for (final b in [..._groupBoxes, ?_activeSelectedBox]) b.group]) {
+      if (DiagramSource.keyOf(g) != null) return g;
+    }
+    return null;
+  }
+
+  /// The text the diagram of [group] was made from: inside the group id (older notes) or in the note's store; null if it is not there (a
+  /// note that came from another device before its text did).
+  Future<DiagramSource?> _diagramSource(String group) async {
+    final inside = DiagramSource.fromGroupId(group);
+    if (inside != null) return inside;
+    final key = DiagramSource.keyOf(group);
+    if (key == null) return null;
+    final row = await widget.repository.ai.get(widget.noteId, DiagramSource.kind, key);
+    return row == null ? null : DiagramSource.fromJson(row.content);
+  }
+
+  /// Keeps [source] with the note under the group [group] (written by hand: the person's, so that the sync carries it).
+  Future<void> _keepDiagramSource(String group, DiagramSource source) async {
+    final key = DiagramSource.keyOf(group);
+    if (key == null) return;
+    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: DiagramSource.kind, key: key, content: source.toJson(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
+    await _adoptStamp();
+  }
+
+  /// Opens the text the selected diagram was made from, and makes the diagram again from what it is changed to, where the old one was,
+  /// as one step to take back. (Whatever was changed by hand on the old diagram is not kept: it is made again from its text.) The new
+  /// diagram is a new group with its own row of text, so that taking the step back finds the old text for the old diagram.
+  Future<void> _editDiagram() async {
+    final group = _selectedDiagramGroup();
+    if (group == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final source = await _diagramSource(group);
+    if (!mounted) return;
+    if (source == null) {
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('The text of this diagram is not on this device (yet).'))));
+      return;
+    }
+    final page = _selection.isNotEmpty ? _selectedStrokePage : (_activeSelectedBox != null ? _pageOfBox(_activeSelectedBox!) : _groupBoxes.isNotEmpty ? _pageOfBox(_groupBoxes.first) : null);
+    if (page == null) return;
+    final oldStrokes = [for (final s in _strokesPerPage[page] ?? const <DrawingStroke>[]) if (s.group == group) s];
+    final oldBoxes = [for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]) if (b.group == group) b];
+    if (oldStrokes.any((s) => !_layers.editable(s)) || oldBoxes.any((b) => !_boxEditable(b))) return;
+    final request = await askDiagram(context, initial: source.text, mode: source.mode, options: source.options, rootTitle: source.rootTitle);
+    if (request == null || !mounted) return;
+    final DiagramLayout made;
+    if (request.mode == DiagramMode.simple) {
+      final diagram = parseDiagram(request.text, rootTitle: source.rootTitle);
+      if (diagram.isEmpty) return;
+      made = layoutDiagram(diagram);
+    } else {
+      final advanced = buildAdvanced(request.mode, request.text, options: request.options);
+      if (advanced.isEmpty) return;
+      made = advanced.layout;
+    }
+    // the new diagram starts where the top left of the old one was
+    var left = double.infinity, top = double.infinity;
+    for (final b in oldBoxes) {
+      left = math.min(left, b.position.dx);
+      top = math.min(top, b.position.dy);
+    }
+    for (final st in oldStrokes) {
+      for (final pt in st.points) {
+        left = math.min(left, pt.dx);
+        top = math.min(top, pt.dy);
+      }
+    }
+    _placeDiagram(
+      made,
+      source: DiagramSource(request.mode, request.text, options: request.options, rootTitle: source.rootTitle),
+      replacing: oldStrokes,
+      replacingBoxes: oldBoxes,
+      replacingPage: page,
+      topLeft: left.isFinite && top.isFinite ? Offset(left, top) : null,
+    );
   }
 
   /// Reads the circles and lines of the selected drawing as a state diagram, a tree or a graph, shows what was made of it in the diagram
@@ -69,12 +148,15 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
     if (request == null || !mounted || request.mode == DiagramMode.simple) return;
     final advanced = buildAdvanced(request.mode, request.text, options: request.options);
     if (advanced.isEmpty) return;
-    _placeDiagram(advanced.layout, replacing: drawn, replacingPage: page);
+    _placeDiagram(advanced.layout, replacing: drawn, replacingPage: page, source: DiagramSource(request.mode, request.text, options: request.options));
   }
 
   /// Puts [made] on the page in view (or, with [replacing], where the drawing it was read from was, which it takes the place of), all of
   /// it selected, as one step to take back.
-  void _placeDiagram(DiagramLayout made, {List<DrawingStroke>? replacing, int? replacingPage}) {
+  ///
+  /// [source] is what it was made from: it is kept with the items (they are made one group that holds it) so that "Edit diagram" can open it
+  /// again. [replacingBoxes] and [topLeft] are for making a diagram again from its text: the old boxes go too, and the new one starts at [topLeft].
+  void _placeDiagram(DiagramLayout made, {List<DrawingStroke>? replacing, int? replacingPage, DiagramSource? source, List<TextBoxWidgetModel> replacingBoxes = const [], Offset? topLeft}) {
     final (visiblePage, visibleScrolled) = _visiblePage();
     final page = replacing == null ? visiblePage : replacingPage!;
     final scrolled = replacing == null ? visibleScrolled : 0.0;
@@ -96,7 +178,9 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
       _infinite ? scrolled + 40 : math.min(scrolled + 40, math.max(0.0, _heightOf(page) - layout.size.height - 20)),
     );
     // (over the drawing it was read from: in the middle of it)
-    final at = over == null
+    final at = topLeft != null
+        ? Offset(topLeft.dx.clamp(0.0, math.max(0.0, _paperWidth - layout.size.width)), _infinite ? math.max(0.0, topLeft.dy) : topLeft.dy.clamp(0.0, math.max(0.0, _heightOf(page) - layout.size.height)))
+        : over == null
         ? origin
         : Offset(
             (over.center.dx - layout.size.width / 2).clamp(0.0, math.max(0.0, _paperWidth - layout.size.width)),
@@ -105,6 +189,17 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
 
     final placed = placeLayout(layout, at, author: _authorship.current, layer: _placeLayer);
     final boxes = placed.boxes, strokes = placed.strokes;
+    if (source != null) {
+      final group = DiagramSource.newGroupId();
+      unawaited(_keepDiagramSource(group, source));
+      for (final b in boxes) {
+        b.group = group;
+      }
+      for (final st in strokes) {
+        st.group = group;
+      }
+    }
+    final goneBoxes = <(int, TextBoxWidgetModel)>[];
     for (final b in boxes) {
       _attachBox(b);
     }
@@ -116,6 +211,11 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
         }
         list.removeWhere(replacing.contains);
       }
+      final boxList = _textBoxesPerPage.putIfAbsent(page, () => []);
+      for (var i = 0; i < boxList.length; i++) {
+        if (replacingBoxes.contains(boxList[i])) goneBoxes.add((i, boxList[i]));
+      }
+      boxList.removeWhere(replacingBoxes.contains);
       list.addAll(strokes);
       _textBoxesPerPage.putIfAbsent(page, () => []).addAll(boxes);
       // all of it is selected, so that it can be moved as one
@@ -132,6 +232,10 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
           for (final b in boxes) {
             _textBoxesPerPage[page]?.remove(b);
           }
+          for (final (i, b) in goneBoxes) {
+            final l = _textBoxesPerPage.putIfAbsent(page, () => []);
+            l.insert(math.min(i, l.length), b);
+          }
           // (the drawing comes back where it was in the order of the strokes)
           for (final (i, st) in gone) {
             final l = _strokesPerPage.putIfAbsent(page, () => []);
@@ -141,6 +245,7 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
         },
         () {
           _strokesPerPage[page]?.removeWhere(replacing?.contains ?? (_) => false);
+          _textBoxesPerPage[page]?.removeWhere(replacingBoxes.contains);
           _strokesPerPage.putIfAbsent(page, () => []).addAll(strokes);
           _textBoxesPerPage.putIfAbsent(page, () => []).addAll(boxes);
         },

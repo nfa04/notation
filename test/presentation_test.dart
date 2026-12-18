@@ -173,6 +173,44 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('from the editor: notes typed in the presenter view go into the written document, under the slide, and the existing ones are shown', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      id = await repo.createNote(title: 'Lecture');
+      final note = (await repo.loadNote(id))!;
+      note.textBoxes[0] = [TextBoxWidgetModel(id: 'a', position: const Offset(60, 60), initialText: 'First page words')];
+      note.documentText = '## Slide 1: Intro\n\nOld notes.\n';
+      await repo.saveNote(note);
+    });
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('play-pages-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('play-mode-presenter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Old notes.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('presenter-notes')), 'New notes.');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // lets go of the field
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // leaves
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    final saved = await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      return repo.loadNote(id);
+    });
+    expect(saved!.documentText, contains('## Slide 1: Intro'));
+    expect(saved.documentText, contains('New notes.'));
+    expect(saved.documentText, isNot(contains('Old notes.')));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('a flipbook plays the pages round and round at its speed, stops and starts again, and the speed can be changed', (tester) async {
     tester.view.physicalSize = const Size(1600, 900);
     tester.view.devicePixelRatio = 1;

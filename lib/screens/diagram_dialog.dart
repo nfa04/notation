@@ -36,10 +36,11 @@ Future<DiagramRequest?> askDiagram(
   Future<String?> Function()? draft,
   DiagramMode mode = DiagramMode.simple,
   String? note,
+  AdvancedOptions options = const AdvancedOptions(),
 }) =>
     showDialog<DiagramRequest>(
       context: context,
-      builder: (context) => _DiagramDialog(initial: initial, rootTitle: rootTitle, draft: draft, mode: mode, note: note),
+      builder: (context) => _DiagramDialog(initial: initial, rootTitle: rootTitle, draft: draft, mode: mode, note: note, options: options),
     );
 
 class _DiagramDialog extends StatefulWidget {
@@ -48,8 +49,9 @@ class _DiagramDialog extends StatefulWidget {
   final Future<String?> Function()? draft;
   final DiagramMode mode;
   final String? note;
+  final AdvancedOptions options;
 
-  const _DiagramDialog({required this.initial, required this.rootTitle, this.draft, this.mode = DiagramMode.simple, this.note});
+  const _DiagramDialog({required this.initial, required this.rootTitle, this.draft, this.mode = DiagramMode.simple, this.note, this.options = const AdvancedOptions()});
 
   @override
   State<_DiagramDialog> createState() => _DiagramDialogState();
@@ -63,8 +65,8 @@ class _DiagramDialogState extends State<_DiagramDialog> {
   final _word = TextEditingController();
   bool _drafting = false;
   String? _problem;
-  GraphHighlight _highlight = GraphHighlight.none;
-  bool _balance = false;
+  late GraphHighlight _highlight = widget.options.highlight;
+  late bool _balance = widget.options.balance;
   final _variants = {for (final m in DiagramMode.values) m: 0};
 
   TextEditingController get _text => _texts[_mode]!;
