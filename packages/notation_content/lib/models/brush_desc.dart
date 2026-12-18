@@ -9,6 +9,9 @@ const strokeDescExtension = 'strokedesc';
 /// The ids of designed brushes start with this; the rest is made of the numbers that describe the brush (see [BrushDesc.id]).
 const customBrushPrefix = 'custom:';
 
+/// What the id of a brush an extension offers starts with (`ext:<extension>/<brush>`).
+const extensionBrushPrefix = 'ext:';
+
 /// The version of the `.strokedesc` format this app writes. A reader must ignore fields it does not know; a change that breaks
 /// readers raises this.
 const strokeDescVersion = 1;
@@ -333,6 +336,18 @@ class BrushDesc {
         if (parts.isNotEmpty) 'parts': [for (final p in parts) p.toJson()],
       };
 
+  /// The `.strokedesc` of an ink brush an extension offers ([extensionBrushId], `ext:<extension>/<brush>`): the same file, with `for`
+  /// saying which brush of the notes it is the look of, for a device that does not have the extension. (Readers that do not know
+  /// `for` take it as a brush of its own, which does no harm.)
+  Uint8List toExtensionBytes(String extensionBrushId) =>
+      Uint8List.fromList(utf8.encode('${const JsonEncoder.withIndent('  ').convert({...toJson(), 'for': extensionBrushId})}\n'));
+
+  /// The extension brush id a `.strokedesc` (decoded JSON) stands for (`for`), or null when it is an ordinary designed brush.
+  static String? extensionBrushOf(Object? json) {
+    final f = json is Map ? json['for'] : null;
+    return f is String && f.startsWith(extensionBrushPrefix) && f.length <= 200 ? f : null;
+  }
+
   Uint8List toBytes() => Uint8List.fromList(utf8.encode('${const JsonEncoder.withIndent('  ').convert(toJson())}\n'));
 
   /// A brush from the decoded JSON of a `.strokedesc` (extra fields, such as the `listed` the library adds, are ignored).
@@ -523,6 +538,38 @@ class CustomBrushes {
     _sink = value;
     if (value != null && _touched) value.synced(Map.of(_descs), Set.of(_hidden));
   }
+
+  // The looks of the brushes of extensions (ids `ext:<extension>/<brush>`, always an ink brush): those of the extensions this device has
+  // switched on, and the copies that came with notes and are kept, to draw the lines when the extension is not here.
+  static Map<String, BrushDesc> _installedExt = {}, _embeddedExt = {};
+  static void Function(Map<String, BrushDesc> embedded)? _extensionSink;
+
+  /// Where the copies kept from notes are made into brushes (given the copies there are at once).
+  static set extensionSink(void Function(Map<String, BrushDesc> embedded)? value) {
+    _extensionSink = value;
+    if (value != null && _embeddedExt.isNotEmpty) value(Map.of(_embeddedExt));
+  }
+
+  /// Keeps the copy of the brushes of extensions that this device kept from notes (see [extensionDesc]).
+  static void syncEmbeddedExtension(Map<String, BrushDesc> descs) {
+    _embeddedExt = Map.of(descs);
+    _extensionSink?.call(Map.of(descs));
+  }
+
+  /// Keeps the look of an extension brush (the app puts it in the brush library, which syncs it to the person's other devices).
+  static Future<void> Function(String id, BrushDesc desc)? extensionKeeper;
+
+  /// Tells which brushes the extensions that are on offer now, as descriptions.
+  static void syncInstalledExtension(Map<String, BrushDesc> descs) => _installedExt = Map.of(descs);
+
+  /// The look of the extension brush [id]: the extension's own while it is on, else the copy that came with a note.
+  static BrushDesc? extensionDesc(String id) => _installedExt[id] ?? _embeddedExt[id];
+
+  /// The copies of extension brushes that are kept.
+  static Map<String, BrushDesc> get allExtensionCopies => Map.unmodifiable(_embeddedExt);
+
+  /// The copy of the extension brush [id] that is kept, null if none.
+  static BrushDesc? keptExtensionDesc(String id) => _embeddedExt[id];
 
   /// The description of the designed brush [id]; null for any other brush, or one that is not here.
   static BrushDesc? of(String id) => _descs[id];

@@ -187,6 +187,9 @@ class ParsedNoteFile {
   /// The designed brushes the file came with (`brushes/*.strokedesc`).
   final List<BrushDesc> brushes;
 
+  /// The looks of brushes of extensions the lines are drawn with (`ext:<extension>/<brush>`), for a device without the extension.
+  final Map<String, BrushDesc> extensionBrushes;
+
   /// The typed properties the file came with.
   final List<NoteProperty> properties;
 
@@ -198,6 +201,7 @@ class ParsedNoteFile {
       this.ink = InkReadingParts.none,
       this.audio = const [],
       this.brushes = const [],
+      this.extensionBrushes = const {},
       this.properties = const [],
       this.study = const {},
       this.createdAt,
@@ -435,6 +439,24 @@ List<BrushDesc> designedBrushesUsedBy(Map<int, List<DrawingStroke>> strokes) {
   };
   return [for (final id in ids.toList()..sort()) ?CustomBrushes.of(id)];
 }
+
+/// The looks of the brushes of extensions that [strokes] are drawn with (the ones this device knows, from the extension or from a
+/// copy it kept), by the id the lines have.
+Map<String, BrushDesc> extensionBrushesUsedBy(Map<int, List<DrawingStroke>> strokes) {
+  final ids = <String>{
+    for (final list in strokes.values)
+      for (final s in list)
+        if (s.brush.startsWith(extensionBrushPrefix)) s.brush,
+  };
+  final out = <String, BrushDesc>{};
+  for (final id in ids.toList()..sort()) {
+    final d = CustomBrushes.extensionDesc(id);
+    if (d != null) out[id] = d;
+  }
+  return out;
+}
+
+String _extensionBrushFile(String id) => 'brushes/ext-${[for (final u in utf8.encode(id)) u.toRadixString(16).padLeft(2, '0')].join()}.$strokeDescExtension';
 
 /// The most designed brushes a note file may bring.
 const maxBrushesInNoteFile = 200;
@@ -745,6 +767,9 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
   // the designed brushes its lines are drawn with go along, so that the lines look the same on a device that never made them
   for (final desc in designedBrushesUsedBy(n.strokes)) {
     add('brushes/${desc.id.substring(customBrushPrefix.length)}.$strokeDescExtension', desc.toBytes());
+  }
+  for (final e in extensionBrushesUsedBy(n.strokes).entries.take(maxBrushesInNoteFile)) {
+    add(_extensionBrushFile(e.key), e.value.toExtensionBytes(e.key));
   }
   if (parts.study.isNotEmpty) add('study.json', Uint8List.fromList(utf8.encode(jsonEncode(parts.study))));
   // the manifest first, so that it is the first thing a tool shows
@@ -1126,15 +1151,29 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     ));
   }
   final brushes = <BrushDesc>[];
+  final extensionBrushes = <String, BrushDesc>{};
   for (final f in archive.files) {
     if (!f.isFile || !f.name.startsWith('brushes/') || !f.name.endsWith('.$strokeDescExtension')) continue;
-    if (brushes.length >= maxBrushesInNoteFile) {
+    if (brushes.length + extensionBrushes.length >= maxBrushesInNoteFile) {
       warnings.add(contentTr('The file has more brushes than the app takes; the rest were left out'));
       break;
     }
     try {
       if (f.size > strokeDescMaxBytes) throw const BrushDescException('too big');
-      brushes.add(BrushDesc.fromBytes(f.content));
+      final desc = BrushDesc.fromBytes(f.content);
+      Object? json;
+      try {
+        json = jsonDecode(utf8.decode(f.content));
+      } on FormatException {
+        // (read as a brush just above)
+      }
+      final forExtension = BrushDesc.extensionBrushOf(json);
+      if (forExtension != null) {
+        // (only an ink brush is what an extension offers)
+        if (desc.kind == BrushKind.ink) extensionBrushes[forExtension] = desc;
+      } else {
+        brushes.add(desc);
+      }
     } on BrushDescException {
       warnings.add(contentTr('A brush in the file could not be read and was left out'));
     }
@@ -1146,6 +1185,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     ink: ink,
     audio: audio,
     brushes: brushes,
+    extensionBrushes: extensionBrushes,
     study: switch (archive.find('study.json')) {
       final f? => (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>(),
       null => const {},

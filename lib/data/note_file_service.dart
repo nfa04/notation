@@ -408,6 +408,7 @@ class NoteFileService {
     // the brushes the lines were drawn with: kept (not in the brush menu), so that the lines look as they were made to. Before the note
     // is saved, which tells the screens (and makes the picture of the note on the dashboard) that it is there
     if (parsed.brushes.isNotEmpty) await BrushLibrary(_notes.settings).adopt(parsed.brushes);
+    if (parsed.extensionBrushes.isNotEmpty) await BrushLibrary(_notes.settings).adoptExtensionBrushes(parsed.extensionBrushes);
     // the sounds, the theme picture: their files, before any row
     final sounds = audio;
     final staged = <StagedAudio>[];
