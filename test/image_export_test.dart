@@ -19,7 +19,6 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/layers.dart';
 import 'package:notes/models/page_background.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
-import 'package:notes/screens/image_export_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
 import 'support/temp_dir.dart';
@@ -114,75 +113,6 @@ void main() {
       final plan = planImage(ImagePreset.square, const Size(100, 50));
       final image = await picture(plan, (c) => c.drawRect(const Rect.fromLTWH(-500, -500, 2000, 2000), ui.Paint()..color = const Color(0xFFFF0000)));
       expect(image.getPixel(540, 100).a, 0);
-    });
-  });
-
-  group('the dialog', () {
-    Future<ImageExportChoice?> ask(WidgetTester tester, {int pages = 3, Future<void> Function()? act}) async {
-      ImageExportChoice? got;
-      var done = false;
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async {
-              got = await showImageExportDialog(context, pageSize: a4, pages: pages);
-              done = true;
-            },
-            child: const Text('open'),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      await act?.call();
-      await tester.ensureVisible(find.byKey(const ValueKey('export-images-go')));
-      await tester.tap(find.byKey(const ValueKey('export-images-go')));
-      await tester.pumpAndSettle();
-      expect(done, isTrue);
-      return got;
-    }
-
-    testWidgets('offers every size, with the pixels each makes, and starts on the screen size', (tester) async {
-      tester.view.physicalSize = const Size(1000, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final got = await ask(tester, act: () async {
-        for (final p in ImagePreset.values) {
-          expect(find.byKey(ValueKey('export-preset-${p.name}')), findsOneWidget);
-        }
-        expect(find.textContaining('1000 × 1414 px'), findsOneWidget);
-        expect(find.textContaining('1080 × 1080 px'), findsWidgets);
-      });
-      expect(got!.preset, ImagePreset.screen);
-      expect(got.allPages, isFalse);
-      expect(got.seeThrough, isFalse);
-    });
-
-    testWidgets('takes the size, all the pages and a see-through background', (tester) async {
-      tester.view.physicalSize = const Size(1000, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final got = await ask(tester, act: () async {
-        await tester.tap(find.byKey(const ValueKey('export-preset-print')));
-        await tester.pump();
-        await tester.tap(find.descendant(of: find.byKey(const ValueKey('export-pages')), matching: find.textContaining('All 3')));
-        await tester.pump();
-        await tester.ensureVisible(find.byKey(const ValueKey('export-see-through')));
-        await tester.tap(find.byKey(const ValueKey('export-see-through')));
-        await tester.pump();
-      });
-      expect(got!.preset, ImagePreset.print);
-      expect(got.allPages, isTrue);
-      expect(got.seeThrough, isTrue);
-    });
-
-    testWidgets('a note of one page does not ask which pages', (tester) async {
-      tester.view.physicalSize = const Size(1000, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await ask(tester, pages: 1, act: () async {
-        expect(find.byKey(const ValueKey('export-pages')), findsNothing);
-      });
     });
   });
 

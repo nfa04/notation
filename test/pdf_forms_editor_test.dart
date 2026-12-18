@@ -140,9 +140,13 @@ void main() {
     // the menu beside the export button flattens the form
     await tester.tap(find.byKey(const ValueKey('export-button')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export-pdf-button')));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300))); // (the last choices are read from the database)
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('export-pdf-flatten')));
     await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(5, 5));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     final flat = '${dir.path}/flat.pdf';
     await exportTo(tester, flat);

@@ -67,32 +67,14 @@ extension _EditorExportShare on _FixedPageNoteEditorState {
     final ext = widget.extensions?.exporters ?? const [];
     return _showSheet(tr('Export...'), (pick) => [
           if (_on(Feature.pdf) && !_infinite) ...[
-            _sheetTile(Symbols.picture_as_pdf, tr('Export as PDF'), () => pick(_exportPdf), key: const ValueKey('export-pdf-button'), enabled: !busy),
-            // (a PDF with form fields: whether they are made part of the pages)
-            ValueListenableBuilder<bool>(
-              valueListenable: _forms.hasFields,
-              builder: (context, has, _) => !has
-                  ? const SizedBox.shrink()
-                  : ValueListenableBuilder<bool>(
-                      valueListenable: _forms.flatten,
-                      builder: (context, flat, _) => CheckboxListTile(
-                        key: const ValueKey('export-pdf-flatten'),
-                        value: flat,
-                        title: Tooltip(
-                          message: tr('Makes what was filled in part of the pages, so the fields can no longer be changed. Off: the fields stay fillable. A note made of several PDFs always has what was filled in written into the pages.'),
-                          child: Text.verbatim(tr('Flatten form fields')),
-                        ),
-                        onChanged: (_) => _forms.flatten.value = !flat,
-                      ),
-                    ),
-            ),
+            _sheetTile(Symbols.picture_as_pdf, tr('Export as PDF'), () => pick(_exportPdfAsked), key: const ValueKey('export-pdf-button'), enabled: !busy),
           ],
           if (_on(Feature.exportImages)) ...[
             _sheetTile(Symbols.image, tr('Export as pictures'), () => pick(_exportImages), key: const ValueKey('export-images-button'), enabled: !busy),
             _sheetTile(Symbols.polyline, tr('Export as SVG (shapes for a vector program)'), () => pick(_exportSvg), key: const ValueKey('export-svg-button'), enabled: !busy),
             _sheetTile(Symbols.layers, tr('Export with layers (OpenRaster, for Krita or GIMP)'), () => pick(_exportOra), key: const ValueKey('export-ora-button'), enabled: !busy),
           ],
-          _sheetTile(Symbols.article, tr('Export the whole note as Markdown'), () => pick(_exportNoteMarkdown), key: const ValueKey('export-markdown-button'), enabled: !busy),
+          _sheetTile(Symbols.article, tr('Export the whole note as Markdown'), () => pick(_exportNoteMarkdownAsked), key: const ValueKey('export-markdown-button'), enabled: !busy),
           if (widget.noteFiles != null && _on(Feature.noteFiles))
             _sheetTile(Symbols.save_alt_rounded, tr('Save this note as a Notation file (.notation), to keep or to open on another device'),
                 () => pick(() => saveNoteAsFile(context, widget.noteFiles!, widget.noteId, _titleController.text, beforeExport: _saveNow)),

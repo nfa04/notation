@@ -27,6 +27,7 @@ import '../export/file_dialogs.dart';
 import '../export/export_scene.dart';
 import '../export/note_export_service.dart';
 import '../export/note_pdf_export.dart';
+import '../export/pdf_page_cut.dart';
 import '../export/note_pictures.dart' show oraPage, paperLayer, picturePage, svgPage;
 export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
@@ -255,7 +256,8 @@ import '../shortcuts/shortcut_service.dart';
 import '../style/stylus_settings.dart';
 import 'ai_summary_dialog.dart';
 import 'ideas_dialog.dart';
-import 'image_export_dialog.dart';
+import 'export_dialog.dart';
+import '../export/export_options.dart';
 import 'page_arrange_dialog.dart';
 import 'label_dialog.dart';
 import 'assistant_panel.dart';
@@ -381,6 +383,7 @@ part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
 part 'editor_neaten.dart';
 part 'editor_ora_export.dart';
+part 'editor_export_flow.dart';
 part 'editor_board.dart';
 part 'editor_semantics.dart';
 part 'editor_math_hint.dart';
@@ -811,6 +814,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   String? _exportTo;
 
   String? _exportError;
+
+  /// What an export in progress says (shown in the bar at the bottom), and that bar.
+  final ValueNotifier<({String text, int? done, int? of})?> _exportProgress = ValueNotifier(null);
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _exportBar;
 
   @override
   Future<void> get ready => _ready.future;
