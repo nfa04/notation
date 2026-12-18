@@ -4436,7 +4436,7 @@ const italianTexts = <String, String>{
   'Moved to the trash': 'Spostato nel cestino',
   '{n} notes moved to the trash': '{n} note spostate nel cestino',
   'Bar at the foot of a phone': 'Barra in fondo al telefono',
-  'Choose two to five places. The others stay in the menu at the top left.': 'Scegli da due a cinque posti. Gli altri restano nel menu in alto a sinistra.',
+  'Choose three to five places. The others stay in the menu at the top left.': 'Scegli da tre a cinque posti. Gli altri restano nel menu in alto a sinistra.',
   'New note from a transcript': 'Nuova nota da una trascrizione',
   'Note from a transcript': 'Nota da una trascrizione',
   'Pick a caption file': 'Scegli un file di sottotitoli',

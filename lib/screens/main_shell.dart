@@ -1574,7 +1574,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   Widget _phoneShell() {
     final chosen = [for (final i in phoneNavItems.value) if (_navItems.contains(i)) i];
-    final inBar = chosen.length >= 2 ? chosen : [for (final i in defaultPhoneNav) if (_navItems.contains(i)) i];
+    final inBar = chosen.length >= 3 ? chosen : [for (final i in defaultPhoneNav) if (_navItems.contains(i)) i];
     final inBarNow = inBar.contains(_selectedNavIndex);
     NavigationDestination of(int i) {
       final d = _destinations[i]!;

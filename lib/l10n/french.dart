@@ -4436,7 +4436,7 @@ const frenchTexts = <String, String>{
   'Moved to the trash': 'Déplacé dans la corbeille',
   '{n} notes moved to the trash': '{n} notes déplacées dans la corbeille',
   'Bar at the foot of a phone': 'Barre au bas d’un téléphone',
-  'Choose two to five places. The others stay in the menu at the top left.': 'Choisissez deux à cinq emplacements. Les autres restent dans le menu en haut à gauche.',
+  'Choose three to five places. The others stay in the menu at the top left.': 'Choisissez trois à cinq emplacements. Les autres restent dans le menu en haut à gauche.',
   'New note from a transcript': 'Nouvelle note à partir d’une transcription',
   'Note from a transcript': 'Note à partir d’une transcription',
   'Pick a caption file': 'Choisir un fichier de sous-titres',

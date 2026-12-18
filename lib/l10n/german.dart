@@ -4485,7 +4485,7 @@ const germanTexts = <String, String>{
   'Moved to the trash': 'In den Papierkorb gelegt',
   '{n} notes moved to the trash': '{n} Notizen in den Papierkorb gelegt',
   'Bar at the foot of a phone': 'Leiste am unteren Rand des Telefons',
-  'Choose two to five places. The others stay in the menu at the top left.': 'Wähle zwei bis fünf Orte. Die anderen bleiben im Menü oben links.',
+  'Choose three to five places. The others stay in the menu at the top left.': 'Wähle drei bis fünf Orte. Die anderen bleiben im Menü oben links.',
   'Import PDF': 'PDF importieren',
   'The other device did not hand over its profile': 'Das andere Gerät hat sein Profil nicht übergeben',
   'Waiting for the browser...': 'Warten auf den Browser...',

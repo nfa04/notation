@@ -26,10 +26,10 @@ final ValueNotifier<List<int>> phoneNavItems = ValueNotifier(defaultPhoneNav);
 
 List<int> decodePhoneNav(String? saved) {
   final ids = [for (final p in (saved ?? '').split(',')) if (int.tryParse(p) != null && phoneNavChoices.containsKey(int.parse(p))) int.parse(p)];
-  return ids.length < 2 ? defaultPhoneNav : ids.take(5).toList();
+  return ids.length < 3 ? defaultPhoneNav : ids.take(5).toList();
 }
 
-/// Settings: which places the bar at the foot of a phone holds (two to five).
+/// Settings: which places the bar at the foot of a phone holds (three to five).
 class PhoneNavSettings extends StatefulWidget {
   final SettingsRepository settings;
 
@@ -54,7 +54,7 @@ class _PhoneNavSettingsState extends State<PhoneNavSettings> {
       if (now.length >= 5) return;
       now.add(id);
     } else {
-      if (now.length <= 2) return;
+      if (now.length <= 3) return;
       now.remove(id);
     }
     phoneNavItems.value = now;
@@ -69,7 +69,7 @@ class _PhoneNavSettingsState extends State<PhoneNavSettings> {
       builder: (context, items, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Bar at the foot of a phone', style: PaperSection.style(context)),
         const SizedBox(height: 6),
-        Text('Choose two to five places. The others stay in the menu at the top left.', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+        Text('Choose three to five places. The others stay in the menu at the top left.', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in phoneNavChoices.entries)

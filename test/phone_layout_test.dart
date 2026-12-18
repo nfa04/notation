@@ -4,6 +4,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/devicesync/sync_library.dart' show syncedSetting;
 import 'package:notes/features/feature.dart';
+import 'package:notes/features/toolbar_profiles.dart' show toolbarPerDeviceFrom;
 import 'package:notes/screens/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
@@ -266,7 +267,7 @@ void main() {
     Future<String?> value(WidgetTester tester, NoteRepository repo, String key) async => await tester.runAsync<String?>(() => repo.settings.get(key));
 
     testWidgets('only this device: the arrangement is kept under keys that are not synced, and the shared one is left alone', (tester) async {
-      final repo = await _open(tester, const Size(390, 844), settings: {'toolbar_layout': '{"top":["note","mode","insert","page","tools","history","files","more"],"bottom":[],"hidden":[]}'});
+      final repo = await _open(tester, const Size(390, 844), settings: {'toolbar_scope': 'all', 'toolbar_layout': '{"top":["note","mode","insert","page","tools","history","files","more"],"bottom":[],"hidden":[]}'});
       await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('customize-toolbar')));
@@ -291,6 +292,22 @@ void main() {
       expect(syncedSetting('toolbar_profiles_device'), isFalse);
       expect(syncedSetting('toolbar_scope'), isFalse);
       expect(syncedSetting('toolbar_layout'), isTrue);
+    });
+
+    testWidgets('until the person chooses, a phone keeps its own toolbars and a wide screen shares them (the rule), and a chosen scope wins', (tester) async {
+      expect(toolbarPerDeviceFrom(null, phone: true), isTrue);
+      expect(toolbarPerDeviceFrom(null, phone: false), isFalse);
+      expect(toolbarPerDeviceFrom('all', phone: true), isFalse);
+      expect(toolbarPerDeviceFrom('device', phone: false), isTrue);
+      for (final (size, on) in const [(Size(390, 844), true)]) {
+        await _open(tester, size);
+        await tester.tap(find.byKey(const ValueKey('toolbar-more-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('customize-toolbar')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(find.descendant(of: find.byKey(const ValueKey('toolbar-per-device')), matching: find.byType(Switch))).value, on, reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('a device that keeps its own toolbars reads them, not the shared ones', (tester) async {
