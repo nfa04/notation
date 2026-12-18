@@ -113,6 +113,9 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       case 'note.translate':
         if (widget.ai == null || !_on(Feature.translate)) return false;
         unawaited(_translateNote());
+      case 'note.transcript':
+        if (!_mayAddTranscript) return false;
+        unawaited(_addTranscript());
       case 'note.remind':
         if (widget.reminders == null || !_on(Feature.reminders)) return false;
         unawaited(_remindAboutNote());

@@ -6067,4 +6067,13 @@ const germanTexts = <String, String>{
   'Making the PDF': 'PDF wird erstellt',
   'Making the PDF: reading handwriting can take a while': 'PDF wird erstellt: das Lesen der Handschrift kann dauern',
   'Making the Markdown file': 'Markdown-Datei wird erstellt',
+  'Reply': 'Antworten',
+  'Resolve': 'Erledigen',
+  'Reopen': 'Wieder öffnen',
+  'Resolved': 'Erledigt',
+  'Resolved by {name}': 'Erledigt von {name}',
+  'Send the reply': 'Antwort senden',
+  'Write a reply...': 'Schreibe eine Antwort...',
+  'Show {n} resolved': '{n} erledigte anzeigen',
+  'Hide resolved comments': 'Erledigte Kommentare ausblenden',
 };
