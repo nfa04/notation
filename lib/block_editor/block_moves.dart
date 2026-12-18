@@ -162,7 +162,8 @@ extension _BlockMoves on BlockEditorState {
     final s = _c.selection;
     if (!s.isValid || s.isCollapsed) return;
     final text = _c.text;
-    final picked = s.textInside(text);
+    // cells of a table go out as a spreadsheet takes them (tab separated)
+    final picked = tableCopyText(text, s) ?? s.textInside(text);
     if (cut && _editable) {
       _c.value = TextEditingValue(text: text.replaceRange(s.start, s.end, ''), selection: TextSelection.collapsed(offset: s.start));
     } else if (!cut) {
@@ -179,6 +180,11 @@ extension _BlockMoves on BlockEditorState {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
     if (text == null || text.isEmpty || !mounted) return;
     final s = _c.selection.isValid ? _c.selection : TextSelection.collapsed(offset: _c.text.length);
+    final table = pastedAsTable(_c.value.copyWith(selection: s), text);
+    if (table != null) {
+      _c.value = table;
+      return;
+    }
     _c.value = TextEditingValue(text: _c.text.replaceRange(s.start, s.end, text), selection: TextSelection.collapsed(offset: s.start + text.length));
   }
 

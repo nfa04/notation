@@ -89,6 +89,7 @@ class _TableEditorState extends State<TableEditor> {
   late List<List<TextEditingController>> _cells;
   late List<List<FocusNode>> _focus;
   List<String> _aligns = const [];
+  List<double>? _widths;
   String _written = '';
   (int, int) _at = (0, 0);
 
@@ -96,6 +97,7 @@ class _TableEditorState extends State<TableEditor> {
   void initState() {
     super.initState();
     _aligns = _alignsOf(widget.source.text);
+    _widths = _widthsOf(widget.source.text);
     _build(parseTableText(widget.source.text) ?? [['']]);
     widget.source.addListener(_sourceChanged);
   }
@@ -144,6 +146,7 @@ class _TableEditorState extends State<TableEditor> {
     final rows = parseTableText(widget.source.text);
     if (rows == null) return;
     _aligns = _alignsOf(widget.source.text);
+    _widths = _widthsOf(widget.source.text);
     setState(() {
       _free();
       _build(rows);
@@ -158,8 +161,14 @@ class _TableEditorState extends State<TableEditor> {
     return lines.length > 1 && tableSeparator.hasMatch(lines[1]) ? columnAligns(lines[1]) : const [];
   }
 
+  /// How wide the columns are in [text] (the separator line says), so that an edit does not undo it.
+  static List<double>? _widthsOf(String text) {
+    final lines = text.split('\n');
+    return lines.length > 1 && tableSeparator.hasMatch(lines[1]) ? columnWidths(lines[1]) : null;
+  }
+
   void _write() {
-    _written = tableText(_rows, aligns: _aligns);
+    _written = tableText(_rows, aligns: _aligns, widths: _widths);
     widget.source.value = TextEditingValue(text: _written, selection: TextSelection.collapsed(offset: _written.length));
   }
 
@@ -207,6 +216,7 @@ class _TableEditorState extends State<TableEditor> {
       r.insert(at, '');
     }
     if (at <= _aligns.length) _aligns = [..._aligns]..insert(at, '');
+    if (_widths != null && at <= _widths!.length) _widths = [..._widths!]..insert(at, newColumnEm);
     _restructure(rows, focus: (_at.$1, at));
   }
 
@@ -217,6 +227,7 @@ class _TableEditorState extends State<TableEditor> {
       r.removeAt(_at.$2);
     }
     if (_at.$2 < _aligns.length) _aligns = [..._aligns]..removeAt(_at.$2);
+    if (_widths != null && _at.$2 < _widths!.length) _widths = [..._widths!]..removeAt(_at.$2);
     _restructure(rows, focus: (_at.$1, _at.$2.clamp(0, rows.first.length - 1)));
   }
 
@@ -281,6 +292,7 @@ class _TableEditorState extends State<TableEditor> {
       Table(
         border: TableBorder(top: line, bottom: line, left: line, right: line, horizontalInside: line, verticalInside: line),
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        columnWidths: _widths == null || _widths!.length < _cells.first.length ? null : {for (var c = 0; c < _cells.first.length; c++) c: FixedColumnWidth(_widths![c] * widget.fontSize)},
         children: [
           for (var r = 0; r < _cells.length; r++)
             TableRow(

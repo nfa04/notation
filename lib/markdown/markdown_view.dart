@@ -9,6 +9,7 @@ import '../citations/citation_document.dart';
 import '../citations/citation_service.dart';
 import '../models/rich_text.dart';
 import 'markdown_parser.dart';
+import 'markdown_table.dart' show emPerDash, minColumnEm;
 import 'code_highlight.dart';
 import 'extension_block.dart';
 import 'document_images.dart';
@@ -112,8 +113,19 @@ class MarkdownBlocksView extends StatelessWidget {
   final bool bibliography;
   final ValueChanged<MdRun>? onCitation;
 
+  /// Called with the widths of the columns (in ems) when a border between two columns of a table is dragged; without it the columns
+  /// cannot be dragged.
+  final ValueChanged<List<double>>? onTableWidths;
+
   const MarkdownBlocksView(
-      {super.key, required this.controller, required this.fontSize, this.onLink, this.textColor = Colors.black87, this.bibliography = false, this.onCitation});
+      {super.key,
+      required this.controller,
+      required this.fontSize,
+      this.onLink,
+      this.textColor = Colors.black87,
+      this.bibliography = false,
+      this.onCitation,
+      this.onTableWidths});
 
   @override
   Widget build(BuildContext context) {
@@ -283,33 +295,25 @@ class MarkdownBlocksView extends StatelessWidget {
     );
   }
 
-  /// A table: its head in bold on a tint, thin lines between the cells.
+  /// A table: its head in bold on a tint, thin lines between the cells; the columns as wide as the table says, to be dragged wider or narrower.
   Widget _table(MdBlock b, TextStyle style, CitationDocument? cites) {
-    final line = BorderSide(color: textColor.withValues(alpha: 0.35), width: 0.8);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: fontSize * 0.3),
-      child: Table(
-        border: TableBorder(top: line, bottom: line, left: line, right: line, horizontalInside: line, verticalInside: line),
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        children: [
-          for (var r = 0; r < b.rows.length; r++)
-            TableRow(
-              decoration: r == 0 ? BoxDecoration(color: textColor.withValues(alpha: 0.08)) : null,
-              children: [
-                for (var c = 0; c < b.rows[r].length; c++)
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: fontSize * 0.4, vertical: fontSize * 0.2),
-                    child: Text.rich(
-                      textAlign: switch (c < b.aligns.length ? b.aligns[c] : '') { 'center' => TextAlign.center, 'right' => TextAlign.right, _ => null },
-                      TextSpan(
-                        children: _spans(MdBlock(MdBlockType.paragraph, b.rows[r][c]), style, cites),
-                        style: r == 0 ? style.copyWith(fontWeight: FontWeight.bold) : style,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-        ],
+      child: ColumnsTable(
+        key: ValueKey('table-${b.rows.length}x${b.rows.isEmpty ? 0 : b.rows.first.length}'),
+        rows: b.rows.length,
+        columns: b.rows.isEmpty ? 0 : b.rows.first.length,
+        widths: b.widths,
+        fontSize: fontSize,
+        textColor: textColor,
+        onWidths: onTableWidths,
+        cell: (r, c) => Text.rich(
+          textAlign: switch (c < b.aligns.length ? b.aligns[c] : '') { 'center' => TextAlign.center, 'right' => TextAlign.right, _ => null },
+          TextSpan(
+            children: _spans(MdBlock(MdBlockType.paragraph, b.rows[r][c]), style, cites),
+            style: r == 0 ? style.copyWith(fontWeight: FontWeight.bold) : style,
+          ),
+        ),
       ),
     );
   }
@@ -402,4 +406,139 @@ class MarkdownBlocksView extends StatelessWidget {
               else
                 TextSpan(text: s.text, style: changeStyle(run, segmentStyle(s, fontSize))),
       ];
+}
+
+/// The cells of a table, in a grid with thin lines. [widths] (ems, one for each column) say how wide the columns are, else they share
+/// the width. With [onWidths] a border between two columns can be dragged (by pen, finger or mouse), and the new widths are given at
+/// the end of the drag; no column goes narrower than [minColumnEm], and the table stays as wide as it was, or no wider than its room.
+class ColumnsTable extends StatefulWidget {
+  final int rows, columns;
+  final List<double> widths;
+  final double fontSize;
+  final Color textColor;
+  final ValueChanged<List<double>>? onWidths;
+  final Widget Function(int row, int column) cell;
+
+  const ColumnsTable({super.key, required this.rows, required this.columns, required this.widths, required this.fontSize, required this.textColor, required this.cell, this.onWidths});
+
+  @override
+  State<ColumnsTable> createState() => _ColumnsTableState();
+}
+
+class _ColumnsTableState extends State<ColumnsTable> {
+  late final List<GlobalKey> _heads = [for (var c = 0; c < widget.columns; c++) GlobalKey()];
+  // how wide each column is as laid out (pixels), and while a border is dragged, as it is dragged to
+  List<double> _measured = const [];
+  List<double>? _dragged, _dragStart;
+  double _dx = 0;
+
+  bool get _fixed => widget.widths.length >= widget.columns && widget.columns > 0;
+
+  void _measure() {
+    if (!mounted || widget.onWidths == null) return;
+    final now = <double>[];
+    for (final k in _heads) {
+      final box = k.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      now.add(box.size.width);
+    }
+    if (_measured.length == now.length && [for (var i = 0; i < now.length; i++) (now[i] - _measured[i]).abs() < 0.5].every((x) => x)) return;
+    setState(() => _measured = now);
+  }
+
+  void _start() {
+    _dragStart = [..._measured];
+    _dx = 0;
+  }
+
+  void _update(int border, double delta, double room) {
+    final from = _dragStart;
+    if (from == null) return;
+    _dx += delta;
+    final min = minColumnEm * widget.fontSize;
+    final next = [...from];
+    final total = from.fold<double>(0, (a, b) => a + b);
+    if (border + 1 < next.length) {
+      // (the neighbour gives or takes what the column does: the table stays as wide as it was)
+      final d = _dx.clamp(min - from[border], from[border + 1] - min);
+      next[border] = from[border] + d;
+      next[border + 1] = from[border + 1] - d;
+    } else {
+      final d = _dx.clamp(min - from[border], (room - total).clamp(0.0, double.infinity));
+      next[border] = from[border] + d;
+    }
+    setState(() => _dragged = next);
+  }
+
+  void _end() {
+    final now = _dragged;
+    _dragStart = null;
+    if (now == null) return;
+    final ems = [for (final w in now) (w / widget.fontSize / emPerDash).round() * emPerDash];
+    widget.onWidths?.call(ems);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = BorderSide(color: widget.textColor.withValues(alpha: 0.35), width: 0.8);
+    final draggable = widget.onWidths != null && widget.columns > 0;
+    return LayoutBuilder(builder: (context, box) {
+      final room = box.maxWidth;
+      List<double>? px = _dragged;
+      if (px == null && _fixed) {
+        px = [for (var c = 0; c < widget.columns; c++) widget.widths[c] * widget.fontSize];
+        // (a table that is wider than its room is shown as wide as that: what is stored stays)
+        final sum = px.fold<double>(0, (a, b) => a + b);
+        if (sum > room && room.isFinite && room > 0) px = [for (final w in px) w * room / sum];
+      }
+      final table = Table(
+        border: TableBorder(top: line, bottom: line, left: line, right: line, horizontalInside: line, verticalInside: line),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        columnWidths: px == null ? null : {for (var c = 0; c < px.length; c++) c: FixedColumnWidth(px[c])},
+        children: [
+          for (var r = 0; r < widget.rows; r++)
+            TableRow(
+              decoration: r == 0 ? BoxDecoration(color: widget.textColor.withValues(alpha: 0.08)) : null,
+              children: [
+                for (var c = 0; c < widget.columns; c++)
+                  Padding(
+                    key: r == 0 ? _heads[c] : null,
+                    padding: EdgeInsets.symmetric(horizontal: widget.fontSize * 0.4, vertical: widget.fontSize * 0.2),
+                    child: widget.cell(r, c),
+                  ),
+              ],
+            ),
+        ],
+      );
+      if (!draggable) return table;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+      final at = px ?? (_measured.length == widget.columns ? _measured : null);
+      var x = 0.0;
+      return Stack(clipBehavior: Clip.none, children: [
+        table,
+        if (at != null)
+          for (var c = 0; c < at.length; c++)
+            Positioned(
+              left: (x += at[c]) - _grip / 2,
+              top: 0,
+              bottom: 0,
+              width: _grip,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.resizeColumn,
+                child: GestureDetector(
+                  key: ValueKey('table-border-$c'),
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) => _start(),
+                  onHorizontalDragUpdate: (d) => _update(c, d.delta.dx, room),
+                  onHorizontalDragEnd: (_) => _end(),
+                  onHorizontalDragCancel: _end,
+                  child: Center(child: Container(width: _dragStart == null ? 0 : 2, color: widget.textColor.withValues(alpha: 0.5))),
+                ),
+              ),
+            ),
+      ]);
+    });
+  }
+
+  static const double _grip = 24;
 }

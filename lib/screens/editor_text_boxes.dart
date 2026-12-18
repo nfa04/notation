@@ -309,6 +309,9 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                 SpellTapRegion(
                   controller: text,
                   service: widget.spell,
+                  // (the keys of the written document: bold, italic, underline, headings, lists, Tab)
+                  child: CallbackShortcuts(
+                  bindings: writingShortcuts(text),
                   child: TextField(
                   controller: text,
                   // (a frame of a chain is undone by the note's own undo, which knows the whole text)
@@ -327,6 +330,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                     filled: false, border: InputBorder.none,
                     isDense: true,
                     contentPadding: EdgeInsets.zero,
+                  ),
                   ),
                   ),
                 )

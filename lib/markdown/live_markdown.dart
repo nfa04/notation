@@ -23,6 +23,7 @@ import '../widgets/bounded_image.dart';
 import 'remote_image.dart';
 import 'grammar.dart';
 import 'markdown_parser.dart';
+import 'markdown_table.dart';
 import 'markdown_view.dart';
 import 'note_embed_view.dart';
 import 'note_embeds.dart';
@@ -47,7 +48,11 @@ class LiveMarkdownActions {
   /// Called with where a heading is in the text when its entry in the table of contents is tapped, to go there.
   final ValueChanged<int>? onHeading;
 
-  const LiveMarkdownActions({this.onLink, this.onCitation, this.onToggleTask, this.onComment, this.onHeading});
+  /// Called with where a table starts and how wide its columns are now (ems, see columnWidths) when a border between two columns is
+  /// dragged.
+  final void Function(int table, List<double> widths)? onTableWidths;
+
+  const LiveMarkdownActions({this.onLink, this.onCitation, this.onToggleTask, this.onComment, this.onHeading, this.onTableWidths});
 }
 
 /// The style the written document is set in (the start for every piece of it).
@@ -519,7 +524,12 @@ class _LiveBuilder {
     final lines = '\n'.allMatches(source).length;
     // (the same widget as the last time for a table that did not change, so that what is typed elsewhere leaves it alone)
     final look = (source, fontSize, textColor);
-    final table = _tablesNow[look] = _tablesBefore[look] ?? MarkdownBlocksView(controller: RichInlineTextController()..text = source, fontSize: fontSize, textColor: textColor);
+    final table = _tablesNow[look] = _tablesBefore[look] ?? MarkdownBlocksView(
+          controller: RichInlineTextController()..text = source,
+          fontSize: fontSize,
+          textColor: textColor,
+          onTableWidths: actions.onTableWidths == null ? null : (widths) => actions.onTableWidths!(b.start, widths),
+        );
     // the lines of the table after the first are hidden, but a line keeps a height even then: the table hangs over them
     final lift = lines * _hiddenLineHeight();
     fold(
@@ -1228,6 +1238,12 @@ class LiveMarkdownController extends RichInlineTextController {
         reveal: _revealing && !_readingView ? selection : null,
         actions: LiveMarkdownActions(onLink: onLink, onCitation: onCitation, onToggleTask: toggleTask, onComment: editComment),
       );
+
+  /// Makes the columns of the table that starts at [table] as wide as [widths] say (ems): one change of the text.
+  void setTableWidths(int table, List<double> widths) {
+    final next = setColumnWidths(value, table, widths);
+    if (next != null && next.text != text) value = next;
+  }
 
   /// Ticks the task whose box starts at [bracket], or takes the tick away.
   void toggleTask(int bracket) {

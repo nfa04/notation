@@ -13,6 +13,8 @@ import '../markdown/html_import.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_formatting.dart';
 import '../markdown/markdown_parser.dart' show MdRun;
+import '../markdown/markdown_table.dart';
+import '../markdown/writing_shortcuts.dart';
 import '../markdown/markdown_view.dart';
 import '../models/page_background.dart';
 import '../models/rich_text.dart';
@@ -169,18 +171,6 @@ class _DocumentSheetState extends State<DocumentSheet> {
     c is LiveMarkdownController ? c.setDirectly(change(c.value)) : c.value = change(c.value);
   }
 
-  /// A list item goes one step deeper or out; elsewhere Tab writes a tab.
-  void _tab(bool back) {
-    final c = widget.controller;
-    final nested = nestListItems(c.value, deeper: !back);
-    if (nested != null) {
-      _edit((_) => nested);
-    } else if (!back) {
-      final s = c.selection.isValid ? c.selection : TextSelection.collapsed(offset: c.text.length);
-      c.value = TextEditingValue(text: c.text.replaceRange(s.start, s.end, '\t'), selection: TextSelection.collapsed(offset: s.start + 1));
-    }
-  }
-
   /// One size step bigger or smaller for the selection.
   void _size(bool bigger) {
     const steps = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
@@ -207,6 +197,15 @@ class _DocumentSheetState extends State<DocumentSheet> {
       }
     }
     final sel = c.selection.isValid ? c.selection : TextSelection.collapsed(offset: c.text.length);
+    final raw = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    // cells from a spreadsheet or a CSV file go into the table the caret is in; from a page with a table (HTML) a new one is made of it
+    if (!plain && raw != null) {
+      final table = pastedAsTable(c.value.copyWith(selection: sel), raw, intoOnly: html != null && html.trim().isNotEmpty);
+      if (table != null) {
+        _edit((_) => table);
+        return;
+      }
+    }
     if (html != null && html.trim().isNotEmpty) {
       final read = importHtml(html);
       if (read.text.isNotEmpty) {
@@ -217,46 +216,22 @@ class _DocumentSheetState extends State<DocumentSheet> {
         return;
       }
     }
-    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    final text = raw;
     if (text == null || text.isEmpty) return;
     c.value = insertText(c.value.copyWith(selection: sel), text);
   }
 
   Map<ShortcutActivator, VoidCallback> get _keys => {
+        ...writingShortcuts(widget.controller, edit: _edit),
         const SingleActivator(LogicalKeyboardKey.keyV, control: true): () => unawaited(_paste()),
         const SingleActivator(LogicalKeyboardKey.keyV, meta: true): () => unawaited(_paste()),
         const SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true): () => unawaited(_paste(plain: true)),
         const SingleActivator(LogicalKeyboardKey.keyV, meta: true, shift: true): () => unawaited(_paste(plain: true)),
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true): () => _edit((v) => toggleInline(v, '**')),
-        const SingleActivator(LogicalKeyboardKey.keyB, meta: true): () => _edit((v) => toggleInline(v, '**')),
-        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () => _edit((v) => toggleInline(v, '*')),
-        const SingleActivator(LogicalKeyboardKey.keyI, meta: true): () => _edit((v) => toggleInline(v, '*')),
-        const SingleActivator(LogicalKeyboardKey.keyU, control: true): () => widget.controller.toggleAttribute(AttributeType.underline),
-        const SingleActivator(LogicalKeyboardKey.keyU, meta: true): () => widget.controller.toggleAttribute(AttributeType.underline),
         const SingleActivator(LogicalKeyboardKey.keyL, control: true): () => _align('left'),
         const SingleActivator(LogicalKeyboardKey.keyE, control: true): () => _align('center'),
         const SingleActivator(LogicalKeyboardKey.keyR, control: true): () => _align('right'),
         const SingleActivator(LogicalKeyboardKey.period, control: true, shift: true): () => _size(true),
         const SingleActivator(LogicalKeyboardKey.comma, control: true, shift: true): () => _size(false),
-        const SingleActivator(LogicalKeyboardKey.digit7, control: true, shift: true): () => _edit((v) => toggleLineStyle(v, LineStyle.numbered)),
-        const SingleActivator(LogicalKeyboardKey.digit8, control: true, shift: true): () => _edit((v) => toggleLineStyle(v, LineStyle.bullet)),
-        const SingleActivator(LogicalKeyboardKey.digit9, control: true, shift: true): () => _edit((v) => toggleLineStyle(v, LineStyle.task)),
-        const SingleActivator(LogicalKeyboardKey.backslash, control: true): () {
-          _edit(clearInlineMarkdown);
-          widget.controller.clearAttributes();
-        },
-        for (final (key, style) in const [
-          (LogicalKeyboardKey.digit0, null),
-          (LogicalKeyboardKey.digit1, LineStyle.heading1),
-          (LogicalKeyboardKey.digit2, LineStyle.heading2),
-          (LogicalKeyboardKey.digit3, LineStyle.heading3),
-          (LogicalKeyboardKey.digit4, LineStyle.heading4),
-          (LogicalKeyboardKey.digit5, LineStyle.heading5),
-          (LogicalKeyboardKey.digit6, LineStyle.heading6),
-        ])
-          SingleActivator(key, control: true, alt: true): () => _edit((v) => setLineStyle(v, style)),
-        const SingleActivator(LogicalKeyboardKey.tab): () => _tab(false),
-        const SingleActivator(LogicalKeyboardKey.tab, shift: true): () => _tab(true),
       };
 
   /// The text got taller or shorter: how many sheets it is on.
