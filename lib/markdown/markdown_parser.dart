@@ -356,6 +356,9 @@ class MdBlock {
   /// For a table: how each column is aligned (`left`, `center`, `right`, empty: as usual).
   final List<String> aligns;
 
+  /// For a table: how wide each column is, in ems of the text (see [columnWidths]); empty: as wide as its text.
+  final List<double> widths;
+
   /// For a block of code: the code, and the language named after the opening fence (empty when none).
   final String code;
   final String lang;
@@ -387,6 +390,7 @@ class MdBlock {
       {this.level = 0,
       List<List<List<MdRun>>> rows = const [],
       this.aligns = const [],
+      this.widths = const [],
       this.code = '',
       this.lang = '',
       this.start = 0,
@@ -407,6 +411,7 @@ class MdBlock {
       level: level,
       rows: _rows,
       aligns: aligns,
+      widths: widths,
       code: code,
       lang: lang,
       start: start + by,
@@ -652,7 +657,7 @@ List<MdBlock> parseMarkdown(String source) {
         }
       }
       blocks.add(MdBlock(MdBlockType.table, const [],
-          rows: rows, aligns: columnAligns(lines[n + 1]), start: offset, end: at - 1, tokenEnd: offset, contentStart: offset));
+          rows: rows, aligns: columnAligns(lines[n + 1]), widths: columnWidths(lines[n + 1]) ?? const [], start: offset, end: at - 1, tokenEnd: offset, contentStart: offset));
       offset = at;
       n = end;
       continue;

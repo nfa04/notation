@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import '../l10n/language.dart' show tr;
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_parser.dart';
+import '../markdown/markdown_table.dart';
 import '../app_services.dart' show AppScope;
 import '../markdown/note_embed_view.dart' show embedResolverOf;
 import '../markdown/note_embeds.dart';
@@ -1322,6 +1323,7 @@ class _BlockItemState extends State<_BlockItem> {
     onCitation: (run) => _editor._c.onCitation?.call(run.shifted(_start)),
     onToggleTask: (box) => _editor._c.toggleTask(box + _start),
     onHeading: _editor.goTo,
+    onTableWidths: (table, widths) => _editor._c.setTableWidths(table + _start, widths),
     onComment: (context, m) => _editor._c.editComment(context, m.shifted(_start)),
   );
 

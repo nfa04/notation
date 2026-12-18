@@ -59,17 +59,54 @@ List<List<String>>? parseTableText(String text) {
 
 bool isTableText(String text) => parseTableText(text) != null;
 
-/// The separator line of a table: `|---|:-:|`, with the alignment [aligns] says for each column ('left', 'center', 'right', else none).
-String tableSeparatorLine(int width, [List<String> aligns = const []]) =>
-    '|${[for (var c = 0; c < width; c++) switch (c < aligns.length ? aligns[c] : '') { 'center' => ' :-: ', 'right' => ' --: ', 'left' => ' :-- ', _ => ' --- ' }].join('|')}|';
+/// A dash in the separator line of a table with column widths stands for this many ems of text.
+const double emPerDash = 0.5;
 
-/// Markdown for [rows] (the first is the head), the columns aligned as [aligns] says (see [columnAligns]).
-String tableText(List<List<String>> rows, {List<String> aligns = const []}) {
+/// A column at least this many dashes wide has a width of its own (the usual `---` is no width), and none is narrower.
+const int minWidthDashes = 10;
+const int _maxWidthDashes = 200;
+
+/// The narrowest and the widest a column is dragged to, and the width a new column of a table with widths gets, in ems.
+const double minColumnEm = minWidthDashes * emPerDash;
+const double maxColumnEm = _maxWidthDashes * emPerDash;
+const double newColumnEm = 10;
+
+/// How wide the columns of a table are, in ems of its text, from its separator line: a column's width is the number of dashes in its
+/// cell of that line times [emPerDash]. Only when every column has at least [minWidthDashes] dashes (the table then has widths; the
+/// `---` of any other table says none): null otherwise. The line stays a separator line to every other reader of Markdown.
+List<double>? columnWidths(String separator) {
+  final spans = cellSpans(separator);
+  if (spans.isEmpty) return null;
+  final out = <double>[];
+  for (final s in spans) {
+    final dashes = '-'.allMatches(separator.substring(s.$1, s.$2)).length;
+    if (dashes < minWidthDashes) return null;
+    out.add(dashes.clamp(minWidthDashes, _maxWidthDashes) * emPerDash);
+  }
+  return out;
+}
+
+/// The separator line of a table: `|---|:-:|`, with the alignment [aligns] says for each column ('left', 'center', 'right', else none),
+/// and the widths [widths] say (ems for each column; see [columnWidths]) when given.
+String tableSeparatorLine(int width, [List<String> aligns = const [], List<double>? widths]) {
+  final wide = widths != null && widths.length >= width && width > 0;
+  String dashes(int c) => wide ? '-' * (widths[c] / emPerDash).round().clamp(minWidthDashes, _maxWidthDashes) : '';
+  String cell(int c) {
+    final a = c < aligns.length ? aligns[c] : '';
+    if (wide) return ' ${a == 'center' || a == 'left' ? ':' : ''}${dashes(c)}${a == 'center' || a == 'right' ? ':' : ''} ';
+    return switch (a) { 'center' => ' :-: ', 'right' => ' --: ', 'left' => ' :-- ', _ => ' --- ' };
+  }
+
+  return '|${[for (var c = 0; c < width; c++) cell(c)].join('|')}|';
+}
+
+/// Markdown for [rows] (the first is the head), the columns aligned as [aligns] says (see [columnAligns]) and as wide as [widths] say.
+String tableText(List<List<String>> rows, {List<String> aligns = const [], List<double>? widths}) {
   final width = rows.isEmpty ? 1 : rows.first.length;
   String line(List<String> r) => '| ${r.map(_escape).join(' | ')} |';
   return [
     line(rows.first),
-    tableSeparatorLine(width, aligns),
+    tableSeparatorLine(width, aligns, widths),
     for (final r in rows.skip(1)) line(r),
   ].join('\n');
 }
@@ -249,6 +286,13 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
   while (aligns.length < width) {
     aligns.add('');
   }
+  var widths = columnWidths(t.lines[1]);
+  if (widths != null) {
+    widths = [...widths];
+    while (widths.length < width) {
+      widths.add(newColumnEm);
+    }
+  }
   var row = t.row, column = t.column.clamp(0, width - 1);
   switch (action) {
     case TableAction.rowAbove:
@@ -267,6 +311,7 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
         r.insert(at, '');
       }
       aligns.insert(at, '');
+      widths?.insert(at, newColumnEm);
       column = at;
     case TableAction.deleteColumn:
       if (width < 2) return null;
@@ -274,6 +319,7 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
         r.removeAt(column);
       }
       aligns.removeAt(column);
+      widths?.removeAt(column);
       column = column.clamp(0, width - 2);
     case TableAction.sortAscending || TableAction.sortDescending:
       if (rows.length < 3) return null;
@@ -291,8 +337,14 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
       final want = switch (action) { TableAction.alignCenter => 'center', TableAction.alignRight => 'right', _ => 'left' };
       aligns[column] = aligns[column] == want ? '' : want;
   }
+  return _rewritten(v, t, rows, aligns, widths, row, column);
+}
+
+/// [v] with the table [t] (as [tableAt] found it) written again from [rows], the caret in the cell at [row] and [column].
+TextEditingValue _rewritten(TextEditingValue v, ({int start, int end, List<String> lines, int row, int column}) t, List<List<String>> rows, List<String> aligns,
+    List<double>? widths, int row, int column) {
   String line(List<String> r) => '| ${r.map(_escape).join(' | ')} |';
-  final sep = tableSeparatorLine(rows.first.length, aligns);
+  final sep = tableSeparatorLine(rows.first.length, aligns, widths);
   final out = [line(rows.first), sep, for (final r in rows.skip(1)) line(r)];
   final table = out.join('\n');
   // the caret goes into the cell it is about
@@ -308,4 +360,207 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
     text: v.text.replaceRange(t.start, t.end, table),
     selection: TextSelection.collapsed(offset: at.clamp(0, t.start + table.length)),
   );
+}
+
+/// [v] with the columns of the table that has [offset] in it as wide as [widths] say (ems, one for each column; see [columnWidths]):
+/// only its separator line changes. Null when [offset] is in no table.
+TextEditingValue? setColumnWidths(TextEditingValue v, int offset, List<double> widths) {
+  final t = tableAt(v.text, offset);
+  if (t == null) return null;
+  final width = columnAligns(t.lines[1]).length;
+  final all = [...widths];
+  while (all.length < width) {
+    all.add(newColumnEm);
+  }
+  final aligns = columnAligns(t.lines[1]);
+  final sep = tableSeparatorLine(width, aligns, all);
+  if (sep == t.lines[1]) return v;
+  final from = t.start + t.lines.first.length + 1, to = from + t.lines[1].length;
+  int moved(int p) => p >= to ? p + sep.length - t.lines[1].length : (p > from ? from : p);
+  final s = v.selection;
+  return TextEditingValue(
+    text: v.text.replaceRange(from, to, sep),
+    selection: s.isValid ? TextSelection(baseOffset: moved(s.baseOffset), extentOffset: moved(s.extentOffset)) : s,
+  );
+}
+
+// ---- spreadsheets and CSV files
+
+/// The records of delimited [text]: fields between [delimiter]s, records between lines; a field in double quotes may hold the
+/// delimiter and line breaks, and `""` in it is one quote. Returns whether any field was quoted.
+(List<List<String>>, bool) _records(String text, String delimiter) {
+  final rows = <List<String>>[];
+  var row = <String>[], field = StringBuffer();
+  var quoted = false, anyQuoted = false, started = false;
+  void endField() {
+    row.add(field.toString());
+    field = StringBuffer();
+    quoted = false;
+    started = false;
+  }
+
+  for (var i = 0; i < text.length; i++) {
+    final ch = text[i];
+    if (quoted) {
+      if (ch == '"') {
+        if (i + 1 < text.length && text[i + 1] == '"') {
+          field.write('"');
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field.write(ch);
+      }
+    } else if (ch == '"' && !started) {
+      quoted = anyQuoted = started = true;
+    } else if (ch == delimiter) {
+      endField();
+    } else if (ch == '\n') {
+      endField();
+      rows.add(row);
+      row = <String>[];
+    } else {
+      started = true;
+      field.write(ch);
+    }
+  }
+  if (started || field.isNotEmpty || row.isNotEmpty) {
+    endField();
+    rows.add(row);
+  }
+  return (rows, anyQuoted);
+}
+
+/// The cells of [text] as a spreadsheet or a CSV file gives them: tab separated, else comma separated, else semicolon separated
+/// (the way of Excel in many countries). A table has the same number of cells in each row; null when [text] is not that. What a
+/// line break or a tab inside a cell was becomes a space.
+///
+/// [loose]: also a single row, and a single column of lines (for pasting into a table, where the caret says where it goes). Otherwise
+/// at least two rows with two cells each, and for comma or semicolon separated text, which can be ordinary writing, three cells in
+/// each row (or quotes around a cell: someone wrote it as a file) and no cell longer than a short line.
+List<List<String>>? parseDelimited(String text, {bool loose = false}) {
+  final t = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll(RegExp(r'\n+$'), '');
+  if (t.trim().isEmpty) return null;
+  for (final d in const ['\t', ',', ';']) {
+    if (!t.contains(d)) continue;
+    final (rows, quoted) = _records(t, d);
+    final width = rows.first.length;
+    if (width < 2 || rows.any((r) => r.length != width)) continue;
+    if (!loose) {
+      if (rows.length < 2) continue;
+      if (d != '\t' && !quoted && (width < 3 || rows.any((r) => r.any((c) => c.length > 80)))) continue;
+    } else if (d != '\t' && rows.length < 2) {
+      continue;
+    }
+    return [for (final r in rows) [for (final c in r) c.replaceAll(RegExp(r'[\n\t]+'), ' ').trim()]];
+  }
+  if (loose) {
+    // a column of lines
+    final lines = t.split('\n');
+    if (lines.length >= 2) return [for (final l in lines) [l.trim()]];
+  }
+  return null;
+}
+
+/// [rows] as a spreadsheet takes them: a tab between the cells of a row, a line break between rows.
+String tsvOf(List<List<String>> rows) => [for (final r in rows) r.map((c) => c.replaceAll(RegExp(r'[\t\r\n]+'), ' ')).join('\t')].join('\n');
+
+/// What copying the selection of [text] puts on the clipboard when it takes in cells of a table: the cells it touches as [tsvOf]
+/// says, tab separated for a spreadsheet, which is also how it reads as plain text. The lines of the selection that are not in a
+/// table stay as they are. Null when no table is in it, or it is within one cell (an ordinary copy then).
+String? tableCopyText(String text, TextSelection selection) {
+  if (!selection.isValid || selection.isCollapsed || selection.end > text.length) return null;
+  final out = <String>[];
+  var anyTable = false, cells = 0;
+  var from = selection.start > 0 ? text.lastIndexOf('\n', selection.start - 1) + 1 : 0;
+  while (from < selection.end) {
+    final nl = text.indexOf('\n', from);
+    final to = nl < 0 ? text.length : nl;
+    final a = from < selection.start ? selection.start : from, b = to < selection.end ? to : selection.end;
+    if (isTableRow(text.substring(from, to)) && tableAt(text, from) != null) {
+      anyTable = true;
+      if (!_isSeparatorLine(text, from)) {
+        final line = text.substring(from, to);
+        // (a cell is taken in when the selection reaches from the bar before it into its text)
+        final picked = [
+          for (final s in cellSpans(line))
+            if (a < from + s.$2 && b > from + s.$1 - 1) cellText(line, s).replaceAll(RegExp(r'[\t\r\n]+'), ' '),
+        ];
+        cells += picked.length;
+        if (picked.isNotEmpty) out.add(picked.join('\t'));
+      }
+    } else {
+      out.add(text.substring(a, b));
+    }
+    if (nl < 0) break;
+    from = nl + 1;
+  }
+  if (!anyTable || (cells < 2 && out.length <= 1)) return null;
+  return out.join('\n');
+}
+
+/// Whether the line that starts at [from] is the second line of its table (the one under the head).
+bool _isSeparatorLine(String text, int from) {
+  if (from == 0) return false;
+  final prevStart = from < 2 ? 0 : text.lastIndexOf('\n', from - 2) + 1;
+  final before = text.substring(prevStart, from - 1);
+  if (!isTableRow(before)) return false;
+  // the line above is the head when the one above that is not a table row
+  if (prevStart == 0) return true;
+  final upStart = prevStart < 2 ? 0 : text.lastIndexOf('\n', prevStart - 2) + 1;
+  return !isTableRow(text.substring(upStart, prevStart - 1));
+}
+
+/// [v] with [data] (cells, as [parseDelimited] gives them) written into the table the caret is in, the first cell where the caret is;
+/// rows and columns are added where it runs over. Null when the caret is in no table.
+TextEditingValue? pasteIntoTable(TextEditingValue v, List<List<String>> data) {
+  final caret = v.selection.isValid ? v.selection.start : v.text.length;
+  final t = tableAt(v.text, caret);
+  if (t == null || data.isEmpty) return null;
+  final rows = <List<String>>[
+    for (var i = 0; i < t.lines.length; i++)
+      if (i != 1) [for (final s in cellSpans(t.lines[i])) cellText(t.lines[i], s)],
+  ];
+  var width = rows.fold<int>(0, (w, r) => r.length > w ? r.length : w);
+  final aligns = columnAligns(t.lines[1]);
+  var widths = columnWidths(t.lines[1]);
+  final column = t.column.clamp(0, width - 1);
+  // the head is row 0; the caret on the head or the separator line is in the head
+  final row = t.row;
+  final needWidth = column + data.fold<int>(0, (w, r) => r.length > w ? r.length : w);
+  if (needWidth > width) {
+    widths = widths == null ? null : [...widths, for (var c = widths.length; c < needWidth; c++) newColumnEm];
+    width = needWidth;
+  }
+  while (aligns.length < width) {
+    aligns.add('');
+  }
+  for (final r in rows) {
+    while (r.length < width) {
+      r.add('');
+    }
+  }
+  while (rows.length < row + data.length) {
+    rows.add(List.filled(width, ''));
+  }
+  for (var i = 0; i < data.length; i++) {
+    for (var j = 0; j < data[i].length; j++) {
+      rows[row + i][column + j] = data[i][j];
+    }
+  }
+  return _rewritten(v, t, rows, aligns, widths, row + data.length - 1, column + data.last.length - 1);
+}
+
+/// [v] with the spreadsheet or CSV cells in [text] pasted: into the table the caret is in, at its cell (see [pasteIntoTable]); else, unless
+/// [intoOnly], as a new table of their own at the caret. Null when [text] is no such cells (paste it as it is).
+TextEditingValue? pastedAsTable(TextEditingValue v, String text, {bool intoOnly = false}) {
+  final caret = v.selection.isValid ? v.selection.start : v.text.length;
+  if (tableAt(v.text, caret) != null) {
+    final data = parseDelimited(text, loose: true);
+    return data == null ? null : pasteIntoTable(v, data);
+  }
+  if (intoOnly) return null;
+  final data = parseDelimited(text);
+  return data == null ? null : insertBlock(v, tableText(data));
 }

@@ -174,6 +174,7 @@ import '../markdown/block_svg.dart';
 import '../markdown/markdown_table.dart';
 import '../markdown/markdown_formatting.dart';
 import '../markdown/markdown_toolbar.dart';
+import '../markdown/writing_shortcuts.dart';
 import '../markdown/markdown_view.dart';
 import '../markdown/math_images.dart';
 import '../markdown/mention.dart';
