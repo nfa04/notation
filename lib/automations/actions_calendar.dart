@@ -45,11 +45,25 @@ class CalendarActions {
     final due = found != null
         ? found.date
         : todo?.due ?? (TaskDue.values.where((d) => d.name == a.params['due']).firstOrNull ?? TaskDue.none).from(_hub.now());
+    // A line found in a note becomes one task however it got to be found: a line carried over into the next meeting note is the same
+    // line, and the scan of that note must not make it again (the "already done" memory is per note, so it cannot tell).
+    // (only when the task says which line it is for: a title that is the note's alone is the same for every line)
+    final template = a.params['title'] ?? '{title}';
+    if (todo != null && (template.contains('{summary}') || template.contains('{line}'))) {
+      final wanted = _sameTask(text);
+      final open = (await _hub.tasks.listTasks()).where((t) => !t.done && _sameTask(t.title) == wanted && _sameDay(t.dueDate, due));
+      if (open.isNotEmpty) return tr('The task "{text}" is there already', {'text': text});
+    }
     _hub.log.willUndo('task', {'id': await _hub.tasks.createTask(text, dueDate: due, auto: true)});
     if (due == null) return tr('Added the task "{text}"', {'text': text});
     final day = '${due.year}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}';
     return tr('Added the task "{text}" on {date}', {'text': text, 'date': day});
   }
+
+  /// What tells two tasks apart by their words: no capitals, no marks, one space between words.
+  static String _sameTask(String text) => text.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+  static bool _sameDay(DateTime? a, DateTime? b) => a == null || b == null ? a == b : a.year == b.year && a.month == b.month && a.day == b.day;
 
   /// One task a day, while flashcards are due: "Review 12 flashcards".
   Future<String> cardsDueTask(Automation a) async {

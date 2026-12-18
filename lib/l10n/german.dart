@@ -141,6 +141,7 @@ const germanTexts = <String, String>{
   'Could not export: {error}': 'Export fehlgeschlagen: {error}',
   'The task has no text': 'Die Aufgabe hat keinen Text',
   'Added the task "{text}"': 'Aufgabe „{text}“ hinzugefügt',
+  'The task "{text}" is there already': 'Die Aufgabe „{text}“ gibt es schon',
   'Added the task "{text}" on {date}': 'Aufgabe „{text}“ für den {date} hinzugefügt',
   'No note to read': 'Keine Notiz zum Lesen',
   'The handwriting model is not installed (see Settings)': 'Das Handschrift-Modell ist nicht installiert (siehe Einstellungen)',
