@@ -103,6 +103,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('export-button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('export-pdf-button')));
+      // the export dialog (it reads the last choices from the database first: real time)
+      for (var i = 0; i < 40 && find.byKey(const ValueKey('export-go')).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.byKey(const ValueKey('export-go')));
       for (var i = 0; i < 150 && !File(out).existsSync(); i++) {
         await tester.pump(const Duration(milliseconds: 50));
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
