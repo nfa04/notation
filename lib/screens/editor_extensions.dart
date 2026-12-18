@@ -59,7 +59,7 @@ extension _EditorExtensions on _FixedPageNoteEditorState {
       final path = await saveWithDialog(dialogTitle: tr('Export'), fileName: file.name, extension: choice.exporter.extension, bytes: file.bytes);
       if (path != null && mounted) messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Successfully exported to {path}', {'path': path}))));
     } catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('{name}: {error}', {'name': choice.extension.manifest.name, 'error': e}))));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('{name}: {error}', {'name': choice.extension.manifest.name, 'error': userMessage(e)}))));
     }
   }
 

@@ -36,6 +36,11 @@ void main() {
     expect(explainError(Exception('The model is not downloaded yet')), contains('Download it'));
   });
 
+  test('out of memory has a next step', () {
+    expect(explainError(Exception('Failed to allocate 400000000 bytes')), contains('ran out of memory'));
+    expect(explainError(Exception('std::bad_alloc')), contains('Close other apps'));
+  });
+
   test('technical errors never leak', () {
     expect(explainError(TypeError()), 'Something went wrong.');
     expect(explainError(Exception("type 'Null' is not a subtype of type 'int'")), 'Something went wrong.');

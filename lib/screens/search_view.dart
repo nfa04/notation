@@ -18,6 +18,7 @@ import '../search/search_query.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 import '../style/touch_size.dart';
+import 'note_actions.dart';
 
 /// Search across all notes: plain words or a regular expression, in titles, written documents, text boxes and the text of PDFs.
 /// Tapping a result opens the note at that place with the search still on in it.
@@ -41,13 +42,21 @@ class SearchView extends StatefulWidget {
   /// Finds notes by what they say (not by their words); null: that way of searching is not offered.
   final NoteKnowledge? knowledge;
 
-  const SearchView({super.key, required this.repository, required this.onOpen, this.initial, this.onChanged, this.initialFilter, this.onFilterChanged, this.tags, this.knowledge});
+  /// The one menu of a note (see [NoteActions]), made for this list: it is given what to call when something it did changes what the list shows
+  /// (the list is searched again). Null: a result has no menu.
+  final NoteActions Function(VoidCallback onChanged)? noteActions;
+
+  const SearchView({super.key, required this.repository, required this.onOpen, this.initial, this.onChanged, this.initialFilter, this.onFilterChanged, this.tags, this.knowledge, this.noteActions});
 
   @override
   State<SearchView> createState() => _SearchViewState();
 }
 
 class _SearchViewState extends State<SearchView> {
+  late final NoteActions? _noteActions = widget.noteActions?.call(() {
+    if (mounted) unawaited(_search());
+  });
+
   late final _text = TextEditingController(text: widget.initial?.text ?? '');
   late bool _regex = widget.initial?.regex ?? false;
   late bool _case = widget.initial?.caseSensitive ?? false;
@@ -828,16 +837,22 @@ class _SearchViewState extends State<SearchView> {
             shape: ruledCardShape(context),
             color: Colors.transparent,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ListTile(
+        GestureDetector(
+          behavior: HitTestBehavior.deferToChild,
+          onLongPressStart: note == null || _noteActions == null ? null : (d) => _noteActions.showAt(context, note, d.globalPosition),
+          onSecondaryTapDown: note == null || _noteActions == null ? null : (d) => _noteActions.showAt(context, note, d.globalPosition),
+          child: ListTile(
           leading: Icon(note?.isPdf ?? false ? Symbols.picture_as_pdf : Symbols.note_alt),
           title: Text.verbatim(isUntitled(note?.title ?? '') ? tr('Untitled') : note!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: where.isEmpty ? null : Text.verbatim(where, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: Text.verbatim('$count'),
+          trailing: note == null || _noteActions == null
+              ? Text.verbatim('$count')
+              : Row(mainAxisSize: MainAxisSize.min, children: [Text.verbatim('$count'), _noteActions.button(note)]),
           onTap: () {
             _remember();
             widget.onOpen(id, query, hits.first.page);
           },
-        ),
+        )),
         for (final h in hits.take(5))
           InkWell(
             key: ValueKey('search-hit-$id-${hits.indexOf(h)}'),

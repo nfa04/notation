@@ -644,7 +644,7 @@ class _VersionViewState extends State<_VersionView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null) return Center(child: Text.verbatim(tr('This version cannot be read: {error}', {'error': '$_error'})));
+    if (_error != null) return Center(child: Text.verbatim(tr('This version cannot be read: {error}', {'error': userMessage(_error!)})));
     final file = _file;
     if (file == null) return const Center(child: CircularProgressIndicator.adaptive());
     final diff = _diff;

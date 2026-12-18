@@ -134,7 +134,7 @@ extension _PdfEdit on _FixedPageNoteEditorState {
 
   void _pdfEditMessage(Object error) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('{error}', {'error': error}))));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(error))));
   }
 
   /// Starts afresh for another PDF: nothing to take back, nothing open.

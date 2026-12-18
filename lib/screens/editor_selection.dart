@@ -909,7 +909,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     } catch (e) {
       closeBusy();
       messenger.showSnackBar(
-        SnackBar(content: Text.verbatim(tr('Could not read the {what}: {error}', {'what': tr(what), 'error': e}))),
+        SnackBar(content: Text.verbatim(tr('Could not read the {what}: {error}', {'what': tr(what), 'error': userMessage(e)}))),
       );
       return;
     }

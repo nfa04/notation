@@ -83,6 +83,7 @@ import 'mock_exam_screen.dart' show ExamTools;
 import 'calendar_view.dart';
 import 'collab_ui.dart';
 import 'assistant_panel.dart';
+import 'note_actions.dart';
 import 'dashboard_view.dart';
 import 'graph_study.dart';
 import 'learning_hub.dart';
@@ -1775,6 +1776,21 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           initialFilter: _searchFilter,
           onFilterChanged: (f) => _searchFilter = f,
           onOpen: _openFromSearch,
+          noteActions: (changed) => NoteActions(
+            repository: _app.repository,
+            onOpenNote: (id) => _go(index: 3, note: id),
+            onChanged: changed,
+            tags: _app.tags,
+            reminders: _app.reminders,
+            templates: _templates,
+            noteFiles: _f(Feature.noteFiles) ? _app.noteFiles : null,
+            publisher: _app.publisher,
+            planner: _f(Feature.calendar) ? _app.planner : null,
+            cards: _cardsOn ? _app.cards : null,
+            onOpenNoteAt: (id, page) => _openAtPage(id, page),
+            extensions: _app.extensions,
+            speech: _app.speech,
+          ),
         );
       case 2:
         return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app);
