@@ -304,10 +304,11 @@ PDFium does one thing at a time, on pdfrx's isolate. What the editor asks of it 
   screen still for each page that came in. `_RawTextPage` gives pdfrx's text layout the raw text there, so it is pdfrx's own code that runs.
 * **The scrollbar's preview** shows the page's picture if it is kept, else a small one of the page under the finger only.
 
-`PROFILE_ONLY=pdfscroll` reads, flings and jumps through PDFs of dense text, scans and drawings. What is left (text PDFs only) is the text layer:
-a `Text` for each word inside a `SelectionArea`. When a page's words arrive, the area adds and sorts all its selectables by screen order (20% of the
-main isolate in the jumps), and lays out, builds and later removes hundreds of paragraphs (36%); Linux also makes their semantics (18%). One
-render object for the whole layer, taking part in the selection as a `Selectable`, would remove that.
+`PROFILE_ONLY=pdfscroll` reads, flings and jumps through PDFs of dense text, scans and drawings. The text layer was once a `Text` per word inside
+a `SelectionArea` (jumps stalled the main isolate up to 450 ms: sorting the selectables, laying out the paragraphs, semantics). It is one render
+object per page now (`PdfTextLayer`, `lib/pdf/pdf_text_layer.dart`): it takes part in the selection as one `Selectable`, hit-tests from the word boxes,
+lays out no text and draws only the selection. A dense page's model takes well under a millisecond to make; 15 jumps through a 60-page text PDF
+leave the main isolate still for up to 26 ms (AOT, desktop; test/pdf_text_layer_cost_test.dart guards the cost of the model and of mounting layers).
 
 ### A note with several PDFs
 
