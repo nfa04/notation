@@ -4436,7 +4436,7 @@ const spanishTexts = <String, String>{
   'Moved to the trash': 'Movido a la papelera',
   '{n} notes moved to the trash': '{n} notas movidas a la papelera',
   'Bar at the foot of a phone': 'Barra al pie del teléfono',
-  'Choose two to five places. The others stay in the menu at the top left.': 'Elige de dos a cinco lugares. Los demás quedan en el menú de arriba a la izquierda.',
+  'Choose three to five places. The others stay in the menu at the top left.': 'Elige de tres a cinco lugares. Los demás quedan en el menú de arriba a la izquierda.',
   'New note from a transcript': 'Nueva nota desde una transcripción',
   'Note from a transcript': 'Nota desde una transcripción',
   'Pick a caption file': 'Elegir un archivo de subtítulos',

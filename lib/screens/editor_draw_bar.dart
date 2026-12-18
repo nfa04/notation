@@ -94,7 +94,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
     final stabiliser = double.tryParse(
       await widget.repository.settings.get('stabiliser_strength') ?? '',
     );
-    final perDevice = await widget.repository.settings.get(toolbarScopeKey) == 'device';
+    final perDevice = toolbarPerDeviceFrom(await widget.repository.settings.get(toolbarScopeKey), phone: mounted && MediaQuery.sizeOf(context).shortestSide < 600);
     final (layout, profiles) = await _readToolbars(perDevice);
     final savedMode = await widget.repository.settings.get('note_mode_${widget.noteId}');
     final penSeen = await widget.repository.settings.get('pen_seen');

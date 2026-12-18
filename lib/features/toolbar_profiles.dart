@@ -6,6 +6,10 @@ import 'feature.dart';
 /// its own ('device'). The scope itself is not synced: each device chooses.
 const toolbarScopeKey = 'toolbar_scope';
 
+/// Whether this device keeps its own toolbars: what the person chose, and until they choose, a phone does (its strip is not the
+/// tablet's) and a larger screen shares the arrangement. [phone] is the device class (the shortest side under 600).
+bool toolbarPerDeviceFrom(String? saved, {required bool phone}) => saved == null ? phone : saved == 'device';
+
 /// The keys the arrangement and the profiles are kept under: the synced ones, or those of this device only (which are not synced).
 String toolbarLayoutKey({required bool perDevice}) => perDevice ? 'toolbar_layout_device' : 'toolbar_layout';
 String toolbarProfilesKey({required bool perDevice}) => perDevice ? 'toolbar_profiles_device' : 'toolbar_profiles';
