@@ -555,6 +555,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_diagramFromDrawing()),
                     ),
+                  if (_on(Feature.diagrams) && _selectedDiagramSource() != null)
+                    IconButton(
+                      key: const ValueKey('edit-diagram'),
+                      icon: const Icon(Symbols.edit_note),
+                      tooltip: tr('Edit diagram…'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_editDiagram()),
+                    ),
                   if (_selection.isNotEmpty)
                     IconButton(
                       key: const ValueKey('link-from-ink'),

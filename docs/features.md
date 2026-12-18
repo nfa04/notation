@@ -1345,6 +1345,11 @@ before keep what they had.
   `Start -> Check -> Done` (a label after a colon, a text ending in `?` is a decision) make a flowchart, with a preview as you type. The
   assistant can draft an outline from the note. It lands on the page in view as text boxes and lines, selected, in one step to take back.
   `lib/diagram/` (parsing and layout are pure), `lib/screens/diagram_dialog.dart`.
+* **Edit diagram** (`edit-diagram` in the toolbar of a selection, command *Edit the selected diagram…*, `lib/diagram/diagram_source.dart`, `lib/screens/editor_diagram.dart`): the
+  items of a diagram are one group, and the group id holds the text it was made from (kind, text, options, root title; `diagram1.<id>.<base64 of JSON>`). No new field in the
+  note file or the sync: the group is saved, synced and in the history already, and an older app version just sees an opaque group. *Edit diagram…* opens the same dialog with
+  that text, makes the diagram again where the old one's top left was and takes the old items away, as one step to take back. Hand changes to the old boxes are not kept (it is
+  made again from the text). Ungrouping drops the link (the items stay, as plain items). A source over 4000 characters is not kept (the text is repeated in each item's id).
 * **Advanced diagrams** (the kind buttons at the top of the same dialog: *Automaton*, *Tree*, *Graph*; `lib/diagram/automaton.dart`, `tree.dart`, `graph.dart`, with
   `*_layout.dart`, all pure): each has its own text and a preview that follows it, and says things about what it drew. They land on the page the same way (round boxes,
   lines with arrowheads, labels).
@@ -1375,6 +1380,17 @@ before keep what they had.
 * **Presenting** (*As slides* in the one *Play pages* button; the tool is *Play pages*): the pages one at a time, full screen. Arrow keys, space, a tap on the right or the left third, or a
   swipe turn the page; **L** is a laser pointer (the mouse, or a finger held down), **B** blacks the screen, **Esc** leaves. The note
   stays where it was. `lib/screens/presentation_view.dart`. Not offered for an infinite canvas.
+  * **Presenter view** (**P**, the `presentation-presenter-toggle` button, or *Presenter view* in the *Play pages* menu): this page large, the next one small, the speaker notes (typed
+    and changed there), the time and the page number, on the one screen. Speaker notes live in the note's written document: a section `## Slide 3` (or `## Slide 3: Title`, which is
+    what the PowerPoint import writes; `Folie`, `Page` and `Seite` are read as well) per slide, its lines up to the next heading or page break, a leading `> ` (the AI slides' form)
+    ignored (`lib/screens/speaker_notes.dart`). Typing writes the section back into the document (one undo step, saved, synced, searchable). While the notes field has focus the keys
+    type; Esc lets go of it. No notes in a note without that document text: the field is empty and typing creates the section.
+  * **Second screen, not built.** Real output to a second display needs a window on it that shows only the audience's page, kept in step with the presenter's page. No multi-window
+    package is in `pubspec.yaml`, and each platform does it differently: desktop (Linux, Windows, macOS) needs a second Flutter window or engine (for example `desktop_multi_window`)
+    that gets the page index and builds the same `pageBuilder` (the page widgets hold keys that only one place may use, so the second window needs its own copy of the note's pages,
+    not the editor's), and the notes view stays in the first window; Android needs `Presentation`/`DisplayManager` with a second FlutterEngine; iOS needs a `UIScreen`/`UIWindowScene`
+    for the external display; the web has `window.open` with a message channel. Until then, mirror the screen with the system's display settings and use the presenter view on a
+    separate device or window.
 
 ## Capturing from outside
 

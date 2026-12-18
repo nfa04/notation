@@ -14,6 +14,8 @@ extension _EditorPresent on _FixedPageNoteEditorState {
           onSelected: (v) {
             if (v == 'slides') {
               unawaited(_present());
+            } else if (v == 'presenter') {
+              unawaited(_present(presenter: true));
             } else if (v == 'animation') {
               unawaited(_present(flipbook: true));
             } else {
@@ -25,6 +27,11 @@ extension _EditorPresent on _FixedPageNoteEditorState {
               key: const ValueKey('play-mode-slides'),
               value: 'slides',
               child: Row(children: [const Icon(Symbols.slideshow, size: 20), const SizedBox(width: 12), Text(tr('As slides'))]),
+            ),
+            PopupMenuItem<String>(
+              key: const ValueKey('play-mode-presenter'),
+              value: 'presenter',
+              child: Row(children: [const Icon(Symbols.co_present, size: 20), const SizedBox(width: 12), Text(tr('Presenter view'))]),
             ),
             PopupMenuItem<String>(
               key: const ValueKey('play-mode-animation'),
@@ -52,7 +59,7 @@ extension _EditorPresent on _FixedPageNoteEditorState {
     );
   }
 
-  Future<void> _present({bool flipbook = false}) async {
+  Future<void> _present({bool flipbook = false, bool presenter = false}) async {
     await ready;
     if (!mounted || _pageCount == 0 || _presenting) return;
     final from = _visiblePage().$1.clamp(0, _pageCount - 1);
@@ -81,6 +88,9 @@ extension _EditorPresent on _FixedPageNoteEditorState {
           onPageChanged: (i) => last = i,
           onClose: () => Navigator.of(route).pop(),
           flipbook: flipbook,
+          startInPresenter: presenter,
+          speakerNotes: (i) => parseSpeakerNotes(_documentController.text)[i + 1] ?? '',
+          onSpeakerNotes: (i, text) => _setSpeakerNotes(i, text),
         ),
       ));
       // the presentation is out of the tree after a frame or two
@@ -96,5 +106,17 @@ extension _EditorPresent on _FixedPageNoteEditorState {
         });
       }
     }
+  }
+
+  /// The speaker notes of page [index] (zero-based) are set to [text] in the written document, as one step to take back (see `speaker_notes.dart`).
+  void _setSpeakerNotes(int index, String text) {
+    if (!mounted) return;
+    final now = _documentController.text;
+    final next = withSpeakerNotes(now, index + 1, text, heading: '## ${tr('Slide {n}', {'n': index + 1})}');
+    if (next == now) return;
+    _flushMeta();
+    setState(() => _documentController.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: math.min(_documentController.selection.baseOffset.clamp(0, next.length), next.length))));
+    _recordMeta();
+    _scheduleSave();
   }
 }
