@@ -82,6 +82,63 @@ class McpTool {
       };
 }
 
+/// A thing an agent can read (a note), found by its URI.
+class McpResource {
+  final String uri, name, mimeType;
+  final String? title, description;
+  const McpResource({required this.uri, required this.name, this.title, this.description, this.mimeType = 'text/markdown'});
+
+  Map<String, Object?> toJson() => {'uri': uri, 'name': name, if (title != null) 'title': title, if (description != null) 'description': description, 'mimeType': mimeType};
+}
+
+/// One page of resources and where the next one begins (null: that was the last).
+class McpResourcePage {
+  final List<McpResource> items;
+  final String? nextCursor;
+  const McpResourcePage(this.items, [this.nextCursor]);
+}
+
+/// The templates of resource URIs (how an agent can build one it has not listed).
+class McpResourceTemplate {
+  final String uriTemplate, name, description, mimeType;
+  const McpResourceTemplate({required this.uriTemplate, required this.name, required this.description, this.mimeType = 'text/markdown'});
+
+  Map<String, Object?> toJson() => {'uriTemplate': uriTemplate, 'name': name, 'description': description, 'mimeType': mimeType};
+}
+
+/// What an agent can read besides the tools: resources, read only (so they are offered whatever the person allows).
+abstract class McpResources {
+  /// Fails with [McpToolError] for a cursor it did not give.
+  Future<McpResourcePage> listResources(String? cursor);
+
+  /// The text of the resource; fails with [McpToolError] when there is none, or it must not be given (a locked note).
+  Future<String> readResource(String uri);
+
+  List<McpResourceTemplate> get resourceTemplates;
+  List<McpPrompt> get prompts;
+}
+
+/// An argument of a prompt.
+class McpPromptArgument {
+  final String name, description;
+  final bool required;
+  const McpPromptArgument(this.name, this.description, {this.required = true});
+
+  Map<String, Object?> toJson() => {'name': name, 'description': description, 'required': required};
+}
+
+/// A ready-made request the person can pick in the agent's client: it gives the messages to start with.
+class McpPrompt {
+  final String name, title, description;
+  final List<McpPromptArgument> arguments;
+
+  /// The messages (`role` and `content`) for these arguments. Fails with [McpToolError].
+  final Future<List<Map<String, Object?>>> Function(Map<String, String> args) build;
+  const McpPrompt({required this.name, required this.title, required this.description, this.arguments = const [], required this.build});
+
+  Map<String, Object?> toJson() => {'name': name, 'title': title, 'description': description, 'arguments': [for (final a in arguments) a.toJson()]};
+}
+
 /// The headers of a request that mirror its body (see [McpProtocol.handle]); null where there was none.
 class McpHeaders {
   final String? version, method, name;
@@ -114,6 +171,9 @@ class McpProtocol {
   final List<McpTool> Function() tools;
   final bool Function() canChange;
 
+  /// The resources and prompts, if the server has them (they only read, so they are there whether changes are allowed or not).
+  final McpResources? resources;
+
   /// Told when a tool that changes something has done it: the tool, the arguments it was given and what it answered (so that the
   /// person can be shown what an agent is doing).
   final void Function(McpTool tool, Map<String, Object?> args, String result)? onChanged;
@@ -132,6 +192,7 @@ class McpProtocol {
   McpProtocol({
     required this.tools,
     required this.canChange,
+    this.resources,
     this.name = 'Notation',
     String? version,
     this.instructions = '',
@@ -267,6 +328,13 @@ class McpProtocol {
         }, cacheable: true));
       case 'tools/call':
         return _call(id, params, headers, meta, result);
+      case 'resources/list':
+      case 'resources/templates/list':
+      case 'resources/read':
+      case 'prompts/list':
+      case 'prompts/get':
+        final r = resources;
+        if (r != null) return _content(r, method, id, params, result);
     }
     return _error(id, -32601, 'Method not found: $method', status: modern ? 404 : 200);
   }
@@ -313,7 +381,52 @@ class McpProtocol {
     return null;
   }
 
-  static const _capabilities = {'tools': {'listChanged': false}};
+  Map<String, Object?> get _capabilities => {
+        'tools': {'listChanged': false},
+        if (resources != null) ...{
+          'resources': {'subscribe': false, 'listChanged': false},
+          'prompts': {'listChanged': false},
+        },
+      };
+
+  Future<McpReply> _content(McpResources r, String method, Object? id, Map<String, Object?> params, Map<String, Object?> Function(Map<String, Object?>, {bool cacheable}) result) async {
+    try {
+      switch (method) {
+        case 'resources/list':
+          final cursor = params['cursor'];
+          if (cursor != null && cursor is! String) return _error(id, -32602, '"cursor" has to be a string');
+          final page = await r.listResources(cursor as String?);
+          return McpReply(result({'resources': [for (final x in page.items) x.toJson()], if (page.nextCursor != null) 'nextCursor': page.nextCursor}));
+        case 'resources/templates/list':
+          return McpReply(result({'resourceTemplates': [for (final t in r.resourceTemplates) t.toJson()]}, cacheable: true));
+        case 'resources/read':
+          final uri = params['uri'];
+          if (uri is! String || uri.isEmpty) return _error(id, -32602, '"uri" has to be the address of a resource');
+          final text = await r.readResource(uri);
+          return McpReply(result({
+            'contents': [
+              {'uri': uri, 'mimeType': 'text/markdown', 'text': text},
+            ],
+          }));
+        case 'prompts/list':
+          return McpReply(result({'prompts': [for (final p in r.prompts) p.toJson()]}, cacheable: true));
+        default: // prompts/get
+          final prompt = r.prompts.where((p) => p.name == params['name']).firstOrNull;
+          if (prompt == null) return _error(id, -32602, 'Unknown prompt: ${params['name']}');
+          final given = params['arguments'] is Map ? (params['arguments'] as Map) : const {};
+          final args = <String, String>{for (final e in given.entries) if (e.value != null) '${e.key}': '${e.value}'};
+          for (final a in prompt.arguments) {
+            if (a.required && (args[a.name] ?? '').trim().isEmpty) return _error(id, -32602, 'Missing argument: ${a.name}');
+          }
+          return McpReply(result({'description': prompt.description, 'messages': await prompt.build(args)}));
+      }
+    } on McpToolError catch (e) {
+      // (a resource that is not there, a locked note: told as a protocol error, as the specification has it)
+      return _error(id, method == 'resources/read' ? -32002 : -32602, e.message);
+    } catch (e) {
+      return _error(id, -32603, 'That did not work: $e');
+    }
+  }
 
   Future<McpReply> _call(Object? id, Map<String, Object?> params, McpHeaders headers, Map<String, Object?> meta, Map<String, Object?> Function(Map<String, Object?>, {bool cacheable}) result) async {
     final tool = tools().where((t) => t.name == params['name']).firstOrNull;
