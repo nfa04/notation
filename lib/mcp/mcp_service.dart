@@ -40,6 +40,7 @@ class McpService extends ChangeNotifier {
   late final McpProtocol protocol = McpProtocol(
     tools: () => notes.tools,
     canChange: () => _canChange,
+    resources: notes,
     instructions: mcpInstructions,
     onChanged: _changed,
     allowDeletions: () => _allowDeletions,

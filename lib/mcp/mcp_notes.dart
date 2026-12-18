@@ -101,7 +101,7 @@ const Map<String, McpKind> mcpToolKinds = {
 /// The tools an agent outside the app works on the notes with. Reading goes to the database; changing a note that is open goes through
 /// its editor (which would write over anything written behind its back), and a note that is not goes through the repository.
 /// Locked notes are refused whatever the state of their lock: the person unlocked them for themselves.
-class McpNotes {
+class McpNotes implements McpResources {
   final NoteRepository repository;
   final TaskRepository tasks;
   final TagRepository? tags;
@@ -212,6 +212,79 @@ class McpNotes {
   Future<void> _folder(String? id) async {
     if (id != null && !(await _folders()).containsKey(id)) throw McpToolError('There is no folder with the id "$id". Use list_folders to find one.');
   }
+
+  // ---- resources and prompts ----------------------------------------------------------------------------------------------------
+
+  static const _uriStart = 'notation://note/';
+  static const _pageSize = 50;
+
+  static String uriOf(String id) => '$_uriStart${Uri.encodeComponent(id)}';
+
+  /// The notes (not the locked ones, not those in the trash) as resources, a page at a time; the cursor is where the next page begins.
+  @override
+  Future<McpResourcePage> listResources(String? cursor) async {
+    var offset = 0;
+    if (cursor != null) {
+      try {
+        offset = int.parse(utf8.decode(base64Url.decode(cursor)));
+        if (offset < 0) throw const FormatException();
+      } on FormatException {
+        throw McpToolError('That cursor is not one this server gave.');
+      }
+    }
+    final found = [for (final n in await repository.listNotes()) if (!n.locked) n];
+    final page = found.skip(offset).take(_pageSize);
+    final end = offset + _pageSize;
+    return McpResourcePage([
+      for (final n in page)
+        McpResource(
+          uri: uriOf(n.id),
+          name: n.title.isEmpty ? 'Untitled' : n.title,
+          title: n.title.isEmpty ? 'Untitled' : n.title,
+          description: '${n.isPdf ? 'PDF note' : 'Note'}, edited ${n.updatedAt.toIso8601String()}',
+        ),
+    ], end < found.length ? base64Url.encode(utf8.encode('$end')) : null);
+  }
+
+  /// The id a note URI names; fails for any other address.
+  String _idOfUri(String uri) {
+    if (!uri.startsWith(_uriStart) || uri.length == _uriStart.length) throw McpToolError('"$uri" is not a note address (notation://note/<id>).');
+    return Uri.decodeComponent(uri.substring(_uriStart.length));
+  }
+
+  /// The same text read_note gives (locked and missing notes are refused the same way).
+  @override
+  Future<String> readResource(String uri) => _readNote({'note_id': _idOfUri(uri)});
+
+  @override
+  List<McpResourceTemplate> get resourceTemplates => const [
+        McpResourceTemplate(uriTemplate: '$_uriStart{id}', name: 'note', description: 'A note by its id: title, tags, and all of its text (typed, read handwriting, PDF text).'),
+      ];
+
+  McpPrompt _notePrompt(String name, String title, String description, String ask) => McpPrompt(
+        name: name,
+        title: title,
+        description: description,
+        arguments: const [McpPromptArgument('note_id', 'The id of the note (from list_notes, or the address of the resource: notation://note/<id>).')],
+        build: (args) async {
+          final id = args['note_id']!.trim();
+          final uri = id.startsWith(_uriStart) ? id : uriOf(id);
+          final text = await readResource(uri);
+          return [
+            {'role': 'user', 'content': {'type': 'text', 'text': ask}},
+            {'role': 'user', 'content': {'type': 'resource', 'resource': {'uri': uri, 'mimeType': 'text/markdown', 'text': text}}},
+          ];
+        },
+      );
+
+  @override
+  late final List<McpPrompt> prompts = [
+    _notePrompt('summarise_note', 'Summarise a note', 'A short summary of one note.', 'Summarise the note below in a few sentences, then list its open questions and to-dos, if it has any.'),
+    _notePrompt('quiz_me_on_note', 'Quiz me on a note', 'Questions about a note, one at a time.',
+        'Quiz me on the note below. Ask one question at a time, wait for my answer, say whether it is right and what the note says, then ask the next. Start easy.'),
+    _notePrompt('find_related_notes', 'Find related notes', 'Other notes about the same things.',
+        'Find other notes that are related to the note below. Use search_notes with its key terms and list_tags for its tags, then give the best matches with their ids and why they belong together. Do not change anything.'),
+  ];
 
   // ---- reading ----------------------------------------------------------------------------------------------------------------
 

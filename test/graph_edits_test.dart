@@ -217,6 +217,44 @@ void main() {
     expect(other.unmatched.single.isTopic, isTrue);
   });
 
+  test('a node is pinned by being moved or from the menu, stays pinned over a reload, and unpinning keeps its place', () async {
+    expect((await store.load(doc)).graph.nodes.any((n) => n.pinned), isFalse);
+    await store.moveNode(doc, 'f3', 12.5, -7);
+    var g = (await store.load(doc)).graph;
+    expect(_node(g, 'Membrane').pinned, isTrue);
+    expect(_node(g, 'Membrane').x, 12.5);
+    // a move that does not pin (what an older version wrote) is placed but not pinned
+    await store.moveNode(doc, 'f4', 1, 2, pin: false);
+    expect(_node(g = (await store.load(doc)).graph, 'Newton').pinned, isFalse);
+    await store.pinNode(doc, 'f4', 1, 2);
+    expect(_node((await store.load(doc)).graph, 'Newton').pinned, isTrue);
+    await store.unpinNode(doc, 'f3');
+    g = (await store.load(doc)).graph;
+    expect(_node(g, 'Membrane').pinned, isFalse);
+    expect(_node(g, 'Membrane').x, 12.5);
+    // the hub of a topic pins too, and a reset lets both go
+    final hub = g.nodes.firstWhere((n) => n.kind == GraphNodeKind.topic);
+    await store.moveNode(doc, hub.id, 5, 6);
+    expect((await store.load(doc)).graph.nodes.firstWhere((n) => n.kind == GraphNodeKind.topic && n.x == 5).pinned, isTrue);
+    await store.resetPosition(doc, 'f4');
+    expect(_node((await store.load(doc)).graph, 'Newton').pinned, isFalse);
+    // taking the pin back is one step
+    final change = await store.pinNode(doc, 'f5', 3, 3);
+    await store.undo(doc, change);
+    expect(_node((await store.load(doc)).graph, 'Force').pinned, isFalse);
+  });
+
+  test('the pin is in the synced row, and rows without it still read as before', () async {
+    await store.moveNode(doc, 'f3', 1, 2);
+    final row = (await store.rows('abc')).single;
+    expect(row.data['pin'], isTrue);
+    final old = LearningItem(id: row.id, grp: row.grp, kind: row.kind, data: {...row.data}..remove('pin'), hlc: row.hlc, updatedAt: row.updatedAt);
+    final r = applyGraphEdits(raw, [old]);
+    expect(_node(r.graph, 'Membrane').x, 1);
+    expect(_node(r.graph, 'Membrane').pinned, isFalse);
+    expect(applyGraphEdits(raw, [row]).graph.nodes.where((n) => n.pinned), hasLength(1));
+  });
+
   test('every edit can be taken back', () async {
     final made = graphToJson((await store.load(doc)).graph, name: 'g');
     final changes = [

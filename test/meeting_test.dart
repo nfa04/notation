@@ -120,6 +120,25 @@ void main() {
       s.dispose();
     });
 
+    test('a line carried into the next meeting note and found again there is one task, not two', () async {
+      final last = await lastMeeting();
+      final s = await service();
+      await s.add(const Automation(id: 'm', event: AutomationEvent.calendarEventStarting, action: AutomationAction.meetingNote, params: {'title': '{title} {day}', 'carry': 'yes', 'minutes': '10'}));
+      await s.add(const Automation(id: 't', event: AutomationEvent.todoFound, action: AutomationAction.addTask, params: {'title': '{summary}'}));
+      // the old note is scanned, then the meeting note is made with its open lines, then that is scanned too
+      final first = await s.scanTodos(last, title: 'Standup 2026-03-05');
+      expect(first, hasLength(2));
+      await s.checkEventsStarting();
+      final made = (await notes.listNotes()).firstWhere((n) => n.title == 'Standup 2026-03-06').id;
+      final second = await s.scanTodos(made, title: 'Standup 2026-03-06');
+      expect(second, hasLength(2));
+      expect(second.every((r) => r.contains('is there already')), isTrue, reason: '$second');
+      final titles = [for (final t in await tasks.listTasks()) t.title];
+      expect(titles.where((t) => t.toLowerCase().contains('pay rent')), hasLength(1), reason: '$titles');
+      expect(titles.where((t) => t.toLowerCase().contains('send the form')), hasLength(1), reason: '$titles');
+      s.dispose();
+    });
+
     test('a meeting that got no note is not acted on when it ends, nor is one that ended long ago', () async {
       final s = await service();
       await s.add(const Automation(id: 'e', event: AutomationEvent.calendarEventEnded, action: AutomationAction.starNote));
