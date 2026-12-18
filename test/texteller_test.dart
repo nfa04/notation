@@ -524,6 +524,46 @@ void main() {
     });
   });
 
+  group('the second look and the cache of readings', () {
+    test('a doubted formula is looked at three times once; the kept reading is not read again, and the surest one is what is kept', () async {
+      final dir = await Directory.systemTemp.createTemp('teller_sl_');
+      addTearDown(() => deleteTree(dir));
+      for (final f in ['tt/encoder.onnx', 'tt/decoder.onnx']) {
+        File('${dir.path}/$f')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([1]);
+      }
+      final teller = ScoredFakeTeller([
+        for (var i = 0; i < 12; i++) ...[
+          const TexTellerReading([0, 265, 92, 2], -1.4),
+          const TexTellerReading([0, 265, 92, 64, 272, 2], -0.3),
+          const TexTellerReading([0, 92, 2], -0.9),
+        ],
+      ]);
+      final service = MathService(
+        defaultModel: FormulaModel.texteller,
+        tellerDirectory: () async => Directory('${dir.path}/tt'),
+        loadVocab: () async => File('assets/math/vocab.txt').readAsStringSync(),
+        loadTellerVocab: () async => File('assets/texteller/vocab.txt').readAsStringSync(),
+        open: (_, _) async => FakePix2Text(),
+        openTeller: (_, _) async => teller,
+      );
+      await service.load();
+      final strokes = [for (var i = 0; i < 4; i++) zigzag(100.0 + i * 20, 100, 14, 22, id: 's$i')];
+      final reader = InkPrefetcher(strokes: () => {0: strokes}, idle: const Duration(milliseconds: 20));
+      addTearDown(reader.dispose);
+      reader.configure(math: service);
+      for (var i = 0; i < 300 && !reader.readings().any((r) => r.latex != null); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(reader.readings().single.latex, texTellerLatex(MathVocab.parse(File('assets/texteller/vocab.txt').readAsStringSync()), [0, 265, 92, 64, 272, 2]));
+      expect(teller.calls, 3, reason: 'one reading and two second looks');
+      reader.changed();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(teller.calls, 3, reason: 'the kept reading is not made again');
+    });
+  });
+
   group('readings of the one before are dropped when the model is switched', () {
     test('the background reader reads the formula again with the new model', () async {
       final dir = await Directory.systemTemp.createTemp('teller_pf_');
