@@ -17,6 +17,9 @@ class ToolController extends ChangeNotifier {
   double _highlighterWidth = 18;
   String _brush = penBrushId;
   bool _erasing = false;
+  double _eraserRadius = 10;
+  bool _erasesPartly = false;
+  bool _erasesOnlyHighlighter = false;
   bool _lassoing = false;
 
   int _batching = 0;
@@ -91,6 +94,30 @@ class ToolController extends ChangeNotifier {
     _touch();
   }
 
+  /// How far from its tip the eraser reaches, in points.
+  double get eraserRadius => _eraserRadius;
+  set eraserRadius(double v) {
+    if (_eraserRadius == v) return;
+    _eraserRadius = v;
+    _touch();
+  }
+
+  /// The eraser takes out only the part of a line it passes over (the pixel eraser), not the whole line.
+  bool get erasesPartly => _erasesPartly;
+  set erasesPartly(bool v) {
+    if (_erasesPartly == v) return;
+    _erasesPartly = v;
+    _touch();
+  }
+
+  /// The eraser leaves the pen's lines alone and takes only the highlighter's.
+  bool get erasesOnlyHighlighter => _erasesOnlyHighlighter;
+  set erasesOnlyHighlighter(bool v) {
+    if (_erasesOnlyHighlighter == v) return;
+    _erasesOnlyHighlighter = v;
+    _touch();
+  }
+
   /// The pen selects with the lasso.
   bool get lassoing => _lassoing;
   set lassoing(bool v) {
@@ -102,10 +129,12 @@ class ToolController extends ChangeNotifier {
   /// The pen draws (neither erases nor selects).
   bool get drawing => !_erasing && !_lassoing;
 
-  /// The width of what the pen draws now: the highlighter's or the pen's.
-  double get widthInUse => _highlighter ? _highlighterWidth : _strokeWidth;
+  /// The width of what the pen draws now: the highlighter's or the pen's (the eraser's reach, when it erases).
+  double get widthInUse => _erasing ? _eraserRadius : _highlighter ? _highlighterWidth : _strokeWidth;
   set widthInUse(double v) {
-    if (_highlighter) {
+    if (_erasing) {
+      eraserRadius = v;
+    } else if (_highlighter) {
       highlighterWidth = v;
     } else {
       strokeWidth = v;

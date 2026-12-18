@@ -185,6 +185,7 @@ import '../models/bezier.dart';
 import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import '../models/gradient.dart';
+import '../models/stroke_cut.dart';
 import '../models/stroke_label.dart';
 import '../models/canvas_view.dart';
 import '../models/collage.dart';
@@ -400,7 +401,7 @@ const double _bannerHeight = 190;
 const double documentMargin = 56.0;
 const int _maxCustomColors = 12;
 
-const double _highlighterOpacity = 0.35;
+const double _highlighterOpacity = highlighterOpacity;
 /// Whether at least half of [rect] is inside the lasso [shape].
 bool _rectMostlyInside(Rect rect, List<Offset> shape) {
   if (shape.length < 3) return false;
@@ -418,7 +419,6 @@ bool _rectMostlyInside(Rect rect, List<Offset> shape) {
 /// Wide windows get a panel beside the note, narrow ones a page over it.
 const _sidePanelFrom = PanelController.sidePanelFrom;
 
-const double _eraserRadius = 10.0;
 
 /// Pages read ahead of the scrolling (and a couple behind): the list itself
 /// only builds what is nearly on screen, which is too late on a slow PDF.
@@ -2958,6 +2958,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Strokes rubbed out during the current stroke of the eraser, with where
   /// they were; one gesture is one step.
   final List<({int page, int index, DrawingStroke stroke})> _erased = [];
+
+  /// The pieces the pixel eraser left of lines in the gesture that is going on, by page.
+  final Map<int, List<DrawingStroke>> _cutPieces = {};
 
   /// Where the eraser was at the event before, while it is down (see `_eraseAt`).
   ({int page, Offset at})? _eraseLast;

@@ -332,9 +332,36 @@ extension _EditorUndo on _FixedPageNoteEditorState {
 
   void _commitErase() {
     _eraseLast = null; // (the next stroke of the eraser starts where it touches)
-    if (_erased.isEmpty) return;
-    _pushRemoval(List.of(_erased));
+    if (_erased.isEmpty) {
+      _cutPieces.clear();
+      return;
+    }
+    final pieces = {for (final e in _cutPieces.entries) e.key: List.of(e.value)};
+    final removed = List.of(_erased);
     _erased.clear();
+    _cutPieces.clear();
+    if (removed.isEmpty) return;
+    if (pieces.values.every((l) => l.isEmpty)) return _pushRemoval(removed);
+    // one step for the whole gesture: the lines it cut (and took) come back and the pieces go, or the other way round
+    _undoStack.push(UndoStep(
+      () {
+        for (final e in pieces.entries) {
+          _strokesPerPage[e.key]?.removeWhere(e.value.contains);
+        }
+        _putBack(removed);
+      },
+      () {
+        final at = <int, int>{}; // (the pieces go where the first of the lines they came from was)
+        for (final r in removed) {
+          at[r.page] = math.min(at[r.page] ?? r.index, r.index);
+          _strokesPerPage[r.page]?.remove(r.stroke);
+        }
+        for (final e in pieces.entries) {
+          final list = _strokesPerPage.putIfAbsent(e.key, () => []);
+          list.insertAll((at[e.key] ?? list.length).clamp(0, list.length), e.value);
+        }
+      },
+    ));
   }
 
   void _commitStrokeMove() {
@@ -577,12 +604,22 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     final strokes = _strokesPerPage[pageIndex];
     if (strokes == null) return;
     var erased = false;
+    final radius = _tools.eraserRadius, partly = _tools.erasesPartly, onlyHighlighter = _tools.erasesOnlyHighlighter;
     for (var i = strokes.length - 1; i >= 0; i--) {
-      if (strokes[i].isNear(position, _eraserRadius, from: from) && _layers.editable(strokes[i])) {
-        _erased.add((page: pageIndex, index: i, stroke: strokes[i]));
-        strokes.removeAt(i);
-        erased = true;
+      final stroke = strokes[i];
+      if (onlyHighlighter && !stroke.isHighlighterLine) continue;
+      if (!stroke.isNear(position, radius, from: from) || !_layers.editable(stroke)) continue;
+      // (the pixel eraser: what is left of the line on either side takes its place; one that is not a plain line goes whole)
+      final pieces = partly && stroke.canBeCut ? stroke.cutBy(position, radius, from: from) : null;
+      if (partly && pieces == null && stroke.canBeCut) continue; // (it is near, but no point of it is under the eraser: nothing to take)
+      final madeNow = _cutPieces[pageIndex]?.remove(stroke) ?? false; // (a piece of an earlier pass of this gesture is not a line that was there before)
+      if (!madeNow) _erased.add((page: pageIndex, index: i, stroke: stroke));
+      strokes.removeAt(i);
+      if (pieces != null && pieces.isNotEmpty) {
+        strokes.insertAll(i, pieces);
+        _cutPieces.putIfAbsent(pageIndex, () => []).addAll(pieces);
       }
+      erased = true;
     }
     if (!erased) return;
     // (only the lines of the page are built again, not the editor, unless more than they changed)
