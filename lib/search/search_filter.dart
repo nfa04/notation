@@ -32,12 +32,16 @@ double placeWeight(SearchPlace place) => switch (place) {
 
 /// How well a note answers a search, from the places of its [hits] and how many matches there are in all ([total]): the places add
 /// up, and each further match counts less than the one before (a word said ten times is not ten times as good).
-double relevanceOf(Iterable<SearchHit> hits, int total) {
+///
+/// With [query] given, a match that is not the words as typed (a typo found) counts half: an exact hit beats a near one.
+double relevanceOf(Iterable<SearchHit> hits, int total, {String? query}) {
   var score = 0.0;
   final seen = <SearchPlace, int>{};
+  final q = query?.trim().toLowerCase();
   for (final h in hits) {
     final n = seen[h.place] = (seen[h.place] ?? 0) + 1;
-    score += placeWeight(h.place) / n;
+    final exact = q == null || q.isEmpty || h.match.toLowerCase().contains(q) || q.split(RegExp(r'\s+')).any((w) => w == h.match.toLowerCase());
+    score += placeWeight(h.place) / n * (exact ? 1 : 0.5);
   }
   // (hits past those kept still say something)
   final kept = hits.length;
@@ -159,4 +163,34 @@ class SearchFilter {
         favoritesOnly: j['fav'] == true,
         tags: {for (final t in (j['tags'] as List?) ?? const []) '$t'},
       );
+}
+
+/// The notes of [r] best match first: notes with more of the typed words come before any with fewer, then by [relevanceOf]
+/// plus a little for a recently changed note ([changed] has when each note last changed; an unknown note counts as old). Ties
+/// keep the order of [r]'s hits, and each note appears once.
+List<String> rankNotes(SearchResults r, SearchQuery query, {Map<String, DateTime> changed = const {}, DateTime? now}) {
+  final byNote = <String, List<SearchHit>>{};
+  for (final h in r.hits) {
+    byNote.putIfAbsent(h.noteId, () => []).add(h);
+  }
+  final at = now ?? DateTime.now();
+  final order = byNote.keys.toList();
+  final score = <String, double>{};
+  for (final id in order) {
+    var s = relevanceOf(byNote[id]!, r.countByNote[id] ?? 0, query: r.partial || query.regex ? null : query.text);
+    // (a note with all the words is worth more than any amount of one word; up to a quarter point for a note changed today, fading over 90 days)
+    s += (r.coverage[id] ?? 0) * 100;
+    final when = changed[id];
+    if (when != null) {
+      final days = at.difference(when).inHours / 24;
+      s += 0.25 / (1 + (days < 0 ? 0 : days) / 90);
+    }
+    score[id] = s;
+  }
+  final first = {for (var i = 0; i < order.length; i++) order[i]: i};
+  order.sort((a, b) {
+    final c = score[b]!.compareTo(score[a]!);
+    return c != 0 ? c : first[a]!.compareTo(first[b]!);
+  });
+  return order;
 }

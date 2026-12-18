@@ -534,6 +534,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a search that finds nothing says what to try, with a button to widen it', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      await repo.settings.remove(SearchMemory.recentKey);
+    });
+    await tester.pumpWidget(MaterialApp(home: SearchView(repository: repo, initialFilter: SearchFilter(favoritesOnly: true), onOpen: (_, _, _) {})));
+    await tester.enterText(find.byKey(const ValueKey('search-field')), 'zzqqxx');
+    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 30 && find.byKey(const ValueKey('search-empty')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
+    expect(find.byKey(const ValueKey('search-empty')), findsOneWidget);
+    expect(find.textContaining('Check the spelling'), findsOneWidget);
+    expect(find.byKey(const ValueKey('search-empty-all')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('in a note, Ctrl+F finds words, counts them and steps between them', (tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
