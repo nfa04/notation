@@ -218,7 +218,7 @@ class _SearchViewState extends State<SearchView> {
           try {
             final r = await run.results;
             if (_gone || turn != _searchTurn || _running != run) return;
-            if (r.total > 0 && !r.similar) {
+            if (r.total > 0 && !r.similar && !r.partial) {
               setState(() {
                 _results = r;
                 _busy = false;
@@ -534,13 +534,11 @@ class _SearchViewState extends State<SearchView> {
     ];
     switch (_order) {
       case SearchOrder.relevance:
-        // (the notes come most recently changed first, and a note that is as good as another stays after it)
-        final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
-        final score = {for (final id in order) id: relevanceOf(byNote[id]!, r!.countByNote[id] ?? 0)};
-        order.sort((a, b) {
-          final c = score[b]!.compareTo(score[a]!);
-          return c != 0 ? c : rank[a]!.compareTo(rank[b]!);
-        });
+        // (all words before some, a match as typed before a typo, the name before the body, a recent note before an old one)
+        final ranked = r == null ? const <String>[] : rankNotes(r, _query, changed: {for (final n in _notes.values) n.id: n.updatedAt});
+        order
+          ..clear()
+          ..addAll(ranked);
       case SearchOrder.changed:
         break; // (the notes come most recently changed first)
       case SearchOrder.mostMatches:
@@ -637,6 +635,7 @@ class _SearchViewState extends State<SearchView> {
                   r.total == 0
                       ? tr('No matches.')
                       : (_similar ? tr('Nothing as typed. Similar words: ') : '') +
+                          (r.partial ? tr('Not all the words are in one place. Notes with the most words come first. ') : '') +
                           tr('{n} matches in {notes} notes', {'n': r.total, 'notes': r.countByNote.length}) +
                           (r.cutOff ? tr(' (the first ones are shown)') : ''),
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -657,12 +656,23 @@ class _SearchViewState extends State<SearchView> {
                 ),
             ]),
           ),
-        if (_failure != null) Padding(padding: const EdgeInsets.all(16), child: Text.verbatim(_failure!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        if (_failure != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(children: [
+              Expanded(child: Text.verbatim(_failure!, key: const ValueKey('search-failure'), style: TextStyle(color: Theme.of(context).colorScheme.error))),
+              TextButton(key: const ValueKey('search-retry'), onPressed: _search, child: Text.verbatim(tr('Try again'))),
+            ]),
+          ),
         Expanded(
           child: () {
             final hasRecent = _query.isEmpty && _recent.isNotEmpty;
             final meaningCards = _meaning ? _meaningCards() : const <Widget>[];
             final head = hasRecent ? 1 : 0;
+            if (!_meaning && _failure == null && !_query.isEmpty && _query.problem == null) {
+              if (r == null && _busy) return _searchingNote();
+              if (r != null && r.total == 0 && !_busy) return _noMatches();
+            }
             return ListView.builder(
               padding: const EdgeInsets.only(bottom: 24),
               itemCount: head + (_meaning ? meaningCards.length : order.length),
@@ -678,6 +688,44 @@ class _SearchViewState extends State<SearchView> {
         ),
       ]),
     );
+  }
+
+  /// Shown while the first answer of a search is awaited.
+  Widget _searchingNote() => Center(
+        key: const ValueKey('search-searching'),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text.verbatim(tr('Searching...'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+      );
+
+  /// Nothing was found: what to try next, each as a button where the app can do it.
+  Widget _noMatches() {
+    final scheme = Theme.of(context).colorScheme;
+    final narrowed = !_filter.isDefault;
+    return ListView(key: const ValueKey('search-empty'), padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+      Text.verbatim(tr('Nothing found for "{q}".', {'q': _query.text.trim()}), style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Text.verbatim(tr('Check the spelling, or try fewer or shorter words.'), style: TextStyle(color: scheme.onSurfaceVariant)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        if (narrowed)
+          OutlinedButton(key: const ValueKey('search-empty-all'), onPressed: () => _setFilter(SearchFilter()), child: Text.verbatim(tr('Search in all folders and places'))),
+        if (widget.knowledge != null)
+          OutlinedButton(
+            key: const ValueKey('search-empty-meaning'),
+            onPressed: () {
+              setState(() {
+                _meaning = true;
+                _results = null;
+                _found = null;
+              });
+              _search();
+            },
+            child: Text.verbatim(tr('Try by meaning')),
+          ),
+      ]),
+    ]);
   }
 
   /// The first words of a passage: enough to find it again in its note.

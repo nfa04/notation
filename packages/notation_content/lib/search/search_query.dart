@@ -149,7 +149,14 @@ class SearchResults {
 
   /// Nothing was found as typed, so these are the matches of similar words (typos allowed).
   final bool similar;
-  const SearchResults(this.hits, this.countByNote, {this.cutOff = false, this.similar = false});
+
+  /// Several words were typed and no place has them together: these are the notes with some of them. [coverage] says how many
+  /// of the [words] each note has (empty when the words were found together).
+  final Map<String, int> coverage;
+  final int words;
+  const SearchResults(this.hits, this.countByNote, {this.cutOff = false, this.similar = false, this.coverage = const {}, this.words = 1});
+
+  bool get partial => coverage.isNotEmpty;
 
   int get total => countByNote.values.fold(0, (a, b) => a + b);
 }
@@ -194,7 +201,43 @@ SearchResults searchWithTypos(SearchQuery query, Iterable<SearchSource> sources,
   final exact = searchNow(query, sources, perNote: perNote);
   if (exact.total > 0 || query.regex || query.fuzzy || query.text.trim().length < 4) return exact;
   final near = searchNow(query.withTypos, sources, perNote: perNote);
-  return near.total == 0 ? exact : SearchResults(near.hits, near.countByNote, cutOff: near.cutOff, similar: true);
+  if (near.total > 0) return SearchResults(near.hits, near.countByNote, cutOff: near.cutOff, similar: true);
+  return _someWords(query, sources, perNote) ?? exact;
+}
+
+/// The words of a plain query, when there are several.
+List<String> _wordsOf(SearchQuery q) {
+  if (q.regex) return const [];
+  final words = {for (final w in q.text.trim().split(RegExp(r'\s+'))) if (w.isNotEmpty) q.caseSensitive ? w : w.toLowerCase()}.toList();
+  return words.length < 2 || words.length > 8 ? const [] : words;
+}
+
+/// What several words find when they are not next to each other: each word alone (with typos for the longer ones), the notes that
+/// have more of the words first (see [SearchResults.coverage]). Null if no word is found anywhere.
+SearchResults? _someWords(SearchQuery query, Iterable<SearchSource> sources, int perNote) {
+  final words = _wordsOf(query);
+  if (words.isEmpty) return null;
+  final hits = <SearchHit>[];
+  final counts = <String, int>{};
+  final coverage = <String, int>{};
+  final kept = <String, int>{};
+  var similar = false, cut = false;
+  for (final w in words) {
+    final r = searchWithTypos(SearchQuery(w, caseSensitive: query.caseSensitive, wholeWord: query.wholeWord), sources, perNote: perNote);
+    similar |= r.similar;
+    cut |= r.cutOff;
+    for (final e in r.countByNote.entries) {
+      counts[e.key] = (counts[e.key] ?? 0) + e.value;
+      coverage[e.key] = (coverage[e.key] ?? 0) + 1;
+    }
+    for (final h in r.hits) {
+      if ((kept[h.noteId] ?? 0) >= perNote) continue;
+      kept[h.noteId] = (kept[h.noteId] ?? 0) + 1;
+      hits.add(h);
+    }
+  }
+  if (counts.isEmpty) return null;
+  return SearchResults(hits, counts, cutOff: cut, similar: similar, coverage: coverage, words: words.length);
 }
 
 /// Thrown when a search took longer than it was allowed to (a regular expression that backtracks without end).
@@ -243,9 +286,9 @@ class RunningSearch {
     });
     inbox.listen((m) {
       if (done.isCompleted) return;
-      if (m is List && m.length == 4) {
+      if (m is List && m.length == 6) {
         final hits = [for (final h in m[0] as List) SearchHit._unpack((h as List).cast<Object?>())];
-        done.complete(SearchResults(hits, (m[1] as Map).cast<String, int>(), cutOff: m[2] as bool, similar: m[3] as bool));
+        done.complete(SearchResults(hits, (m[1] as Map).cast<String, int>(), cutOff: m[2] as bool, similar: m[3] as bool, coverage: (m[4] as Map).cast<String, int>(), words: m[5] as int));
       } else {
         done.completeError(StateError('The search failed.'));
       }
@@ -277,7 +320,7 @@ void _work(List<Object?> request) {
       for (final s in request[2] as List) SearchSource((s as List)[0] as String, SearchPlace.values[s[1] as int], s[3] as String, page: s[2] as int),
     ];
     final r = searchWithTypos(query, sources, perNote: request[3] as int);
-    out.send([[for (final h in r.hits) h._pack()], r.countByNote, r.cutOff, r.similar]);
+    out.send([[for (final h in r.hits) h._pack()], r.countByNote, r.cutOff, r.similar, r.coverage, r.words]);
   } catch (e) {
     out.send('$e');
   }
