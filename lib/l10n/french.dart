@@ -4501,7 +4501,6 @@ const frenchTexts = <String, String>{
   'Listen to a video or audio file': 'Écouter un fichier vidéo ou audio',
   'Stop and keep what is written': 'Arrêter et garder ce qui est écrit',
   'Listening: {done}{total}': 'Écoute : {done}{total}',
-  'The speech model is not downloaded yet. Get it in the settings.': 'Le modèle vocal n’est pas encore téléchargé. Obtenez-le dans les réglages.',
   'Could not listen to this file: {error}': 'Impossible d’écouter ce fichier : {error}',
   'No speech was found in this file.': 'Aucune parole trouvée dans ce fichier.',
   'Add a transcript to this note': 'Ajouter une transcription à cette note',

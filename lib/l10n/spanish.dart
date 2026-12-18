@@ -4501,7 +4501,6 @@ const spanishTexts = <String, String>{
   'Listen to a video or audio file': 'Escuchar un archivo de vídeo o audio',
   'Stop and keep what is written': 'Detener y conservar lo escrito',
   'Listening: {done}{total}': 'Escuchando: {done}{total}',
-  'The speech model is not downloaded yet. Get it in the settings.': 'El modelo de voz aún no está descargado. Consíguelo en los ajustes.',
   'Could not listen to this file: {error}': 'No se pudo escuchar este archivo: {error}',
   'No speech was found in this file.': 'No se encontró voz en este archivo.',
   'Add a transcript to this note': 'Añadir una transcripción a esta nota',

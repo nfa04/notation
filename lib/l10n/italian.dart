@@ -4501,7 +4501,6 @@ const italianTexts = <String, String>{
   'Listen to a video or audio file': 'Ascolta un file video o audio',
   'Stop and keep what is written': 'Ferma e tieni ciò che è scritto',
   'Listening: {done}{total}': 'In ascolto: {done}{total}',
-  'The speech model is not downloaded yet. Get it in the settings.': 'Il modello vocale non è ancora scaricato. Scaricalo nelle impostazioni.',
   'Could not listen to this file: {error}': 'Impossibile ascoltare questo file: {error}',
   'No speech was found in this file.': 'Nessun parlato trovato in questo file.',
   'Add a transcript to this note': 'Aggiungi una trascrizione a questa nota',

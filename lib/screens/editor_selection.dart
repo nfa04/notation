@@ -559,7 +559,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                     IconButton(
                       key: const ValueKey('edit-diagram'),
                       icon: const Icon(Symbols.edit_note),
-                      tooltip: tr('Edit diagram…'),
+                      tooltip: tr('Edit diagram...'),
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_editDiagram()),
                     ),
