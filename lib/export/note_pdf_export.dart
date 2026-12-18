@@ -12,10 +12,12 @@ import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../data/note_repository.dart';
 import '../editor/text_box_editing.dart';
+import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_pdf.dart';
 import '../markdown/math_images.dart';
 import '../markdown/pdf_text_fonts.dart';
+import '../models/authorship.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
 import '../models/ink_link.dart';
@@ -439,6 +441,21 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
 }
 
 
+/// What a comment says in an export, with the replies under it (who, when, what) and a last line when it was settled.
+String commentTextWithThread(String said, CommentThread? thread) {
+  if (thread == null) return said;
+  final out = StringBuffer(said);
+  for (final r in thread.replies) {
+    final who = Author.parse(r.author)?.name.trim() ?? '';
+    out.write('\n\n${who.isEmpty ? tr('Someone') : who} (${dateFormat('yMd').add_Hm().format(r.at)}): ${r.text}');
+  }
+  if (thread.resolved) {
+    final who = Author.parse(thread.resolvedBy)?.name.trim() ?? '';
+    out.write('\n\n${who.isEmpty ? tr('Resolved') : tr('Resolved by {name}', {'name': who})}');
+  }
+  return out.toString();
+}
+
 /// The comments of the note as comments of the PDF: each box of "Comment: ..." with
 /// the text it is about marked, so that any PDF viewer lists them and shows the note.
 Future<List<PdfComment>> pdfComments(ExportScene scene) async {
@@ -459,7 +476,8 @@ Future<List<PdfComment>> pdfComments(ExportScene scene) async {
     final scale = scene.pdf!.pages[entry.key].width / scene.paperWidth; // (the size of every page is known when the PDF opens)
     byBox.forEach((id, marks) {
       // "Comment: what was said": the label is not part of the comment
-      final said = boxes[id]!.controller.text.trim().replaceFirst(RegExp(r'^Comment:\s*', caseSensitive: false), '').trim();
+      final box = boxes[id]!;
+      final said = commentTextWithThread(box.controller.text.trim().replaceFirst(RegExp(r'^Comment:\s*', caseSensitive: false), '').trim(), box.style.thread);
       final color = marks.first.color;
       comments.add(PdfComment(
         page: entry.key,

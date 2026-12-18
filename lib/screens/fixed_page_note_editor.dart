@@ -145,6 +145,7 @@ import '../extensions/extension_service.dart';
 import '../extensions/note_format.dart';
 import '../extensions/pdf_text.dart';
 import 'add_to_note.dart';
+import 'transcript_import.dart';
 import 'generated_panel.dart';
 import '../ai/note_agent.dart';
 import '../ai/note_knowledge.dart';
@@ -167,6 +168,7 @@ import '../ink/ink_spelling.dart';
 import '../ink/math_marks.dart';
 import '../ink/note_ink_reader.dart';
 import '../block_editor/block_editor.dart';
+import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../lock/note_lock_service.dart';
@@ -2192,6 +2194,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   late final BoardController _boardCards = BoardController(widget.repository);
   LockMode _lockMode = LockMode.none;
 
+  /// Comments beside the page: whether the settled ones are shown, the one a reply is being written under, and the reply.
+  bool _showResolved = false;
+  String? _replyingTo;
+  final TextEditingController _replyController = TextEditingController();
+
   /// The note was encrypted and its content taken out of the database: nothing of it may be written back.
   bool _sealedAway = false;
   final ValueNotifier<int> _undoTick = ValueNotifier(0);
@@ -2780,6 +2787,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
       _titleController.dispose();
+      _replyController.dispose();
       for (var pageBoxes in _textBoxesPerPage.values) {
         for (var box in pageBoxes) {
           box.dispose();

@@ -3,6 +3,7 @@ import 'dart:collection' show ListBase;
 import 'dart:math' as math;
 
 import 'bezier.dart';
+import 'comment_thread.dart';
 import 'brush_ids.dart';
 import 'connector.dart';
 import 'gradient.dart';
@@ -11,6 +12,7 @@ import 'stroke_label.dart';
 import 'rich_text.dart';
 
 export 'brush_ids.dart';
+export 'comment_thread.dart';
 export 'study_tape.dart';
 
 /// The group of something that is in none.
@@ -594,6 +596,10 @@ class TextBoxStyle {
   final double radius;
   final Color textColor;
 
+  /// The replies under a comment and whether it is settled; null for a box that is no comment, or one nobody answered. It is kept
+  /// here, with the look, because that is what a text box already saves, syncs and takes back as one.
+  final CommentThread? thread;
+
   const TextBoxStyle({
     this.background = const Color(0xFFFFFFFF),
     this.opacity = 0.95,
@@ -601,6 +607,7 @@ class TextBoxStyle {
     this.borderWidth = 1,
     this.radius = 8,
     this.textColor = const Color(0xDD000000),
+    this.thread,
   });
 
   static const defaults = TextBoxStyle();
@@ -619,6 +626,7 @@ class TextBoxStyle {
     Color? textColor,
   }) =>
       TextBoxStyle(
+        thread: thread,
         background: background ?? this.background,
         opacity: opacity ?? this.opacity,
         borderColor: borderColor ?? this.borderColor,
@@ -627,9 +635,21 @@ class TextBoxStyle {
         textColor: textColor ?? this.textColor,
       );
 
+  /// The same look with [thread] (null, or an empty one, for none).
+  TextBoxStyle withThread(CommentThread? thread) => TextBoxStyle(
+        background: background,
+        opacity: opacity,
+        borderColor: borderColor,
+        borderWidth: borderWidth,
+        radius: radius,
+        textColor: textColor,
+        thread: thread == null || thread.isEmpty ? null : thread,
+      );
+
   @override
   bool operator ==(Object other) =>
       other is TextBoxStyle &&
+      other.thread == thread &&
       other.background == background &&
       other.opacity == opacity &&
       other.borderColor == borderColor &&
@@ -638,9 +658,10 @@ class TextBoxStyle {
       other.textColor == textColor;
 
   @override
-  int get hashCode => Object.hash(background, opacity, borderColor, borderWidth, radius, textColor);
+  int get hashCode => Object.hash(background, opacity, borderColor, borderWidth, radius, textColor, thread);
 
   Map<String, Object> toJson() => {
+        if (thread != null) 'th': thread!.toJson(),
         'bg': background.toARGB32(),
         'op': opacity,
         'bc': borderColor.toARGB32(),
@@ -661,6 +682,7 @@ class TextBoxStyle {
       borderWidth: (number('bw') ?? defaults.borderWidth).clamp(0.0, 12.0),
       radius: (number('r') ?? defaults.radius).clamp(0.0, 48.0),
       textColor: color('tc') ?? defaults.textColor,
+      thread: CommentThread.fromJson(json['th']),
     );
   }
 }

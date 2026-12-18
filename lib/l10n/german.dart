@@ -6004,4 +6004,13 @@ const germanTexts = <String, String>{
   'Not connected': 'Nicht verbunden',
   'Connected, chosen, but the cloud folder sync is off': 'Verbunden, ausgewählt, aber die Synchronisierung über den Cloud-Ordner ist aus',
   'Connected, not used': 'Verbunden, nicht in Verwendung',
+  'Reply': 'Antworten',
+  'Resolve': 'Erledigen',
+  'Reopen': 'Wieder öffnen',
+  'Resolved': 'Erledigt',
+  'Resolved by {name}': 'Erledigt von {name}',
+  'Send the reply': 'Antwort senden',
+  'Write a reply...': 'Schreibe eine Antwort...',
+  'Show {n} resolved': '{n} erledigte anzeigen',
+  'Hide resolved comments': 'Erledigte Kommentare ausblenden',
 };

@@ -31,10 +31,11 @@ Future<void> showTranscriptImport(
   List<TranscriptSource> sources = const [],
   SpeechToText? speech,
   String? addToNoteId,
+  void Function(String title, String text)? addHere,
 }) async {
   final id = await showDialog<String>(
     context: context,
-    builder: (context) => _TranscriptDialog(repository: repository, folderId: folderId, sources: sources, speech: speech, addToNoteId: addToNoteId),
+    builder: (context) => _TranscriptDialog(repository: repository, folderId: folderId, sources: sources, speech: speech, addToNoteId: addToNoteId, addHere: addHere),
   );
   if (id != null) onOpenNote(id);
 }
@@ -47,7 +48,11 @@ class _TranscriptDialog extends StatefulWidget {
 
   /// When set, the transcript is added at the end of this note instead of making a new one.
   final String? addToNoteId;
-  const _TranscriptDialog({required this.repository, required this.folderId, required this.sources, this.speech, this.addToNoteId});
+
+  /// With [addToNoteId], for a note that is open in an editor: what is made is handed over (a title and the text) instead of being
+  /// written to the store, because the editor holds the note and would write its own copy over it. The dialog then closes with null.
+  final void Function(String title, String text)? addHere;
+  const _TranscriptDialog({required this.repository, required this.folderId, required this.sources, this.speech, this.addToNoteId, this.addHere});
 
   @override
   State<_TranscriptDialog> createState() => _TranscriptDialogState();
@@ -220,6 +225,11 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
       final text = formatTranscript(Transcript(title: t.title, source: source, language: t.language, segments: t.segments), times: _times, sourceLabel: tr('Source'));
       final title = _title.text.trim().isEmpty ? tr('Transcript') : _title.text.trim();
       final existing = widget.addToNoteId;
+      if (existing != null && widget.addHere != null) {
+        widget.addHere!(title, text);
+        if (mounted) Navigator.pop(context);
+        return;
+      }
       final id = existing ?? NoteRepository.newId();
       if (existing == null) await widget.repository.createNote(title: title, folderId: widget.folderId, id: id);
       final note = await widget.repository.loadNote(id);

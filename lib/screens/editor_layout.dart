@@ -103,6 +103,21 @@ extension _EditorLayout on _FixedPageNoteEditorState {
     leave?.call();
   }
 
+  /// Whether a transcript can be added to this note from here: not to a locked note, nor while it is only shown for reading.
+  bool get _mayAddTranscript => _loaded && _lockMode == LockMode.none && !_sealedAway && !_documentController.readingView;
+
+  /// Asks for a transcript (a video's captions, a recording, dictation) and puts it at the end of the written document, as a step that can
+  /// be taken back (the note is open here: it is changed here, not in the store behind the editor's back).
+  Future<void> _addTranscript() => showTranscriptImport(
+        context,
+        repository: widget.repository,
+        onOpenNote: (_) {},
+        sources: widget.extensions?.transcriptChoices ?? const [],
+        speech: widget.speech,
+        addToNoteId: widget.noteId,
+        addHere: (title, text) => _addGenerated(text, AddTarget.document, title: title),
+      );
+
   Future<void> _remindAboutNote() => showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: widget.noteId, title: _titleController.text.trim().isEmpty ? tr('Untitled') : _titleController.text.trim());
 
   /// The buttons of the top bar, left to right: the view, undo, the mode, what can be put on the page, the page itself,
@@ -162,6 +177,14 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           visualDensity: _barDensity,
           icon: const Icon(Symbols.add_alert, size: 20),
           onPressed: _remindAboutNote,
+        ),
+      if (_mayAddTranscript)
+        IconButton(
+          key: const ValueKey('add-transcript'),
+          tooltip: tr('Add a transcript...'),
+          visualDensity: _barDensity,
+          icon: const Icon(Symbols.subtitles, size: 20),
+          onPressed: _addTranscript,
         ),
       if (widget.locks != null && _on(Feature.lock)) _lockButton(),
       ?_extensionsMenu(),

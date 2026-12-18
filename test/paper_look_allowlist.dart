@@ -22,7 +22,7 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
     'lib/screens/dashboard_view.dart': 2,
     'lib/screens/diagram_dialog.dart': 12,
     'lib/screens/document_sheet.dart': 2,
-    'lib/screens/editor_comments.dart': 2,
+    'lib/screens/editor_comments.dart': 1,
     'lib/screens/editor_connectors.dart': 1,
     'lib/screens/editor_document_files.dart': 4,
     'lib/screens/editor_duplicate.dart': 1,
