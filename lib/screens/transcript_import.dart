@@ -1,4 +1,3 @@
-import '../util/user_message.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -17,6 +16,8 @@ import '../transcript/media_source_io.dart' if (dart.library.js_interop) '../tra
 import '../transcript/transcribe_media.dart';
 import '../transcript/transcript.dart';
 import '../transcript/transcript_source.dart';
+import '../util/user_message.dart';
+import '../widgets/needs_model.dart';
 import 'note_file_actions.dart' show pickerFilter;
 
 const _largestCaptionFile = 8 * 1024 * 1024;
@@ -60,6 +61,9 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
   bool _times = true;
   bool _busy = false;
   String? _error;
+
+  /// The speech model is not on the device: a card with a Download button is shown instead of a sentence pointing at the settings.
+  bool _needsSpeech = false;
 
   /// What a source fetched (used while the pasted text is left alone), or what the pasted text makes.
   Transcript? _fetched;
@@ -134,6 +138,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
     if (picked == null || !mounted) return;
     setState(() {
       _listening = true;
+      _needsSpeech = false;
       _stopAsked = false;
       _heard = 0;
       _heardOf = null;
@@ -169,7 +174,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
     } on AudioFormatException catch (e) {
       if (mounted) setState(() => _error = tr(e.message));
     } on StateError {
-      if (mounted) setState(() => _error = tr('The speech model is not downloaded yet. Get it in the settings.'));
+      if (mounted) setState(() => _needsSpeech = true);
     } catch (e) {
       if (mounted) setState(() => _error = tr('Could not listen to this file: {error}', {'error': userMessage(e)}));
     } finally {
@@ -200,7 +205,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
     } on TranscriptSourceError catch (e) {
       if (mounted) setState(() => _error = tr(e.message));
     } catch (e) {
-      if (mounted) setState(() => _error = tr('{source} did not work: {error}', {'source': source.title, 'error': e}));
+      if (mounted) setState(() => _error = tr('{source} did not work: {error}', {'source': source.title, 'error': userMessage(e)}));
     } finally {
       if (mounted) {
         setState(() {
@@ -312,6 +317,7 @@ class _TranscriptDialogState extends State<_TranscriptDialog> {
             const SizedBox(height: 8),
             if (_parseError != null) Text.verbatim(tr(_parseError!), key: const ValueKey('transcript-problem'), style: TextStyle(color: scheme.error)),
             if (_error != null) Text.verbatim(_error!, key: const ValueKey('transcript-error'), style: TextStyle(color: scheme.error)),
+            if (_needsSpeech && widget.speech != null) NeedsModelCard(model: widget.speech!, message: tr('The speech model is needed to write down what is said in a file.')),
             if (t != null && length != null)
               Text.verbatim(
                 tr('{lines} lines, {length} long', {'lines': t.segments.length, 'length': length}) + (t.language.isEmpty ? '' : ' · ${t.language}'),

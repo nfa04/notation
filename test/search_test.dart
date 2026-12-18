@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/screens/note_actions.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/l10n/text.dart' as app;
@@ -359,6 +360,32 @@ void main() {
     await tester.tap(find.byKey(ValueKey('search-hit-$id-0')));
     expect(opened, id);
     expect(openedWith!.regex, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a search result has the same note menu as the other lists, and a long press opens it', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      id = await repo.createNote(title: 'Biology');
+      final n = (await repo.loadNote(id))!;
+      n.documentText = 'The mitochondria is the powerhouse';
+      await repo.saveNote(n);
+    });
+    await tester.pumpWidget(MaterialApp(home: SearchView(repository: repo, onOpen: (_, _, _) {}, noteActions: (changed) => NoteActions(repository: repo, onOpenNote: (_) {}, onChanged: changed))));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.enterText(find.byKey(const ValueKey('search-field')), 'powerhouse');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
+    await tester.pump();
+    expect(find.byKey(ValueKey('note-actions-$id')), findsOneWidget);
+    await tester.longPress(find.byKey(ValueKey('search-note-$id')).first);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Rename'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

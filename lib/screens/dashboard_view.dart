@@ -504,7 +504,7 @@ class _DashboardViewState extends State<DashboardView> {
       body: _withStrip(phone && !_selecting && _folders.any((f) => f.parentId == null), FutureBuilder<List<NoteSummary>>(
         future: _notes,
         builder: (context, snapshot) {
-          if (snapshot.hasError) return Center(child: Text.verbatim(tr('Could not load notes: {error}', {'error': snapshot.error})));
+          if (snapshot.hasError) return Center(child: Text.verbatim(tr('Could not load notes: {error}', {'error': userMessage(snapshot.error!)})));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator.adaptive());
           final notes = snapshot.data!;
           _shown = notes;

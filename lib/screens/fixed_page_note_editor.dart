@@ -2818,7 +2818,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       return Scaffold(
         body: Center(
           child: _loadError != null
-              ? Text.verbatim(tr('Could not open the note: {error}', {'error': _loadError}))
+              ? Text.verbatim(tr('Could not open the note: {error}', {'error': userMessage(_loadError!)}))
               : const CircularProgressIndicator.adaptive(),
         ),
       );

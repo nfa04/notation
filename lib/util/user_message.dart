@@ -34,6 +34,9 @@ String explainError(Object error) {
     if (code >= 500) return tr('The server has a problem right now. Try again later.');
     if (code >= 400) return tr('The server refused the request.');
   }
+  if (type.contains('OutOfMemory') || low.contains('out of memory') || low.contains('failed to allocate') || low.contains('std::bad_alloc')) {
+    return tr('The device ran out of memory. Close other apps, or try with less at a time.');
+  }
   if (low.contains('no space left') || low.contains('disk full') || low.contains('errno = 28')) return tr('The disk is full. Free some space and try again.');
   if (low.contains('permission denied') || low.contains('operation not permitted') || low.contains('errno = 13') || low.contains('access is denied')) {
     return tr('The app is not allowed to use that file or folder.');
