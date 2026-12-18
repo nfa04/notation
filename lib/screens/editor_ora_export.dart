@@ -5,14 +5,12 @@ part of 'fixed_page_note_editor.dart';
 /// bottom; for Krita, GIMP and other programs that paint on layers. The size is chosen as for pictures.
 extension _EditorOraExport on _FixedPageNoteEditorState {
   Future<void> _exportOra() async {
-    final pages = _picturePages;
-    final shown = pages.contains(_visiblePage().$1) ? _visiblePage().$1 : pages.first;
-    final choice = await showImageExportDialog(context, pageSize: _pictureSize(shown), pages: pages.length);
-    if (choice == null || !mounted) return;
-    await _exportOraPages(choice.preset, choice.allPages ? pages : [shown], seeThrough: choice.seeThrough);
+    final asked = await _askExport(ExportFormat.ora);
+    if (asked == null || !mounted) return;
+    await _exportOraPages(asked.choices.preset, asked.pages, seeThrough: asked.choices.seeThrough, name: asked.choices.fileName);
   }
 
-  Future<void> _exportOraPages(ImagePreset preset, List<int> pages, {required bool seeThrough}) async {
+  Future<void> _exportOraPages(ImagePreset preset, List<int> pages, {required bool seeThrough, String? name}) async {
     if (pages.isEmpty) return;
     try {
       _setLoadingPdf(true);
@@ -20,17 +18,16 @@ extension _EditorOraExport on _FixedPageNoteEditorState {
       final made = <Uint8List>[];
       for (final page in pages) {
         if (!mounted) return;
+        _exportStep(tr('Making the file with layers: page'), made.length + 1, pages.length);
         made.add(await oraPage(_exportScene(), page, preset, seeThrough: seeThrough));
       }
       if (mounted) _setLoadingPdf(false);
-      final packed = packPages(_titleController.text, pages, made, 'ora', wholeNote: _picturePages.length == 1);
+      _exportStep(tr('Saving the file'));
+      final packed = packPages(name ?? _titleController.text, pages, made, 'ora', wholeNote: _picturePages.length == 1);
       await _saveExportedFile(packed.bytes, packed.fileName, packed.extension);
+      _exportStepDone();
     } catch (e) {
-      _exportError = userMessage(e);
-      if (mounted) {
-        _setLoadingPdf(false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting pictures: {error}', {'error': userMessage(e)}))));
-      }
+      _exportFailed(e, tr('file with layers'), retry: () => unawaited(_exportOraPages(preset, pages, seeThrough: seeThrough, name: name)));
     }
   }
 }

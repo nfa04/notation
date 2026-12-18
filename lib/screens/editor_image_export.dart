@@ -10,17 +10,15 @@ extension _EditorImageExport on _FixedPageNoteEditorState {
   /// The size of page [i] in the units of the page space.
   Size _pictureSize(int i) => _exportScene().pictureSize(i);
 
-  /// Asks for a size, then makes the pictures and saves them.
+  /// Asks for the choices, then makes the pictures and saves them.
   Future<void> _exportImages() async {
-    final pages = _picturePages;
-    final shown = pages.contains(_visiblePage().$1) ? _visiblePage().$1 : pages.first;
-    final choice = await showImageExportDialog(context, pageSize: _pictureSize(shown), pages: pages.length);
-    if (choice == null || !mounted) return;
-    await _exportPictures(choice.preset, choice.allPages ? pages : [shown], seeThrough: choice.seeThrough);
+    final asked = await _askExport(ExportFormat.png);
+    if (asked == null || !mounted) return;
+    await _exportPictures(asked.choices.preset, asked.pages, seeThrough: asked.choices.seeThrough, name: asked.choices.fileName);
   }
 
-  /// Makes a picture of each of [pages] and saves them: the one picture, or a ZIP of them.
-  Future<void> _exportPictures(ImagePreset preset, List<int> pages, {required bool seeThrough}) async {
+  /// Makes a picture of each of [pages] and saves them: the one picture, or a ZIP of them. [name] is the name of the file (else the title).
+  Future<void> _exportPictures(ImagePreset preset, List<int> pages, {required bool seeThrough, String? name}) async {
     if (pages.isEmpty) return;
     try {
       _setLoadingPdf(true);
@@ -28,17 +26,16 @@ extension _EditorImageExport on _FixedPageNoteEditorState {
       final made = <Uint8List>[];
       for (final page in pages) {
         if (!mounted) return;
+        _exportStep(tr('Making pictures: page'), made.length + 1, pages.length);
         made.add(await _picturePage(page, preset, seeThrough: seeThrough));
       }
       if (mounted) _setLoadingPdf(false);
-      final packed = packPages(_titleController.text, pages, made, 'png', wholeNote: _picturePages.length == 1);
+      _exportStep(tr('Saving the pictures'));
+      final packed = packPages(name ?? _titleController.text, pages, made, 'png', wholeNote: _picturePages.length == 1);
       await _saveExportedFile(packed.bytes, packed.fileName, packed.extension);
+      _exportStepDone();
     } catch (e) {
-      _exportError = userMessage(e);
-      if (mounted) {
-        _setLoadingPdf(false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting pictures: {error}', {'error': userMessage(e)}))));
-      }
+      _exportFailed(e, tr('pictures'), retry: () => unawaited(_exportPictures(preset, pages, seeThrough: seeThrough, name: name)));
     }
   }
 

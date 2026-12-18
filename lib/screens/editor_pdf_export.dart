@@ -63,7 +63,8 @@ extension _PdfExport on _FixedPageNoteEditorState {
   NoteExportService _exportService() => NoteExportService(widget.repository);
 
   /// What the handwriting says, to be put under it in the PDF about to be made; null: nothing is (the person switched it off).
-  Future<PdfInkText?> _newInkText() async {
+  Future<PdfInkText?> _newInkText({bool? enabled}) async {
+    if (enabled == false) return null;
     // what the open note has read ahead (by block, as the export has them, also while the maths check reads by rows)
     final ahead = {for (final t in _reader.prefetcher?.toKeep().texts ?? const <({InkCluster block, String text})>[]) t.block.key: t.text};
     final reader = widget.handwriting;
@@ -75,7 +76,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
         : background == null
             ? reader.recognize
             : (List<DrawingStroke> strokes) => background.exclusive(() async => background.lookupText(strokes) ?? await reader.recognize(strokes));
-    return newInkText(widget.repository, widget.noteId, alsoKnown: ahead, read: read);
+    return newInkText(widget.repository, widget.noteId, alsoKnown: ahead, read: read, force: enabled == true);
   }
 
   /// Keeps what the export had to read, so that it is not read again (by the next export, a conversion or the search), also for the
@@ -86,7 +87,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
     await keepExportReadings(widget.repository, widget.noteId, text);
   }
 
-  Future<void> _saveExportedPdf(Uint8List bytes, PdfExportRun run, String? target) async {
+  Future<void> _saveExportedPdf(Uint8List bytes, PdfExportRun run, String? target, {String? name}) async {
     final unread = run.ink?.unread ?? 0;
     await _keepExportReadings(run.ink);
     // an automation names the file itself: no dialog, no message
@@ -96,9 +97,11 @@ extension _PdfExport on _FixedPageNoteEditorState {
     }
     final savePath = await saveWithDialog(
       dialogTitle: 'Export as PDF',
-      fileName: _isBlank
-          ? '${_titleController.text.trim().isEmpty ? 'Note' : _titleController.text.trim()}.pdf'
-          : 'Annotated_$_importedPdfName',
+      fileName: name != null
+          ? '$name.pdf'
+          : _isBlank
+              ? '${_titleController.text.trim().isEmpty ? 'Note' : _titleController.text.trim()}.pdf'
+              : 'Annotated_$_importedPdfName',
       extension: 'pdf',
       bytes: bytes,
     );
@@ -117,7 +120,17 @@ extension _PdfExport on _FixedPageNoteEditorState {
   /// Exports the note as a PDF: into the file [to] for an automation (null: the person picks one). [prepared] is called once the
   /// open editor is no longer needed (the pages are laid out): the handwriting is read and the file written after that, also when the
   /// note has been left or closed meanwhile. Gives what went wrong, or null.
-  Future<String?> _exportPdf({String? to, void Function()? prepared}) async {
+  /// Asks for the choices (which pages, whether the handwriting is put under it as text, the name), then exports.
+  Future<void> _exportPdfAsked() async {
+    final asked = await _askExport(ExportFormat.pdf);
+    if (asked == null || !mounted) return;
+    final all = _picturePages;
+    await _exportPdf(onlyPages: asked.pages.length == all.length ? null : asked.pages, handwritingText: asked.choices.handwritingText, name: asked.choices.fileName);
+  }
+
+  /// [onlyPages] (note pages counted from 0) keeps just those in the file; [handwritingText] says whether the handwriting is put under
+  /// it as text (null: as the setting says); [name] is the name of the file.
+  Future<String?> _exportPdf({String? to, void Function()? prepared, List<int>? onlyPages, bool? handwritingText, String? name}) async {
     if (_infinite) {
       // (the pages of a PDF are a fixed size; a canvas has none to cut it into)
       final error = tr('A note that is an infinite canvas cannot be exported as a PDF');
@@ -125,7 +138,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
       return error;
     }
     final run = PdfExportRun(
-      await _newInkText(),
+      await _newInkText(enabled: handwritingText),
       prepared: prepared,
       // (the spinner goes when the editor is no longer needed for an automation's export, the rest goes on unseen, else when it is done)
       laidOut: () {
@@ -134,14 +147,24 @@ extension _PdfExport on _FixedPageNoteEditorState {
     );
     try {
       _setLoadingPdf(true);
-      final bytes = await renderNotePdf(_exportScene(), run);
+      if (to == null) _exportStep(handwritingText == false ? tr('Making the PDF') : tr('Making the PDF: reading handwriting can take a while'));
+      var bytes = await renderNotePdf(_exportScene(), run);
+      if (onlyPages != null) {
+        if (to == null) _exportStep(tr('Taking out the pages'));
+        bytes = await keepPdfPages(bytes, onlyPages);
+      }
       if (mounted) _setLoadingPdf(false);
-      await _saveExportedPdf(bytes, run, to);
+      if (to == null) _exportStep(tr('Saving the PDF'));
+      await _saveExportedPdf(bytes, run, to, name: name);
+      if (to == null) _exportStepDone();
     } catch (e) {
       // (a note closed meanwhile has nobody to tell)
       if (mounted) {
-        _setLoadingPdf(false);
-        if (to == null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Error exporting PDF: {error}', {'error': userMessage(e)}))));
+        if (to != null) {
+          _setLoadingPdf(false);
+        } else {
+          _exportFailed(e, tr('PDF'), retry: () => unawaited(_exportPdf(prepared: prepared, onlyPages: onlyPages, handwritingText: handwritingText, name: name)));
+        }
       }
       return userMessage(e);
     }

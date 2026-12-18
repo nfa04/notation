@@ -476,8 +476,9 @@ Future<List<PdfComment>> pdfComments(ExportScene scene) async {
 
 /// What the handwriting says, to be put under it in the PDF about to be made; null: nothing is (the person switched it off). [alsoKnown]
 /// is what an open note has read ahead (by the key of the block), [read] reads a block that has no text yet (null: none are read).
-Future<PdfInkText?> newInkText(NoteRepository repository, String noteId, {Map<String, String> alsoKnown = const {}, Future<String> Function(List<DrawingStroke> strokes)? read}) async {
-  if (await repository.settings.get(pdfInkTextSetting) == '0') return null;
+Future<PdfInkText?> newInkText(NoteRepository repository, String noteId, {Map<String, String> alsoKnown = const {}, Future<String> Function(List<DrawingStroke> strokes)? read, bool force = false}) async {
+  // (the setting is what an export does when nothing is asked; the dialog of an export asks, and that is [force])
+  if (!force && await repository.settings.get(pdfInkTextSetting) == '0') return null;
   // what was read for the search, and what the open note has read ahead
   final known = {for (final t in await repository.text.inkTexts(noteId)) t.key: t.text, ...alsoKnown};
   return PdfInkText(known: known, read: read);
