@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/cloud_sync_service.dart';
+import 'package:notes/util/tab_visibility.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
 import 'package:notes/devicesync/sync_devices.dart';
@@ -367,6 +368,31 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 700));
       expect(f.calls, calls);
       expect(ca.lastRun, last);
+    });
+
+    test('a hidden web tab pauses the timer, and the tab showing again runs one sync', () async {
+      ca.dispose();
+      ca = cloudFor(a, sa, accountA, every: const Duration(milliseconds: 150));
+      sa.cloud = ca;
+      await ca.load();
+      await bothOn();
+      await ca.idle;
+      final f = folder(CloudSyncService.defaultFolder);
+      TabVisibility.hidden = true;
+      try {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await ca.idle;
+        final calls = f.calls;
+        final last = ca.lastRun;
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        expect(f.calls, calls, reason: 'no request while the tab is hidden');
+        expect(ca.lastRun, last);
+        TabVisibility.hidden = false;
+        ca.wake();
+        await until(() => ca.lastRun != last, reason: 'no sync when the tab showed again');
+      } finally {
+        TabVisibility.hidden = false;
+      }
     });
 
     test('off and on again at once ends on, and it runs', () async {

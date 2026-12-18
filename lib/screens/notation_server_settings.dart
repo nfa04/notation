@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -114,7 +115,7 @@ class _NotationServerSectionState extends State<NotationServerSection> {
     } on CloudFolderException catch (e) {
       done = e.message;
     } catch (e) {
-      done = tr('Could not reach the server: {error}', {'error': e});
+      done = userMessage(e);
     }
     if (!mounted) return;
     setState(() {

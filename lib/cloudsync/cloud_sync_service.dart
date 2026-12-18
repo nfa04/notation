@@ -1,4 +1,5 @@
 import '../util/user_message.dart';
+import '../util/tab_visibility.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -313,7 +314,15 @@ class CloudSyncService extends ChangeNotifier {
     if (!_on) _firstRunDone = false; // (switched on again later: a run soon)
     _timer?.cancel();
     _timer = null;
-    if (_on && !_disposed) _timer = Timer.periodic(every, (_) => unawaited(syncNow(quick: true)));
+    if (_on && !_disposed) {
+      _timer = Timer.periodic(every, (_) {
+        if (TabVisibility.hidden) {
+          _missedWhileHidden = true; // (the tab is out of sight: one run when it shows again, see wake)
+          return;
+        }
+        unawaited(syncNow(quick: true));
+      });
+    }
   }
 
   /// Something changed here while a run was on (it may have gone past that note already): another run follows.
@@ -327,8 +336,12 @@ class CloudSyncService extends ChangeNotifier {
   }
 
   /// The app came back to the front: a run if the last one was a while ago.
+  bool _missedWhileHidden = false;
+
   void wake() {
-    if (_on && (_last == null || DateTime.now().difference(_last!) > afterWake)) unawaited(syncNow(quick: true));
+    final missed = _missedWhileHidden;
+    _missedWhileHidden = false;
+    if (_on && (missed || _last == null || DateTime.now().difference(_last!) > afterWake)) unawaited(syncNow(quick: true));
   }
 
   final Set<String> _refreshing = {};

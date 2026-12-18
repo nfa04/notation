@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -302,7 +303,7 @@ class NotationServerAccount {
     try {
       r = await _call('GET', address, '/info');
     } on DioException catch (e) {
-      throw ServerException(tr('Could not reach {host}: {error}', {'host': Uri.tryParse(address)?.host ?? address, 'error': e.message ?? e.type.name}));
+      throw ServerException(tr('Could not reach {host}: {error}', {'host': Uri.tryParse(address)?.host ?? address, 'error': explainError(e)}));
     }
     final info = ServerInfo.fromJson(_ok(r));
     if (!info.isNotationServer) throw ServerException(tr('That is not a Notation Server.'));

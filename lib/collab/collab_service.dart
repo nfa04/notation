@@ -1,4 +1,5 @@
 import '../util/user_message.dart';
+import '../util/tab_visibility.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Offset;
@@ -268,7 +269,9 @@ class CollabService extends ChangeNotifier implements LiveSource {
     _background = startInbox;
     if (startInbox) {
       _inbox!.start();
-      _copyTimer = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(checkCopies()));
+      _copyTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (!TabVisibility.hidden) unawaited(checkCopies());
+      });
       unawaited(checkCopies());
     }
   }

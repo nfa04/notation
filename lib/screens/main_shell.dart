@@ -1,4 +1,5 @@
 import 'first_win_screen.dart';
+import '../util/tab_visibility.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'window_close.dart';
@@ -1165,6 +1166,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    if (kIsWeb) TabVisibility.hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     // an open locked note's encrypted copy is written now: the app may be stopped while out of sight
     if (state == AppLifecycleState.resumed) {
       _app.locks?.resumed();

@@ -1,3 +1,4 @@
+import '../util/user_message.dart';
 import 'package:dio/dio.dart';
 
 import '../l10n/language.dart';
@@ -226,7 +227,7 @@ class NotationServerAdmin implements ServerAdminApi {
         options: Options(method: method, validateStatus: (_) => true, headers: {'Authorization': 'Bearer $token'}, responseType: ResponseType.json),
       );
     } on DioException catch (e) {
-      throw ServerException(tr('Could not reach {host}: {error}', {'host': Uri.tryParse(address)?.host ?? address, 'error': e.message ?? e.type.name}));
+      throw ServerException(tr('Could not reach {host}: {error}', {'host': Uri.tryParse(address)?.host ?? address, 'error': explainError(e)}));
     }
     final s = r.statusCode ?? 0;
     if (s < 200 || s >= 300) throw adminFailure(s, r.data, retryAfter: r.headers.value('retry-after'));

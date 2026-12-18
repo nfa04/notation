@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../util/tab_visibility.dart';
+
 import 'live_marker.dart';
 import 'note_delta.dart';
 import 'replica.dart';
@@ -66,7 +68,9 @@ class HostInbox {
   /// Starts looking now and then.
   void start() {
     _timer?.cancel();
-    _timer = Timer.periodic(every, (_) => poll());
+    _timer = Timer.periodic(every, (_) {
+      if (!TabVisibility.hidden) unawaited(poll()); // (CollabService.wake looks when the tab shows again)
+    });
     unawaited(poll());
   }
 
