@@ -1081,8 +1081,10 @@ const List<String> _noteLinkIndexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
-  // the person can correct what the reader made of their handwriting: the corrected reading is kept (and travels to the other devices) with the strokes it is about
+  // the person can correct what the reader made of their handwriting: the corrected reading is kept (and travels to the other devices) with the strokes it is about.
+  // (the table is made first if a database somehow lacks it: then it has the columns already and adding them is skipped)
   81: [
+    _createInkText,
     'ALTER TABLE ink_text ADD COLUMN corrected INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE ink_text ADD COLUMN ids TEXT',
   ],

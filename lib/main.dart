@@ -89,6 +89,8 @@ import 'nativeshare/onedrive_shares.dart';
 import 'events/event_sources.dart';
 import 'ink/handwriting_service.dart';
 import 'ink/glm_ocr_service.dart';
+import 'ink/hand_synth.dart' show HandProfile;
+import 'screens/hand_calibration_screen.dart' show currentHandProfile;
 import 'ink/ink_training.dart' show RepositoryGlmTrainingPairs;
 import 'ink/glm_word_bias.dart';
 import 'ink/paddle_vl_service.dart';
@@ -344,11 +346,14 @@ Future<void> _start() async {
     },
   );
   final ocr = OcrService(settings.get, settings.set);
-  // (the corrected lines for training the reader on the person's hand come from the correction screens' storage; none until it is there)
+  // (the corrected lines for training the reader on the person's hand: the readings the person corrected)
   final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set, trainingPairs: RepositoryGlmTrainingPairs(repository.text));
   // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
   // and the common words of the languages they turned on
   handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
+  // the person's hand for "Write in my hand" (the editor's button follows it; the calibration sheet sets it anew), read once here and not
+  // from the editor's build, where the read would queue the note's saves behind it
+  unawaited(settings.get(HandProfile.settingsKey).then((t) => currentHandProfile.value = HandProfile.fromJsonText(t), onError: (Object _) {}));
   final subject = SubjectService();
   final events = EventBus();
   final extensions = ExtensionService(settings.get, settings.set, bus: events, addTask: (title, due) async {
