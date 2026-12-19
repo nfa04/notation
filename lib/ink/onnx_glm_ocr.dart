@@ -11,6 +11,7 @@ import '../llm/onnx_qwen.dart' show onnxThreads;
 import '../llm/onnx_session.dart';
 import '../llm/token_picker.dart';
 import '../llm/warm_session.dart';
+import 'glm_adapter.dart';
 import 'glm_ocr.dart';
 import 'glm_word_bias.dart';
 import 'paddle_vl.dart' show withoutLoop;
@@ -51,8 +52,42 @@ class GlmOnnxReader with WidgetsBindingObserver {
   bool _observing = false;
   Future<void> _turn = Future.value();
 
+  /// The person's adapter the language model reads with ([useAdapter]); null: none, the model as published.
+  GlmAdapter? _adapter;
+
+  /// The `lora.*` inputs made of [_adapter] (or of zeros) for the open language model, and which adapter they are of: made once and given
+  /// at every step, let go of when the adapter or the session changes. Null when the graph has no such inputs (the published text.onnx).
+  GlmLoraValues? _lora;
+  Object? _loraOf;
+  bool _graphHasLora = false;
+
   /// Low priority: the reading goes on in the background while the person writes, and takes only the time the screen leaves over.
   OrtSessionOptions _options() => OrtSessionOptions(intraOpNumThreads: onnxThreads, interOpNumThreads: 1, useArena: false, lowPriority: true);
+
+  /// Reads with [adapter] from the next reading on (null: without one). Takes effect when the language model is next used; the values made
+  /// of the one before are let go of then. A language model without the `lora.*` inputs ignores it ([takesAdapter] says).
+  void useAdapter(GlmAdapter? adapter) {
+    if (identical(adapter, _adapter)) return;
+    _adapter = adapter;
+  }
+
+  /// Whether the open language model has the inputs of an adapter (false too while it is not open).
+  bool get takesAdapter => _language != null && _graphHasLora;
+
+  /// The `lora.*` inputs for [session] (null if its graph has none), made again only when the adapter or the session is another.
+  Future<Map<String, OrtValue>?> _loraInputs(OrtSession session) async {
+    _graphHasLora = session.inputNames.contains(GlmLoraMatrix.probe);
+    if (!_graphHasLora) return null;
+    final want = _adapter ?? #zeros;
+    if (_lora == null || _loraOf != want) {
+      final old = _lora;
+      _lora = null;
+      await old?.dispose();
+      _lora = _adapter == null ? await GlmLoraValues.zeros() : await _adapter!.toOrtValues();
+      _loraOf = want;
+    }
+    return _lora!.inputs;
+  }
 
   /// The token ids of each of [pictures]. One call at a time: the sessions are shared.
   Future<List<List<int>>> read(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, {int maxTokens = 80}) async =>
@@ -103,9 +138,10 @@ class GlmOnnxReader with WidgetsBindingObserver {
       final table = _table ??= await GlmEmbeddings.open(embeddingsPath);
       final language = _language ??= await openOnnxSession(textPath, options: _options(), accelerate: false);
       final picker = _picker ??= await TokenPicker.open();
+      final lora = await _loraInputs(language);
       return [
         for (var i = 0; i < pictures.length; i++)
-          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias).then((r) {
+          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias, lora).then((r) {
             final tokens = withoutLoop(r.tokens);
             return (tokens: tokens, confidence: r.confidence, logProbs: r.logProbs.sublist(0, tokens.length));
           }),
@@ -157,6 +193,15 @@ class GlmOnnxReader with WidgetsBindingObserver {
     return _vision = made;
   }
 
+  /// What the vision network makes of each of [pictures]: one row of [glmHidden] numbers for every 2 x 2 patches (the vectors that stand
+  /// in the places of the picture in the prompt), as the reading uses them. For training, which needs them again and again for the same
+  /// picture and so keeps them. Waits for the reading going on; the networks are let go of after [keepOpen] like after a reading.
+  Future<List<Float32List>> see(String visionPath, List<GlmPicture> pictures) {
+    final result = _turn.then((_) => withVision(visionPath, (vision) => _seeAll(vision, pictures)));
+    _turn = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
   /// Runs [body] with the vision network at [visionPath] (the very session the readings use: making a plan for a size is done in it, while
   /// the readings go on, on the processor for that size). It does not wait for the reading going on, and holds the networks open while it
   /// runs; afterwards they are let go of after [keepOpen] like after a reading.
@@ -202,6 +247,11 @@ class GlmOnnxReader with WidgetsBindingObserver {
     _language = null;
     _picker = null;
     _table = null;
+    final lora = _lora;
+    _lora = null;
+    _loraOf = null;
+    _graphHasLora = false;
+    await lora?.dispose();
     await language?.close();
     await table?.close();
     await picker?.close();
@@ -303,7 +353,7 @@ Future<Float32List> _see(WarmSession vision, GlmPicture p) async {
 /// The language model's turn: the cache stays on the native side; its first position is one of zeros that the mask hides (the graph
 /// wants a cache with something in it), and the model is given the position of every token itself (the picture's tokens have
 /// three: time, row and column).
-Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias) async {
+Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias, [Map<String, OrtValue>? lora]) async {
   Future<T> timed<T>(String what, Future<T> Function() f) async {
     final watch = Stopwatch()..start();
     try {
@@ -327,7 +377,7 @@ Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture pic
     // (made together: each is a call to the plugin, and they need not wait for one another)
     final made = await timed('step.inputs', () => Future.wait([OrtValue.fromList(embeddings, [1, count, glmHidden]), int64Value(where, [3, 1, count]), int64Value(mask, [1, mask.length])]));
     final input = made[0], position = made[1], attention = made[2];
-    final out = await timed(count == 1 ? 'step.run' : 'prompt.run', () => session.run({'inputs_embeds': input, 'position_ids': position, 'attention_mask': attention, ...cache}));
+    final out = await timed(count == 1 ? 'step.run' : 'prompt.run', () => session.run({'inputs_embeds': input, 'position_ids': position, 'attention_mask': attention, ...cache, ...?lora}));
     mask.addAll(List.filled(count, 1));
     for (final v in [input, position, attention, ...held]) {
       letGo.add(v.dispose());

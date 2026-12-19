@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../llm/model_files.dart';
 import '../models/brush.dart';
 import '../models/canvas_models.dart';
+import 'glm_adapter_trainer.dart';
 import 'glm_ocr_service.dart';
 import 'ink_grouping.dart';
 import 'ink_recognizer.dart';
@@ -44,13 +45,30 @@ class HandwritingService extends InkRecognizer {
     Future<String?> Function(String key)? readSetting,
     Future<void> Function(String key, String value)? writeSetting,
     Future<bool> Function()? prefersFp16,
+    this.trainingPairs,
+    GlmAdapterTrainer? trainer,
   })  : glm = glm ?? GlmOcrService(),
+        _trainer = trainer,
         _prefersFp16 = prefersFp16,
         _readSetting = readSetting,
         _writeSetting = writeSetting {
     this.glm.addListener(notifyListeners);
     paddle?.addListener(notifyListeners);
   }
+
+  /// The lines the person corrected, which the reader can learn from (see [GlmAdapterTrainer]); null: no training is offered.
+  final GlmTrainingPairs? trainingPairs;
+  GlmAdapterTrainer? _trainer;
+
+  /// The training of the person's adapter (made when first asked for); null when there is no source of corrected lines.
+  GlmAdapterTrainer? get trainer {
+    final pairs = trainingPairs;
+    if (_trainer == null && pairs != null) _trainer = GlmAdapterTrainer.forService(glm, pairs, quality: () async => _quality);
+    return _trainer;
+  }
+
+  /// How many corrected lines there are to train on (without the synthetic ones and those without text or ink).
+  Future<int> trainingLines() async => [for (final x in await (trainingPairs?.pairs() ?? Future.value(const <GlmTrainingPair>[]))) if (x.usable) x].length;
 
   HandwritingReader _reader = HandwritingReader.glm;
   HandwritingReader get reader => _reader;

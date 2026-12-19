@@ -81,6 +81,7 @@ import '../profile/user_profile.dart';
 import '../llm/llm_service.dart';
 import '../style/app_theme.dart';
 import 'phone_nav_settings.dart';
+import '../ink/glm_adapter_trainer.dart';
 import '../style/platform_look.dart';
 import '../style/touch_size.dart';
 import '../style/color_names.dart';
@@ -774,6 +775,62 @@ String _tellerWeightsLabel(TellerWeights w) => switch (w) {
       TellerWeights.full => tr('Full ({mb} MB)', {'mb': w.megabytes}),
     };
 
+/// "Train on my corrections": the reader learns the person's hand from the lines they corrected (see [GlmAdapterTrainer]). Only where
+/// the device has the memory for it; the count of lines and the progress are shown here, the work runs in the background while charging.
+class _TrainOnCorrections extends StatefulWidget {
+  final HandwritingService service;
+  const _TrainOnCorrections({required this.service});
+
+  @override
+  State<_TrainOnCorrections> createState() => _TrainOnCorrectionsState();
+}
+
+class _TrainOnCorrectionsState extends State<_TrainOnCorrections> {
+  late final Future<({bool can, int lines})> _facts = () async {
+    final trainer = widget.service.trainer!;
+    if (!await trainer.canTrainHere()) return (can: false, lines: 0);
+    return (can: true, lines: await widget.service.trainingLines());
+  }();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<({bool can, int lines})>(
+        future: _facts,
+        builder: (context, snapshot) {
+          final facts = snapshot.data;
+          if (facts == null || !facts.can) return const SizedBox.shrink();
+          final trainer = widget.service.trainer!;
+          return ValueListenableBuilder<GlmTrainProgress>(
+            valueListenable: trainer.progress,
+            builder: (context, p, _) {
+              final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13);
+              final status = switch (p.state) {
+                GlmTrainState.preparing => tr('Looking at your lines: {done} of {total}', {'done': p.prepared, 'total': p.lines}),
+                GlmTrainState.training => tr('Step {step} of {total}, pass {pass} of {passes}', {'step': p.step, 'total': p.totalSteps, 'pass': p.pass, 'passes': p.passes}),
+                GlmTrainState.finished => tr('Done: the reader now uses what it learnt.'),
+                GlmTrainState.paused || GlmTrainState.stopped => tr('Stopped at step {step} of {total}; it goes on from there.', {'step': p.step, 'total': p.totalSteps}),
+                GlmTrainState.noLines => tr('There are no corrected lines yet.'),
+                GlmTrainState.failed => tr('Training stopped: {error}', {'error': p.error ?? ''}),
+                GlmTrainState.idle => null,
+              };
+              return ListTile(
+                key: const ValueKey('handwriting-train'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr('Train on my corrections')),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(tr('{n} corrected lines. The reader learns your handwriting from them; this runs in the background while the device is charging, and your lines stay on this device.', {'n': facts.lines})),
+                  if (status != null) Text(status, style: muted),
+                  if (p.state == GlmTrainState.training && p.totalSteps > 0) Padding(padding: const EdgeInsets.only(top: 6), child: LinearProgressIndicator(value: p.step / p.totalSteps)),
+                ]),
+                trailing: p.running
+                    ? TextButton(key: const ValueKey('handwriting-train-stop'), onPressed: trainer.cancel, child: Text(tr('Stop')))
+                    : TextButton(key: const ValueKey('handwriting-train-start'), onPressed: facts.lines == 0 ? null : () => trainer.start(), child: Text(tr('Train now'))),
+              );
+            },
+          );
+        },
+      );
+}
+
 class _HandwritingSettings extends StatelessWidget {
   final HandwritingService service;
   final NoteRepository? repository;
@@ -890,6 +947,7 @@ class _HandwritingSettings extends StatelessWidget {
                   value: service.wordBias,
                   onChanged: service.setWordBias,
                 ),
+                if (service.trainer != null) _TrainOnCorrections(service: service),
                 const SizedBox(height: 12),
                 Text(tr('Size of the model'), style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),

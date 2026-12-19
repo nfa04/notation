@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List;
 
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../llm/model_files.dart';
 import '../llm/warm_session.dart' show WarmSession;
 import '../llm/onnx_session.dart' show onnxAccelerationEnabled, onnxAccelerationVersion, onnxCheckedForFp16, onnxPinsSizes, onnxPrefersFp16Files, padPicturesNow;
 import '../models/canvas_models.dart';
+import 'glm_adapter.dart';
 import 'glm_ocr.dart';
 import 'glm_word_bias.dart';
 import 'ink_grouping.dart';
@@ -226,6 +228,65 @@ class GlmOcrService extends ModelFilesService {
     }();
   }
 
+  /// The person's adapter (see [GlmAdapter]) is `adapter.bin` in the model's folder. The reader looks at the file before each reading and
+  /// takes the new one when it changed (what [adapterChanged] makes sure of at once), so a training that wrote it needs no more than that.
+  /// What it holds must be part of whatever is kept of a reading that should not be mixed with another's: [adapterTag].
+  String? _adapterStamp;
+  int _adapterSteps = 0;
+
+  /// How many training steps the adapter in use has (0: none). A reading cache that wants to tell readings with and without an adapter
+  /// (or with another one) apart takes this into its key.
+  int get adapterSteps => _adapterSteps;
+
+  /// `none`, or `lora<steps>` of the adapter in use: for a cache key.
+  String get adapterTag => _adapterSteps == 0 ? 'none' : 'lora$_adapterSteps';
+
+  /// The adapter file was written or removed: it is read again before the next reading.
+  void adapterChanged() => _adapterStamp = null;
+
+  Future<void> _syncAdapter() async {
+    try {
+      final file = await this.file(glmAdapterFile);
+      final stamp = await file.exists() ? '${(await file.lastModified()).microsecondsSinceEpoch}:${await file.length()}' : 'none';
+      if (stamp == _adapterStamp) return;
+      final adapter = stamp == 'none' ? null : await GlmAdapter.read(file.parent);
+      _onnx.useAdapter(adapter);
+      _adapterSteps = adapter?.steps ?? 0;
+      _adapterStamp = stamp;
+    } catch (e) {
+      debugPrint('glm: adapter not used ($e)');
+    }
+  }
+
+  /// The picture of [strokes] as the reader would be given it (the same drawing and size as a reading uses: a training example must look
+  /// to the network like what it is asked to read).
+  Future<GlmPicture> pictureOf(List<DrawingStroke> strokes, {GlmQuality quality = GlmQuality.standard}) async => (await _pictures([strokes], quality)).single;
+
+  Future<List<GlmPicture>> _pictures(List<List<DrawingStroke>> lines, GlmQuality quality) async {
+    // (CoreML runs the 16-bit vision file one picture width at a time and keeps each on disk: three widths only, see glmCoreMlWidths)
+    final coreMl = onnxCheckedForFp16(visionFile) && await onnxPinsSizes(visionFile);
+    final pad = await padPicturesNow();
+    return [for (final line in lines) await renderInkForGlmOcr(line, rows: quality.rows, pad: pad, padTo: coreMl ? glmCoreMlWidths : null)];
+  }
+
+  /// What the vision network makes of [pictures] (see [GlmOnnxReader.see]): the vectors of the prompt's picture places.
+  Future<List<Float32List>> featuresOf(List<GlmPicture> pictures) async {
+    if (!installed) throw StateError('The handwriting model is not installed.');
+    return whileInUse(() async {
+      if (!_onnx.isOpen) await reserveMemory();
+      return _onnx.see((await file(visionFile)).path, pictures);
+    });
+  }
+
+  /// Tells the training which model the features it keeps are of: the published checksum of the vision file, or its size when the files are
+  /// from another place.
+  Future<String> visionTag() async {
+    final known = checksums[visionFile];
+    if (known != null) return known.substring(0, 16);
+    final f = await file(visionFile);
+    return await f.exists() ? 'size${await f.length()}' : 'none';
+  }
+
   @override
   bool get loadedInMemory => _onnx.isOpen;
 
@@ -258,14 +319,12 @@ class GlmOcrService extends ModelFilesService {
   /// [readLines], with the words of each that the model was unsure of (see [unsureBelow]).
   Future<List<({String text, List<String> unsure})>> readLinesScored(List<List<DrawingStroke>> lines, {GlmQuality quality = GlmQuality.standard}) async {
     if (!installed) throw StateError('The handwriting model is not installed.');
-    // (CoreML runs the 16-bit vision file one picture width at a time and keeps each on disk: three widths only, see glmCoreMlWidths)
-    final coreMl = onnxCheckedForFp16(visionFile) && await onnxPinsSizes(visionFile);
-    final pad = await padPicturesNow();
-    final pictures = [for (final line in lines) await renderInkForGlmOcr(line, rows: quality.rows, pad: pad, padTo: coreMl ? glmCoreMlWidths : null)];
+    final pictures = await _pictures(lines, quality);
     final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     final bias = await _wordBias(vocabulary);
     final tokens = await whileInUse(() async {
       if (!_onnx.isOpen) await reserveMemory();
+      await _syncAdapter();
       return _read(
         (await file(visionFile)).path,
         (await file('text.onnx')).path,
