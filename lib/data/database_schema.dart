@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 81;
+const int schemaVersion = 82;
 
 const List<String> createStatements = [
   _createFolders,
@@ -778,6 +778,8 @@ const String _createInkText = '''
     right       REAL NOT NULL,
     bottom      REAL NOT NULL,
     unsure      TEXT,                  -- the words of [text] the reader was unsure of, separated by spaces
+    corrected   INTEGER NOT NULL DEFAULT 0, -- 1: the person corrected the reading ([text] is what they say it says; a machine reading does not replace it)
+    ids         TEXT,                  -- the ids of the strokes of the block, comma-separated, kept with a correction (to train the reader on it)
     PRIMARY KEY (note_id, key)
   )
   ''';
@@ -1079,6 +1081,11 @@ const List<String> _noteLinkIndexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // the person can correct what the reader made of their handwriting: the corrected reading is kept (and travels to the other devices) with the strokes it is about
+  81: [
+    'ALTER TABLE ink_text ADD COLUMN corrected INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE ink_text ADD COLUMN ids TEXT',
+  ],
   // key derivation parameters for note locks (Argon2id / PBKDF2)
   80: [_createNoteLocks, 'ALTER TABLE note_locks ADD COLUMN kdf TEXT'],
   // FTS5 search index and materialized note links

@@ -52,6 +52,9 @@ class NoteInkReader {
   /// What was kept of the readings of the note: the text of blocks (by the key of the block of strokes) and the other readings.
   final Future<({Map<String, String> texts, Map<String, String> unsure, List<InkRead> reads})> Function(String noteId) loadSaved;
 
+  /// The texts among those of [loadSaved] that the person corrected: the key of the block to the ids of its strokes (null: none are kept).
+  final Future<Map<String, String>> Function(String noteId)? loadCorrected;
+
   /// Whether this device reads the writing in the background. False for a guest of a live session: the host reads, and what it read
   /// arrives by [takeShared].
   final bool Function() readsHere;
@@ -84,6 +87,7 @@ class NoteInkReader {
     required this.saveIndex,
     required this.saveReads,
     required this.loadSaved,
+    this.loadCorrected,
     required this.onProgress,
     this.readsHere = _always,
     this.checkReadsHere = _always,
@@ -183,13 +187,16 @@ class NoteInkReader {
       // (the prefetcher is there from now on, so that a conversion that is asked for is remembered too)
       final reader = _ensure();
       final saved = await loadSaved(noteId);
+      final corrected = await loadCorrected?.call(noteId) ?? const <String, String>{};
       if (!isOpen()) return;
       _keptTexts.addAll(saved.texts);
+      _keptFixed.addAll(corrected.keys);
       _keptUnsure.addAll(saved.unsure);
       _keptReads = _signature(saved.reads);
       reader.seed(
         texts: saved.texts,
         unsure: saved.unsure,
+        corrected: corrected,
         formulas: {for (final r in saved.reads) if (r.ids.isEmpty && r.latex != null) r.key: r.latex!},
         picked: {for (final r in saved.reads) if (r.ids.isNotEmpty) r.key: (ids: r.ids.split(',').toSet(), text: r.text, latex: r.latex)},
       );
@@ -207,6 +214,9 @@ class NoteInkReader {
   /// The words of those texts that the reader was unsure of (by block key).
   final Map<String, String> _keptUnsure = {};
   String _keptReads = '';
+
+  /// The keys of the blocks whose corrected text is in the database.
+  final Set<String> _keptFixed = {};
 
   static String _signature(Iterable<InkRead> reads) => (reads.map((r) => '${r.key}\u0000${r.ids}\u0000${r.text}\u0000${r.latex}\u0000${r.place}').toList()..sort()).join('\u0001');
 
@@ -238,9 +248,14 @@ class NoteInkReader {
         texts.entries.every((e) => _keptTexts[e.key] == e.value && (keep.unsure[e.key] ?? '') == (_keptUnsure[e.key] ?? '')) &&
         keep.texts.every((t) => _keptBounds[t.block.key] == t.block.bounds); // (a moved block keeps its text, not its place)
     final signature = _signature(reads);
+    final fixedNow = keep.corrected.keys.toSet();
+    final sameFixed = fixedNow.length == _keptFixed.length && fixedNow.containsAll(_keptFixed);
     try {
-      if (!sameTexts) {
-        await saveIndex(noteId, [for (final t in keep.texts) InkText(key: t.block.key, page: t.block.page, text: t.text, bounds: t.block.bounds, unsure: keep.unsure[t.block.key] ?? '')], keep.blocks);
+      if (!sameTexts || !sameFixed) {
+        await saveIndex(noteId, [for (final t in keep.texts) InkText(key: t.block.key, page: t.block.page, text: t.text, bounds: t.block.bounds, unsure: keep.unsure[t.block.key] ?? '', corrected: keep.corrected.containsKey(t.block.key), ids: keep.corrected[t.block.key] ?? '')], keep.blocks);
+        _keptFixed
+          ..clear()
+          ..addAll(fixedNow);
         _keptBounds
           ..clear()
           ..addAll({for (final t in keep.texts) t.block.key: t.block.bounds});

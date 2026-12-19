@@ -5,8 +5,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../search/search_query.dart';
 import 'ink_read.dart';
+import 'repo_changes.dart';
 
 export 'ink_read.dart';
+
+/// A reading of handwriting the person corrected, for training (see [NoteTextRepository.inkTrainingPairs]).
+typedef InkTrainingPair = ({String key, String noteId, List<String> strokeIds, String text});
 
 /// The words of notes as the search and the AI read them: titles, documents, text boxes, the text of PDF pages and of handwriting.
 /// Locked notes are never in it.
@@ -281,46 +285,115 @@ class NoteTextRepository {
             text: r['text'] as String,
             bounds: Rect.fromLTRB((r['left'] as num).toDouble(), (r['top'] as num).toDouble(), (r['right'] as num).toDouble(), (r['bottom'] as num).toDouble()),
             unsure: (r['unsure'] as String?) ?? '',
+            corrected: (r['corrected'] as num? ?? 0) != 0,
+            ids: (r['ids'] as String?) ?? '',
           ),
       ];
 
-  /// Keeps what was read of the handwriting of [noteId]: [read] are added or replaced, and what is not among [alive] (the keys of
-  /// the blocks of strokes the note has now) is dropped, as its strokes are gone or have changed.
-  Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
-    await _saveInkText(noteId, read, alive);
-    indexVersion++;
-    _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
+  /// The readings of handwriting the person corrected, as pairs to train the reader on their handwriting: the key of the block, its note,
+  /// the ids of its strokes (to draw the writing again, see `inkTrainingSamples`) and what they say it says. Left out: notes in the trash
+  /// and locked notes (a locked note keeps nothing readable in the open), a correction with no text (the person emptied it: it is no
+  /// writing), one that is only a formula (a formula reader's business, not this reader's) and one whose strokes are not known.
+  Future<List<InkTrainingPair>> inkTrainingPairs() async {
+    final rows = await _db.query('ink_text',
+        columns: ['note_id', 'key', 'ids', 'text'],
+        where: "corrected = 1 AND ids IS NOT NULL AND ids != '' AND text != '' AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL AND lock_mode = 0)",
+        orderBy: 'note_id, page_index, top, left');
+    return [
+      for (final r in rows)
+        if (!_onlyFormulas(r['text'] as String)) (key: r['key'] as String, noteId: r['note_id'] as String, strokeIds: (r['ids'] as String).split(',').where((i) => i.isNotEmpty).toList(), text: (r['text'] as String).trim()),
+    ];
   }
 
-  /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed).
+  /// Whether [text] says nothing but formulas in dollar signs (see `onlyMaths` of the prefetcher: this is the same test).
+  static bool _onlyFormulas(String text) {
+    final t = text.trim();
+    if (!t.contains(r'$')) return false;
+    return !t.replaceAll(RegExp(r'\$\$[^$]+\$\$|\$[^$]+\$'), '').contains(RegExp(r'[\p{L}\p{N}$]', unicode: true));
+  }
+
+  /// The rows of the strokes of [noteId] with the ids [ids] (their `uid`), as they are stored: colour, width, points, pressure, brush.
+  /// Nothing for a locked note.
+  Future<List<Map<String, Object?>>> inkStrokeRows(String noteId, Iterable<String> ids) async {
+    final want = ids.toSet();
+    if (want.isEmpty) return const [];
+    final live = await _db.query('notes', columns: ['id'], where: 'id = ? AND lock_mode = 0', whereArgs: [noteId]);
+    if (live.isEmpty) return const [];
+    final out = <Map<String, Object?>>[];
+    final list = want.toList();
+    for (var i = 0; i < list.length; i += 400) {
+      final part = list.skip(i).take(400).toList();
+      out.addAll(await _db.query('strokes',
+          columns: ['uid', 'page_index', 'color', 'width', 'points', 'pressure', 'brush'], where: 'note_id = ? AND uid IN (${List.filled(part.length, '?').join(',')})', whereArgs: [noteId, ...part], orderBy: 'id'));
+    }
+    return out;
+  }
+
+  /// Keeps what was read of the handwriting of [noteId]: [read] are added or replaced, and what is not among [alive] (the keys of
+  /// the blocks of strokes the note has now) is dropped, as its strokes are gone or have changed.
+  ///
+  /// A reading the person corrected ([InkText.corrected]) is an edit of the note: its version moves on, so that the sync takes the
+  /// correction to the other devices (a machine reading is not: every device can make its own).
+  Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
+    final fixed = await _db.transaction((txn) async {
+      final changed = await _writeInkText(txn, noteId, read, alive);
+      if (changed) {
+        final rows = await txn.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
+        if (rows.isNotEmpty) {
+          final now = DateTime.now().millisecondsSinceEpoch, was = rows.single['updated_at'] as int;
+          await txn.update('notes', {'updated_at': now > was ? now : was + 1}, where: 'id = ?', whereArgs: [noteId]);
+        }
+      }
+      return changed;
+    });
+    indexVersion++;
+    _noteTextVersions[noteId] = textVersionOf(noteId) + 1;
+    if (fixed) RepoChanges.shared.announce(RepoKind.note, [noteId]);
+  }
+
+  /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed). The
+  /// version of the note is not moved: this is what the sync and the opening of a file put in.
   Future<void> saveInkTextIn(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) => _writeInkText(txn, noteId, read, alive);
 
-  Future<void> _saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) => _db.transaction((txn) => _writeInkText(txn, noteId, read, alive));
-
-  Future<void> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) async {
-        final batch = txn.batch();
-        for (final r in await txn.query('ink_text', columns: ['key'], where: 'note_id = ?', whereArgs: [noteId])) {
-          if (!alive.contains(r['key'])) batch.delete('ink_text', where: 'note_id = ? AND key = ?', whereArgs: [noteId, r['key']]);
-        }
-        for (final t in read) {
-          batch.insert(
-            'ink_text',
-            {
-              'note_id': noteId,
-              'key': t.key,
-              'page_index': t.page,
-              'text': t.text,
-              'left': t.bounds.left,
-              'top': t.bounds.top,
-              'right': t.bounds.right,
-              'bottom': t.bounds.bottom,
-              'unsure': t.unsure.isEmpty ? null : t.unsure,
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
-        }
-        await batch.commit(noResult: true);
-        await reindexNoteFts(txn, noteId);
+  /// Writes [read]; says whether a correction by the person was added or changed. A correction is never replaced by a machine reading
+  /// of the same strokes (whichever device it came from), and a correction replaces any reading.
+  Future<bool> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) async {
+    final batch = txn.batch();
+    final have = <String, ({bool corrected, String text})>{};
+    for (final r in await txn.query('ink_text', columns: ['key', 'text', 'corrected'], where: 'note_id = ?', whereArgs: [noteId])) {
+      final key = r['key'] as String;
+      if (!alive.contains(key)) {
+        batch.delete('ink_text', where: 'note_id = ? AND key = ?', whereArgs: [noteId, key]);
+      } else {
+        have[key] = (corrected: (r['corrected'] as num? ?? 0) != 0, text: r['text'] as String);
+      }
+    }
+    var fixed = false;
+    for (final t in read) {
+      final was = have[t.key];
+      if (was != null && was.corrected && !t.corrected) continue; // (a machine reading does not undo what the person said)
+      if (t.corrected && (was == null || !was.corrected || was.text != t.text)) fixed = true;
+      batch.insert(
+        'ink_text',
+        {
+          'note_id': noteId,
+          'key': t.key,
+          'page_index': t.page,
+          'text': t.text,
+          'left': t.bounds.left,
+          'top': t.bounds.top,
+          'right': t.bounds.right,
+          'bottom': t.bounds.bottom,
+          'unsure': t.unsure.isEmpty ? null : t.unsure,
+          'corrected': t.corrected ? 1 : 0,
+          'ids': t.corrected && t.ids.isNotEmpty ? t.ids : null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+    await reindexNoteFts(txn, noteId);
+    return fixed;
   }
 
   /// What was read of the handwriting of [noteId] that is not for the search (see `ink_reads`): formulas, and conversions of

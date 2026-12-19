@@ -110,7 +110,15 @@ class InkText {
 
   /// The words of [text] the reader was unsure of, separated by spaces (empty: none, or not known).
   final String unsure;
-  const InkText({required this.key, required this.page, required this.text, required this.bounds, this.unsure = ''});
+
+  /// Whether the person corrected the reading ([text] is what they say the writing says, not what the reader made of it): it is kept
+  /// until the strokes change, wins over a machine reading of the same strokes on any device, and is a pair to train the reader on.
+  final bool corrected;
+
+  /// The ids of the strokes of the block, comma-separated, kept with a correction so that the writing can be drawn again to train the
+  /// reader (empty: not known, or not a correction).
+  final String ids;
+  const InkText({required this.key, required this.page, required this.text, required this.bounds, this.unsure = '', this.corrected = false, this.ids = ''});
 }
 
 /// A piece of text of a note to look in.

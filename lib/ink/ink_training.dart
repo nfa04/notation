@@ -1,0 +1,60 @@
+import 'dart:typed_data';
+import 'dart:ui' show Color;
+
+import '../data/note_text_repository.dart' show InkTrainingPair, NoteTextRepository;
+import '../data/point_codec.dart';
+import '../models/brush.dart';
+import '../models/canvas_models.dart';
+import '../util/whole_number.dart';
+import 'glm_ocr.dart' show GlmPicture;
+import 'ink_grouping.dart';
+import 'ink_image.dart' show renderInkForGlmOcr;
+
+/// One picture the handwriting reader gets, with the text the person says it shows: what the reader is trained on.
+typedef InkTrainingSample = ({GlmPicture picture, String text});
+
+/// The strokes of [pair] as they are stored (see [NoteTextRepository.inkStrokeRows]): only what the reader's picture is made of (the
+/// points and the line's width, colour and brush). Empty when the note is locked or the strokes are gone (the pair is out of date).
+Future<List<DrawingStroke>> strokesOfTrainingPair(NoteTextRepository text, InkTrainingPair pair) async {
+  final rows = await text.inkStrokeRows(pair.noteId, pair.strokeIds);
+  return [
+    for (final r in rows)
+      DrawingStroke(
+        id: r['uid'] as String?,
+        color: Color(wholeNumber(r['color'])),
+        width: realNumber(r['width']),
+        points: decodePoints(r['points'] as Uint8List),
+        brush: (r['brush'] as String?) ?? penBrushId,
+      ),
+  ];
+}
+
+/// The pictures of [pair] the reader is trained with, each with its text, drawn exactly as the reader draws what it reads
+/// ([renderInkForGlmOcr], the same lines [groupIntoLines] finds in it). The text has one line for each line of writing: each line of the
+/// text goes with the picture of its line. A text of one line goes with the picture of all the strokes (the person may have corrected a
+/// block that was cut into lines wrongly). A text whose lines are not as many as the lines of the writing cannot be told apart and gives
+/// nothing: the pair is of no use then.
+///
+/// The reader cuts a line wider than [GlmOcrService.widestPiece] times its height into pieces and reads each; here a line is always one
+/// picture (drawn smaller when it is very wide), since the text of a piece is not known. [rows], [pad] and [padTo] are those of
+/// [renderInkForGlmOcr] (the quality the reader runs at, and the widths an accelerator wants).
+///
+/// [strokes] are the strokes of the pair ([strokesOfTrainingPair] loads them, or take them from an open note).
+Future<List<InkTrainingSample>> inkTrainingSamples(InkTrainingPair pair, List<DrawingStroke> strokes, {int rows = 10, bool pad = false, List<int>? padTo}) async {
+  final wanted = pair.strokeIds.toSet();
+  final writing = [for (final s in strokes) if (wanted.contains(s.id) && s.color.a > 0.9 && Brushes.writes(s.brush)) s]; // (not the highlighter, as the reader)
+  final texts = [for (final l in pair.text.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  if (writing.isEmpty || texts.isEmpty) return const [];
+  Future<InkTrainingSample> sample(List<DrawingStroke> s, String text) async => (picture: await renderInkForGlmOcr(s, rows: rows, pad: pad, padTo: padTo), text: text);
+  if (texts.length == 1) return [await sample(writing, texts.single)];
+  final lines = groupIntoLines(writing);
+  if (lines.length != texts.length) return const [];
+  return [
+    for (var i = 0; i < lines.length; i++) await sample([for (final chunk in lines[i]) ...chunk.strokes], texts[i]),
+  ];
+}
+
+/// [strokesOfTrainingPair] and [inkTrainingSamples] together: the pictures of [pair] with their texts; empty when the pair's strokes are
+/// not there any more.
+Future<List<InkTrainingSample>> inkTrainingSamplesOf(NoteTextRepository text, InkTrainingPair pair, {int rows = 10, bool pad = false, List<int>? padTo}) async =>
+    inkTrainingSamples(pair, await strokesOfTrainingPair(text, pair), rows: rows, pad: pad, padTo: padTo);

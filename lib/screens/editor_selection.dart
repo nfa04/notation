@@ -538,6 +538,14 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => _convertSelection(widget.handwriting!),
                     ),
+                  if (_ink?.correctableKey(_selection) case final key? when _selection.isNotEmpty)
+                    IconButton(
+                      key: const ValueKey('correct-reading'),
+                      icon: const Icon(Symbols.edit),
+                      tooltip: tr('Correct what the handwriting says'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => unawaited(_correctReading(key)),
+                    ),
                   if (widget.math != null && _selection.isNotEmpty)
                     IconButton(
                       key: const ValueKey('convert-to-math'),
