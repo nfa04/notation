@@ -128,6 +128,7 @@ flutter:
     # the app's version is read from here (lib/app_version.dart): the one place it is written
     - pubspec.yaml
     - assets/glm_ocr/vocab.txt
+    - assets/glm_ocr/merges.txt
     - assets/math/vocab.txt
     - assets/texteller/vocab.txt
     # a few convolutions, to see in the settings whether the phone's accelerator runs anything (lib/llm/onnx_session.dart)
