@@ -91,10 +91,35 @@ class TokenPicker {
     }
   }
 
+  OrtSession? _logProb;
+
+  /// The log probability that the last position of [logits] gives [token] (assets/onnx/log_prob_of.onnx, made by tool/make_pick_token.py).
+  /// For scoring words that were not the best choice (see lib/ink/glm_repick.dart): three calls to the plugin, about 6 to 9 ms on Linux,
+  /// where bringing the 59,392 scores over would take about 7.5 ms and a loop over them on top. [logits] is not let go of.
+  Future<double> logProbOf(OrtValue logits, int token) async {
+    final session = _logProb ??= await _openAsset('assets/onnx/log_prob_of.onnx');
+    final id = await int64Value([token], [1]);
+    try {
+      final out = await session.run({'logits': logits, 'ids': id});
+      try {
+        final one = await out['log_probs']!.asFlattenedList();
+        return (one[0] as num).toDouble();
+      } finally {
+        for (final v in out.values) {
+          unawaited(v.dispose());
+        }
+      }
+    } finally {
+      unawaited(id.dispose());
+    }
+  }
+
   Future<void> close() async {
     await _session.close();
     await _glmBias?.close();
+    await _logProb?.close();
     _glmBias = null;
+    _logProb = null;
   }
 }
 

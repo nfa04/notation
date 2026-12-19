@@ -135,6 +135,7 @@ flutter:
     - assets/diagnostics/accelerator_check.onnx
     - assets/onnx/pick_token.onnx
     - assets/onnx/pick_token_glm_bias.onnx
+    - assets/onnx/log_prob_of.onnx
     # Mozilla's root certificates, for Windows machines that lack some (lib/net/extra_roots.dart)
     - assets/certs/ca-bundle.pem
     - docs/extensions.md

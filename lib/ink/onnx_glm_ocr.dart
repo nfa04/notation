@@ -13,6 +13,7 @@ import '../llm/token_picker.dart';
 import '../llm/warm_session.dart';
 import 'glm_adapter.dart';
 import 'glm_ocr.dart';
+import 'glm_repick.dart';
 import 'glm_word_bias.dart';
 import 'paddle_vl.dart' show withoutLoop;
 
@@ -97,14 +98,15 @@ class GlmOnnxReader with WidgetsBindingObserver {
   /// nothing), and the probability of each token. A drawing read as text is read with little confidence; a word it was unsure of has a
   /// token with a low one.
   ///
-  /// With [bias], the tokens are steered to the person's words (see [GlmWordBias]); the confidence stays the model's own.
-  Future<List<GlmReading>> readScored(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, {int maxTokens = 80, GlmWordBias? bias}) {
-    final result = _turn.then((_) => _read(visionPath, textPath, embeddingsPath, pictures, maxTokens, bias));
+  /// With [bias], the tokens are steered to the person's words (see [GlmWordBias]); the confidence stays the model's own. With [repick], unsure
+  /// words that are no dictionary words are put right while the text is written (see [GlmRepick]).
+  Future<List<GlmReading>> readScored(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, {int maxTokens = 80, GlmWordBias? bias, GlmRepick? repick}) {
+    final result = _turn.then((_) => _read(visionPath, textPath, embeddingsPath, pictures, maxTokens, bias, repick));
     _turn = result.then<void>((_) {}, onError: (_) {});
     return result;
   }
 
-  Future<List<GlmReading>> _read(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, int maxTokens, GlmWordBias? bias) async {
+  Future<List<GlmReading>> _read(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, int maxTokens, GlmWordBias? bias, GlmRepick? repick) async {
     _idle?.cancel();
     final files = '$visionPath\u0000$textPath\u0000$embeddingsPath';
     // (other files, or the setting of where models run changed since they were opened: opened again. The vision network may be open
@@ -141,7 +143,7 @@ class GlmOnnxReader with WidgetsBindingObserver {
       final lora = await _loraInputs(language);
       return [
         for (var i = 0; i < pictures.length; i++)
-          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias, lora).then((r) {
+          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias, repick, lora).then((r) {
             final tokens = withoutLoop(r.tokens);
             return (tokens: tokens, confidence: r.confidence, logProbs: r.logProbs.sublist(0, tokens.length));
           }),
@@ -350,10 +352,25 @@ Future<Float32List> _see(WarmSession vision, GlmPicture p) async {
   }
 }
 
+/// The language model after some tokens: what its last step made (the scores, the cache), and what the next one needs to know. The cache
+/// values are immutable outputs of the step that made them, so keeping a state is only not letting go of its values yet (see [GlmDecodeHost]).
+class _OrtState {
+  /// The scores of the last position (null for the empty state before the prompt).
+  final OrtValue? logits;
+
+  /// The cache as the next step takes it (`past_key_values.*`), and the same values as a list to let go of.
+  final Map<String, OrtValue> cache;
+  final List<OrtValue> held;
+
+  /// How long the attention mask is (its first place is 0, the rest 1), and the position of the next token.
+  final int maskLength, next;
+  const _OrtState(this.logits, this.cache, this.held, this.maskLength, this.next);
+}
+
 /// The language model's turn: the cache stays on the native side; its first position is one of zeros that the mask hides (the graph
 /// wants a cache with something in it), and the model is given the position of every token itself (the picture's tokens have
-/// three: time, row and column).
-Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias, [Map<String, OrtValue>? lora]) async {
+/// three: time, row and column). The token loop is [glmDecode]; this is the model it runs on.
+Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias, GlmRepick? repick, [Map<String, OrtValue>? lora]) async {
   Future<T> timed<T>(String what, Future<T> Function() f) async {
     final watch = Stopwatch()..start();
     try {
@@ -366,66 +383,118 @@ Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture pic
   final prompt = glmPrompt(picture.gridHeight, picture.gridWidth);
   final positions = glmPromptPositions(picture.gridHeight, picture.gridWidth);
   final empty = await OrtValue.fromList(Float32List(glmKvHeads * glmHeadDim), [1, glmKvHeads, 1, glmHeadDim]);
-  var cache = <String, OrtValue>{
-    for (var i = 0; i < glmLayers; i++) ...{'past_key_values.$i.key': empty, 'past_key_values.$i.value': empty},
-  };
-  var held = <OrtValue>[];
   final letGo = <Future<void>>[];
-  final mask = <int>[0];
 
-  Future<OrtValue> step(Float32List embeddings, List<int> where, int count) async {
-    // (made together: each is a call to the plugin, and they need not wait for one another)
-    final made = await timed('step.inputs', () => Future.wait([OrtValue.fromList(embeddings, [1, count, glmHidden]), int64Value(where, [3, 1, count]), int64Value(mask, [1, mask.length])]));
-    final input = made[0], position = made[1], attention = made[2];
-    final out = await timed(count == 1 ? 'step.run' : 'prompt.run', () => session.run({'inputs_embeds': input, 'position_ids': position, 'attention_mask': attention, ...cache, ...?lora}));
-    mask.addAll(List.filled(count, 1));
-    for (final v in [input, position, attention, ...held]) {
+  Future<void> release(_OrtState s) async {
+    for (final v in s.held) {
       letGo.add(v.dispose());
     }
-    final logits = out.remove('logits')!;
-    held = out.values.toList();
-    cache = {for (final e in out.entries) e.key.replaceFirst('present.', 'past_key_values.'): e.value};
-    return logits;
+    final scores = s.logits;
+    if (scores != null) letGo.add(scores.dispose());
   }
 
-  final result = <int>[];
-  final steer = bias?.start();
-  var logProbability = 0.0;
-  final logProbs = <double>[];
+  // [count] tokens ([embeddings], at [where]) from [from]: the state after them. Without [keep] [from] is let go of (what its step made),
+  // also when the step fails.
+  Future<_OrtState> step(_OrtState from, Float32List embeddings, List<int> where, int count, {bool keep = false, String run = 'step.run'}) async {
+    try {
+      // (made together: each is a call to the plugin, and they need not wait for one another)
+      final mask = List<int>.generate(from.maskLength, (i) => i == 0 ? 0 : 1);
+      final made = await timed('step.inputs', () => Future.wait([OrtValue.fromList(embeddings, [1, count, glmHidden]), int64Value(where, [3, 1, count]), int64Value(mask, [1, mask.length])]));
+      final input = made[0], position = made[1], attention = made[2];
+      final Map<String, OrtValue> out;
+      try {
+        out = await timed(run, () => session.run({'inputs_embeds': input, 'position_ids': position, 'attention_mask': attention, ...from.cache, ...?lora}));
+      } finally {
+        for (final v in [input, position, attention]) {
+          letGo.add(v.dispose());
+        }
+      }
+      if (!keep) await release(from);
+      final logits = out.remove('logits')!;
+      return _OrtState(logits, {for (final e in out.entries) e.key.replaceFirst('present.', 'past_key_values.'): e.value}, out.values.toList(), from.maskLength + count, from.next + (count == 1 ? 1 : 0));
+    } catch (_) {
+      if (!keep) await release(from);
+      rethrow;
+    }
+  }
+
+  var steer = bias?.start();
+  final host = _OrtDecode(
+    pickWith: (s, soFar) async {
+      // (picked where the scores are: two numbers come over, see [TokenPicker])
+      // (steered only inside a word that begins like one of the person's: else the plain picker, as before)
+      final along = steer?.next();
+      return timed('step.pick', () => along == null ? picker.pick(s.logits!) : picker.pickGlmBiased(s.logits!, along.ids, along.values, along.endBoost));
+    },
+    logProbWith: (s, token) => timed('repick.logprob', () => picker.logProbOf(s.logits!, token)),
+    feedWith: (from, token, keep) async => step(from, await timed('step.embed', () => table.row(token)), [from.next, from.next, from.next], 1, keep: keep),
+    releaseWith: release,
+    onAccepted: (token) {
+      steer?.add(token);
+      spent['tokens'] = (spent['tokens'] ?? 0) + 1;
+    },
+    onReplaced: (all) {
+      // (the steering follows the tokens that are written now)
+      if (bias == null) return;
+      steer = bias.start();
+      for (final t in all) {
+        steer!.add(t);
+      }
+    },
+  );
+  late final List<int> tokens;
+  late final List<double> logProbs;
   try {
     final first = Float32List(prompt.length * glmHidden);
     for (var i = 0; i < prompt.length; i++) {
       final row = prompt[i] == glmImageToken ? features.sublist((i - glmPromptBefore.length) * glmHidden, (i - glmPromptBefore.length + 1) * glmHidden) : await table.row(prompt[i]);
       first.setRange(i * glmHidden, (i + 1) * glmHidden, row);
     }
-    var next = positions.reduce((a, b) => a > b ? a : b) + 1;
-    OrtValue? logits = await step(first, positions, prompt.length);
-    for (var i = 0; i < maxTokens; i++) {
-      // (picked where the scores are: two numbers come over, see [TokenPicker])
-      // (steered only inside a word that begins like one of the person's: else the plain picker, as before)
-      final along = steer?.next();
-      final picked = await timed('step.pick', () => along == null ? picker.pick(logits!) : picker.pickGlmBiased(logits!, along.ids, along.values, along.endBoost));
-      await logits!.dispose();
-      logits = null;
-      final best = picked.token;
-      if (glmEndTokens.contains(best)) break;
-      logProbability += picked.logProb;
-      logProbs.add(picked.logProb);
-      result.add(best);
-      steer?.add(best);
-      spent['tokens'] = (spent['tokens'] ?? 0) + 1;
-      logits = await step(await timed('step.embed', () => table.row(best)), [next, next, next], 1);
-      next++;
-    }
-    await logits?.dispose();
+    final next = positions.reduce((a, b) => a > b ? a : b) + 1;
+    final cache = <String, OrtValue>{
+      for (var i = 0; i < glmLayers; i++) ...{'past_key_values.$i.key': empty, 'past_key_values.$i.value': empty},
+    };
+    final start = await step(_OrtState(null, cache, const [], 1, next), first, positions, prompt.length, run: 'prompt.run');
+    final done = await glmDecode(host, start, maxTokens, repick);
+    tokens = done.tokens;
+    logProbs = done.logProbs;
+    if (done.repicked.isNotEmpty) spent['repicked'] = (spent['repicked'] ?? 0) + done.repicked.length;
   } finally {
-    for (final v in held) {
-      letGo.add(v.dispose());
-    }
     letGo.add(empty.dispose());
     await Future.wait(letGo);
   }
-  return (tokens: result, confidence: result.isEmpty ? 1.0 : math.exp(logProbability / result.length), logProbs: logProbs);
+  final total = logProbs.fold(0.0, (a, b) => a + b);
+  return (tokens: tokens, confidence: tokens.isEmpty ? 1.0 : math.exp(total / tokens.length), logProbs: logProbs);
+}
+
+/// [_write]'s model for [glmDecode], made of the closures that know the session.
+class _OrtDecode implements GlmDecodeHost<_OrtState> {
+  final Future<({int token, double logProb})> Function(_OrtState state, List<int> soFar) pickWith;
+  final Future<double> Function(_OrtState state, int token) logProbWith;
+  final Future<_OrtState> Function(_OrtState from, int token, bool keep) feedWith;
+  final Future<void> Function(_OrtState state) releaseWith;
+  final void Function(int token) onAccepted;
+  final void Function(List<int> all) onReplaced;
+
+  _OrtDecode({required this.pickWith, required this.logProbWith, required this.feedWith, required this.releaseWith, required this.onAccepted, required this.onReplaced});
+
+  @override
+  Future<({int token, double logProb})> pick(_OrtState state, List<int> soFar) => pickWith(state, soFar);
+
+  @override
+  Future<double> logProbOf(_OrtState state, int token) => logProbWith(state, token);
+
+  @override
+  Future<_OrtState> feed(_OrtState from, int token, {required bool keepFrom}) => feedWith(from, token, keepFrom);
+
+  @override
+  Future<void> release(_OrtState state) => releaseWith(state);
+
+  @override
+  void accepted(int token) => onAccepted(token);
+
+  @override
+  void replaced(List<int> tokens) => onReplaced(tokens);
 }
 
 /// What was read of one picture: its tokens, how sure the model was of them all together (see [GlmOnnxReader.readScored]), and the

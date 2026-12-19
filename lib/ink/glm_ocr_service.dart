@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
-import 'dart:typed_data' show Float32List;
+import 'dart:typed_data' show Float32List, Uint8List;
 
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
@@ -12,6 +12,8 @@ import '../llm/onnx_session.dart' show onnxAccelerationEnabled, onnxAcceleration
 import '../models/canvas_models.dart';
 import 'glm_adapter.dart';
 import 'glm_ocr.dart';
+import 'glm_repick.dart';
+import 'glm_tokenizer.dart';
 import 'glm_word_bias.dart';
 import 'ink_grouping.dart';
 import 'ink_image.dart';
@@ -128,7 +130,7 @@ class GlmOcrService extends ModelFilesService {
   static const widestPiece = 24.0;
 
   /// Turns the pictures of lines into token ids, with how sure the model was of each. Tests pass a fake (of tokens only: sure of them).
-  final Future<List<GlmReading>> Function(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, GlmWordBias? bias) _read;
+  final Future<List<GlmReading>> Function(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, GlmWordBias? bias, GlmRepick? repick) _read;
   final Future<String> Function() _loadVocab;
 
   GlmOcrService({
@@ -140,8 +142,8 @@ class GlmOcrService extends ModelFilesService {
     super.download,
   })  : _weights = weights ?? GlmWeights.platformDefault,
         _read = read == null
-            ? ((a, b, c, d, bias) => _onnx.readScored(a, b, c, d, bias: bias))
-            : ((a, b, c, d, _) async => [for (final t in await read(a, b, c, d)) (tokens: t, confidence: 1.0, logProbs: List.filled(t.length, 0.0))]),
+            ? ((a, b, c, d, bias, repick) => _onnx.readScored(a, b, c, d, bias: bias, repick: repick))
+            : ((a, b, c, d, _, _) async => [for (final t in await read(a, b, c, d)) (tokens: t, confidence: 1.0, logProbs: List.filled(t.length, 0.0))]),
         _loadVocab = loadVocab ?? (() => rootBundle.loadString('assets/glm_ocr/vocab.txt')),
         super(files: filesFor(_inUseOf(weights ?? GlmWeights.platformDefault)), folderName: 'glm_ocr', checksums: checksums ?? (repo == defaultRepo ? publishedChecksums : const {})) {
     onnxAccelerationVersion.addListener(_follow);
@@ -208,6 +210,27 @@ class GlmOcrService extends ModelFilesService {
   bool useWordBias = false;
 
   Future<GlmWordBias?>? _bias;
+
+  /// What the dictionary says of a word the reading was unsure of (the letters of it, see [glmRepickLetters]): null when the dictionary
+  /// knows it or none is on, else the words it offers for it, likeliest first. Set by the app (the spell check); null: the reading is
+  /// not put right with a dictionary (see [GlmRepick]).
+  Future<List<String>?> Function(String letters)? wordCheck;
+
+  GlmTokenizer? _tokenizer;
+  List<Uint8List?>? _tokenBytes;
+
+  /// The dictionary re-pick for one reading, or null when there is no dictionary (or [glmRepickEnabled] is off).
+  Future<GlmRepick?> _repick(GlmVocabulary vocabulary) async {
+    final check = wordCheck;
+    if (!glmRepickEnabled || check == null) return null;
+    try {
+      final tokenizer = _tokenizer ??= await GlmTokenizer.load();
+      return GlmRepick(unsureBelow: unsureLimit, dictionary: check, encode: tokenizer.encode, bytes: _tokenBytes ??= glmTokenBytes(vocabulary));
+    } catch (e) {
+      debugPrint('glm: no dictionary re-pick ($e)');
+      return null;
+    }
+  }
 
   /// The person's words changed (more notes, another dictionary): gathered again before the next reading.
   void wordsChanged() => _bias = null;
@@ -308,6 +331,7 @@ class GlmOcrService extends ModelFilesService {
   @override
   Future<void> unload() async {
     _vocabulary = null;
+    _tokenBytes = null;
     await _onnx.close();
   }
 
@@ -322,6 +346,7 @@ class GlmOcrService extends ModelFilesService {
     final pictures = await _pictures(lines, quality);
     final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     final bias = await _wordBias(vocabulary);
+    final repick = await _repick(vocabulary);
     final tokens = await whileInUse(() async {
       if (!_onnx.isOpen) await reserveMemory();
       await _syncAdapter();
@@ -331,6 +356,7 @@ class GlmOcrService extends ModelFilesService {
         (await file('embeddings.bin')).path,
         pictures,
         bias,
+        repick,
       );
     });
     return [

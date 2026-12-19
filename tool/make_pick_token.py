@@ -102,3 +102,32 @@ model.ir_version = 8
 onnx.checker.check_model(model)
 onnx.save(model, 'assets/onnx/pick_token_glm_bias.onnx')
 print('assets/onnx/pick_token_glm_bias.onnx', len(model.SerializeToString()), 'bytes,', int(ends.sum()), 'tokens end a word')
+
+# --- assets/onnx/log_prob_of.onnx: the log probability of given tokens (see TokenPicker.logProbOf) ---
+# In: logits as above; ids [K] (int64). Out: log_probs [K] (float): the log probability of each id at the last position (its score minus the
+# log-sum-exp of all). The dictionary re-pick of unsure words (lib/ink/glm_repick.dart) scores words it wants to try, token by token, and
+# the picker above only knows the best token's. One call brings K numbers over instead of every score.
+nodes = [
+    helper.make_node('Constant', [], ['start'], value=helper.make_tensor('s', TensorProto.INT64, [1], [-1])),
+    helper.make_node('Constant', [], ['end'], value=helper.make_tensor('e', TensorProto.INT64, [1], [2**62])),
+    helper.make_node('Constant', [], ['axis'], value=helper.make_tensor('a', TensorProto.INT64, [1], [1])),
+    helper.make_node('Constant', [], ['flat_shape'], value=helper.make_tensor('f', TensorProto.INT64, [1], [-1])),
+    helper.make_node('Slice', ['logits', 'start', 'end', 'axis'], ['last']),
+    helper.make_node('Reshape', ['last', 'flat_shape'], ['flat']),
+    helper.make_node('ReduceLogSumExp', ['flat'], ['all'], axes=[0], keepdims=1),
+    helper.make_node('Gather', ['flat', 'ids'], ['chosen'], axis=0),
+    helper.make_node('Sub', ['chosen', 'all'], ['log_probs']),
+]
+graph = helper.make_graph(
+    nodes, 'log_prob_of',
+    [
+        helper.make_tensor_value_info('logits', TensorProto.FLOAT, [1, 'T', 'V']),
+        helper.make_tensor_value_info('ids', TensorProto.INT64, ['K']),
+    ],
+    [helper.make_tensor_value_info('log_probs', TensorProto.FLOAT, ['K'])],
+)
+model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 17)], producer_name='notation')
+model.ir_version = 8
+onnx.checker.check_model(model)
+onnx.save(model, 'assets/onnx/log_prob_of.onnx')
+print('assets/onnx/log_prob_of.onnx', len(model.SerializeToString()), 'bytes')

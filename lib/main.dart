@@ -351,6 +351,14 @@ Future<void> _start() async {
   // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
   // and the common words of the languages they turned on
   handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
+  // the dictionary re-pick of unsure words (see GlmRepick): null for a word the spell check knows (or while no dictionary is on), else
+  // its suggestions; a handwritten noun in a German dictionary may be written small, so the capitalised form counts as known too
+  handwriting.glm.wordCheck = (letters) async {
+    if (!spell.active) return null;
+    final checker = spell.checker;
+    if (checker.isCorrect(letters) || checker.isCorrect(letters[0].toUpperCase() + letters.substring(1).toLowerCase())) return null;
+    return checker.suggestions(letters, max: 16);
+  };
   // the person's hand for "Write in my hand" (the editor's button follows it; the calibration sheet sets it anew), read once here and not
   // from the editor's build, where the read would queue the note's saves behind it
   unawaited(settings.get(HandProfile.settingsKey).then((t) => currentHandProfile.value = HandProfile.fromJsonText(t), onError: (Object _) {}));
