@@ -2,6 +2,7 @@ import 'package:notation_content/ui_types.dart';
 import 'dart:collection' show ListBase;
 import 'dart:math' as math;
 
+import 'authorship.dart';
 import 'bezier.dart';
 import 'comment_thread.dart';
 import 'brush_ids.dart';
@@ -294,6 +295,12 @@ class DrawingStroke {
   }
   String? _author;
 
+  /// Whether the app made this line (the person's own hand written out from typed text, see `hand_synth.dart`) and they did not write
+  /// it. Kept as a mark on [author] (see [Author.syntheticMark]), so it is saved, synced and copied with the line without a change to any
+  /// format. What learns from or searches the person's handwriting must leave such lines out: they are not evidence of how they write.
+  bool get synthetic => Author.isSynthetic(_author);
+  set synthetic(bool v) => author = v ? Author.markSynthetic(_author) : Author.unmarkSynthetic(_author);
+
   /// The brush that drew it, by [Brush.id]: how the points become a line (see `brushes.dart`). A line of a brush this app does
   /// not know (one from an extension that is not here) is drawn as the pen would.
   String get brush => _brush;
@@ -406,7 +413,7 @@ class DrawingStroke {
         color: color,
         width: width,
         points: [for (final p in points) p + shift],
-        author: author ?? this.author,
+        author: synthetic ? Author.markSynthetic(author ?? this.author) : (author ?? this.author), // (a copy of a line the app made is still one)
         dash: dash,
         fill: fill,
         pressures: pressures == null ? null : List.of(pressures!),

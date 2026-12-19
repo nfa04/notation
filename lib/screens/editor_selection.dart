@@ -500,6 +500,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_continueOnNextPage(b)),
                     ),
+                  _handWriteButton(b),
                   IconButton(
                     key: const ValueKey('duplicate-text-box'),
                     icon: const Icon(Symbols.copy_all, size: 20),
