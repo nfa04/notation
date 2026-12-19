@@ -32,6 +32,9 @@ class InkReading {
   /// Whether reading it failed (it is not tried again until the ink changes).
   bool failed = false;
 
+  /// Whether the person corrected [text]: it is what the writing says until the strokes change, and no reading replaces it.
+  bool corrected = false;
+
   /// The other readings of the formula (see [InkRecognizer.recognizeAgain]), once asked for; null until then. Empty after a correction
   /// by the person: what they wrote is what it says.
   List<String>? others;
@@ -42,6 +45,7 @@ class InkReading {
   /// the formula alone are not known.
   String? get bestText {
     final t = text, l = latex;
+    if (corrected) return t; // (what the person says it says is not replaced by a formula)
     if (t == null || l == null || l.isEmpty || !onlyMaths(t)) return t;
     return '\$$l\$';
   }
@@ -349,9 +353,12 @@ class InkPrefetcher extends ChangeNotifier {
     try {
       if (_needsText(r)) {
         final got = await _text!.recognizeScored(c.strokes);
-        r.text = got.text.trim();
-        r.unsure = got.unsure;
-        r.lines = _linesOf(c, r.text!, r.unsure);
+        if (!r.corrected) {
+          // (the person may have corrected it while it was being read: their word stays)
+          r.text = got.text.trim();
+          r.unsure = got.unsure;
+          r.lines = _linesOf(c, r.text!, r.unsure);
+        }
         reads++;
       }
       if (_needsMath(c, r)) {
@@ -482,6 +489,97 @@ class InkPrefetcher extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// The corrections of text the person made (or that came from another device) by the key of the block, with the ids of its strokes
+  /// (sorted, comma-separated): the text of the block is theirs until its strokes change (then the key is another one and this is dropped).
+  /// Kept beside [_cache] since a block of writing has no entry there while the maths check reads by rows.
+  final Map<String, ({String text, String ids})> _fixed = {};
+
+  /// The block of writing that [key] is, or the one that holds the row [key] (the maths check reads by rows); null if it is not there.
+  InkCluster? _blockOf(String key) {
+    final blocks = _blocks();
+    for (final b in blocks) {
+      if (b.key == key) return b;
+    }
+    if (!_rows) return null;
+    for (final r in _rowClusters()) {
+      if (r.key != key) continue;
+      for (final b in blocks) {
+        if (b.page == r.page && b.ids.containsAll(r.ids)) return b;
+      }
+    }
+    return null;
+  }
+
+  /// What the block holding [key] (a block, or a row of one) says as text now, with the key of that block: the person's correction, else
+  /// what was read (the rows of it, a line to a row, when it is read by rows). Null when it is not read yet or not there. This is what
+  /// the field of a correction starts with.
+  ({String key, String text})? textOfBlock(String key) {
+    final block = _blockOf(key);
+    if (block == null) return null;
+    final fixed = _fixed[block.key];
+    if (fixed != null) return (key: block.key, text: fixed.text);
+    String? text;
+    if (!_rows) {
+      text = _cache[block.key]?.text;
+    } else {
+      final parts = _rowsOf(block, _rowClusters());
+      final read = parts == null ? null : [for (final r in parts) _cache[r.key]?.text];
+      text = read != null && !read.contains(null) ? read.map((t) => t!.replaceAll('\n', ' ')).join('\n') : _kept[block.key];
+    }
+    return text == null ? null : (key: block.key, text: text);
+  }
+
+  /// The key to correct the reading of [selection] by ([textOfBlock], [correctText]): when the selection is exactly written blocks (or the
+  /// rows of them) and what they say has been read; null otherwise.
+  String? correctableKey(Iterable<DrawingStroke> selection) {
+    final clusters = _clustersOf(selection);
+    if (clusters == null || clusters.isEmpty) return null;
+    final key = clusters.first.key;
+    return textOfBlock(key) == null ? null : key;
+  }
+
+  /// Whether the text of the block holding [key] is a correction by the person.
+  bool isCorrectedText(String key) {
+    final block = _blockOf(key);
+    return block != null && _fixed.containsKey(block.key);
+  }
+
+  /// The person corrected what was read of the writing for the block [key] (or the row of it): [text] is what it says from now on, until
+  /// its strokes change, whatever a reader makes of it again, here or on another device. An empty [text] says it is no writing. False
+  /// when the block is not there (it changed meanwhile).
+  bool correctText(String key, String text) {
+    final block = _blockOf(key);
+    if (block == null) return false;
+    final t = text.trim();
+    final ids = (block.ids.toList()..sort()).join(',');
+    _fixed[block.key] = (text: t, ids: ids);
+    _kept[block.key] = t;
+    _keptUnsure.remove(block.key);
+    if (!_rows) {
+      final r = _cache.putIfAbsent(block.key, InkReading.new);
+      r.text = t;
+      r.corrected = true;
+      r.unsure = const [];
+      r.failed = false;
+      r.lines = _linesOf(block, t, const []);
+    } else {
+      // (its rows say the lines of it, when they are as many: what the maths check and the underlines go by)
+      final parts = _rowsOf(block, _rowClusters());
+      final lines = t.split('\n');
+      if (parts != null && parts.length == lines.length) {
+        for (var i = 0; i < parts.length; i++) {
+          final r = _cache.putIfAbsent(parts[i].key, InkReading.new);
+          r.text = lines[i].trim();
+          r.corrected = true;
+          r.unsure = const [];
+          r.failed = false;
+        }
+      }
+    }
+    if (!_disposed) notifyListeners();
+    return true;
+  }
+
   // ---- what was read at an earlier time, and what is kept of it ----
 
   /// The text of blocks (by their key) read at an earlier time: kept by block, as the search has it, also while the maths check
@@ -506,7 +604,8 @@ class InkPrefetcher extends ChangeNotifier {
           if (e.value.others case final o? when o.isNotEmpty && e.value.latex != null) e.key: o,
       };
 
-  /// Takes readings that were kept from an earlier time: [texts] of blocks, [formulas] of blocks or rows, [picked] conversions of
+  /// Takes readings that were kept from an earlier time: [texts] of blocks ([corrected]: the ids of the strokes of those among them that
+  /// the person corrected; those texts replace what was read here, a machine reading never replaces them), [formulas] of blocks or rows, [picked] conversions of
   /// selections (key to the ids of their strokes, the text and the formula). Each is named by the key of its strokes, which names
   /// them exactly: it is there at once, as if it had just been read, and is not read again. What was read here is not replaced.
   void seed({
@@ -515,8 +614,12 @@ class InkPrefetcher extends ChangeNotifier {
     Map<String, String> unsure = const {},
     Map<String, ({Set<String> ids, String? text, String? latex})> picked = const {},
     Map<String, List<String>> others = const {},
+    Map<String, String> corrected = const {},
   }) {
     if (_disposed) return;
+    for (final e in corrected.entries) {
+      if (texts.containsKey(e.key)) _fixed[e.key] = (text: texts[e.key]!, ids: e.value);
+    }
     _kept.addAll(texts);
     _keptUnsure.addAll(unsure);
     _keptMath.addAll(formulas);
@@ -537,6 +640,15 @@ class InkPrefetcher extends ChangeNotifier {
       final text = _kept[c.key], latex = _keptMath[c.key];
       if (text == null && latex == null) continue;
       final r = _cache.putIfAbsent(c.key, InkReading.new);
+      if (text != null && _fixed.containsKey(c.key) && !r.corrected) {
+        // (a correction, kept or from another device, is worth more than what was read here)
+        r.text = text;
+        r.corrected = true;
+        r.unsure = const [];
+        r.lines = _linesOf(c, text, const []);
+        r.failed = false;
+        any = true;
+      }
       // (the other readings belong to the formula they were made of: one read here, or another one, has none of them)
       final others = _keptOthers[c.key];
       if (others != null && r.others == null && latex != null && (r.latex == null || r.latex == latex)) {
@@ -587,6 +699,7 @@ class InkPrefetcher extends ChangeNotifier {
     Map<String, ({int page, double top, double left})> places,
     Map<String, String> unsure,
     Map<String, ({Set<String> ids, String? text, String? latex})> picked,
+    Map<String, String> corrected,
   }) toKeep() {
     final blocks = _blocks();
     final List<({InkCluster block, String text})> texts;
@@ -610,8 +723,21 @@ class InkPrefetcher extends ChangeNotifier {
       }
     }
     _forgetPicked();
+    // (what the person corrected is the text of the block, whatever the rows or the reader say; one whose strokes changed is gone)
+    final alive = {for (final b in blocks) b.key};
+    _fixed.removeWhere((k, _) => !alive.contains(k));
+    if (_fixed.isNotEmpty) {
+      for (final b in blocks) {
+        final f = _fixed[b.key];
+        if (f == null) continue;
+        texts.removeWhere((t) => t.block.key == b.key);
+        texts.add((block: b, text: f.text));
+        unsure.remove(b.key);
+      }
+    }
     final read = _rows ? _rowClusters() : blocks;
     return (
+      corrected: {for (final e in _fixed.entries) e.key: e.value.ids},
       texts: texts,
       blocks: {for (final b in blocks) b.key},
       formulas: {for (final c in read) c.key: ?_cache[c.key]?.latex},
@@ -645,7 +771,7 @@ class InkPrefetcher extends ChangeNotifier {
       if (math) {
         r.latex = value.trim();
         r.mathTried = true;
-      } else {
+      } else if (!r.corrected) {
         r.text = value.trim();
         r.unsure = const []; // (it was not read now: what it was unsure of is not known)
       }

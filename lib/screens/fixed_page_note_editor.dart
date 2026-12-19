@@ -755,6 +755,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         reads: await widget.repository.text.inkReads(id),
       );
     },
+    loadCorrected: (id) async => {for (final t in await widget.repository.text.inkTexts(id)) if (t.corrected) t.key: t.ids},
     onProgress: _inkProgressed,
     // (in a live session the host reads and tells the guests; a guest reads for itself only while it has no host to read for it)
     readsHere: _inkReadsHere,

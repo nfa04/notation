@@ -738,7 +738,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       'ink': {
         'texts': [
           for (final t in parts.ink.texts)
-            {'key': t.key, 'page': t.page, 'text': t.text, 'l': t.bounds.left, 't': t.bounds.top, 'r': t.bounds.right, 'b': t.bounds.bottom, if (t.unsure.isNotEmpty) 'u': t.unsure},
+            {'key': t.key, 'page': t.page, 'text': t.text, 'l': t.bounds.left, 't': t.bounds.top, 'r': t.bounds.right, 'b': t.bounds.bottom, if (t.unsure.isNotEmpty) 'u': t.unsure, if (t.corrected) 'c': true, if (t.corrected && t.ids.isNotEmpty) 'i': t.ids},
         ],
         'reads': [
           for (final r in parts.ink.reads)
@@ -791,6 +791,16 @@ class _DigestSink implements Sink<Digest> {
 /// synced on their own, and a note file with them and one without are the same note: see `AudioSync`).
 bool _isSoundEntry(String name) => name.startsWith('media/audio/');
 
+/// The readings of the handwriting that the person corrected (key and text, sorted), from the `ink` part of a manifest: the only part of
+/// it that counts as a change of the note.
+List<List<String>> _correctedReadings(Object? ink) {
+  if (ink is! Map || ink['texts'] is! List) return const [];
+  return [
+    for (final t in ink['texts'] as List)
+      if (t is Map && t['c'] == true && t['key'] is String && t['text'] is String) [t['key'] as String, t['text'] as String],
+  ]..sort((a, b) => a[0].compareTo(b[0]));
+}
+
 /// A digest of what a note file holds, the same for two files that [sameNoteContent] takes for the same (the sounds are not counted);
 /// null for anything that is not a note file.
 String? noteContentDigest(Uint8List bytes) {
@@ -806,8 +816,10 @@ String? noteContentDigest(Uint8List bytes) {
         final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
           ..remove('exportedAt')
           ..remove('ai')
-          ..remove('audio')
-          ..remove('ink');
+          ..remove('audio');
+        // (what the reader made of the strokes is no change of the note, but what the person corrected is: it has to reach the other devices)
+        final fixed = _correctedReadings(m.remove('ink'));
+        if (fixed.isNotEmpty) m['inkCorrected'] = fixed;
         final note = (m['note'] as Map?)?.cast<String, Object?>();
         if (note != null) {
           note
@@ -840,8 +852,9 @@ bool sameNoteContent(Uint8List a, Uint8List b) {
       final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
         ..remove('exportedAt')
         ..remove('ai')
-        ..remove('audio')
-        ..remove('ink');
+        ..remove('audio');
+      final fixed = _correctedReadings(m.remove('ink'));
+      if (fixed.isNotEmpty) m['inkCorrected'] = fixed;
       final note = (m['note'] as Map?)?.cast<String, Object?>();
       if (note != null) {
         note
@@ -1120,7 +1133,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     texts: [
       for (final t in _listOf(inkMap['texts']))
         if (t['key'] is String && t['text'] is String && _int(t['page']) != null && [t['l'], t['t'], t['r'], t['b']].every((v) => opt_(v) != null))
-          InkText(key: t['key'] as String, page: _int(t['page'])!, text: t['text'] as String, bounds: Rect.fromLTRB(opt_(t['l'])!, opt_(t['t'])!, opt_(t['r'])!, opt_(t['b'])!), unsure: _str(t['u']) ?? ''),
+          InkText(key: t['key'] as String, page: _int(t['page'])!, text: t['text'] as String, bounds: Rect.fromLTRB(opt_(t['l'])!, opt_(t['t'])!, opt_(t['r'])!, opt_(t['b'])!), unsure: _str(t['u']) ?? '', corrected: t['c'] == true, ids: t['c'] == true ? _str(t['i']) ?? '' : ''),
     ],
     reads: [
       for (final r in _listOf(inkMap['reads']))
