@@ -72,7 +72,8 @@ class RepositoryGlmTrainingPairs implements GlmTrainingPairs {
     for (final pair in await text.inkTrainingPairs()) {
       final lines = inkTrainingLines(pair, await strokesOfTrainingPair(text, pair));
       for (var i = 0; i < lines.length; i++) {
-        out.add(GlmTrainingPair(key: lines.length == 1 ? pair.key : '${pair.key}#$i', strokes: lines[i].strokes, text: lines[i].text));
+        // (a line with strokes the app wrote in the person's hand is no example of their writing: never trained on)
+        out.add(GlmTrainingPair(key: lines.length == 1 ? pair.key : '${pair.key}#$i', strokes: lines[i].strokes, text: lines[i].text, synthetic: lines[i].strokes.any((s) => s.synthetic)));
       }
     }
     return out;
