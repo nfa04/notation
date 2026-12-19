@@ -41,7 +41,11 @@ extension _EditorExportFlow on _FixedPageNoteEditorState {
     _exportProgress.value = (text: text, done: done, of: of);
     if (_exportBar != null) return;
     // (an older message goes: the bar has to be the one on show to be taken away again)
-    ScaffoldMessenger.of(context).clearSnackBars();
+    // (taken away at once, not hidden with an animation: a message still on its way out would stay in front of the bar, and closing the
+    // bar later asserts that it is the one on show)
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..removeCurrentSnackBar();
     _exportBar = ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       key: const ValueKey('export-progress'),
       duration: const Duration(days: 1),

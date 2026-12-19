@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -142,7 +143,7 @@ void main() {
         ..noteRepository = notes
         ..facts = _Facts(source);
       await planner.load();
-      final units = [...await planner.unitsOf(noteId), if (earlier) ...await planner.unitsOf(otherId)];
+      final units = [for (final u in [...await planner.unitsOf(noteId), if (earlier) ...await planner.unitsOf(otherId)]) u.copyWith(minutes: math.max(u.minutes, 5))]; // (a part is at least 5 minutes here: with less, one session holds parts of both notes)
       final draft = planner.draft(name: 'Science', exam: DateTime(2026, 6, 12)).copyWith(
           units: units, cardSources: () => {noteId, if (earlier) otherId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
       plan = await planner.approve(await planner.propose(draft));

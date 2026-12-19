@@ -243,7 +243,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       hide,
       () async {
         final at = await _positionUnderSelection(pageIndex, picked);
-        return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary, width: 320, fontSize: 12, runOnPages: true);
+        return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary, width: 320, textSize: 12, runOnPages: true);
       },
     ));
     buttonItems.add(
