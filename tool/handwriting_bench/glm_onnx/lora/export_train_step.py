@@ -22,6 +22,7 @@ os.makedirs(OUT, exist_ok=True)
 MODULES = ('q', 'k', 'v', 'o', 'gate_up', 'down')
 SHAPES = {'q': (1536, 2048), 'k': (1536, 1024), 'v': (1536, 1024), 'o': (2048, 1536), 'gate_up': (1536, 9216), 'down': (4608, 1536)}
 RANK, LAYERS, HEADS, KV, HD = 16, 16, 16, 8, 128
+CKPT = os.environ.get('CKPT') == '1'   # recompute each layer in the backward (see ckpt_step)
 N = LAYERS * sum(RANK * (i + o) for i, o in SHAPES.values())
 assert N == 7471104
 
@@ -97,10 +98,11 @@ def loss_of(lora, inputs_embeds, position_ids, attention_mask, label_pos, label_
     bias = torch.where(allowed, 0.0, -1e9)[:, None]                            # [1, 1, t, t]
     h = inputs_embeds
     P = pieces(lora)
-    for l in range(LAYERS):
+
+    def layer(h, l, *ab):
         n_in, n_attn, n_mlp_in, n_mlp_out = norms[l]
         wq, wk, wv, wo, wgu, wd = Ws[l]
-        pq, pk, pv, po, pgu, pd = P[l]
+        pq, pk, pv, po, pgu, pd = [(ab[2 * j], ab[2 * j + 1]) for j in range(6)]
         x = n_in(h)
         q = proj(x, wq, pq).view(1, t, HEADS, HD).transpose(1, 2)
         k = proj(x, wk, pk).view(1, t, KV, HD).transpose(1, 2)
@@ -112,7 +114,11 @@ def loss_of(lora, inputs_embeds, position_ids, attention_mask, label_pos, label_
         h = h + n_attn(o)
         up = proj(n_mlp_in(h), wgu, pgu)
         gate, up = up.chunk(2, dim=-1)
-        h = h + n_mlp_out(proj(up * F.silu(gate), wd, pd))
+        return h + n_mlp_out(proj(up * F.silu(gate), wd, pd))
+
+    for l in range(LAYERS):
+        ab = [m for pair in P[l] for m in pair]
+        h = layer(h, l, *ab)
     hs = lm.norm(h[0, label_pos])                                               # [L, 1536]
     logits = F.linear(hs, Whead.float())
     ce = F.cross_entropy(logits, label_ids, reduction='none')
@@ -129,14 +135,69 @@ def example(T=40, L=12, seed=0):
     return lora, e, pos, mask, lp, li, lw
 
 
-def step(lora, *data):
+def plain_step(lora, *data):
     grad, loss = torch.func.grad_and_value(loss_of)(lora, *data)
     return loss, grad
+
+
+def ckpt_step(lora, inputs_embeds, position_ids, attention_mask, label_pos, label_ids, label_weight):
+    """plain_step with the checkpointing written out (torch.func cannot trace torch.utils.checkpoint: it needs saved-tensor hooks): a
+    forward that keeps only what goes into each layer, then from the last layer back, each layer worked out again with torch.func.vjp
+    and the gradient taken through it. A layer's insides (and its weights widened to 32 bits) live only while it is worked on: memory
+    for one layer at a time, for about one more forward of time. The same numbers as plain_step."""
+    t = inputs_embeds.shape[1]
+    cos, sin = lm.rotary_emb(inputs_embeds, position_ids)
+    causal = torch.arange(t)[None, :] <= torch.arange(t)[:, None]
+    allowed = causal[None] & (attention_mask[:, None, :] != 0)
+    bias = torch.where(allowed, 0.0, -1e9)[:, None]
+    P = pieces(lora)
+    abs_ = [[m for pair in P[l] for m in pair] for l in range(LAYERS)]
+
+    def layer(h, l, *ab):
+        n_in, n_attn, n_mlp_in, n_mlp_out = norms[l]
+        wq, wk, wv, wo, wgu, wd = Ws[l]
+        pq, pk, pv, po, pgu, pd = [(ab[2 * j], ab[2 * j + 1]) for j in range(6)]
+        x = n_in(h)
+        q = proj(x, wq, pq).view(1, t, HEADS, HD).transpose(1, 2)
+        k = proj(x, wk, pk).view(1, t, KV, HD).transpose(1, 2)
+        v = proj(x, wv, pv).view(1, t, KV, HD).transpose(1, 2)
+        q, k = M.apply_rotary_pos_emb(q, k, cos, sin)
+        k, v = M.repeat_kv(k, HEADS // KV), M.repeat_kv(v, HEADS // KV)
+        att = torch.softmax(q @ k.transpose(-1, -2) * HD ** -0.5 + bias, dim=-1)
+        o = proj((att @ v).transpose(1, 2).reshape(1, t, HEADS * HD), wo, po)
+        h = h + n_attn(o)
+        up = proj(n_mlp_in(h), wgu, pgu)
+        gate, up = up.chunk(2, dim=-1)
+        return h + n_mlp_out(proj(up * F.silu(gate), wd, pd))
+
+    def head(h):
+        hs = lm.norm(h[0, label_pos])
+        ce = F.cross_entropy(F.linear(hs, Whead.float()), label_ids, reduction='none')
+        return (ce * label_weight).sum() / label_weight.sum().clamp_min(1.0)
+
+    into = [inputs_embeds]
+    for l in range(LAYERS):
+        into.append(layer(into[-1], l, *abs_[l]))
+    loss, back = torch.func.vjp(head, into[-1])
+    (g,) = back(torch.ones_like(loss))
+    grads = [None] * LAYERS
+    for l in reversed(range(LAYERS)):
+        _, back = torch.func.vjp(lambda h, *ab, l=l: layer(h, l, *ab), into[l], *abs_[l])
+        out = back(g)
+        g = out[0]
+        grads[l] = [x.reshape(-1) for x in out[1:]]
+    return loss, torch.cat([x for l in range(LAYERS) for x in grads[l]])
+
+
+step = ckpt_step if CKPT else plain_step
 
 
 args = example()
 with torch.no_grad():
     t0 = time.time(); want_loss, want_grad = step(*args); print(f'eager step {time.time() - t0:.1f} s, loss {want_loss.item():.4f}', flush=True)
+    if CKPT:
+        pl, pg = plain_step(*args)
+        print(f'checkpointed vs plain: loss {want_loss.item():.6f} / {pl.item():.6f}, grad max diff {(want_grad - pg).abs().max().item():.2e}', flush=True)
 
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch._decomp import core_aten_decompositions
@@ -171,7 +232,7 @@ T, L = Dim('T', min=4, max=1024), Dim('L', min=2, max=256)
 shapes = {'inputs_embeds': {1: T}, 'position_ids': {2: T}, 'attention_mask': {1: T}, 'label_pos': {0: L}, 'label_ids': {0: L}, 'label_weight': {0: L}, 'lora': None}
 prog = torch.onnx.export(Step(gm), (e, pos, mask, lp, li, lw, lora), dynamic_shapes=shapes,
                          input_names=['inputs_embeds', 'position_ids', 'attention_mask', 'label_pos', 'label_ids', 'label_weight', 'lora'],
-                         output_names=['loss', 'grad'], opset_version=18, dynamo=True)
+                         output_names=['loss', 'grad'], opset_version=18, dynamo=True, optimize=not CKPT)   # (CKPT: no common-subexpression merging of the recomputation)
 prog.save(f'{OUT}/train_step.onnx', external_data=True)
 torch.save({'args': args, 'loss': want_loss, 'grad': want_grad}, f'{OUT}/train_step_ref.pt')
 print('exported', [(f, os.path.getsize(f'{OUT}/{f}') // 2**20) for f in sorted(os.listdir(OUT)) if f.startswith('train_step')], flush=True)

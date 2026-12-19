@@ -31,7 +31,13 @@ import 'glm_tokenizer.dart';
 /// Where the training graph is: next to the model's files, fetched only by a device that trains. It is not published yet: change the
 /// names and the address here when it is (and add the files to [GlmOcrService.publishedChecksums] then, not before: a download that is
 /// checked against a hash that does not exist would fail the models of everyone).
-const glmTrainFiles = ['train_step.onnx'];
+///
+/// The graph (tool/handwriting_bench/glm_onnx/lora: export_train_step.py with CKPT=1, then ts_4bit.py) has its weights in a file of
+/// their own beside it. Measured on 12 Colab CPU cores with the app's onnxruntime: 586 MB of weights in 4 bits (the reading model's
+/// scheme; a second copy quantised the other way round for the backward), 1.3 GB at most while it runs with the arena off, 2 s a line
+/// of 161 tokens; it learns as the 16-bit graph did (loss 0.70, 0.38, 0.17 over three passes of 68 lines, against 0.70, 0.38, 0.17).
+/// Each layer is worked out again in the backward instead of kept: without that it took 5 to 17 GB.
+const glmTrainFiles = ['train_step.onnx', 'train_step.onnx.data'];
 String get glmTrainStepUrlBase => GlmOcrService.repo;
 
 /// The least memory a device must have to train (megabytes). The graph holds the language model in 16 or 32 bit with the activations of
