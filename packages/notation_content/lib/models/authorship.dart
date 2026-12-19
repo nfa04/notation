@@ -43,6 +43,25 @@ class Author {
   /// Whether [value] looks like the id of a person (16 hex digits).
   static bool isId(String value) => _idPattern.hasMatch(value);
 
+  /// The invisible mark that ends the author string of a stroke that was made by the app (writing in the person's own hand, see
+  /// `hand_synth.dart`) and not written by them. It is kept inside the author string because that is already stored, synced and carried
+  /// with every stroke (copies, cuts, undo, history) in every format: no new column, no new field in a file, and an older version that
+  /// does not know it shows the same name (the mark is a zero-width character). [parse] leaves it out of the name.
+  static const String syntheticMark = '\u2063';
+
+  /// Whether [author] (an author string, or null) carries [syntheticMark].
+  static bool isSynthetic(String? author) => author != null && author.endsWith(syntheticMark);
+
+  /// [author] with [syntheticMark] on its end (the mark alone for none); the same string back if it has it already.
+  static String markSynthetic(String? author) => isSynthetic(author) ? author! : '${author ?? ''}$syntheticMark';
+
+  /// [author] without [syntheticMark] (null if nothing else was there).
+  static String? unmarkSynthetic(String? author) {
+    if (!isSynthetic(author)) return author;
+    final rest = author!.substring(0, author.length - syntheticMark.length);
+    return rest.isEmpty ? null : rest;
+  }
+
   /// The string to write for [name] and [id]; null if both are missing.
   static String? encode(String? name, String? id) {
     final n = name?.trim() ?? '';
@@ -52,6 +71,7 @@ class Author {
 
   /// Reads an author string (null for null).
   static Author? parse(String? text) {
+    text = unmarkSynthetic(text);
     if (text == null) return null;
     if (text.length > 17 && text[16] == ':' && isId(text.substring(0, 16))) return Author(text.substring(17), id: text.substring(0, 16));
     if (text.length == 17 && text[16] == ':' && isId(text.substring(0, 16))) return Author('', id: text.substring(0, 16));
@@ -67,9 +87,14 @@ class Author {
   static Map<String?, String> labels(Iterable<String?> authors, {required String unknown, required String unnamed}) {
     final distinct = {...authors};
     final parsed = {for (final a in distinct) a: parse(a)};
+    // (one person's synthetic and written lines are two strings but one person: counted once)
     final byName = <String, int>{};
+    final people = <String, Author>{};
     for (final a in parsed.values) {
-      if (a != null) byName[a.name] = (byName[a.name] ?? 0) + 1;
+      if (a != null) people['${a.id}:${a.name}'] = a;
+    }
+    for (final a in people.values) {
+      byName[a.name] = (byName[a.name] ?? 0) + 1;
     }
     return {
       for (final e in parsed.entries)

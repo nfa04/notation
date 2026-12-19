@@ -82,6 +82,7 @@ import '../llm/llm_service.dart';
 import '../style/app_theme.dart';
 import 'phone_nav_settings.dart';
 import '../ink/glm_adapter_trainer.dart';
+import 'hand_calibration_screen.dart';
 import '../style/platform_look.dart';
 import '../style/touch_size.dart';
 import '../style/color_names.dart';
@@ -948,6 +949,18 @@ class _HandwritingSettings extends StatelessWidget {
                   onChanged: service.setWordBias,
                 ),
                 if (service.trainer != null) _TrainOnCorrections(service: service),
+                if (repository != null)
+                  ListTile(
+                    key: const ValueKey('hand-calibration'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Your handwriting')),
+                    subtitle: Text(tr('Write each letter a few times on a sheet, and typed text can be written out in your hand ("Write in my hand" on a selected text box). Stays on this device; not for signatures.')),
+                    trailing: TextButton(
+                      key: const ValueKey('hand-calibration-open'),
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => HandCalibrationScreen(settings: repository!.settings))),
+                      child: Text(tr('Write the sheet')),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 Text(tr('Size of the model'), style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 8),
