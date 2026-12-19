@@ -273,6 +273,22 @@ class SpellService extends ChangeNotifier {
 
   // ---- the person's own words ----
 
+  /// The words the person added, and the [common] most common words of each language that is on (those whose list of frequencies is
+  /// downloaded): the words the handwriting reader is steered to (see `GlmWordBias`).
+  Future<List<String>> knownWords({int common = 30000}) async {
+    final out = [...checker.personal];
+    for (final pack in packs) {
+      if (!_enabled.contains(pack.language.id)) continue;
+      try {
+        final f = await pack.file('frequency.txt');
+        if (await f.exists()) out.addAll(DictionaryPack._words(await f.readAsString()).take(common));
+      } catch (_) {
+        // (no list: the language counts with the person's words only)
+      }
+    }
+    return out;
+  }
+
   Future<void> addWord(String word) async {
     final w = word.trim();
     if (w.isEmpty) return;

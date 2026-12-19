@@ -12,6 +12,7 @@ import '../llm/onnx_session.dart';
 import '../llm/token_picker.dart';
 import '../llm/warm_session.dart';
 import 'glm_ocr.dart';
+import 'glm_word_bias.dart';
 import 'paddle_vl.dart' show withoutLoop;
 
 /// Reads pictures with GLM-OCR in ONNX Runtime (the two networks and the table of words made by
@@ -60,13 +61,15 @@ class GlmOnnxReader with WidgetsBindingObserver {
   /// [read], with how sure the model was of each reading: the geometric mean of the probabilities of the tokens it chose (1 when it wrote
   /// nothing), and the probability of each token. A drawing read as text is read with little confidence; a word it was unsure of has a
   /// token with a low one.
-  Future<List<GlmReading>> readScored(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, {int maxTokens = 80}) {
-    final result = _turn.then((_) => _read(visionPath, textPath, embeddingsPath, pictures, maxTokens));
+  ///
+  /// With [bias], the tokens are steered to the person's words (see [GlmWordBias]); the confidence stays the model's own.
+  Future<List<GlmReading>> readScored(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, {int maxTokens = 80, GlmWordBias? bias}) {
+    final result = _turn.then((_) => _read(visionPath, textPath, embeddingsPath, pictures, maxTokens, bias));
     _turn = result.then<void>((_) {}, onError: (_) {});
     return result;
   }
 
-  Future<List<GlmReading>> _read(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, int maxTokens) async {
+  Future<List<GlmReading>> _read(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, int maxTokens, GlmWordBias? bias) async {
     _idle?.cancel();
     final files = '$visionPath\u0000$textPath\u0000$embeddingsPath';
     // (other files, or the setting of where models run changed since they were opened: opened again. The vision network may be open
@@ -102,7 +105,7 @@ class GlmOnnxReader with WidgetsBindingObserver {
       final picker = _picker ??= await TokenPicker.open();
       return [
         for (var i = 0; i < pictures.length; i++)
-          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent).then((r) {
+          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias).then((r) {
             final tokens = withoutLoop(r.tokens);
             return (tokens: tokens, confidence: r.confidence, logProbs: r.logProbs.sublist(0, tokens.length));
           }),
@@ -300,7 +303,7 @@ Future<Float32List> _see(WarmSession vision, GlmPicture p) async {
 /// The language model's turn: the cache stays on the native side; its first position is one of zeros that the mask hides (the graph
 /// wants a cache with something in it), and the model is given the position of every token itself (the picture's tokens have
 /// three: time, row and column).
-Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent) async {
+Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias) async {
   Future<T> timed<T>(String what, Future<T> Function() f) async {
     final watch = Stopwatch()..start();
     try {
@@ -336,6 +339,7 @@ Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture pic
   }
 
   final result = <int>[];
+  final steer = bias?.start();
   var logProbability = 0.0;
   final logProbs = <double>[];
   try {
@@ -348,7 +352,9 @@ Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture pic
     OrtValue? logits = await step(first, positions, prompt.length);
     for (var i = 0; i < maxTokens; i++) {
       // (picked where the scores are: two numbers come over, see [TokenPicker])
-      final picked = await timed('step.pick', () => picker.pick(logits!));
+      // (steered only inside a word that begins like one of the person's: else the plain picker, as before)
+      final along = steer?.next();
+      final picked = await timed('step.pick', () => along == null ? picker.pick(logits!) : picker.pickGlmBiased(logits!, along.ids, along.values, along.endBoost));
       await logits!.dispose();
       logits = null;
       final best = picked.token;
@@ -356,6 +362,7 @@ Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture pic
       logProbability += picked.logProb;
       logProbs.add(picked.logProb);
       result.add(best);
+      steer?.add(best);
       spent['tokens'] = (spent['tokens'] ?? 0) + 1;
       logits = await step(await timed('step.embed', () => table.row(best)), [next, next, next], 1);
       next++;

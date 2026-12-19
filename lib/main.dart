@@ -89,6 +89,7 @@ import 'nativeshare/onedrive_shares.dart';
 import 'events/event_sources.dart';
 import 'ink/handwriting_service.dart';
 import 'ink/glm_ocr_service.dart';
+import 'ink/glm_word_bias.dart';
 import 'ink/paddle_vl_service.dart';
 import 'ink/ink_recognizer.dart' show HandwritingStatus;
 import 'ink/math_service.dart';
@@ -343,6 +344,9 @@ Future<void> _start() async {
   );
   final ocr = OcrService(settings.get, settings.set);
   final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set);
+  // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
+  // and the common words of the languages they turned on
+  handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
   final subject = SubjectService();
   final events = EventBus();
   final extensions = ExtensionService(settings.get, settings.set, bus: events, addTask: (title, due) async {

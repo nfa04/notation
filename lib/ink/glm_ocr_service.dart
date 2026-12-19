@@ -1,7 +1,7 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../export/pdf_ink_text.dart' show plainI;
@@ -10,6 +10,7 @@ import '../llm/warm_session.dart' show WarmSession;
 import '../llm/onnx_session.dart' show onnxAccelerationEnabled, onnxAccelerationVersion, onnxCheckedForFp16, onnxPinsSizes, onnxPrefersFp16Files, padPicturesNow;
 import '../models/canvas_models.dart';
 import 'glm_ocr.dart';
+import 'glm_word_bias.dart';
 import 'ink_grouping.dart';
 import 'ink_image.dart';
 import 'onnx_glm_ocr.dart';
@@ -125,7 +126,7 @@ class GlmOcrService extends ModelFilesService {
   static const widestPiece = 24.0;
 
   /// Turns the pictures of lines into token ids, with how sure the model was of each. Tests pass a fake (of tokens only: sure of them).
-  final Future<List<GlmReading>> Function(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures) _read;
+  final Future<List<GlmReading>> Function(String visionPath, String textPath, String embeddingsPath, List<GlmPicture> pictures, GlmWordBias? bias) _read;
   final Future<String> Function() _loadVocab;
 
   GlmOcrService({
@@ -137,8 +138,8 @@ class GlmOcrService extends ModelFilesService {
     super.download,
   })  : _weights = weights ?? GlmWeights.platformDefault,
         _read = read == null
-            ? _onnx.readScored
-            : ((a, b, c, d) async => [for (final t in await read(a, b, c, d)) (tokens: t, confidence: 1.0, logProbs: List.filled(t.length, 0.0))]),
+            ? ((a, b, c, d, bias) => _onnx.readScored(a, b, c, d, bias: bias))
+            : ((a, b, c, d, _) async => [for (final t in await read(a, b, c, d)) (tokens: t, confidence: 1.0, logProbs: List.filled(t.length, 0.0))]),
         _loadVocab = loadVocab ?? (() => rootBundle.loadString('assets/glm_ocr/vocab.txt')),
         super(files: filesFor(_inUseOf(weights ?? GlmWeights.platformDefault)), folderName: 'glm_ocr', checksums: checksums ?? (repo == defaultRepo ? publishedChecksums : const {})) {
     onnxAccelerationVersion.addListener(_follow);
@@ -197,6 +198,34 @@ class GlmOcrService extends ModelFilesService {
 
   GlmVocabulary? _vocabulary;
 
+  /// The person's words, which the reading is steered to (see [GlmWordBias]): set by the app; null or nothing: not steered.
+  Future<Iterable<String>> Function()? personalWords;
+
+  /// Whether the reading is steered to [personalWords] (the setting `handwriting_word_bias`, off unless turned on: with common
+  /// dictionary words alone it read the 68 benchmark lines slightly worse, 11.7 % → 11.8 % CER; untested with a person's own words).
+  bool useWordBias = false;
+
+  Future<GlmWordBias?>? _bias;
+
+  /// The person's words changed (more notes, another dictionary): gathered again before the next reading.
+  void wordsChanged() => _bias = null;
+
+  Future<GlmWordBias?> _wordBias(GlmVocabulary vocabulary) {
+    final source = personalWords;
+    if (!useWordBias || source == null) return Future.value();
+    return _bias ??= () async {
+      try {
+        final words = await source();
+        final bias = GlmWordBias(vocabulary, words);
+        return bias.size == 0 ? null : bias;
+      } catch (e) {
+        debugPrint('glm: no word bias ($e)');
+        _bias = null;
+        return null;
+      }
+    }();
+  }
+
   @override
   bool get loadedInMemory => _onnx.isOpen;
 
@@ -233,6 +262,8 @@ class GlmOcrService extends ModelFilesService {
     final coreMl = onnxCheckedForFp16(visionFile) && await onnxPinsSizes(visionFile);
     final pad = await padPicturesNow();
     final pictures = [for (final line in lines) await renderInkForGlmOcr(line, rows: quality.rows, pad: pad, padTo: coreMl ? glmCoreMlWidths : null)];
+    final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
+    final bias = await _wordBias(vocabulary);
     final tokens = await whileInUse(() async {
       if (!_onnx.isOpen) await reserveMemory();
       return _read(
@@ -240,9 +271,9 @@ class GlmOcrService extends ModelFilesService {
         (await file('text.onnx')).path,
         (await file('embeddings.bin')).path,
         pictures,
+        bias,
       );
     });
-    final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     return [
       for (final r in tokens)
         () {

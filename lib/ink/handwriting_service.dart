@@ -26,6 +26,9 @@ class HandwritingService extends InkRecognizer {
   /// How readily words are marked as uncertain (kept): 0 to 1, see [uncertainty].
   static const uncertaintyKey = 'handwriting_uncertainty';
 
+  /// Whether GLM-OCR is steered to the person's own words ('0' off; on otherwise): see [GlmWordBias].
+  static const wordBiasKey = 'handwriting_word_bias';
+
   /// GLM-OCR, the standard reader.
   final GlmOcrService glm;
 
@@ -70,6 +73,17 @@ class HandwritingService extends InkRecognizer {
     _uncertainty = v;
     glm.unsureLimit = limitFor(v);
     await _writeSetting?.call(uncertaintyKey, v.toString());
+    notifyListeners();
+  }
+
+  /// Whether GLM-OCR keeps to the person's own words (see [GlmWordBias]).
+  bool get wordBias => glm.useWordBias;
+
+  Future<void> setWordBias(bool on) async {
+    if (on == glm.useWordBias) return;
+    glm.useWordBias = on;
+    glm.wordsChanged();
+    await _writeSetting?.call(wordBiasKey, on ? '1' : '0');
     notifyListeners();
   }
 
@@ -130,6 +144,7 @@ class HandwritingService extends InkRecognizer {
     _quality = GlmQuality.values.where((v) => v.name == q).firstOrNull ?? GlmQuality.standard;
     _uncertainty = (double.tryParse(await _readSetting?.call(uncertaintyKey) ?? '') ?? 0.5).clamp(0.0, 1.0);
     glm.unsureLimit = limitFor(_uncertainty);
+    glm.useWordBias = await _readSetting?.call(wordBiasKey) == '1';
     await _current.load();
     notifyListeners();
   }

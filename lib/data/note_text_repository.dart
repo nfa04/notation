@@ -184,6 +184,20 @@ class NoteTextRepository {
     }
   }
 
+  /// The text the person typed or imported into notes (documents, text boxes, titles, the text of PDFs), not what was read from
+  /// handwriting: the words the handwriting reader is steered to (see `GlmWordBias`). Locked and deleted notes are left out.
+  Future<List<String>> typedTexts() async {
+    _hasFts ??= await _hasFtsTable(_db);
+    if (!_hasFts!) return const [];
+    await ensureFtsPopulated();
+    final rows = await _db.rawQuery('''
+      SELECT text FROM note_fts
+      WHERE place != 'handwriting'
+        AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL AND lock_mode = 0)
+    ''');
+    return [for (final r in rows) if (r['text'] is String) r['text'] as String];
+  }
+
   /// Queries `note_fts` with sanitized prefix-quoted tokens; returns `null` when FTS5 cannot be used or [query] has no tokens.
   Future<List<SearchSource>?> searchFts(String query, {int limit = 500}) async {
     _hasFts ??= await _hasFtsTable(_db);
