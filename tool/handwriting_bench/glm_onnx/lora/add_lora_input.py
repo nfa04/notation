@@ -23,26 +23,30 @@ def attrs(n):
     return {a.name: helper.get_attribute_value(a) for a in n.attribute}
 
 
-# the projections, found by the name of their weight (the exporter keeps the module path in it)
+# the projections: the exporter names the linear layers node_linear, node_linear_1, ... in the order the model calls them (6 per layer:
+# q, k, v, o, gate_up, down; then the output head, 96, left alone); the quantiser adds _Q4. Every shape is checked.
+import re
 found = {}
 for n in g.node:
     if n.op_type != 'MatMulNBits':
         continue
-    w = n.input[1]
-    for mod in MODULES:
-        key = f'.{mod}_proj.'
-        if key in w and '.layers.' in w:
-            layer = int(w.split('.layers.')[1].split('.')[0])
-            a = attrs(n)
-            assert (a['K'], a['N']) == SHAPES[mod], (w, a['K'], a['N'])
-            assert (layer, mod) not in found, w
-            found[(layer, mod)] = n
+    hit = re.fullmatch(r'node_linear(?:_(\d+))?_Q4', n.name)
+    assert hit, n.name
+    k = int(hit.group(1) or 0)
+    if k >= 16 * len(MODULES):
+        continue
+    layer, mod = divmod(k, len(MODULES))
+    mod = MODULES[mod]
+    a = attrs(n)
+    assert (a['K'], a['N']) == SHAPES[mod], (n.name, a['K'], a['N'])
+    found[(layer, mod)] = n.name
 layers = sorted({l for l, _ in found})
 assert layers == list(range(16)) and len(found) == 16 * len(MODULES), (layers, len(found))
 
+by_name = {v: k for k, v in found.items()}
 new_nodes = []
 for n in g.node:
-    hit = next(((l, mod) for (l, mod), x in found.items() if x is n), None)
+    hit = by_name.get(n.name)   # (by name: protobuf may hand out a new wrapper object for the same node)
     if hit is None:
         new_nodes.append(n)
         continue

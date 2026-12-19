@@ -6,6 +6,7 @@ import '../data/point_codec.dart';
 import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import '../util/whole_number.dart';
+import 'glm_adapter_trainer.dart' show GlmTrainingPair, GlmTrainingPairs;
 import 'glm_ocr.dart' show GlmPicture;
 import 'ink_grouping.dart';
 import 'ink_image.dart' show renderInkForGlmOcr;
@@ -40,18 +41,42 @@ Future<List<DrawingStroke>> strokesOfTrainingPair(NoteTextRepository text, InkTr
 /// [renderInkForGlmOcr] (the quality the reader runs at, and the widths an accelerator wants).
 ///
 /// [strokes] are the strokes of the pair ([strokesOfTrainingPair] loads them, or take them from an open note).
-Future<List<InkTrainingSample>> inkTrainingSamples(InkTrainingPair pair, List<DrawingStroke> strokes, {int rows = 10, bool pad = false, List<int>? padTo}) async {
+Future<List<InkTrainingSample>> inkTrainingSamples(InkTrainingPair pair, List<DrawingStroke> strokes, {int rows = 10, bool pad = false, List<int>? padTo}) async => [
+      for (final line in inkTrainingLines(pair, strokes)) (picture: await renderInkForGlmOcr(line.strokes, rows: rows, pad: pad, padTo: padTo), text: line.text),
+    ];
+
+/// The lines of [pair] as strokes with their text, before they are drawn (see [inkTrainingSamples], which draws them): for the trainer,
+/// which draws them itself at the quality the reader runs at.
+List<({List<DrawingStroke> strokes, String text})> inkTrainingLines(InkTrainingPair pair, List<DrawingStroke> strokes) {
   final wanted = pair.strokeIds.toSet();
   final writing = [for (final s in strokes) if (wanted.contains(s.id) && s.color.a > 0.9 && Brushes.writes(s.brush)) s]; // (not the highlighter, as the reader)
   final texts = [for (final l in pair.text.split('\n')) if (l.trim().isNotEmpty) l.trim()];
   if (writing.isEmpty || texts.isEmpty) return const [];
-  Future<InkTrainingSample> sample(List<DrawingStroke> s, String text) async => (picture: await renderInkForGlmOcr(s, rows: rows, pad: pad, padTo: padTo), text: text);
-  if (texts.length == 1) return [await sample(writing, texts.single)];
+  if (texts.length == 1) return [(strokes: writing, text: texts.single)];
   final lines = groupIntoLines(writing);
   if (lines.length != texts.length) return const [];
   return [
-    for (var i = 0; i < lines.length; i++) await sample([for (final chunk in lines[i]) ...chunk.strokes], texts[i]),
+    for (var i = 0; i < lines.length; i++) (strokes: [for (final chunk in lines[i]) ...chunk.strokes], text: texts[i]),
   ];
+}
+
+/// The person's corrected readings as the trainer wants them ([GlmTrainingPairs]): one pair for each line of writing, keyed by the
+/// reading's key and the line, so that the pictures' vectors kept for a line are found again while its strokes stay the same.
+class RepositoryGlmTrainingPairs implements GlmTrainingPairs {
+  final NoteTextRepository text;
+  const RepositoryGlmTrainingPairs(this.text);
+
+  @override
+  Future<List<GlmTrainingPair>> pairs() async {
+    final out = <GlmTrainingPair>[];
+    for (final pair in await text.inkTrainingPairs()) {
+      final lines = inkTrainingLines(pair, await strokesOfTrainingPair(text, pair));
+      for (var i = 0; i < lines.length; i++) {
+        out.add(GlmTrainingPair(key: lines.length == 1 ? pair.key : '${pair.key}#$i', strokes: lines[i].strokes, text: lines[i].text));
+      }
+    }
+    return out;
+  }
 }
 
 /// [strokesOfTrainingPair] and [inkTrainingSamples] together: the pictures of [pair] with their texts; empty when the pair's strokes are
