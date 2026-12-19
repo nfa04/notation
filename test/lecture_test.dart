@@ -280,7 +280,10 @@ void main() {
       await tester.pumpAndSettle();
       mic.heard = const Duration(seconds: 4);
       await tester.tap(find.byKey(const ValueKey('sound-button')));
-      await real(tester, 400);
+      // (the saving is real work: on a slow machine it takes longer than a fixed wait, so it is waited for)
+      for (var i = 0; i < 40 && find.textContaining('Kept the sound with 0 lines').evaluate().isEmpty; i++) {
+        await real(tester, 400);
+      }
       await tester.pumpAndSettle();
       expect(find.textContaining('Kept the sound with 0 lines'), findsOneWidget);
       expect((await tester.runAsync(() => audio.marksOf(id)))!, isEmpty);

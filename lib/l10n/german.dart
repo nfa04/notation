@@ -2892,6 +2892,7 @@ const germanTexts = <String, String>{
   'Older notes about what this week was about:': 'Ältere Notizen zu dem, worum es diese Woche ging:',
   'Study': 'Lernen',
   '1 flashcard is due for review.': '1 Karteikarte ist zur Wiederholung fällig.',
+  'No flashcard is due in this part. Use Quiz to test yourself on it.': 'In diesem Teil ist keine Karteikarte fällig. Teste dich mit Quiz.',
   '{n} flashcards are due for review.': '{n} Karteikarten sind zur Wiederholung fällig.',
   'Nothing was written and no task or event was found for this week.': 'In dieser Woche wurde nichts geschrieben, und es wurde keine Aufgabe und kein Termin gefunden.',
   'Weekly review': 'Wochenrückblick',

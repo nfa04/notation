@@ -802,7 +802,7 @@ class _TrainOnCorrectionsState extends State<_TrainOnCorrections> {
           return ValueListenableBuilder<GlmTrainProgress>(
             valueListenable: trainer.progress,
             builder: (context, p, _) {
-              final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13);
+              final muted = Theme.of(context).textTheme.bodySmall!.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
               final status = switch (p.state) {
                 GlmTrainState.preparing => tr('Looking at your lines: {done} of {total}', {'done': p.prepared, 'total': p.lines}),
                 GlmTrainState.training => tr('Step {step} of {total}, pass {pass} of {passes}', {'step': p.step, 'total': p.totalSteps, 'pass': p.pass, 'passes': p.passes}),

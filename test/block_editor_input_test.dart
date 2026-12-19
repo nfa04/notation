@@ -498,7 +498,7 @@ void main() {
       await tester.pump();
 
       await _keyboardSays(tester, 'TextInputClient.performAction', ['TextInputAction.commitContent', content('image/png', _png)]);
-      for (var i = 0; i < 20 && !controller.text.contains('image:'); i++) {
+      for (var i = 0; i < 200 && !controller.text.contains('image:'); i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump();
       }

@@ -108,7 +108,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
     String initialText = '',
     String? id,
     double width = 260,
-    double fontSize = 16,
+    double textSize = 16,
     bool runOnPages = false,
   }) {
     if (!_drawingLayer.editable) {
@@ -127,7 +127,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
         ),
         initialText: initialText,
         size: Size(width, 0),
-        fontSize: fontSize,
+        fontSize: textSize,
         author: _authorship.current,
         layer: _drawingLayer.id,
       );
@@ -386,8 +386,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                     ),
                     Text(
                       '${box.fontSize.toInt()}pt',
-                      style: TextStyle(
-                        fontSize: 10,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: Colors.grey.shade600,
                       ),
                     ),
