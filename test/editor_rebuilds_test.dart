@@ -83,7 +83,7 @@ void main() {
     final typing = editorBuilds;
     await idle(tester);
     // pulling the corner of the box
-    final corner = find.byWidgetPredicate((w) => w.key is ValueKey && (w.key as ValueKey).value.toString().startsWith('resize-box-'));
+    final corner = find.byWidgetPredicate((w) => w.key is ValueKey && RegExp(r'^resize-box-[^-]+$').hasMatch((w.key as ValueKey).value.toString()));
     expect(corner, findsOneWidget);
     final box = find.descendant(of: find.byKey(const ValueKey('page-0')), matching: find.byType(TextField));
     final sizeBefore = tester.getSize(find.ancestor(of: box, matching: find.byType(Container)).first);

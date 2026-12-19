@@ -478,6 +478,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
   Widget _pagesArea(BoxConstraints box) {
     if (_viewportW != box.maxWidth) _scheduleHiRes(); // (a window much wider: sharper pictures of the pages)
     _viewportW = box.maxWidth;
+    _viewportH = box.maxHeight;
     _devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     // while the note is presented its pages are shown by the presentation, which takes over their keys (see [_present])
     if (_presenting) return const ColoredBox(color: Colors.black);

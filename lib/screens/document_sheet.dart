@@ -59,6 +59,12 @@ class DocumentSheet extends StatefulWidget {
   /// Told how many sheets the text is on while it is written.
   final ValueChanged<int>? onSheets;
 
+  /// Told how tall the text is (pageless paper has no sheets to count).
+  final ValueChanged<double>? onHeight;
+
+  /// Whether the paper casts a shadow (not when it is the whole window).
+  final bool shadow;
+
   /// The key of the editor, for what goes to a place in the text.
   final GlobalKey<BlockEditorState>? blocksKey;
 
@@ -86,6 +92,8 @@ class DocumentSheet extends StatefulWidget {
     this.pageHeight,
     this.sheetGap = 24,
     this.onSheets,
+    this.onHeight,
+    this.shadow = true,
     this.blocksKey,
     this.onContent,
   });
@@ -237,7 +245,9 @@ class _DocumentSheetState extends State<DocumentSheet> {
   /// The text got taller or shorter: how many sheets it is on.
   void _shapeChanged() {
     final blocks = _blocksKey.currentState;
-    if (!mounted || blocks == null || blocks.sheetCount == _blockSheets) return;
+    if (!mounted || blocks == null) return;
+    widget.onHeight?.call(blocks.documentHeight);
+    if (blocks.sheetCount == _blockSheets) return;
     setState(() => _blockSheets = blocks.sheetCount);
     widget.onSheets?.call(_blockSheets);
   }
@@ -255,7 +265,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
       decoration: one
           ? BoxDecoration(
               color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 16, offset: const Offset(0, 4))],
+              boxShadow: w.shadow ? [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 16, offset: const Offset(0, 4))] : null,
             )
           : null,
       child: Stack(clipBehavior: Clip.none, children: [

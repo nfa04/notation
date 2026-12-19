@@ -5207,7 +5207,7 @@ const germanTexts = <String, String>{
   'Your own parts': 'Eigene Teile',
   'Your own part': 'Eigener Teil',
   'Change the part': 'Teil ändern',
-  'Minutes to learn it (at least 5)': 'Minuten zum Lernen (mindestens 5)',
+  'Minutes to learn it': 'Minuten zum Lernen',
   'Split the part': 'Teil trennen',
   'Split': 'Trennen',
   '{a} and {b}': '{a} und {b}',

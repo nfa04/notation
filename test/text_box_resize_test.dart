@@ -84,6 +84,55 @@ void main() {
     expect(saved.size.height, greaterThan(150));
   });
 
+  testWidgets('a selected text box can be pulled from its left and top sides too, the opposite edges stay', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      repo = NoteRepository(db);
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      note.textBoxes[0] = [TextBoxWidgetModel(id: 'a', position: const Offset(300, 300), size: const Size(260, 120), initialText: 'a box')];
+      await repo.saveNote(note);
+    });
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    final origin = tester.getTopLeft(find.byKey(const ValueKey('page-0')));
+    await tester.tapAt(origin + const Offset(350, 340));
+    await tester.pumpAndSettle();
+    Rect boxRect() {
+      final decorated = find.byWidgetPredicate((w) => w is Container && w.decoration is BoxDecoration && w.constraints != null && w.padding == const EdgeInsets.all(8));
+      return tester.getRect(decorated.first);
+    }
+
+    final before = boxRect();
+    Future<void> pull(String handle, Offset by) async {
+      final from = tester.getCenter(find.byKey(ValueKey('resize-box-a-$handle')));
+      final g = await tester.createGesture();
+      await g.down(from);
+      for (var i = 1; i <= 10; i++) {
+        await g.moveTo(from + by * (i / 10));
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    await pull('l', const Offset(-60, 0));
+    var now = boxRect();
+    expect(now.right, closeTo(before.right, 1));
+    expect(now.width, closeTo(before.width + 60, 15));
+    expect(now.top, closeTo(before.top, 1));
+
+    await pull('t', const Offset(0, -40));
+    now = boxRect();
+    expect(now.bottom, closeTo(before.bottom, 1));
+    expect(now.height, closeTo(before.height + 40, 15));
+  });
+
   testWidgets('a note from before boxes could be resized keeps its boxes as tall as their text', (tester) async {
     late NoteRepository repo;
     late String id;

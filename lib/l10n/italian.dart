@@ -5055,7 +5055,7 @@ const italianTexts = <String, String>{
   'Your own parts': 'Le tue parti',
   'Your own part': 'Parte tua',
   'Change the part': 'Modifica la parte',
-  'Minutes to learn it (at least 5)': 'Minuti per impararla (almeno 5)',
+  'Minutes to learn it': 'Minuti per impararla',
   'Split the part': 'Dividi la parte',
   'Split': 'Dividi',
   '{a} and {b}': '{a} e {b}',

@@ -1002,11 +1002,21 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// narrower, an A3 one wider), and always 800 for the pages of an imported PDF, which are fitted to it.
   /// An infinite canvas has one page, the whole surface ([canvasExtent] across), shown through a window that is moved and zoomed
   /// (editor_canvas.dart) instead of pages that scroll.
-  double get _paperWidth => _infinite ? canvasExtent : (_pdfFilePath != null ? basePageWidth : _pageFormat.widthUnits(landscape: _landscape));
+  double get _paperWidth => _infinite
+      ? canvasExtent
+      : (_pdfFilePath != null ? basePageWidth : (_pageless ? _pagelessWidth : _pageFormat.widthUnits(landscape: _landscape)));
+
+  /// The pageless paper ([PageFormat.pageless]): no sheets, as wide as the window (minus the room kept for comments).
+  double get _pagelessHeight => _viewportH - _rulerExtent - 24;
+  bool get _pageless => _pageFormat.isPageless && _pdfFilePath == null;
+  double get _pagelessWidth {
+    final room = _pageRoom;
+    return math.max(320.0, (_viewportW - room.left - room.right).floorToDouble());
+  }
 
   /// Height of a page of the blank notebook (and a placeholder until a PDF
   /// page's real size is known).
-  double get basePageHeight => _infinite ? canvasExtent : _paperWidth * _pageFormat.aspect(landscape: _landscape);
+  double get basePageHeight => _infinite ? canvasExtent : (_pageless ? math.max(320.0, _pagelessHeight) : _paperWidth * _pageFormat.aspect(landscape: _landscape));
 
   /// Real displayed height per page: a PDF page is [basePageWidth] wide
   /// and keeps the aspect ratio of the original PDF page.
@@ -1047,7 +1057,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// How many sheets the written document is on as it is shown now.
-  int get _sheetsOfDocument => !_hasDocument ? 1 : (_mode == CanvasInteractionMode.document ? _writtenSheets : _documentSheets);
+  int get _sheetsOfDocument => !_hasDocument || _pageless ? 1 : (_mode == CanvasInteractionMode.document ? _writtenSheets : _documentSheets);
 
   /// How many stops the scrollbar has: what is a page to the reader, so each sheet of the written document and each other page.
   int get _scrollStops => _pageCount + _sheetsOfDocument - 1;
@@ -1102,7 +1112,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   /// How many sheets the written document is shown on.
-  int get _documentSheets => _mode == CanvasInteractionMode.document ? 1 : _docBreaks.length + 1;
+  int get _documentSheets => _mode == CanvasInteractionMode.document || _pageless ? 1 : _docBreaks.length + 1;
 
   /// How far from the left of the page the part on screen starts (a page is always seen from its left edge).
   double get _visibleLeft => _infinite ? _viewCorner.dx : 0.0;

@@ -5055,7 +5055,7 @@ const spanishTexts = <String, String>{
   'Your own parts': 'Tus propias partes',
   'Your own part': 'Parte propia',
   'Change the part': 'Cambiar la parte',
-  'Minutes to learn it (at least 5)': 'Minutos para aprenderla (al menos 5)',
+  'Minutes to learn it': 'Minutos para aprenderla',
   'Split the part': 'Dividir la parte',
   'Split': 'Dividir',
   '{a} and {b}': '{a} y {b}',

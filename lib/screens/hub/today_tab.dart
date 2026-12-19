@@ -236,7 +236,6 @@ class _HubTodayTabState extends State<HubTodayTab> {
         if (u.included && gaps.contains(u.id)) (unit: u, now: index.forUnit(u, today), atExam: index.forUnit(u, examDay)),
     ]..sort((a, b) => (a.atExam.recall ?? 1).compareTo(b.atExam.recall ?? 1));
     if (rows.isEmpty) return const [];
-    final canPractise = widget.cards != null || (planner.facts?.canQuiz ?? false);
     return [
       _weakCard(context, tr('Weakest before {plan}', {'plan': plan.name}), [
         for (final r in rows.take(3))
@@ -260,7 +259,7 @@ class _HubTodayTabState extends State<HubTodayTab> {
               recall: r.atExam.recall,
               line: '${tr('Recall on exam day {r} %', {'r': ((r.atExam.recall ?? 0) * 100).round()})} · ${r.now.isWeak || r.atExam.isWeak ? tr('Weak') : tr('Fading')}',
               buttons: [
-                if (canPractise)
+                if (widget.cards != null)
                   OutlinedButton(
                     key: ValueKey('hub-weakest-practise-${r.unit.id}'),
                     style: _compact,

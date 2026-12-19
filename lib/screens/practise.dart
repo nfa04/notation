@@ -9,37 +9,16 @@ import '../review/study_material.dart';
 import '../review/study_practice.dart';
 import 'review_view.dart';
 
-/// Practises one part of a plan: goes through the cards that are due at its places (those of its pages, as [index] knows them), then,
-/// when the facts of the graphs can make a quiz now, offers the quiz of the part. Without cards only the quiz is offered; with nothing to
-/// do it says so.
+/// Practises one part of a plan: goes through the cards that are due at its places (those of its pages, as [index] knows them). It never
+/// starts a quiz (that is the Quiz button); with no card due it says so.
 Future<void> practiseUnit(BuildContext context, {required StudyPlanner planner, required StudyPlanEntry plan, required StudyUnit unit, required MasteryIndex index, CardRepository? cards, DateTime Function()? clock}) async {
   final now = (clock ?? DateTime.now)();
   final ids = cards == null ? const <String>{} : index.dueCardIds(MasteryIndex.placesOfUnit(unit), now);
-  final key = quizKeyOf(plan.id, unit.id);
-  final kept = await planner.facts?.kept(key) ?? false;
-  if (!context.mounted) return;
-  final canQuiz = kept || (planner.facts?.canQuiz ?? false);
-  if (ids.isEmpty && !canQuiz) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing is due in this part.')));
+  if (ids.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No flashcard is due in this part. Use Quiz to test yourself on it.')));
     return;
   }
-  if (ids.isNotEmpty) {
-    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: cards!, cardIds: ids, clock: clock)));
-  }
-  if (!context.mounted || !canQuiz) return;
-  final quiz = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text.verbatim(unit.title),
-      content: Text('Test yourself on this part with a quiz?'),
-      actions: [
-        TextButton(key: const ValueKey('practise-no-quiz'), onPressed: () => Navigator.pop(context, false), child: Text('Not now')),
-        FilledButton(key: const ValueKey('practise-quiz'), onPressed: () => Navigator.pop(context, true), child: Text('Quiz')),
-      ],
-    ),
-  );
-  if (quiz != true || !context.mounted) return;
-  await quizUnit(context, planner: planner, plan: plan, unit: unit, cards: cards);
+  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: cards!, cardIds: ids, clock: clock)));
 }
 
 /// Runs the quiz of one part at once (no cards first): the one kept for it, or one made now from its summary, cards and graph facts.

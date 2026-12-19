@@ -243,7 +243,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       hide,
       () async {
         final at = await _positionUnderSelection(pageIndex, picked);
-        return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary);
+        return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary, width: 320, fontSize: 12, runOnPages: true);
       },
     ));
     buttonItems.add(
@@ -349,13 +349,19 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           onLink: _openLink,
           onCitation: (run) => _editCitation(_documentController, run),
           spell: widget.spell,
-          pageHeight: basePageHeight,
+          pageHeight: _pageless ? null : basePageHeight,
+          shadow: !_pageless,
           sheetGap: _FixedPageNoteEditorState._sheetGap,
           blocksKey: _documentEditor,
+          onHeight: _pageless
+              ? (h) {
+                  if ((h - _documentContentHeight).abs() > 1) setState(() => _documentContentHeight = h);
+                }
+              : null,
           onContent: _insertKeyboardPicture,
           onSheets: (sheets) => setState(() {
             _writtenSheets = sheets;
-            _documentContentHeight = sheets * (basePageHeight - _marginTop - _marginBottom);
+            if (!_pageless) _documentContentHeight = sheets * (basePageHeight - _marginTop - _marginBottom);
           }),
         ),
         Positioned.fill(
@@ -420,8 +426,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           ? null
           : BoxDecoration(
         color: Colors.white, // (paper: the dark theme does not darken a page, and a page still being drawn must not show as a black sheet)
-        boxShadow: _infinite
-            ? null // (a canvas has no edge to cast one)
+        boxShadow: _infinite || _pageless
+            ? null // (a canvas has no edge to cast one, nor has paper that is the whole window)
             : [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.15),
@@ -1302,7 +1308,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
         // A hairline round the page, painted over it so it takes no room: on the white of the light theme the shadow alone is not an
         // edge. A layer of its own over the page, not the foregroundDecoration of the tile: Firefox's WebAssembly renderer drew that
         // one without the page's zoom, a line across the page where the unzoomed page would end (2026-11-30).
-        if (!split && !_infinite)
+        if (!split && !_infinite && !_pageless)
           Positioned.fill(
             child: IgnorePointer(
               child: DecoratedBox(decoration: BoxDecoration(border: Border.all(color: Colors.black.withValues(alpha: 0.10)))),

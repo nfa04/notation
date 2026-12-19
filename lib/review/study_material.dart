@@ -83,10 +83,10 @@ class StudyUnit {
   int get pageCount => hasPages ? toPage! - fromPage! + 1 : 0;
 
   /// Minutes the first going-through is given.
-  int get learnMinutes => math.max(5, (minutes * difficulty.factor).round());
+  int get learnMinutes => math.max(1, (minutes * difficulty.factor).round());
 
   /// Minutes the later going-over is given.
-  int get reviewMinutes => math.max(5, (learnMinutes * reviewShare).round());
+  int get reviewMinutes => math.max(1, (learnMinutes * reviewShare).round());
 
   StudyUnit copyWith({String? title, int? minutes, Difficulty? difficulty, bool? included, bool? plain, bool? edited, List<String>? sections, bool? hidden}) => StudyUnit(
         id: id,

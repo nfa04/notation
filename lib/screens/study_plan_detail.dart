@@ -475,7 +475,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     final today = _index.forUnit(u, now), atExam = _index.forUnit(u, examDay);
     final mark = today.isWeak || atExam.isWeak ? tr('Weak') : (isFading(today, atExam) ? tr('Fading') : null);
     final covering = bestGraphFor(_graphs, u, preferred: widget.defaultGraphId?.call());
-    final canPractise = cards != null || (planner.facts?.canQuiz ?? false);
+    final canQuizHere = planner.facts?.canQuiz ?? false;
     return Padding(
       key: ValueKey('plan-part-recall-$planId-${u.id}'),
       padding: const EdgeInsets.only(top: 6),
@@ -505,11 +505,11 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                   ),
                 ]),
               ),
-        if (canPractise || (widget.onShowInGraph != null && covering != null))
+        if (cards != null || canQuizHere || (widget.onShowInGraph != null && covering != null))
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Wrap(spacing: 8, children: [
-              if (canPractise)
+              if (cards != null)
                 OutlinedButton(
                   key: ValueKey('plan-part-practise-${u.id}'),
                   style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),

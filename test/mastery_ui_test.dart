@@ -154,8 +154,9 @@ void main() {
       expect(find.text('Q low'), findsOneWidget);
       await tester.pageBack();
       await settle(tester);
-      expect(find.byKey(const ValueKey('practise-quiz')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('practise-quiz')));
+      expect(find.byKey(const ValueKey('practise-quiz')), findsNothing, reason: 'Practise never starts a quiz');
+      expect(facts.quizzes, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('plan-part-quiz-u1')));
       await settle(tester);
       expect(facts.quizzes, ['Cells']);
 

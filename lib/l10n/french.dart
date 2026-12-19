@@ -5055,7 +5055,7 @@ const frenchTexts = <String, String>{
   'Your own parts': 'Vos propres parties',
   'Your own part': 'Votre propre partie',
   'Change the part': 'Modifier la partie',
-  'Minutes to learn it (at least 5)': 'Minutes pour l\'apprendre (au moins 5)',
+  'Minutes to learn it': 'Minutes pour l\'apprendre',
   'Split the part': 'Scinder la partie',
   'Split': 'Scinder',
   '{a} and {b}': '{a} et {b}',

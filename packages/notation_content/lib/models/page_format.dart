@@ -10,6 +10,10 @@ enum PageFormat {
   legal('Legal', 14 / 8.5, 215.9),
   square('Square', 1, 210),
 
+  /// No sheets: the written document uses the whole width of the window and goes on as one long page (the text reflows when the window
+  /// changes). Only the editor knows its width; everywhere else (exports, previews) it is laid out as an A4 sheet.
+  pageless('Pageless', 297 / 210, 210),
+
   /// Not a sheet at all: one surface to draw and write on that goes on in every direction (see `canvas_view.dart`). Its page is
   /// the surface; it cannot be cut into pages, so it has no paper size and is not offered in the list of sizes.
   infinite('Infinite canvas', 1, 210),
@@ -27,6 +31,8 @@ enum PageFormat {
   final double widthMm;
 
   const PageFormat(this.label, this.ratio, this.widthMm);
+
+  bool get isPageless => this == pageless;
 
   bool get isInfinite => this == infinite || this == board;
 

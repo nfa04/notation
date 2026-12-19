@@ -54,14 +54,14 @@ class _PartDialogState extends State<_PartDialog> {
   @override
   Widget build(BuildContext context) {
     final minutes = int.tryParse(_minutes.text.trim());
-    final ok = _title.text.trim().isNotEmpty && minutes != null && minutes >= 5 && minutes <= 6000;
+    final ok = _title.text.trim().isNotEmpty && minutes != null && minutes >= 1 && minutes <= 6000;
     return PlatformAlertDialog(
       scrollable: true,
       title: Text(widget.unit == null ? 'Write a part' : 'Change the part'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextField(key: const ValueKey('part-title'), controller: _title, autofocus: widget.unit == null, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Title'))),
         const SizedBox(height: 8),
-        TextField(key: const ValueKey('part-minutes'), controller: _minutes, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Minutes to learn it (at least 5)'))),
+        TextField(key: const ValueKey('part-minutes'), controller: _minutes, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Minutes to learn it'))),
         const SizedBox(height: 12),
         Wrap(spacing: 6, runSpacing: 4, children: [
           for (final d in Difficulty.values)

@@ -108,6 +108,8 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
     String initialText = '',
     String? id,
     double width = 260,
+    double fontSize = 16,
+    bool runOnPages = false,
   }) {
     if (!_drawingLayer.editable) {
       _layerBlocked(); // (a box on a hidden or locked layer could not be reached)
@@ -125,6 +127,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
         ),
         initialText: initialText,
         size: Size(width, 0),
+        fontSize: fontSize,
         author: _authorship.current,
         layer: _drawingLayer.id,
       );
@@ -134,6 +137,30 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
       _activeSelectedBox = _inGutter(newBox) ? null : newBox;
       _boxMadeAt = DateTime.now();
       newBox.focusNode.requestFocus();
+      // a long text (an answer of the AI) that reaches past the end of the page goes on on the next page(s), not out of sight
+      if (runOnPages) _runOnWhilePastPageEnd(newBox);
+    });
+  }
+
+  /// Once [box] has been laid out: while it reaches past its page's end, the part that does not fit goes on in a frame on the next page
+  /// (and so on, for a text that is longer than the next page too).
+  void _runOnWhilePastPageEnd(TextBoxWidgetModel box, [int round = 0]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || round > 30 || _pageOfBox(box) == null) return;
+      final page = _pageOfBox(box)!;
+      final shown = _laidOutHeight(box);
+      if (shown == null || _infinite || !_mayChain(box)) return;
+      final bottom = box.position.dy + math.max(box.size.height, shown);
+      final end = _heightOf(page);
+      if (bottom <= end + 1) return;
+      await _continueOnNextPage(box, fill: true, overshoot: bottom - end);
+      if (!mounted) return;
+      // the frame made on the next page may be too short for what is left: look at the last frame of the chain
+      final id = box.chainId;
+      if (id == null) return;
+      final last = chainFrames(_textBoxesPerPage, id).last;
+      if (identical(last, box)) return;
+      _runOnWhilePastPageEnd(last, round + 1);
     });
   }
 
@@ -144,19 +171,101 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
     return _laidOutHeight(box);
   }
 
-  void _resizeBox(TextBoxWidgetModel box, Offset delta) {
+  /// Pulls the box by one of its handles: [left] / [top] / [right] / [bottom] say which edges move (a corner moves two). The edges
+  /// opposite stay where they are.
+  void _resizeBox(TextBoxWidgetModel box, Offset delta, {bool left = false, bool top = false, bool right = true, bool bottom = true}) {
     final shown = _laidOutHeight(box) ?? box.size.height;
-    final height = (_resizeFrom ?? shown) + delta.dy;
-    _resizeFrom = height;
+    var width = box.size.width;
+    var x = box.position.dx;
+    if (right) width = (width + delta.dx).clamp(_minBoxWidth, math.max(_minBoxWidth, _paperWidth - x));
+    if (left) {
+      final edge = x + width;
+      x = (x + delta.dx).clamp(0.0, math.max(0.0, edge - _minBoxWidth));
+      width = edge - x;
+    }
+    var height = box.size.height;
+    var y = box.position.dy;
+    if (bottom) {
+      height = (_resizeFrom ?? shown) + delta.dy;
+      _resizeFrom = height;
+    } else if (top) {
+      // (the bottom edge stays: the box cannot be made shorter than its text, which would move the bottom instead)
+      final from = _resizeFrom ?? shown;
+      final wanted = math.max(0.0, from - delta.dy);
+      if (!(delta.dy > 0 && shown > box.size.height + 1)) {
+        final bottomEdge = y + from; // (the height it was pulled to so far: what is laid out lags a frame behind)
+        _resizeFrom = wanted;
+        height = wanted;
+        y = bottomEdge - wanted;
+      }
+    }
     // (no build of the editor: the boxes listen to the controller and the lines that join boxes are painted again)
-    box.size = Size(
-      (box.size.width + delta.dx).clamp(_minBoxWidth, math.max(_minBoxWidth, _paperWidth - box.position.dx)),
-      math.max(0.0, height),
-    );
+    final moved = x != box.position.dx || y != box.position.dy;
+    box.position = Offset(x, y);
+    box.size = Size(width, math.max(0.0, height));
+    if (moved) setState(() {}); // (the box is placed by the editor, which has to be built again for a box that moves)
     if (box.chainId != null) _boxes.reflow(box.chainId!); // (the text is cut again for the new size)
     _boxes.resized();
     _inkTick.value++;
     _scheduleSave();
+  }
+
+  /// A place to take hold of [box] to resize it: a corner (two of [left] [top] [right] [bottom]) or a side (one). Only the bottom
+  /// right corner ([showIcon]) shows an arrow; the others are there under the pointer, with the cursor that says which way they pull.
+  Widget _resizeHandle(TextBoxWidgetModel box, {bool left = false, bool top = false, bool right = false, bool bottom = false, String? key, bool showIcon = false}) {
+    const grip = 22.0; // (corners; the sides are as long as the box between the corners)
+    final corner = (left || right) && (top || bottom);
+    final cursor = corner
+        ? (left == top ? SystemMouseCursors.resizeUpLeftDownRight : SystemMouseCursors.resizeUpRightDownLeft)
+        : (left || right ? SystemMouseCursors.resizeLeftRight : SystemMouseCursors.resizeUpDown);
+    final detector = ElementDragDetector(
+      key: ValueKey(key ?? 'resize-box-${box.id}-${left ? 'l' : ''}${top ? 't' : ''}${right ? 'r' : ''}${bottom ? 'b' : ''}'),
+      onDragUpdate: (delta) => _resizeBox(box, delta, left: left, top: top, right: right, bottom: bottom),
+      onDragEnd: () {
+        _resizeFrom = null;
+        setState(() {}); // (what else shows the box's size is built once, at the end)
+        _splitIfPastPageEnd(box); // (pulled past the end of the page: the text goes on on the next one)
+      },
+      child: MouseRegion(
+        cursor: cursor,
+        child: showIcon
+            ? SizedBox(
+                width: 26,
+                height: 26,
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Icon(Symbols.south_east_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+                  ),
+                ),
+              )
+            : const SizedBox.expand(),
+      ),
+    );
+    // (inside the box: what lies outside the bounds of its stack takes no touches)
+    if (corner) {
+      return Positioned(
+        left: left ? 0 : null,
+        right: right ? 0 : null,
+        top: top ? 0 : null,
+        bottom: bottom ? 0 : null,
+        width: showIcon ? null : grip,
+        height: showIcon ? null : grip,
+        child: detector,
+      );
+    }
+    // a side: a strip along it, between the corners
+    const thick = 10.0;
+    return Positioned(
+      left: left ? 0 : (right ? null : grip),
+      right: right ? 0 : (left ? null : grip),
+      top: top ? 0 : (bottom ? null : grip),
+      bottom: bottom ? 0 : (top ? null : grip),
+      width: left || right ? thick : null,
+      height: top || bottom ? thick : null,
+      child: detector,
+    );
   }
 
   Widget _buildFloatingTextBox(TextBoxWidgetModel box) {
@@ -200,35 +309,17 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
         child: Stack(
           children: [
             _floatingTextBoxBody(box, isSelected),
-            if (isSelected)
-              // pull the corner to make the box wider or taller
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: ElementDragDetector(
-                  key: ValueKey('resize-box-${box.id}'),
-                  onDragUpdate: (delta) => _resizeBox(box, delta),
-                  onDragEnd: () {
-                    _resizeFrom = null;
-                    setState(() {}); // (what else shows the box's size is built once, at the end)
-                    _splitIfPastPageEnd(box); // (pulled past the end of the page: the text goes on on the next one)
-                  },
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.resizeDownRight,
-                    child: SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: Icon(Symbols.south_east_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            if (isSelected) ...[
+              // pull a side to make the box wider or taller on that side, a corner to do both
+              _resizeHandle(box, right: true, bottom: true, key: 'resize-box-${box.id}', showIcon: true),
+              _resizeHandle(box, left: true, top: true),
+              _resizeHandle(box, right: true, top: true),
+              _resizeHandle(box, left: true, bottom: true),
+              _resizeHandle(box, left: true),
+              _resizeHandle(box, right: true),
+              _resizeHandle(box, top: true),
+              _resizeHandle(box, bottom: true),
+            ],
           ],
         ),
         ),
