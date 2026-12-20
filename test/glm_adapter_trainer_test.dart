@@ -46,7 +46,6 @@ void main() {
   GlmAdapterTrainer make(_Quadratic step, {List<Float32List>? saved, bool Function()? may, int passes = 8}) => GlmAdapterTrainer(
         prepare: (progress) async => _examples(),
         openStep: () async => step,
-        loadBase: () async => null,
         saveAdapter: (values, steps) async => saved?.add(Float32List.fromList([...values, steps.toDouble()])),
         checkpointFile: () async => File('${dir.path}/adapter.train'),
         initial: () => Float32List(_n),
@@ -96,7 +95,6 @@ void main() {
     final trainer = GlmAdapterTrainer(
       prepare: (_) async => [GlmTrainingExample('a', Float32List(0), 2, 2, [1]), GlmTrainingExample('b', Float32List(0), 2, 2, [3])],
       openStep: () async => step,
-      loadBase: () async => null,
       saveAdapter: (v, s) async => saved.add(Float32List.fromList(v)),
       checkpointFile: () async => File('${dir.path}/c'),
       initial: () => Float32List(_n),
@@ -148,7 +146,6 @@ void main() {
     final fresh = GlmAdapterTrainer(
       prepare: (_) async => [GlmTrainingExample('other', Float32List(0), 2, 2, [2])],
       openStep: () async => _Quadratic(),
-      loadBase: () async => null,
       saveAdapter: (v, s) async {},
       checkpointFile: () async => File('${dir.path}/adapter.train'),
       initial: () => Float32List(_n),
@@ -166,9 +163,9 @@ void main() {
   });
 
   test('no lines, and a device without the memory, do not train', () async {
-    final none = GlmAdapterTrainer(prepare: (_) async => [], openStep: () async => _Quadratic(), loadBase: () async => null, saveAdapter: (v, s) async {}, checkpointFile: () async => File('${dir.path}/x'), deviceCanTrain: () async => true);
+    final none = GlmAdapterTrainer(prepare: (_) async => [], openStep: () async => _Quadratic(), saveAdapter: (v, s) async {}, checkpointFile: () async => File('${dir.path}/x'), deviceCanTrain: () async => true);
     expect(await none.start(), GlmTrainState.noLines);
-    final weak = GlmAdapterTrainer(prepare: (_) async => _examples(), openStep: () async => _Quadratic(), loadBase: () async => null, saveAdapter: (v, s) async {}, checkpointFile: () async => File('${dir.path}/x'), deviceCanTrain: () async => false);
+    final weak = GlmAdapterTrainer(prepare: (_) async => _examples(), openStep: () async => _Quadratic(), saveAdapter: (v, s) async {}, checkpointFile: () async => File('${dir.path}/x'), deviceCanTrain: () async => false);
     expect(await weak.start(), GlmTrainState.failed);
     expect(await glmDeviceCanTrain(ramMb: () async => 8000), isTrue);
     expect(await glmDeviceCanTrain(ramMb: () async => 5800), isFalse);

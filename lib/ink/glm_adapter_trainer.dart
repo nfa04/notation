@@ -40,9 +40,9 @@ import 'glm_tokenizer.dart';
 const glmTrainFiles = ['train_step.onnx', 'train_step.onnx.data'];
 String get glmTrainStepUrlBase => GlmOcrService.repo;
 
-/// The least memory a device must have to train (megabytes). The graph holds the language model in 16 or 32 bit with the activations of
-/// a prompt of some hundred tokens, a good 4 GB, besides the reader's own 1 GB. A device sold with 8 GB reports 7.3 to 8.0 GB, one with
-/// 6 GB under 6.0, so 7 GB tells them apart.
+/// The least memory a device must have to train (megabytes). The 4-bit graph took 1.3 GB at most on Colab (1.6 with ORT's arena), besides
+/// the reader's own 1 GB; the gate stays at 8 GB devices until a run on a real 6 GB device shows the margin. A device sold with 8 GB
+/// reports 7.3 to 8.0 GB, one with 6 GB under 6.0, so 7 GB tells them apart.
 const glmTrainMinRamMb = 7000;
 
 /// Whether this device has the memory to train: at least [glmTrainMinRamMb], and a way to tell (a browser does not).
@@ -358,6 +358,9 @@ class GlmTrainProgress {
 
 class GlmAdapterTrainer {
   /// How many lines make one step of Adam, how many passes over the lines, and how many steps between two checkpoints.
+  /// 4 passes: on 68 lines of one hand, read held out in 3 folds (tool/handwriting_bench/glm_onnx/lora/bench_app_route.py, this
+  /// trainer's settings and graph), 4 passes read best (7.2 % CER against 10.8 % without an adapter); after 8 the adapter has learnt its
+  /// lines by heart and reads worse (8.5 %), even with each picture turned and shifted a little every pass (7.7 %).
   final int accumulate, passes, checkpointEvery;
   final int seed;
   final double learningRate;
@@ -369,7 +372,6 @@ class GlmAdapterTrainer {
   final Future<bool> Function() _deviceCanTrain;
 
   /// The adapter the run starts from (null: a new one) and where the finished one goes, and the checkpoint file.
-  final Future<({Float32List values, int steps})?> Function() _loadBase;
   final Future<void> Function(Float32List values, int steps) _saveAdapter;
   final Future<File> Function() _checkpointFile;
   final Float32List Function() _initial;
@@ -384,7 +386,6 @@ class GlmAdapterTrainer {
   GlmAdapterTrainer({
     required Future<List<GlmTrainingExample>> Function(void Function(int, int) progress) prepare,
     required Future<GlmTrainStep> Function() openStep,
-    required Future<({Float32List values, int steps})?> Function() loadBase,
     required Future<void> Function(Float32List values, int steps) saveAdapter,
     required Future<File> Function() checkpointFile,
     Float32List Function()? initial,
@@ -392,13 +393,12 @@ class GlmAdapterTrainer {
     Future<bool> Function()? deviceCanTrain,
     this.onAdapterWritten,
     this.accumulate = 4,
-    this.passes = 8,
+    this.passes = 4,
     this.checkpointEvery = 8,
     this.seed = 1,
     this.learningRate = 1e-4,
   })  : _prepare = prepare,
         _openStep = openStep,
-        _loadBase = loadBase,
         _saveAdapter = saveAdapter,
         _checkpointFile = checkpointFile,
         _initial = initial ?? (() => GlmAdapter.initial(seed: seed).values),
@@ -408,7 +408,7 @@ class GlmAdapterTrainer {
   /// The trainer of this app: the lines come from [pairs], seen by [glm]'s vision network (the features of each kept in the cache folder
   /// under the key of the line and the model), the graph is fetched next to the model's files when it is not there. [mayRun] says whether
   /// now is a good time (default [glmMayTrainNow]).
-  factory GlmAdapterTrainer.forService(GlmOcrService glm, GlmTrainingPairs pairs, {Future<bool> Function()? mayRun, Future<bool> Function()? deviceCanTrain, Future<GlmQuality> Function()? quality, int passes = 8}) {
+  factory GlmAdapterTrainer.forService(GlmOcrService glm, GlmTrainingPairs pairs, {Future<bool> Function()? mayRun, Future<bool> Function()? deviceCanTrain, Future<GlmQuality> Function()? quality, int passes = 4}) {
     final preparer = GlmExamplePreparer(glm, pairs, quality: quality);
     return GlmAdapterTrainer(
       prepare: preparer.prepare,
@@ -422,10 +422,6 @@ class GlmAdapterTrainer {
           await File('${f.path}.part').rename(f.path);
         }
         return OnnxGlmTrainStep.open((await glm.file(glmTrainFiles.first)).path, (await glm.file('embeddings.bin')).path);
-      },
-      loadBase: () async {
-        final a = await GlmAdapter.read(await glm.directory());
-        return a == null ? null : (values: a.values, steps: a.steps);
       },
       saveAdapter: (values, steps) async => GlmAdapter(values, steps: steps).write(await glm.directory()),
       checkpointFile: () async => File(p.join((await glm.directory()).path, 'adapter.train')),
@@ -477,9 +473,10 @@ class GlmAdapterTrainer {
       final file = await _checkpointFile();
       var checkpoint = await _readCheckpoint(file);
       if (checkpoint != null && checkpoint.signature != signature) checkpoint = null;
-      final base = checkpoint == null ? await _loadBase() : null;
-      final lora = checkpoint?.lora ?? Float32List.fromList(base?.values ?? _initial());
-      final baseSteps = checkpoint?.baseSteps ?? base?.steps ?? 0;
+      // (every run starts afresh over all the corrected lines, never from the adapter there is: going on from it would show old lines
+      // again each time, and more passes than [passes] made the adapter read worse; see [passes])
+      final lora = checkpoint?.lora ?? Float32List.fromList(_initial());
+      final baseSteps = checkpoint?.baseSteps ?? 0;
       final adam = GlmAdam(lora.length, learningRate: learningRate, t: checkpoint?.adamSteps ?? 0, m: checkpoint?.m, v: checkpoint?.v);
       var pass = checkpoint?.pass ?? 0, position = checkpoint?.position ?? 0;
       final perPass = (examples.length + accumulate - 1) ~/ accumulate;

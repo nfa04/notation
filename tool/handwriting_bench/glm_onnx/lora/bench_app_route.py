@@ -7,6 +7,8 @@ Training is what lib/ink/glm_adapter_trainer.dart does: picture features worked 
 B zero, Adam lr 1e-4, 4 lines a step, PASSES passes; it is scored after the passes in AT. Each setting is written as
 OUT/results/NAME.json (line id -> text), the format of score.py (`python3 -P score.py OUT`), and OUT/manifest.json records the
 checksums of the files, the onnxruntime version and the settings, so a run can be repeated and compared.
+With AUG=K each training line is worked out K times, slightly turned and shifted (spike.py's augmentation), and pass p uses picture
+(p - 1) % K; its settings are named app_lora_augK_pN.
 Settings: app_base (released text.onnx), app_base_repick1 (+ dictionary re-pick, margin 1), app_lora_pN and app_lora_pN_repick1.
 Greedy decoding and seeded order: the same files give the same texts. Runs on Colab, never on the laptop."""
 import hashlib, json, math, os, random, sys, time
@@ -17,6 +19,8 @@ from glm_parts import text_position_ids
 
 REL, TS, DATA, FOLDS, OUT, LANGS = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6].split(',')
 PASSES, AT, MARGIN, SEED = 8, (2, 4, 8), 1.0, 1
+AUG = int(os.environ.get('AUG', 0))   # (AUG=K: K pictures of each line, slightly turned and shifted as spike.py does, one a pass in turn)
+TAG = f'_aug{AUG}' if AUG else ''
 LR, B1, B2, EPS, ACC = 1e-4, 0.9, 0.999, 1e-8, 4
 MODULES = ('q', 'k', 'v', 'o', 'gate_up', 'down')
 SHAPES = {'q': (1536, 2048), 'k': (1536, 1024), 'v': (1536, 1024), 'o': (2048, 1536), 'gate_up': (1536, 9216), 'down': (4608, 1536)}
@@ -31,10 +35,10 @@ def sha(p):
     return h.hexdigest()
 
 
-manifest = {'onnxruntime': ort.__version__, 'passes': PASSES, 'scored_after': AT, 'margin': MARGIN, 'seed': SEED, 'lr': LR, 'accumulate': ACC,
+manifest = {'onnxruntime': ort.__version__, 'aug': AUG, 'passes': PASSES, 'scored_after': AT, 'margin': MARGIN, 'seed': SEED, 'lr': LR, 'accumulate': ACC,
             'lexicon': LANGS, 'unsure': rl.UNSURE, 'files': {f: sha(p) for f, p in [(f, f'{REL}/{f}') for f in ('vision.onnx', 'text.onnx', 'text_lora.onnx', 'embeddings.bin')]
                                                                                       + [(f, f'{TS}/{f}') for f in ('train_step.onnx', 'train_step.onnx.data')]}}
-json.dump(manifest, open(f'{OUT}/manifest.json', 'w'), indent=1)
+json.dump(manifest, open(f'{OUT}/manifest{TAG}.json', 'w'), indent=1)
 print(json.dumps(manifest), flush=True)
 
 truth = json.load(open(f'{DATA}/truth.json'))
@@ -58,9 +62,10 @@ def read_all(ids, name, log):
 
 
 # 1. the released reader, no adapter
-rl.setup(REL, OUT, LANGS, 'text.onnx')
 allids = sorted({i for f in folds for i in f})
-read_all(allids, 'app_base', [])
+if not os.path.exists(f'{OUT}/results/app_base_repick1.json'):
+    rl.setup(REL, OUT, LANGS, 'text.onnx')
+    read_all(allids, 'app_base', [])
 
 # 2. the adapter, fold by fold
 rl.setup(REL, OUT, LANGS, 'text_lora.onnx')
@@ -68,9 +73,13 @@ opt = ort.SessionOptions(); opt.intra_op_num_threads = os.cpu_count()
 step = ort.InferenceSession(f'{TS}/train_step.onnx', opt, providers=['CPUExecutionProvider'])
 
 
-def example(i):
+def example(i, variant=0):
     from PIL import Image
-    msgs = [{'role': 'user', 'content': [{'type': 'image', 'image': Image.open(pic(i)).convert('RGB')}, {'type': 'text', 'text': 'Text Recognition:'}]}]
+    img = Image.open(pic(i)).convert('RGB')
+    if variant:
+        r = random.Random(f'{SEED}/{i}/{variant}')
+        img = img.rotate(r.uniform(-1.5, 1.5), resample=Image.BICUBIC, fillcolor=(255, 255, 255), translate=(r.randint(-3, 3), r.randint(-2, 2)))
+    msgs = [{'role': 'user', 'content': [{'type': 'image', 'image': img}, {'type': 'text', 'text': 'Text Recognition:'}]}]
     inp = rl.proc.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors='pt')
     pid = inp['input_ids'][0].numpy(); g = inp['image_grid_thw'][0].numpy()
     feats = rl.vision.run(None, {'pixel_values': inp['pixel_values'].numpy(), 'pos_ids': rl.vision_pos_ids(int(g[1]), int(g[2]))})[0]
@@ -101,7 +110,7 @@ print('zero adapter reads as the released file:', sum(check[i] == base[i] for i 
 
 for f, held in enumerate(folds):
     train = sorted(i for i in allids if i not in held)
-    t0 = time.time(); ex = {i: example(i) for i in train}
+    t0 = time.time(); ex = [{i: example(i, k) for i in train} for k in range(max(1, AUG))]
     print(f'fold {f}: {len(train)} training lines prepared in {time.time() - t0:.0f} s, {len(held)} held out', flush=True)
     rng = np.random.default_rng(SEED + f)
     lora = np.zeros(N, np.float32); at = 0
@@ -114,7 +123,7 @@ for f, held in enumerate(folds):
         order = train[:]; random.Random(SEED * 100 + 10 * f + ep).shuffle(order)
         acc = np.zeros(N, np.float32); k = 0; total = 0.0; t0 = time.time()
         for j, i in enumerate(order):
-            loss, grad = step.run(['loss', 'grad'], {**ex[i], 'lora': lora})
+            loss, grad = step.run(['loss', 'grad'], {**ex[(ep - 1) % len(ex)][i], 'lora': lora})
             acc += grad; k += 1; total += float(loss)
             if k == ACC or j == len(order) - 1:
                 g = acc / k; t += 1
@@ -124,6 +133,6 @@ for f, held in enumerate(folds):
         print(f'fold {f} pass {ep}: loss {total / len(order):.3f}, {(time.time() - t0) / len(order):.2f} s a line', flush=True)
         if ep in AT:
             rl.EXTRA = as_inputs(lora)
-            read_all(held, f'app_lora_p{ep}', [])
+            read_all(held, f'app_lora{TAG}_p{ep}', [])
     rl.EXTRA = as_inputs(np.zeros(N, np.float32))
 print('bench app route done', flush=True)
