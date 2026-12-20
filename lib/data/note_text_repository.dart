@@ -324,7 +324,7 @@ class NoteTextRepository {
     for (var i = 0; i < list.length; i += 400) {
       final part = list.skip(i).take(400).toList();
       out.addAll(await _db.query('strokes',
-          columns: ['uid', 'page_index', 'color', 'width', 'points', 'pressure', 'brush'], where: 'note_id = ? AND uid IN (${List.filled(part.length, '?').join(',')})', whereArgs: [noteId, ...part], orderBy: 'id'));
+          columns: ['uid', 'page_index', 'color', 'width', 'points', 'pressure', 'brush', 'author', 'synthetic'], where: 'note_id = ? AND uid IN (${List.filled(part.length, '?').join(',')})', whereArgs: [noteId, ...part], orderBy: 'id'));
     }
     return out;
   }

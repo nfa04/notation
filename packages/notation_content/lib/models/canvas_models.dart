@@ -287,19 +287,30 @@ class DrawingStroke {
   }
   List<int>? _pressures;
 
-  /// Who drew it (the name they had then); null if not known, as for notes from before names were kept.
+  /// Who drew it (the name they had then); null if not known, as for notes from before names were kept. (A name that still carries
+  /// the old mark [Author.syntheticMark] is taken apart: the mark becomes [synthetic] and is not kept in the name.)
   String? get author => _author;
   set author(String? v) {
+    if (Author.isSynthetic(v)) {
+      if (!_synthetic) _version++;
+      _synthetic = true;
+      v = Author.unmarkSynthetic(v);
+    }
     if (v != _author) _version++; // (the value is taken even when it is equal: equal is not always the same, see StrokeLink)
     _author = v;
   }
   String? _author;
 
   /// Whether the app made this line (the person's own hand written out from typed text, see `hand_synth.dart`) and they did not write
-  /// it. Kept as a mark on [author] (see [Author.syntheticMark]), so it is saved, synced and copied with the line without a change to any
-  /// format. What learns from or searches the person's handwriting must leave such lines out: they are not evidence of how they write.
-  bool get synthetic => Author.isSynthetic(_author);
-  set synthetic(bool v) => author = v ? Author.markSynthetic(_author) : Author.unmarkSynthetic(_author);
+  /// it. A field of its own, saved, synced and copied with the line like the others (strokes saved before it was a field carried it as a
+  /// mark on the name, see [Author.syntheticMark]; that is still read). What learns from or searches the person's handwriting must
+  /// leave such lines out: they are not evidence of how they write.
+  bool get synthetic => _synthetic;
+  set synthetic(bool v) {
+    if (v != _synthetic) _version++;
+    _synthetic = v;
+  }
+  bool _synthetic;
 
   /// The brush that drew it, by [Brush.id]: how the points become a line (see `brushes.dart`). A line of a brush this app does
   /// not know (one from an extension that is not here) is drawn as the pen would.
@@ -387,11 +398,13 @@ class DrawingStroke {
     FillGradient? gradient,
     StrokeLabel? label,
     InkLink? inkLink,
+    bool synthetic = false,
   })  : id = id ?? newElementId(),
         points = StrokePoints.of(points),
         _color = color,
         _width = width,
-        _author = author,
+        _synthetic = synthetic || Author.isSynthetic(author),
+        _author = Author.isSynthetic(author) ? Author.unmarkSynthetic(author) : author,
         _dash = dash,
         _fill = fill,
         _pressures = pressures,
@@ -413,7 +426,8 @@ class DrawingStroke {
         color: color,
         width: width,
         points: [for (final p in points) p + shift],
-        author: synthetic ? Author.markSynthetic(author ?? this.author) : (author ?? this.author), // (a copy of a line the app made is still one)
+        author: author ?? this.author,
+        synthetic: synthetic, // (a copy of a line the app made is still one)
         dash: dash,
         fill: fill,
         pressures: pressures == null ? null : List.of(pressures!),

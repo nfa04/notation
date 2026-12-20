@@ -12,6 +12,7 @@ import '../models/image_item.dart';
 import '../models/bezier.dart';
 import '../models/brush_desc.dart';
 import '../models/gradient.dart';
+import '../models/authorship.dart';
 import '../models/ink_link.dart';
 import '../models/stroke_label.dart';
 import '../models/layers.dart';
@@ -229,6 +230,7 @@ class Replica {
         if (s.gradient != null) 'gd': s.gradient!.encode(),
         if (s.label != null) 'lb': s.label!.encode(),
         if (s.inkLink != null) 'il': s.inkLink!.encode(),
+        if (s.synthetic) 'sy': 1,
       };
   static int _strokePrint(DrawingStroke s, int page) => Object.hash(page, s.stamp);
 
@@ -1114,6 +1116,7 @@ class Replica {
         s.gradient = FillGradient.decode(d['gd'] as String?);
         s.label = StrokeLabel.decode(d['lb'] as String?);
         s.inkLink = InkLink.decode(d['il'] as String?);
+        s.synthetic = d['sy'] == 1 || Author.isSynthetic(d['a'] as String?);
         fingerprint = _strokePrint(s, page);
       case ElementKind.box:
         var b = _findBox(note, op.id);

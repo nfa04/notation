@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Color, Offset;
 
-import '../models/authorship.dart';
 import '../models/canvas_models.dart';
 
 /// Writing typed text out in the person's own hand, from letters they wrote themselves on a calibration sheet. No learned model and no
@@ -494,7 +493,6 @@ List<DrawingStroke> handStrokes(
   String layer = baseLayerId,
   String? author,
 }) {
-  final mark = Author.markSynthetic(author);
   return [
     for (final s in text.strokes)
       if (s.points.isNotEmpty)
@@ -505,7 +503,8 @@ List<DrawingStroke> handStrokes(
           pressures: s.pressures == null ? null : List.of(s.pressures!),
           brush: brush,
           layer: layer,
-          author: mark,
+          author: author,
+          synthetic: true,
         ),
   ];
 }

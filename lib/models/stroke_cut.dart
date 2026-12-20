@@ -61,6 +61,7 @@ extension StrokeCutting on DrawingStroke {
           width: width,
           points: pts.sublist(from0, end),
           author: author,
+          synthetic: synthetic,
           dash: dash,
           pressures: pr == null ? null : prs.sublist(from0, end),
           brush: brush,

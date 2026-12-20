@@ -188,7 +188,7 @@ void main() {
       final raw = await databaseFactory.openDatabase(path);
       await raw.execute('ALTER TABLE ink_text DROP COLUMN corrected');
       await raw.execute('ALTER TABLE ink_text DROP COLUMN ids');
-      await raw.execute('PRAGMA user_version = ${schemaVersion - 1}');
+      await raw.execute('PRAGMA user_version = 81');
       await raw.close();
 
       final upgraded = await AppDatabase.open(path: path);
@@ -199,7 +199,7 @@ void main() {
       expect(row['ids'], isNull);
       final text = NoteRepository(upgraded).text;
       expect((await text.inkTexts('n')).single.corrected, isFalse);
-      expect(schemaVersion, 82);
+      expect(schemaVersion, greaterThanOrEqualTo(82));
     });
   });
 

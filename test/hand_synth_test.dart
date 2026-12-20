@@ -211,16 +211,24 @@ void main() {
       final s = DrawingStroke(color: const Color(0xFF000000), width: 2, points: const [Offset.zero, Offset(5, 5)], author: 'Ana');
       s.synthetic = true;
       expect(s.synthetic, isTrue);
-      expect(s.author, 'Ana⁣');
+      expect(s.author, 'Ana'); // (the name is not touched: the flag is a field of its own)
       expect(s.copyAt(const Offset(1, 1), author: 'Ben').synthetic, isTrue);
       expect(Author.parse(s.copyAt(const Offset(1, 1), author: 'Ben').author)!.name, 'Ben');
       s.synthetic = false;
       expect(s.author, 'Ana');
-      final none = DrawingStroke(color: const Color(0xFF000000), width: 2, points: const [Offset.zero])..synthetic = true;
-      expect(none.author, '⁣');
-      expect(Author.parse(none.author), isNull);
-      none.synthetic = false;
-      expect(none.author, isNull);
+      expect(s.synthetic, isFalse);
+    });
+
+    test('a name with the old mark on it is read as synthetic and the mark is not kept', () {
+      final old = DrawingStroke(color: const Color(0xFF000000), width: 2, points: const [Offset.zero], author: Author.markSynthetic('Ana'));
+      expect(old.synthetic, isTrue);
+      expect(old.author, 'Ana');
+      final markOnly = DrawingStroke(color: const Color(0xFF000000), width: 2, points: const [Offset.zero], author: Author.syntheticMark);
+      expect(markOnly.synthetic, isTrue);
+      expect(markOnly.author, isNull);
+      final late = DrawingStroke(color: const Color(0xFF000000), width: 2, points: const [Offset.zero])..author = Author.markSynthetic('Ben');
+      expect(late.synthetic, isTrue);
+      expect(late.author, 'Ben');
     });
 
     test('a person with synthetic and written lines is one name in the labels', () {

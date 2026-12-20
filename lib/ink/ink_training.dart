@@ -26,6 +26,8 @@ Future<List<DrawingStroke>> strokesOfTrainingPair(NoteTextRepository text, InkTr
         width: realNumber(r['width']),
         points: decodePoints(r['points'] as Uint8List),
         brush: (r['brush'] as String?) ?? penBrushId,
+        author: r['author'] as String?, // (a name with the old mark on it still says the line is synthetic)
+        synthetic: r['synthetic'] != null && wholeNumber(r['synthetic']) == 1,
       ),
   ];
 }

@@ -27,6 +27,7 @@ DrawingStroke partOfStroke(DrawingStroke s, double fraction) {
     width: s.width,
     points: s.points.sublist(0, n),
     dash: s.dash,
+    synthetic: s.synthetic,
     fill: n == s.points.length ? s.fill : null,
     pressures: s.pressures?.sublist(0, n.clamp(0, s.pressures!.length)),
     brush: s.brush,

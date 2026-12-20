@@ -255,6 +255,7 @@ class LayerStack {
       width: s.width,
       points: copy.points,
       author: s.author,
+      synthetic: s.synthetic,
       dash: s.dash,
       fill: s.fill?.withValues(alpha: s.fill!.a * opacity),
       pressures: copy.pressures,

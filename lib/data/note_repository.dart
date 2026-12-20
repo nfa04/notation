@@ -862,6 +862,7 @@ class NoteRepository {
         gradient: FillGradient.decode(s['gradient'] as String?),
         label: StrokeLabel.decode(s['label'] as String?),
         inkLink: InkLink.decode(s['ink_link'] as String?),
+        synthetic: wholeNumber(s['synthetic']) == 1,
       );
       final pressure = s['pressure'] as Uint8List?;
       if (pressure != null && pressure.length == stroke.points.length) stroke.pressures = List.of(pressure);
@@ -1287,6 +1288,7 @@ class _StrokeWrite {
         'gradient': stroke.gradient?.encode(),
         'label': stroke.label?.encode(),
         'ink_link': stroke.inkLink?.encode(),
+        'synthetic': stroke.synthetic ? 1 : 0,
       };
 }
 

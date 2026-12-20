@@ -640,6 +640,11 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       for (final s in list)
         if (s.inkLink != null && s.points.length >= 2) s.id: s.inkLink!.encode(),
   };
+  final strokeSynthetic = <String>[
+    for (final list in n.strokes.values)
+      for (final s in list)
+        if (s.synthetic && s.points.length >= 2) s.id,
+  ];
   final strokeLabels = <String, Object?>{
     for (final list in n.strokes.values)
       for (final s in list)
@@ -697,6 +702,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       if (strokeGradients.isNotEmpty) 'gradients': strokeGradients,
       if (strokeLabels.isNotEmpty) 'labels': strokeLabels,
       if (strokeInkLinks.isNotEmpty) 'inkLinks': strokeInkLinks,
+      if (strokeSynthetic.isNotEmpty) 'synthetic': strokeSynthetic, // (ids of the lines the app made, not the person; older versions ignore the key)
     },
     'textBoxes': [
       for (final e in n.textBoxes.entries)
@@ -1035,6 +1041,14 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
           if (lb is String) s.label = StrokeLabel.decode(lb);
           final il = inkLinks[s.id];
           if (il is String) s.inkLink = InkLink.decode(il);
+        }
+      }
+    }
+    final synthetic = {for (final i in (strokesInfo['synthetic'] is List ? strokesInfo['synthetic'] as List : const [])) if (i is String) i};
+    if (synthetic.isNotEmpty) {
+      for (final list in note.strokes.values) {
+        for (final s in list) {
+          if (synthetic.contains(s.id)) s.synthetic = true;
         }
       }
     }

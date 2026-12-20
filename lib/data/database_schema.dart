@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 82;
+const int schemaVersion = 83;
 
 const List<String> createStatements = [
   _createFolders,
@@ -87,7 +87,8 @@ const List<String> createStatements = [
     curve       TEXT,                              -- a line of the pen for curves: its points and handles, as JSON (NULL = not made with it)
     gradient    TEXT,                              -- the fill runs to another colour: the colour, angle and kind, as JSON (NULL = one colour)
     label       TEXT,                              -- text along the line or inside the shape: the text and how it is set, as JSON (NULL = none)
-    ink_link    TEXT                               -- a link on lassoed ink: the note, web address or page a tap goes to, as JSON (NULL = none)
+    ink_link    TEXT,                              -- a link on lassoed ink: the note, web address or page a tap goes to, as JSON (NULL = none)
+    synthetic   INTEGER NOT NULL DEFAULT 0         -- 1: the app made this line (the person's hand written out from text), they did not write it
   )
   ''',
   'CREATE INDEX idx_strokes_page ON strokes(note_id, page_index)',
@@ -1081,6 +1082,8 @@ const List<String> _noteLinkIndexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // a line the app made (written out in the person's hand) is told apart from their own writing by a column, not by a mark on the author
+  82: ['ALTER TABLE strokes ADD COLUMN synthetic INTEGER NOT NULL DEFAULT 0'],
   // the person can correct what the reader made of their handwriting: the corrected reading is kept (and travels to the other devices) with the strokes it is about.
   // (the table is made first if a database somehow lacks it: then it has the columns already and adding them is skipped)
   81: [

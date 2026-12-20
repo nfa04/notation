@@ -836,6 +836,7 @@ class ActiveInkPainter extends CustomPainter {
       width: s.width,
       points: [...s.points, ...points],
       author: s.author,
+      synthetic: s.synthetic,
       dash: s.dash,
       fill: s.fill,
       pressures: pr == null ? null : [...pr, for (var i = 0; i < points.length; i++) pressures != null && i < pressures.length ? pressures[i] : (pr.isEmpty ? 128 : pr.last)],
