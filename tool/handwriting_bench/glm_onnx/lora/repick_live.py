@@ -15,29 +15,42 @@ from transformers import AutoProcessor
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from glm_parts import vision_pos_ids, text_position_ids
 
-REL, DATA, OUT, LANGS = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(',')
-MARGINS = [float(x) for x in sys.argv[5:]] or [0.0, 1.0]
-os.makedirs(OUT, exist_ok=True)
 IMG, ENDS, LAYERS, UNSURE = 59280, (59246, 59253), 16, -0.5
 names = [f'past_key_values.{i}.{kv}' for i in range(LAYERS) for kv in ('key', 'value')]
 
-lex = set()
-for code in LANGS:
-    path = f'{OUT}/{code}_50k.txt'
-    if not os.path.exists(path):
-        urllib.request.urlretrieve(f'https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/{code}/{code}_50k.txt', path)
-    for line in open(path, encoding='utf-8'):
-        w = line.split(' ')[0].strip()
-        if len(w) >= 2 and re.fullmatch(r"[\w'-]+", w) and not any(c.isdigit() for c in w):
-            lex.add(w.lower())
-lexlist = sorted(lex)
+EXTRA = {}             # (more inputs of every text run: the adapter's lora.L.M.a/b when text_lora.onnx is used)
 
-proc = AutoProcessor.from_pretrained('zai-org/GLM-OCR'); tok = proc.tokenizer
-opt = ort.SessionOptions(); opt.intra_op_num_threads = os.cpu_count()
-vision = ort.InferenceSession(f'{REL}/vision.onnx', opt, providers=['CPUExecutionProvider'])
-text = ort.InferenceSession(f'{REL}/text.onnx', opt, providers=['CPUExecutionProvider'])
-raw = np.fromfile(f'{REL}/embeddings.bin', dtype=np.uint8); nrows = 59392
-q8 = raw[:nrows * 1536].view(np.int8).reshape(nrows, 1536); sc = raw[nrows * 1536:].view('<f4')
+
+def setup(rel, out, langs, text_file='text.onnx'):
+    """Loads the lexicon (into OUT), the processor and the release files; bench_app_route.py calls it with text_lora.onnx."""
+    global lexlist, proc, tok, vision, text, q8, sc, vocab
+    os.makedirs(out, exist_ok=True)
+    lexicon(out, langs)
+    proc = AutoProcessor.from_pretrained('zai-org/GLM-OCR'); tok = proc.tokenizer
+    opt = ort.SessionOptions(); opt.intra_op_num_threads = os.cpu_count()
+    vision = ort.InferenceSession(f'{rel}/vision.onnx', opt, providers=['CPUExecutionProvider'])
+    text = ort.InferenceSession(f'{rel}/{text_file}', opt, providers=['CPUExecutionProvider'])
+    raw = np.fromfile(f'{rel}/embeddings.bin', dtype=np.uint8); nrows = 59392
+    q8 = raw[:nrows * 1536].view(np.int8).reshape(nrows, 1536); sc = raw[nrows * 1536:].view('<f4')
+    vocab = {i: s for s, i in tok.get_vocab().items()}
+
+
+lex = set()
+
+
+def lexicon(OUT, LANGS):
+    global lexlist
+    for code in LANGS:
+        path = f'{OUT}/{code}_50k.txt'
+        if not os.path.exists(path):
+            urllib.request.urlretrieve(f'https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/{code}/{code}_50k.txt', path)
+        for line in open(path, encoding='utf-8'):
+            w = line.split(' ')[0].strip()
+            if len(w) >= 2 and re.fullmatch(r"[\w'-]+", w) and not any(c.isdigit() for c in w):
+                lex.add(w.lower())
+    lexlist = sorted(lex)
+
+
 row = lambda i: q8[i].astype(np.float32) * sc[i]
 
 # the bytes of each token (byte-level BPE)
@@ -46,7 +59,6 @@ cs = bs[:]; n = 0
 for b in range(256):
     if b not in bs: bs.append(b); cs.append(256 + n); n += 1
 unbyte = {chr(c): b for b, c in zip(bs, cs)}
-vocab = {i: s for s, i in tok.get_vocab().items()}
 def tbytes(t):
     s = vocab.get(t, '')
     return bytes(unbyte[ch] for ch in s if ch in unbyte) if t < 59246 else b''
@@ -76,7 +88,7 @@ class State:
 
     def feed(self, e, p):
         mask = np.concatenate([self.mask, np.ones((1, e.shape[1]), np.int64)], 1)
-        o = text.run(None, {'inputs_embeds': e, 'position_ids': p[:, None, :], 'attention_mask': mask[:, :-e.shape[1]], **self.past})
+        o = text.run(None, {'inputs_embeds': e, 'position_ids': p[:, None, :], 'attention_mask': mask[:, :-e.shape[1]], **self.past, **EXTRA})
         return State({nm: o[1 + k] for k, nm in enumerate(names)}, mask, self.nxt + (1 if e.shape[1] == 1 else 0), o[0])
 
     def token(self, t):
@@ -138,19 +150,23 @@ def norm(t):
     return t
 
 
-truth = json.load(open(f'{DATA}/truth.json')); ids_ = sorted(truth)
-limit = int(os.environ.get('LIMIT', 0)) or None
-ids_ = ids_[:limit]
-results = {}
-for m in [None] + MARGINS:
-    got, log, extra, t0 = {}, [], 0, time.time()
-    for i in ids_:
-        got[i], e = read(f'{DATA}/pictures/{i}.png', -1e9 if m is None else m, log); extra += e
-    c = 100 * sum(Levenshtein.distance(norm(truth[i]), norm(got[i])) for i in ids_) / sum(len(norm(truth[i])) for i in ids_)
-    ok = sum(norm(truth[i]) == norm(got[i]) for i in ids_)
-    name = 'reading' if m is None else f'margin {m}'
-    print(f'{name}: CER {c:.1f} %, {ok}/{len(ids_)} exact, {len(log)} words changed, {extra} extra steps, {time.time() - t0:.0f} s', flush=True)
-    if log: print('   ', log[:40], flush=True)
-    results[name] = got
-json.dump(results, open(f'{OUT}/repick_live.json', 'w'), ensure_ascii=False, indent=0)
-print('repick live done', flush=True)
+if __name__ == '__main__':
+    REL, DATA, OUT, LANGS = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(',')
+    MARGINS = [float(x) for x in sys.argv[5:]] or [0.0, 1.0]
+    setup(REL, OUT, LANGS)
+    truth = json.load(open(f'{DATA}/truth.json')); ids_ = sorted(truth)
+    limit = int(os.environ.get('LIMIT', 0)) or None
+    ids_ = ids_[:limit]
+    results = {}
+    for m in [None] + MARGINS:
+        got, log, extra, t0 = {}, [], 0, time.time()
+        for i in ids_:
+            got[i], e = read(f'{DATA}/pictures/{i}.png', -1e9 if m is None else m, log); extra += e
+        c = 100 * sum(Levenshtein.distance(norm(truth[i]), norm(got[i])) for i in ids_) / sum(len(norm(truth[i])) for i in ids_)
+        ok = sum(norm(truth[i]) == norm(got[i]) for i in ids_)
+        name = 'reading' if m is None else f'margin {m}'
+        print(f'{name}: CER {c:.1f} %, {ok}/{len(ids_)} exact, {len(log)} words changed, {extra} extra steps, {time.time() - t0:.0f} s', flush=True)
+        if log: print('   ', log[:40], flush=True)
+        results[name] = got
+    json.dump(results, open(f'{OUT}/repick_live.json', 'w'), ensure_ascii=False, indent=0)
+    print('repick live done', flush=True)
