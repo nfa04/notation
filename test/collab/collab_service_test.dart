@@ -25,6 +25,15 @@ Future<void> settle() async {
   }
 }
 
+/// Waits until [done] holds (checked every 5 ms, up to 15 s) instead of a fixed time: on a slow runner (Windows CI) writing the files of a note takes longer than [settle].
+Future<void> until(Future<bool> Function() done) async {
+  final end = DateTime.now().add(const Duration(seconds: 15));
+  while (DateTime.now().isBefore(end)) {
+    if (await done()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -155,6 +164,7 @@ void main() {
     await settle();
     await session.approve(hostService.requests.single.request.id);
     await settle();
+    await until(() async => attempt.noteId != null && (await guestRepo.loadNote(attempt.noteId!))?.pdfs != null);
 
     final made = (await guestRepo.loadNote(attempt.noteId!))!;
     final got = made.pdfs!;
@@ -167,6 +177,7 @@ void main() {
     // the host puts the pages in another order: the other device has the same files in that order
     session.announceLayout(PdfLayoutChange(const [PdfPageRef(0, 0), PdfPageRef(0, 1), PdfPageRef(1, 0)], const [2, 2]));
     await settle();
+    await until(() async => (await guestRepo.loadNote(attempt.noteId!))?.pdfs?.layout.length == 3);
     final moved = (await guestRepo.loadNote(attempt.noteId!))!;
     expect(moved.pdfs!.layout.join(' '), '0:0 0:1 1:0');
     expect(moved.pdfs!.files.map((f) => f.path), got.files.map((f) => f.path));
@@ -175,6 +186,7 @@ void main() {
     // then it is one PDF again: the files of the other device are one, the others are gone
     session.announcePdf(SharedPdf('c.pdf', '', 2, Uint8List.fromList('%PDF-1.4 c three'.codeUnits)));
     await settle();
+    await until(() async => (await guestRepo.loadNote(attempt.noteId!))?.pdfs == null);
     final one = (await guestRepo.loadNote(attempt.noteId!))!;
     expect(one.pdfs, isNull);
     expect(File(one.pdfPath!).readAsStringSync(), '%PDF-1.4 c three');
@@ -183,6 +195,7 @@ void main() {
     // and several again
     session.announcePdf(await sharedPdfOfTable(table));
     await settle();
+    await until(() async => (await guestRepo.loadNote(attempt.noteId!))?.pdfs?.layout.length == 4);
     final again = (await guestRepo.loadNote(attempt.noteId!))!;
     expect(again.pdfs!.layout.join(' '), '1:0 0:0 0:1 1:1');
     expect(again.pdfs!.files.map((f) => File(f.path).readAsStringSync()), ['%PDF-1.4 a one', '%PDF-1.4 b two']);
