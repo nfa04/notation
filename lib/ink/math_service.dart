@@ -398,6 +398,9 @@ class MathService extends ModelFilesService implements InkRecognizer {
     return vocab.decode(ids);
   }
 
+  @override
+  Future<String> readerTag() async => '';
+
   /// The pens (as a part of the usual one) that the other readings are made with: see [recognizeAgain].
   static const otherPens = <double>[0.7, 1.4];
 

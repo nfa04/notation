@@ -142,6 +142,10 @@ class InkPrefetcher extends ChangeNotifier {
       _math?.removeListener(_mathChanged);
       math?.addListener(_mathChanged);
     }
+    if (!identical(_text, text)) {
+      _text?.removeListener(_textChanged);
+      text?.addListener(_textChanged);
+    }
     _text = text;
     _math = math;
     _readBy ??= _mathModelName();
@@ -183,6 +187,46 @@ class InkPrefetcher extends ChangeNotifier {
   void _mathChanged() {
     if (_disposed) return;
     if (_readBy != null && _mathModelName() != _readBy) changed();
+  }
+
+  /// The tag of the handwriting reader the readings in [_cache] were made by (see [InkRecognizer.readerTag]); null until known.
+  String? _readerTag;
+
+  /// The tag the readings here are of (what a save puts with them); empty before the first look.
+  String get readerTag => _readerTag ?? '';
+
+  /// Taken from the reader's tag when the readings in memory are set up ([seed] brings only readings of the same one).
+  void startedWith(String tag) => _readerTag ??= tag;
+
+  bool _tagLooking = false;
+
+  /// The handwriting reader told that it changed (a new adapter was trained or removed, a model was downloaded): when its tag is another
+  /// one now, a look at what is to be read follows after the quiet moment, and [_burst] drops the readings of the old one.
+  void _textChanged() {
+    if (_disposed || _tagLooking || _readerTag == null) return;
+    _tagLooking = true;
+    _text?.readerTag().then((tag) {
+      if (!_disposed && tag != _readerTag) changed();
+    }, onError: (Object _) {}).whenComplete(() => _tagLooking = false);
+  }
+
+  /// Drops the readings of the text reader that another reader made, so that [_todo] has them read again (by [perBurst] and [pause]
+  /// like any other). The person's corrections are theirs, not the reader's: they stay, as do the formulas (the formula reader's).
+  void _forgetOtherReader() {
+    for (final r in _cache.values) {
+      if (r.corrected) continue;
+      r.text = null;
+      r.lines = null;
+      r.unsure = const [];
+      r.failed = false;
+      r.others = null;
+    }
+    _kept.removeWhere((k, _) => !_fixed.containsKey(k));
+    _keptUnsure.removeWhere((k, _) => !_fixed.containsKey(k));
+    for (final p in _picked.values) {
+      p.text = null;
+    }
+    if (!_disposed) notifyListeners();
   }
 
   List<InkCluster> _clusters() => _rows ? _rowClusters() : _blocks();
@@ -250,6 +294,16 @@ class InkPrefetcher extends ChangeNotifier {
     _running = true;
     try {
       _dirty = false;
+      if (_hasText) {
+        String? tag;
+        try {
+          tag = await _text!.readerTag();
+        } catch (_) {}
+        if (tag != null) {
+          if (_readerTag != null && tag != _readerTag) _forgetOtherReader();
+          _readerTag = tag;
+        }
+      }
       final by = _mathModelName();
       if (by != _readBy) {
         _readBy = by;
@@ -789,6 +843,7 @@ class InkPrefetcher extends ChangeNotifier {
     _disposed = true;
     _timer?.cancel();
     _math?.removeListener(_mathChanged);
+    _text?.removeListener(_textChanged);
     super.dispose();
   }
 }

@@ -3,7 +3,7 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 
-import '../data/note_text_repository.dart' show InkRead;
+import '../data/ink_read.dart' show InkRead;
 import '../l10n/language.dart';
 import '../models/canvas_models.dart';
 import '../search/search_query.dart';
@@ -186,6 +186,8 @@ class NoteInkReader {
     try {
       // (the prefetcher is there from now on, so that a conversion that is asked for is remembered too)
       final reader = _ensure();
+      // (what the readings kept were made by is compared with the reader as it is now: loadSaved leaves out the texts of another one)
+      reader.startedWith(await _currentTag());
       final saved = await loadSaved(noteId);
       final corrected = await loadCorrected?.call(noteId) ?? const <String, String>{};
       if (!isOpen()) return;
@@ -204,6 +206,17 @@ class NoteInkReader {
       debugPrint('[ink] could not load the kept readings: $e');
     }
   }
+
+  Future<String> _currentTag() async {
+    try {
+      return await handwriting?.readerTag() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Which reader the readings in memory are of (kept with them, see [InkText.reader]).
+  String get readerTag => prefetcher?.readerTag ?? '';
 
   /// What is in the database now (the text of blocks by key, and the other readings), so that the same is not written again.
   final Map<String, String> _keptTexts = {};
@@ -252,7 +265,7 @@ class NoteInkReader {
     final sameFixed = fixedNow.length == _keptFixed.length && fixedNow.containsAll(_keptFixed);
     try {
       if (!sameTexts || !sameFixed) {
-        await saveIndex(noteId, [for (final t in keep.texts) InkText(key: t.block.key, page: t.block.page, text: t.text, bounds: t.block.bounds, unsure: keep.unsure[t.block.key] ?? '', corrected: keep.corrected.containsKey(t.block.key), ids: keep.corrected[t.block.key] ?? '')], keep.blocks);
+        await saveIndex(noteId, [for (final t in keep.texts) InkText(key: t.block.key, page: t.block.page, text: t.text, bounds: t.block.bounds, unsure: keep.unsure[t.block.key] ?? '', corrected: keep.corrected.containsKey(t.block.key), ids: keep.corrected[t.block.key] ?? '', reader: readerTag)], keep.blocks);
         _keptFixed
           ..clear()
           ..addAll(fixedNow);

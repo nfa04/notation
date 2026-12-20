@@ -118,7 +118,10 @@ class InkText {
   /// The ids of the strokes of the block, comma-separated, kept with a correction so that the writing can be drawn again to train the
   /// reader (empty: not known, or not a correction).
   final String ids;
-  const InkText({required this.key, required this.page, required this.text, required this.bounds, this.unsure = '', this.corrected = false, this.ids = ''});
+
+  /// Which reader made it (see [sameInkReader]): the base model and the person's adapter. Empty: not known, taken as the plain reader.
+  final String reader;
+  const InkText({required this.key, required this.page, required this.text, required this.bounds, this.unsure = '', this.corrected = false, this.ids = '', this.reader = ''});
 }
 
 /// A piece of text of a note to look in.

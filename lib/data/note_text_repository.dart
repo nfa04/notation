@@ -287,6 +287,7 @@ class NoteTextRepository {
             unsure: (r['unsure'] as String?) ?? '',
             corrected: (r['corrected'] as num? ?? 0) != 0,
             ids: (r['ids'] as String?) ?? '',
+            reader: (r['reader'] as String?) ?? '',
           ),
       ];
 
@@ -387,6 +388,7 @@ class NoteTextRepository {
           'unsure': t.unsure.isEmpty ? null : t.unsure,
           'corrected': t.corrected ? 1 : 0,
           'ids': t.corrected && t.ids.isNotEmpty ? t.ids : null,
+          'reader': t.reader.isEmpty ? null : t.reader,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
@@ -398,15 +400,20 @@ class NoteTextRepository {
 
   /// What was read of the handwriting of [noteId] that is not for the search (see `ink_reads`): formulas, and conversions of
   /// selections that are not a whole block.
-  Future<List<InkRead>> inkReads(String noteId) async => [
+  ///
+  /// With [reader] (the tag of the reader in use, see [sameInkReader]), the text of a conversion that another reader made counts as not
+  /// read (it is read again when it is next needed; a row with nothing else in it is left out). The formulas are of the formula reader, not
+  /// of the handwriting reader: they stay.
+  Future<List<InkRead>> inkReads(String noteId, {String? reader}) async => [
         for (final r in await _db.query('ink_reads', where: 'note_id = ?', whereArgs: [noteId]))
-          (
-            key: r['key'] as String,
-            ids: r['ids'] as String,
-            text: r['text'] as String?,
-            latex: r['latex'] as String?,
-            place: r['page_index'] == null ? null : (page: r['page_index'] as int, top: (r['top'] as num? ?? 0).toDouble(), left: (r['left'] as num? ?? 0).toDouble()),
-          ),
+          if (reader == null || sameInkReader(r['reader'] as String?, reader) || r['text'] == null || r['latex'] != null)
+            (
+              key: r['key'] as String,
+              ids: r['ids'] as String,
+              text: reader == null || sameInkReader(r['reader'] as String?, reader) ? r['text'] as String? : null,
+              latex: r['latex'] as String?,
+              place: r['page_index'] == null ? null : (page: r['page_index'] as int, top: (r['top'] as num? ?? 0).toDouble(), left: (r['left'] as num? ?? 0).toDouble()),
+            ),
       ];
 
   /// The formulas read in the handwriting of [noteId] whose place is known, in reading order (page, top, left): what the assistant
@@ -420,17 +427,18 @@ class NoteTextRepository {
       ];
 
   /// Keeps [reads] of [noteId] in place of what was kept before (they are few: a note's formulas and conversions).
-  Future<void> saveInkReads(String noteId, Iterable<InkRead> reads) => _db.transaction((txn) => saveInkReadsIn(txn, noteId, reads));
+  /// [reader] is the tag of the reader that made the texts among them (see [sameInkReader]).
+  Future<void> saveInkReads(String noteId, Iterable<InkRead> reads, {String reader = ''}) => _db.transaction((txn) => saveInkReadsIn(txn, noteId, reads, reader: reader));
 
   /// Like [saveInkReads] inside the transaction [txn] of the caller.
-  Future<void> saveInkReadsIn(DatabaseExecutor txn, String noteId, Iterable<InkRead> reads) async {
+  Future<void> saveInkReadsIn(DatabaseExecutor txn, String noteId, Iterable<InkRead> reads, {String reader = ''}) async {
         final batch = txn.batch()..delete('ink_reads', where: 'note_id = ?', whereArgs: [noteId]);
         for (final r in reads) {
           batch.insert(
               'ink_reads',
               {
                 'note_id': noteId, 'key': r.key, 'ids': r.ids, 'text': r.text, 'latex': r.latex, //
-                'page_index': r.place?.page, 'top': r.place?.top, 'left': r.place?.left,
+                'page_index': r.place?.page, 'top': r.place?.top, 'left': r.place?.left, 'reader': reader.isEmpty ? null : reader,
               },
               conflictAlgorithm: ConflictAlgorithm.replace);
         }

@@ -34,6 +34,11 @@ class FakeReader extends InkRecognizer {
   final Duration delay;
   final bool installed;
   final calls = <List<String>>[];
+
+  /// What [readerTag] says (change it, then [notifyListeners], like the real reader does after a training).
+  String tag = '';
+  @override
+  Future<String> readerTag() async => tag;
   int running = 0;
   int mostAtOnce = 0;
   bool fail = false;

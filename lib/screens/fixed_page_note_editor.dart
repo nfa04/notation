@@ -171,6 +171,7 @@ import '../ink/fast_ink.dart';
 import '../ink/ink_predictor.dart';
 import '../ink/ink_spelling.dart';
 import '../ink/math_marks.dart';
+import '../data/ink_read.dart' show sameInkReader;
 import '../ink/note_ink_reader.dart';
 import '../block_editor/block_editor.dart';
 import '../l10n/dates.dart';
@@ -749,13 +750,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         widget.handwriting != null &&
         (await widget.repository.settings.get(inkIndexSetting) != '0' || await widget.repository.settings.get(pdfInkTextSetting) != '0' || _spellInkOn),
     saveIndex: widget.repository.text.saveInkText,
-    saveReads: widget.repository.text.saveInkReads,
+    saveReads: (id, reads) => widget.repository.text.saveInkReads(id, reads, reader: _reader.readerTag),
     loadSaved: (id) async {
-      final texts = await widget.repository.text.inkTexts(id);
+      // (what another reader made, before a new adapter was trained or the old one removed, is not taken: it is read again when needed;
+      // the person's corrections stay, they are theirs and not the reader's)
+      final tag = await widget.handwriting?.readerTag() ?? '';
+      final texts = [for (final t in await widget.repository.text.inkTexts(id)) if (t.corrected || sameInkReader(t.reader, tag)) t];
       return (
         texts: {for (final t in texts) t.key: t.text},
         unsure: {for (final t in texts) if (t.unsure.isNotEmpty) t.key: t.unsure},
-        reads: await widget.repository.text.inkReads(id),
+        reads: await widget.repository.text.inkReads(id, reader: tag),
       );
     },
     loadCorrected: (id) async => {for (final t in await widget.repository.text.inkTexts(id)) if (t.corrected) t.key: t.ids},

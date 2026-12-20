@@ -188,6 +188,10 @@ class HandwritingService extends InkRecognizer {
   @override
   Future<String> recognize(List<DrawingStroke> strokes) async => (await recognizeScored(strokes)).text;
 
+  /// `paddle`, or what [GlmOcrService.readerTag] says (the personal adapter is part of it).
+  @override
+  Future<String> readerTag() async => _usesPaddle ? 'paddle' : glm.readerTag();
+
   @override
   Future<({String text, List<String> unsure})> recognizeScored(List<DrawingStroke> strokes) async {
     if (!installed) throw StateError('The handwriting model is not installed.');

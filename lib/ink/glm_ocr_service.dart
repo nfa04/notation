@@ -261,20 +261,34 @@ class GlmOcrService extends ModelFilesService {
   /// (or with another one) apart takes this into its key.
   int get adapterSteps => _adapterSteps;
 
-  /// `none`, or `lora<steps>` of the adapter in use: for a cache key.
-  String get adapterTag => _adapterSteps == 0 ? 'none' : 'lora$_adapterSteps';
+  /// `none`, or `lora<steps>-<when the file was written>` of the adapter in use: for a cache key. The time is there because two
+  /// trainings can end at the same number of steps. Stable across starts (it comes from the file), so it can be kept with a reading.
+  String get adapterTag => _adapterSteps == 0 ? 'none' : 'lora$_adapterSteps-${_adapterMark.toRadixString(36)}';
+  int _adapterMark = 0;
 
-  /// The adapter file was written or removed: it is read again before the next reading.
-  void adapterChanged() => _adapterStamp = null;
+  /// The tag of the reader as it reads now (`glm`, or `glm+<adapter tag>` with a personal adapter): looks at the adapter file first.
+  Future<String> readerTag() async {
+    await _syncAdapter();
+    return _adapterSteps == 0 ? 'glm' : 'glm+$adapterTag';
+  }
+
+  /// The adapter file was written or removed: it is read again before the next reading, and whoever keeps readings is told (they were
+  /// made with the adapter before, see [readerTag]).
+  void adapterChanged() {
+    _adapterStamp = null;
+    notifyListeners();
+  }
 
   Future<void> _syncAdapter() async {
     try {
       final file = await this.file(glmAdapterFile);
-      final stamp = await file.exists() ? '${(await file.lastModified()).microsecondsSinceEpoch}:${await file.length()}' : 'none';
+      final modified = await file.exists() ? await file.lastModified() : null;
+      final stamp = modified == null ? 'none' : '${modified.microsecondsSinceEpoch}:${await file.length()}';
       if (stamp == _adapterStamp) return;
       final adapter = stamp == 'none' ? null : await GlmAdapter.read(file.parent);
       _onnx.useAdapter(adapter);
       _adapterSteps = adapter?.steps ?? 0;
+      _adapterMark = modified?.millisecondsSinceEpoch ?? 0;
       _adapterStamp = stamp;
     } catch (e) {
       debugPrint('glm: adapter not used ($e)');

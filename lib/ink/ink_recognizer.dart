@@ -30,6 +30,10 @@ abstract class InkRecognizer extends DownloadableModel {
   /// installed or cannot run on this device.
   Future<String> recognize(List<DrawingStroke> strokes);
 
+  /// Names what makes this reader read as it does (the model and the person's own adapter), as text that is the same at every start:
+  /// a reading kept with another tag is read again when it is next needed. Empty: the plain reader, nothing personal in it.
+  Future<String> readerTag() async => '';
+
   /// [recognize], with the words of the text that the reader was unsure of (it may have misread them): none for a reader that does not say.
   Future<({String text, List<String> unsure})> recognizeScored(List<DrawingStroke> strokes) async => (text: await recognize(strokes), unsure: const <String>[]);
 
