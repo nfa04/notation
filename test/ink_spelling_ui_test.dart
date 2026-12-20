@@ -70,7 +70,7 @@ void main() {
     });
   }
 
-  testWidgets('a word the reader was not sure of is underlined (yellow) even when it is spelled right, and is still when the note is opened again', (tester) async {
+  testWidgets('a word the reader was not sure of is underlined (yellow) even when it is spelled right; one tap on it opens the correction, which is kept', (tester) async {
     await setUpNote(tester);
     final text = FakeReader((s) => 'the hapy dog', unsure: const ['dog']);
     await open(tester, text, null);
@@ -79,13 +79,20 @@ void main() {
     expect(find.byKey(const ValueKey('ink-spell-hapy')), findsOneWidget, reason: 'misspelled and sure: the usual mark');
     await tester.tap(find.byKey(const ValueKey('ink-word-dog')));
     await tester.pumpAndSettle();
-    expect(find.text('The reader was not sure of this word'), findsOneWidget);
+    // one tap on the yellow word opens the correction with the reading in it and the word marked
+    final field = tester.widget<TextField>(find.byKey(const ValueKey('ink-correct-field')));
+    expect(field.controller!.text, 'the hapy dog');
+    expect(field.controller!.selection.textInside(field.controller!.text), 'dog');
+    await tester.enterText(find.byKey(const ValueKey('ink-correct-field')), 'the hapy cat');
+    await tester.tap(find.byKey(const ValueKey('ink-correct-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ink-correct-field')), findsNothing);
     await closeEditor(tester);
 
     final again = FakeReader((s) => 'the hapy dog');
     await open(tester, again, null);
     expect(again.calls, isEmpty, reason: 'what was read is kept');
-    expect(find.byKey(const ValueKey('ink-word-dog')), findsOneWidget, reason: 'and so is what it was not sure of');
+    expect(find.byKey(const ValueKey('ink-word-dog')), findsNothing, reason: 'a corrected reading is not unsure any more');
     await closeEditor(tester);
   });
 

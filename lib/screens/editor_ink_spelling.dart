@@ -55,7 +55,10 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
                       var at = d.globalPosition;
                       final render = box.findRenderObject();
                       if (render is RenderBox && render.hasSize) at = Offset(at.dx, render.localToGlobal(Offset(0, render.size.height)).dy + 4);
-                      if (m.correct) {
+                      if (m.unsure) {
+                        // (the reader was not sure of it: one tap goes straight to the correction, with the word marked)
+                        unawaited(_correctReading(m.key, focusWord: m.word));
+                      } else if (m.correct) {
                         _wordMenu(m, at);
                       } else {
                         _spellMenu(m, at);
@@ -127,11 +130,16 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
   /// Asks what the writing of the block holding [key] really says (a field with what was read in it) and keeps that as its text until its
   /// strokes change: the search, the spell check and the text under the ink in an exported PDF go by it from then on, and it is kept with
   /// the strokes as a pair to train the reader on the person's handwriting. Cancel changes nothing; it can be corrected again.
-  Future<void> _correctReading(String key) async {
+  Future<void> _correctReading(String key, {String? focusWord}) async {
     final ink = _ink;
     final now = ink?.textOfBlock(key);
     if (ink == null || now == null || !mounted) return;
     final field = TextEditingController(text: now.text);
+    // (the unsure word is selected, so typing replaces it and nothing else has to be found)
+    if (focusWord != null) {
+      final at = now.text.indexOf(focusWord);
+      if (at >= 0) field.selection = TextSelection(baseOffset: at, extentOffset: at + focusWord.length);
+    }
     final said = await showDialog<String>(
       context: context,
       builder: (context) => PlatformAlertDialog(
@@ -144,7 +152,7 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
             children: [
               Text(tr('Type what you wrote. Search and spell check use it from now on, and the reader learns from it.'), style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 12),
-              TextField(key: const ValueKey('ink-correct-field'), controller: field, autofocus: true, minLines: 1, maxLines: 6),
+              TextField(key: const ValueKey('ink-correct-field'), controller: field, autofocus: true, minLines: 1, maxLines: 6, onSubmitted: (v) => Navigator.pop(context, v)),
             ],
           ),
         ),

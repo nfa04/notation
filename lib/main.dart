@@ -87,6 +87,9 @@ import 'nativeshare/notation_server_shares.dart';
 import 'nativeshare/nextcloud_shares.dart';
 import 'nativeshare/onedrive_shares.dart';
 import 'events/event_sources.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'ink/adapter_auto_training.dart';
+import 'ink/glm_adapter_trainer.dart' show glmMayTrainNow;
 import 'ink/handwriting_service.dart';
 import 'ink/glm_ocr_service.dart';
 import 'ink/hand_synth.dart' show HandProfile;
@@ -347,7 +350,14 @@ Future<void> _start() async {
   );
   final ocr = OcrService(settings.get, settings.set);
   // (the corrected lines for training the reader on the person's hand: the readings the person corrected)
-  final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set, trainingPairs: RepositoryGlmTrainingPairs(repository.text));
+  AdapterAutoTraining? autoTraining;
+  final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set, trainingPairs: RepositoryGlmTrainingPairs(repository.text), mayTrainNow: () => autoTraining?.mayRun() ?? glmMayTrainNow());
+  // the personal adapter trains by itself once enough corrections came, while charging and quiet (see AdapterAutoTraining)
+  autoTraining = handwriting.auto = AdapterAutoTraining(trainer: () => handwriting.trainer, lines: handwriting.trainingLines, readSetting: settings.get, writeSetting: settings.set)..start();
+  HardwareKeyboard.instance.addHandler((_) {
+    AppActivity.touch();
+    return false;
+  });
   // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
   // and the common words of the languages they turned on
   handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
@@ -894,6 +904,7 @@ class NotationApp extends StatelessWidget {
         var page = child!;
         if (accessibility != null) page = MediaQuery(data: accessibility!.apply(MediaQuery.of(context)), child: page);
         final citations = services.citations;
+        page = Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => AppActivity.touch(), onPointerMove: (_) => AppActivity.touch(), onPointerSignal: (_) => AppActivity.touch(), child: page); // (the training of the adapter waits for quiet)
         return citations == null ? page : CitationScope(service: citations, child: page);
       },
       theme: _themed(ThemeData(
