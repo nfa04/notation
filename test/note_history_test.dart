@@ -248,7 +248,7 @@ void main() {
     final n = (await notes.loadNote(id))!..strokes[0]!.add(line('s2', 30));
     // (the second save is done before the history has looked up the last version for the first)
     await Future.wait([notes.saveNote(n), notes.saveNote(n)]);
-    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await history.idle(); // (the version is made, however slow the machine is)
     expect((await history.list(id)).length, 1);
   });
 

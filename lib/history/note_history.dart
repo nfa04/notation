@@ -239,6 +239,20 @@ class NoteHistory extends ChangeNotifier {
   }
   final Map<String, Timer> _pending = {};
 
+  /// Completes when no version is waiting to be made and none is being made (saves seen so far have all been dealt with).
+  Future<void> idle() async {
+    while (_starting.isNotEmpty || _pending.isNotEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    var turn = _turn;
+    await turn;
+    while (!identical(turn, _turn)) {
+      turn = _turn;
+      await turn;
+    }
+    if (_pending.isNotEmpty || _starting.isNotEmpty) return idle();
+  }
+
   /// Starts making versions as notes are saved, and clears away files of versions that are gone.
   void start() {
     _saves ??= _notes.saved.listen(_saved);
