@@ -73,7 +73,9 @@ class _UnreadInkLineState extends State<UnreadInkLine> {
   @override
   Widget build(BuildContext context) {
     if (_n <= 0) return const SizedBox.shrink();
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final scheme = Theme.of(context).colorScheme;
+    final small = Theme.of(context).textTheme.bodySmall;
+    final muted = small?.copyWith(color: scheme.onSurfaceVariant);
     return Padding(
       key: const ValueKey('unread-ink-line'),
       padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 8, 2),
@@ -82,16 +84,16 @@ class _UnreadInkLineState extends State<UnreadInkLine> {
           child: Text.verbatim(
             trCount(_n, '1 handwritten part not read yet', '{n} handwritten parts not read yet'),
             key: const ValueKey('unread-ink-count'),
-            style: TextStyle(fontSize: 12, color: muted),
+            style: muted,
           ),
         ),
-        Text.verbatim(' · ', style: TextStyle(fontSize: 12, color: muted)),
+        Text.verbatim(' · ', style: muted),
         InkWell(
           key: const ValueKey('unread-ink-read-now'),
           onTap: _readNow,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text.verbatim(tr('Read now'), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline)),
+            child: Text.verbatim(tr('Read now'), style: small?.copyWith(color: scheme.primary, decoration: TextDecoration.underline)),
           ),
         ),
       ]),

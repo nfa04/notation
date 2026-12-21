@@ -39,6 +39,8 @@ void main() {
       canRead = true;
     });
 
+    tearDown(() => db.close()); // (an in-memory database is shared while it is open)
+
     Future<String> note(String name, {Map<int, List<DrawingStroke>>? ink}) async {
       final id = await repo.createNote(title: name);
       final n = (await repo.loadNote(id))!;
