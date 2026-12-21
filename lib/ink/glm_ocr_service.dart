@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List, Uint8List;
@@ -274,15 +275,33 @@ class GlmOcrService extends ModelFilesService {
   /// readings is told, as for a new adapter: [readerTag] has the prompt in it, so the readings are made again in time, a burst at a time.
   void usePromptFor(Iterable<String> dictionaryIds) {
     final kind = GlmPromptKind.forLanguages(dictionaryIds);
+    final waiting = _promptKnown;
+    _promptKnown = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
     if (kind == _promptKind) return;
     _promptKind = kind;
     notifyListeners();
+  }
+
+  Completer<void>? _promptKnown;
+
+  /// Called at start, before anything reads: until [usePromptFor] has been told (the dictionaries are loaded), [readerTag] and the
+  /// readings wait, so that no reading is judged stale or made with a prompt that is only the default of a start (which would drop the
+  /// readings of a German or English writer and read them again at every launch). [usePromptFor] ends the wait, also when the prompt is
+  /// the same as before; [stopWaitingForPrompt] ends it where the dictionaries cannot be had.
+  void waitForPrompt() => _promptKnown ??= Completer<void>();
+
+  void stopWaitingForPrompt() {
+    final waiting = _promptKnown;
+    _promptKnown = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
   }
 
   /// The tag of the reader as it reads now (`glm`, or `glm+<adapter tag>` with a personal adapter, and `/p-de` or `/p-en` when the
   /// question has a language hint; the plain question adds nothing, so readings made before stay what they were): looks at the adapter
   /// file first.
   Future<String> readerTag() async {
+    await _promptKnown?.future;
     await _syncAdapter();
     final base = _adapterSteps == 0 ? 'glm' : 'glm+$adapterTag';
     final hint = _promptKind.tag;
@@ -374,6 +393,7 @@ class GlmOcrService extends ModelFilesService {
   /// [readLines], with the words of each that the model was unsure of (see [unsureBelow]).
   Future<List<({String text, List<String> unsure})>> readLinesScored(List<List<DrawingStroke>> lines, {GlmQuality quality = GlmQuality.standard}) async {
     if (!installed) throw StateError('The handwriting model is not installed.');
+    await _promptKnown?.future;
     final pictures = await _pictures(lines, quality);
     final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     final bias = await _wordBias(vocabulary);

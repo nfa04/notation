@@ -363,6 +363,7 @@ Future<void> _start() async {
   // the question the reader asks follows the spelling dictionaries (German, English, else the plain one); a change makes the readings of
   // the lines come again a burst at a time, like a new adapter (the reader's tag has the prompt in it)
   void followDictionaries() => handwriting.glm.usePromptFor(spell.enabled);
+  handwriting.glm.waitForPrompt(); // (no reading, no judging of old ones, until the dictionaries are known: see waitForPrompt)
   spell.addListener(followDictionaries);
   handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
   // the dictionary re-pick of unsure words (see GlmRepick): null for a word the spell check knows (or while no dictionary is on), else
@@ -696,7 +697,7 @@ Future<void> _start() async {
     math.load(),
     profile.load(),
     features.load(),
-    spell.load().then((_) => followDictionaries()),
+    spell.load().then((_) => followDictionaries(), onError: (Object _) => handwriting.glm.stopWaitingForPrompt()),
     ocr.load(),
     subject.load(),
     extensions.load(),
