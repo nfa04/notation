@@ -622,7 +622,7 @@ class NoteRepository {
     _changed(id, RepoKind.folder);
     RepoChanges.shared.announce(RepoKind.note); // (the notes in it moved up)
     for (final path in images) {
-      File(path).delete().catchError((Object _) => File(path));
+      await File(path).delete().catchError((Object _) => File(path)); // (waited for: a caller that goes on at once finds the pictures gone)
     }
   }
 
