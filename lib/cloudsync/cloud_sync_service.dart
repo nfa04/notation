@@ -165,8 +165,13 @@ class CloudSyncService extends ChangeNotifier {
   /// Reads the choices (also after a sync with another device may have changed them).
   Future<void> load() async {
     final before = '$_on/$_providerId/$_folder';
-    _on = (await _settings.get(kOn)) == '1';
-    _providerId = await _settings.get(kProviderDevice) ?? await _settings.get(kProvider);
+    // (the sync being on and its service are taken over together: each read waits for the database, and a half-read state, the sync on
+    // but the service not yet known, would show the sync as on without a folder to carry it. The rest is not held back like this: a
+    // choice made here meanwhile would be overwritten by what was read before it)
+    final on = (await _settings.get(kOn)) == '1';
+    final providerId = await _settings.get(kProviderDevice) ?? await _settings.get(kProvider);
+    _on = on;
+    _providerId = providerId;
     _encrypted = (await _settings.get(kMode)) != 'plain';
     final folder = (await _settings.get(kFolder))?.trim();
     _folder = folder == null || folder.isEmpty ? defaultFolder : folder;

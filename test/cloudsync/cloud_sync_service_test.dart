@@ -481,7 +481,7 @@ void main() {
       // the tablet cannot read the folder: it hears of the choice when the two sync directly ("Sync now" on both)
       await sa.syncNow();
       await sb.syncNow();
-      await until(() => cb.enabled, ms: 8000, reason: 'the choice did not come over the direct sync');
+      await until(() => cb.enabled && cb.provider != null, ms: 8000, reason: 'the choice did not come over the direct sync');
       expect(sb.cloudCarries, isFalse); // (it cannot run the folder: the direct way stays)
       await cb.syncNow();
       expect(cb.problem, isNotNull);
