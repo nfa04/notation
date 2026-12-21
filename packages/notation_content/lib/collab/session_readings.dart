@@ -40,6 +40,24 @@ class ReadingsShare {
     unawaited(hub.broadcast({'t': 'inkread', 'r': readings}));
   }
 
+  /// A guest: the person corrected what the handwriting says ([readings]: `texts` and `corrected` by the key of the strokes). Only the
+  /// host takes it, keeps it with the note and tells the others (their next reading message carries it). An older host ignores it.
+  void sendReadingFix(Map<String, Object?> readings) {
+    if (hub.isBlind || role != SessionRole.guest || hub.state != SessionState.live) return;
+    unawaited(hub.hostPeer?.send({'t': 'inkfix', 'r': readings}).then((_) {}, onError: (Object _) {}));
+  }
+
+  /// The host: a guest corrected a reading. It is taken as if it had been corrected here.
+  void takeReadingFix(SessionPeer peer, Map<String, Object?> m) {
+    final r = m['r'];
+    if (!peer.admitted || role != SessionRole.host || hub.state != SessionState.live || r is! Map) return;
+    try {
+      hub.holder.binding?.onReadings?.call({for (final e in r.entries) '${e.key}': e.value});
+    } catch (e) {
+      contentLog('[live] a correction of a reading could not be taken: $e');
+    }
+  }
+
   // ---- who checks the maths
 
   /// Whether the person here has the maths check on (see [wantMathCheck]); told to the host on every welcome.

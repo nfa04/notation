@@ -288,6 +288,7 @@ class NoteTextRepository {
             corrected: (r['corrected'] as num? ?? 0) != 0,
             ids: (r['ids'] as String?) ?? '',
             reader: (r['reader'] as String?) ?? '',
+            correctedAt: (r['corrected_at'] as num? ?? 0).toInt(),
           ),
       ];
 
@@ -337,7 +338,7 @@ class NoteTextRepository {
   /// correction to the other devices (a machine reading is not: every device can make its own).
   Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
     final fixed = await _db.transaction((txn) async {
-      final changed = await _writeInkText(txn, noteId, read, alive);
+      final changed = await _writeInkText(txn, noteId, read, alive, stamp: true);
       if (changed) {
         final rows = await txn.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
         if (rows.isNotEmpty) {
@@ -354,25 +355,36 @@ class NoteTextRepository {
 
   /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed). The
   /// version of the note is not moved: this is what the sync and the opening of a file put in.
+  ///
+  /// A correction that comes in here is from another device (or an older file): it replaces a machine reading, and of two corrections of
+  /// the same strokes the one made later wins (a correction with no time, from a file made before the time was kept, counts as the oldest).
   Future<void> saveInkTextIn(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) => _writeInkText(txn, noteId, read, alive);
 
   /// Writes [read]; says whether a correction by the person was added or changed. A correction is never replaced by a machine reading
-  /// of the same strokes (whichever device it came from), and a correction replaces any reading.
-  Future<bool> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) async {
+  /// of the same strokes (whichever device it came from), and a correction replaces any reading. With [stamp] (what the editor of this
+  /// device keeps) a correction that is new here is made now; without it (from another device) the time it came with is kept as it is.
+  Future<bool> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive, {bool stamp = false}) async {
     final batch = txn.batch();
-    final have = <String, ({bool corrected, String text})>{};
-    for (final r in await txn.query('ink_text', columns: ['key', 'text', 'corrected'], where: 'note_id = ?', whereArgs: [noteId])) {
+    final have = <String, ({bool corrected, String text, int at})>{};
+    for (final r in await txn.query('ink_text', columns: ['key', 'text', 'corrected', 'corrected_at'], where: 'note_id = ?', whereArgs: [noteId])) {
       final key = r['key'] as String;
       if (!alive.contains(key)) {
         batch.delete('ink_text', where: 'note_id = ? AND key = ?', whereArgs: [noteId, key]);
       } else {
-        have[key] = (corrected: (r['corrected'] as num? ?? 0) != 0, text: r['text'] as String);
+        have[key] = (corrected: (r['corrected'] as num? ?? 0) != 0, text: r['text'] as String, at: (r['corrected_at'] as num? ?? 0).toInt());
       }
     }
     var fixed = false;
+    final now = DateTime.now().millisecondsSinceEpoch;
     for (final t in read) {
       final was = have[t.key];
       if (was != null && was.corrected && !t.corrected) continue; // (a machine reading does not undo what the person said)
+      var at = 0;
+      if (t.corrected) {
+        // (the same words again keep the time they were said at; new words are made now when this device made them)
+        at = was != null && was.corrected && was.text == t.text ? (t.correctedAt > was.at ? t.correctedAt : was.at) : (t.correctedAt > 0 ? t.correctedAt : (stamp ? now : 0));
+        if (was != null && was.corrected && was.text != t.text && at < was.at) continue; // (the correction here is the later one)
+      }
       if (t.corrected && (was == null || !was.corrected || was.text != t.text)) fixed = true;
       batch.insert(
         'ink_text',
@@ -387,6 +399,7 @@ class NoteTextRepository {
           'bottom': t.bounds.bottom,
           'unsure': t.unsure.isEmpty ? null : t.unsure,
           'corrected': t.corrected ? 1 : 0,
+          'corrected_at': t.corrected && at > 0 ? at : null,
           'ids': t.corrected && t.ids.isNotEmpty ? t.ids : null,
           'reader': t.reader.isEmpty ? null : t.reader,
         },

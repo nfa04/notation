@@ -744,7 +744,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       'ink': {
         'texts': [
           for (final t in parts.ink.texts)
-            {'key': t.key, 'page': t.page, 'text': t.text, 'l': t.bounds.left, 't': t.bounds.top, 'r': t.bounds.right, 'b': t.bounds.bottom, if (t.unsure.isNotEmpty) 'u': t.unsure, if (t.corrected) 'c': true, if (t.corrected && t.ids.isNotEmpty) 'i': t.ids},
+            {'key': t.key, 'page': t.page, 'text': t.text, 'l': t.bounds.left, 't': t.bounds.top, 'r': t.bounds.right, 'b': t.bounds.bottom, if (t.unsure.isNotEmpty) 'u': t.unsure, if (t.corrected) 'c': true, if (t.corrected && t.ids.isNotEmpty) 'i': t.ids, if (t.corrected && t.correctedAt > 0) 'ca': t.correctedAt},
         ],
         'reads': [
           for (final r in parts.ink.reads)
@@ -1147,7 +1147,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     texts: [
       for (final t in _listOf(inkMap['texts']))
         if (t['key'] is String && t['text'] is String && _int(t['page']) != null && [t['l'], t['t'], t['r'], t['b']].every((v) => opt_(v) != null))
-          InkText(key: t['key'] as String, page: _int(t['page'])!, text: t['text'] as String, bounds: Rect.fromLTRB(opt_(t['l'])!, opt_(t['t'])!, opt_(t['r'])!, opt_(t['b'])!), unsure: _str(t['u']) ?? '', corrected: t['c'] == true, ids: t['c'] == true ? _str(t['i']) ?? '' : ''),
+          InkText(key: t['key'] as String, page: _int(t['page'])!, text: t['text'] as String, bounds: Rect.fromLTRB(opt_(t['l'])!, opt_(t['t'])!, opt_(t['r'])!, opt_(t['b'])!), unsure: _str(t['u']) ?? '', corrected: t['c'] == true, ids: t['c'] == true ? _str(t['i']) ?? '' : '', correctedAt: t['c'] == true ? _int(t['ca']) ?? 0 : 0),
     ],
     reads: [
       for (final r in _listOf(inkMap['reads']))

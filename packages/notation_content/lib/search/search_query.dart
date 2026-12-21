@@ -121,7 +121,11 @@ class InkText {
 
   /// Which reader made it (see [sameInkReader]): the base model and the person's adapter. Empty: not known, taken as the plain reader.
   final String reader;
-  const InkText({required this.key, required this.page, required this.text, required this.bounds, this.unsure = '', this.corrected = false, this.ids = '', this.reader = ''});
+
+  /// When the person corrected the reading (milliseconds since the epoch; 0: not known, as in a file or a database from before this was
+  /// kept). Of two corrections of the same strokes the later one wins, whichever device it was made on.
+  final int correctedAt;
+  const InkText({required this.key, required this.page, required this.text, required this.bounds, this.unsure = '', this.corrected = false, this.ids = '', this.reader = '', this.correctedAt = 0});
 }
 
 /// A piece of text of a note to look in.

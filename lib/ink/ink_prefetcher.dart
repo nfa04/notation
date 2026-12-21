@@ -497,6 +497,13 @@ class InkPrefetcher extends ChangeNotifier {
   /// The words of the writing of the block (or row) [key] that the reader was unsure of, as they are written in [readings].
   Set<String> unsureOf(String key) => {...?_cache[key]?.unsure};
 
+  /// Whether the reader tried the block (or row) [key] and could make nothing of it (it is tried again when its ink changes): the margin
+  /// marks such writing as not read.
+  bool couldNotRead(String key) {
+    final r = _cache[key];
+    return r != null && r.failed && r.text == null && r.latex == null;
+  }
+
   /// The other readings of the block [key] that have been made (see [lookAgain]); empty when none have, or none differ.
   List<String> othersOf(String key) => _cache[key]?.others ?? const [];
 
