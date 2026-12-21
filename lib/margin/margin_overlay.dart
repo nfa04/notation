@@ -327,7 +327,6 @@ class _MarginOverlayState extends State<MarginOverlay> {
   }
 }
 
-void unawaited(Future<void> f) {}
 
 /// A square mark: a hairline box with the content in the middle, and optionally the small orange dot.
 class _Box extends StatelessWidget {
