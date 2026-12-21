@@ -69,6 +69,20 @@ class NoteInkReader {
   /// Gives the others in a live session what was read ([shareNew] says what); null when there is no session to tell.
   final void Function(Map<String, Object?> readings)? share;
 
+  /// Tells the host of a live session that the person corrected a reading here (a guest does not read, so [share] says nothing for it).
+  final void Function(Map<String, Object?> readings)? shareFix;
+
+  /// The person corrected the reading of block [key]: the host of a live session is told (and tells the others).
+  void sendCorrection(String key) {
+    final send = shareFix, reader = prefetcher;
+    if (send == null || reader == null || isLocked()) return;
+    final keep = reader.toKeep();
+    final ids = keep.corrected[key];
+    final text = [for (final t in keep.texts) if (t.block.key == key) t.text];
+    if (ids == null || text.isEmpty) return;
+    send({'texts': {key: text.first}, 'corrected': {key: ids}});
+  }
+
   /// Told when readings arrived (or the work changed): the editor shows which selections are ready and marks checked maths.
   final void Function() onProgress;
 
@@ -93,6 +107,7 @@ class NoteInkReader {
     this.checkReadsHere = _always,
     this.othersCheck = _never,
     this.share,
+    this.shareFix,
   });
 
   static bool _always() => true;
@@ -321,6 +336,7 @@ class NoteInkReader {
       if (_sentOthers[e.key] != e.value.join('\u0000')) others[e.key] = e.value;
     }
     if (texts.isEmpty && unsure.isEmpty && formulas.isEmpty && others.isEmpty) return;
+    final fixed = {for (final k in texts.keys) if (keep.corrected.containsKey(k)) k: keep.corrected[k]!};
     _sentTexts.addAll(texts);
     _sentUnsure.addAll(unsure);
     _sentFormulas.addAll(formulas);
@@ -330,6 +346,7 @@ class NoteInkReader {
       final part = keys.skip(i).take(_sharePiece).toSet();
       send({
         'texts': {for (final k in part) if (texts.containsKey(k)) k: texts[k]},
+        if (part.any(fixed.containsKey)) 'corrected': {for (final k in part) if (fixed.containsKey(k)) k: fixed[k]},
         'unsure': {for (final k in part) if (unsure.containsKey(k)) k: unsure[k]},
         'formulas': {for (final k in part) if (formulas.containsKey(k)) k: formulas[k]},
         if (part.any(others.containsKey)) 'others': {for (final k in part) if (others.containsKey(k)) k: others[k]},
@@ -362,7 +379,9 @@ class NoteInkReader {
 
     final texts = strings(readings['texts']), unsure = strings(readings['unsure']), formulas = strings(readings['formulas']), others = lists(readings['others']);
     if (texts.isEmpty && unsure.isEmpty && formulas.isEmpty && others.isEmpty) return;
-    _ensure().seed(texts: texts, unsure: unsure, formulas: formulas, others: others);
+    // (the texts the person corrected, on the host or on a guest: they replace a machine reading and are kept as corrections)
+    final corrected = {for (final e in strings(readings['corrected']).entries) if (texts.containsKey(e.key)) e.key: e.value};
+    _ensure().seed(texts: texts, unsure: unsure, formulas: formulas, others: others, corrected: corrected);
   }
 
   /// Keeps what was read of the writing soon after the readings change.

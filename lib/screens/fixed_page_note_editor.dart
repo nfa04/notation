@@ -280,6 +280,14 @@ import '../review/vocabulary.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
 import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
+import '../review/mastery_service.dart' show MasteryService;
+import '../review/mastery.dart' show Place;
+import '../margin/margin_marks.dart';
+import '../margin/margin_overlay.dart';
+import '../margin/margin_prefs.dart';
+import '../margin/margin_read.dart';
+import '../margin/margin_echo_recall.dart';
+import 'practise.dart' show practisePlaces;
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/grammar.dart';
@@ -326,6 +334,7 @@ part 'editor_document_words.dart';
 part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
+part 'editor_margin.dart';
 part 'editor_lookup.dart';
 part 'editor_citations.dart';
 part 'editor_zoom.dart';
@@ -635,6 +644,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// What quizzes showed of what is known (a mistake in maths that needed the corrected line is kept in it); null: nothing is kept.
   final MasteryRepository? masteryLog;
 
+  /// What is known of each place of the notes, for the recall marks in the margin; null: no recall marks.
+  final MasteryService? mastery;
+
   /// The bookmarked pages and the notes that link here (the Outline in the top bar); null: not offered.
   final BookmarkRepository? bookmarks;
   final LinkRepository? links;
@@ -710,6 +722,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.speech,
     this.cards,
     this.masteryLog,
+    this.mastery,
     this.bookmarks,
     this.links,
     this.reminders,
@@ -770,6 +783,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     checkReadsHere: () => _inkReadsHere() || !(_live?.hostReadsMaths ?? false),
     othersCheck: () => _live?.othersCheckMaths ?? false,
     share: (r) => _live?.announceReadings(r),
+    shareFix: (r) => _live?.sendReadingFix(r),
   );
 
   /// Whether the writing of this note is read here in the background (false for a guest that has a host).
@@ -2052,6 +2066,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_announceView);
     _pageScroll.addListener(_lookForSheets);
     _pageScroll.addListener(_echoesOnView);
+    _initMargin();
     _pageScroll.addListener(_followWrittenPages);
     _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
@@ -2140,6 +2155,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @override
   void didUpdateWidget(FixedPageNoteEditor old) {
     super.didUpdateWidget(old);
+    _marginWidgetUpdated(old);
     if (old.spell != widget.spell) {
       old.spell?.removeListener(_inkDictionaryChanged);
       widget.spell?.addListener(_inkDictionaryChanged);
@@ -2202,6 +2218,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   DateTime? _echoIndexAt;
   EchoPrefs _echoPrefs = EchoPrefs.standard;
   Timer? _echoTimer;
+
+  /// The margin beside the pages (marks of reading, echoes, recall; the lens): see editor_margin.dart.
+  final MarginRegistry _marginRegistry = MarginRegistry();
+  late final MarginModel _margin = MarginModel(_marginRegistry);
+  late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view]);
+  // ignore: cancel_subscriptions
+  StreamSubscription<String>? _marginPrefsSub; // (cancelled in _disposeMargin)
   String? _translateLast;
   String _translateWords = '';
   String Function()? _echoText;
@@ -2724,6 +2747,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _audio.dispose();
     _collab.dispose();
     _inkView.dispose();
+    _disposeMargin();
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
@@ -2948,7 +2972,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
                   ..._toolsOverSurface(),
                   if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
-                  if (_echoes.isNotEmpty && !_echoHidden) PositionedDirectional(start: 8, bottom: 8, end: 56, child: _echoChip()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
                   if (!_infinite && !_textView)
                   PositionedDirectional(
@@ -2967,6 +2990,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                       ),
                     ),
                   ),
+                  if (!_infinite && !_textView && !_presenting) _marginOverlay(),
                   if (_pickingOn) _eyedropperLayer(),
                   _eyedropperLoupe(),
                 ],

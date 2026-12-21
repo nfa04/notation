@@ -156,7 +156,10 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
     );
     if (said == null || !mounted) return;
     if (said.trim() == now.text.trim() && ink.isCorrectedText(key)) return; // (nothing new to keep)
-    if (ink.correctText(key, said)) _refreshInkSpelling();
+    if (ink.correctText(key, said)) {
+      _refreshInkSpelling();
+      _reader.sendCorrection(key);
+    }
   }
 
   Future<void> _spellMenu(InkMisspelling m, Offset at) async {

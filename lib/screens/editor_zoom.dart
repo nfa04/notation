@@ -381,6 +381,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
             ),
             onPressed: () => _zoomLocked = !_zoomLocked,
           ),
+          if (!_infinite) _marginMenu(),
           // (for a mouse with no Ctrl and wheel to hand, or no pinch)
           if (_infinite) ...[
             IconButton(

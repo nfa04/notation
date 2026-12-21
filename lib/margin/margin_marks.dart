@@ -1,0 +1,249 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import 'margin_prefs.dart';
+
+/// A kind of mark in the margin: what the person can turn off in the settings. Later phases add theirs here (and a [MarginProvider]).
+class MarginKind {
+  /// The id that is kept in [MarginPrefs.off] and named by [MarginMark.kind].
+  final String id;
+
+  /// What it is called in the settings and in the menu (English; looked up in the language in use when shown).
+  final String label;
+
+  /// One line that says what the marks are for.
+  final String hint;
+
+  const MarginKind(this.id, this.label, this.hint);
+}
+
+/// The kinds there are. The id is stable: it is kept in the settings.
+const marginKinds = <MarginKind>[
+  MarginKind('read', 'Reading', 'Handwriting the reader was unsure of, or could not read'),
+  MarginKind('echo', 'Same in other notes', 'Other notes that say the same as what is on the page'),
+  MarginKind('recall', 'Recall', 'How well what is on the page is remembered, with a way to practise it'),
+];
+
+/// How a mark looks: quiet (the ink), active (the accent: something the person can act on or has chosen) or a warning (orange: unsure
+/// reading, weak recall).
+enum MarkTone { quiet, active, warn }
+
+/// One mark in the margin, at a row: a block of handwriting ([block] and [bounds]), or the page as a whole ([block] null).
+class MarginMark {
+  /// The kind it belongs to ([MarginKind.id]).
+  final String kind;
+
+  /// Names it among all marks (the kind and what it is about): a popover stays open across a refresh by it.
+  final String id;
+
+  /// The page it is on (zero-based).
+  final int page;
+
+  /// The block of handwriting it belongs to ([InkCluster.key]); null: the page.
+  final String? block;
+
+  /// Where the block lies on the page, in page units (null for a page mark).
+  final Rect? bounds;
+
+  /// What it shows: an icon, a short text (such as "Aa"), or a widget of its own ([custom]).
+  final IconData? icon;
+  final String? glyph;
+  final Widget? custom;
+
+  /// A number shown beside the icon when more than one thing is behind the mark.
+  final int count;
+  final MarkTone tone;
+
+  /// A small orange dot at the top right corner ("unsure").
+  final bool dot;
+
+  /// What it says to a screen reader, and its line in the sheet of a phone.
+  final String label;
+
+  /// Whether it needs a look: the quiet preset shows only these.
+  final bool attention;
+
+  /// What the popover (and the sheet of a phone) shows for it; [close] closes it.
+  final Widget Function(BuildContext context, VoidCallback close) body;
+
+  const MarginMark({
+    required this.kind,
+    required this.id,
+    required this.page,
+    this.block,
+    this.bounds,
+    this.icon,
+    this.glyph,
+    this.custom,
+    this.count = 0,
+    this.tone = MarkTone.quiet,
+    this.dot = false,
+    required this.label,
+    this.attention = false,
+    required this.body,
+  });
+
+  /// What is drawn of it, for telling whether the margin changed.
+  String get look => '$id|$page|${bounds?.left.toStringAsFixed(1)},${bounds?.top.toStringAsFixed(1)},${bounds?.bottom.toStringAsFixed(1)}|$count|${tone.index}|$dot|$label|$glyph|$icon|${custom.runtimeType}';
+}
+
+/// The reading of a block drawn under its ink by the lens.
+class LensItem {
+  final int page;
+  final Rect bounds;
+  final String text;
+
+  /// The words of [text] the reader was unsure of.
+  final Set<String> unsure;
+
+  const LensItem({required this.page, required this.bounds, required this.text, this.unsure = const {}});
+}
+
+/// Something that puts marks in the margin. Registered with [MarginRegistry]; asked again whenever the margin is refreshed (not on each
+/// scroll or stroke), so it has to be cheap.
+abstract class MarginProvider {
+  /// The [MarginKind.id] of its marks.
+  String get kind;
+
+  /// The marks it has for the note now (all pages; the margin draws those of the pages on screen).
+  List<MarginMark> marks();
+
+  /// The readings the lens draws (only the reading of handwriting has any).
+  List<LensItem> lens() => const [];
+
+  /// Whether there is anything for the lens to draw (the margin offers the lens button only then).
+  bool get hasLens => false;
+}
+
+/// The providers of the margin of one editor.
+class MarginRegistry {
+  final List<MarginProvider> _providers = [];
+
+  void register(MarginProvider p) => _providers.add(p);
+
+  List<MarginProvider> get providers => List.unmodifiable(_providers);
+
+  /// The marks of every kind that is on, without those the quiet preset leaves out.
+  List<MarginMark> collect(MarginPrefs prefs) => [
+        for (final p in _providers)
+          if (prefs.shows(p.kind))
+            for (final m in p.marks())
+              if (!prefs.quiet || m.attention) m,
+      ];
+
+  /// Whether the lens has anything to draw (of the kinds that are on).
+  bool canLens(MarginPrefs prefs) => _providers.any((p) => prefs.shows(p.kind) && p.hasLens);
+
+  List<LensItem> lens(MarginPrefs prefs) => [
+        for (final p in _providers)
+          if (prefs.shows(p.kind)) ...p.lens(),
+      ];
+}
+
+/// What the margin shows now. It is made again (a moment after the last thing that changed it: readings, echoes, recall, the settings),
+/// not when the page scrolls or a stroke is drawn: where the marks are drawn follows the scrolling by itself, see `MarginOverlay`.
+class MarginModel extends ChangeNotifier {
+  final MarginRegistry registry;
+  MarginPrefs _prefs;
+  List<MarginMark> _marks = const [];
+  List<LensItem> _lens = const [];
+  bool _canLens = false;
+  String _look = '';
+  Timer? _timer;
+  bool _disposed = false;
+
+  MarginModel(this.registry, {MarginPrefs prefs = MarginPrefs.standard}) : _prefs = prefs;
+
+  MarginPrefs get prefs => _prefs;
+  List<MarginMark> get marks => _marks;
+  List<LensItem> get lens => _lens;
+
+  /// Whether the lens has anything to draw: its button is shown only then.
+  bool get canLens => _canLens;
+
+  set prefs(MarginPrefs p) {
+    if (p == _prefs) return;
+    _prefs = p;
+    refresh();
+  }
+
+  /// Asks the providers again, soon (calls that come meanwhile are one).
+  void refreshSoon([Duration after = const Duration(milliseconds: 150)]) {
+    if (_disposed || _timer?.isActive == true) return;
+    _timer = Timer(after, refresh);
+  }
+
+  /// Asks the providers now; listeners are told only when something that is drawn changed.
+  void refresh() {
+    if (_disposed) return;
+    _timer?.cancel();
+    if (_prefs.hidden) {
+      if (_marks.isEmpty && _lens.isEmpty) return;
+      _marks = const [];
+      _lens = const [];
+      _canLens = false;
+      _look = '';
+      notifyListeners();
+      return;
+    }
+    final marks = registry.collect(_prefs);
+    final lens = _prefs.lens ? registry.lens(_prefs) : const <LensItem>[];
+    final canLens = registry.canLens(_prefs);
+    final look = '$canLens${marks.map((m) => m.look).join('\n')}\u0001${lens.map((l) => '${l.page}${l.bounds}${l.text}${l.unsure.join(' ')}').join('\n')}';
+    _marks = marks;
+    _lens = lens;
+    _canLens = canLens;
+    if (look == _look) return;
+    _look = look;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// One row of marks in the margin, as it is drawn: at [y] (screen, the middle of the row), the marks of one block or of the page.
+class MarginRow {
+  final int page;
+  final String? block;
+  final double y;
+  final List<MarginMark> marks;
+  const MarginRow(this.page, this.block, this.y, this.marks);
+}
+
+/// Where the rows of [marks] are: each at the middle of its block (a page mark near the top of its page, never higher than [minPageY]
+/// so that it does not lie under the lens button), rows that would overlap pushed down to [gap] apart, and those out of
+/// [top] .. [bottom] left out. [pages] gives the rectangle of a page on the screen (null: not on screen).
+List<MarginRow> layoutMarginRows(Iterable<MarginMark> marks, {required Rect? Function(int page) pageRect, required double scale, required double top, required double bottom, double minPageY = 0, double gap = 32}) {
+  final groups = <(int, String?), List<MarginMark>>{};
+  for (final m in marks) {
+    if (pageRect(m.page) == null) continue;
+    groups.putIfAbsent((m.page, m.block), () => []).add(m);
+  }
+  final rows = <MarginRow>[];
+  for (final e in groups.entries) {
+    final (page, block) = e.key;
+    final r = pageRect(page)!;
+    double y;
+    if (block == null || e.value.first.bounds == null) {
+      y = r.top + 22;
+      if (y < minPageY) y = minPageY <= r.bottom - 22 ? minPageY : r.bottom - 22;
+    } else {
+      y = r.top + e.value.first.bounds!.center.dy * scale;
+    }
+    if (y < top - 14 || y > bottom + 14) continue;
+    rows.add(MarginRow(page, block, y, e.value));
+  }
+  rows.sort((a, b) => a.y.compareTo(b.y));
+  final out = <MarginRow>[];
+  for (final r in rows) {
+    final y = out.isEmpty || r.y >= out.last.y + gap ? r.y : out.last.y + gap;
+    out.add(MarginRow(r.page, r.block, y, r.marks));
+  }
+  return out;
+}

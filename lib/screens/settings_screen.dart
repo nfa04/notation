@@ -31,6 +31,7 @@ import 'model_disk_use.dart';
 import '../llm/model_files.dart' show ModelFilesService;
 import 'advanced_section.dart';
 import 'echo_settings.dart';
+import 'margin_settings.dart';
 import 'stylus_settings_card.dart';
 import 'accessibility_settings.dart';
 import 'pdf_quality_settings.dart';
@@ -331,6 +332,10 @@ class SettingsScreen extends StatelessWidget {
           ],
           if (repository != null && (features?.on(Feature.echoes) ?? true)) ...[
             EchoSettings(repository: repository!),
+            const SizedBox(height: 28),
+          ],
+          if (repository != null) ...[
+            MarginSettings(repository: repository!),
             const SizedBox(height: 28),
           ],
           if (features != null) ToolSettings(features: features!),

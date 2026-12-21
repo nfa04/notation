@@ -431,6 +431,22 @@ returns. Two ways find notes, and either can be switched off:
 Settings → *Notes that say the same*: how alike a note must be, how many are named (1 to 5), how long the writing rests before it looks, and the two
 switches. (`lib/graph/echoes.dart`, `lib/graph/echo_prefs.dart`, `lib/screens/editor_echoes.dart`, `lib/ai/note_knowledge.dart`, switch *Notes that say the same* in the tools.)
 
+### The margin
+
+A column just outside the right edge of each page (a thin rail inside the edge on a phone or when there is no room, whose rows open a bottom
+sheet) holds small marks, one row per block of handwriting, level with it. Marks now: **Reading** (`Aa`, with an orange dot) beside writing the
+reader was unsure of some words in, or could not read; its popover shows the reading with the unsure words underlined, offers the dictionary's
+near words (or *keep it as read*), *Edit…*, and *Ask about this* (opens the assistant with the reading). Choosing writes the person's correction
+of the reading, the same one as the lasso's *Correct what it says*, so the search, the spell check and the personal reader's training use it.
+**Same in other notes** is the old floating echo chip, now a mark on the page at the top of the screen (same settings, *Notes that say the
+same*). **Recall** is a dot in three shades per page that has cards or quiz answers (orange: weak), with *Practise this*. The **Lens** button at
+the top of the column draws every reading as small grey text under its ink (unsure words dotted orange). The view controls (top left) have a
+Margin menu: show the margin, the lens, *Quiet margin* (only marks that need a look). Settings → *The margin* turns each kind off. Kept per
+device. Not on the infinite canvas or in the written document. Later phases add marks through `MarginRegistry`.
+A correction carries the time it was made (`ink_text.corrected_at`, `ca` in the note file): of two corrections of the same strokes on two
+devices the later wins, and any correction beats a machine reading. In a live session a guest's correction goes to the host (`inkfix`), which
+keeps it and passes it on with its readings. (`lib/margin/`, `lib/screens/editor_margin.dart`, `lib/screens/margin_settings.dart`.)
+
 ### Facts that disagree
 
 In the facts graph, two facts of different notes that are about the same thing and give different numbers ("the exam is on 20 June" and "... on 21 June";
