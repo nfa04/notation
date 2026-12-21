@@ -3,7 +3,7 @@ part of 'fixed_page_note_editor.dart';
 /// "You wrote about this before": while a text is written, a small note names the other notes whose facts (those of the graph view) have
 /// the same terms; with a sentence model also the notes that say something similar in other words. A moment after the writing stops.
 extension _EditorEchoes on _FixedPageNoteEditorState {
-  bool get _echoesOn => _on(Feature.echoes) && (widget.onOpenNote != null || widget.onOpenNoteAt != null);
+  bool get _echoesOn => _on(Feature.echoes) && _margin.prefs.shows('echo') && (widget.onOpenNote != null || widget.onOpenNoteAt != null);
 
   /// A moment after the text [text] (read when the moment comes) was changed: look for notes that say the same.
   void _echoesSoon(String Function() text) {
@@ -90,7 +90,10 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
       if (!mounted) return;
     }
     final key = found.map((e) => e.noteId).join(',');
-    if (key == _echoLooked) return; // the same notes as before: a person who closed the note does not see it come back
+    if (key == _echoLooked) {
+      _margin.refreshSoon(); // (the same notes: the mark moves to the page that is at the top now)
+      return; // a person who closed the note does not see it come back
+    }
     _echoLooked = key;
     final titles = <String, String>{};
     for (final e in found) {
@@ -103,6 +106,7 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
       _echoes = [for (final e in found) if (titles.containsKey(e.noteId)) e];
       _echoTitles = titles;
     });
+    _margin.refresh();
   }
 
   static const _echoDismissedKey = 'echo_dismissed';
@@ -112,6 +116,7 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
     _echoDismissed = {...?_echoDismissed, '${widget.noteId}>${e.noteId}'};
     unawaited(widget.repository.settings.set(_echoDismissedKey, jsonEncode(_echoDismissed!.toList())));
     setState(() => _echoes = [for (final o in _echoes) if (o.noteId != e.noteId) o]);
+    _margin.refresh();
   }
 
   /// Writes a link to the note of [e] into the text being edited: at the cursor in the written document or in the selected text
@@ -151,60 +156,5 @@ extension _EditorEchoes on _FixedPageNoteEditorState {
       case 'not':
         _dismissEcho(e);
     }
-  }
-
-  Widget _echoChip() {
-    final scheme = Theme.of(context).colorScheme;
-    return Align(
-      alignment: AlignmentDirectional.bottomStart,
-      child: Material(
-        key: const ValueKey('echoes'),
-        elevation: 2,
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Symbols.hub, size: 16, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 6),
-            Flexible(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(tr('Also in'), style: TextStyle(color: scheme.onSecondaryContainer)),
-                  for (final e in _echoes)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 6),
-                      child: GestureDetector(
-                        onLongPressStart: (d) => unawaited(_echoMenu(e, d.globalPosition)),
-                        onSecondaryTapDown: (d) => unawaited(_echoMenu(e, d.globalPosition)),
-                        child: ActionChip(
-                          key: ValueKey('echo-${e.noteId}'),
-                          visualDensity: VisualDensity.compact,
-                          label: Text.verbatim(_echoTitles[e.noteId]!.isEmpty ? tr('Untitled') : _echoTitles[e.noteId]!),
-                          tooltip: [
-                            if ((e.snippet ?? '').isNotEmpty) '“${e.snippet}”',
-                            e.terms.isEmpty ? tr('Says something similar') : tr('Both have: {terms}', {'terms': e.terms.join(', ')}),
-                            tr('Hold for more'),
-                          ].join('\n'),
-                          onPressed: () => widget.onOpenNoteAt != null ? widget.onOpenNoteAt!(e.noteId, e.page) : widget.onOpenNote?.call(e.noteId),
-                        ),
-                      ),
-                    ),
-                ]),
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('echoes-close'),
-              visualDensity: VisualDensity.compact,
-              iconSize: 16,
-              tooltip: tr('Hide'),
-              icon: const Icon(Symbols.close),
-              onPressed: () => setState(() => _echoHidden = true),
-            ),
-          ]),
-        ),
-      ),
-    );
   }
 }

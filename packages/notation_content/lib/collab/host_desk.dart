@@ -164,6 +164,9 @@ class HostDesk {
         }
       case 'obs':
         if (peer.admitted) hub.successors.takeObservations(peer.site, m['o']);
+      case 'inkfix':
+        // (a guest corrected what the handwriting says: the host keeps it and tells the others)
+        hub.readings.takeReadingFix(peer, m);
       case 'check':
         // (a guest that checks the maths: the host reads by lines for it)
         hub.readings.takeCheck(peer, m);

@@ -343,8 +343,15 @@ void main() {
     expect(after, isNotNull);
     expect(after is FocusScopeNode, isFalse);
     expect(inCanvas(after!), isFalse);
-    await tab(tester);
-    expect(inToolbar(FocusManager.instance.primaryFocus!), isTrue);
+    // (the margin beside the page is a place of its own after the work surface: Tab goes through it and on to the toolbar)
+    var back = inToolbar(after);
+    for (var i = 0; i < 20 && !back; i++) {
+      await tab(tester);
+      final now = FocusManager.instance.primaryFocus!;
+      expect(inCanvas(now), isFalse, reason: 'Tab goes on from the work surface, not back into it');
+      back = inToolbar(now);
+    }
+    expect(back, isTrue, reason: 'Tab comes back to the toolbar');
     await finish(tester);
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List, Uint8List;
@@ -84,7 +85,9 @@ class GlmOcrService extends ModelFilesService {
   /// 10.9 %): the browser's graphics card (WebGPU) cannot run the 8-bit one (its MatMulNBits takes 2 and 4 bits only), and the 8-bit one on
   /// the processor of a browser is 12 times slower than the 4-bit on the card (36 s against 3 s a line, one thread, Radeon 780M).
   /// [android]: the 16-bit network as parts (see [GlmWeights.gpuParts]); by default where the app runs.
-  static Map<String, ({String url, int megabytes})> filesFor(GlmWeights w, {bool? android}) => {
+  ///
+  /// [adapterText]: the language model with the inputs of a personal adapter, [adapterTextFile], instead of [textFile] (see [hasAdapterText]).
+  static Map<String, ({String url, int megabytes})> filesFor(GlmWeights w, {bool? android, bool adapterText = false}) => {
         if (w == GlmWeights.gpu && (android ?? (!kIsWeb && Platform.isAndroid)))
           for (final (file, mb) in GlmWeights.gpuParts) ...{
             file: (url: '$repo/$file', megabytes: 1),
@@ -94,9 +97,16 @@ class GlmOcrService extends ModelFilesService {
           w.file: (url: '$repo/${w.file}', megabytes: w.dataFile == null ? w.megabytes : 1),
           if (w.dataFile != null) w.dataFile!: (url: '$repo/${w.dataFile}', megabytes: w.megabytes - 1),
         },
-        'text.onnx': (url: '$repo/text.onnx', megabytes: 297),
+        if (adapterText) adapterTextFile: (url: '$repo/$adapterTextFile', megabytes: 297) else textFile: (url: '$repo/$textFile', megabytes: 297),
         'embeddings.bin': (url: '$repo/embeddings.bin', megabytes: 88),
       };
+
+  /// The language model as first published, and the same with the inputs of a personal adapter added (`lora.*`, 192 of them, zeros read
+  /// exactly as the first; see the model card, "Personal adapter files"). Same weights, same size (297 MB), the same speed. A device
+  /// that never trains keeps the first: it would only have to pass 30 MB of zeros to the network at every word. The second is fetched
+  /// by the device that trains ([ensureAdapterText]) and replaces the first then.
+  static const textFile = 'text.onnx';
+  static const adapterTextFile = 'text-lora.onnx';
 
   /// SHA-256 of the files: a download that does not match (cut short, or not the file that was published) is thrown away.
   static const publishedChecksums = {
@@ -115,6 +125,10 @@ class GlmOcrService extends ModelFilesService {
     'vision-gpu.part5.onnx': 'd242fa01278f4bbc6a3972b90ab7c9e9718e5ade2f281a5a6ccbde960ae84376',
     'vision-gpu.part5.onnx.data': 'a00251846330e2e4ce47fbae74d436888cbac117d3d419825a5c5ec2ef9d121e',
     'text.onnx': '1c886fa00f1b62c3a58728cadc49718c44fb046dca4e12171c1734cec9f00a41',
+    // (the personal adapter: the language model with its inputs, and the training graph, which only a device that trains fetches)
+    'text-lora.onnx': '83aeaa67bc19481035f48903d6f435a45bf42d0989a3704c7f8decb07ca3c2a0',
+    'train_step.onnx': '1caa512507d46ff4e62ab74f078719dae70f0081046d5d2744b0993195092290',
+    'train_step.onnx.data': '5bec307183e13651e81db3f370bef7d3e8474f071e0a88fadddb8a01d6051a56',
     'embeddings.bin': '9f74c48b8b5a645fbc438f2ee3c317a2102948149ff1deb3dfc678675b8094d5',
   };
 
@@ -165,7 +179,7 @@ class GlmOcrService extends ModelFilesService {
 
   /// The setting of where models run changed: the files of the vision network that is used now (counted as not installed until they are there).
   Future<void> _follow() async {
-    final want = filesFor(inUse);
+    final want = filesFor(inUse, adapterText: _adapterText);
     if (want.keys.toSet().containsAll(files.keys) && files.keys.toSet().containsAll(want.keys)) return;
     await unload();
     files = want;
@@ -175,10 +189,60 @@ class GlmOcrService extends ModelFilesService {
   @override
   bool get keepExisting => true;
 
+  /// Whether the language model in use is the one with the inputs of an adapter ([adapterTextFile]): when it is on the device (an
+  /// install of before has [textFile] and nothing is downloaded again for it: that stays in use until a training fetches the other).
+  bool _adapterText = false;
+
+  /// Whether the language model of this device has the inputs of an adapter.
+  bool get hasAdapterText => _adapterText;
+
+  /// The file of the language model in use.
+  String get textFileInUse => _adapterText ? adapterTextFile : textFile;
+
+  @override
+  Future<void> load() async {
+    try {
+      final has = await (await file(adapterTextFile)).exists();
+      if (has != _adapterText) {
+        _adapterText = has;
+        files = filesFor(inUse, adapterText: has);
+      }
+      if (has) await _dropFirstText();
+    } catch (_) {
+      // (no folder to look in: nothing is there)
+    }
+    await super.load();
+  }
+
+  /// Makes sure the language model with adapter inputs is on this device: fetched (checked against its published checksum) when it is
+  /// not there, and then used in place of [textFile], which is deleted (the same weights, so there is no need for both). The model stays
+  /// installed all along: a reading in the meantime uses the first file as before. Called by the trainer before it trains, so only a
+  /// device that trains ever fetches it. Throws when the file cannot be fetched (the adapter would not be read with then).
+  Future<void> ensureAdapterText({void Function(double)? progress}) async {
+    if (!_adapterText || !await (await file(adapterTextFile)).exists()) {
+      await fetchFile(adapterTextFile, '$repo/$adapterTextFile', progress);
+      _adapterText = true;
+      files = filesFor(inUse, adapterText: true);
+    }
+    await _dropFirstText();
+    notifyListeners();
+  }
+
+  /// Deletes [textFile] once [adapterTextFile] is there. It can fail where a file in use cannot be deleted (Windows): then it is done
+  /// at the next [load].
+  Future<void> _dropFirstText() async {
+    try {
+      final old = await file(textFile);
+      if (await old.exists()) await old.delete();
+    } catch (e) {
+      debugPrint('glm: the first language model file is kept for now ($e)');
+    }
+  }
+
   /// Whether the files the vision network [w] needs (as it would be used now, see [inUse]) are all on the device.
   Future<bool> hasFilesOf(GlmWeights w) async {
     try {
-      for (final name in filesFor(_inUseOf(w)).keys) {
+      for (final name in filesFor(_inUseOf(w), adapterText: _adapterText).keys) {
         if (!await (await file(name)).exists()) return false;
       }
       return true;
@@ -193,7 +257,7 @@ class GlmOcrService extends ModelFilesService {
     if (w == _weights) return;
     await unload();
     _weights = w;
-    files = filesFor(inUse);
+    files = filesFor(inUse, adapterText: _adapterText);
     await load();
   }
 
@@ -266,10 +330,45 @@ class GlmOcrService extends ModelFilesService {
   String get adapterTag => _adapterSteps == 0 ? 'none' : 'lora$_adapterSteps-${_adapterMark.toRadixString(36)}';
   int _adapterMark = 0;
 
-  /// The tag of the reader as it reads now (`glm`, or `glm+<adapter tag>` with a personal adapter): looks at the adapter file first.
+  /// The question the reader asks of a line (see [GlmPromptKind]): follows the person's spelling dictionaries ([usePromptFor]).
+  GlmPromptKind get promptKind => _promptKind;
+  GlmPromptKind _promptKind = GlmPromptKind.plain;
+
+  /// Takes the question for the spelling dictionaries that are on (ids like `de_DE`). When it is another one than before, whoever keeps
+  /// readings is told, as for a new adapter: [readerTag] has the prompt in it, so the readings are made again in time, a burst at a time.
+  void usePromptFor(Iterable<String> dictionaryIds) {
+    final kind = GlmPromptKind.forLanguages(dictionaryIds);
+    final waiting = _promptKnown;
+    _promptKnown = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
+    if (kind == _promptKind) return;
+    _promptKind = kind;
+    notifyListeners();
+  }
+
+  Completer<void>? _promptKnown;
+
+  /// Called at start, before anything reads: until [usePromptFor] has been told (the dictionaries are loaded), [readerTag] and the
+  /// readings wait, so that no reading is judged stale or made with a prompt that is only the default of a start (which would drop the
+  /// readings of a German or English writer and read them again at every launch). [usePromptFor] ends the wait, also when the prompt is
+  /// the same as before; [stopWaitingForPrompt] ends it where the dictionaries cannot be had.
+  void waitForPrompt() => _promptKnown ??= Completer<void>();
+
+  void stopWaitingForPrompt() {
+    final waiting = _promptKnown;
+    _promptKnown = null;
+    if (waiting != null && !waiting.isCompleted) waiting.complete();
+  }
+
+  /// The tag of the reader as it reads now (`glm`, or `glm+<adapter tag>` with a personal adapter, and `/p-de` or `/p-en` when the
+  /// question has a language hint; the plain question adds nothing, so readings made before stay what they were): looks at the adapter
+  /// file first.
   Future<String> readerTag() async {
+    await _promptKnown?.future;
     await _syncAdapter();
-    return _adapterSteps == 0 ? 'glm' : 'glm+$adapterTag';
+    final base = _adapterSteps == 0 ? 'glm' : 'glm+$adapterTag';
+    final hint = _promptKind.tag;
+    return hint.isEmpty ? base : '$base/$hint';
   }
 
   /// The adapter file was written or removed: it is read again before the next reading, and whoever keeps readings is told (they were
@@ -357,6 +456,7 @@ class GlmOcrService extends ModelFilesService {
   /// [readLines], with the words of each that the model was unsure of (see [unsureBelow]).
   Future<List<({String text, List<String> unsure})>> readLinesScored(List<List<DrawingStroke>> lines, {GlmQuality quality = GlmQuality.standard}) async {
     if (!installed) throw StateError('The handwriting model is not installed.');
+    await _promptKnown?.future;
     final pictures = await _pictures(lines, quality);
     final vocabulary = _vocabulary ??= GlmVocabulary.parse(await _loadVocab());
     final bias = await _wordBias(vocabulary);
@@ -364,9 +464,10 @@ class GlmOcrService extends ModelFilesService {
     final tokens = await whileInUse(() async {
       if (!_onnx.isOpen) await reserveMemory();
       await _syncAdapter();
+      _onnx.promptKind = _promptKind; // (the reader is shared by all services: the question is set at every reading)
       return _read(
         (await file(visionFile)).path,
-        (await file('text.onnx')).path,
+        (await file(textFileInUse)).path,
         (await file('embeddings.bin')).path,
         pictures,
         bias,

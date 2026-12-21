@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../search/search_query.dart';
 import 'ink_read.dart';
 import 'repo_changes.dart';
+import '../util/whole_number.dart';
 
 export 'ink_read.dart';
 
@@ -276,6 +277,15 @@ class NoteTextRepository {
           r['note_id'] as String,
       ];
 
+  /// Like [noteIdsWithInk], the most recently changed note first, each with the time it was changed (milliseconds): the order the
+  /// background reading of the library goes in, and what it remembers a note as read at.
+  Future<List<({String id, int updatedAt})>> noteIdsWithInkByRecent() async => [
+        for (final r in await _db.rawQuery(
+            'SELECT n.id AS id, n.updated_at AS updated_at FROM notes n WHERE n.deleted_at IS NULL AND n.lock_mode = 0 '
+            'AND EXISTS (SELECT 1 FROM strokes s WHERE s.note_id = n.id) ORDER BY n.updated_at DESC'))
+          (id: r['id'] as String, updatedAt: wholeNumber(r['updated_at'])),
+      ];
+
   /// What was read of the handwriting of a note (see `InkIndexer`), blocks that came out empty included.
   Future<List<InkText>> inkTexts(String noteId) async => [
         for (final r in await _db.query('ink_text', where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, top, left'))
@@ -288,6 +298,7 @@ class NoteTextRepository {
             corrected: (r['corrected'] as num? ?? 0) != 0,
             ids: (r['ids'] as String?) ?? '',
             reader: (r['reader'] as String?) ?? '',
+            correctedAt: (r['corrected_at'] as num? ?? 0).toInt(),
           ),
       ];
 
@@ -337,7 +348,7 @@ class NoteTextRepository {
   /// correction to the other devices (a machine reading is not: every device can make its own).
   Future<void> saveInkText(String noteId, Iterable<InkText> read, Set<String> alive) async {
     final fixed = await _db.transaction((txn) async {
-      final changed = await _writeInkText(txn, noteId, read, alive);
+      final changed = await _writeInkText(txn, noteId, read, alive, stamp: true);
       if (changed) {
         final rows = await txn.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
         if (rows.isNotEmpty) {
@@ -354,25 +365,36 @@ class NoteTextRepository {
 
   /// Like [saveInkText] inside the transaction [txn] of the caller (the search index is told by the caller once it has committed). The
   /// version of the note is not moved: this is what the sync and the opening of a file put in.
+  ///
+  /// A correction that comes in here is from another device (or an older file): it replaces a machine reading, and of two corrections of
+  /// the same strokes the one made later wins (a correction with no time, from a file made before the time was kept, counts as the oldest).
   Future<void> saveInkTextIn(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) => _writeInkText(txn, noteId, read, alive);
 
   /// Writes [read]; says whether a correction by the person was added or changed. A correction is never replaced by a machine reading
-  /// of the same strokes (whichever device it came from), and a correction replaces any reading.
-  Future<bool> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive) async {
+  /// of the same strokes (whichever device it came from), and a correction replaces any reading. With [stamp] (what the editor of this
+  /// device keeps) a correction that is new here is made now; without it (from another device) the time it came with is kept as it is.
+  Future<bool> _writeInkText(DatabaseExecutor txn, String noteId, Iterable<InkText> read, Set<String> alive, {bool stamp = false}) async {
     final batch = txn.batch();
-    final have = <String, ({bool corrected, String text})>{};
-    for (final r in await txn.query('ink_text', columns: ['key', 'text', 'corrected'], where: 'note_id = ?', whereArgs: [noteId])) {
+    final have = <String, ({bool corrected, String text, int at})>{};
+    for (final r in await txn.query('ink_text', columns: ['key', 'text', 'corrected', 'corrected_at'], where: 'note_id = ?', whereArgs: [noteId])) {
       final key = r['key'] as String;
       if (!alive.contains(key)) {
         batch.delete('ink_text', where: 'note_id = ? AND key = ?', whereArgs: [noteId, key]);
       } else {
-        have[key] = (corrected: (r['corrected'] as num? ?? 0) != 0, text: r['text'] as String);
+        have[key] = (corrected: (r['corrected'] as num? ?? 0) != 0, text: r['text'] as String, at: (r['corrected_at'] as num? ?? 0).toInt());
       }
     }
     var fixed = false;
+    final now = DateTime.now().millisecondsSinceEpoch;
     for (final t in read) {
       final was = have[t.key];
       if (was != null && was.corrected && !t.corrected) continue; // (a machine reading does not undo what the person said)
+      var at = 0;
+      if (t.corrected) {
+        // (the same words again keep the time they were said at; new words are made now when this device made them)
+        at = was != null && was.corrected && was.text == t.text ? (t.correctedAt > was.at ? t.correctedAt : was.at) : (t.correctedAt > 0 ? t.correctedAt : (stamp ? now : 0));
+        if (was != null && was.corrected && was.text != t.text && at < was.at) continue; // (the correction here is the later one)
+      }
       if (t.corrected && (was == null || !was.corrected || was.text != t.text)) fixed = true;
       batch.insert(
         'ink_text',
@@ -387,6 +409,7 @@ class NoteTextRepository {
           'bottom': t.bounds.bottom,
           'unsure': t.unsure.isEmpty ? null : t.unsure,
           'corrected': t.corrected ? 1 : 0,
+          'corrected_at': t.corrected && at > 0 ? at : null,
           'ids': t.corrected && t.ids.isNotEmpty ? t.ids : null,
           'reader': t.reader.isEmpty ? null : t.reader,
         },
@@ -418,13 +441,20 @@ class NoteTextRepository {
 
   /// The formulas read in the handwriting of [noteId] whose place is known, in reading order (page, top, left): what the assistant
   /// and the search of all notes are given of them. A locked note has none.
-  Future<List<({int page, double top, double left, String latex})>> inkFormulas(String noteId) async => [
-        for (final r in await _db.query('ink_reads',
-            where: "note_id = ? AND ids = '' AND latex IS NOT NULL AND latex != '' AND page_index IS NOT NULL AND note_id IN (SELECT id FROM notes WHERE lock_mode = 0)",
-            whereArgs: [noteId],
-            orderBy: 'page_index, top, left'))
+  Future<List<({int page, double top, double left, String latex})>> inkFormulas(String noteId) async {
+    final rows = await _db.query('ink_reads',
+        where: "note_id = ? AND ids = '' AND latex IS NOT NULL AND latex != '' AND page_index IS NOT NULL AND note_id IN (SELECT id FROM notes WHERE lock_mode = 0)",
+        whereArgs: [noteId],
+        orderBy: 'page_index, top, left');
+    if (rows.isEmpty) return const [];
+    // (a block that is only a formula has the formula reader's reading as its text already: it is not given twice)
+    final texts = {for (final t in await _db.query('ink_text', columns: ['key', 'text'], where: 'note_id = ?', whereArgs: [noteId])) t['key'] as String: (t['text'] as String).trim()};
+    return [
+      for (final r in rows)
+        if (texts[r['key'] as String] != '\$${(r['latex'] as String).trim()}\$')
           (page: r['page_index'] as int, top: (r['top'] as num? ?? 0).toDouble(), left: (r['left'] as num? ?? 0).toDouble(), latex: r['latex'] as String),
-      ];
+    ];
+  }
 
   /// Keeps [reads] of [noteId] in place of what was kept before (they are few: a note's formulas and conversions).
   /// [reader] is the tag of the reader that made the texts among them (see [sameInkReader]).

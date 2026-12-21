@@ -76,18 +76,23 @@ void main() {
   testWidgets('a text that has the terms of another note names that note, which opens at the page of the fact', (tester) async {
     await open(tester);
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
-    expect(find.byKey(const ValueKey('echoes')), findsNothing, reason: 'not before the writing stops');
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing, reason: 'not before the writing stops');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsOneWidget);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsOneWidget);
+    expect(find.text('Linear algebra 3'), findsNothing, reason: 'the notes are in the popover of the mark');
+    await tester.tap(find.byKey(const ValueKey('margin-mark-echo:page')));
+    await tester.pump();
     expect(find.text('Linear algebra 3'), findsOneWidget);
 
-    await tester.tap(find.byKey(ValueKey('echo-$other')));
+    await tester.tap(find.byKey(ValueKey('echo-$other')).first);
     await tester.pump();
     expect(opened, [(other, 2)]);
 
+    await tester.tap(find.byKey(const ValueKey('margin-mark-echo:page')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('echoes-close')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -95,19 +100,19 @@ void main() {
     await open(tester);
     await write(tester, 'Buy flour and yeast for the bread on Saturday.');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
 
     await open(tester, withFacts: false);
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
 
     await open(tester, on: false);
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -116,7 +121,7 @@ void main() {
     await tester.runAsync(() => repo.settings.set(EchoPrefs.settingKey, const EchoPrefs(words: false).encode()));
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -124,14 +129,14 @@ void main() {
     await open(tester);
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial, see [Linear algebra 3](note:$other).');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
 
     await open(tester);
     await tester.runAsync(() => repo.settings.set('echo_dismissed', '["$id>$other"]'));
     await write(tester, 'Today we need the eigenvalue of the matrix, from its characteristic polynomial.');
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsNothing);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -151,7 +156,9 @@ void main() {
     expect(editor.debugVisibleEchoText() as String, contains('eigenvalue of the matrix'));
     editor.debugEchoesOnView();
     await wait(tester);
-    expect(find.byKey(const ValueKey('echoes')), findsOneWidget);
+    expect(find.byKey(const ValueKey('margin-mark-echo:page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('margin-mark-echo:page')));
+    await tester.pump();
     expect(find.text('Linear algebra 3'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

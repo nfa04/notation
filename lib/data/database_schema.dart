@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 84;
+const int schemaVersion = 85;
 
 const List<String> createStatements = [
   _createFolders,
@@ -780,6 +780,7 @@ const String _createInkText = '''
     bottom      REAL NOT NULL,
     unsure      TEXT,                  -- the words of [text] the reader was unsure of, separated by spaces
     corrected   INTEGER NOT NULL DEFAULT 0, -- 1: the person corrected the reading ([text] is what they say it says; a machine reading does not replace it)
+    corrected_at INTEGER,              -- when it was corrected (ms); of two corrections of the same strokes the later one wins; NULL: not known (before this column)
     ids         TEXT,                  -- the ids of the strokes of the block, comma-separated, kept with a correction (to train the reader on it)
     reader      TEXT,                  -- which reader made it (base model + the person's adapter, see InkRecognizer.readerTag); null: before the tag, the plain reader
     PRIMARY KEY (note_id, key)
@@ -1084,6 +1085,8 @@ const List<String> _noteLinkIndexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // a correction of a reading knows when it was made: of two corrections (two devices) the later one wins, and any correction beats a machine reading
+  84: [_createInkText, 'ALTER TABLE ink_text ADD COLUMN corrected_at INTEGER'],
   // a reading knows which reader made it (base model + the person's adapter): after a new adapter the old readings are read again, corrections stay
   // (the tables are made first if a database somehow lacks them: then they have the column already and adding it is skipped)
   83: [_createInkText, _createInkReads, 'ALTER TABLE ink_text ADD COLUMN reader TEXT', 'ALTER TABLE ink_reads ADD COLUMN reader TEXT'],

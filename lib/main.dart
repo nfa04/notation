@@ -32,7 +32,8 @@ import 'extensions/extension_store.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/gestures.dart' show GestureBinding;
+import 'package:flutter/services.dart' show HardwareKeyboard, rootBundle;
 import 'web/temporary_session.dart';
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -80,6 +81,8 @@ import 'data/task_repository.dart';
 import 'data/style_repository.dart';
 import 'automations/automation.dart' show AutomationEvent;
 import 'automations/automation_service.dart';
+import 'search/background_ink_reader.dart';
+import 'search/ink_indexer.dart' show inkIndexSetting;
 import 'events/event_bus.dart';
 import 'nativeshare/native_share_service.dart';
 import 'nativeshare/dropbox_shares.dart';
@@ -87,6 +90,8 @@ import 'nativeshare/notation_server_shares.dart';
 import 'nativeshare/nextcloud_shares.dart';
 import 'nativeshare/onedrive_shares.dart';
 import 'events/event_sources.dart';
+import 'ink/adapter_auto_training.dart';
+import 'ink/glm_adapter_trainer.dart' show glmMayTrainNow;
 import 'ink/handwriting_service.dart';
 import 'ink/glm_ocr_service.dart';
 import 'ink/hand_synth.dart' show HandProfile;
@@ -347,9 +352,21 @@ Future<void> _start() async {
   );
   final ocr = OcrService(settings.get, settings.set);
   // (the corrected lines for training the reader on the person's hand: the readings the person corrected)
-  final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set, trainingPairs: RepositoryGlmTrainingPairs(repository.text));
+  AdapterAutoTraining? autoTraining;
+  final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set, trainingPairs: RepositoryGlmTrainingPairs(repository.text), mayTrainNow: () => autoTraining?.mayRun() ?? glmMayTrainNow());
+  // the personal adapter trains by itself once enough corrections came, while charging and quiet (see AdapterAutoTraining)
+  autoTraining = handwriting.auto = AdapterAutoTraining(trainer: () => handwriting.trainer, lines: handwriting.trainingLines, readSetting: settings.get, writeSetting: settings.set)..start();
+  HardwareKeyboard.instance.addHandler((_) {
+    AppActivity.touch();
+    return false;
+  });
   // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
   // and the common words of the languages they turned on
+  // the question the reader asks follows the spelling dictionaries (German, English, else the plain one); a change makes the readings of
+  // the lines come again a burst at a time, like a new adapter (the reader's tag has the prompt in it)
+  void followDictionaries() => handwriting.glm.usePromptFor(spell.enabled);
+  handwriting.glm.waitForPrompt(); // (no reading, no judging of old ones, until the dictionaries are known: see waitForPrompt)
+  spell.addListener(followDictionaries);
   handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
   // the dictionary re-pick of unsure words (see GlmRepick): null for a word the spell check knows (or while no dictionary is on), else
   // its suggestions; a handwritten noun in a German dictionary may be written small, so the capitalised form counts as known too
@@ -682,7 +699,7 @@ Future<void> _start() async {
     math.load(),
     profile.load(),
     features.load(),
-    spell.load(),
+    spell.load().then((_) => followDictionaries(), onError: (Object _) => handwriting.glm.stopWaitingForPrompt()),
     ocr.load(),
     subject.load(),
     extensions.load(),
@@ -724,6 +741,23 @@ Future<void> _start() async {
   }
   NoteEventSource(repository, automations.bus).start();
   IdleSource(repository, automations.bus).start();
+  // (the notes that were never opened with the reader installed are read while the app is left alone, and a phone or a tablet charges)
+  final userActivity = UserActivity();
+  GestureBinding.instance.pointerRouter.addGlobalRoute((_) => userActivity.touch());
+  HardwareKeyboard.instance.addHandler((_) {
+    userActivity.touch();
+    return false;
+  });
+  BackgroundInkReading(
+    repository: repository,
+    read: handwriting.recognize,
+    readMath: math.recognize,
+    mathReady: () => math.status == HandwritingStatus.installed,
+    readerTag: handwriting.readerTag,
+    canRead: () => aiSwitch.enabled && features.on(Feature.handwriting) && handwriting.status == HandwritingStatus.installed,
+    wanted: () async => await repository.settings.get(inkIndexSetting) != '0',
+    activity: userActivity,
+  ).start();
   ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start();
   MinuteSource(automations.bus).start();
   TickSource(automations.bus).start();
@@ -894,6 +928,7 @@ class NotationApp extends StatelessWidget {
         var page = child!;
         if (accessibility != null) page = MediaQuery(data: accessibility!.apply(MediaQuery.of(context)), child: page);
         final citations = services.citations;
+        page = Listener(behavior: HitTestBehavior.translucent, onPointerDown: (_) => AppActivity.touch(), onPointerMove: (_) => AppActivity.touch(), onPointerSignal: (_) => AppActivity.touch(), child: page); // (the training of the adapter waits for quiet)
         return citations == null ? page : CitationScope(service: citations, child: page);
       },
       theme: _themed(ThemeData(

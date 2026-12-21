@@ -10,6 +10,7 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 
 import 'add_to_note.dart';
+import 'unread_ink_line.dart';
 import 'quiz_launch.dart';
 import 'summary_length_slider.dart';
 import 'markdown_editor_page.dart';
@@ -37,6 +38,7 @@ Future<void> showNoteAiSheet(
   Future<void> Function(String title, DateTime? due)? onAddTask,
   VoidCallback? onEdited,
   CardRepository? cards,
+  UnreadInk? unread,
 }) =>
     showDialog<void>(
       context: context,
@@ -45,7 +47,7 @@ Future<void> showNoteAiSheet(
         insetPadding: const EdgeInsets.all(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, makeNow: makeNow, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards),
+          child: _NoteAiSheet(noteAi: noteAi, noteId: noteId, title: title, initial: initial, makeNow: makeNow, prepare: prepare, onAddText: onAddText, onAddTask: onAddTask, onEdited: onEdited, cards: cards, unread: unread),
         ),
       ),
     );
@@ -64,8 +66,9 @@ class _NoteAiSheet extends StatefulWidget {
   final Future<void> Function(String title, DateTime? due)? onAddTask;
   final VoidCallback? onEdited;
   final CardRepository? cards;
+  final UnreadInk? unread;
 
-  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, this.makeNow = false, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards});
+  const _NoteAiSheet({required this.noteAi, required this.noteId, required this.title, this.initial, this.makeNow = false, required this.prepare, this.onAddText, this.onAddTask, this.onEdited, this.cards, this.unread});
 
   @override
   State<_NoteAiSheet> createState() => _NoteAiSheetState();
@@ -216,6 +219,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         ]),
       ),
       const Divider(height: 1),
+      if (widget.unread != null) UnreadInkLine(source: widget.unread!),
       Padding(
         padding: const EdgeInsets.all(12),
         child: Text(

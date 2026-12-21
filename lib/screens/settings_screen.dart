@@ -31,6 +31,7 @@ import 'model_disk_use.dart';
 import '../llm/model_files.dart' show ModelFilesService;
 import 'advanced_section.dart';
 import 'echo_settings.dart';
+import 'margin_settings.dart';
 import 'stylus_settings_card.dart';
 import 'accessibility_settings.dart';
 import 'pdf_quality_settings.dart';
@@ -81,6 +82,7 @@ import '../profile/user_profile.dart';
 import '../llm/llm_service.dart';
 import '../style/app_theme.dart';
 import 'phone_nav_settings.dart';
+import '../ink/adapter_auto_training.dart';
 import '../ink/glm_adapter_trainer.dart';
 import 'hand_calibration_screen.dart';
 import '../style/platform_look.dart';
@@ -331,6 +333,10 @@ class SettingsScreen extends StatelessWidget {
           ],
           if (repository != null && (features?.on(Feature.echoes) ?? true)) ...[
             EchoSettings(repository: repository!),
+            const SizedBox(height: 28),
+          ],
+          if (repository != null) ...[
+            MarginSettings(repository: repository!),
             const SizedBox(height: 28),
           ],
           if (features != null) ToolSettings(features: features!),
@@ -820,6 +826,27 @@ class _TrainOnCorrectionsState extends State<_TrainOnCorrections> {
                 subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(tr('{n} corrected lines. The reader learns your handwriting from them; this runs in the background while the device is charging, and your lines stay on this device.', {'n': facts.lines})),
                   if (status != null) Text(status, style: muted),
+                  if (widget.service.auto case final auto?) ...[
+                    ListenableBuilder(
+                      listenable: auto,
+                      builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        FutureBuilder<bool>(
+                          future: auto.enabled(),
+                          builder: (context, on) => SwitchListTile.adaptive(
+                            key: const ValueKey('handwriting-train-auto'),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(tr('Train by itself')),
+                            subtitle: Text(tr('After {n} new corrected lines, while the device is charging and you are not using the app.', {'n': AdapterAutoTraining.defaultNewLines})),
+                            value: on.data ?? false,
+                            onChanged: (v) => auto.setEnabled(v),
+                          ),
+                        ),
+                        if (auto.trainedAt case final at?)
+                          Text(tr('Your own reading adapter is in use: trained on {n} lines, {date}.', {'n': auto.trainedLines, 'date': '${at.year}-${at.month.toString().padLeft(2, '0')}-${at.day.toString().padLeft(2, '0')}'}), key: const ValueKey('handwriting-train-note'), style: muted),
+                      ]),
+                    ),
+                  ],
                   if (p.state == GlmTrainState.training && p.totalSteps > 0) Padding(padding: const EdgeInsets.only(top: 6), child: LinearProgressIndicator(value: p.step / p.totalSteps)),
                 ]),
                 trailing: p.running

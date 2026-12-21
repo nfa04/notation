@@ -237,6 +237,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   bool get readsInk => readings.readsInk;
   void offerInkReading(bool can) => readings.offerInkReading(can);
   void announceReadings(Map<String, Object?> readings) => this.readings.announceReadings(readings);
+  void sendReadingFix(Map<String, Object?> readings) => this.readings.sendReadingFix(readings);
   void wantMathCheck(bool on) => readings.wantMathCheck(on);
   bool get othersCheckMaths => readings.othersCheckMaths;
   void offerMathReading(bool can) => readings.offerMathReading(can);

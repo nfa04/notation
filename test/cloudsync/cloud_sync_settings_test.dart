@@ -84,6 +84,16 @@ void main() {
     await tester.pump();
   }
 
+  /// Waits (in real time) until the condition holds: the switch is stored in the database first, which takes as long as the machine needs.
+  Future<void> until(WidgetTester tester, bool Function() condition) async {
+    await tester.runAsync(() async {
+      while (!condition()) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }).timeout(const Duration(seconds: 30));
+    await tester.pump();
+  }
+
   bool switchOn(WidgetTester tester, String key) => tester.widget<SwitchListTile>(find.byKey(ValueKey(key))).value;
 
   testWidgets('the direct switches and working together are there with the cloud folder on or off; on, the screen says the folder syncs too', (tester) async {
@@ -93,6 +103,7 @@ void main() {
     expect(find.byKey(const ValueKey('sync-by-cloud')), findsNothing);
 
     await tap(tester, 'cloud-on');
+    await until(tester, () => cloud.enabled);
     expect(cloud.enabled, isTrue);
     expect(find.byKey(const ValueKey('sync-by-cloud')), findsOneWidget);
     expect(find.byKey(const ValueKey('sync-live')), findsOneWidget);
@@ -101,6 +112,7 @@ void main() {
 
     await tester.runAsync(() => cloud.idle);
     await tap(tester, 'cloud-on');
+    await until(tester, () => !cloud.enabled);
     expect(cloud.enabled, isFalse);
     expect(switchOn(tester, 'cloud-on'), isFalse);
     expect(find.byKey(const ValueKey('sync-by-cloud')), findsNothing);

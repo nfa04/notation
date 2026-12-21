@@ -55,15 +55,17 @@ class IdleSource {
   final NoteRepository _notes;
   final EventBus _bus;
   final Duration pause;
+  final Timer Function(Duration, void Function()) _startTimer; // (tests hand in timers they fire themselves)
   final _timers = <String, Timer>{};
   StreamSubscription<String>? _saved;
 
-  IdleSource(this._notes, this._bus, {this.pause = const Duration(seconds: 30)});
+  IdleSource(this._notes, this._bus, {this.pause = const Duration(seconds: 30), Timer Function(Duration, void Function())? startTimer})
+      : _startTimer = startTimer ?? Timer.new;
 
   void start() {
     _saved ??= _notes.saved.listen((id) {
       _timers[id]?.cancel();
-      _timers[id] = Timer(pause, () async {
+      _timers[id] = _startTimer(pause, () async {
         _timers.remove(id);
         final info = await _notes.noteInfo(id);
         if (info == null) return;

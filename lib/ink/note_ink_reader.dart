@@ -69,6 +69,20 @@ class NoteInkReader {
   /// Gives the others in a live session what was read ([shareNew] says what); null when there is no session to tell.
   final void Function(Map<String, Object?> readings)? share;
 
+  /// Tells the host of a live session that the person corrected a reading here (a guest does not read, so [share] says nothing for it).
+  final void Function(Map<String, Object?> readings)? shareFix;
+
+  /// The person corrected the reading of block [key]: the host of a live session is told (and tells the others).
+  void sendCorrection(String key) {
+    final send = shareFix, reader = prefetcher;
+    if (send == null || reader == null || isLocked()) return;
+    final keep = reader.toKeep();
+    final ids = keep.corrected[key];
+    final text = [for (final t in keep.texts) if (t.block.key == key) t.text];
+    if (ids == null || text.isEmpty) return;
+    send({'texts': {key: text.first}, 'corrected': {key: ids}});
+  }
+
   /// Told when readings arrived (or the work changed): the editor shows which selections are ready and marks checked maths.
   final void Function() onProgress;
 
@@ -93,7 +107,15 @@ class NoteInkReader {
     this.checkReadsHere = _always,
     this.othersCheck = _never,
     this.share,
-  });
+    this.shareFix,
+  }) {
+    _open.add(this);
+  }
+
+  static final Set<NoteInkReader> _open = {};
+
+  /// Whether any note is open with its reader (the writing of the other notes is then not read in the background: one reader at a time).
+  static bool get anyOpen => _open.isNotEmpty;
 
   static bool _always() => true;
   static bool _never() => false;
@@ -130,7 +152,10 @@ class NoteInkReader {
   Future<String?> start() async {
     final rows = checkOn || checksForOthers;
     final hw = prepText || rows || indexInk ? handwriting : null;
-    final formulas = prepMath || rows ? math : null;
+    // (the formula reader also reads what the text reader took for maths while the writing is read for the search; it waits until
+    // the text of the note is read: see InkPrefetcher.mathAfterText)
+    final sideMath = indexInk && hw != null && !prepMath && !rows;
+    final formulas = prepMath || rows || sideMath ? math : null;
     if (hw == null && formulas == null) {
       prefetcher?.configure(text: null, math: null, rows: false);
       return tr('The handwriting and formula readers are switched off (see Settings)');
@@ -140,6 +165,7 @@ class NoteInkReader {
     await ready();
     if (!isOpen()) return tr('The note was not open');
     final reader = _ensure();
+    reader.mathAfterText = sideMath;
     reader.configure(text: hw, math: formulas, rows: rows);
     return null;
   }
@@ -158,6 +184,27 @@ class NoteInkReader {
         ..holding = _loadingKept
         ..onPending = ((n) => pending.value = n)
         ..addListener(_progressed);
+
+  /// How many blocks of handwriting in the note have not been read yet (0 when nothing here could read them, or the note is locked): what
+  /// "N handwritten parts not read yet" says. What was kept of earlier readings is taken first, so that nothing counts that was read.
+  Future<int> unreadCount() async {
+    if (handwriting == null || isLocked() || handwriting!.status != HandwritingStatus.installed) return 0;
+    await restore();
+    if (!isOpen() || isLocked()) return 0;
+    return _ensure().unreadBlocks().length;
+  }
+
+  /// Reads the blocks that are not read yet before anything else, now (see [unreadCount]); also when the writing is not read on its own
+  /// (the search off). Says why not when it cannot.
+  Future<String?> readNow() async {
+    prepText = true;
+    final problem = await start();
+    if (problem != null) return problem;
+    final reader = prefetcher;
+    if (reader == null) return null;
+    reader.readFirst([for (final c in reader.unreadBlocks()) c.key]);
+    return null;
+  }
 
   /// What the handwriting of this note said when it was read before is there again, before anything asks for it: a selection is
   /// converted at once, and nothing that was read is read twice. Works without a reader being set up (no model is needed to look up).
@@ -321,6 +368,7 @@ class NoteInkReader {
       if (_sentOthers[e.key] != e.value.join('\u0000')) others[e.key] = e.value;
     }
     if (texts.isEmpty && unsure.isEmpty && formulas.isEmpty && others.isEmpty) return;
+    final fixed = {for (final k in texts.keys) if (keep.corrected.containsKey(k)) k: keep.corrected[k]!};
     _sentTexts.addAll(texts);
     _sentUnsure.addAll(unsure);
     _sentFormulas.addAll(formulas);
@@ -330,6 +378,7 @@ class NoteInkReader {
       final part = keys.skip(i).take(_sharePiece).toSet();
       send({
         'texts': {for (final k in part) if (texts.containsKey(k)) k: texts[k]},
+        if (part.any(fixed.containsKey)) 'corrected': {for (final k in part) if (fixed.containsKey(k)) k: fixed[k]},
         'unsure': {for (final k in part) if (unsure.containsKey(k)) k: unsure[k]},
         'formulas': {for (final k in part) if (formulas.containsKey(k)) k: formulas[k]},
         if (part.any(others.containsKey)) 'others': {for (final k in part) if (others.containsKey(k)) k: others[k]},
@@ -362,7 +411,9 @@ class NoteInkReader {
 
     final texts = strings(readings['texts']), unsure = strings(readings['unsure']), formulas = strings(readings['formulas']), others = lists(readings['others']);
     if (texts.isEmpty && unsure.isEmpty && formulas.isEmpty && others.isEmpty) return;
-    _ensure().seed(texts: texts, unsure: unsure, formulas: formulas, others: others);
+    // (the texts the person corrected, on the host or on a guest: they replace a machine reading and are kept as corrections)
+    final corrected = {for (final e in strings(readings['corrected']).entries) if (texts.containsKey(e.key)) e.key: e.value};
+    _ensure().seed(texts: texts, unsure: unsure, formulas: formulas, others: others, corrected: corrected);
   }
 
   /// Keeps what was read of the writing soon after the readings change.
@@ -381,6 +432,7 @@ class NoteInkReader {
   void dispose() {
     _indexTimer?.cancel();
     unawaited(saveReadings());
+    _open.remove(this);
     prefetcher?.dispose();
     pending.dispose();
   }
