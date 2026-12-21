@@ -34,6 +34,10 @@ class SyncRun {
   Timer? _changeTimer;
   bool _resyncAfter = false;
 
+  /// Counts the local changes of a temporary session; a sync clears "unsynced" only if it began after the last one (a sync that was
+  /// already under way read the library before the change and did not carry it).
+  int _changeSeq = 0;
+
   DateTime? checkUntil;
   Timer? _checkWindow, _checkTimer;
   DateTime? manualUntil;
@@ -131,6 +135,7 @@ class SyncRun {
       running.add(peer);
     }
     active++;
+    final seqAtStart = _changeSeq;
     final state = peer == null ? null : hub.peerStates.putIfAbsent(peer, () => PeerState(peer, peer));
     state?.syncing = true;
     hub.changed();
@@ -182,7 +187,7 @@ class SyncRun {
       if (outcome.live != null) {
         hub.acceptLive(outcome.live!); // (a device that wants to work on a note live with this one)
       } else {
-        await _finished(outcome, link, askedForCode: askedForCode);
+        await _finished(outcome, link, askedForCode: askedForCode, seqAtStart: seqAtStart);
       }
     } catch (e) {
       syncDiag('meeting: failed with $e');
@@ -221,7 +226,7 @@ class SyncRun {
   String? get progress => _progress;
   double? get fraction => _fraction;
 
-  Future<void> _finished(SyncOutcome outcome, SyncLink? link, {bool askedForCode = false}) async {
+  Future<void> _finished(SyncOutcome outcome, SyncLink? link, {bool askedForCode = false, int? seqAtStart}) async {
     if (outcome.declined) return; // (this device turned a sync away, as it does not sync now: nothing went wrong)
     final id = outcome.peerId;
     final state = id == null ? null : hub.peerStates.putIfAbsent(id, () => PeerState(id, outcome.peerName ?? id));
@@ -257,7 +262,7 @@ class SyncRun {
         await hub.settings.set(SyncSettingKeys.last, jsonEncode({for (final e in hub.lastSync.entries) e.key: e.value.millisecondsSinceEpoch}));
       }
       if (outcome.paired) await hub.pairing.finishPairing(link, id);
-      if (hub.temp.isTemporary && hub.temp.isUnsynced && !(_changeTimer?.isActive ?? false) && !_resyncAfter) {
+      if (hub.temp.isTemporary && hub.temp.isUnsynced && seqAtStart == _changeSeq && !(_changeTimer?.isActive ?? false) && !_resyncAfter) {
         hub.temp.isUnsynced = false; // (nothing changed since this sync started)
         hub.temp.updateLeaveGuard();
       }
@@ -291,6 +296,7 @@ class SyncRun {
   // ---- again and again
 
   void localChanged() {
+    _changeSeq++;
     if (hub.temp.isTemporary && !hub.temp.isUnsynced) {
       hub.temp.isUnsynced = true;
       hub.temp.updateLeaveGuard();
