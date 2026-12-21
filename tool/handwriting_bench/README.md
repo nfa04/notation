@@ -72,7 +72,7 @@ app ran it 31.5 %; Florence-2 37.1 %.
 | `ts_memory.py` | Peak memory and time of the train step per onnxruntime setting. |
 | `verify_train_step.py` | Checks the train step against PyTorch and trains end to end. |
 | `bench_app_route.py` | The reproducible benchmark of the adapter as the app makes it (`AUG=K` for turned and shifted pictures). |
-| `bench_prompt.py` | Prompt variants (language hints, previous readings); `--selftest` checks the positions. |
+| `bench_prompt.py` | Prompt variants (language hints, previous readings); `--selftest` checks the positions. Results: docs/benchmarks.md 3.7. |
 | `gnhk_prep.py`, `gnhk_breakdown.py` | Turn GNHK test pages into line pictures and count its error classes, on a separate VM only. |
 
 ## Handwritten code (2026-11-17, `code/`)

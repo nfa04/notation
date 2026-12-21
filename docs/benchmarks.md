@@ -170,6 +170,26 @@ The cost is about three extra decode steps a line. It is on whenever a spell-che
 
 GNHK (GoodNotes Handwriting Kollection) is a set of handwritten English notes: Lee, Chung, Lee, *GNHK: A Dataset for English Handwriting in the Wild*, ICDAR 2021; licence CC BY 4.0; <https://github.com/GoodNotes/GNHK-dataset>. It is **photos of paper**, so it is not representative of digital ink (no pen order, different noise), and we used it only as a check that the re-pick does not hurt other hands. The data was handled on a separate Colab VM only. The reading on 295 English lines was 40.3 % CER with 105 lines exact; that high CER next to many exact lines means a few badly read lines carry it, but the breakdown of those lines was lost with the VM. We did not train on it and did not publish anything from it.
 
+### 3.7 The prompt: language hints and previous lines (2026-12-21)
+
+GLM-OCR reads a line with the question `Text Recognition:`. `glm_onnx/lora/bench_prompt.py` reads every line once per prompt variant (greedy, no re-pick, no adapter), building the chat template as the app does: the prompt text sits in the user turn after the picture, and the positions are the model's 3-D rope positions. All runs use the app's ONNX reader (vision 8-bit, text 4-bit) and onnxruntime 1.28 on Colab CPU VMs. No line texts are quoted here. Numbers are CER, with the count of exactly right lines in brackets.
+
+| Line set | `Text Recognition:` (base) | `... (German and English):` | `Handwritten German text. ...` | `Handwritten English text. ...` |
+|---|---|---|---|---|
+| 68 mixed German and English lines (the maintainer's, not published) | 10.8 % | 10.4 % | 9.9 % | |
+| GNHK, 295 English lines (CC BY 4.0) | 40.3 % (105) | 37.4 % (107) | 44.0 % (106) | 40.2 % (105) |
+| ScaDS.AI German lines, 609 lines of 39 pages (CC BY 4.0) | 8.9 % (145) | 9.0 % (137) | 8.8 % (149) | |
+
+The ScaDS.AI set is the German handwriting line data set of ScaDS.AI (Zenodo record 18301532, CC BY 4.0), every 10th page; lines under 140 px were scaled up to 140. On it `(German)` gave 9.1 % (142 exact). Giving the previous line as context made it worse: 11.7 % (141 exact) alone, 12.0 % with the language hint, 14.5 % (148) with the two previous lines.
+
+What it shows:
+
+* Previous-line context hurts, and more of it hurts more. It is not built.
+* A hint of one language helps that language and hurts the other: the German hint is best on German and on the mixed lines, and costs 3.7 points on English (GNHK). The hint of both languages helps English (40.3 to 37.4 %) and is neutral on German.
+* The gains are small (0.1 to 3 points) and the line sets are small, so this is a direction, not a proof.
+
+**What we decided.** The prompt follows the person's spelling dictionaries (`GlmPromptKind` in `lib/ink/glm_ocr.dart`): German alone gets `Handwritten German text. Text Recognition:`; English, alone or together with German, gets `Text Recognition (German and English):`; no dictionary or any other language keeps `Text Recognition:`. Formula and table reading are not changed. The reader's tag carries the prompt (`glm/p-de`, `glm/p-en`; none for the plain one), so a change of dictionaries makes the readings come again a burst at a time, and the adapter trainer uses the same prompt as the reader.
+
 ## 4. Formula reader (2026-11)
 
 **Question.** The installed formula model (Pix2Text-MFR, trained on printed formulas) read handwritten maths poorly. Is there a better pre-trained model?
@@ -237,7 +257,7 @@ Exact rate is 93 % above log probability -0.1 (52 % of lines) and 63 % below. Re
 
 * Language: base German 38 lines, 10.6 % CER; English 28 lines, 10.4 %. With the adapter German is 8.4 % and English 4.8 %.
 * Line cutting is not an error source: single-chunk lines 9.6 % against multi-chunk 11.4 % (base), 7.5 % against 7.0 % (adapter).
-* The language-turning error is small, so a language hint in the prompt could only address 1 to 3 % of the errors. GLM-OCR was trained with fixed prompts only, so free-form prompts are likely ignored. `bench_prompt.py` exists to measure this (language hints, the previous one or two readings before or after the picture); no result from it is recorded here yet.
+* The language-turning error is small, so a language hint in the prompt could only address 1 to 3 % of the errors. GLM-OCR was trained with fixed prompts, so it was not clear that free-form prompts do anything. They do, a little: see section 3.7 (`bench_prompt.py`).
 
 **Confidence.** Mean log probability per line separates the lines: right lines average -0.51, wrong lines -1.84, area under the ROC curve 0.83. Only 22 of the 68 lines are exactly right, so most lines are doubtful at weak thresholds:
 

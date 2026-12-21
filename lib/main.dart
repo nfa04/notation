@@ -360,6 +360,10 @@ Future<void> _start() async {
   });
   // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
   // and the common words of the languages they turned on
+  // the question the reader asks follows the spelling dictionaries (German, English, else the plain one); a change makes the readings of
+  // the lines come again a burst at a time, like a new adapter (the reader's tag has the prompt in it)
+  void followDictionaries() => handwriting.glm.usePromptFor(spell.enabled);
+  spell.addListener(followDictionaries);
   handwriting.glm.personalWords = () async => [...GlmWordBias.wordsOf(await repository.text.typedTexts()), ...await spell.knownWords()];
   // the dictionary re-pick of unsure words (see GlmRepick): null for a word the spell check knows (or while no dictionary is on), else
   // its suggestions; a handwritten noun in a German dictionary may be written small, so the capitalised form counts as known too
@@ -692,7 +696,7 @@ Future<void> _start() async {
     math.load(),
     profile.load(),
     features.load(),
-    spell.load(),
+    spell.load().then((_) => followDictionaries()),
     ocr.load(),
     subject.load(),
     extensions.load(),

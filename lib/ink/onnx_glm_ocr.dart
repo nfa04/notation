@@ -56,6 +56,9 @@ class GlmOnnxReader with WidgetsBindingObserver {
   /// The person's adapter the language model reads with ([useAdapter]); null: none, the model as published.
   GlmAdapter? _adapter;
 
+  /// The question asked of the picture (see [GlmPromptKind]); the service sets it from the person's dictionaries.
+  GlmPromptKind promptKind = GlmPromptKind.plain;
+
   /// The `lora.*` inputs made of [_adapter] (or of zeros) for the open language model, and which adapter they are of: made once and given
   /// at every step, let go of when the adapter or the session changes. Null when the graph has no such inputs (the published text.onnx).
   GlmLoraValues? _lora;
@@ -143,7 +146,7 @@ class GlmOnnxReader with WidgetsBindingObserver {
       final lora = await _loraInputs(language);
       return [
         for (var i = 0; i < pictures.length; i++)
-          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias, repick, lora).then((r) {
+          await _write(language, picker, pictures[i], features[i], table, maxTokens, spent, bias, repick, promptKind, lora).then((r) {
             final tokens = withoutLoop(r.tokens);
             return (tokens: tokens, confidence: r.confidence, logProbs: r.logProbs.sublist(0, tokens.length));
           }),
@@ -370,7 +373,7 @@ class _OrtState {
 /// The language model's turn: the cache stays on the native side; its first position is one of zeros that the mask hides (the graph
 /// wants a cache with something in it), and the model is given the position of every token itself (the picture's tokens have
 /// three: time, row and column). The token loop is [glmDecode]; this is the model it runs on.
-Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias, GlmRepick? repick, [Map<String, OrtValue>? lora]) async {
+Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture picture, Float32List features, GlmEmbeddings table, int maxTokens, Map<String, int> spent, GlmWordBias? bias, GlmRepick? repick, GlmPromptKind kind, [Map<String, OrtValue>? lora]) async {
   Future<T> timed<T>(String what, Future<T> Function() f) async {
     final watch = Stopwatch()..start();
     try {
@@ -380,8 +383,8 @@ Future<GlmReading> _write(OrtSession session, TokenPicker picker, GlmPicture pic
     }
   }
 
-  final prompt = glmPrompt(picture.gridHeight, picture.gridWidth);
-  final positions = glmPromptPositions(picture.gridHeight, picture.gridWidth);
+  final prompt = glmPrompt(picture.gridHeight, picture.gridWidth, kind);
+  final positions = glmPromptPositions(picture.gridHeight, picture.gridWidth, kind);
   final empty = await OrtValue.fromList(Float32List(glmKvHeads * glmHeadDim), [1, glmKvHeads, 1, glmHeadDim]);
   final letGo = <Future<void>>[];
 

@@ -180,6 +180,22 @@ void main() {
     expect(const GlmTrainingPair(key: 'a', strokes: [], text: 'Hallo').usable, isFalse);
   });
 
+  test('an example is trained with the question the reader asks for the person', () async {
+    const gh = 2, gw = 4;
+    Future<Float32List> row(int id) async => Float32List.fromList(List.filled(glmHidden, id.toDouble()));
+    final features = Float32List(2 * glmHidden);
+    final plain = GlmTrainingExample('k', features, gh, gw, [11]);
+    final german = GlmTrainingExample('k', features, gh, gw, [11], GlmPromptKind.german);
+    expect(german.promptLength, plain.promptLength + 5);
+    final inputs = await glmTrainInputs(german, row);
+    final after = GlmPromptKind.german.after;
+    final first = 5 + 2;
+    for (var i = 0; i < after.length; i++) {
+      expect(inputs.embeddings[(first + i) * glmHidden], after[i].toDouble());
+    }
+    expect(inputs.embeddings[german.promptLength * glmHidden], 11.0);
+  });
+
   test('the inputs of an example: prompt, then the text; labels shifted by one, ending with <|user|>', () async {
     const gh = 2, gw = 4; // 1 x 2 picture tokens
     final features = Float32List.fromList([for (var i = 0; i < 2 * glmHidden; i++) 1000.0 + i]);

@@ -266,10 +266,27 @@ class GlmOcrService extends ModelFilesService {
   String get adapterTag => _adapterSteps == 0 ? 'none' : 'lora$_adapterSteps-${_adapterMark.toRadixString(36)}';
   int _adapterMark = 0;
 
-  /// The tag of the reader as it reads now (`glm`, or `glm+<adapter tag>` with a personal adapter): looks at the adapter file first.
+  /// The question the reader asks of a line (see [GlmPromptKind]): follows the person's spelling dictionaries ([usePromptFor]).
+  GlmPromptKind get promptKind => _promptKind;
+  GlmPromptKind _promptKind = GlmPromptKind.plain;
+
+  /// Takes the question for the spelling dictionaries that are on (ids like `de_DE`). When it is another one than before, whoever keeps
+  /// readings is told, as for a new adapter: [readerTag] has the prompt in it, so the readings are made again in time, a burst at a time.
+  void usePromptFor(Iterable<String> dictionaryIds) {
+    final kind = GlmPromptKind.forLanguages(dictionaryIds);
+    if (kind == _promptKind) return;
+    _promptKind = kind;
+    notifyListeners();
+  }
+
+  /// The tag of the reader as it reads now (`glm`, or `glm+<adapter tag>` with a personal adapter, and `/p-de` or `/p-en` when the
+  /// question has a language hint; the plain question adds nothing, so readings made before stay what they were): looks at the adapter
+  /// file first.
   Future<String> readerTag() async {
     await _syncAdapter();
-    return _adapterSteps == 0 ? 'glm' : 'glm+$adapterTag';
+    final base = _adapterSteps == 0 ? 'glm' : 'glm+$adapterTag';
+    final hint = _promptKind.tag;
+    return hint.isEmpty ? base : '$base/$hint';
   }
 
   /// The adapter file was written or removed: it is read again before the next reading, and whoever keeps readings is told (they were
@@ -364,6 +381,7 @@ class GlmOcrService extends ModelFilesService {
     final tokens = await whileInUse(() async {
       if (!_onnx.isOpen) await reserveMemory();
       await _syncAdapter();
+      _onnx.promptKind = _promptKind; // (the reader is shared by all services: the question is set at every reading)
       return _read(
         (await file(visionFile)).path,
         (await file('text.onnx')).path,

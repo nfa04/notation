@@ -61,6 +61,64 @@ void main() {
     });
   });
 
+  group('the prompt follows the language', () {
+    final golden = (jsonDecode(File('test/fixtures/glm_prompt_golden.json').readAsStringSync()) as Map<String, dynamic>)['prompts'] as List;
+    List<int> ids(int i) => ((golden[i] as Map)['ids'] as List).cast<int>();
+
+    test('every question is the tokens of the tokenizer between the end of the picture and the assistant', () {
+      expect(GlmPromptKind.plain.after, [59257, ...ids(0), 59254, 10]);
+      expect(GlmPromptKind.german.after, [59257, ...ids(1), 59254, 10]);
+      expect(GlmPromptKind.english.after, [59257, ...ids(2), 59254, 10]);
+      expect(GlmPromptKind.plain.after, glmPromptAfter);
+    });
+
+    test('the prompt and its positions have the question in them and stay one position a token', () {
+      for (final kind in GlmPromptKind.values) {
+        final prompt = glmPrompt(8, 10, kind);
+        expect(prompt.sublist(prompt.length - kind.after.length), kind.after);
+        expect(prompt.length, glmPromptBefore.length + 4 * 5 + kind.after.length);
+        final positions = glmPromptPositions(8, 10, kind);
+        expect(positions.length, 3 * prompt.length);
+        final rows = [for (var r = 0; r < 3; r++) positions.sublist(r * prompt.length, (r + 1) * prompt.length)];
+        for (final row in rows) {
+          final from = prompt.length - kind.after.length;
+          expect(row[from], 5 + 5, reason: 'the words after the picture go on from where it began plus its longer side');
+          expect(row.last, row[from] + kind.after.length - 1);
+        }
+      }
+      expect(glmPrompt(8, 10), glmPrompt(8, 10, GlmPromptKind.plain));
+    });
+
+    test('the dictionaries choose the question; the tag says which', () {
+      expect(GlmPromptKind.forLanguages(const []), GlmPromptKind.plain);
+      expect(GlmPromptKind.forLanguages(const ['fr_FR', 'es_ES']), GlmPromptKind.plain);
+      expect(GlmPromptKind.forLanguages(const ['de_DE']), GlmPromptKind.german);
+      expect(GlmPromptKind.forLanguages(const ['de_CH', 'fr_FR']), GlmPromptKind.german);
+      expect(GlmPromptKind.forLanguages(const ['en_GB']), GlmPromptKind.english);
+      expect(GlmPromptKind.forLanguages(const ['de_DE', 'en_US']), GlmPromptKind.english);
+      expect([for (final k in GlmPromptKind.values) k.tag], ['', 'p-de', 'p-en']);
+    });
+
+    test('the reader tag has the prompt, and a change tells the listeners', () async {
+      final dir = await Directory.systemTemp.createTemp('glm_prompt');
+      addTearDown(() => deleteTree(dir));
+      final glm = GlmOcrService(modelDirectory: () async => dir);
+      var told = 0;
+      glm.addListener(() => told++);
+      expect(await glm.readerTag(), 'glm');
+      glm.usePromptFor(const ['de_DE']);
+      expect(await glm.readerTag(), 'glm/p-de');
+      glm.usePromptFor(const ['de_DE']);
+      expect(told, 1, reason: 'the same question tells nobody');
+      glm.usePromptFor(const ['en_GB']);
+      expect(await glm.readerTag(), 'glm/p-en');
+      glm.usePromptFor(const []);
+      expect(await glm.readerTag(), 'glm');
+      expect(told, 3);
+      glm.dispose();
+    });
+  });
+
   group('the words', () {
     final vocabulary = GlmVocabulary.parse(File('assets/glm_ocr/vocab.txt').readAsStringSync());
 

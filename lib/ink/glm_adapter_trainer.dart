@@ -96,9 +96,12 @@ class GlmTrainingExample {
   final Float32List features;
   final int gridHeight, gridWidth;
   final List<int> tokens;
-  const GlmTrainingExample(this.key, this.features, this.gridHeight, this.gridWidth, this.tokens);
 
-  int get promptLength => glmPromptBefore.length + (gridHeight ~/ glmMerge) * (gridWidth ~/ glmMerge) + glmPromptAfter.length;
+  /// The question the reader asks for this person (training must use the same one).
+  final GlmPromptKind promptKind;
+  const GlmTrainingExample(this.key, this.features, this.gridHeight, this.gridWidth, this.tokens, [this.promptKind = GlmPromptKind.plain]);
+
+  int get promptLength => glmPromptBefore.length + (gridHeight ~/ glmMerge) * (gridWidth ~/ glmMerge) + promptKind.after.length;
 }
 
 /// What goes into the training graph for one example (see [glmTrainInputs]).
@@ -126,8 +129,8 @@ const glmLabelEnd = 59253;
 /// With [padTokens] / [padLabels] the lists are made that long (a graph that was built for one size): padding has the mask 0 and the
 /// label weight 0.
 Future<GlmTrainInputs> glmTrainInputs(GlmTrainingExample example, Future<Float32List> Function(int id) row, {int? padTokens, int? padLabels}) async {
-  final prompt = glmPrompt(example.gridHeight, example.gridWidth);
-  final promptPositions = glmPromptPositions(example.gridHeight, example.gridWidth);
+  final prompt = glmPrompt(example.gridHeight, example.gridWidth, example.promptKind);
+  final promptPositions = glmPromptPositions(example.gridHeight, example.gridWidth, example.promptKind);
   final n = math.min(example.tokens.length, glmMaxTargetTokens);
   final p = prompt.length;
   final total = p + n;
@@ -588,6 +591,7 @@ class GlmExamplePreparer {
     final tokenizer = _tokenizer ??= await GlmTokenizer.load();
     final tag = await glm.visionTag();
     final q = await quality?.call() ?? GlmQuality.standard;
+    final kind = glm.promptKind;
     final dir = await _cacheDirectory();
     await dir.create(recursive: true);
     final out = <GlmTrainingExample>[];
@@ -605,7 +609,7 @@ class GlmExamplePreparer {
           cached = (features: features, gridHeight: picture.gridHeight, gridWidth: picture.gridWidth);
           await _writeFeatures(file, cached);
         }
-        out.add(GlmTrainingExample(pair.key, cached.features, cached.gridHeight, cached.gridWidth, tokens));
+        out.add(GlmTrainingExample(pair.key, cached.features, cached.gridHeight, cached.gridWidth, tokens, kind));
       } catch (e) {
         debugPrint('glm training: line ${pair.key} left out ($e)');
       }
