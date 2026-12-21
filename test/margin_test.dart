@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/database_schema.dart';
@@ -152,6 +153,32 @@ void main() {
       expect(tester.getTopLeft(text).dx, closeTo(200 + first.bounds.left, 0.5));
       expect(tester.getTopLeft(text).dy, closeTo(first.bounds.bottom + 2, 0.5));
       expect(find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == 'fine'), findsOneWidget);
+    });
+
+    testWidgets('the keyboard reaches the lens and the marks with Tab, and Enter opens a mark', (tester) async {
+      final s = await setup(tester);
+      await show(tester, s.model);
+      final key = s.p.readings().firstWhere((r) => r.text!.startsWith('λ')).block.key;
+      bool inside(String k) {
+        var found = false;
+        FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+          if (e.widget.key == ValueKey(k)) found = true;
+          return !found;
+        });
+        return found;
+      }
+      var lens = false, mark = false;
+      for (var i = 0; i < 10 && !mark; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        lens = lens || inside('margin-lens');
+        mark = inside('margin-mark-read:$key');
+      }
+      expect(lens, isTrue, reason: 'the lens button is in the Tab order');
+      expect(mark, isTrue, reason: 'a mark is in the Tab order');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(find.text('What the machine read'), findsOneWidget);
     });
 
     testWidgets('settings: a kind turned off, the whole margin hidden, and the quiet preset leave the marks out', (tester) async {

@@ -119,7 +119,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   /// The menu of the margin (with the zoom buttons): shown or hidden, the lens, the quiet preset.
   Widget _marginMenu() {
     final prefs = _margin.prefs;
-    return ExcludeFocusTraversal(child: PopupMenuButton<String>(
+    return PopupMenuButton<String>(
       key: const ValueKey('margin-menu'),
       tooltip: tr('Margin'),
       iconSize: 18,
@@ -137,6 +137,6 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         CheckedPopupMenuItem(key: const ValueKey('margin-lens-item'), value: 'lens', checked: prefs.lens, child: Text(tr('Reading lens'))),
         CheckedPopupMenuItem(key: const ValueKey('margin-quiet'), value: 'quiet', checked: prefs.quiet, child: Text(tr('Quiet margin'))),
       ],
-    ));
+    );
   }
 }
