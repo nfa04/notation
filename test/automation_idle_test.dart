@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/painting.dart' show Offset, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/automations/automation.dart';
@@ -27,6 +28,32 @@ class _OpenEditor implements NoteEditorHandle, TitleSetter {
   void setNoteTitle(String t) => title = t;
 }
 
+/// A timer that goes off when the test says so.
+class _ManualTimer implements Timer {
+  final void Function() _f;
+  bool cancelled = false;
+  _ManualTimer(this._f);
+  void also(void Function(_ManualTimer) f) => f(this);
+  void fire() {
+    if (!cancelled) _f();
+  }
+
+  @override
+  void cancel() => cancelled = true;
+  @override
+  bool get isActive => !cancelled;
+  @override
+  int get tick => 0;
+}
+
+Future<void> _until(bool Function() condition) async {
+  final end = DateTime.now().add(const Duration(seconds: 30));
+  while (!condition()) {
+    if (DateTime.now().isAfter(end)) fail('the condition never held');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 void main() {
   setUpAll(AppDatabase.initFfi);
   late NoteRepository notes;
@@ -53,16 +80,19 @@ void main() {
       final heard = <String>[];
       bus.listen((e) => heard.add('${e.type}:${e.title}'));
       final id = await notes.createNote(title: 'Plan');
-      final source = IdleSource(notes, bus, pause: const Duration(milliseconds: 120))..start();
+      final timers = <_ManualTimer>[];
+      final source = IdleSource(notes, bus, startTimer: (d, f) => _ManualTimer(f)..also(timers.add))..start();
       final note = (await notes.loadNote(id))!;
       await notes.saveNote(note);
-      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await _until(() => timers.length == 1);
       await notes.saveNote(note); // again before the pause was over
-      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await _until(() => timers.length == 2);
+      expect(timers.first.cancelled, isTrue); // the wait started again
       expect(heard, isEmpty);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+      timers.last.fire();
+      await _until(() => heard.isNotEmpty);
       expect(heard, ['notePaused:Plan']);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(heard, hasLength(1));
       source.dispose();
     });
