@@ -22,6 +22,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/label_dialog.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'support/selection_more.dart';
 
 /// Every letter is as wide as half its size: easy to count with.
 double half(String text, double size, bool bold) => text.characters.length * size / 2;
@@ -519,6 +520,7 @@ void main() {
       }
       await g.up();
       await tester.pump();
+      await openSelectionMore(tester);
       expect(find.byKey(const ValueKey('label-selection')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('label-selection')));
       await tester.pumpAndSettle();

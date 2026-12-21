@@ -22,6 +22,7 @@ import '../ai/openai_provider.dart' show OpenAiProvider;
 import '../ai/text_provider.dart';
 import '../ink/ink_recognizer.dart' show DownloadableModel;
 import '../markdown/chat_markdown.dart';
+import '../ai/selection_reading.dart';
 import '../markdown/markdown_view.dart';
 import 'add_to_note.dart';
 import 'flashcard_view.dart';
@@ -75,6 +76,10 @@ class AssistantPanel extends StatefulWidget {
   /// Picks images to attach to the next question (defaults to the system file picker).
   final Future<List<AiImage>> Function()? onPickImages;
 
+  /// What the person selected and wants to ask about ("Ask about this"): shown above the field and sent with the next question, with its
+  /// place. It is cleared when the question is sent or the person takes it off.
+  final ValueNotifier<SelectionReading?>? quote;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -93,6 +98,7 @@ class AssistantPanel extends StatefulWidget {
     this.suggestions,
     this.draft,
     this.onPickImages,
+    this.quote,
   });
 
   @override
@@ -125,7 +131,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
     widget.chat.addListener(_followAnswer);
     _input.addListener(_typed);
     widget.draft?.addListener(_takeDraft);
+    widget.quote?.addListener(_quoteChanged);
     _takeDraft();
+  }
+
+  void _quoteChanged() {
+    if (mounted) setState(() {});
   }
 
   void _takeDraft() {
@@ -139,6 +150,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   void dispose() {
     widget.chat.removeListener(_followAnswer);
     widget.draft?.removeListener(_takeDraft);
+    widget.quote?.removeListener(_quoteChanged);
     _ownMade.dispose();
     _input.dispose();
     _scroll.dispose();
@@ -232,7 +244,30 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _refs.clear();
     if (text == null) _attached.clear();
     setState(() => _offered = const []);
-    widget.chat.ask(q, refs: refs, images: images);
+    final quoted = widget.quote?.value;
+    widget.quote?.value = null;
+    widget.chat.ask(q, refs: refs, images: images, quote: quoted);
+  }
+
+  /// The selection the next question is about: a line of its words with a button that takes it off.
+  Widget _quoteChip(BuildContext context, SelectionReading q) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('assistant-quote'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsetsDirectional.only(start: 10, top: 2, bottom: 2),
+      decoration: BoxDecoration(border: Border(left: BorderSide(color: scheme.outline, width: 2))),
+      child: Row(children: [
+        Expanded(child: Text.verbatim(q.quote, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13))),
+        IconButton(
+          key: const ValueKey('assistant-quote-remove'),
+          tooltip: tr('Remove'),
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Symbols.close, size: 16),
+          onPressed: () => widget.quote?.value = null,
+        ),
+      ]),
+    );
   }
 
   @override
@@ -481,6 +516,14 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ),
                     ],
                   ),
+                ),
+              if (m.quote case final q? when !q.isEmpty)
+                Container(
+                  key: ValueKey('assistant-question-quote-$i'),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  decoration: BoxDecoration(border: Border(left: BorderSide(color: scheme.onPrimaryContainer.withValues(alpha: 0.5), width: 2))),
+                  child: Text.verbatim(q.quote, maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onPrimaryContainer.withValues(alpha: 0.75), fontSize: 13)),
                 ),
               SelectableText(m.text, style: TextStyle(color: scheme.onPrimaryContainer)),
             ],
@@ -950,6 +993,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               ),
             ),
           ),
+        if (widget.quote?.value case final q? when !q.isEmpty) _quoteChip(context, q),
         Row(children: [
         Expanded(
           child: TextField(

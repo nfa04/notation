@@ -5645,4 +5645,13 @@ const spanishTexts = <String, String>{
   'Look at page {n}': 'Mirar la página {n}',
   'Look at picture': 'Mirar la imagen',
   'This model cannot view images.': 'Este modelo no puede ver imágenes.',
+  'Ask about this': 'Preguntar sobre esto',
+  'Explain': 'Explicar',
+  'Link to…': 'Enlazar a…',
+  'More for handwriting': 'Más para la escritura a mano',
+  'More for text': 'Más para el texto',
+  'Actions for the selection': 'Acciones para la selección',
+  'Nothing could be read from this.': 'No se pudo leer nada de esto.',
+  'Copied as LaTeX': 'Copiado como LaTeX',
+  'Copied as text': 'Copiado como texto',
 };

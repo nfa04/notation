@@ -6124,4 +6124,13 @@ const germanTexts = <String, String>{
   'Left out, because you have not written them yet: {characters}': 'Ausgelassen, weil du sie noch nicht geschrieben hast: {characters}',
   'Write each letter a few times on a sheet, and typed text can be written out in your hand ("Write in my hand" on a selected text box). Stays on this device; not for signatures.': 'Schreibe jeden Buchstaben ein paar Mal auf ein Blatt, dann kann getippter Text in deiner Handschrift ausgeschrieben werden ("In meiner Handschrift schreiben" bei einem gewählten Textfeld). Bleibt auf diesem Gerät; nicht für Unterschriften.',
   'Write the sheet': 'Blatt schreiben',
+  'Ask about this': 'Dazu fragen',
+  'Explain': 'Erklären',
+  'Link to…': 'Verknüpfen mit…',
+  'More for handwriting': 'Mehr für Handschrift',
+  'More for text': 'Mehr für Text',
+  'Actions for the selection': 'Aktionen für die Auswahl',
+  'Nothing could be read from this.': 'Daraus ließ sich nichts lesen.',
+  'Copied as LaTeX': 'Als LaTeX kopiert',
+  'Copied as text': 'Als Text kopiert',
 };

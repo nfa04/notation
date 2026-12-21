@@ -1,0 +1,235 @@
+import 'package:flutter/material.dart' hide Text;
+import 'package:material_symbols_icons/symbols.dart';
+
+import '../ai/selection_reading.dart';
+import '../l10n/language.dart';
+import '../l10n/text.dart';
+
+/// The actions every selection has, whatever it is (handwriting, written text, a text box, a PDF's text, an answer), in this order.
+enum SharedAction {
+  ask,
+  explain,
+  makeCards,
+  link,
+  copy,
+
+  /// Handwriting only: lays the reading over it as text (the hook of "Show as text"; hidden while it has no handler).
+  showAsText,
+}
+
+/// What each shared action does for one selection; an action without a handler is not offered.
+class SharedHandlers {
+  final VoidCallback? ask, explain, makeCards, link, copy, showAsText;
+
+  /// Keys for the buttons (the ones the buttons had before keep theirs).
+  final Map<SharedAction, Key> keys;
+
+  const SharedHandlers({this.ask, this.explain, this.makeCards, this.link, this.copy, this.showAsText, this.keys = const {}});
+}
+
+/// One button of the selection's menu.
+class SelectionItem {
+  final Key? key;
+  final Widget icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// For the pill: tucked into "More".
+  final bool more;
+
+  const SelectionItem({this.key, required this.icon, required this.label, required this.onPressed, this.more = false});
+}
+
+/// The shared actions of [reading] that [h] has a handler for, in their fixed order.
+List<(SharedAction, SelectionItem)> sharedItems(SelectionReading reading, SharedHandlers h) {
+  SelectionItem item(SharedAction a, IconData icon, String label, VoidCallback? on) => SelectionItem(key: h.keys[a] ?? ValueKey('selection-${a.name}'), icon: Icon(icon), label: tr(label), onPressed: on);
+  return [
+    if (h.ask != null) (SharedAction.ask, item(SharedAction.ask, Symbols.auto_awesome, 'Ask about this', h.ask)),
+    if (h.explain != null) (SharedAction.explain, item(SharedAction.explain, Symbols.lightbulb, 'Explain', h.explain)),
+    if (h.makeCards != null) (SharedAction.makeCards, item(SharedAction.makeCards, Symbols.style, 'Make cards', h.makeCards)),
+    if (h.link != null) (SharedAction.link, item(SharedAction.link, Symbols.link, 'Link to…', h.link)),
+    if (h.copy != null) (SharedAction.copy, item(SharedAction.copy, Symbols.content_copy, reading.copiesLatex ? 'Copy as LaTeX' : 'Copy as text', h.copy)),
+    if (h.showAsText != null && reading.kind == SelectionKind.ink) (SharedAction.showAsText, item(SharedAction.showAsText, Symbols.abc, 'Show as text', h.showAsText)),
+  ];
+}
+
+/// The pill above a selection: the shared actions, a 1 px rule, then what is this kind's own (and a "More" for the rarely used).
+class SelectionPill extends StatelessWidget {
+  final List<(SharedAction, SelectionItem)> shared;
+
+  /// The kind's own buttons (already made, so that they keep their keys, tooltips and looks).
+  final List<Widget> own;
+
+  /// What is behind "More".
+  final List<SelectionItem> more;
+
+  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      elevation: 3,
+      shape: const StadiumBorder(),
+      color: scheme.surface,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (_, i) in shared)
+            IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
+          if (shared.isNotEmpty && (own.isNotEmpty || more.isNotEmpty))
+            Container(key: const ValueKey('selection-rule'), width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 4), color: scheme.outlineVariant),
+          ...own,
+          if (more.isNotEmpty) SelectionMoreButton(items: more),
+        ],
+      ),
+    );
+  }
+}
+
+/// "More": the rarely used actions of the selection, in a menu.
+class SelectionMoreButton extends StatelessWidget {
+  final List<SelectionItem> items;
+
+  const SelectionMoreButton({super.key, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<VoidCallback>(
+      key: const ValueKey('selection-more'),
+      tooltip: tr('More'),
+      icon: const Icon(Symbols.more_horiz),
+      padding: EdgeInsets.zero,
+      onSelected: (f) => f(),
+      itemBuilder: (context) => [
+        for (final i in items)
+          if (i.onPressed != null)
+            PopupMenuItem<VoidCallback>(
+              key: i.key,
+              value: i.onPressed!,
+              child: Row(children: [IconTheme.merge(data: const IconThemeData(size: 20), child: i.icon), const SizedBox(width: 12), Flexible(child: Text.verbatim(i.label))]),
+            ),
+      ],
+    );
+  }
+}
+
+/// The height of a row of the sheet (a finger lands in 44 dp).
+const double selectionSheetRowHeight = 44;
+
+/// On a phone the selection's actions are a bottom sheet: what was selected as the header, the shared actions as rows, a rule, and
+/// "More for ..." leading to the kind's own actions. [own] are those; [extra] are buttons that are not plain actions (they are shown as
+/// they are, below the rows of the own actions).
+Future<void> showSelectionSheet(
+  BuildContext context, {
+  required String title,
+  required SelectionReading reading,
+  required List<(SharedAction, SelectionItem)> shared,
+  required String moreLabel,
+  List<SelectionItem> own = const [],
+  List<Widget> extra = const [],
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheet) => SelectionSheet(title: title, reading: reading, shared: shared, moreLabel: moreLabel, own: own, extra: extra),
+  );
+}
+
+class SelectionSheet extends StatefulWidget {
+  final String title;
+  final SelectionReading reading;
+  final List<(SharedAction, SelectionItem)> shared;
+  final String moreLabel;
+  final List<SelectionItem> own;
+  final List<Widget> extra;
+
+  const SelectionSheet({super.key, required this.title, required this.reading, required this.shared, required this.moreLabel, this.own = const [], this.extra = const []});
+
+  @override
+  State<SelectionSheet> createState() => _SelectionSheetState();
+}
+
+class _SelectionSheetState extends State<SelectionSheet> {
+  bool _own = false;
+
+  Widget _row(BuildContext context, SelectionItem i, {bool closes = true}) {
+    return InkWell(
+      key: i.key,
+      onTap: i.onPressed == null
+          ? null
+          : () {
+              if (closes) Navigator.pop(context);
+              i.onPressed!();
+            },
+      child: SizedBox(
+        height: selectionSheetRowHeight,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(children: [
+            IconTheme.merge(data: const IconThemeData(size: 22), child: i.icon),
+            const SizedBox(width: 16),
+            Expanded(child: Text.verbatim(i.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final reading = widget.reading.quote;
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          key: const ValueKey('selection-sheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text.verbatim(widget.title, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                if (reading.isNotEmpty) Text.verbatim(reading, key: const ValueKey('selection-sheet-reading'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+              ]),
+            ),
+            if (!_own) ...[
+              for (final (_, i) in widget.shared) _row(context, i),
+              if (widget.own.isNotEmpty || widget.extra.isNotEmpty) ...[
+                Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+                InkWell(
+                  key: const ValueKey('selection-sheet-more'),
+                  onTap: () => setState(() => _own = true),
+                  child: SizedBox(
+                    height: selectionSheetRowHeight,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(children: [
+                        Expanded(child: Text.verbatim(widget.moreLabel)),
+                        const Icon(Symbols.chevron_right),
+                      ]),
+                    ),
+                  ),
+                ),
+              ],
+            ] else ...[
+              InkWell(
+                key: const ValueKey('selection-sheet-back'),
+                onTap: () => setState(() => _own = false),
+                child: SizedBox(
+                  height: selectionSheetRowHeight,
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [const Icon(Symbols.chevron_left), const SizedBox(width: 16), Text.verbatim(widget.title)])),
+                ),
+              ),
+              Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+              for (final i in widget.own) _row(context, i),
+              if (widget.extra.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: Wrap(children: widget.extra)),
+            ],
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}

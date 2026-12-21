@@ -16,6 +16,7 @@ import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'support/selection_more.dart';
 
 CurvedPath curve() => CurvedPath([
       PathNode(const Offset(100, 100))..pullOut(const Offset(160, 40)),
@@ -274,6 +275,7 @@ void main() {
       await tester.tap(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'));
       await tester.pumpAndSettle();
       await lassoAround(tester, const Rect.fromLTRB(60, 20, 460, 260));
+      await openSelectionMore(tester);
       await tester.tap(find.byKey(const ValueKey('edit-points')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('pen-path')), findsOneWidget);

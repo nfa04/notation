@@ -8,6 +8,7 @@ import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/selection_more.dart';
 
 /// A reader that says what the id of the first stroke of a cell says (`w-<row>-<column>`), or fails for the cell `w-1-1`.
 class CellReader extends InkRecognizer {
@@ -89,6 +90,7 @@ void main() {
       }
       await lasso.up();
       await tester.pumpAndSettle();
+      await openSelectionMore(tester);
       expect(find.byKey(const ValueKey('table-from-ink')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('table-from-ink')));

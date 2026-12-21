@@ -13,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'support/selection_more.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   final String dir;
@@ -114,6 +115,7 @@ void main() {
     await lasso.up();
     await tester.pumpAndSettle();
 
+    await openSelectionMore(tester);
     await tester.tap(find.byKey(const ValueKey('save-stamp')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('stamp-name')), 'Plus');

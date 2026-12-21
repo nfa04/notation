@@ -9,6 +9,7 @@ import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/selection_more.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -65,6 +66,7 @@ void main() {
     }
     await lasso.up();
     await tester.pumpAndSettle();
+    await openSelectionMore(tester);
     expect(find.byKey(const ValueKey('diagram-from-drawing')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('diagram-from-drawing')));

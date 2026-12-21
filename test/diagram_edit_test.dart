@@ -13,6 +13,7 @@ import 'package:notes/diagram/graph_layout.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/selection_more.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -138,6 +139,7 @@ void main() {
       final top = n.textBoxes[0]!.map((b) => b.position.dy).reduce((a, b) => a < b ? a : b);
 
       // it is still selected: edit it
+      await openSelectionMore(tester);
       await tester.tap(find.byKey(const ValueKey('edit-diagram')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300))); // (the text is read from the note's store)
       await tester.pumpAndSettle();

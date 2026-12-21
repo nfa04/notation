@@ -457,13 +457,9 @@ extension _EditorSelection on _FixedPageNoteEditorState {
           _aboveSelection(
             pageIndex,
             b.position & b.size,
-            child: Material(
-              elevation: 3,
-              shape: const StadiumBorder(),
-              color: Theme.of(context).colorScheme.surface,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+            child: _textBoxTools(
+              b,
+              [
                   for (final (icon, tooltip, attribute) in [
                     (Symbols.format_bold_rounded, 'Bold', AttributeType.bold),
                     (Symbols.format_italic_rounded, 'Italic', AttributeType.italic),
@@ -515,185 +511,12 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _deleteTextBox(b),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
           ],
           if (r != null) ...[
-          _aboveSelection(
-            pageIndex,
-            r,
-            child: Material(
-              elevation: 3,
-              shape: const StadiumBorder(),
-              color: Theme.of(context).colorScheme.surface,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.handwriting != null && _selection.isNotEmpty)
-                    IconButton(
-                      key: const ValueKey('convert-to-text'),
-                      icon: _readyDot(Symbols.abc, math: false),
-                      tooltip: tr('Convert handwriting to text'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _convertSelection(widget.handwriting!),
-                    ),
-                  if (_ink?.correctableKey(_selection) case final key? when _selection.isNotEmpty)
-                    IconButton(
-                      key: const ValueKey('correct-reading'),
-                      icon: const Icon(Symbols.edit),
-                      tooltip: tr('Correct what the handwriting says'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_correctReading(key)),
-                    ),
-                  if (widget.math != null && _selection.isNotEmpty)
-                    IconButton(
-                      key: const ValueKey('convert-to-math'),
-                      icon: _readyDot(Symbols.functions, math: true),
-                      tooltip: tr('Convert a handwritten formula to LaTeX'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () =>
-                          _convertSelection(widget.math!, math: true),
-                    ),
-                  if (_selection.length >= 3 && _on(Feature.diagrams))
-                    IconButton(
-                      key: const ValueKey('diagram-from-drawing'),
-                      icon: const Icon(Symbols.account_tree),
-                      tooltip: tr('Make a state diagram, tree or graph of this drawing'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_diagramFromDrawing()),
-                    ),
-                  if (_on(Feature.diagrams) && _selectedDiagramGroup() != null)
-                    IconButton(
-                      key: const ValueKey('edit-diagram'),
-                      icon: const Icon(Symbols.edit_note),
-                      tooltip: tr('Edit diagram...'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_editDiagram()),
-                    ),
-                  if (_selection.isNotEmpty)
-                    IconButton(
-                      key: const ValueKey('link-from-ink'),
-                      icon: Icon(Symbols.link, color: _selection.any((s) => s.inkLink != null) ? Theme.of(context).colorScheme.primary : null),
-                      tooltip: tr('Link to a note, page or web address'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_linkSelection()),
-                    ),
-                  if (_mayMakeTableFromInk)
-                    IconButton(
-                      key: const ValueKey('table-from-ink'),
-                      icon: const Icon(Symbols.table),
-                      tooltip: tr('Make a table'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_tableFromInk()),
-                    ),
-                  if (_mayMakeVocabularyFromInk)
-                    IconButton(
-                      key: const ValueKey('vocabulary-from-ink'),
-                      icon: const Icon(Symbols.translate),
-                      tooltip: tr('Make vocabulary cards of this list'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_tableFromInk(vocabulary: true)),
-                    ),
-                  if (_canTapeSelection)
-                    IconButton(
-                      key: const ValueKey('tape-over-selection'),
-                      icon: const Icon(Symbols.layers_clear),
-                      tooltip: tr('Tape over this, to hide it'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _tapeOverSelection,
-                    ),
-                  if (_canMakeCards)
-                    IconButton(
-                      key: const ValueKey('make-cards-from-selection'),
-                      icon: const Icon(Symbols.style),
-                      tooltip: tr('Make flashcards of this'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => unawaited(_makeCardsFromSelection()),
-                    ),
-                  if (widget.math != null && _selection.isNotEmpty && _on(Feature.checkMaths))
-                    IconButton(
-                      key: const ValueKey('check-selected-maths'),
-                      icon: const Icon(Symbols.rule),
-                      tooltip: tr('Check the maths in the selection'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _checkSelectedMaths,
-                    ),
-                  if (_soundPointOfSelection() != null) _playFromHereButton(),
-                  if (_selection.any((s) => s.link != null)) _routeButton(forSelection: true),
-                  if (_selection.isNotEmpty)
-                    IconButton(
-                      key: const ValueKey('style-selection'),
-                      icon: const Icon(Symbols.palette),
-                      tooltip: tr('Style: colour, width, dashes and fill'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _styleSelection,
-                    ),
-                  if (_mayLabel)
-                    IconButton(
-                      key: const ValueKey('label-selection'),
-                      icon: Icon(Symbols.text_rotation_angleup, color: _selection.first.label == null ? null : Theme.of(context).colorScheme.primary),
-                      tooltip: tr('Text on the line or in the shape'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _editLabel,
-                    ),
-                  if (_mayTransform)
-                    IconButton(
-                      key: const ValueKey('transform-selection'),
-                      icon: const Icon(Symbols.transform),
-                      tooltip: tr('Transform: distort, perspective, skew, rotate, warp'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _beginTransform,
-                    ),
-                  if (_mayNeaten)
-                    IconButton(
-                      key: const ValueKey('neaten-selection'),
-                      icon: const Icon(Symbols.format_align_center),
-                      tooltip: tr('Neaten: level the lines of writing and even out words'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _neatenSelection,
-                    ),
-                  if (_mayArrange) _arrangeButton(),
-                  ..._groupButtons(),
-                  if (_mayEditCurve)
-                    IconButton(
-                      key: const ValueKey('edit-points'),
-                      icon: const Icon(Symbols.polyline),
-                      tooltip: tr('Edit the points of this line'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _editCurve,
-                    ),
-                  if (_mayCombine) _combineButton(),
-                  if (_selection.isNotEmpty && _on(Feature.stamps))
-                    IconButton(
-                      key: const ValueKey('save-stamp'),
-                      icon: const Icon(Symbols.bookmark_add),
-                      tooltip: tr('Save as a stamp'),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: _saveAsStamp,
-                    ),
-                  IconButton(
-                    key: const ValueKey('duplicate-selection'),
-                    icon: const Icon(Symbols.copy_all),
-                    tooltip: tr(_groupBoxes.isEmpty && _groupImages.isEmpty ? 'Duplicate drawing' : 'Duplicate the selection'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _duplicateSelection,
-                  ),
-                  IconButton(
-                    key: const ValueKey('delete-selection'),
-                    icon: Icon(
-                      Symbols.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    tooltip: tr(_groupBoxes.isEmpty && _groupImages.isEmpty ? 'Delete drawing' : 'Delete the selection'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: _deleteSelectedStroke,
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _aboveSelection(pageIndex, r, child: _inkSelectionTools()),
           ],
         ],
       ),

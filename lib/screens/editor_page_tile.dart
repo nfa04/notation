@@ -225,7 +225,17 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
   /// What the menu of the selection on page [pageIndex] offers: the selection's own (Copy...), looking up, the extensions, summing up,
   /// and marking it. [hide] closes the menu; [menuAt] is where it is, for the colours.
   List<ContextMenuButtonItem> _selectionMenuItems(int pageIndex, SelectableRegionState region, VoidCallback hide, Offset menuAt) {
+    final picked = _currentSelectedText;
+    // the same for every selection, first: Ask about this, Explain, Make cards, Link to, Copy
     final buttonItems = <ContextMenuButtonItem>[
+      ..._sharedMenuItems(
+        SelectionReading(kind: _isDocumentPage(pageIndex) ? SelectionKind.documentText : SelectionKind.pdfText, text: picked?.trim() ?? '', noteId: widget.noteId, page: pageIndex),
+        hide,
+        prepare: () async {
+          final at = await _positionUnderSelection(pageIndex, picked);
+          return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary, width: 320, textSize: 12, runOnPages: true);
+        },
+      ),
       // (the selection's own, Copy and the like, close this menu too when it was opened by the editor)
       for (final item in region.contextMenuButtonItems)
         item.copyWith(onPressed: () {
@@ -237,7 +247,6 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
       _lookupItems(_currentSelectedText, hide),
     );
     buttonItems.addAll(_extensionItemsForReading(_currentSelectedText, hide));
-    final picked = _currentSelectedText;
     buttonItems.addAll(_summarizeItems(
       picked,
       hide,

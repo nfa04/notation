@@ -5645,4 +5645,13 @@ const italianTexts = <String, String>{
   'Look at page {n}': 'Guarda la pagina {n}',
   'Look at picture': 'Guarda l\'immagine',
   'This model cannot view images.': 'Questo modello non può vedere le immagini.',
+  'Ask about this': 'Chiedi su questo',
+  'Explain': 'Spiega',
+  'Link to…': 'Collega a…',
+  'More for handwriting': 'Altro per la scrittura a mano',
+  'More for text': 'Altro per il testo',
+  'Actions for the selection': 'Azioni per la selezione',
+  'Nothing could be read from this.': 'Non è stato possibile leggere nulla.',
+  'Copied as LaTeX': 'Copiato come LaTeX',
+  'Copied as text': 'Copiato come testo',
 };

@@ -265,8 +265,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
     ];
   }
 
-  /// "Summarize" (more than two words), "Tell me more" and "Ask a question" for
-  /// highlighted text, when an AI provider can work here.
+  /// "Summarise" (more than two words) for highlighted text, when an AI provider can work here.
   ///
   /// [prepare] runs when an item is pressed, while the highlight is still there
   /// (the dialog takes it away), and returns what puts the answer in the note.
@@ -295,10 +294,9 @@ extension _EditorLookup on _FixedPageNoteEditorState {
             if (answer != null && mounted) place(answer);
           },
         );
+    // (Explain and Ask about this are the shared actions of every selection, see [_sharedMenuItems])
     return [
       if (worthSummarizing(selected)) item('Summarise', null),
-      item('Tell me more', AiTask.explain),
-      item('Ask a question', AiTask.ask),
     ];
   }
 
@@ -315,7 +313,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
     if (!selection.isCollapsed) {
       final picked = selection.textInside(state.value.text);
       final lookups = _lookupItems(picked, state.hide);
-      final summaries = _summarizeItems(picked, state.hide, () {
+      FutureOr<void Function(String)> prepare() {
         // a paragraph of its own under the one that was highlighted
         final text = controller.text;
         final from = selection.end.clamp(0, text.length);
@@ -330,7 +328,18 @@ extension _EditorLookup on _FixedPageNoteEditorState {
             selection: TextSelection.collapsed(offset: lineEnd + insert.length),
           );
         };
-      }, around: state.value.text, start: selection.start, end: selection.end);
+      }
+
+      final summaries = _summarizeItems(picked, state.hide, prepare, around: state.value.text, start: selection.start, end: selection.end);
+      // the same for every selection: Ask about this, Explain, Make cards, Link to, Copy
+      final shared = _sharedMenuItems(
+        SelectionReading(kind: state.scaled ? SelectionKind.textBox : SelectionKind.documentText, text: picked, noteId: widget.noteId),
+        state.hide,
+        prepare: prepare,
+        around: state.value.text,
+        start: selection.start,
+        end: selection.end,
+      );
       if (picked.trim().isNotEmpty && !isPlainWords(picked) && (canCalculate(picked) || canPlot(picked))) {
         items.insert(
           0,
@@ -367,6 +376,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
       // (the synonyms come after the tools of the extensions, which are looked for here by name)
       final synonyms = lookups.where((i) => i.label == 'Synonyms');
       items.insertAll(0, [
+        ...shared,
         ...lookups.where((i) => i.label != 'Synonyms'),
         ...summaries,
         ..._extensionItems(controller, selection, state.hide),

@@ -5645,4 +5645,13 @@ const frenchTexts = <String, String>{
   'Look at page {n}': 'Regarder la page {n}',
   'Look at picture': 'Regarder l\'image',
   'This model cannot view images.': 'Ce modèle ne peut pas voir les images.',
+  'Ask about this': 'Poser une question à ce sujet',
+  'Explain': 'Expliquer',
+  'Link to…': 'Lier à…',
+  'More for handwriting': 'Plus pour l’écriture manuscrite',
+  'More for text': 'Plus pour le texte',
+  'Actions for the selection': 'Actions pour la sélection',
+  'Nothing could be read from this.': 'Rien n’a pu être lu ici.',
+  'Copied as LaTeX': 'Copié en LaTeX',
+  'Copied as text': 'Copié en texte',
 };

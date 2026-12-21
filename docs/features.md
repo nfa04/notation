@@ -625,6 +625,20 @@ double tap has no Flutter API and is not used.
 the pen less. *How far ahead* (0 to 2 frames) appears once it is on. The predicted piece is painted on a copy of the line only while the pen
 moves: it is never saved, never sent to a live session and never exported.
 
+**One menu for any selection.** Handwriting you circled with the lasso, a text box, selected text of the written document and the text of a PDF
+all begin with the same actions, in the same order (`lib/screens/selection_actions.dart`, `SharedAction`): *Ask about this*, *Explain*,
+*Make cards*, *Link to...* and *Copy as text* (*as LaTeX* for a formula). They work on a `SelectionReading` (`lib/ai/selection_reading.dart`: what
+the selection says, its place and kind): handwriting is its stored reading, or read now; text is the text. *Ask about this* opens the assistant
+(not a dialog) with the selection quoted above the field (`AssistantPanel.quote`); the quote goes to the model with the next question and is shown
+in the question's bubble (`ChatMessage.quote`). Where there is no assistant the question is asked in the summary dialog. *Explain* writes the
+explanation under the selection; *Make cards* is the picture card for handwriting and a question-and-answer card for text; *Link to...* is the
+note/page/web link of handwriting, and for text it copies a Markdown link. On handwriting and text boxes the shared actions stand in the pill
+(compact buttons), then a 1 px rule, then the kind's own (handwriting: convert, correct, maths, neaten, style, transform; the rarely used ones -
+diagram, table, vocabulary, tape, label, edit points, stamp - are behind *More*). On text menus (document, PDF, text box fields) they come first in
+the menu. On a phone (narrower than 600) the pill is one button that opens a bottom sheet (`showSelectionSheet`): the reading as its header, 44 dp rows
+for the shared actions, a rule and *More for handwriting* / *More for text*. *Show as text* is a hook (`SharedHandlers.showAsText`) that stays hidden
+until it has a handler.
+
 **Neaten handwriting.** Select some writing and press the neaten button in the selection bar (the tool is *Neaten handwriting*, in the
 *Writing and drawing* group). The lines are turned level, the words put on one baseline, and their size and spacing evened out; shapes and large
 drawings in the selection are left alone, and "Nothing to neaten" says when nothing in it is writing. One step to take back.

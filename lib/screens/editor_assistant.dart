@@ -396,6 +396,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             flashcards: _on(Feature.flashcards),
             onKeepCards: widget.cards == null ? null : (cards) => widget.cards!.addAll(widget.noteId, cards),
             showMade: _assistantMade,
+            quote: _assistantQuote,
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);

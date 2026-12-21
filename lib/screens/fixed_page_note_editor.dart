@@ -32,6 +32,9 @@ import '../export/note_pictures.dart' show oraPage, paperLayer, picturePage, svg
 export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
 import 'card_from_selection.dart';
+import 'selection_actions.dart';
+import 'card_editor.dart' show writeQuestion;
+import '../ai/selection_reading.dart';
 import '../export/pdf_ink_text.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -399,6 +402,7 @@ part 'editor_semantics.dart';
 part 'editor_math_hint.dart';
 part 'editor_ink_table.dart';
 part 'editor_ink_link.dart';
+part 'editor_selection_actions.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -2137,6 +2141,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final _generatedTick = ValueNotifier<int>(0);
   final _assistantMade = ValueNotifier<bool>(false);
 
+  /// What was selected and is asked about next ("Ask about this"): the assistant shows it above its field.
+  final _assistantQuote = ValueNotifier<SelectionReading?>(null);
+
   @override
   void didUpdateWidget(FixedPageNoteEditor old) {
     super.didUpdateWidget(old);
@@ -2738,6 +2745,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _assistant?.dispose();
     _generatedTick.dispose();
     _assistantMade.dispose();
+    _assistantQuote.dispose();
     _stampsTick.dispose();
     _endPictureEdit(null);
     widget.features?.removeListener(_syncMathCheck);

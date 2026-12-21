@@ -894,8 +894,8 @@ void main() {
     field.showToolbar();
     await tester.pumpAndSettle();
     expect(find.text('Summarise'), findsNothing);
-    expect(find.text('Tell me more'), findsOneWidget); // these work on any selection
-    expect(find.text('Ask a question'), findsOneWidget);
+    expect(find.text('Explain'), findsOneWidget); // these work on any selection
+    expect(find.text('Ask about this'), findsOneWidget);
     field.hideToolbar();
     await tester.pumpAndSettle();
 
@@ -940,8 +940,8 @@ void main() {
     field.showToolbar();
     await tester.pumpAndSettle();
     expect(find.text('Summarise'), findsNothing);
-    expect(find.text('Tell me more'), findsNothing);
-    expect(find.text('Ask a question'), findsNothing);
+    expect(find.text('Explain'), findsNothing);
+    expect(find.text('Ask about this'), findsNothing);
   });
 }
 

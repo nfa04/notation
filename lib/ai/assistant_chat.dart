@@ -12,6 +12,7 @@ import 'note_agent.dart';
 import 'note_knowledge.dart';
 import 'note_lookup.dart';
 import 'retrieval_gate.dart';
+import 'selection_reading.dart';
 import 'flashcards.dart';
 import 'text_provider.dart';
 import '../extensions/extension_host.dart';
@@ -37,6 +38,9 @@ class ChatMessage {
 
   /// For a question: the notes it refers to with `@Title`.
   List<NoteRef> refs = const [];
+
+  /// For a question about a selection: what was selected and where (kept in memory for this session).
+  SelectionReading? quote;
 
   /// Pictures attached to this user message (kept in memory for this session).
   List<AiImage> images = const [];
@@ -392,20 +396,23 @@ class AssistantChat extends ChangeNotifier {
     }
   }
 
-  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const []}) async {
+  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote}) async {
     final before = messages.length;
-    await _askOnce(question, refs: refs, images: images);
+    await _askOnce(question, refs: refs, images: images, quote: quote);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const []}) async {
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
-    final q = raw.isEmpty ? tr('Explain this image.') : raw;
+    final shown = raw.isEmpty ? tr('Explain this image.') : raw;
+    // (the passage the question is about goes to the model with it; the conversation shows the question and the quote beside it)
+    final q = quote == null || quote.isEmpty ? shown : '${quote.asContext}\n\n$shown';
     final history = _history(includeLastUserImages: images.isEmpty);
     final previous = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    messages.add(ChatMessage(true, q)
+    messages.add(ChatMessage(true, shown)
       ..refs = refs
+      ..quote = quote
       ..images = images);
     final answer = ChatMessage(false, '');
     messages.add(answer);
