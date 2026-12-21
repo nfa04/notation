@@ -129,7 +129,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     ));
   }
 
-  /// "Link to…" for text: asks where to, and copies the link (Markdown, with the selected words) to paste in a text.
+  /// "Link to..." for text: asks where to, and copies the link (Markdown, with the selected words) to paste in a text.
   Future<void> _linkText(SelectionReading r) async {
     if (r.isEmpty) return;
     final notes = [for (final n in await widget.repository.listNotes()) if (n.id != widget.noteId && !n.locked) n];
@@ -221,7 +221,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     add(_mayMakeTableFromInk, 'table-from-ink', const Icon(Symbols.table), 'Make a table', () => unawaited(_tableFromInk()), inMore: true);
     add(_mayMakeVocabularyFromInk, 'vocabulary-from-ink', const Icon(Symbols.translate), 'Make vocabulary cards of this list', () => unawaited(_tableFromInk(vocabulary: true)), inMore: true);
     add(_canTapeSelection, 'tape-over-selection', const Icon(Symbols.layers_clear), 'Tape over this, to hide it', _tapeOverSelection, inMore: true);
-    add(_mayLabel, 'label-selection', Icon(Symbols.text_rotation_angleup, color: _selection.first.label == null ? null : scheme.primary), 'Text on the line or in the shape', _editLabel, inMore: true);
+    add(_mayLabel, 'label-selection', Icon(Symbols.text_rotation_angleup, color: _selection.isEmpty || _selection.first.label == null ? null : scheme.primary), 'Text on the line or in the shape', _editLabel, inMore: true);
     add(_mayEditCurve, 'edit-points', const Icon(Symbols.polyline), 'Edit the points of this line', _editCurve, inMore: true);
     add(hasSel && _on(Feature.stamps), 'save-stamp', const Icon(Symbols.bookmark_add), 'Save as a stamp', _saveAsStamp, inMore: true);
 
@@ -249,28 +249,23 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
 
     if (_sheetSelection) {
       // a phone: one button opens the sheet; the trash stays where a finger finds it
-      return Material(
-        elevation: 3,
-        shape: const StadiumBorder(),
-        color: scheme.surface,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-            key: const ValueKey('selection-sheet-open'),
-            icon: const Icon(Symbols.more_horiz),
-            tooltip: tr('Actions for the selection'),
-            onPressed: () => unawaited(showSelectionSheet(
-              context,
-              title: tr('Handwriting'),
-              reading: reading,
-              shared: shared,
-              moreLabel: tr('More for handwriting'),
-              own: [...own, ...more, duplicate],
-              extra: extra,
-            )),
-          ),
-          button(delete),
-        ]),
-      );
+      return SelectionPill.bare([
+        IconButton(
+          key: const ValueKey('selection-sheet-open'),
+          icon: const Icon(Symbols.more_horiz),
+          tooltip: tr('Actions for the selection'),
+          onPressed: () => unawaited(showSelectionSheet(
+            context,
+            title: tr('Handwriting'),
+            reading: reading,
+            shared: shared,
+            moreLabel: tr('More for handwriting'),
+            own: [...own, ...more, duplicate],
+            extra: extra,
+          )),
+        ),
+        button(delete),
+      ]);
     }
     return SelectionPill(
       shared: shared,
@@ -287,33 +282,28 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     final shared = sharedItems(reading, _sharedHandlers(reading, prepare: () => (text) => _placeText(_textBoxReading(box), text)));
     if (_sheetSelection) {
       final scheme = Theme.of(context).colorScheme;
-      return Material(
-        elevation: 3,
-        shape: const StadiumBorder(),
-        color: scheme.surface,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(
-            key: const ValueKey('selection-sheet-open'),
-            icon: const Icon(Symbols.more_horiz),
-            tooltip: tr('Actions for the selection'),
-            onPressed: () => unawaited(showSelectionSheet(
-              context,
-              title: tr('Text'),
-              reading: reading,
-              shared: shared,
-              moreLabel: tr('More for text'),
-              extra: own,
-            )),
-          ),
-          IconButton(
-            key: const ValueKey('delete-text-box'),
-            icon: Icon(Symbols.delete_outline, color: scheme.error),
-            tooltip: tr('Delete text box'),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _deleteTextBox(box),
-          ),
-        ]),
-      );
+      return SelectionPill.bare([
+        IconButton(
+          key: const ValueKey('selection-sheet-open'),
+          icon: const Icon(Symbols.more_horiz),
+          tooltip: tr('Actions for the selection'),
+          onPressed: () => unawaited(showSelectionSheet(
+            context,
+            title: tr('Text'),
+            reading: reading,
+            shared: shared,
+            moreLabel: tr('More for text'),
+            extra: own,
+          )),
+        ),
+        IconButton(
+          key: const ValueKey('delete-text-box'),
+          icon: Icon(Symbols.delete_outline, color: scheme.error),
+          tooltip: tr('Delete text box'),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _deleteTextBox(box),
+        ),
+      ]);
     }
     return SelectionPill(shared: shared, own: own);
   }

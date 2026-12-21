@@ -5647,7 +5647,7 @@ const spanishTexts = <String, String>{
   'This model cannot view images.': 'Este modelo no puede ver imágenes.',
   'Ask about this': 'Preguntar sobre esto',
   'Explain': 'Explicar',
-  'Link to…': 'Enlazar a…',
+  'Link to...': 'Enlazar a…',
   'More for handwriting': 'Más para la escritura a mano',
   'More for text': 'Más para el texto',
   'Actions for the selection': 'Acciones para la selección',

@@ -247,9 +247,18 @@ void main() {
       });
       final c = await open(tester, service);
       await showMenu(tester, c, 4, 7);
-      expect(find.text('Shout: Make it loud'), findsOneWidget);
-      expect(find.text('Shout: Count the words'), findsOneWidget);
-      expect(find.text('Shout: Title from text'), findsOneWidget);
+      // (the shared actions come first, so the tools may be on the menu's next page)
+      final seen = <String>{};
+      for (var i = 0; i < 6; i++) {
+        for (final t in ['Shout: Make it loud', 'Shout: Count the words', 'Shout: Title from text']) {
+          if (find.text(t).evaluate().isNotEmpty) seen.add(t);
+        }
+        final more = find.byTooltip('More');
+        if (more.evaluate().isEmpty) break;
+        await tester.tap(more.first);
+        await tester.pumpAndSettle();
+      }
+      expect(seen, {'Shout: Make it loud', 'Shout: Count the words', 'Shout: Title from text'});
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 2));
     });

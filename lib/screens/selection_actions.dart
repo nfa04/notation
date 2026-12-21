@@ -47,7 +47,7 @@ List<(SharedAction, SelectionItem)> sharedItems(SelectionReading reading, Shared
     if (h.ask != null) (SharedAction.ask, item(SharedAction.ask, Symbols.auto_awesome, 'Ask about this', h.ask)),
     if (h.explain != null) (SharedAction.explain, item(SharedAction.explain, Symbols.lightbulb, 'Explain', h.explain)),
     if (h.makeCards != null) (SharedAction.makeCards, item(SharedAction.makeCards, Symbols.style, 'Make cards', h.makeCards)),
-    if (h.link != null) (SharedAction.link, item(SharedAction.link, Symbols.link, 'Link to…', h.link)),
+    if (h.link != null) (SharedAction.link, item(SharedAction.link, Symbols.link, 'Link to...', h.link)),
     if (h.copy != null) (SharedAction.copy, item(SharedAction.copy, Symbols.content_copy, reading.copiesLatex ? 'Copy as LaTeX' : 'Copy as text', h.copy)),
     if (h.showAsText != null && reading.kind == SelectionKind.ink) (SharedAction.showAsText, item(SharedAction.showAsText, Symbols.abc, 'Show as text', h.showAsText)),
   ];
@@ -63,7 +63,15 @@ class SelectionPill extends StatelessWidget {
   /// What is behind "More".
   final List<SelectionItem> more;
 
-  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []});
+  /// Buttons that are not the shared ones (a phone's pill: one button for the sheet and the trash).
+  final List<Widget>? bare;
+
+  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []}) : bare = null;
+
+  const SelectionPill.bare(List<Widget> this.bare, {super.key})
+      : shared = const [],
+        own = const [],
+        more = const [];
 
   @override
   Widget build(BuildContext context) {
@@ -75,10 +83,11 @@ class SelectionPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          ...?bare,
           for (final (_, i) in shared)
             IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
           if (shared.isNotEmpty && (own.isNotEmpty || more.isNotEmpty))
-            Container(key: const ValueKey('selection-rule'), width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 4), color: scheme.outlineVariant),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: SizedBox(key: const ValueKey('selection-rule'), width: 1, height: 22, child: ColoredBox(color: scheme.outlineVariant))),
           ...own,
           if (more.isNotEmpty) SelectionMoreButton(items: more),
         ],

@@ -258,7 +258,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       padding: const EdgeInsetsDirectional.only(start: 10, top: 2, bottom: 2),
       decoration: BoxDecoration(border: Border(left: BorderSide(color: scheme.outline, width: 2))),
       child: Row(children: [
-        Expanded(child: Text.verbatim(q.quote, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13))),
+        Expanded(child: Text.verbatim(q.quote, maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant))),
         IconButton(
           key: const ValueKey('assistant-quote-remove'),
           tooltip: tr('Remove'),
@@ -523,7 +523,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   margin: const EdgeInsets.only(bottom: 6),
                   padding: const EdgeInsetsDirectional.only(start: 8),
                   decoration: BoxDecoration(border: Border(left: BorderSide(color: scheme.onPrimaryContainer.withValues(alpha: 0.5), width: 2))),
-                  child: Text.verbatim(q.quote, maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onPrimaryContainer.withValues(alpha: 0.75), fontSize: 13)),
+                  child: Text.verbatim(q.quote, maxLines: 4, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onPrimaryContainer.withValues(alpha: 0.75))),
                 ),
               SelectableText(m.text, style: TextStyle(color: scheme.onPrimaryContainer)),
             ],

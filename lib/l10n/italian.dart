@@ -5647,7 +5647,7 @@ const italianTexts = <String, String>{
   'This model cannot view images.': 'Questo modello non può vedere le immagini.',
   'Ask about this': 'Chiedi su questo',
   'Explain': 'Spiega',
-  'Link to…': 'Collega a…',
+  'Link to...': 'Collega a…',
   'More for handwriting': 'Altro per la scrittura a mano',
   'More for text': 'Altro per il testo',
   'Actions for the selection': 'Azioni per la selezione',

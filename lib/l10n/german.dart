@@ -6126,7 +6126,7 @@ const germanTexts = <String, String>{
   'Write the sheet': 'Blatt schreiben',
   'Ask about this': 'Dazu fragen',
   'Explain': 'Erklären',
-  'Link to…': 'Verknüpfen mit…',
+  'Link to...': 'Verknüpfen mit…',
   'More for handwriting': 'Mehr für Handschrift',
   'More for text': 'Mehr für Text',
   'Actions for the selection': 'Aktionen für die Auswahl',
