@@ -90,7 +90,6 @@ import 'nativeshare/notation_server_shares.dart';
 import 'nativeshare/nextcloud_shares.dart';
 import 'nativeshare/onedrive_shares.dart';
 import 'events/event_sources.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'ink/adapter_auto_training.dart';
 import 'ink/glm_adapter_trainer.dart' show glmMayTrainNow;
 import 'ink/handwriting_service.dart';
