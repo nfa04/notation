@@ -21,16 +21,18 @@ class UserActivity {
   Duration get since => _now().difference(_last);
 }
 
-/// Whether reading in the background may use this device's power now: a computer always (it has the power, and a battery is not asked
-/// about), a phone or a tablet only while it is charging, a browser never.
+/// Whether reading in the background may use this device's power now: a phone or a tablet only while it is charging; a computer unless
+/// it says it runs on its battery (a laptop off the charger reads nothing; a computer that tells nothing of a battery reads); a browser
+/// never.
 Future<bool> backgroundReadingMayRun({TargetPlatform? platform, Future<bool?> Function()? charging}) async {
   if (kIsWeb && platform == null) return false;
   final p = platform ?? defaultTargetPlatform;
-  if (p != TargetPlatform.android && p != TargetPlatform.iOS) return true;
+  final mobile = p == TargetPlatform.android || p == TargetPlatform.iOS;
   try {
-    return await (charging ?? () async => (await DeviceBudget.readPlatform()).charging)() ?? false;
+    final on = await (charging ?? () async => (await DeviceBudget.readPlatform()).charging)();
+    return on ?? !mobile;
   } catch (_) {
-    return false;
+    return !mobile;
   }
 }
 

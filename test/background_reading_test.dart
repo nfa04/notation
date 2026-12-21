@@ -74,14 +74,16 @@ void main() {
       expect(reads, hasLength(1));
     });
 
-    test('a phone or a tablet on the battery reads nothing; a computer reads on the battery too; a browser never reads', () async {
+    test('a phone, a tablet or a laptop on the battery reads nothing; a computer with no battery reads', () async {
       await note('ghost');
       expect(await background(onPower: () => backgroundReadingMayRun(platform: TargetPlatform.android, charging: () async => false)).tick(), 0);
       expect(await background(onPower: () => backgroundReadingMayRun(platform: TargetPlatform.iOS, charging: () async => null)).tick(), 0);
       expect(reads, isEmpty);
-      expect(await backgroundReadingMayRun(platform: TargetPlatform.linux, charging: () async => false), isTrue);
+      expect(await backgroundReadingMayRun(platform: TargetPlatform.linux, charging: () async => false), isFalse);
+      expect(await backgroundReadingMayRun(platform: TargetPlatform.linux, charging: () async => null), isTrue);
+      expect(await backgroundReadingMayRun(platform: TargetPlatform.linux, charging: () async => true), isTrue);
       expect(await backgroundReadingMayRun(platform: TargetPlatform.android, charging: () async => true), isTrue);
-      expect(await background(onPower: () => backgroundReadingMayRun(platform: TargetPlatform.linux, charging: () async => false)).tick(), 1);
+      expect(await background(onPower: () => backgroundReadingMayRun(platform: TargetPlatform.linux, charging: () async => null)).tick(), 1);
     });
 
     test('nothing is read with the search setting off, with a note open, while the person works, without a reader, or for a locked note', () async {
