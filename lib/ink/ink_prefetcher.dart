@@ -274,10 +274,40 @@ class InkPrefetcher extends ChangeNotifier {
         if ((wanted?.call(c) ?? true) && (_needsText(_cache[c.key]) || _needsMath(c, _cache[c.key]))) c,
     ];
     final by = order;
-    if (by == null) return todo;
-    final rank = {for (final c in todo) c: by(c)};
-    mergeSort(todo, compare: (a, b) => rank[a]!.compareTo(rank[b]!)); // (stable: top to bottom within a page)
+    // (what the person asked to have read now first, then the blocks whose text is not read, then the formulas of the ones that are:
+    // the formula reader is the slower one and waits until the writing is all read; each by [order], top to bottom within a page)
+    int tier(InkCluster c) => _front.contains(c.key) ? 0 : (_needsText(_cache[c.key]) || !mathAfterText ? 1 : 2);
+    final rank = {for (final c in todo) c: (tier(c), by?.call(c) ?? 0)};
+    mergeSort(todo, compare: (a, b) {
+      final x = rank[a]!, y = rank[b]!;
+      return x.$1 != y.$1 ? x.$1.compareTo(y.$1) : x.$2.compareTo(y.$2);
+    }); // (stable)
     return todo;
+  }
+
+  /// Blocks that were asked to be read before all others (see [readFirst]), by key.
+  final Set<String> _front = {};
+
+  /// Whether the formula reader waits until the text of every block is read, and does not read a block's formula right after its
+  /// text (set while the formulas are read on the side of the search and not for the person's own asking: it is the slow reader).
+  bool mathAfterText = false;
+
+  /// The blocks of writing that have no text yet, as the text reader would be asked for them: not read, not kept from before, not
+  /// a flat dash that needs no reading. What "N handwritten parts not read yet" counts.
+  List<InkCluster> unreadBlocks() => [
+        for (final c in _blocks())
+          if (!_nothingToRead(c) && _cache[c.key]?.text == null && !_kept.containsKey(c.key)) c,
+      ];
+
+  /// Puts the blocks [keys] in front of the queue and starts reading at once (as soon as it is a quiet moment).
+  void readFirst(Iterable<String> keys) {
+    if (_disposed) return;
+    _front
+      ..clear()
+      ..addAll(keys);
+    if (!active) return;
+    _timer?.cancel();
+    _timer = Timer(Duration.zero, _burst);
   }
 
   /// A lone stroke that is flat (a bar, a dash, a line under something) says nothing to a reader: it is taken as read, with no text,
@@ -331,7 +361,7 @@ class InkPrefetcher extends ChangeNotifier {
       onPending?.call(todo.length);
       for (final c in todo) {
         if (_disposed || _dirty || !canRun() || done >= (_rows ? math.min(perBurst, 4) : perBurst)) break;
-        await exclusive(() => _read(c));
+        await exclusive(() => _read(c, withMath: !mathAfterText || !_needsText(_cache[c.key])));
         done++;
         if (!_disposed) onPending?.call(todo.length - done);
         if (pause > Duration.zero) await Future<void>.delayed(pause);
@@ -341,6 +371,7 @@ class InkPrefetcher extends ChangeNotifier {
     }
     if (_disposed) return;
     // more to do (a burst has a limit, or the ink changed meanwhile): after another quiet moment
+    _front.removeWhere((k) => _cache[k]?.text != null);
     if (_dirty || _todo(_clusters()).isNotEmpty) {
       _timer?.cancel();
       _timer = Timer(_dirty ? idle : const Duration(milliseconds: 400), _burst);
@@ -396,7 +427,7 @@ class InkPrefetcher extends ChangeNotifier {
     if (!first && !_disposed) notifyListeners();
   }
 
-  Future<void> _read(InkCluster c) async {
+  Future<void> _read(InkCluster c, {bool withMath = true}) async {
     final r = _cache.putIfAbsent(c.key, InkReading.new);
     if (_nothingToRead(c)) {
       r.text ??= '';
@@ -415,7 +446,7 @@ class InkPrefetcher extends ChangeNotifier {
         }
         reads++;
       }
-      if (_needsMath(c, r)) {
+      if (withMath && _needsMath(c, r)) {
         r.latex = (await _math!.recognize(c.strokes)).trim();
         r.mathTried = true;
         reads++;
@@ -766,7 +797,8 @@ class InkPrefetcher extends ChangeNotifier {
     final List<({InkCluster block, String text})> texts;
     final unsure = <String, String>{};
     if (!_rows) {
-      texts = [for (final b in blocks) if (_cache[b.key]?.text case final t?) (block: b, text: t)];
+      // (a block that is only a formula is kept as the formula reader read it: what the search, the assistant and the cards are given)
+      texts = [for (final b in blocks) if (_cache[b.key]?.bestText case final t?) (block: b, text: t)];
       for (final b in blocks) {
         final u = _cache[b.key]?.unsure;
         if (u != null && u.isNotEmpty) unsure[b.key] = u.join(' ');

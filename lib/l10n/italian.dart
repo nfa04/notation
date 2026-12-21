@@ -5683,4 +5683,7 @@ const italianTexts = <String, String>{
   'Marks beside the pages: what the reader was unsure of, other notes that say the same, how well you remember. Choose which are shown.': 'Segni accanto alle pagine: ciò di cui il lettore non era sicuro, altre note che dicono lo stesso, quanto ricordi. Scegli quali mostrare.',
   'Only marks that need a look': 'Solo i segni che richiedono un\'occhiata',
   'Show the margin beside the pages': 'Mostra il margine accanto alle pagine',
+  '1 handwritten part not read yet': '1 parte scritta a mano non ancora letta',
+  '{n} handwritten parts not read yet': '{n} parti scritte a mano non ancora lette',
+  'Read now': 'Leggi ora',
 };

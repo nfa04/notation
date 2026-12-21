@@ -28,6 +28,38 @@ const glmEndTokens = {59246, 59253}; // <|endoftext|>, <|user|>
 const glmPromptBefore = [59248, 59250, 59253, 10, 59256];
 const glmPromptAfter = [59257, 3649, 7404, 49600, 58, 59254, 10];
 
+/// What the reader is asked in the user's turn after the picture. The plain question is the model's own; a hint of the language the
+/// person writes helped on the benchmark (docs/benchmarks.md): "Handwritten German text. Text Recognition:" for German, "Text
+/// Recognition (German and English):" for English (a single-language hint helps that language and hurts the other, so English gets the
+/// hint of both). The same prompt is used to read and to train the personal adapter. The token ids are those of the model's tokenizer
+/// (`test/fixtures/glm_tok_golden.json`, `prompts`).
+enum GlmPromptKind {
+  /// `Text Recognition:`
+  plain('', [59257, 3649, 7404, 49600, 58, 59254, 10]),
+
+  /// `Handwritten German text. Text Recognition:`
+  german('p-de', [59257, 5131, 57564, 16099, 2815, 46, 10026, 7404, 49600, 58, 59254, 10]),
+
+  /// `Text Recognition (German and English):`
+  english('p-en', [59257, 3649, 7404, 49600, 386, 71, 17871, 332, 9194, 3380, 59254, 10]);
+
+  /// The part of the reader's tag that tells the prompt (empty for the plain one: readings made before keep their tag).
+  final String tag;
+
+  /// `<|end_of_image|>`, the question, `<|assistant|>`, a line break.
+  final List<int> after;
+  const GlmPromptKind(this.tag, this.after);
+
+  /// The prompt for the spelling dictionaries that are on (ids like `de_DE`, `en_GB`): German alone gets the German hint; English, alone
+  /// or with German, the one for both; no dictionary or any other language the plain question.
+  static GlmPromptKind forLanguages(Iterable<String> ids) {
+    final codes = {for (final id in ids) id.split(RegExp('[_-]')).first.toLowerCase()};
+    if (codes.contains('en')) return english;
+    if (codes.contains('de')) return german;
+    return plain;
+  }
+}
+
 /// The pictures must have at least this many pixels (the processor of the model enlarges smaller ones) and no more patches on a side
 /// than the position table of the exported vision network has.
 const glmMinPixels = 12544;
@@ -94,15 +126,16 @@ List<int> glmPatchPositions(int gridHeight, int gridWidth) {
 }
 
 /// The token ids of the prompt for a picture of [gridHeight] x [gridWidth] patches (one token for every 2 x 2 patches).
-List<int> glmPrompt(int gridHeight, int gridWidth) =>
-    [...glmPromptBefore, ...List.filled(gridHeight ~/ glmMerge * (gridWidth ~/ glmMerge), glmImageToken), ...glmPromptAfter];
+List<int> glmPrompt(int gridHeight, int gridWidth, [GlmPromptKind kind = GlmPromptKind.plain]) =>
+    [...glmPromptBefore, ...List.filled(gridHeight ~/ glmMerge * (gridWidth ~/ glmMerge), glmImageToken), ...kind.after];
 
 /// The position of every token of [glmPrompt], as the three rows the model's rotary embedding takes (time, height, width), one after
 /// the other: the words before the picture count 0, 1, 2 ... in all three; the picture's tokens share one time (where it begins)
 /// and take height and width from their place in the grid; the words after it go on from where the picture began plus its longer side.
-List<int> glmPromptPositions(int gridHeight, int gridWidth) {
+List<int> glmPromptPositions(int gridHeight, int gridWidth, [GlmPromptKind kind = GlmPromptKind.plain]) {
+  final after = kind.after;
   final gh = gridHeight ~/ glmMerge, gw = gridWidth ~/ glmMerge;
-  final length = glmPromptBefore.length + gh * gw + glmPromptAfter.length;
+  final length = glmPromptBefore.length + gh * gw + after.length;
   final rows = [for (var r = 0; r < 3; r++) List<int>.filled(length, 0)];
   var at = 0;
   for (var i = 0; i < glmPromptBefore.length; i++, at++) {
@@ -119,7 +152,7 @@ List<int> glmPromptPositions(int gridHeight, int gridWidth) {
     }
   }
   var next = start + (gh > gw ? gh : gw);
-  for (var i = 0; i < glmPromptAfter.length; i++, at++, next++) {
+  for (var i = 0; i < after.length; i++, at++, next++) {
     for (final r in rows) {
       r[at] = next;
     }

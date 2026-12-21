@@ -1,0 +1,42 @@
+{
+ "note": "Token ids of the prompt's question as the model's tokenizer (tokenizer.json of zai-org/GLM-OCR) writes them, without special tokens; the app puts <|end_of_image|> (59257) before and <|assistant|> (59254) and a line break (10) after.",
+ "prompts": [
+  {
+   "text": "Text Recognition:",
+   "ids": [
+    3649,
+    7404,
+    49600,
+    58
+   ]
+  },
+  {
+   "text": "Handwritten German text. Text Recognition:",
+   "ids": [
+    5131,
+    57564,
+    16099,
+    2815,
+    46,
+    10026,
+    7404,
+    49600,
+    58
+   ]
+  },
+  {
+   "text": "Text Recognition (German and English):",
+   "ids": [
+    3649,
+    7404,
+    49600,
+    386,
+    71,
+    17871,
+    332,
+    9194,
+    3380
+   ]
+  }
+ ]
+}

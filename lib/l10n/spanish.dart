@@ -5683,4 +5683,7 @@ const spanishTexts = <String, String>{
   'Marks beside the pages: what the reader was unsure of, other notes that say the same, how well you remember. Choose which are shown.': 'Marcas junto a las páginas: lo que el lector no tenía claro, otras notas que dicen lo mismo, cuánto recuerdas. Elige cuáles se muestran.',
   'Only marks that need a look': 'Solo las marcas que piden un vistazo',
   'Show the margin beside the pages': 'Mostrar el margen junto a las páginas',
+  '1 handwritten part not read yet': '1 parte escrita a mano aún sin leer',
+  '{n} handwritten parts not read yet': '{n} partes escritas a mano aún sin leer',
+  'Read now': 'Leer ahora',
 };

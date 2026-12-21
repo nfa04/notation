@@ -1700,6 +1700,9 @@ const germanTexts = <String, String>{
   'Off: nothing you write is read, so there is no conversion to text, no spell checking of handwriting and no search in it, and the reader does no work in the background.': 'Aus: nichts, was du schreibst, wird gelesen – also keine Umwandlung in Text, keine Rechtschreibprüfung der Handschrift und keine Suche darin, und der Leser arbeitet nicht im Hintergrund.',
   'Marking uncertain words': 'Unsichere Wörter markieren',
   'Train on my corrections': 'Mit meinen Korrekturen trainieren',
+  'Train by itself': 'Von selbst trainieren',
+  'After {n} new corrected lines, while the device is charging and you are not using the app.': 'Nach {n} neuen korrigierten Zeilen, solange das Gerät lädt und du die App nicht benutzt.',
+  'Your own reading adapter is in use: trained on {n} lines, {date}.': 'Dein eigener Lese-Adapter ist im Einsatz: mit {n} Zeilen trainiert, {date}.',
   '{n} corrected lines. The reader learns your handwriting from them; this runs in the background while the device is charging, and your lines stay on this device.': '{n} korrigierte Zeilen. Der Leser lernt daraus deine Handschrift; das läuft im Hintergrund, während das Gerät lädt, und deine Zeilen bleiben auf diesem Gerät.',
   'Looking at your lines: {done} of {total}': 'Deine Zeilen werden angesehen: {done} von {total}',
   'Step {step} of {total}, pass {pass} of {passes}': 'Schritt {step} von {total}, Durchgang {pass} von {passes}',
@@ -6162,4 +6165,7 @@ const germanTexts = <String, String>{
   'Marks beside the pages: what the reader was unsure of, other notes that say the same, how well you remember. Choose which are shown.': 'Zeichen neben den Seiten: wobei sich der Leser unsicher war, andere Notizen, die dasselbe sagen, wie gut du dich erinnerst. Wähle, was gezeigt wird.',
   'Only marks that need a look': 'Nur Zeichen, die einen Blick brauchen',
   'Show the margin beside the pages': 'Rand neben den Seiten zeigen',
+  '1 handwritten part not read yet': '1 handschriftlicher Teil noch nicht gelesen',
+  '{n} handwritten parts not read yet': '{n} handschriftliche Teile noch nicht gelesen',
+  'Read now': 'Jetzt lesen',
 };

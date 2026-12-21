@@ -5683,4 +5683,7 @@ const frenchTexts = <String, String>{
   'Marks beside the pages: what the reader was unsure of, other notes that say the same, how well you remember. Choose which are shown.': 'Des marques à côté des pages : ce dont le lecteur n\'était pas sûr, d\'autres notes qui disent la même chose, à quel point tu retiens. Choisis ce qui est affiché.',
   'Only marks that need a look': 'Seulement les marques qui demandent un coup d\'œil',
   'Show the margin beside the pages': 'Afficher la marge à côté des pages',
+  '1 handwritten part not read yet': '1 partie manuscrite pas encore lue',
+  '{n} handwritten parts not read yet': '{n} parties manuscrites pas encore lues',
+  'Read now': 'Lire maintenant',
 };

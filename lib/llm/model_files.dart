@@ -191,6 +191,26 @@ abstract class ModelFilesService extends DownloadableModel {
     }
   }
 
+  /// Fetches one more file of this service's folder that is not part of [files] (a file only some devices need: it does not make the
+  /// model count as not installed, and [install] does not fetch it), unless it is there. The same checks as for the files: it is
+  /// fetched under a name that ends in `.part`, checked against its published checksum, and only then put in its place.
+  Future<void> fetchFile(String name, String url, [void Function(double)? progress]) async {
+    final target = File(p.join((await directory()).path, name));
+    if (await target.exists()) return;
+    await target.parent.create(recursive: true);
+    final pin = _pinned ? pinnedDownload(url) : (url: url, sha256: null);
+    if (pin.sha256 != null) _pins[name] = pin.sha256!;
+    final partial = File('${target.path}.part');
+    try {
+      await _download(pin.url, partial.path, progress ?? (_) {});
+      if (!await _isPublished(name, partial.path)) throw _NotPublished(name);
+      await partial.rename(target.path);
+    } catch (_) {
+      if (await partial.exists()) await partial.delete();
+      rethrow;
+    }
+  }
+
   /// What the files of other publishers have to hash to (from `model_pins.dart`), by the name they are kept under.
   final Map<String, String> _pins = {};
 

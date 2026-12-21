@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/images/subject_service.dart';
+import 'package:notes/ink/glm_adapter_trainer.dart' show glmTrainFiles, glmTrainStepUrlBase;
 import 'package:notes/ink/glm_ocr_service.dart';
 import 'package:notes/ink/math_service.dart';
 import 'package:notes/llm/model_files.dart';
@@ -29,5 +30,12 @@ void main() {
       final s = GlmOcrService(weights: w);
       expect(s.files.keys.every((n) => s.checksums.containsKey(n)), isTrue, reason: w.name); // (all three or four files are ours here)
     }
+  });
+
+  test('what the adapter trainer fetches (the training graph and its data) is pinned too', () {
+    for (final f in glmTrainFiles) {
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(GlmOcrService.publishedChecksums[f] ?? ''), isTrue, reason: f);
+    }
+    expect(glmTrainStepUrlBase, contains('/nfa04/'), reason: 'ours, so it must be checked');
   });
 }

@@ -38,3 +38,5 @@ The downloads of `builds.yml` are under *Artifacts* on the run page and are kept
 The language models, the handwriting and speech models and the dictionaries are downloaded from inside the app when
 a feature that needs one is first used (Settings → AI and models); none is bundled.
 
+
+The reader benchmarks (what was measured, the numbers, how to repeat them) are written up in [benchmarks.md](benchmarks.md); the scripts are in `tool/handwriting_bench/`.

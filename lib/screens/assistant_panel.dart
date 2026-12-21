@@ -1,3 +1,4 @@
+import 'unread_ink_line.dart';
 import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:file_picker/file_picker.dart';
@@ -75,6 +76,9 @@ class AssistantPanel extends StatefulWidget {
   /// Picks images to attach to the next question (defaults to the system file picker).
   final Future<List<AiImage>> Function()? onPickImages;
 
+  /// Says how much of the note's handwriting was not read yet (null: no line).
+  final UnreadInk? unread;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -93,6 +97,7 @@ class AssistantPanel extends StatefulWidget {
     this.suggestions,
     this.draft,
     this.onPickImages,
+    this.unread,
   });
 
   @override
@@ -251,6 +256,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             if (widget.made != null && !chat.cardMode) _tabs(context, made),
             if (!made && chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
             const Divider(height: 1),
+            if (widget.unread != null) UnreadInkLine(source: widget.unread!),
             if (made)
               Expanded(child: KeyedSubtree(key: const ValueKey('assistant-made'), child: widget.made!(context)))
             else ...[
