@@ -5662,7 +5662,7 @@ const frenchTexts = <String, String>{
   'What the machine read': 'Ce que la machine a lu',
   'One word is unsure. Which is it?': 'Un mot est incertain. Lequel est-ce ?',
   '{n} words are unsure. Which are they?': '{n} mots sont incertains. Lesquels ?',
-  'Edit…': 'Modifier…',
+  'Edit...': 'Modifier…',
   'Show as text': 'Afficher en texte',
   'Ask about this': 'Poser une question à ce sujet',
   'Also in 1 other note': 'Aussi dans 1 autre note',

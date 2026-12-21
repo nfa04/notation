@@ -94,7 +94,8 @@ class _MarginOverlayState extends State<MarginOverlay> {
             children.addAll(_rail(context, snap, rows));
           }
         }
-        return ClipRect(child: Stack(key: const ValueKey('margin'), clipBehavior: Clip.hardEdge, children: children));
+        // (the marks are for the pen and the finger: the Tab key keeps its way through the toolbar and the work surface)
+        return ExcludeFocusTraversal(child: ClipRect(child: Stack(key: const ValueKey('margin'), clipBehavior: Clip.hardEdge, children: children)));
       },
     );
   }

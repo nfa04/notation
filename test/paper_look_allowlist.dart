@@ -174,7 +174,6 @@ const Map<String, Map<String, int>> paperLookAllowlist = {
   'elevation': {
     'lib/screens/ask_card.dart': 1,
     'lib/screens/dashboard_view.dart': 1,
-    'lib/screens/editor_echoes.dart': 1,
     'lib/screens/editor_find.dart': 1,
     'lib/screens/editor_free_transform.dart': 1,
     'lib/screens/editor_ink_prefetch.dart': 1,

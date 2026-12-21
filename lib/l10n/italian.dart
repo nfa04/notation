@@ -5662,7 +5662,7 @@ const italianTexts = <String, String>{
   'What the machine read': 'Cosa ha letto la macchina',
   'One word is unsure. Which is it?': 'Una parola è incerta. Quale è?',
   '{n} words are unsure. Which are they?': '{n} parole sono incerte. Quali sono?',
-  'Edit…': 'Modifica…',
+  'Edit...': 'Modifica…',
   'Show as text': 'Mostra come testo',
   'Ask about this': 'Chiedi a riguardo',
   'Also in 1 other note': 'Anche in 1 altra nota',

@@ -47,10 +47,14 @@ void main() {
   Future<({InkPrefetcher p, List<(String, String)> fixes, List<String> edited, MarginModel model})> setup(WidgetTester tester, {List<MarginProvider> extra = const []}) async {
     // two blocks far apart: the first is read "λ = 2 on λ = 3" with the word "on" unsure, the second "fine"
     final strokes = {0: [...word('a', 100, 100), ...word('b', 100, 400)]};
-    final p = InkPrefetcher(strokes: () => strokes, idle: const Duration(milliseconds: 10));
+    // (made in real time: the reader's timers would never run in the fake time of the test)
+    final p = (await tester.runAsync(() async {
+      final p = InkPrefetcher(strokes: () => strokes, idle: const Duration(milliseconds: 10));
+      p.configure(text: FakeReader((s) => s.first.id.startsWith('a') ? 'λ = 2 on λ = 3' : 'fine', unsure: const ['on']));
+      await until(() => p.readings().length == 2 && p.readings().every((r) => r.text != null));
+      return p;
+    }))!;
     addTearDown(p.dispose);
-    p.configure(text: FakeReader((s) => s.first.id.startsWith('a') ? 'λ = 2 on λ = 3' : 'fine', unsure: const ['on']));
-    await tester.runAsync(() => until(() => p.readings().length == 2 && p.readings().every((r) => r.text != null)));
     final fixes = <(String, String)>[];
     final edited = <String>[];
     final reads = ReadMarks(

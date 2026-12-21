@@ -5662,7 +5662,7 @@ const spanishTexts = <String, String>{
   'What the machine read': 'Lo que leyó la máquina',
   'One word is unsure. Which is it?': 'Una palabra es insegura. ¿Cuál es?',
   '{n} words are unsure. Which are they?': '{n} palabras son inseguras. ¿Cuáles son?',
-  'Edit…': 'Editar…',
+  'Edit...': 'Editar…',
   'Show as text': 'Mostrar como texto',
   'Ask about this': 'Preguntar sobre esto',
   'Also in 1 other note': 'También en 1 otra nota',

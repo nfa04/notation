@@ -181,7 +181,7 @@ class ReadPopoverBody extends StatelessWidget {
             key: const ValueKey('margin-edit'),
             style: TextButton.styleFrom(minimumSize: const Size(0, 32), padding: const EdgeInsets.symmetric(horizontal: 12)),
             onPressed: onEdit,
-            child: Text(tr('Edit…'), style: theme.textTheme.bodyMedium),
+            child: Text(tr('Edit...'), style: theme.textTheme.bodyMedium),
           ),
         ),
         if (onShowAsText != null || onAsk != null) ...[

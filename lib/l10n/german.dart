@@ -6141,7 +6141,7 @@ const germanTexts = <String, String>{
   'What the machine read': 'Was die Maschine gelesen hat',
   'One word is unsure. Which is it?': 'Ein Wort ist unsicher. Welches ist es?',
   '{n} words are unsure. Which are they?': '{n} Wörter sind unsicher. Welche sind es?',
-  'Edit…': 'Bearbeiten…',
+  'Edit...': 'Bearbeiten…',
   'Show as text': 'Als Text zeigen',
   'Ask about this': 'Dazu fragen',
   'Also in 1 other note': 'Auch in 1 anderen Notiz',
