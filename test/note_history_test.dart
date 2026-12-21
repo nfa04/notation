@@ -228,13 +228,22 @@ void main() {
     history = NoteHistory(db, notes,
         supportDirectory: () async => Directory('${dir.path}/support'), settle: const Duration(milliseconds: 30), every: const Duration(milliseconds: 400))
       ..start();
+    /// Waits until the note has [n] versions (however slow the machine is), and fails if they never come.
+    Future<void> versionsReach(int n) async {
+      final end = DateTime.now().add(const Duration(seconds: 30));
+      while ((await history.list(id)).length < n) {
+        if (DateTime.now().isAfter(end)) fail('the note did not get $n versions');
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+
     await change((n) => n.strokes[0]!.add(line('s2', 30)));
-    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await versionsReach(1);
+    await history.idle();
     expect((await history.list(id)).length, 1);
     await change((n) => n.strokes[0]!.add(line('s3', 50)));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
     expect((await history.list(id)).length, 1, reason: 'too soon after the last one');
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await versionsReach(2);
     final versions = await history.list(id);
     expect(versions.length, 2);
     expect((await history.read(versions.first)).note.strokes[0]!.length, 3, reason: 'the note as it was when the version was made');
