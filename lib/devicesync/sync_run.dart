@@ -265,6 +265,10 @@ class SyncRun {
       if (hub.temp.isTemporary && hub.temp.isUnsynced && seqAtStart == _changeSeq && !(_changeTimer?.isActive ?? false) && !_resyncAfter) {
         hub.temp.isUnsynced = false; // (nothing changed since this sync started)
         hub.temp.updateLeaveGuard();
+      } else if (hub.temp.isTemporary && hub.temp.isUnsynced && seqAtStart != _changeSeq && !(_changeTimer?.isActive ?? false)) {
+        // a change came while this sync was under way and its timer has fired already (it found this sync running, or its poke was
+        // taken for part of it): nothing else will carry the change, so one more sync follows this one
+        _resyncAfter = true;
       }
       if (outcome.changes > 0 || outcome.paired) hub.onSettingsChanged?.call();
       // "sync now" and a look from time to time end once every device that is online was synced with (not at the first one)
