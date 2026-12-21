@@ -55,8 +55,9 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
                       var at = d.globalPosition;
                       final render = box.findRenderObject();
                       if (render is RenderBox && render.hasSize) at = Offset(at.dx, render.localToGlobal(Offset(0, render.size.height)).dy + 4);
-                      if (m.unsure) {
-                        // (the reader was not sure of it: one tap goes straight to the correction, with the word marked)
+                      if (m.unsure && m.correct) {
+                        // (the reader was not sure of a word that is spelled right: one tap goes straight to the correction, with the word marked;
+                        // an unsure word that is also misspelled keeps its menu, which starts with the correction)
                         unawaited(_correctReading(m.key, focusWord: m.word));
                       } else if (m.correct) {
                         _wordMenu(m, at);
@@ -178,10 +179,11 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
       items: [
         PopupMenuItem<int>(enabled: false, height: 32, child: Text(tr('Not in the dictionary: {word}', {'word': m.word}), style: const TextStyle(fontStyle: FontStyle.italic))),
         if (m.unsure) PopupMenuItem<int>(enabled: false, height: 32, child: Text(tr('The reader was not sure of this word'))),
+        if (m.unsure) PopupMenuItem<int>(key: const ValueKey('ink-correct-reading-first'), value: -3, child: Text(tr('Correct what it says...'), style: const TextStyle(fontWeight: FontWeight.w600))),
         for (var i = 0; i < suggestions.length; i++) PopupMenuItem<int>(key: ValueKey('ink-spell-suggestion-$i'), value: i, child: Text(suggestions[i], style: const TextStyle(fontWeight: FontWeight.w600))),
         PopupMenuItem<int>(value: -1, child: Text(tr('Add to dictionary'))),
         PopupMenuItem<int>(value: -2, child: Text(tr('Ignore'))),
-        PopupMenuItem<int>(key: const ValueKey('ink-correct-reading'), value: -3, child: Text(tr('Correct what it says...'))),
+        if (!m.unsure) PopupMenuItem<int>(key: const ValueKey('ink-correct-reading'), value: -3, child: Text(tr('Correct what it says...'))),
       ],
     );
     if (choice == null || !mounted) return;
@@ -190,7 +192,7 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
     } else if (choice == -2) {
       spell.ignore(m.word);
     } else if (choice == -3) {
-      await _correctReading(m.key);
+      await _correctReading(m.key, focusWord: m.unsure ? m.word : null);
     } else {
       // (the ink cannot be changed into a word: the right spelling goes to the clipboard to write it by)
       await Clipboard.setData(ClipboardData(text: suggestions[choice]));

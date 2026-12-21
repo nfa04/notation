@@ -96,6 +96,22 @@ void main() {
     await closeEditor(tester);
   });
 
+  testWidgets('an unsure word that is also misspelled keeps its spelling menu, which starts with the correction', (tester) async {
+    await setUpNote(tester);
+    final text = FakeReader((s) => 'the hapy dog', unsure: const ['hapy']);
+    await open(tester, text, null);
+    await tester.tap(find.byKey(const ValueKey('ink-spell-hapy')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ink-correct-reading-first')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ink-spell-suggestion-0')), findsOneWidget, reason: 'the suggestions are still there');
+    expect(tester.getTopLeft(find.byKey(const ValueKey('ink-correct-reading-first'))).dy, lessThan(tester.getTopLeft(find.byKey(const ValueKey('ink-spell-suggestion-0'))).dy));
+    await tester.tap(find.byKey(const ValueKey('ink-correct-reading-first')));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byKey(const ValueKey('ink-correct-field')));
+    expect(field.controller!.selection.textInside(field.controller!.text), 'hapy');
+    await closeEditor(tester);
+  });
+
   testWidgets('words that are spelled right are marked and can be tapped once the person asks for it', (tester) async {
     await setUpNote(tester);
     final text = FakeReader((s) => 'the hapy dog');

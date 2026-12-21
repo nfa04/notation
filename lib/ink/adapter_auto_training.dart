@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../collab/device_budget.dart';
 import 'glm_adapter_trainer.dart';
@@ -17,8 +17,9 @@ class AppActivity {
 /// charging and the app is idle. A run stops when the person uses the app or unplugs (the trainer keeps a checkpoint and the next
 /// quiet moment goes on from it), and a run the person stopped by hand is not started again until there are more corrected lines.
 ///
-/// - **Charging:** on a phone or a tablet only while charging (no answer counts as not charging). On a computer: when it is on mains or
-///   has no battery (no answer counts as fine), so a laptop on battery does not train.
+/// - **Charging:** only when the device says it is on mains or charging: a phone or tablet charging, a computer on mains or with no
+///   battery (the system is asked: see [DeviceBudget.readPlatform]). No answer never counts as mains: where a platform cannot tell, it
+///   does not start by itself and only the button trains.
 /// - **Idle:** starts after [startIdle] without input, and stops at the first input ([stopIdle] is how long ago the last may be).
 /// - **Memory:** only where [GlmAdapterTrainer.canTrainHere]; the setting is on by default exactly there, and a person can turn it off.
 class AdapterAutoTraining extends ChangeNotifier {
@@ -40,7 +41,6 @@ class AdapterAutoTraining extends ChangeNotifier {
   final Future<void> Function(String key, String value) _write;
   final Future<BudgetReading> Function() _battery;
   final Duration Function() _idleFor;
-  final bool _mobile;
   final DateTime Function() _now;
   Timer? _timer;
   bool _autoRun = false;
@@ -54,7 +54,6 @@ class AdapterAutoTraining extends ChangeNotifier {
     required Future<void> Function(String key, String value) writeSetting,
     Future<BudgetReading> Function()? battery,
     Duration Function()? idleFor,
-    bool? mobile,
     DateTime Function()? now,
   })  : _trainer = trainer,
         _lines = lines,
@@ -62,7 +61,6 @@ class AdapterAutoTraining extends ChangeNotifier {
         _write = writeSetting,
         _battery = battery ?? DeviceBudget.readPlatform,
         _idleFor = idleFor ?? AppActivity.idleFor,
-        _mobile = mobile ?? (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS),
         _now = now ?? DateTime.now;
 
   /// When the last training finished and with how many lines (null: never, or not known); for the note in the settings.
@@ -98,10 +96,9 @@ class AdapterAutoTraining extends ChangeNotifier {
   /// Whether the device may train at this moment as far as power goes.
   Future<bool> charging() async {
     try {
-      final c = (await _battery()).charging;
-      return _mobile ? c ?? false : c ?? true;
+      return (await _battery()).charging ?? false;
     } catch (_) {
-      return !_mobile;
+      return false;
     }
   }
 
