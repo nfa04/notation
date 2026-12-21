@@ -403,6 +403,96 @@ void main() {
     expect(GlmOcrService.filesFor(GlmWeights.standard, android: true).keys, contains('vision.onnx'));
   });
 
+  group('the language model with adapter inputs', () {
+    final sums = GlmOcrService.publishedChecksums;
+
+    test('the file list has text.onnx, or text-lora.onnx in its place; both, the training graph and its data have published checksums', () {
+      final plain = GlmOcrService.filesFor(GlmWeights.standard, android: false);
+      expect(plain.keys, contains('text.onnx'));
+      expect(plain.keys, isNot(contains('text-lora.onnx')));
+      final lora = GlmOcrService.filesFor(GlmWeights.standard, android: false, adapterText: true);
+      expect(lora.keys, contains('text-lora.onnx'));
+      expect(lora.keys, isNot(contains('text.onnx')));
+      expect(lora['text-lora.onnx']!.url, endsWith('/nfa04/glm-ocr-onnx/resolve/main/text-lora.onnx'));
+      expect(lora.values.fold<int>(0, (a, f) => a + f.megabytes), plain.values.fold<int>(0, (a, f) => a + f.megabytes), reason: 'the same size');
+      for (final f in ['text.onnx', 'text-lora.onnx', 'train_step.onnx', 'train_step.onnx.data']) {
+        expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(sums[f] ?? ''), isTrue, reason: f);
+      }
+      expect(sums['text.onnx'], '1c886fa00f1b62c3a58728cadc49718c44fb046dca4e12171c1734cec9f00a41', reason: 'the file released apps download is untouched');
+      expect(!{...plain.keys, ...lora.keys}.any((f) => f.startsWith('train_step')), isTrue, reason: 'a device that never trains does not download the training graph');
+    });
+
+    test('an install of before keeps text.onnx, with no download; a training fetches text-lora.onnx once and replaces it, the model staying installed', () async {
+      await Future.sync(() async {
+        final dir = await Directory.systemTemp.createTemp('glm_ocr_lora');
+        addTearDown(() async {
+          if (await dir.exists()) await deleteTree(dir);
+        });
+        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
+          File(p.join(dir.path, f)).writeAsStringSync('old $f');
+        }
+        final fetched = <String>[];
+        GlmOcrService make({Map<String, String> checksums = const {}}) => GlmOcrService(
+              modelDirectory: () async => dir,
+              checksums: checksums,
+              weights: GlmWeights.standard,
+              download: (url, path, progress) async {
+                fetched.add(url.split('/').last);
+                File(path).writeAsStringSync('lora model');
+                progress(1);
+              },
+            );
+        final glm = make();
+        await glm.load();
+        expect(glm.installed, isTrue, reason: 'no new download for what is there');
+        expect(glm.textFileInUse, 'text.onnx');
+        expect(glm.hasAdapterText, isFalse);
+        expect(fetched, isEmpty);
+
+        await glm.ensureAdapterText();
+        expect(fetched, ['text-lora.onnx']);
+        expect(glm.installed, isTrue);
+        expect(glm.textFileInUse, 'text-lora.onnx');
+        expect(File(p.join(dir.path, 'text-lora.onnx')).existsSync(), isTrue);
+        expect(File(p.join(dir.path, 'text.onnx')).existsSync(), isFalse, reason: 'the same weights: one copy');
+        await glm.ensureAdapterText();
+        expect(fetched, ['text-lora.onnx'], reason: 'only once');
+
+        final later = make(); // (the next start of the app)
+        await later.load();
+        expect(later.installed, isTrue);
+        expect(later.textFileInUse, 'text-lora.onnx');
+        expect(later.files.keys, contains('text-lora.onnx'));
+        expect(later.files.keys, isNot(contains('text.onnx')));
+        expect(fetched, ['text-lora.onnx']);
+      });
+    });
+
+    test('a text-lora.onnx that is not the published file is not kept, and the first language model is left alone', () async {
+      await Future.sync(() async {
+        final dir = await Directory.systemTemp.createTemp('glm_ocr_lora_sum');
+        addTearDown(() async {
+          if (await dir.exists()) await deleteTree(dir);
+        });
+        for (final f in ['vision.onnx', 'text.onnx', 'embeddings.bin']) {
+          File(p.join(dir.path, f)).writeAsStringSync('old $f');
+        }
+        final glm = GlmOcrService(
+          modelDirectory: () async => dir,
+          checksums: const {'text-lora.onnx': 'not-the-sum'},
+          weights: GlmWeights.standard,
+          download: (url, path, progress) async => File(path).writeAsStringSync('x'),
+        );
+        await glm.load();
+        await expectLater(glm.ensureAdapterText(), throwsA(anything));
+        expect(glm.installed, isTrue);
+        expect(glm.textFileInUse, 'text.onnx');
+        expect(File(p.join(dir.path, 'text.onnx')).existsSync(), isTrue);
+        expect(await dir.list().map((e) => p.basename(e.path)).toSet(), {'vision.onnx', 'text.onnx', 'embeddings.bin'});
+      });
+    });
+  });
+
   test('plans are made only for the widths a line can have', () {
     final sizes = glmSizesToPrepare();
     expect(sizes.first, 4);

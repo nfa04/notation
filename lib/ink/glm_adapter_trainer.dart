@@ -11,7 +11,6 @@ import 'package:path_provider/path_provider.dart';
 
 import '../ai/device_memory.dart' show totalRamMb;
 import '../collab/device_budget.dart' show DeviceBudget;
-import '../llm/download.dart' show downloadToFile;
 import '../llm/onnx_qwen.dart' show onnxThreads;
 import '../llm/onnx_session.dart';
 import '../models/canvas_models.dart';
@@ -28,9 +27,9 @@ import 'glm_tokenizer.dart';
 /// 7.4 million numbers of the adapter; here the gradients of four lines are added up, one step of Adam moves the numbers, and the whole
 /// goes round [GlmAdapterTrainer.passes] times over the lines. The finished adapter is `adapter.bin`, which the reader picks up.
 
-/// Where the training graph is: next to the model's files, fetched only by a device that trains. It is not published yet: change the
-/// names and the address here when it is (and add the files to [GlmOcrService.publishedChecksums] then, not before: a download that is
-/// checked against a hash that does not exist would fail the models of everyone).
+/// Where the training graph is: next to the model's files (published at the same place, see the model card "Personal adapter files"),
+/// fetched only by a device that trains, with the checks of [GlmOcrService.publishedChecksums]. The language model with adapter inputs
+/// ([GlmOcrService.adapterTextFile]) is fetched with it, since an adapter is read with that one only.
 ///
 /// The graph (tool/handwriting_bench/glm_onnx/lora: export_train_step.py with CKPT=1, then ts_4bit.py) has its weights in a file of
 /// their own beside it. Measured on 12 Colab CPU cores with the app's onnxruntime: 586 MB of weights in 4 bits (the reading model's
@@ -419,11 +418,9 @@ class GlmAdapterTrainer {
         final dir = await glm.directory();
         await dir.create(recursive: true);
         for (final name in glmTrainFiles) {
-          final f = File(p.join(dir.path, name));
-          if (await f.exists()) continue;
-          await downloadToFile('$glmTrainStepUrlBase/$name', '${f.path}.part');
-          await File('${f.path}.part').rename(f.path);
+          await glm.fetchFile(name, '$glmTrainStepUrlBase/$name');
         }
+        await glm.ensureAdapterText();
         return OnnxGlmTrainStep.open((await glm.file(glmTrainFiles.first)).path, (await glm.file('embeddings.bin')).path);
       },
       saveAdapter: (values, steps) async => GlmAdapter(values, steps: steps).write(await glm.directory()),
