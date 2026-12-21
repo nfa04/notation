@@ -105,6 +105,8 @@ class DeviceBudget extends ValueNotifier<String?> {
       final b = await linuxBattery();
       percent = b?.percent;
       charging = b?.charging;
+      // (Windows and macOS: the system says; null when it cannot, which is never taken for mains)
+      charging ??= await desktopOnMains();
     }
     if (metered == null) {
       try {

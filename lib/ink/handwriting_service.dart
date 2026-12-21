@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../llm/model_files.dart';
 import '../models/brush.dart';
 import '../models/canvas_models.dart';
+import 'adapter_auto_training.dart';
 import 'glm_adapter_trainer.dart';
 import 'glm_ocr_service.dart';
 import 'ink_grouping.dart';
@@ -47,6 +48,7 @@ class HandwritingService extends InkRecognizer {
     Future<bool> Function()? prefersFp16,
     this.trainingPairs,
     GlmAdapterTrainer? trainer,
+    this.mayTrainNow,
   })  : glm = glm ?? GlmOcrService(),
         _trainer = trainer,
         _prefersFp16 = prefersFp16,
@@ -60,10 +62,16 @@ class HandwritingService extends InkRecognizer {
   final GlmTrainingPairs? trainingPairs;
   GlmAdapterTrainer? _trainer;
 
+  /// Whether training may go on now (charging, and the app quiet for a run that started by itself); null: only charging (see [glmMayTrainNow]).
+  final Future<bool> Function()? mayTrainNow;
+
+  /// The training that starts by itself (set by the app once the service exists); null: only by the button.
+  AdapterAutoTraining? auto;
+
   /// The training of the person's adapter (made when first asked for); null when there is no source of corrected lines.
   GlmAdapterTrainer? get trainer {
     final pairs = trainingPairs;
-    if (_trainer == null && pairs != null) _trainer = GlmAdapterTrainer.forService(glm, pairs, quality: () async => _quality);
+    if (_trainer == null && pairs != null) _trainer = GlmAdapterTrainer.forService(glm, pairs, quality: () async => _quality, mayRun: mayTrainNow);
     return _trainer;
   }
 

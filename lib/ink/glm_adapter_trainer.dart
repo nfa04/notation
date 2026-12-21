@@ -11,7 +11,6 @@ import 'package:path_provider/path_provider.dart';
 
 import '../ai/device_memory.dart' show totalRamMb;
 import '../collab/device_budget.dart' show DeviceBudget;
-import '../llm/download.dart' show downloadToFile;
 import '../llm/onnx_qwen.dart' show onnxThreads;
 import '../llm/onnx_session.dart';
 import '../models/canvas_models.dart';
@@ -28,9 +27,9 @@ import 'glm_tokenizer.dart';
 /// 7.4 million numbers of the adapter; here the gradients of four lines are added up, one step of Adam moves the numbers, and the whole
 /// goes round [GlmAdapterTrainer.passes] times over the lines. The finished adapter is `adapter.bin`, which the reader picks up.
 
-/// Where the training graph is: next to the model's files, fetched only by a device that trains. It is not published yet: change the
-/// names and the address here when it is (and add the files to [GlmOcrService.publishedChecksums] then, not before: a download that is
-/// checked against a hash that does not exist would fail the models of everyone).
+/// Where the training graph is: next to the model's files (published at the same place, see the model card "Personal adapter files"),
+/// fetched only by a device that trains, with the checks of [GlmOcrService.publishedChecksums]. The language model with adapter inputs
+/// ([GlmOcrService.adapterTextFile]) is fetched with it, since an adapter is read with that one only.
 ///
 /// The graph (tool/handwriting_bench/glm_onnx/lora: export_train_step.py with CKPT=1, then ts_4bit.py) has its weights in a file of
 /// their own beside it. Measured on 12 Colab CPU cores with the app's onnxruntime: 586 MB of weights in 4 bits (the reading model's
@@ -96,9 +95,12 @@ class GlmTrainingExample {
   final Float32List features;
   final int gridHeight, gridWidth;
   final List<int> tokens;
-  const GlmTrainingExample(this.key, this.features, this.gridHeight, this.gridWidth, this.tokens);
 
-  int get promptLength => glmPromptBefore.length + (gridHeight ~/ glmMerge) * (gridWidth ~/ glmMerge) + glmPromptAfter.length;
+  /// The question the reader asks for this person (training must use the same one).
+  final GlmPromptKind promptKind;
+  const GlmTrainingExample(this.key, this.features, this.gridHeight, this.gridWidth, this.tokens, [this.promptKind = GlmPromptKind.plain]);
+
+  int get promptLength => glmPromptBefore.length + (gridHeight ~/ glmMerge) * (gridWidth ~/ glmMerge) + promptKind.after.length;
 }
 
 /// What goes into the training graph for one example (see [glmTrainInputs]).
@@ -126,8 +128,8 @@ const glmLabelEnd = 59253;
 /// With [padTokens] / [padLabels] the lists are made that long (a graph that was built for one size): padding has the mask 0 and the
 /// label weight 0.
 Future<GlmTrainInputs> glmTrainInputs(GlmTrainingExample example, Future<Float32List> Function(int id) row, {int? padTokens, int? padLabels}) async {
-  final prompt = glmPrompt(example.gridHeight, example.gridWidth);
-  final promptPositions = glmPromptPositions(example.gridHeight, example.gridWidth);
+  final prompt = glmPrompt(example.gridHeight, example.gridWidth, example.promptKind);
+  final promptPositions = glmPromptPositions(example.gridHeight, example.gridWidth, example.promptKind);
   final n = math.min(example.tokens.length, glmMaxTargetTokens);
   final p = prompt.length;
   final total = p + n;
@@ -416,11 +418,9 @@ class GlmAdapterTrainer {
         final dir = await glm.directory();
         await dir.create(recursive: true);
         for (final name in glmTrainFiles) {
-          final f = File(p.join(dir.path, name));
-          if (await f.exists()) continue;
-          await downloadToFile('$glmTrainStepUrlBase/$name', '${f.path}.part');
-          await File('${f.path}.part').rename(f.path);
+          await glm.fetchFile(name, '$glmTrainStepUrlBase/$name');
         }
+        await glm.ensureAdapterText();
         return OnnxGlmTrainStep.open((await glm.file(glmTrainFiles.first)).path, (await glm.file('embeddings.bin')).path);
       },
       saveAdapter: (values, steps) async => GlmAdapter(values, steps: steps).write(await glm.directory()),
@@ -588,6 +588,7 @@ class GlmExamplePreparer {
     final tokenizer = _tokenizer ??= await GlmTokenizer.load();
     final tag = await glm.visionTag();
     final q = await quality?.call() ?? GlmQuality.standard;
+    final kind = glm.promptKind;
     final dir = await _cacheDirectory();
     await dir.create(recursive: true);
     final out = <GlmTrainingExample>[];
@@ -605,7 +606,7 @@ class GlmExamplePreparer {
           cached = (features: features, gridHeight: picture.gridHeight, gridWidth: picture.gridWidth);
           await _writeFeatures(file, cached);
         }
-        out.add(GlmTrainingExample(pair.key, cached.features, cached.gridHeight, cached.gridWidth, tokens));
+        out.add(GlmTrainingExample(pair.key, cached.features, cached.gridHeight, cached.gridWidth, tokens, kind));
       } catch (e) {
         debugPrint('glm training: line ${pair.key} left out ($e)');
       }

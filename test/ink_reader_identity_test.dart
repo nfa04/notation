@@ -1,14 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/ink_read.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/ink/glm_ocr_service.dart';
 import 'package:notes/ink/note_ink_reader.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, until, word;
+import 'support/temp_dir.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -131,6 +135,41 @@ void main() {
       await until(() => hw.calls.length == 6);
     });
 
+    test('a start with the dictionaries loading late keeps the readings of a German writer: nothing dropped, nothing read again', () async {
+      final dir = await Directory.systemTemp.createTemp('glm_start');
+      addTearDown(() => deleteTree(dir));
+      GlmOcrService service() => GlmOcrService(modelDirectory: () async => dir);
+
+      // the first run: the dictionaries are known, the readings are made and kept with the German prompt
+      final first = service()..usePromptFor(const ['de_DE']);
+      final hw1 = _GlmTagged(first, (s) => 'reading');
+      final r1 = open(hw1);
+      addTearDown(r1.dispose);
+      await r1.restore();
+      await r1.startIndex();
+      await until(() => r1.prefetcher!.readings().length == 2 && r1.prefetcher!.readings().every((x) => x.text != null));
+      await r1.saveReadings();
+      expect(saved.last.map((t) => t.reader).toSet(), {'glm/p-de'});
+      final kept = {for (final t in saved.last) t.key: t.text};
+
+      // the next start: the reader asks for its tag at once, the dictionaries come 300 ms later
+      final second = service()..waitForPrompt();
+      final hw2 = _GlmTagged(second, (s) => 'again');
+      final r2 = open(hw2, kept: kept);
+      addTearDown(r2.dispose);
+      final restored = r2.restore();
+      final indexing = r2.startIndex();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(hw2.calls, isEmpty, reason: 'nothing is read or judged before the prompt is known');
+      second.usePromptFor(const ['de_DE']);
+      await restored;
+      await indexing;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(hw2.calls, isEmpty, reason: 'the kept readings are of the same reader, so none is read again');
+      expect(r2.prefetcher!.readings().map((x) => x.text).toSet(), {'reading'});
+      expect(r2.readerTag, 'glm/p-de');
+    });
+
     test('what the person corrected is not read again, and is saved still corrected', () async {
       final hw = FakeReader((s) => 'machine')..tag = 'glm';
       final r = open(hw);
@@ -152,4 +191,14 @@ void main() {
       expect((mine.text, mine.corrected), ('mine', true));
     });
   });
+}
+
+/// A fake reader whose tag is the real service's (the prompt and the adapter in it).
+class _GlmTagged extends FakeReader {
+  _GlmTagged(this.service, String Function(List<DrawingStroke>) say) : super(say) {
+    service.addListener(notifyListeners);
+  }
+  final GlmOcrService service;
+  @override
+  Future<String> readerTag() => service.readerTag();
 }
