@@ -104,12 +104,13 @@ class SelectionMoreButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<VoidCallback>(
+    // (as big as the compact buttons beside it: a taller button would make the pill taller, and it would cover the selection)
+    return SizedBox(width: 40, height: 40, child: PopupMenuButton<VoidCallback>(
       key: const ValueKey('selection-more'),
       tooltip: tr('More'),
       icon: const Icon(Symbols.more_horiz),
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 40), // (as tall as the compact buttons beside it)
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
       onSelected: (f) => f(),
       itemBuilder: (context) => [
         for (final i in items)
@@ -120,7 +121,7 @@ class SelectionMoreButton extends StatelessWidget {
               child: Row(children: [IconTheme.merge(data: const IconThemeData(size: 20), child: i.icon), const SizedBox(width: 12), Flexible(child: Text.verbatim(i.label))]),
             ),
       ],
-    );
+    ));
   }
 }
 
