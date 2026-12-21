@@ -109,6 +109,7 @@ class SelectionMoreButton extends StatelessWidget {
       tooltip: tr('More'),
       icon: const Icon(Symbols.more_horiz),
       padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40), // (as tall as the compact buttons beside it)
       onSelected: (f) => f(),
       itemBuilder: (context) => [
         for (final i in items)
