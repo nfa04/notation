@@ -32,7 +32,8 @@ import 'extensions/extension_store.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/gestures.dart' show GestureBinding;
+import 'package:flutter/services.dart' show HardwareKeyboard, rootBundle;
 import 'web/temporary_session.dart';
 import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -80,6 +81,8 @@ import 'data/task_repository.dart';
 import 'data/style_repository.dart';
 import 'automations/automation.dart' show AutomationEvent;
 import 'automations/automation_service.dart';
+import 'search/background_ink_reader.dart';
+import 'search/ink_indexer.dart' show inkIndexSetting;
 import 'events/event_bus.dart';
 import 'nativeshare/native_share_service.dart';
 import 'nativeshare/dropbox_shares.dart';
@@ -724,6 +727,23 @@ Future<void> _start() async {
   }
   NoteEventSource(repository, automations.bus).start();
   IdleSource(repository, automations.bus).start();
+  // (the notes that were never opened with the reader installed are read while the app is left alone, and a phone or a tablet charges)
+  final userActivity = UserActivity();
+  GestureBinding.instance.pointerRouter.addGlobalRoute((_) => userActivity.touch());
+  HardwareKeyboard.instance.addHandler((_) {
+    userActivity.touch();
+    return false;
+  });
+  BackgroundInkReading(
+    repository: repository,
+    read: handwriting.recognize,
+    readMath: math.recognize,
+    mathReady: () => math.status == HandwritingStatus.installed,
+    readerTag: handwriting.readerTag,
+    canRead: () => aiSwitch.enabled && features.on(Feature.handwriting) && handwriting.status == HandwritingStatus.installed,
+    wanted: () async => await repository.settings.get(inkIndexSetting) != '0',
+    activity: userActivity,
+  ).start();
   ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start();
   MinuteSource(automations.bus).start();
   TickSource(automations.bus).start();

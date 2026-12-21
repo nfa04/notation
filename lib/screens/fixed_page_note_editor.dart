@@ -270,6 +270,7 @@ import '../export/export_options.dart';
 import 'page_arrange_dialog.dart';
 import 'label_dialog.dart';
 import 'assistant_panel.dart';
+import 'unread_ink_line.dart';
 import 'collab_ui.dart';
 import 'color_wheel_dialog.dart';
 import 'document_sheet.dart';

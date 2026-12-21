@@ -93,7 +93,14 @@ class NoteInkReader {
     this.checkReadsHere = _always,
     this.othersCheck = _never,
     this.share,
-  });
+  }) {
+    _open.add(this);
+  }
+
+  static final Set<NoteInkReader> _open = {};
+
+  /// Whether any note is open with its reader (the writing of the other notes is then not read in the background: one reader at a time).
+  static bool get anyOpen => _open.isNotEmpty;
 
   static bool _always() => true;
   static bool _never() => false;
@@ -130,7 +137,10 @@ class NoteInkReader {
   Future<String?> start() async {
     final rows = checkOn || checksForOthers;
     final hw = prepText || rows || indexInk ? handwriting : null;
-    final formulas = prepMath || rows ? math : null;
+    // (the formula reader also reads what the text reader took for maths while the writing is read for the search; it waits until
+    // the text of the note is read: see InkPrefetcher.mathAfterText)
+    final sideMath = indexInk && hw != null && !prepMath && !rows;
+    final formulas = prepMath || rows || sideMath ? math : null;
     if (hw == null && formulas == null) {
       prefetcher?.configure(text: null, math: null, rows: false);
       return tr('The handwriting and formula readers are switched off (see Settings)');
@@ -140,6 +150,7 @@ class NoteInkReader {
     await ready();
     if (!isOpen()) return tr('The note was not open');
     final reader = _ensure();
+    reader.mathAfterText = sideMath;
     reader.configure(text: hw, math: formulas, rows: rows);
     return null;
   }
@@ -158,6 +169,27 @@ class NoteInkReader {
         ..holding = _loadingKept
         ..onPending = ((n) => pending.value = n)
         ..addListener(_progressed);
+
+  /// How many blocks of handwriting in the note have not been read yet (0 when nothing here could read them, or the note is locked): what
+  /// "N handwritten parts not read yet" says. What was kept of earlier readings is taken first, so that nothing counts that was read.
+  Future<int> unreadCount() async {
+    if (handwriting == null || isLocked() || handwriting!.status != HandwritingStatus.installed) return 0;
+    await restore();
+    if (!isOpen() || isLocked()) return 0;
+    return _ensure().unreadBlocks().length;
+  }
+
+  /// Reads the blocks that are not read yet before anything else, now (see [unreadCount]); also when the writing is not read on its own
+  /// (the search off). Says why not when it cannot.
+  Future<String?> readNow() async {
+    prepText = true;
+    final problem = await start();
+    if (problem != null) return problem;
+    final reader = prefetcher;
+    if (reader == null) return null;
+    reader.readFirst([for (final c in reader.unreadBlocks()) c.key]);
+    return null;
+  }
 
   /// What the handwriting of this note said when it was read before is there again, before anything asks for it: a selection is
   /// converted at once, and nothing that was read is read twice. Works without a reader being set up (no model is needed to look up).
@@ -381,6 +413,7 @@ class NoteInkReader {
   void dispose() {
     _indexTimer?.cancel();
     unawaited(saveReadings());
+    _open.remove(this);
     prefetcher?.dispose();
     pending.dispose();
   }

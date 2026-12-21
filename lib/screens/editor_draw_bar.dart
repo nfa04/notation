@@ -217,6 +217,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onShowPassage: _showPassage,
             onAddToNote: _addGenerated,
             flashcards: _on(Feature.flashcards),
+            unread: _unreadInk(),
             onKeepCards: widget.cards == null ? null : (cards) => widget.cards!.addAll(widget.noteId, cards),
             showMade: _assistantMade,
             made: (_) => _generatedPanel(),

@@ -5645,4 +5645,7 @@ const italianTexts = <String, String>{
   'Look at page {n}': 'Guarda la pagina {n}',
   'Look at picture': 'Guarda l\'immagine',
   'This model cannot view images.': 'Questo modello non può vedere le immagini.',
+  '1 handwritten part not read yet': '1 parte scritta a mano non ancora letta',
+  '{n} handwritten parts not read yet': '{n} parti scritte a mano non ancora lette',
+  'Read now': 'Leggi ora',
 };

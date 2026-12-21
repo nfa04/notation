@@ -325,9 +325,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       onAddTask: widget.onAddTask,
       onEdited: () => unawaited(_adoptStamp()),
       cards: widget.cards,
+      unread: _unreadInk(),
     );
     _generatedTick.value++; // (something may have been made, or made again)
   }
+
+  /// What the line "N handwritten parts not read yet - Read now" is told by: the handwriting of this note that the reader has not
+  /// read, and a way to read it first. Null for a locked note (nothing of it is read in the open).
+  UnreadInk? _unreadInk() => _lockMode != LockMode.none ? null : UnreadInk(count: _reader.unreadCount, readNow: _reader.readNow, changes: _reader.pending);
 
   /// What the AI made of the note: the "Made" tab of the assistant, opened at once.
   void _showMade() {
@@ -394,6 +399,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               _addGenerated(text, target, title: title);
             },
             flashcards: _on(Feature.flashcards),
+            unread: _unreadInk(),
             onKeepCards: widget.cards == null ? null : (cards) => widget.cards!.addAll(widget.noteId, cards),
             showMade: _assistantMade,
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
