@@ -18,12 +18,15 @@ class MarginPrefs {
   /// Only the marks that need a look are shown (an unsure reading, weak recall): "Quiet margin".
   final bool quiet;
 
+  /// A faint band at the edge of each page says how well the weakest thing on it is remembered (off until turned on).
+  final bool band;
+
   /// The kinds ([MarginKind.id]) the person turned off.
   final Set<String> off;
 
-  const MarginPrefs({this.hidden = false, this.lens = false, this.quiet = false, this.off = const {}});
+  const MarginPrefs({this.hidden = false, this.lens = false, this.quiet = false, this.band = false, this.off = const {}});
 
-  MarginPrefs copyWith({bool? hidden, bool? lens, bool? quiet, Set<String>? off}) => MarginPrefs(hidden: hidden ?? this.hidden, lens: lens ?? this.lens, quiet: quiet ?? this.quiet, off: off ?? this.off);
+  MarginPrefs copyWith({bool? hidden, bool? lens, bool? quiet, bool? band, Set<String>? off}) => MarginPrefs(hidden: hidden ?? this.hidden, lens: lens ?? this.lens, quiet: quiet ?? this.quiet, band: band ?? this.band, off: off ?? this.off);
 
   /// Whether marks of [kind] are shown.
   bool shows(String kind) => !hidden && !off.contains(kind);
@@ -40,6 +43,7 @@ class MarginPrefs {
         hidden: m['hidden'] == true,
         lens: m['lens'] == true,
         quiet: m['quiet'] == true,
+        band: m['band'] == true,
         off: {for (final k in (m['off'] as List?) ?? const []) if (k is String) k},
       );
     } catch (_) {
@@ -47,7 +51,7 @@ class MarginPrefs {
     }
   }
 
-  String encode() => jsonEncode({'hidden': hidden, 'lens': lens, 'quiet': quiet, 'off': off.toList()..sort()});
+  String encode() => jsonEncode({'hidden': hidden, 'lens': lens, 'quiet': quiet, if (band) 'band': true, 'off': off.toList()..sort()});
 
   @override
   bool operator ==(Object other) => other is MarginPrefs && other.encode() == encode();

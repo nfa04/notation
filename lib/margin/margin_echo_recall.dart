@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -114,7 +116,7 @@ class EchoMarks implements MarginProvider {
 
 /// The mark of recall: a dot in three shades for how well a page is remembered (from the cards and quiz answers that are about it:
 /// see [MasteryIndex]), with "Practise this" in its popover. A page nothing was ever tried on has none.
-class RecallMarks implements MarginProvider {
+class RecallMarks implements MarginProvider, BandProvider {
   final String noteId;
   final int Function() pageCount;
   final MasteryIndex? Function() index;
@@ -122,6 +124,24 @@ class RecallMarks implements MarginProvider {
 
   /// Goes through the cards that are due on page [page]; null when there are no cards to practise.
   final void Function(int page)? practise;
+
+  static int _level(double r) => r < weakRecall ? 0 : (r < 0.85 ? 1 : 2);
+
+  static String _name(int level) => switch (level) { 0 => tr('Recall: weak'), 1 => tr('Recall: fair'), _ => tr('Recall: strong') };
+
+  @override
+  List<PageBand> bands() {
+    final idx = index();
+    if (idx == null || !idx.hasEvidence(noteId)) return const [];
+    final out = <PageBand>[];
+    final when = now();
+    for (var p = 0; p < pageCount(); p++) {
+      final r = idx.weakestAt([Place(noteId, p)], when);
+      if (r == null) continue;
+      out.add(PageBand(page: p, level: _level(r), label: tr('Page {n}, weakest spot: {percent} % · {recall}', {'n': p + 1, 'percent': (r * 100).round(), 'recall': _name(_level(r))})));
+    }
+    return out;
+  }
 
   RecallMarks({required this.noteId, required this.pageCount, required this.index, required this.practise, DateTime Function()? now}) : now = now ?? DateTime.now;
 
@@ -137,15 +157,15 @@ class RecallMarks implements MarginProvider {
   @override
   List<MarginMark> marks() {
     final idx = index();
-    if (idx == null) return const [];
+    if (idx == null || !idx.hasEvidence(noteId)) return const [];
     final out = <MarginMark>[];
     final when = now();
     for (var p = 0; p < pageCount(); p++) {
       final m = idx.recallAt([Place(noteId, p)], when);
       final r = m.recall;
       if (r == null) continue;
-      final level = r < weakRecall ? 0 : (r < 0.85 ? 1 : 2);
-      final label = switch (level) { 0 => tr('Recall: weak'), 1 => tr('Recall: fair'), _ => tr('Recall: strong') };
+      final level = _level(r);
+      final label = _name(level);
       out.add(MarginMark(
         kind: kind,
         id: 'recall:$p',
@@ -187,6 +207,7 @@ class RecallMarks implements MarginProvider {
   }
 }
 
+/// The dot: told apart by its shape as well as by its colour (weak: a ring, fair: half filled, strong: filled).
 class _RecallDot extends StatelessWidget {
   final int level;
   const _RecallDot(this.level);
@@ -195,6 +216,26 @@ class _RecallDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = switch (level) { 0 => const Color(0xFFC45A00), 1 => scheme.onSurfaceVariant, _ => scheme.onSurface };
-    return DecoratedBox(key: ValueKey('recall-dot-$level'), decoration: BoxDecoration(shape: BoxShape.circle, color: color), child: const SizedBox(width: 10, height: 10));
+    return CustomPaint(key: ValueKey('recall-dot-$level'), size: const Size(10, 10), painter: _RecallDotPainter(level, color));
   }
+}
+
+class _RecallDotPainter extends CustomPainter {
+  final int level;
+  final Color color;
+  const _RecallDotPainter(this.level, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    if (level == 2) {
+      canvas.drawOval(box, Paint()..color = color);
+      return;
+    }
+    canvas.drawOval(box.deflate(1), Paint()..color = color..style = PaintingStyle.stroke..strokeWidth = 2);
+    if (level == 1) canvas.drawArc(box, math.pi / 2, math.pi, true, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_RecallDotPainter old) => old.level != level || old.color != color;
 }

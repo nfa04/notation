@@ -79,8 +79,8 @@ class _MarginOverlayState extends State<MarginOverlay> {
         final model = widget.model;
         if (model.prefs.hidden) return const SizedBox.shrink();
         final snap = widget.snapshot();
-        final marks = model.marks, lens = model.lens;
-        if (marks.isEmpty && lens.isEmpty && !model.canLens) return const SizedBox.shrink();
+        final marks = model.marks, lens = model.lens, bands = model.bands;
+        if (marks.isEmpty && lens.isEmpty && bands.isEmpty && !model.canLens) return const SizedBox.shrink();
         // the first page that is on the screen decides where the column is
         Rect? first;
         for (final page in snap.pages) {
@@ -89,7 +89,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
             first = r;
           }
         }
-        final children = <Widget>[];
+        final children = <Widget>[..._bands(context, snap, bands)];
         if (model.prefs.lens) children.addAll(_lens(context, snap, lens));
         if (first != null) {
           final room = snap.rightLimit - (first.right + 10);
@@ -106,6 +106,32 @@ class _MarginOverlayState extends State<MarginOverlay> {
         return FocusTraversalGroup(child: ClipRect(child: Stack(key: const ValueKey('margin'), clipBehavior: Clip.hardEdge, children: children)));
       },
     );
+  }
+
+  // ---- the bands at the left edge of the pages (outside it where there is room)
+
+  List<Widget> _bands(BuildContext context, MarginSnapshot snap, List<PageBand> bands) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final out = <Widget>[];
+    for (final b in bands) {
+      final r = snap.pageRect(b.page);
+      if (r == null) continue;
+      out.add(Positioned(
+        left: r.left >= 8 ? r.left - 8 : r.left,
+        top: r.top,
+        width: 6,
+        height: r.height,
+        child: IgnorePointer(
+          child: Semantics(
+            key: ValueKey('margin-band-${b.page}'),
+            container: true,
+            label: b.label,
+            child: CustomPaint(painter: RecallBandPainter(b.level, b.level == 0 ? marginWarn : muted.withValues(alpha: b.level == 1 ? 0.6 : 0.4))),
+          ),
+        ),
+      ));
+    }
+    return out;
   }
 
   // ---- the lens
@@ -340,7 +366,9 @@ class _MarginOverlayState extends State<MarginOverlay> {
               child: Center(
                 child: row.marks.length > 1
                     ? Text('${row.marks.length}', style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color))
-                    : one!.icon != null && worst == MarkTone.quiet
+                    : one!.custom != null
+                        ? one.custom!
+                        : one.icon != null && worst == MarkTone.quiet
                         ? Icon(one.icon, size: 12, weight: 300, color: color)
                         : DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: color), child: const SizedBox(width: 10, height: 10)),
               ),
@@ -362,6 +390,29 @@ class _MarginOverlayState extends State<MarginOverlay> {
   }
 }
 
+
+/// The band of a page: told apart by its width and its dashes as well as by its colour (weak: wide, short dashes; fair: long dashes;
+/// strong: a thin unbroken line).
+class RecallBandPainter extends CustomPainter {
+  final int level;
+  final Color color;
+
+  const RecallBandPainter(this.level, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = switch (level) { 0 => 5.0, 1 => 3.0, _ => 2.0 };
+    final (on, off) = switch (level) { 0 => (5.0, 4.0), 1 => (16.0, 6.0), _ => (size.height, 0.0) };
+    final paint = Paint()..color = color;
+    final x = (size.width - width) / 2;
+    for (var y = 0.0; y < size.height; y += on + off) {
+      canvas.drawRect(Rect.fromLTWH(x, y, width, math.min(on, size.height - y)), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(RecallBandPainter old) => old.level != level || old.color != color;
+}
 
 /// A square mark: a hairline box with the content in the middle, and optionally the small orange dot.
 class _Box extends StatelessWidget {
