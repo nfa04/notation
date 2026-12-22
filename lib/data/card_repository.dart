@@ -12,6 +12,7 @@ import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';
+import 'picture_refs.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
 import '../review/study_plan.dart';
@@ -425,6 +426,17 @@ class CardRepository {
     return id;
   }
 
+  /// Says that the card [id] was last got wrong with the writing in the picture [picture]; nothing when there is no such card.
+  Future<void> setInkPicture(String id, String picture) async {
+    final card = (await byIds([id]))[id];
+    if (card == null || card.card.media?[inkMediaKey] == picture) return;
+    final before = card.card.media;
+    // (`rev` goes up over a card that had writing, so that this one wins on the other devices, as with [editCard])
+    final media = {...?before, inkMediaKey: picture, if (before?[inkMediaKey] != null) 'rev': _revOf(card) + 1};
+    await _db.update('review_cards', {'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
+    _changed();
+  }
+
   final _pictures = <String, Uint8List?>{};
 
   /// The picture [id] (null when it is not here: one that has not come from another device yet).
@@ -442,23 +454,24 @@ class CardRepository {
   /// Takes away the pictures nothing shows any more (see [_prunePictures]).
   Future<void> prunePictures() => _prunePictures();
 
-  /// Takes away the pictures no card shows any more, nor a question that a practice exam keeps to make its card again.
+  /// Takes away the pictures nothing names any more (see `picture_refs.dart`).
   Future<void> _prunePictures() async {
-    final pruned = await _prunePicturesRows(_db);
-    for (final sha in pruned.shas) {
-      await BlobColumn.release(_db, ContentStore.shared, sha);
-    }
-    for (final id in pruned.pictures) {
+    for (final id in await prunePicturesIn(_db)) {
       _pictures.remove(id);
     }
   }
 
-  Future<({List<String> shas, List<String> pictures})> _prunePicturesRows(DatabaseExecutor db) async {
-    final used = <String>{
-      for (final r in await db.query('review_cards', columns: ['media'], where: 'kind = ?', whereArgs: [CardKind.region]))
-        if (_media(r['media'])?['picture'] case final String id) id,
-      ...await _examPictures(db),
-    };
+  /// [prunePictures] of [db], for what has no repository of the cards; the answer is the ids of those taken away.
+  static Future<List<String>> prunePicturesIn(Database db) async {
+    final pruned = await _prunePicturesRows(db);
+    for (final sha in pruned.shas) {
+      await BlobColumn.release(db, ContentStore.shared, sha);
+    }
+    return pruned.pictures;
+  }
+
+  static Future<({List<String> shas, List<String> pictures})> _prunePicturesRows(DatabaseExecutor db) async {
+    final used = await referencedPictures(db);
     final shas = <String>[];
     final pictures = <String>[];
     for (final r in await db.query('card_pictures', columns: ['id'])) {
@@ -471,26 +484,6 @@ class CardRepository {
       }
     }
     return (shas: shas, pictures: pictures);
-  }
-
-  /// The pictures of the questions the practice exams keep (see `MockExam.inline`).
-  Future<Set<String>> _examPictures([DatabaseExecutor? within]) async {
-    final db = within ?? _db;
-    final out = <String>{};
-    for (final r in await db.query('settings', columns: ['value'], where: 'substr(key, 1, 10) = ?', whereArgs: ['mock_exam:'])) {
-      try {
-        final exam = jsonDecode(r['value'] as String);
-        final questions = exam is Map ? exam['q'] : null;
-        if (questions is! Map) continue;
-        for (final q in questions.values) {
-          final media = q is Map ? q['m'] : null;
-          if (media is Map && media['picture'] is String) out.add(media['picture'] as String);
-        }
-      } on FormatException {
-        // (a broken line holds nothing)
-      }
-    }
-    return out;
   }
 
   /// The cards of [source] that cover parts of [picture], by the cover each asks for (the picture cards with no cover are left out).

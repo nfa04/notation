@@ -5,12 +5,12 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
 import '../data/content_store.dart';
 import '../data/locked_study.dart';
+import '../data/picture_refs.dart';
 
 /// [base] with the answers of [log] given in their order: where a card stands after them.
 CardSchedule replaySchedule(CardSchedule base, Iterable<(int at, Recall recall)> log, Fsrs fsrs) {
@@ -108,12 +108,11 @@ class CardSync {
   /// The ids of the card pictures here.
   Future<Set<String>> pictureIds() async => {for (final r in await _db.query('card_pictures', columns: ['id'])) r['id'] as String};
 
-  /// The pictures the cards of [deck] show.
-  static Set<String> picturesOf(List<Map<String, Object?>> deck) => {
-        for (final c in deck)
-          if (c['k'] == CardKind.region && c['m'] is String)
-            if (_decode(c['m'] as String)?['picture'] case final String id) id,
-      };
+  /// The pictures something here names that are not here (see `picture_refs.dart`): those of written answers, whose rows came first.
+  Future<Set<String>> missingPictures() async => (await referencedPictures(_db)).difference(await pictureIds());
+
+  /// The pictures the cards of [deck] show (see `picture_refs.dart`).
+  static Set<String> picturesOf(List<Map<String, Object?>> deck) => {for (final c in deck) ...mediaPictures(c['m'])};
 
   static Map? _decode(String json) {
     try {

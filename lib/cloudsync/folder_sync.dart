@@ -892,6 +892,20 @@ class FolderSync {
         taken++;
       }
     }
+    // the pictures of written answers, which the rows of quiz attempts and practice exams taken in above name
+    for (final id in await library.cards.missingPictures()) {
+      if (stop?.call() ?? false) return taken;
+      final pic = theirs.cardPictures[id];
+      if (pic == null) continue;
+      try {
+        final bytes = await folder.read('$dir/${pic.file}');
+        if (bytes != null) await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the picture of an answer', err, st);
+        _problems.add('${tr('Flashcards')}: ${_why(err)}');
+      }
+    }
     taken += await _takeAudio(plan, theirs, dir, stop);
     await library.markAgreed(peer, theirs.manifest);
     return taken;

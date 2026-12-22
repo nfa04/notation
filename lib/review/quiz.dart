@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../ai/cloze.dart';
+import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 
 /// The kinds of questions of a saved quiz.
@@ -128,12 +129,15 @@ class QuizAnswer {
   /// 0 (not at all) to 10 (fully).
   final int score;
 
-  /// What was typed (or chosen, as text).
+  /// What was typed (or chosen, or read of the writing, as text).
   final String answer;
 
-  const QuizAnswer({required this.questionId, required this.correct, int? score, this.answer = ''}) : score = score ?? (correct ? 10 : 0);
+  /// For an answer written by hand: the picture of the writing (see `CardRepository.putPicture`). Older versions do not read it.
+  final String? picture;
 
-  Map<String, Object?> toData() => {'q': questionId, 'correct': correct, 'score': score, if (answer.isNotEmpty) 'answer': answer};
+  const QuizAnswer({required this.questionId, required this.correct, int? score, this.answer = '', this.picture}) : score = score ?? (correct ? 10 : 0);
+
+  Map<String, Object?> toData() => {'q': questionId, 'correct': correct, 'score': score, if (answer.isNotEmpty) 'answer': answer, 'pic': ?picture};
 }
 
 /// One time a quiz was taken to its end. Never changed.
@@ -157,7 +161,8 @@ class QuizAttempt {
         if (answers is List)
           for (final a in answers)
             if (a is Map && a['q'] is String)
-              QuizAnswer(questionId: a['q'] as String, correct: a['correct'] == true, score: a['score'] is num ? (a['score'] as num).toInt() : null, answer: _text(a['answer'])),
+              QuizAnswer(
+                  questionId: a['q'] as String, correct: a['correct'] == true, score: a['score'] is num ? (a['score'] as num).toInt() : null, answer: _text(a['answer']), picture: a['pic'] is String ? a['pic'] as String : null),
       ],
     );
   }
@@ -244,7 +249,11 @@ class QuizRepository {
   Future<void> rename(String quizId, String name) => store.update(quizId, {'name': name});
   Future<void> setCourse(String quizId, String? courseId) => store.update(quizId, {'course': courseId});
   Future<void> setWrongToCards(String quizId, bool on) => store.update(quizId, {'wrongToCards': on});
-  Future<void> delete(String quizId) => store.removeGroup(LearningRepository.quizGroup(quizId));
+  Future<void> delete(String quizId) async {
+    await store.removeGroup(LearningRepository.quizGroup(quizId));
+    // (the pictures of the written answers of its attempts)
+    await CardRepository.prunePicturesIn(store.database);
+  }
 
   /// Adds [q] as the last question. Throws [ArgumentError] when it is too large to keep.
   Future<QuizItem> addQuestion(String quizId, QuizItem q) async {
@@ -301,7 +310,7 @@ class QuizRepository {
     Map<String, Object?> data(int length) => {
           'at': attempt.at.millisecondsSinceEpoch,
           'answers': [
-            for (final a in attempt.answers) QuizAnswer(questionId: a.questionId, correct: a.correct, score: a.score, answer: a.answer.substring(0, math.min(a.answer.length, length))).toData(),
+            for (final a in attempt.answers) QuizAnswer(questionId: a.questionId, correct: a.correct, score: a.score, answer: a.answer.substring(0, math.min(a.answer.length, length)), picture: a.picture).toData(),
           ],
         };
     var kept = data(500);

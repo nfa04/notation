@@ -18,6 +18,8 @@ import 'sync_keys.dart';
 import 'sync_library.dart';
 import 'audio_sync.dart';
 import 'card_sync.dart';
+import '../data/picture_refs.dart';
+import '../review/mock_exam.dart' show MockExamRepository;
 import 'device_trust.dart';
 import 'blob_exchange.dart';
 
@@ -507,20 +509,30 @@ class SyncSession {
           });
         }
       }
+      // (the pictures go with what names them: cards, the answers of quiz attempts, practice exams. An older device reads them only of
+      // cards and leaves the rest of the message alone)
+      final theyHave = {...?theirs.cardPictures};
+      Future<Map<String, Object?>> picturesFor(Iterable<String> ids) async {
+        final pictures = <String, Object?>{};
+        if (mine.cards == null) return pictures;
+        for (final id in {...ids}.difference(theyHave)) {
+          final p = await library.cards.picture(id);
+          if (p != null) pictures[id] = {'png': base64.encode(p.png), 'w': p.width, 'h': p.height};
+          theyHave.add(id);
+        }
+        return pictures;
+      }
+
       for (final k in wantSettings) {
         final v = await library.settingValue(k);
-        if (v != null) await _send({'t': 'setting', 's': v.toJson()});
+        if (v == null) continue;
+        final pictures = k.startsWith(MockExamRepository.keyPrefix) ? await picturesFor(examPictures(v.value)) : const <String, Object?>{};
+        await _send({'t': 'setting', 's': v.toJson(), if (pictures.isNotEmpty) 'pics': pictures});
       }
       if (want['cards'] is List && mine.cards != null) {
-        final theyHave = {...?theirs.cardPictures};
         for (final source in [for (final s in want['cards'] as List) if (s is String) s]) {
           final deck = await library.cards.deck(source);
-          final pictures = <String, Object?>{};
-          for (final id in CardSync.picturesOf(deck).difference(theyHave)) {
-            final p = await library.cards.picture(id);
-            if (p != null) pictures[id] = {'png': base64.encode(p.png), 'w': p.width, 'h': p.height};
-            theyHave.add(id);
-          }
+          final pictures = await picturesFor(CardSync.picturesOf(deck));
           await _send({'t': 'cards', 'src': source, 'deck': deck, 'pics': pictures});
         }
       }
@@ -531,13 +543,25 @@ class SyncSession {
       }
       if (want['learn'] is List && mine.learn != null && theirs.learn != null) {
         for (final grp in [for (final g in want['learn'] as List) if (g is String) g]) {
-          await _send({'t': 'learn', 'grp': grp, 'rows': await library.learning.rows(grp)});
+          final rows = await library.learning.rows(grp);
+          final pictures = await picturesFor([for (final r in rows) ...answerPictures(r['data'])]);
+          await _send({'t': 'learn', 'grp': grp, 'rows': rows, if (pictures.isNotEmpty) 'pics': pictures});
         }
       }
       if (want['audio'] is Map && mine.audio != null) await _giveAudio((want['audio'] as Map).cast<Object?, Object?>());
       await _send({'t': 'end'});
 
       // taking
+      Future<void> takePictures(Object? pics) async {
+        if (pics is! Map) return;
+        for (final e in pics.entries) {
+          final p = e.value;
+          if (e.key is String && p is Map && p['png'] is String && p['w'] is int && p['h'] is int) {
+            await library.cards.applyPicture(e.key as String, base64.decode(p['png'] as String), p['w'] as int, p['h'] as int);
+          }
+        }
+      }
+
       var taken = 0;
       final expected = plan.folders.length + plan.notes.length + plan.settings.length +
           plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.learnGroups.length + plan.audioNotes.length;
@@ -571,17 +595,13 @@ class SyncSession {
           }
         } else if (t == 'cards') {
           if (m['src'] is String && m['deck'] is List) {
-            for (final e in ((m['pics'] as Map?) ?? const {}).entries) {
-              final p = e.value;
-              if (e.key is String && p is Map && p['png'] is String && p['w'] is int && p['h'] is int) {
-                await library.cards.applyPicture(e.key as String, base64.decode(p['png'] as String), p['w'] as int, p['h'] as int);
-              }
-            }
+            await takePictures(m['pics']);
             await library.cards.applyDeck(m['src'] as String, m['deck'] as List);
           }
         } else if (t == 'mastery') {
           if (m['note'] is String && m['rows'] is List) await library.mastery.applyRows(m['note'] as String, m['rows'] as List);
         } else if (t == 'learn') {
+          await takePictures(m['pics']);
           if (m['grp'] is String && m['rows'] is List) await library.learning.applyRows(m['grp'] as String, m['rows'] as List);
         } else if (t == 'audio') {
           if (m['note'] is String && m['meta'] is Map && !lazyNotes) await _audioIn.meta(m['note'] as String, m['meta']);
@@ -590,6 +610,7 @@ class SyncSession {
           if (m['note'] is String && m['id'] is String && d is String && !lazyNotes) await _audioIn.piece(m['note'] as String, m['id'] as String, Uint8List.fromList(base64.decode(d)), last: m['last'] == true);
           continue;
         } else if (t == 'setting') {
+          await takePictures(m['pics']);
           await library.applySetting(SyncSettingValue.fromJson(m['s'] as Map));
         } else {
           throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));

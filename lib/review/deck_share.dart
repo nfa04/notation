@@ -10,6 +10,7 @@ import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/card_sync.dart';
+import '../data/picture_refs.dart';
 
 /// A deck of flashcards as it is shared with other people: what the cards say (front, back, kind, occlusion regions and their
 /// pictures), never how well anyone knows them. A person's schedule (FSRS state), their answers and their mastery stay on their own
@@ -238,7 +239,8 @@ class DeckShare {
           'b': r['back'],
           'k': r['kind'] ?? CardKind.basic,
           if (r['page'] is int) 'p': r['page'],
-          if (r['media'] is String) 'm': r['media'],
+          // (what the person wrote when they got a card wrong is theirs and is not given away with the deck)
+          if (r['media'] is String) 'm': _withoutInk(r['media'] as String),
         },
     ];
     final name = await _nameOf(group);
@@ -393,4 +395,15 @@ class DeckShare {
     cardsChangedElsewhere();
     return copy;
   }
+}
+
+/// The media of a card as it is given to others: without the picture of what the person wrote (see `picture_refs.dart`).
+String _withoutInk(String media) {
+  try {
+    final m = jsonDecode(media);
+    if (m is Map && m.containsKey(inkMediaKey)) return jsonEncode({...m}..remove(inkMediaKey));
+  } on FormatException {
+    // (as it is: it names no picture)
+  }
+  return media;
 }
