@@ -8,6 +8,7 @@ import '../data/card_repository.dart';
 import '../data/settings_repository.dart';
 import '../features/feature.dart';
 import '../ink/pad_reading.dart';
+import '../ink/pad_strokes.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/paper_tokens.dart';
@@ -21,6 +22,13 @@ PadReader padReaderOf(BuildContext context) {
   bool on(Feature f) => app?.features?.on(f) ?? true;
   return PadReader(text: ai && on(Feature.handwriting) ? app?.handwriting : null, math: ai && on(Feature.checkMaths) ? app?.math : null);
 }
+
+/// The writing on [pads] as the picture that is kept with an answer; null: nothing was written.
+Future<PadPicture?> pictureOfAnswers(BuildContext context, List<PadAnswer> pads) =>
+    padPicture(stackedWriting([for (final p in pads) p.ink.strokes]), sensitivity: AppScope.maybeOf(context)?.stylus?.effectiveSensitivity ?? 0.6);
+
+/// What [pads] say, the ones that say nothing left out.
+String textOfAnswers(List<PadAnswer> pads) => [for (final p in pads) p.text.trim()].where((t) => t.isNotEmpty).join(', ');
 
 /// Whether an answer is typed or written on a pad.
 class TypeWriteSwitch extends StatelessWidget {
@@ -119,6 +127,7 @@ class _WrittenAnswerState extends State<WrittenAnswer> {
     }
     final revision = answer.ink.revision;
     if (_fieldOf != revision) _editing = false;
+    if (!widget.editable && answer.text.isEmpty) return const SizedBox.shrink();
     final field = widget.editable && (answer.failed || _editing || answer.text.isEmpty);
     if (field) {
       if (_fieldOf != revision) {

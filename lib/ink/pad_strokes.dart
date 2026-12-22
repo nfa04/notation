@@ -82,6 +82,23 @@ class PadStrokes extends ChangeNotifier {
   }
 }
 
+/// The writing of several pads as one, each under the one before.
+List<DrawingStroke> stackedWriting(Iterable<List<DrawingStroke>> pads) {
+  final out = <DrawingStroke>[];
+  var top = 0.0;
+  for (final strokes in pads) {
+    if (strokes.isEmpty) continue;
+    var box = strokes.first.points.box;
+    for (final s in strokes.skip(1)) {
+      box = box.expandToInclude(s.points.box);
+    }
+    final by = ui.Offset(0, top - box.top);
+    out.addAll([for (final s in strokes) DrawingStroke(color: s.color, width: s.width, points: [for (final p in s.points) p + by], pressures: s.pressures == null ? null : [...s.pressures!], brush: s.brush)]);
+    top += box.height + 24;
+  }
+  return out;
+}
+
 /// A picture of writing: a PNG and its size in pixels.
 typedef PadPicture = ({Uint8List png, int width, int height});
 

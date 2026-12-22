@@ -419,20 +419,26 @@ class CardRepository {
   }
 
   /// Keeps the picture [png] ([width] x [height] pixels) of a card; the answer is its id (the same picture is kept once).
-  Future<String> putPicture(Uint8List png, {required int width, required int height}) async {
-    final id = sha1.convert(png).toString();
-    await _db.insert('card_pictures', {'id': id, ...await BlobColumn.cardPicture.pack(ContentStore.shared, png), 'width': width, 'height': height},
+  Future<String> putPicture(Uint8List png, {required int width, required int height}) => putPictureIn(_db, png, width: width, height: height);
+
+  /// [putPicture] into [db], for what has no repository of the cards.
+  static Future<String> putPictureIn(DatabaseExecutor db, Uint8List png, {required int width, required int height}) async {
+    final id = pictureId(png);
+    await db.insert('card_pictures', {'id': id, ...await BlobColumn.cardPicture.pack(ContentStore.shared, png), 'width': width, 'height': height},
         conflictAlgorithm: ConflictAlgorithm.ignore);
     return id;
   }
+
+  /// The id the picture [png] is kept under.
+  static String pictureId(Uint8List png) => sha1.convert(png).toString();
 
   /// Says that the card [id] was last got wrong with the writing in the picture [picture]; nothing when there is no such card.
   Future<void> setInkPicture(String id, String picture) async {
     final card = (await byIds([id]))[id];
     if (card == null || card.card.media?[inkMediaKey] == picture) return;
     final before = card.card.media;
-    // (`rev` goes up over a card that had writing, so that this one wins on the other devices, as with [editCard])
-    final media = {...?before, inkMediaKey: picture, if (before?[inkMediaKey] != null) 'rev': _revOf(card) + 1};
+    // (`rev` goes up so that the card with the writing wins on the other devices, as with [editCard])
+    final media = {...?before, inkMediaKey: picture, 'rev': _revOf(card) + 1};
     await _db.update('review_cards', {'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
     _changed();
   }
