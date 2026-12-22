@@ -812,7 +812,7 @@ const String _indexNoteVersions = 'CREATE INDEX idx_note_versions_note ON note_v
 /// Earlier states of notes (see `NoteHistory`). The note itself is in a file of the app's storage ([file]); the
 /// PDF and the pictures it refers to are kept once, by their checksum ([blobs], comma-separated).
 const String _createNoteVersions = '''
-  CREATE TABLE note_versions (
+  CREATE TABLE IF NOT EXISTS note_versions (
     id          TEXT PRIMARY KEY,
     note_id     TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     created_at  INTEGER NOT NULL,
@@ -1127,6 +1127,8 @@ const List<String> _noteLinkIndexes = [
 const Map<int, List<String>> migrations = {
   // the versions of a note are a graph: each names what it was made from, and there are tags and stashes
   85: [
+    // (the tables are made first if a database somehow lacks them: then they have the columns already and adding them is skipped)
+    _createNoteVersions,
     _createNoteBranches,
     'ALTER TABLE note_versions ADD COLUMN parent TEXT',
     'ALTER TABLE note_versions ADD COLUMN merge_parent TEXT',
