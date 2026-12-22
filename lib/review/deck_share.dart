@@ -426,7 +426,9 @@ bool _sameMedia(Object? here, Object? published) {
 
 /// The published media with the picture of what the person wrote kept on it.
 Object? _withInkOf(Object? here, Object? published) {
-  final ink = mediaPictures(here).isEmpty || here is! String ? null : (jsonDecode(here) as Map)[inkMediaKey];
-  if (ink == null) return published;
-  return jsonEncode({if (published is String) ...jsonDecode(published) as Map, inkMediaKey: ink});
+  if (here is! String || !here.contains('"$inkMediaKey"')) return published;
+  final was = jsonDecode(here) as Map;
+  if (was[inkMediaKey] == null) return published;
+  // (the count of changes goes on from the one here, so that the new text wins over the old on the person's other devices)
+  return jsonEncode({if (published is String) ...jsonDecode(published) as Map, inkMediaKey: was[inkMediaKey], 'rev': ((was['rev'] as num?)?.toInt() ?? 0) + 1});
 }

@@ -392,7 +392,7 @@ class SyncSession {
       // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
       // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
       try {
-        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1});
+        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1});
       } catch (_) {
         // (a device that does not sync its notes now has answered and closed the line already)
         await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
@@ -548,13 +548,22 @@ class SyncSession {
           await _send({'t': 'learn', 'grp': grp, 'rows': rows, if (pictures.isNotEmpty) 'pics': pictures});
         }
       }
+      // (pictures that rows both have name, and the other does not hold: no row differs, so nothing else would bring them. They go as
+      // `learn` with no rows, to a device that says it reads that; it takes only those it names itself)
+      if (devices['inkPics'] == 1 && mine.cards != null && theirs.learn != null) {
+        final lacking = await picturesFor(await referencedPictures(library.database));
+        if (lacking.isNotEmpty) await _send({'t': 'learn', 'pics': lacking});
+      }
       if (want['audio'] is Map && mine.audio != null) await _giveAudio((want['audio'] as Map).cast<Object?, Object?>());
       await _send({'t': 'end'});
 
       // taking
+      // (after the rows that came with them, and only what something here names: nothing made from a note that is put away here is
+      // stored, as its rows were not taken either)
       Future<void> takePictures(Object? pics) async {
-        if (pics is! Map) return;
-        for (final e in pics.entries) {
+        if (pics is! Map || pics.isEmpty) return;
+        final wanted = await library.cards.missingPictures();
+        for (final e in pics.entries.where((e) => wanted.contains(e.key))) {
           final p = e.value;
           if (e.key is String && p is Map && p['png'] is String && p['w'] is int && p['h'] is int) {
             await library.cards.applyPicture(e.key as String, base64.decode(p['png'] as String), p['w'] as int, p['h'] as int);
@@ -595,14 +604,15 @@ class SyncSession {
           }
         } else if (t == 'cards') {
           if (m['src'] is String && m['deck'] is List) {
-            await takePictures(m['pics']);
             await library.cards.applyDeck(m['src'] as String, m['deck'] as List);
+            await takePictures(m['pics']);
           }
         } else if (t == 'mastery') {
           if (m['note'] is String && m['rows'] is List) await library.mastery.applyRows(m['note'] as String, m['rows'] as List);
         } else if (t == 'learn') {
-          await takePictures(m['pics']);
           if (m['grp'] is String && m['rows'] is List) await library.learning.applyRows(m['grp'] as String, m['rows'] as List);
+          await takePictures(m['pics']);
+          if (m['rows'] == null) continue; // (pictures alone: nothing counts as changed)
         } else if (t == 'audio') {
           if (m['note'] is String && m['meta'] is Map && !lazyNotes) await _audioIn.meta(m['note'] as String, m['meta']);
         } else if (t == 'audiofile') {
@@ -610,8 +620,8 @@ class SyncSession {
           if (m['note'] is String && m['id'] is String && d is String && !lazyNotes) await _audioIn.piece(m['note'] as String, m['id'] as String, Uint8List.fromList(base64.decode(d)), last: m['last'] == true);
           continue;
         } else if (t == 'setting') {
-          await takePictures(m['pics']);
           await library.applySetting(SyncSettingValue.fromJson(m['s'] as Map));
+          await takePictures(m['pics']);
         } else {
           throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
         }
