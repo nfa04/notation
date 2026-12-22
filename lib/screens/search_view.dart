@@ -118,13 +118,21 @@ class _SearchViewState extends State<SearchView> {
   /// moment they were found at.
   final List<SpokenPassage> _moments = [];
   final Map<String, int> _momentIndex = {};
-  List<SearchSource> _spoken = const [];
+  Future<List<SearchSource>>? _spoken;
   bool _spokenStale = true;
 
-  Future<List<SearchSource>> _spokenSources() async {
+  Future<List<SearchSource>> _spokenSources() {
     final audio = AudioRepository.of(widget.repository.database);
-    if (audio == null || !_spokenStale) return _spoken;
-    _spokenStale = false;
+    if (audio == null) return Future.value(const []);
+    // (the reading itself is kept: a search typed while it goes on waits for it too)
+    if (_spokenStale || _spoken == null) {
+      _spokenStale = false;
+      _spoken = _readSpoken(audio);
+    }
+    return _spoken!;
+  }
+
+  Future<List<SearchSource>> _readSpoken(AudioRepository audio) async {
     final out = <SearchSource>[];
     for (final p in await audio.spokenOfAll()) {
       final i = _momentIndex.putIfAbsent('${p.noteId}|${p.audioId}|${p.startMs}|${p.text}', () {
@@ -133,7 +141,7 @@ class _SearchViewState extends State<SearchView> {
       });
       out.add(SearchSource(p.noteId, SearchPlace.spoken, p.text, page: i));
     }
-    return _spoken = out;
+    return out;
   }
 
   /// The passage a hit in what was said is in (null for any other hit).
