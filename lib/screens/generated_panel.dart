@@ -76,7 +76,8 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
     final token = ++_reading;
     final rows = await widget.store.of(widget.noteId);
     final list = <({NoteAiRow row, bool stale})>[];
-    for (final r in rows) {
+    // (the records of where text of the note came from are no items: looking at whether each is out of date would read its sources)
+    for (final r in rows.where((r) => r.kind != NoteAiRow.originKind)) {
       var stale = false;
       try {
         stale = await widget.noteAi?.isStale(r) ?? false;
