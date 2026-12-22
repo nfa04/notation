@@ -12,6 +12,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/selection_actions.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/fake_model.dart';
+import 'close_editor.dart';
 
 class _Reader extends InkRecognizer {
   @override
@@ -192,6 +193,7 @@ void main() {
       expect(model.prompts.first.user, contains('What is this?'));
       expect(find.byKey(const ValueKey('assistant-quote')), findsNothing, reason: 'it was sent with the question');
       expect(find.byKey(const ValueKey('assistant-question-quote-0')), findsOneWidget);
+      await closeEditor(tester); // (the stroke is handwriting: what was read of it is saved as the editor closes)
     });
 
     testWidgets('a selected text box has the same shared actions, in the same order', (tester) async {

@@ -153,8 +153,8 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
             e = a.end;
           } else if (p <= a.start && q >= a.end) {
             continue; // all of it was replaced or taken out
-          } else if (inserted > 0 && !_keepsWord(old, a, p, q)) {
-            continue; // replaced all but a letter or a full stop that the old text and the new one happen to share
+          } else if (inserted > 0 && (math.min(q, a.end) - math.max(p, a.start)) * 2 > a.end - a.start && !_keepsWord(old, a, p, q)) {
+            continue; // most of it was replaced, and what the old text and the new one happen to share is no word of it
           } else if (p >= a.start && q <= a.end) {
             s = a.start;
             e = a.end + delta;
