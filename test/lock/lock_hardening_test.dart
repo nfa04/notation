@@ -4,8 +4,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/database_schema.dart';
+import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/lock_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
@@ -13,6 +16,7 @@ import 'package:notes/lock/lock_crypto.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
+import 'package:notes/review/quiz.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../support/temp_dir.dart';
 
@@ -407,6 +411,46 @@ void main() {
       expect(copy.existsSync(), isFalse);
       expect((await upgraded.query('settings', where: "key = 'upgrade_copy_first_run'")), isEmpty);
       await upgraded.close();
+    });
+
+    test('of version 85 (cards, but no record of what they cite) keeps nothing of the study content of an open locked note', () async {
+      final path = '${db.path}/n.db';
+      final old = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(version: 85, onCreate: (d, _) async {
+        for (final sql in createStatements) {
+          await d.execute(sql);
+        }
+      }));
+      final r = NoteRepository(old);
+      final id = await r.createNote(title: 'zebrafinch title');
+      final cards = CardRepository(old);
+      await cards.insertNew(id, const [Flashcard('zebrafinch front', 'zebrafinch back')], now: DateTime(2026));
+      final quizzes = QuizRepository(LearningRepository(old));
+      await quizzes.create(name: 'zebrafinch quiz', questions: [QuizItem(type: QuizType.free, prompt: 'zebrafinch prompt', answer: 'zebrafinch answer', noteId: id)]);
+      await r.settings.set('mock_exam:e1', jsonEncode({'id': 'e1', 'title': 'Exam', 'min': 10, 'cards': ['m1'], 'answers': {'m1': 'zebrafinch typed'}, 'q': {'m1': {'src': id, 'f': 'zebrafinch exam', 'b': 'b', 'k': 'basic'}}}));
+      final service = NoteLockService(r, NoteFileService(r, supportDirectory: () async => dir), deviceAuth: _Device(), vault: _Vault(), iterations: 1000);
+      await service.lockWithPasscode(id, '1234'); // (open: the content is in the database)
+      // as version 85 had it: no table of what is cited, and no triggers on the tables it is about
+      for (final t in ['ai_gone', 'card_gone', 'item_gone', 'item_removed']) {
+        await old.execute('DROP TRIGGER cited_places_$t');
+      }
+      await old.execute('DROP TABLE cited_places');
+      await old.close();
+
+      final upgraded = await AppDatabase.open(path: path);
+      addTearDown(upgraded.close);
+      final copy = File('$path.before-upgrade');
+      expect(copy.existsSync(), isTrue, reason: 'a copy that could not be cleaned is removed');
+      expect(holds(copy.readAsBytesSync(), 'zebrafinch'), isFalse);
+      final inCopy = await databaseFactory.openDatabase(copy.path, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+      addTearDown(inCopy.close);
+      for (final t in await inCopy.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")) {
+        for (final row in await inCopy.query(t['name'] as String)) {
+          expect([for (final v in row.values) v is Uint8List ? latin1.decode(v) : '$v'].join('|'), isNot(contains('zebrafinch')), reason: '${t['name']}');
+        }
+      }
+      expect(await inCopy.query('review_cards'), isEmpty);
+      // the database itself keeps them
+      expect(await upgraded.query('review_cards'), hasLength(1));
     });
   });
 }
