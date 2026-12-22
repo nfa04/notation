@@ -52,7 +52,8 @@ extension _EditorCardOffer on _FixedPageNoteEditorState {
         out.addAll([for (final w in worthyTyped(withoutParagraphFormats(text.substring(b.start, b.end)))) CardCandidate(w, _documentAt!)]);
       }
     }
-    return out..sort((a, b) => a.page != b.page ? a.page.compareTo(b.page) : (a.bounds?.top ?? 0).compareTo(b.bounds?.top ?? 0));
+    mergeSort(out, compare: (a, b) => a.page != b.page ? a.page.compareTo(b.page) : (a.bounds?.top ?? 0).compareTo(b.bounds?.top ?? 0)); // (stable)
+    return out;
   }
 
   /// The cards of the note, the strokes cards were made from, and the blocks put away; null for a locked note.
