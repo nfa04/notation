@@ -80,6 +80,7 @@ import '../citations/source.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/chat_scope.dart';
+import '../ai/cite_places.dart';
 import '../ai/citations.dart' show citedInk, handwritingMark, quoteQuery;
 import '../ai/document_index.dart';
 import '../ai/flashcards.dart' show Flashcard, RegionCard, clozeCards;

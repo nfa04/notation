@@ -6,6 +6,7 @@ import '../data/note_repository.dart';
 import '../automations/note_sorter.dart';
 import '../l10n/language.dart';
 import 'ai_prompt.dart';
+import 'cite_places.dart';
 import '../data/learning_repository.dart';
 import 'ai_service.dart';
 import 'document_index.dart';
@@ -135,6 +136,7 @@ class NoteAi {
       sourceHash: hash,
       model: provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id,
       createdAt: laterThan(before?.createdAt),
+      cites: await citedPlacesOf(_notes, noteId, text),
     );
     // (over a text of the person's the new one is an edit too, or the other devices would keep theirs)
     if (before != null && before.byHand) {
@@ -176,7 +178,10 @@ class NoteAi {
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
     final model = provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id;
     final now = DateTime.now();
-    final cites = [for (final id in used) CitedPlace(id)];
+    final cites = <CitedPlace>[];
+    for (final id in used) {
+      cites.addAll(await citedPlacesOf(_notes, id, text));
+    }
     if (course != null) {
       await LearningRepository(_notes.database).put('${LearningRepository.courseMadePrefix}$course', 'made', {
         'kind': kind.id,

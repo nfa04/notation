@@ -490,7 +490,10 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// which goes with the note (also in its file) and shows in the "Made by the AI" panel.
   Future<void> _keepWithNote(String text, String? title) async {
     final kept = title == null || title.trim().isEmpty ? text : '${title.trim()}\n\n$text';
-    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now()));
+    // (an answer of the assistant cites what it named; anything else, the handwriting it takes its words from)
+    final answer = _assistant?.messages.where((m) => !m.fromUser && m.text.trim() == text).lastOrNull;
+    final cites = await citedPlacesOf(widget.repository, widget.noteId, text, sources: answer?.check?.sources ?? const []);
+    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
     await _adoptStamp();
     _generatedTick.value++;
     if (!mounted) return;

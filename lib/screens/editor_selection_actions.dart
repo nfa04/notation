@@ -121,7 +121,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     final messenger = ScaffoldMessenger.of(context);
     final made = await writeQuestion(context, cards, draft: Flashcard('', r.quote, page: r.page));
     if (made == null || made.isEmpty || !mounted) return;
-    final added = await cards.addAll(widget.noteId, made);
+    final added = await cards.addAll(widget.noteId, made, anchor: (r.strokeIds.toList()..sort()).join(','));
     if (!mounted) return;
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
