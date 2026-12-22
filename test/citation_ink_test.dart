@@ -4,6 +4,7 @@ import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/citations.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/ink/ink_clusters.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/navigation_requests.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
@@ -11,6 +12,7 @@ import 'package:notes/search/search_query.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
+import 'ink_prefetch_test.dart' show FakeReader, word;
 import 'support/fake_model.dart';
 
 const _area = Rect.fromLTRB(150, 300, 450, 320);
@@ -59,5 +61,41 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(outline, findsNothing);
     await closeEditor(tester);
+  });
+
+  testWidgets('Edit in "What the AI read" asks what the writing says and keeps it as a correction', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      repo = NoteRepository(db);
+      await repo.settings.set('index_handwriting', '1');
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      final strokes = word('a', 100, 100);
+      note.strokes[0] = strokes;
+      await repo.saveNote(note);
+      final bounds = clusterStrokes(0, strokes).single.bounds;
+      await repo.text.saveInkText(id, [InkText(key: InkCluster.keyOf(strokes), page: 0, text: 'lambda is two', bounds: bounds)], {InkCluster.keyOf(strokes)});
+    });
+    final nav = NavigationRequests();
+    addTearDown(nav.dispose);
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, handwriting: FakeReader((s) => 'lambda is two'), ai: AiService(providers: [FakeModel()]))));
+    await settleEditor(tester);
+
+    nav.showCitation(id, 0, 'lambda is two', correct: true);
+    await letRead(tester, 6000);
+    final field = find.byKey(const ValueKey('ink-correct-field'));
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'lambda is three');
+    await tester.tap(find.byKey(const ValueKey('ink-correct-save')));
+    await letRead(tester, 3000);
+    await closeEditor(tester);
+    final kept = (await tester.runAsync(() => repo.text.inkTexts(id)))!;
+    expect((kept.single.text, kept.single.corrected), ('lambda is three', true));
+    expect(kept.single.correctedAt, greaterThan(0));
   });
 }

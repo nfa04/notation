@@ -1,0 +1,140 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_prompt.dart';
+import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/chat_scope.dart';
+import 'package:notes/ai/note_ai.dart';
+import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/automations/note_sorter.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/models/canvas_models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'note_sorting_test.dart' show FakeEmbedder;
+import 'support/fake_model.dart';
+import 'support/temp_dir.dart';
+
+/// Everything a prompt sends to the provider.
+String _sent(AiPrompt p) => '${p.system}\n${p.user}\n${p.history.map((t) => t.text).join('\n')}';
+
+void main() {
+  setUpAll(AppDatabase.initFfi);
+
+  late Directory dir;
+  late Database db;
+  late NoteRepository repo;
+  late NoteKnowledge knowledge;
+  late String folder, biology, law;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('scope');
+    db = await AppDatabase.open(path: '${dir.path}/notes.db');
+    repo = NoteRepository(db);
+    final embedder = FakeEmbedder();
+    knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => false), ready: () => false);
+    Future<String> make(String title, String text) async {
+      final id = await repo.createNote(title: title);
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: title, position: const Offset(10, 10), initialText: text)];
+      await repo.saveNote(n);
+      return id;
+    }
+
+    folder = await repo.createFolder('Science');
+    biology = await make('Biology', 'Mitochondria make the energy of a cell.');
+    law = await make('Contract law', 'A cell of a prison needs no consideration energy.');
+    await repo.moveNote(biology, folder);
+  });
+  tearDown(() async {
+    await db.close();
+    await deleteTree(dir);
+  });
+
+  AssistantChat chat(FakeModel model, {String? Function()? load, void Function(String?)? save}) => AssistantChat(
+        ai: AiService(providers: [model]),
+        knowledge: knowledge,
+        scoping: ScopeSource(repo, knowledge, const ScopeItem(ScopeKind.all)),
+        loadChat: load == null ? null : () async => load(),
+        saveChat: save == null ? null : (json) async => save(json),
+      );
+
+  ChatScope scienceOnly() => ChatScope([const ScopeItem(ScopeKind.all, on: false), ScopeItem(ScopeKind.folder, id: folder, title: 'Science')]);
+
+  test('the sources limit what the provider is sent, also in what was said before', () async {
+    final model = FakeModel()..respond = (_) => 'SECRETANSWER about both.';
+    final c = chat(model);
+    addTearDown(c.dispose);
+    await c.ask('What is said about the energy of a cell?');
+    expect(_sent(model.prompts.last), allOf(contains('Mitochondria'), contains('prison')));
+
+    c.scope = scienceOnly();
+    await c.ask('Where is the energy of a cell mentioned?');
+    expect(_sent(model.prompts.last), contains('Mitochondria'));
+    expect(_sent(model.prompts.last), isNot(contains('prison')));
+    // (the first answer drew on a note that is no source now)
+    expect(_sent(model.prompts.last), isNot(contains('SECRETANSWER')));
+  });
+
+  test('a locked note never contributes', () async {
+    await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [law]);
+    expect(await const ChatScope([ScopeItem(ScopeKind.all)]).notes(repo), {biology});
+    expect(await ChatScope([ScopeItem(ScopeKind.note, id: law)]).notes(repo), isEmpty);
+    final model = FakeModel('ok');
+    final c = chat(model);
+    addTearDown(c.dispose);
+    await c.ask('What is said about the energy of a cell?');
+    expect(_sent(model.prompts.last), isNot(contains('prison')));
+  });
+
+  test('the sources are kept with the conversation, and one kept without them loads', () async {
+    String? kept;
+    final first = chat(FakeModel('ok'), load: () => kept, save: (json) => kept = json);
+    addTearDown(first.dispose);
+    await first.ask('What is said about the energy of a cell?');
+    expect(jsonDecode(kept!), isA<List>(), reason: 'as it always was while the sources are not changed');
+
+    first.scope = scienceOnly();
+    final again = chat(FakeModel('ok'), load: () => kept, save: (json) => kept = json);
+    addTearDown(again.dispose);
+    await again.restoreChat();
+    expect(again.scope!.sameAs(scienceOnly()), isTrue);
+    expect(again.messages, hasLength(2));
+    again.clear();
+    expect((jsonDecode(kept!) as Map)['m'], isEmpty, reason: 'a new conversation keeps the sources');
+
+    final old = chat(FakeModel('ok'), load: () => jsonEncode([{'u': true, 't': 'q'}, {'u': false, 't': 'a'}]));
+    addTearDown(old.dispose);
+    await old.restoreChat();
+    expect(old.messages, hasLength(2));
+    expect(old.scope!.sameAs(const ChatScope([ScopeItem(ScopeKind.all)])), isTrue);
+  });
+
+  test('what is made from a course is kept with it, lists its sources and is not shown once one is locked', () async {
+    final noteAi = NoteAi(repo, AiService(providers: [FakeModel('A summary of the cell.')]));
+    await noteAi.makeFromSources(NoteAiKind.summary, await scienceOnly().notes(repo), course: folder);
+    final made = (await noteAi.madeFromSources(course: folder)).single;
+    expect((made.content, made.sources), ('A summary of the cell.', {biology: 'Biology'}));
+    expect((await repo.cited.citing(biology)).single.madeKind, 'course');
+
+    await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [biology]);
+    expect(await noteAi.madeFromSources(course: folder), isEmpty);
+    await db.update('notes', {'lock_mode': 0}, where: 'id = ?', whereArgs: [biology]);
+
+    final back = await noteAi.removeMade(made);
+    expect(await repo.cited.citing(biology), isEmpty);
+    await back();
+    expect(await repo.cited.citing(biology), hasLength(1));
+  });
+
+  test('what is made from several notes and kept with a note leaves its own summary alone', () async {
+    final noteAi = NoteAi(repo, AiService(providers: [FakeModel('Both notes.')]));
+    await noteAi.makeFromSources(NoteAiKind.studyGuide, {biology, law}, noteId: biology);
+    expect(await noteAi.saved(biology, NoteAiKind.studyGuide), isNull);
+    expect((await noteAi.madeFromSources(noteId: biology)).single.sources.keys, unorderedEquals([biology, law]));
+    expect((await repo.cited.citing(law)).single.madeKind, 'ai');
+  });
+}
