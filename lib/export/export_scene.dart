@@ -8,6 +8,7 @@ import '../citations/citation_document.dart';
 import '../data/note_pdfs.dart';
 import '../editor/text_box_editing.dart';
 import '../markdown/live_markdown.dart';
+import '../ink/ink_looks.dart';
 import '../models/canvas_models.dart';
 import '../models/canvas_view.dart';
 import '../models/image_item.dart';
@@ -52,10 +53,16 @@ class ExportScene {
 
   /// The page the note keeps for its written document (see `NoteData.documentPage`).
   final int? keptDocumentPage;
-  final Map<int, List<DrawingStroke>> strokes;
+  Map<int, List<DrawingStroke>> get strokes => _ink.drawn;
 
-  /// The handwriting shown as text (see [InkLook]): the PDF has its text there instead of the lines.
-  final Map<String, InkLook> inkLooks;
+  /// Also the lines that are not drawn because their handwriting is shown as text: what is on a page, and how far it reaches.
+  Map<int, List<DrawingStroke>> get allStrokes => _ink.all;
+
+  /// The handwriting of page [i] that is shown as text (see [InkLook]): whatever draws the page sets these texts, and takes its lines
+  /// from [strokes], which have none of theirs.
+  List<PlacedLook> textsOf(int i) => _ink.texts[i] ?? const [];
+
+  final ShownInk _ink;
   final Map<int, List<TextBoxWidgetModel>> textBoxes;
   final Map<int, List<PdfHighlight>> highlights;
   final Map<int, List<ImageItem>> images;
@@ -123,7 +130,7 @@ class ExportScene {
     required this.nativePages,
     this.keptDocumentPage,
     required Map<int, List<DrawingStroke>> strokes,
-    this.inkLooks = const {},
+    Map<String, InkLook> inkLooks = const {},
     StudyTapeInExport studyTape = StudyTapeInExport.none,
     required this.textBoxes,
     required this.highlights,
@@ -147,10 +154,14 @@ class ExportScene {
     this.alive = _always,
     this.cards,
     this.onDispose,
-  }) : strokes = switch (studyTape) {
-          StudyTapeInExport.none => withoutStudyTape(strokes),
-          StudyTapeInExport.hidden => withoutStudyTape(strokes, hidden: true),
-        };
+  }) : _ink = ShownInk(
+          switch (studyTape) {
+            StudyTapeInExport.none => withoutStudyTape(strokes),
+            StudyTapeInExport.hidden => withoutStudyTape(strokes, hidden: true),
+          },
+          inkLooks,
+          visible: (s) => layers.byId(s.layer).visible,
+        );
 
   static bool _always() => true;
 
@@ -169,11 +180,11 @@ class ExportScene {
 
   /// Whether anything was placed on notebook page [i] (the document counts for the first page).
   bool blankPageHasContent(int i) =>
-      isDocumentPage(i) || (strokes[i] ?? []).isNotEmpty || (textBoxes[i] ?? []).isNotEmpty || (highlights[i] ?? []).isNotEmpty || (images[i] ?? []).isNotEmpty;
+      isDocumentPage(i) || (allStrokes[i] ?? []).isNotEmpty || (textBoxes[i] ?? []).isNotEmpty || (highlights[i] ?? []).isNotEmpty || (images[i] ?? []).isNotEmpty;
 
   /// Index of the last notebook page with content, -1 if none. The notebook always shows one empty page after it.
   int get lastUsedBlankPage {
-    final indices = {...strokes.keys, ...textBoxes.keys, ...highlights.keys, ...images.keys, 0};
+    final indices = {...allStrokes.keys, ...textBoxes.keys, ...highlights.keys, ...images.keys, 0};
     var last = -1;
     for (final i in indices) {
       if (i > last && blankPageHasContent(i)) last = i;
@@ -188,7 +199,7 @@ class ExportScene {
   List<int> get picturePages => infinite ? const [0] : [for (var i = 0; i < (isBlank ? math.max(1, lastUsedBlankPage + 1) : totalPages); i++) i];
 
   /// The part of the surface of a canvas that has something on it, which is its one page.
-  Rect canvasPicture() => canvasWindow(canvasContentBounds(strokes: strokes[0] ?? const [], boxes: textBoxes[0] ?? const [], images: images[0] ?? const []));
+  Rect canvasPicture() => canvasWindow(canvasContentBounds(strokes: allStrokes[0] ?? const [], boxes: textBoxes[0] ?? const [], images: images[0] ?? const []));
 
   /// The size of page [i] in the units of the page space.
   Size pictureSize(int i) => infinite ? canvasPicture().size : Size(paperWidth, pageHeight(i));
@@ -213,7 +224,7 @@ class ExportScene {
     final stacking = PageStacking(
       layers,
       pictures: {for (final m in images[pageIndex] ?? const <ImageItem>[]) layers.indexOf(m.layer)},
-      ink: {for (final s in strokes[pageIndex] ?? const <DrawingStroke>[]) layers.indexOf(s.layer)},
+      ink: {for (final s in allStrokes[pageIndex] ?? const <DrawingStroke>[]) layers.indexOf(s.layer)},
       boxes: {for (final b in textBoxes[pageIndex] ?? const <TextBoxWidgetModel>[]) if (!inGutterOf(b)) layers.indexOf(b.layer)},
     );
     return stacking.isUsual ? null : stacking;

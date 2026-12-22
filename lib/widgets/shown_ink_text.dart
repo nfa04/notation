@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
+import '../ink/ink_looks.dart';
 import '../l10n/language.dart' show tr;
 import '../l10n/text.dart';
 
@@ -52,6 +53,16 @@ class _ShownInkTextState extends State<ShownInkText> {
     );
   }
 }
+
+/// The text of [p] in its box, as big as the box.
+Widget shownLookBox(PlacedLook p) => SizedBox(
+      width: p.bounds.width + 4,
+      height: p.bounds.height + 4,
+      child: FittedBox(fit: BoxFit.contain, alignment: Alignment.centerLeft, child: typesetReading(p.look.text, p.color)),
+    );
+
+/// [shownLookBox] where it lies on its page, for a page that is drawn with widgets.
+Widget placedLookText(PlacedLook p) => Positioned(left: p.bounds.left - 2, top: p.bounds.top - 2, child: shownLookBox(p));
 
 /// What was typeset before, so that a page built again does not set its formulas again (the same widget is not built twice over).
 final Map<(String, int), Widget> _set = {};

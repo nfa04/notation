@@ -68,6 +68,14 @@ class _NotePagesViewState extends State<NotePagesView> implements NotePageMarks 
     return diff == null || diff.onPage(index).any((c) => '${c.kind.name}:${c.id}' == key) ? child : Opacity(opacity: 0.35, child: child);
   }
 
+  /// Text stands for the writing unless its lines are what is looked at: coloured by who wrote them, or changed.
+  @override
+  bool showsText(int index, PlacedLook look) {
+    if (widget.byAuthor || widget.blame != null) return false;
+    final ids = look.look.ids.toSet();
+    return !(widget.diff?.onPage(index).any((c) => c.kind == ElementKind.stroke && ids.contains(c.id)) ?? false);
+  }
+
   /// Drawings that changed are drawn in colour (as they were, and as they are).
   @override
   Widget ink(int index, List<DrawingStroke> strokes) {

@@ -118,3 +118,29 @@ void putInkLook(Map<String, InkLook> looks, InkLook look) {
   }
   looks[look.id] = look;
 }
+
+/// The writing of a whole note as whatever draws its pages outside the editor has it (pictures, PDF, previews): the lines that are
+/// drawn and the texts that stand where the others are. With no looks it is the strokes as they are, and nothing is worked out.
+class ShownInk {
+  /// All the lines, and those that are drawn (not those of handwriting shown as text), by page.
+  final Map<int, List<DrawingStroke>> all, drawn;
+
+  /// The texts of each page that has any.
+  final Map<int, List<PlacedLook>> texts;
+
+  const ShownInk._(this.all, this.drawn, this.texts);
+
+  factory ShownInk(Map<int, List<DrawingStroke>> strokes, Map<String, InkLook> looks, {bool Function(DrawingStroke)? visible}) {
+    if (looks.isEmpty) return ShownInk._(strokes, strokes, const {});
+    final own = Map.of(looks); // (a block that was moved is written down as such by the editor, not by a picture of the note)
+    final drawn = Map.of(strokes);
+    final texts = <int, List<PlacedLook>>{};
+    for (final e in strokes.entries) {
+      final found = pageLooks(own, e.value, visible: visible);
+      if (found.shown.isEmpty) continue;
+      texts[e.key] = found.shown;
+      drawn[e.key] = [for (final s in e.value) if (!found.hidden.contains(s)) s];
+    }
+    return ShownInk._(strokes, drawn, texts);
+  }
+}

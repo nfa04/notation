@@ -121,14 +121,16 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
     highlights = highlights.where((h) => h.commentBox == null || !ids.contains(h.commentBox)).toList();
     boxes = boxes.where((b) => !ids.contains(b.id)).toList();
   }
-  // (handwriting that is shown as text is printed as that text: see _shownTextsOnPdf)
-  final looks = pageLooks(Map.of(scene.inkLooks), scene.strokes[i] ?? const <DrawingStroke>[], visible: (st) => scene.layers.byId(st.layer).visible);
+  // (handwriting that is shown as text is printed as that text: the scene's strokes have none of its lines)
+  final texts = scene.textsOf(i);
+  final drawn = Set<DrawingStroke>.identity()..addAll(scene.strokes[i] ?? const []);
+  final hidden = Set<DrawingStroke>.identity()..addAll([if (texts.isNotEmpty) for (final st in scene.allStrokes[i] ?? const <DrawingStroke>[]) if (!drawn.contains(st)) st]);
   // (the lines of the shown layers, in the order of the layers, with a see-through layer's opacity in their colour)
-  final strokes = scene.layers.forExport((scene.strokes[i] ?? []).where((st) => st.points.length >= 2 && !looks.hidden.contains(st)));
+  final strokes = scene.layers.forExport((scene.strokes[i] ?? []).where((st) => st.points.length >= 2));
   final sensitivity =
       scene.sensitivity; // (as the pages on the screen have it)
   final shownStroke = {
-    for (final st in scene.strokes[i] ?? const <DrawingStroke>[]) st.id: st,
+    for (final st in scene.allStrokes[i] ?? const <DrawingStroke>[]) st.id: st,
   };
   final pictures = <(ImageItem, Uint8List)>[];
   for (final m in scene.images[i] ?? const <ImageItem>[]) {
@@ -137,13 +139,13 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
     if (await file.exists()) pictures.add((m, await file.readAsBytes()));
   }
   if (blank && skipEmpty && !scene.isDocumentPage(i) && highlights.isEmpty && boxes.isEmpty && strokes.isEmpty &&
-      pictures.isEmpty && looks.shown.isEmpty) {
+      pictures.isEmpty && texts.isEmpty) {
     return null;
   }
   // (a page added to the PDF has the paper's lines drawn on it, over the empty page of the file)
   final paper = blank || scene.nativePages.contains(i);
   if (!blank && background == null && highlights.isEmpty && boxes.isEmpty && strokes.isEmpty &&
-      pictures.isEmpty && looks.shown.isEmpty && !(paper && scene.background != PageBackground.blank)) {
+      pictures.isEmpty && texts.isEmpty && !(paper && scene.background != PageBackground.blank)) {
     return null;
   }
   final documentPage = blank && scene.isDocumentPage(i);
@@ -162,9 +164,9 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
   };
   // what the handwriting says, as text under it that a PDF viewer can select (not what is on a hidden layer): read after the pages
   // are laid out (see PdfExportRun), and put in when the PDF is written
-  final inkLines = run.inkFor(i, [for (final st in scene.strokes[i] ?? const <DrawingStroke>[]) if (scene.layers.byId(st.layer).visible) st], hidden: looks.hidden);
+  final inkLines = run.inkFor(i, [for (final st in scene.allStrokes[i] ?? const <DrawingStroke>[]) if (scene.layers.byId(st.layer).visible) st], hidden: hidden);
   final lookMath = <PlacedLook, MathImages>{
-    for (final p in looks.shown)
+    for (final p in texts)
       p: host == null ? MathImages.empty : await renderMathImages(host, _lookFormulas(p.look.text), fontSize: _lookSize, color: p.color),
   };
   // (pictures, lines and boxes lie over each other by their layers: see PageStacking)
@@ -397,7 +399,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
           ),
         ),
       if (usualStrokes.isNotEmpty) strokesOf(usualStrokes),
-      for (final p in looks.shown) _lookOnPdf(p, lookMath[p]!, scene.layers.byId(p.strokes.first.layer).opacity),
+      for (final p in texts) _lookOnPdf(p, lookMath[p]!, scene.layers.byId(p.strokes.first.layer).opacity),
       ...boxesOf(usualBoxes),
       if (run.ink != null)
         pw_widgets.Positioned(
@@ -413,7 +415,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
           }),
         ),
       // handwriting that is a link to a web address is one in the PDF too (a link to a note or a page has nothing to point at there)
-      for (final (box, link) in inkLinkRects([...strokes, ...scene.layers.forExport(looks.hidden)]))
+      for (final (box, link) in inkLinkRects([...strokes, ...scene.layers.forExport(hidden)]))
         if (link.webAddress != null)
           pw_widgets.Positioned(
             left: box.left,

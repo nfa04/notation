@@ -475,8 +475,13 @@ gets one look of its own.
 - **The pen** writes over shown text as anywhere (which changes the block, so the ink comes back); a short tap writes no dot there. **The lasso**
   takes the hidden ink, and what is selected is drawn as ink while it is selected. **The eraser** takes nothing of hidden ink on its first pass: it
   shows the ink, and erases from the next pass.
-- **Exports.** A PDF prints what the page shows: the text where a block is shown as text (once: nothing invisible is put under it), the ink with
-  its invisible text elsewhere. PNG, SVG and the other picture exports, the list's previews, presenting and history previews show the ink.
+- **Everywhere a page is shown** it has the text and not the ink: PDF and print (the text once: nothing invisible is put under it; elsewhere the
+  ink keeps its invisible text), PNG, OpenRaster and SVG (the text goes into an SVG as a picture of it), web publishing, the small pictures of the
+  notes and of pages, presenting, history previews and study pages. The ink is shown where the lines are what is looked at (history coloured by
+  author or version, and writing that a comparison marks as changed; replay; the zoom writing box; onion skin), and where there is no app on screen
+  to set the text in (a preview or export made without one; the PDF has the text there too).
+- **The written document's page** takes a tap on shown text like any page; a tap beside it is the document's.
+- **History.** Restoring a version makes its looks choices of now, so another device's later choice does not undo the restore.
 - **Kept** in the note file (`inkLooks`, named by stroke ids) and in `notes.ink_looks`, so it goes with device sync, backups, history, copies,
   locked notes (sealed) and live sessions. Of two devices the later choice wins, *Show ink* included; strokes are never changed by it. An older
   version of the app shows the ink. (`lib/ink/ink_looks.dart`, `lib/screens/editor_ink_looks.dart`, `lib/widgets/shown_ink_text.dart`.)

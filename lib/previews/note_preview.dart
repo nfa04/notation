@@ -21,7 +21,9 @@ import '../models/canvas_models.dart';
 import '../models/image_item.dart';
 import '../models/layers.dart';
 import '../models/canvas_view.dart';
+import '../ink/ink_looks.dart';
 import '../painters/canvas_painters.dart';
+import '../widgets/shown_ink_text.dart';
 import '../pdf/pdf_page_loader.dart';
 
 /// Small pictures of the first page of the notes, for the cards of the dashboard and the folders. A picture is drawn once
@@ -236,6 +238,10 @@ class NotePreviews {
       for (final b in note.textBoxes[0] ?? const <TextBoxWidgetModel>[])
         if (layers.byId(b.layer).visible && b.text.trim().isNotEmpty) b,
     ];
+    // handwriting shown as text (nothing is worked out for a note that has none): set by the widgets, like the other text
+    final shownInk = note.inkLooks.isEmpty ? null : ShownInk({0: note.strokes[0] ?? const []}, note.inkLooks, visible: (s) => layers.byId(s.layer).visible);
+    final texts = shownInk?.texts[0] ?? const <PlacedLook>[];
+    final textShots = <(PlacedLook, WidgetPicture)>[];
     final pictures = <(ImageItem, ui.Image)>[];
     final shots = <WidgetPicture>[];
     WidgetPicture? documentShot;
@@ -263,7 +269,7 @@ class NotePreviews {
       // of sight. Without the app on screen, or when that takes too long, a plain text stands in.
       if (document) await DocumentImages.init().catchError((Object _) {}); // (pictures in the text)
       final host = context?.call();
-      if (host != null && host.mounted && (document || boxes.isNotEmpty)) {
+      if (host != null && host.mounted && (document || boxes.isNotEmpty || texts.isNotEmpty)) {
         try {
           marks
             ..text = note.documentText
@@ -292,6 +298,7 @@ class NotePreviews {
                   ),
                   child: MarkdownView(controller: box.controller, fontSize: box.fontSize, textColor: box.style.textColor),
                 ),
+              for (final p in texts) shownLookBox(p),
             ],
             pixelRatio: scale * 2,
             settle: const Duration(seconds: 3),
@@ -301,6 +308,10 @@ class NotePreviews {
           for (var k = 0; k < boxes.length; k++) {
             final shot = taken[k + (document ? 1 : 0)];
             if (shot != null) boxShots[boxes[k]] = shot;
+          }
+          for (var k = 0; k < texts.length; k++) {
+            final shot = taken[taken.length - texts.length + k];
+            if (shot != null) textShots.add((texts[k], shot));
           }
         } catch (e) {
           debugPrint('The text of note $id could not be laid out for its preview: $e');
@@ -357,7 +368,20 @@ class NotePreviews {
               boxes: {for (final b in boxes) layers.indexOf(b.layer)},
             );
       final order = stacking == null || stacking.isUsual ? null : stacking;
-      final strokes = note.strokes[0] ?? const <DrawingStroke>[];
+      // (lines are left out only for a text that there is a picture of: otherwise the ink stays)
+      final hidden = Set<DrawingStroke>.identity()..addAll([for (final (p, _) in textShots) ...p.strokes]);
+      final strokes = [for (final s in note.strokes[0] ?? const <DrawingStroke>[]) if (!hidden.contains(s)) s];
+      void drawTexts(bool Function(int layer) here) {
+        for (final (p, shot) in textShots) {
+          final layer = p.strokes.first.layer;
+          if (!here(layers.indexOf(layer))) continue;
+          canvas.drawImageRect(shot.image, Rect.fromLTWH(0, 0, shot.image.width.toDouble(), shot.image.height.toDouble()), (p.bounds.topLeft - const Offset(2, 2)) & shot.size,
+              Paint()
+                ..color = Color.fromRGBO(255, 255, 255, layers.byId(layer).opacity)
+                ..filterQuality = FilterQuality.medium);
+        }
+      }
+
       final inkSize = canvasView != null ? const Size(canvasExtent, canvasExtent) : Size(units, units * aspect);
 
       if (documentShot != null) {
@@ -376,6 +400,7 @@ class NotePreviews {
       // (on a page of a PDF the marker tints the printed text without dimming it)
       HighlightsPainter(highlights: note.highlights[0] ?? const [], behindText: pdfPath != null).paint(canvas, inkSize);
       UnifiedInkPainter(strokes: strokes, layers: layers, only: order?.usualLayers(StackKind.ink)).paint(canvas, inkSize);
+      drawTexts((layer) => order == null || order.isUsualFor(StackKind.ink, layer));
       drawBoxes([for (final b in boxes) if (order == null || order.isUsualFor(StackKind.box, layers.indexOf(b.layer))) b]);
       // (the parts that lie over those by their layers)
       for (final part in order?.above ?? const <StackPart>[]) {
@@ -384,6 +409,7 @@ class NotePreviews {
             drawPictures([for (final p in pictures) if (layers.indexOf(p.$1.layer) == part.layer) p]);
           case StackKind.ink:
             UnifiedInkPainter(strokes: strokes, layers: layers, only: {part.layer}).paint(canvas, inkSize);
+            drawTexts((layer) => layer == part.layer);
           case StackKind.box:
             drawBoxes([for (final b in boxes) if (layers.indexOf(b.layer) == part.layer) b]);
         }

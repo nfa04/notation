@@ -15,6 +15,8 @@ import '../data/note_repository.dart';
 import '../editor/rich_text_controller.dart';
 import '../editor/text_box_editing.dart';
 import '../export/export_scene.dart' show documentPageOf;
+import '../ink/ink_looks.dart';
+import '../widgets/shown_ink_text.dart';
 import '../markdown/markdown_view.dart';
 import '../models/canvas_models.dart';
 import '../models/canvas_view.dart';
@@ -63,6 +65,9 @@ abstract class NotePageMarks {
 
   /// The drawings of page [index].
   Widget ink(int index, List<DrawingStroke> strokes);
+
+  /// Whether handwriting that is shown as text is shown so here; false where its lines are what is being looked at.
+  bool showsText(int index, PlacedLook look);
 
   /// What lies on top of page [index].
   List<Widget> over(int index);
@@ -277,11 +282,19 @@ class _NotePagesBuilderState extends State<NotePagesBuilder> implements NotePage
     );
   }
 
+  /// The handwriting of the note that is shown as text.
+  late final ShownInk _shownInk = ShownInk(_note.strokes, _note.inkLooks, visible: (s) => _note.layers.byId(s.layer).visible);
+
   /// What is on page [index].
   Widget _content(int index) {
     final marks = widget.marks;
     Widget faded(String key, Widget child) => marks == null ? child : marks.faded(index, key, child);
-    final strokes = _note.strokes[index] ?? const <DrawingStroke>[];
+    var strokes = _note.strokes[index] ?? const <DrawingStroke>[];
+    final texts = [for (final p in _shownInk.texts[index] ?? const <PlacedLook>[]) if (marks == null || marks.showsText(index, p)) p];
+    if (texts.isNotEmpty) {
+      final hidden = Set<DrawingStroke>.identity()..addAll([for (final p in texts) ...p.strokes]);
+      strokes = [for (final s in strokes) if (!hidden.contains(s)) s];
+    }
     return IgnorePointer(
       child: Stack(clipBehavior: Clip.hardEdge, children: [
         for (final m in _note.images[index] ?? const [])
@@ -296,6 +309,7 @@ class _NotePagesBuilderState extends State<NotePagesBuilder> implements NotePage
             ),
         Positioned.fill(child: CustomPaint(painter: HighlightsPainter(highlights: _note.highlights[index] ?? const [], behindText: _isPdf))),
         Positioned.fill(child: marks == null ? CustomPaint(painter: UnifiedInkPainter(strokes: strokes, layers: _note.layers)) : marks.ink(index, strokes)),
+        for (final p in texts) Positioned(left: p.bounds.left - 2, top: p.bounds.top - 2, child: faded('look:${p.look.id}', shownLookBox(p))),
         for (final box in _note.textBoxes[index] ?? const <TextBoxWidgetModel>[])
           if (_note.layers.byId(box.layer).visible)
           Positioned(
