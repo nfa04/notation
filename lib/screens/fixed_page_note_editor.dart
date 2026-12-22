@@ -2294,6 +2294,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final _originAsked = <String>{};
   bool _originShown = false, _originLoading = false, _originLoadAgain = false;
   Timer? _originTimer;
+  // ignore: cancel_subscriptions
   StreamSubscription<String>? _originSaves; // (cancelled in _disposeOrigin)
   late final OriginMemory _originMemory = OriginMemory(_originTexts);
 

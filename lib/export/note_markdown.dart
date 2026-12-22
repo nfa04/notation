@@ -4,7 +4,10 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+import '../ai/origin.dart';
 import '../data/note_data.dart';
+import '../editor/origin_spans.dart';
+import '../models/rich_text.dart';
 import '../models/note_card.dart';
 import '../markdown/document_export.dart' show documentMarkdown;
 import '../search/search_query.dart' show InkText;
@@ -47,6 +50,7 @@ class _Item {
 /// [readPicture] gives the bytes of a picture of the note (null: not there, it is left out); [document] is the written document if it
 /// is not the one that was saved. With [handwritingAsText] false the handwriting is left out. On a board the cards are `[[Note]]` links
 /// and the connectors between them are listed after them; [cardTitles] has the title of each note as it is now (null: the note is gone).
+/// The assistant's citations are written as plain numbers, and [footnotes] (`originFootnotes`) say what it made, where they are wanted.
 Future<NoteMarkdown> noteToMarkdown(
   NoteData note, {
   List<InkText> handwriting = const [],
@@ -55,6 +59,7 @@ Future<NoteMarkdown> noteToMarkdown(
   String? document,
   bool handwritingAsText = true,
   Map<String, String?> cardTitles = const {},
+  Map<String, String>? footnotes,
 }) async {
   final out = StringBuffer();
   final files = <String, Uint8List>{};
@@ -67,14 +72,24 @@ Future<NoteMarkdown> noteToMarkdown(
 
   final title = note.title.trim();
   if (title.isNotEmpty) block('# ${title.replaceAll('\n', ' ')}');
-  block(documentMarkdown(document ?? note.documentText));
+  // (where the assistant's text lies is known for the saved document, so that one is taken then)
+  final written = hasOrigin(note.documentSpans) ? note.documentText : document ?? note.documentText;
+  var next = 1;
+  String exported(String text, List<TextSpanAttribute> spans) {
+    if (!hasOrigin(spans) && !text.contains('](ai:')) return text;
+    final made = originForExport(text, spans, footnotes: footnotes, from: next);
+    next = made.next;
+    return made.text;
+  }
+
+  block(documentMarkdown(exported(written, note.documentSpans)));
 
   final pages = {...note.textBoxes.keys, ...note.images.keys, for (final h in handwriting) h.page, for (final f in formulas) f.page}.toList()..sort();
   final items = <int, List<_Item>>{};
   for (final page in pages) {
     final here = items[page] = [];
     for (final b in note.textBoxes[page] ?? const []) {
-      final text = b.text;
+      final text = exported(b.text, b.attributes);
       if (note.pageFormat.isBoard && noteCardId(text) != null) {
         here.add(_Item(b.position.dy, b.position.dx, '- ${_cardLink(noteCardId(text)!, cardTitles)}'));
       } else if (text.trim().isNotEmpty) {

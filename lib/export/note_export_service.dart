@@ -1,4 +1,5 @@
 // ignore_for_file: use_build_context_synchronously
+import '../ai/origin.dart';
 import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:io';
@@ -221,6 +222,7 @@ class NoteExportService {
       },
       shownHeightOf: (_) => null,
       inGutterOf: (_) => false,
+      originNotes: () => originFootnotes(repository, noteId),
       citationsOf: (text) {
         if (cite == null) return null;
         final whole = made.citationText;
@@ -326,6 +328,7 @@ class NoteExportService {
         note,
         handwriting: [...await text.inkTexts(noteId), ...await text.typedLookTexts(noteId)],
         formulas: await text.inkFormulas(noteId),
+        footnotes: await originFootnotes(repository, noteId),
         readPicture: (path) async {
           try {
             return await File(path).readAsBytes();

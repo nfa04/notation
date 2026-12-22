@@ -15,7 +15,6 @@ import '../models/rich_text.dart';
 import 'ai_prompt.dart';
 import 'cite_places.dart';
 import 'citations.dart';
-import 'note_ai.dart';
 
 /// Where a text of a note that the assistant made came from: the record its span names (see [AttributeType.origin]). It is a row of the
 /// note's AI store ([NoteAiRow.originKind], its key is the record's id), so that it travels with the note file, is sealed with a locked
@@ -453,5 +452,11 @@ Future<Map<String, String>?> originFootnotes(NoteRepository notes, String noteId
   return (text: out, attributes: spans, next: n);
 }
 
-/// Whether [text] with [attributes] has anything that [originForExport] changes.
-bool originTouches(String text, List<TextSpanAttribute> attributes) => hasOrigin(attributes) || text.contains('](ai:');
+/// [c] as an export reads it ([originForExport]): [c] itself where there is nothing to change.
+RichInlineTextController originCopy(RichInlineTextController c, Map<String, String>? footnotes) {
+  if (!hasOrigin(c.attributes) && !c.text.contains('](ai:')) return c;
+  final out = originForExport(c.text, c.attributes, footnotes: footnotes);
+  return RichInlineTextController()
+    ..text = out.text
+    ..attributes.addAll(out.attributes);
+}

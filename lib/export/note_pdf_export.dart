@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw_widgets;
 import 'package:pdf_overlay/pdf_overlay.dart';
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
+import '../ai/origin.dart';
 import '../data/note_repository.dart';
 import '../editor/text_box_editing.dart';
 import '../l10n/dates.dart';
@@ -149,13 +150,16 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
     return null;
   }
   final documentPage = blank && scene.isDocumentPage(i);
+  // (what the assistant made reads differently in an export: see originForExport)
+  final footnotes = await scene.originNotes?.call();
+  final written = documentPage ? originCopy(scene.document, footnotes) : scene.document;
   // Helvetica is not Flutter's font: leave room in case the text runs longer
   final pageHeight = documentPage ? scene.basePageHeight : scene.pageHeight(i);
   if (!scene.alive()) return null;
   // formulas are drawn as pictures first (the PDF cannot typeset LaTeX)
   final host = scene.host(); // (without a place to draw them, formulas are written out as they are)
   final docMath = documentPage && host != null
-      ? await renderMathImages(host, mathIn([scene.document.text]), fontSize: DocumentSheet.fontSize)
+      ? await renderMathImages(host, mathIn([written.text]), fontSize: DocumentSheet.fontSize)
       : MathImages.empty;
   if (!scene.alive()) return null;
   final boxMath = <TextBoxWidgetModel, MathImages>{
@@ -321,7 +325,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
                     : pw_widgets.Border.all(color: pdfColor(box.style.borderColor), width: box.style.borderWidth),
                 borderRadius: pw_widgets.BorderRadius.circular(box.style.radius),
               ),
-              child: markdownToPdf(box.controller, box.fontSize,
+              child: markdownToPdf(originCopy(box.controller, footnotes), box.fontSize,
                   math: boxMath[box]!, color: pdfColor(box.style.textColor), citations: scene.citationsOf(box.controller.text)),
             ),
             ),
@@ -439,7 +443,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
         buildBackground: (_) => pw_widgets.FullPage(ignoreMargins: true, child: pw_widgets.Stack(children: under)),
         buildForeground: (context) => context.pageNumber == 1 ? pw_widgets.FullPage(ignoreMargins: true, child: pw_widgets.Stack(children: over)) : pw_widgets.SizedBox(),
       ),
-      build: (_) => markdownBlocksToPdf(scene.document, DocumentSheet.fontSize,
+      build: (_) => markdownBlocksToPdf(written, DocumentSheet.fontSize,
           math: docMath, citations: scene.citationsOf(scene.document.text), bibliography: true),
     );
   }

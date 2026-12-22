@@ -98,6 +98,9 @@ class ExportScene {
   /// A page of the PDF as a PNG, at the resolution of the settings (for the export that draws every page as a picture).
   final Future<Uint8List> Function(int page) pagePng;
 
+  /// The footnotes that say what the assistant made (see `originFootnotes`); null, or an answer of null: none are wanted.
+  final Future<Map<String, String>?> Function()? originNotes;
+
   /// A place in the widget tree to draw text, formulas and the like out of sight (null: the app is not on screen).
   final BuildContext? Function() host;
 
@@ -145,6 +148,7 @@ class ExportScene {
     required this.shownHeightOf,
     required this.inGutterOf,
     required this.citationsOf,
+    this.originNotes,
     required this.pagePng,
     required this.host,
     required this.noHostMessage,

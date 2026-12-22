@@ -38,6 +38,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
         pageHeight: _heightOf,
         shownHeightOf: _shownHeight,
         inGutterOf: _inGutter,
+        originNotes: () => originFootnotes(widget.repository, widget.noteId),
         citationsOf: _citationsFor,
         pagePng: _pagePng,
         host: () => mounted ? context : null,
