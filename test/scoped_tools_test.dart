@@ -19,6 +19,7 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/extensions/command_api.dart';
 import 'package:notes/extensions/extension_host.dart';
+import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -114,6 +115,7 @@ void main() {
       knowledge: knowledge,
       scoping: ScopeSource(repo, knowledge, const ScopeItem(ScopeKind.all)),
       agent: NoteAgent(api: NotesAgentApi(repo, isOpen: (_) => false)),
+      granted: const {ExtensionPermission.notesReadAll},
     )..acting = true;
     addTearDown(chat.dispose);
     chat.scope = ChatScope([const ScopeItem(ScopeKind.all, on: false), ScopeItem(ScopeKind.note, id: a, title: 'Allowed')]);
