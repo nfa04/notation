@@ -326,7 +326,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     // (the picture is read while the question is up, so that it stands under the answer as soon as the card is turned)
     if (written is String && _readAhead != _turn) {
       _readAhead = _turn;
-      unawaited(widget.cards.picture(written));
+      widget.cards.picture(written).ignore(); // (a picture that cannot be read is simply not shown)
     }
     return StudyCard(
       cardKey: _turn,

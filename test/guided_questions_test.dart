@@ -114,7 +114,8 @@ void main() {
   /// Takes the session away and lets what it was writing end: the tests share one database, and a transaction left open would hold it for the next one.
   Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
-    await real(tester, 4);
+    // (a query has to wait for the database: its answer says that no transaction holds it)
+    await fromDb(tester, () => db.rawQuery('SELECT 1'));
   }
   bool has(String k) => key(k).evaluate().isNotEmpty;
   String stepName(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('guided-step-name'), matching: find.byType(Text), matchRoot: true).first).data!;
