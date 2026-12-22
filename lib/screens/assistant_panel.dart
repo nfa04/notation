@@ -1,6 +1,8 @@
 import 'unread_ink_line.dart';
 import 'scope_row.dart';
 import 'selection_actions.dart';
+import '../transcript/spoken.dart' show spokenMark;
+import '../transcript/transcript.dart' show clockText;
 import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:file_picker/file_picker.dart';
@@ -61,6 +63,9 @@ class AssistantPanel extends StatefulWidget {
   /// For a conversation about all notes: takes the reader to the note (and page, zero-based) an answer drew on.
   final void Function(String noteId, int? page, {String? quote})? onOpenSource;
 
+  /// Plays a cited moment of a recording ([noteId] is null for the open note).
+  final void Function(String? noteId, String audioId, int ms)? onPlayMoment;
+
   /// The "Made" tab: what the AI made of the note and what it can make (a summary, slides, a study guide, a quiz, action items,
   /// flashcards). Null: the panel is only the conversation.
   final WidgetBuilder? made;
@@ -104,6 +109,7 @@ class AssistantPanel extends StatefulWidget {
     this.flashcards = true,
     this.onKeepCards,
     this.onOpenSource,
+    this.onPlayMoment,
     this.made,
     this.showMade,
     this.title,
@@ -719,7 +725,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                     : src.handwriting
                         ? Icon(Symbols.draw, size: 16, key: ValueKey('assistant-cite-ink-$i-$n'))
                         : null,
-                label: Text.verbatim(label(src.mark)),
+                // (a screen reader is told what the sign of a moment means, not its shape)
+                label: src.mark.at == null ? Text.verbatim(label(src.mark)) : Text.verbatim(label(src.mark), semanticsLabel: '${tr('Play from here')}, ${label(src.mark).replaceAll(spokenMark, '')}'),
                 // (a tooltip would take the long press)
                 tooltip: src.handwriting && read == null ? tr('Read from handwriting by the app: it can be misread.') : null,
                 visualDensity: VisualDensity.compact,
@@ -747,7 +754,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   /// Goes to a source an answer names: the note and page, with [quote] (a few words of it) lit up.
   void _openSource(KnownMark k, String quote) {
-    if (k.noteId.isNotEmpty && widget.onOpenSource != null) {
+    final at = k.at;
+    if (at != null && widget.onPlayMoment != null) {
+      widget.onPlayMoment!(k.noteId.isEmpty ? null : k.noteId, k.audioId, at);
+    } else if (k.noteId.isNotEmpty && widget.onOpenSource != null) {
       widget.onOpenSource!(k.noteId, k.page, quote: quote.isEmpty ? null : quote);
     } else if (k.page != null && quote.isNotEmpty && widget.onShowPassage != null) {
       widget.onShowPassage!(k.page!, quote);
@@ -766,7 +776,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
     final small = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
     final open = _openSource;
 
-    String label(KnownMark k) => k.title.isEmpty
+    String label(KnownMark k) => k.at != null && k.title.isNotEmpty
+        ? '${k.title}, $spokenMark${clockText(k.at! / 1000)}'
+        : k.title.isEmpty
         ? (k.page == null ? k.mark : '${tr('p.')} ${k.page! + 1}')
         : (k.page == null ? k.title : '${k.title}, ${tr('p.')} ${k.page! + 1}');
 

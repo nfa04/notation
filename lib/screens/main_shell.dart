@@ -480,6 +480,12 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (correct && quote != null && mounted) _app.navigation.showCitation(id, page, quote, correct: true);
   }
 
+  /// Opens note [id] and plays one of its recordings from [ms] (what was said is cited, or found by the search).
+  Future<void> _openMoment(String id, String audioId, int ms) async {
+    await _openAtPage(id, null);
+    if (mounted) _app.navigation.showMoment(id, audioId, ms);
+  }
+
   /// A conversation about the library: all notes, or what [start] says to begin with (a course), kept under [key].
   AssistantChat _libraryChat(AiService ai, String key, ScopeItem start) => AssistantChat(
         ai: ai,
@@ -523,12 +529,25 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             onClose: () => Navigator.pop(context),
             flashcards: false,
             title: tr('Ask this course'),
-            made: (_) => ListView(padding: const EdgeInsets.all(8), children: [SourcesMadeList(chat: chat, noteAi: NoteAi(_app.repository, ai))]),
+            made: (_) => ListView(padding: const EdgeInsets.all(8), children: [
+              SourcesMadeList(
+                chat: chat,
+                noteAi: NoteAi(_app.repository, ai),
+                onPlayMoment: (id, audioId, ms) {
+                  Navigator.pop(context);
+                  _openMoment(id, audioId, ms);
+                },
+              )
+            ]),
             invitation: tr('Ask anything about the notes of this course.'),
             suggestions: const [],
             onOpenSource: (id, page, {quote}) {
               Navigator.pop(context);
               _openCited(id, page, quote: quote);
+            },
+            onPlayMoment: (id, audioId, ms) {
+              Navigator.pop(context);
+              if (id != null) _openMoment(id, audioId, ms);
             },
             onShowReading: _showReading,
           ),
@@ -1836,6 +1855,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             invitation: tr('Ask anything: the notes that fit your question are found first, then the passages in them that answer it.'),
             suggestions: [tr('What did I write about deadlines?'), tr('Summarise my latest notes'), tr('Where did I note something about exams?')],
             onOpenSource: _openCited,
+            onPlayMoment: (id, audioId, ms) {
+              if (id != null) _openMoment(id, audioId, ms);
+            },
             onShowReading: _showReading,
             draft: _notesDraft,
           ),
@@ -1852,6 +1874,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           initialFilter: _searchFilter,
           onFilterChanged: (f) => _searchFilter = f,
           onOpen: _openFromSearch,
+          onOpenMoment: _openMoment,
           noteActions: (changed) => NoteActions(
             repository: _app.repository,
             onOpenNote: (id) => _go(index: 3, note: id),
@@ -2251,6 +2274,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           transcription: _app.transcription,
           onOpenNoteAt: _openAtPage,
           onOpenCited: _openCited,
+          onOpenMoment: _openMoment,
           onTrigger: _fireTrigger,
           initialFind: _openWithFind?.note == id ? _openWithFind!.query : null,
           initialPage: _openWithFind?.note == id ? _openWithFind!.page : 0,

@@ -140,6 +140,27 @@ class NavigationRequests {
     if (!_citationController.isClosed) _citationController.add(noteId);
   }
 
+  // ---- playing a moment of a recording
+
+  final Map<String, ({String audioId, int ms})> _moments = {};
+  late final StreamController<String> _momentController = StreamController<String>.broadcast();
+
+  /// The ids of the notes that were asked to play a moment (see [showMoment]).
+  Stream<String> get momentRequests => _momentController.stream;
+
+  /// The moment note [noteId] was asked to play and has not yet, or null.
+  ({String audioId, int ms})? momentFor(String noteId) => _moments[noteId];
+
+  /// The editor of [noteId] played it.
+  void momentDone(String noteId) => _moments.remove(noteId);
+
+  /// Asks the editor of note [noteId] to play the recording [audioId] from [ms] (a citation of something that was said). Call it once the
+  /// note is on screen.
+  void showMoment(String noteId, String audioId, int ms) {
+    _moments[noteId] = (audioId: audioId, ms: ms);
+    if (!_momentController.isClosed) _momentController.add(noteId);
+  }
+
   // ---- offering to record a lecture
 
   final Set<String> _recordingOffers = {};
@@ -206,6 +227,7 @@ class NavigationRequests {
     _controller.close();
     _fragmentController.close();
     _citationController.close();
+    _momentController.close();
     _offerController.close();
   }
 }

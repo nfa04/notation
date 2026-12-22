@@ -78,7 +78,21 @@ class CitedPlace {
   final String anchor;
   const CitedPlace(this.noteId, {this.page, this.anchor = ''});
 
-  List<String> get strokeIds => anchor.isEmpty ? const [] : anchor.split(',');
+  List<String> get strokeIds => anchor.isEmpty || anchor.startsWith(_moment) ? const [] : anchor.split(',');
+
+  static const _moment = 't:';
+
+  /// The anchor of a moment of a recording of the note: what rests on something that was said cites the moment, not strokes.
+  static String momentAnchor(String audioId, int ms) => '$_moment$audioId:$ms';
+
+  /// The recording and the moment (in ms from its start) this place is, or null when it is no moment.
+  ({String audioId, int ms})? get moment {
+    if (!anchor.startsWith(_moment)) return null;
+    final colon = anchor.lastIndexOf(':');
+    if (colon <= _moment.length) return null;
+    final ms = int.tryParse(anchor.substring(colon + 1));
+    return ms == null || ms < 0 ? null : (audioId: anchor.substring(_moment.length, colon), ms: ms);
+  }
 
   Map<String, Object?> toJson() => {'n': noteId, if (page != null) 'p': page, if (anchor.isNotEmpty) 'a': anchor};
 

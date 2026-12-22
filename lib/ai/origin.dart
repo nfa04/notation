@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 
+import '../data/audio_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
@@ -12,6 +13,7 @@ import '../export/export_scene.dart' show documentPageOf;
 import '../ink/ink_clusters.dart';
 import '../l10n/language.dart';
 import '../models/rich_text.dart';
+import '../transcript/spoken.dart';
 import 'ai_prompt.dart';
 import 'cite_places.dart';
 import 'citations.dart';
@@ -204,6 +206,7 @@ class OriginReader {
 
   final _loaded = <String, Future<NoteData?>>{};
   final _pdf = <String, Future<List<String>?>>{};
+  final _spoken = <String, Future<List<SpokenPassage>>>{};
   final _clusters = <(String, int), List<InkCluster>>{};
 
   OriginReader(this.notes, {this.open});
@@ -217,6 +220,12 @@ class OriginReader {
   /// assistant made, and the handwriting there. A place cited as strokes ([anchor]) is the block of handwriting they are part of.
   /// Null: it cannot be told (the note is gone).
   Future<({String typed, String ink})?> content(String noteId, int? page, String anchor) async {
+    // (a moment of a recording: what was said then, with the person's corrections; null when the recording is gone)
+    if (CitedPlace(noteId, anchor: anchor).moment case final at?) {
+      final said = await (_spoken[noteId] ??= AudioRepository.of(notes.database)?.spokenOf(noteId) ?? Future.value(const <SpokenPassage>[]));
+      final heard = said.where((p) => p.audioId == at.audioId && p.startMs <= at.ms).lastOrNull;
+      return heard == null ? null : (typed: heard.text, ink: '');
+    }
     if (anchor.isNotEmpty) {
       final note = await _load(noteId);
       if (note == null) return null;
@@ -353,7 +362,8 @@ Future<Map<String, String>> originNames(NoteRepository notes) async {
 /// What [source] of a text in note [noteId] is called, with the [names] of the notes that may be named.
 String originSourceName(OriginSource source, String noteId, Map<String, String> names) {
   final note = source.note;
-  final page = source.page == null ? '' : tr('page {n}', {'n': source.page! + 1});
+  final said = CitedPlace('', anchor: source.anchor).moment;
+  final page = said != null ? spokenLabel(said.ms) : (source.page == null ? '' : tr('page {n}', {'n': source.page! + 1}));
   if (note != null && (note.isEmpty || note == noteId)) return page.isEmpty ? tr('This note') : '${tr('This note')}, $page';
   final name = note == null ? null : names[note];
   if (name == null) return tr('A note that is not named here');
@@ -457,7 +467,7 @@ Future<AiPrompt?> originAgainPrompt(NoteRepository notes, String noteId, OriginR
       if (content == null) continue;
       final read = [
         for (final t in await notes.text.inkTexts(of))
-          if ((s.page == null || t.page == s.page) && (s.anchor.isEmpty || t.ids.isEmpty || t.ids.split(',').any(s.anchor.split(',').contains))) t.text,
+          if (CitedPlace(of, anchor: s.anchor).moment == null && (s.page == null || t.page == s.page) && (s.anchor.isEmpty || t.ids.isEmpty || t.ids.split(',').any(s.anchor.split(',').contains))) t.text,
       ];
       text = [content.typed, ...read].where((t) => t.trim().isNotEmpty).join('\n');
       if (text.isEmpty) continue;

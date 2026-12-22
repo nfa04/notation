@@ -327,6 +327,19 @@ extension _EditorFind on _FixedPageNoteEditorState {
       if (id == widget.noteId) unawaited(_takeCitation());
     });
     if (nav.citationFor(widget.noteId) != null) unawaited(_takeCitation());
+    _momentSub = nav.momentRequests.listen((id) {
+      if (id == widget.noteId) unawaited(_takeMoment());
+    });
+    if (nav.momentFor(widget.noteId) != null) unawaited(_takeMoment());
+  }
+
+  Future<void> _takeMoment() async {
+    final nav = widget.navigation;
+    await _ready.future;
+    final asked = nav?.momentFor(widget.noteId);
+    if (!mounted || asked == null) return;
+    nav!.momentDone(widget.noteId);
+    await _playMoment(asked.audioId, asked.ms);
   }
 
   Future<void> _takeCitation() async {

@@ -428,17 +428,34 @@ speech settings turns it off. A recording has *Transcribe now* (at once, whateve
 again*, and it shows where it stands (waiting, a percentage with a *Stop*, failed with the reason). *Stop* holds until the app starts again or
 *Transcribe now*; a failure is not tried again by itself in the same run.
 
-In the sound panel the lines stand under their recording: the one being said is lit, a press plays from it, lines can be selected and copied (one at a time
-from their menu, or all of them from the recording's), and *Correct* changes a line. A corrected line is marked and is kept beside what the model heard, so a
-new transcription does not overwrite it (another model may cut the sentences elsewhere, so a few words next to a corrected line can then stand twice).
+In the sound panel the lines stand under their recording: the one being said is lit, a press plays from it and lines can be selected. A line has the menu
+of every selection (*Ask about this*, *Explain*, *Make cards*, *Link to...*, *Copy as text*; a sheet on a phone) and *Correct*. A corrected line is marked and
+is kept beside what the model heard, so a new transcription does not overwrite it (another model may cut the sentences elsewhere, so a few words next to a
+corrected line can then stand twice). The corrected words are what is read everywhere below.
+
+**What was said, elsewhere in the app.**
+
+* **In the margin**, writing made while a recording ran has the mark *Said*: what was said from 30 seconds before to 30 seconds after it, with a button
+  that plays from there. Handwriting and text boxes on pages have it; the written document does not. It can be switched off like the other marks.
+* **Ask** reads transcripts as a source, within the chosen sources, and cites a moment as *▶ 14:32* (*▶ 14:32 (2)* for the second recording of a note). A tap
+  on the citation plays from there, also in another note. The model is given what was said in passages of up to about 45 seconds; when a recording is too
+  long for it, the passages that fit the question are chosen (an even spread for a question about all of it), it is given the room the writing leaves and at
+  least half, and *What the AI read* says how many stretches of how many were given. What rests on a moment shows in the margin as *Used in*, and stays
+  there when the recording is removed (playing it then says that it is gone).
+* **Search** finds what was said (the place *Recordings*, also by meaning) and a tap on a hit plays the moment. The transcript files are read while the search
+  screen is open (one query and one small file for each recording, at most about 8 million characters, the newest notes first); nothing is kept in the database.
+* **Made from speech**, only when asked for in a recording's menu: *Summarise this recording* (kept under *Made*, with buttons that play the moments it takes
+  most of its words from), *Make flashcards* and *Make a quiz* (each card and question cites the passage it was made from).
+* **Locked notes**: nothing said in them reaches the search, the assistant, the cards or the margin, also while the note is open; a line can only be copied
+  and corrected.
 
 A transcript is the file `media/audio/<id>.transcript.json` beside the marks (segments with their times, the language, the model, a version number and the
 corrections; no database change). It travels with note files, library backups, device sync and folder sync (the manifest field `transcripts`, apart from
 `audio`, so that older versions compare as before and ignore it); a part heard so far stays on its device, and two devices end up with the same: a whole
 hearing before a part, of two the later, the corrections of both. It goes with its recording. A locked note is never written down, open or not, and its
-transcripts are sealed with the note and wiped from the open with the sounds. What was said around a block (30 seconds before and after the moment it was
-written) is worked out in `lib/transcript/said_around.dart`; nothing shows it yet, and the search, the assistant and the cards do not read transcripts yet.
-(`lib/transcript/recording_transcription.dart`, `recording_transcript.dart`, `lib/screens/audio_panel.dart`, tests in `test/transcript/`.)
+transcripts are sealed with the note and wiped from the open with the sounds.
+(`lib/transcript/` with `said_around.dart` and `spoken.dart`, `lib/screens/audio_panel.dart`, `lib/margin/margin_said.dart`, `lib/ai/spoken_make.dart`,
+tests in `test/transcript/`.)
 
 ### Notes that say the same
 

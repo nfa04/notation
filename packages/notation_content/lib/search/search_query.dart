@@ -99,7 +99,10 @@ class MatchRange {
 }
 
 /// Where a piece of searchable text comes from.
-enum SearchPlace { title, pdfName, document, textBox, pdfText, handwriting }
+///
+/// For [spoken] (what was said in a recording) the page of a source is not a page: the search screen counts its passages there, to know
+/// which moment a hit is.
+enum SearchPlace { title, pdfName, document, textBox, pdfText, handwriting, spoken }
 
 /// What the handwriting reader made of one block of pen strokes: where it lies on [page] and what it says.
 class InkText {

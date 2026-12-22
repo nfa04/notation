@@ -35,12 +35,14 @@ enum NoteAiKind {
 /// Something made from several notes: its [kind] (the id of a [NoteAiKind], or of a kept answer), its text, when, and the notes it drew
 /// on by id with their titles. [id] is its row in `learning_items`, in the group of a course or of a note (see [LearningRepository]).
 class SourcesMade {
+  /// The places it rests on.
+  final List<CitedPlace> cites;
   final String id;
   final String kind;
   final String content;
   final DateTime at;
   final Map<String, String> sources;
-  const SourcesMade(this.id, this.kind, this.content, this.at, this.sources);
+  const SourcesMade(this.id, this.kind, this.content, this.at, this.sources, {this.cites = const []});
 
   String get label => NoteAiKind.byId(kind)?.label ?? 'Kept answer';
 }
@@ -214,7 +216,7 @@ class NoteAi {
       final d = i.data;
       final kind = d['kind'], cites = CitedPlace.listFrom(d['cites']);
       if (kind is! String || LockedStudy.citesNote(d, closed)) continue;
-      out.add(SourcesMade(i.id, kind, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), {for (final c in cites) c.noteId: ?titles[c.noteId]}));
+      out.add(SourcesMade(i.id, kind, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), {for (final c in cites) c.noteId: ?titles[c.noteId]}, cites: cites));
     }
     return out..sort((a, b) => b.at.compareTo(a.at));
   }

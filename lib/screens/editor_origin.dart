@@ -155,10 +155,14 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     ];
   }
 
-  bool _canOpenSource(OriginSource s) => s.note != null && (s.note!.isEmpty || s.note == widget.noteId ? s.page != null : _originNames.containsKey(s.note));
+  bool _canOpenSource(OriginSource s) => s.note != null && (s.note!.isEmpty || s.note == widget.noteId ? s.page != null || CitedPlace('', anchor: s.anchor).moment != null : _originNames.containsKey(s.note));
 
   Future<void> _openSource(OriginSource s) async {
     final note = s.note!.isEmpty ? widget.noteId : s.note!;
+    if (CitedPlace(note, anchor: s.anchor).moment case final at?) {
+      _openCitedMoment(note, at.audioId, at.ms);
+      return;
+    }
     _openCitedSource(note, s.page, quote: s.quote.isEmpty ? null : s.quote);
   }
 

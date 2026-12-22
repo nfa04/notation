@@ -105,6 +105,9 @@ extension _EditorAudio on _FixedPageNoteEditorState {
         canMakeReading: reader?.canSynthesize ?? Future.value(false),
         onMakeReading: reader == null ? null : _makeReading,
         onClose: onClose,
+        actions: _sharedHandlers,
+        makes: _speechMakes,
+        onMake: _canAskAi ? _makeFromSpeech : null,
       ),
     );
   }
@@ -132,11 +135,33 @@ extension _EditorAudio on _FixedPageNoteEditorState {
           canMakeReading: reader?.canSynthesize ?? Future.value(false),
           onMakeReading: reader == null ? null : _makeReading,
           onClose: () => Navigator.pop(sheet),
+          actions: _sharedHandlers,
+          makes: _speechMakes,
+          onMake: _canAskAi ? _makeFromSpeech : null,
         ),
       ),
     );
     // (a sound goes on playing when the panel is closed; the button shows that it does)
     if (mounted) setState(() {});
+  }
+
+  Set<SpeechMake> get _speechMakes => {SpeechMake.summary, if (widget.cards != null && _on(Feature.flashcards)) SpeechMake.flashcards, SpeechMake.quiz};
+
+  /// A summary, flashcards or a quiz of the recording [sound], made because the person asked; the answer tells them where it is.
+  Future<String> _makeFromSpeech(SpeechMake what, NoteAudio sound, String name, AiCancel cancel) async {
+    final maker = SpokenMaker(widget.repository, widget.ai!);
+    switch (what) {
+      case SpeechMake.summary:
+        await maker.summary(widget.noteId, sound.id, cancel);
+        _generatedTick.value++;
+        return tr('The summary is kept under "Made" in the assistant.');
+      case SpeechMake.flashcards:
+        final added = await maker.flashcards(widget.cards!, widget.noteId, sound.id, cancel);
+        return added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review');
+      case SpeechMake.quiz:
+        final count = await maker.quiz(widget.noteId, sound.id, name, cancel);
+        return trCount(count, 'A quiz with {n} question was made.', 'A quiz with {n} questions was made.');
+    }
   }
 
   /// Reads the whole note (its title, written document and text boxes, as [_readAloud] does) into a sound file kept with the note.

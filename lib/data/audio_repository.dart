@@ -11,6 +11,7 @@ import '../audio/wav.dart';
 import '../devicesync/hlc.dart';
 import '../transcript/recording_transcript.dart';
 import '../transcript/said_around.dart';
+import '../transcript/spoken.dart';
 import '../util/whole_number.dart';
 import 'lock_repository.dart' show LockRepository;
 import 'note_repository.dart';
@@ -63,7 +64,20 @@ class AudioRepository {
   final Future<Directory> Function() _root;
 
   /// [root] is the folder the sound files go in (made when needed).
-  AudioRepository(this._db, {required Future<Directory> Function() root}) : _root = root;
+  AudioRepository(this._db, {required Future<Directory> Function() root}) : _root = root {
+    _of[_db] = this;
+  }
+
+  static final _of = Expando<AudioRepository>();
+
+  /// The recordings of the database [db], for what reads it and was not handed them (the assistant, the search); null when there are none.
+  static AudioRepository? of(Database db) => _of[db];
+
+  final Map<String, int> _saidVersions = {};
+
+  /// Counts up when what was said in the recordings of note [noteId] changes (written down, corrected, removed), for what holds it.
+  int saidVersionOf(String noteId) => _saidVersions[noteId] ?? 0;
+  void _saidChanged(String noteId) => _saidVersions[noteId] = saidVersionOf(noteId) + 1;
 
   final _changes = StreamController<void>.broadcast();
 
@@ -280,6 +294,7 @@ class AudioRepository {
       final part = File('${file.path}.part');
       await part.writeAsBytes(bytes, flush: true);
       await part.rename(file.path);
+      _saidChanged(noteId);
       changed = true;
       return true;
     });
@@ -311,13 +326,56 @@ class AudioRepository {
       });
 
   /// What was said around the elements [elementIds] of the note, recording by recording (see [saidAround]).
-  Future<List<SaidAround>> saidAroundElements(String noteId, Set<String> elementIds, {Duration around = const Duration(seconds: 30)}) async {
-    final recordings = <MarkedRecording>[
-      for (final a in await list(noteId))
-        if (a.kind == AudioKind.recording)
-          MarkedRecording(audioId: a.id, durationMs: a.duration.inMilliseconds, marks: await marksOfRecording(noteId, a.id), transcript: await transcriptOf(noteId, a.id)),
+  Future<List<SaidAround>> saidAroundElements(String noteId, Set<String> elementIds, {Duration around = const Duration(seconds: 30)}) async =>
+      saidAround(elementIds, await markedRecordingsOf(noteId), around: around);
+
+  /// The recordings of note [noteId] that are written down and have marks, with both (nothing of a locked note, open or not).
+  Future<List<MarkedRecording>> markedRecordingsOf(String noteId) async {
+    if (await isNoteLocked(noteId)) return const [];
+    final out = <MarkedRecording>[];
+    for (final a in await list(noteId)) {
+      if (a.kind != AudioKind.recording) continue;
+      final transcript = await transcriptOf(noteId, a.id);
+      if (transcript == null) continue;
+      final marks = await marksOfRecording(noteId, a.id);
+      if (marks.isNotEmpty) out.add(MarkedRecording(audioId: a.id, durationMs: a.duration.inMilliseconds, marks: marks, transcript: transcript));
+    }
+    return out;
+  }
+
+  // ---- what was said, as passages. Nothing of a locked note, open or not: it is not to reach the search, the assistant or the cards.
+
+  /// What was said in the recordings of note [noteId], the first made first.
+  Future<List<SpokenPassage>> spokenOf(String noteId) async {
+    if (await isNoteLocked(noteId)) return const [];
+    final sounds = [for (final a in await list(noteId)) if (a.kind == AudioKind.recording) a];
+    if (sounds.isEmpty) return const [];
+    final transcripts = await transcriptsOf(noteId, sounds: sounds);
+    return [
+      for (final (i, a) in sounds.indexed)
+        if (transcripts[a.id] case final t?) ...passagesOfLines(noteId, a.id, t.lines(), number: i + 1, recordings: sounds.length),
     ];
-    return saidAround(elementIds, recordings, around: around);
+  }
+
+  /// How much text the search holds of all recordings at most (about two hundred hours of speech): the newest notes first.
+  static const maxSpokenChars = 8 * 1000 * 1000;
+
+  /// What was said in all notes that are neither locked nor in the trash (for the search). It costs a query and the reading of one small
+  /// file for each recording; nothing is kept in the database.
+  Future<List<SpokenPassage>> spokenOfAll() async {
+    final rows = await _db.rawQuery('''
+      SELECT a.note_id, MAX(a.created_at) AS last FROM note_audio a JOIN notes n ON n.id = a.note_id
+       WHERE a.kind = 'recording' AND n.lock_mode = 0 AND n.deleted_at IS NULL GROUP BY a.note_id ORDER BY last DESC''');
+    final out = <SpokenPassage>[];
+    var held = 0;
+    for (final r in rows) {
+      for (final p in await spokenOf(r['note_id'] as String)) {
+        held += p.text.length;
+        out.add(p);
+      }
+      if (held >= maxSpokenChars) break;
+    }
+    return out;
   }
 
   /// The recordings of notes that are neither locked nor in the trash, the newest first, with whether lines are tied to their moments:
@@ -395,6 +453,7 @@ class AudioRepository {
     final f = await _fileFor(audio.file);
     if (f != null && await f.exists()) await f.delete();
     await _deleteTranscript(audio.file);
+    _saidChanged(audio.noteId);
     _changed();
   }
 
@@ -412,6 +471,7 @@ class AudioRepository {
       if (f != null && await f.exists()) await f.delete();
       await _deleteTranscript(r['file'] as String);
     }
+    _saidChanged(noteId);
     if (rows.isNotEmpty) _changed();
   }
 
@@ -455,6 +515,7 @@ class AudioRepository {
       }
       await _deleteTranscript(r['file'] as String, wipe: wipe);
     }
+    _saidChanged(noteId);
     if (rows.isNotEmpty) _changed();
   }
 

@@ -71,7 +71,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final repo = widget.repository;
     final chat = AssistantChat(
       ai: widget.ai!,
-      index: _documentIndex,
+      // (with what was said in the recordings: the assistant reads it, reading aloud and exports do not)
+      index: () async => DocumentIndex([...(await _documentIndex()).chunks, ...await spokenChunks(repo, id)]),
       lookup: NoteLookup.of(repo, except: id),
       scoping: widget.knowledge == null ? null : ScopeSource(repo, widget.knowledge!, ScopeItem(ScopeKind.here, id: id), save: _saveNow),
       whereAmI: () => NoteContext(title: _titleController.text.trim(), page: _visiblePage().$1, pageCount: _pageCount, selected: _currentSelectedText?.trim()),
@@ -342,7 +343,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// The "Made" tab of the assistant: what the AI made of the note and kept with it, and what it can make.
-  Widget _generatedPanel({AddToNote? onAdd}) => GeneratedPanel(
+  Widget _generatedPanel({AddToNote? onAdd, void Function(String noteId, String audioId, int ms)? onPlay}) => GeneratedPanel(
         header: false,
         store: widget.repository.ai,
         noteAi: widget.ai == null ? null : NoteAi(widget.repository, widget.ai!),
@@ -353,7 +354,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
           if (onAdd != null) Navigator.pop(context); // (the assistant is over the note)
           _addGenerated(text, target, title: title, ai: false);
         },
-        top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated),
+        top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated, onPlayMoment: onPlay ?? _openCitedMoment),
         onOpen: (kind) => _openNoteAi(kind),
         onEdited: () => unawaited(_adoptStamp()),
         onFlashcards: _on(Feature.flashcards) && _assistant != null
@@ -380,6 +381,17 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       unawaited(_showCitation(page, quote ?? ''));
     } else if (widget.onOpenCited != null) {
       widget.onOpenCited!(noteId, page, quote: quote);
+    } else {
+      widget.onOpenNote?.call(noteId);
+    }
+  }
+
+  /// Plays a cited moment of a recording of this note ([noteId] null or its own), or opens the note it is in.
+  void _openCitedMoment(String? noteId, String audioId, int ms) {
+    if (noteId == null || noteId == widget.noteId) {
+      unawaited(_playMoment(audioId, ms));
+    } else if (widget.onOpenMoment != null) {
+      widget.onOpenMoment!(noteId, audioId, ms);
     } else {
       widget.onOpenNote?.call(noteId);
     }
@@ -419,6 +431,10 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               Navigator.pop(context);
               _openCitedSource(id, page, quote: quote);
             },
+            onPlayMoment: (id, audioId, ms) {
+              Navigator.pop(context);
+              _openCitedMoment(id, audioId, ms);
+            },
             onAddToNote: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
@@ -431,6 +447,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
+            }, onPlay: (noteId, audioId, ms) {
+              Navigator.pop(context);
+              _openCitedMoment(noteId, audioId, ms);
             }),
           ),
         ),

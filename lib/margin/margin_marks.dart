@@ -26,6 +26,7 @@ const marginKinds = <MarginKind>[
   MarginKind('recall', 'Recall', 'How well what is on the page is remembered, with a way to practise it'),
   MarginKind('used', 'Used in', 'What was made from what is on the page: answers, summaries, cards and questions'),
   MarginKind('ai', 'AI', 'Text made with the assistant, with what it was made from'),
+  MarginKind('said', 'Said', 'What was being said when this was written'),
   MarginKind('question', 'Question marks', 'A question mark written by hand beside something: tap it to ask about that'),
   MarginKind('cards', 'Cards to make', 'Definitions and formulas of a lecture note that look worth a card'),
 ];

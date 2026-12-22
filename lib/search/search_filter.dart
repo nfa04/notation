@@ -27,6 +27,7 @@ double placeWeight(SearchPlace place) => switch (place) {
       SearchPlace.document => 1.2,
       SearchPlace.textBox => 1.2,
       SearchPlace.handwriting => 1,
+      SearchPlace.spoken => 0.9,
       SearchPlace.pdfText => 0.7,
     };
 
@@ -56,6 +57,7 @@ const searchPlaceGroups = <List<SearchPlace>>[
   [SearchPlace.textBox],
   [SearchPlace.pdfText],
   [SearchPlace.handwriting],
+  [SearchPlace.spoken],
 ];
 
 /// Which notes and which parts of them a search looks in: the query says what to find, this says where.

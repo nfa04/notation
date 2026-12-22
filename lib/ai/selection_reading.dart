@@ -1,5 +1,7 @@
 import 'dart:ui' show Rect;
 
+import '../transcript/transcript.dart' show clockText;
+
 /// What a selection is, so that the same actions can be offered on all of them.
 enum SelectionKind {
   /// Lassoed handwriting.
@@ -14,7 +16,7 @@ enum SelectionKind {
   /// Text selected in a PDF's text layer.
   pdfText,
 
-  /// A line of a transcript (not there yet).
+  /// A line of a transcript.
   transcriptLine,
 
   /// Words of an answer of the assistant.
@@ -41,6 +43,10 @@ class SelectionReading {
   /// The strokes, for ink.
   final List<String> strokeIds;
 
+  /// For something that was said: the recording and the moment (in ms) of it.
+  final String audioId;
+  final int? at;
+
   const SelectionReading({
     required this.kind,
     required this.text,
@@ -50,6 +56,8 @@ class SelectionReading {
     this.bounds,
     this.blockId,
     this.strokeIds = const [],
+    this.audioId = '',
+    this.at,
   });
 
   /// What is passed on to a reader (a person, the AI): the text, or the formula when that is all there is.
@@ -71,7 +79,7 @@ class SelectionReading {
   /// How the AI is told about this selection when a question is asked about it.
   String get asContext {
     final q = quote;
-    final where = page == null ? '' : ' (page ${page! + 1})';
+    final where = at != null ? ' (said in a recording at ${clockText(at! / 1000)}, as a model heard it)' : (page == null ? '' : ' (page ${page! + 1})');
     return 'The reader has selected this passage$where and asks about it:\n"""\n$q\n"""';
   }
 }

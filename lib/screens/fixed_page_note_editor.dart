@@ -166,6 +166,7 @@ import 'add_to_note.dart';
 import 'transcript_import.dart';
 import 'generated_panel.dart';
 import '../ai/note_agent.dart';
+import '../ai/spoken_make.dart';
 import '../ai/note_knowledge.dart';
 import '../export/note_markdown.dart';
 import '../ai/note_lookup.dart';
@@ -347,6 +348,9 @@ import '../style/platform_dialog.dart';
 import 'what_ai_read.dart';
 import '../data/cited_places_repository.dart';
 import '../data/learning_repository.dart';
+import '../margin/margin_said.dart';
+import '../transcript/said_around.dart';
+import '../transcript/spoken.dart';
 import '../margin/margin_used.dart';
 import 'sources_made.dart';
 import '../style/touch_size.dart';
@@ -711,6 +715,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Opens another note at a passage an answer cites, lit up ([correct]: and asks what its handwriting says).
   final void Function(String noteId, int? page, {String? quote, bool correct})? onOpenCited;
 
+  /// Opens another note and plays a moment of one of its recordings.
+  final void Function(String noteId, String audioId, int ms)? onOpenMoment;
+
   /// How long the writing has to be left alone before it is read ahead of time.
   final Duration inkIdle;
 
@@ -773,6 +780,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.onTrigger,
     this.onOpenNoteAt,
     this.onOpenCited,
+    this.onOpenMoment,
     this.inkIdle = const Duration(milliseconds: 2500),
     this.readClipboard,
   });
@@ -2318,6 +2326,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   List<UsedIn> _usedIn = const [];
   final _usedSubs = <StreamSubscription<Object?>>[];
 
+  /// The marked recordings of this note with what was said in them, and the writing of the pages that were written during them (for the
+  /// margin's "Said").
+  List<MarkedRecording> _heard = const [];
+  final Map<int, ({int signature, List<InkCluster> clusters})> _saidClusters = {};
+
   final MarginRegistry _marginRegistry = MarginRegistry();
   late final MarginModel _margin = MarginModel(_marginRegistry);
   late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view, _docPlaces]);
@@ -2390,7 +2403,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
   ({int page, Rect area})? _cited;
   Timer? _citedTimer;
-  StreamSubscription<String>? _citationSub;
+  StreamSubscription<String>? _citationSub, _momentSub;
 
   Timer? _findDebounce;
   int _findRun = 0;
@@ -2924,6 +2937,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _findDebounce?.cancel();
     _citedTimer?.cancel();
     _citationSub?.cancel();
+    _momentSub?.cancel();
     _hover.dispose();
     _pickLoupe.dispose();
     _inkTick.dispose();
