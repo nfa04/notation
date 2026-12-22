@@ -56,6 +56,33 @@ enum VersionReason {
 
   /// Another line of versions was taken in: the note with it.
   merged,
+
+  /// What one version changed was put into the note.
+  picked,
+
+  /// What one version changed was taken back out of the note.
+  reverted,
+}
+
+/// What a [PreparedMerge] does.
+enum HistoryOperation { merge, cherryPick, revert }
+
+/// The versions a merge, cherry-pick or revert needs, read once: [run] says what it comes to for the note as it is, as often as
+/// somebody changes their mind about what to take.
+class PreparedMerge {
+  final NoteData base;
+  final ParsedNoteFile theirs;
+
+  /// The version that is taken in (merge: where the branch is), picked or reverted.
+  final NoteVersion version;
+
+  PreparedMerge(this.base, this.theirs, this.version);
+
+  MergeResult run(NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) {
+    if (!NoteHistory.samePdfPages(theirs.note, current)) throw PdfPagesDiffer();
+    final pictures = NoteHistory.picturesByPath(theirs);
+    return threeWay(base, current, theirs.note, only: only, choices: choices, readImage: (path) => pictures[path]);
+  }
 }
 
 /// An earlier state of a note.
@@ -521,37 +548,45 @@ class NoteHistory extends ChangeNotifier {
   /// since the two last had the same, put into the note ([threeWay]). What both changed differently stays as the note has it unless
   /// [choices] says otherwise.
   Future<BranchMerge> mergeChanges(String noteId, String source, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
+    final prepared = await prepareMerge(noteId, source);
+    final result = prepared.run(current, only: only, choices: choices);
+    return BranchMerge(result.ops, result.conflicts.length, prepared.version, result);
+  }
+
+  /// Reads what merging the branch [source] into the branch the note is on needs.
+  Future<PreparedMerge> prepareMerge(String noteId, String source) async {
     final active = await activeBranch(noteId);
     if (source == active) throw StateError('A branch cannot be merged into itself');
-    final theirsVersion = await head(noteId, source);
+    final theirs = await head(noteId, source);
     final ours = await head(noteId, active);
     final g = await graph(noteId);
-    final baseId = theirsVersion == null || ours == null ? null : mergeBase(g.parents, g.times, ours.id, theirsVersion.id);
-    final baseVersion = baseId == null ? null : await _byId(baseId);
-    if (theirsVersion == null || baseVersion == null) throw StateError('The branches have no common version to compare with');
-    final result = await _apart3(noteId, (await read(baseVersion)).note, current, await read(theirsVersion), only: only, choices: choices);
-    return BranchMerge(result.ops, result.conflicts.length, theirsVersion, result);
+    final baseId = theirs == null || ours == null ? null : mergeBase(g.parents, g.times, ours.id, theirs.id);
+    final base = baseId == null ? null : await _byId(baseId);
+    if (theirs == null || base == null) throw StateError('The branches have no common version to compare with');
+    return _prepared((await read(base)).note, theirs, theirs);
   }
 
-  /// What putting just what [version] changed (from the version it was made from) into the note [current] comes to.
-  Future<MergeResult> cherryPick(String noteId, NoteVersion version, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
+  /// Reads what putting just what [version] changed (from the version it was made from) into the note needs.
+  Future<PreparedMerge> prepareCherryPick(NoteVersion version) async {
     final before = version.parent == null ? null : await _byId(version.parent!);
-    return _apart3(noteId, before == null ? NoteData(id: noteId) : (await read(before)).note, current, await read(version), only: only, choices: choices);
+    return _prepared(before == null ? NoteData(id: version.noteId) : (await read(before)).note, version, version);
   }
 
-  /// What taking back what [version] changed, keeping what was done since, comes to for the note [current].
-  Future<MergeResult> revert(String noteId, NoteVersion version, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
+  /// Reads what taking back what [version] changed, keeping what was done since, needs.
+  Future<PreparedMerge> prepareRevert(NoteVersion version) async {
     final before = version.parent == null ? null : await _byId(version.parent!);
     if (before == null) throw StateError(tr('This is the oldest version that is kept: there is nothing before it to go back to.'));
-    return _apart3(noteId, (await read(version)).note, current, await read(before), only: only, choices: choices);
+    return _prepared((await read(version)).note, before, version);
   }
 
-  Future<MergeResult> _apart3(String noteId, NoteData base, NoteData current, ParsedNoteFile theirs, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
-    if (!samePdfPages(theirs.note, current)) throw PdfPagesDiffer();
-    await _putDocumentImages(theirs);
-    final pictures = picturesByPath(theirs);
-    return threeWay(base, current, theirs.note, only: only, choices: choices, readImage: (path) => pictures[path]);
+  Future<PreparedMerge> _prepared(NoteData base, NoteVersion theirs, NoteVersion version) async {
+    final file = await read(theirs);
+    await _putDocumentImages(file);
+    return PreparedMerge(base, file, version);
   }
+
+  /// Whether this device shows the tools that are behind the advanced switch.
+  Future<bool> showsAdvanced() async => await _notes.settings.get('settings_advanced') == 'true';
 
   /// Notes that [merged], the version the branch [source] was at, was taken into the note: the note as it is now is kept as a version
   /// made from both lines, so that the next merge begins from there.

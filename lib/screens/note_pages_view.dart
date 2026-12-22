@@ -15,7 +15,10 @@ class NotePagesView extends StatefulWidget {
   /// Colour each thing by the version it is from.
   final NoteBlame? blame;
 
-  const NotePagesView({super.key, required this.file, this.diff, this.newer = false, this.byAuthor = false, this.blame});
+  /// Told where a page was tapped, in the page's own measure.
+  final void Function(int page, Offset at)? onTapPage;
+
+  const NotePagesView({super.key, required this.file, this.diff, this.newer = false, this.byAuthor = false, this.blame, this.onTapPage});
 
   @override
   State<NotePagesView> createState() => _NotePagesViewState();
@@ -36,7 +39,9 @@ class _NotePagesViewState extends State<NotePagesView> implements NotePageMarks 
         builder: (context, shown) => ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
           itemCount: shown.count,
-          itemBuilder: (context, i) => notePageSlot(shown.page(i)),
+          itemBuilder: (context, i) => notePageSlot(widget.onTapPage == null
+              ? shown.page(i)
+              : GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: (d) => widget.onTapPage!(i, d.localPosition), child: shown.page(i))),
         ),
       ),
     );

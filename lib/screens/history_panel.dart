@@ -1,17 +1,24 @@
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
+import 'dart:convert' show base64Decode;
+import 'dart:io' show File;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 
+import 'package:notation_content/history/three_way.dart';
+
 import '../data/note_data.dart';
 import '../data/note_file.dart';
+import '../data/point_codec.dart';
+import '../ink/ink_clusters.dart';
 import '../history/note_history.dart';
 import 'model_disk_use.dart' show byteSizeText;
 import '../history/version_diff.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../collab/replica.dart' show CollabOp, ElementKind;
+import '../collab/replica.dart' show CollabOp, ElementKind, Replica;
 import '../models/authorship.dart' show Author;
 import '../models/brush_desc.dart' show CustomBrushes;
 import '../models/canvas_models.dart';
@@ -21,6 +28,7 @@ import '../painters/canvas_painters.dart';
 import 'note_pages.dart';
 import '../style/platform_dialog.dart';
 
+part 'history_review.dart';
 part 'note_pages_view.dart';
 
 /// The words for why a version was made.
@@ -37,6 +45,8 @@ String versionTitle(NoteVersion v) {
     VersionReason.branch => tr('Before switching branch'),
     VersionReason.manual => tr('Saved version'),
     VersionReason.merged => v.who == null || v.who!.isEmpty ? tr('Merged changes') : tr('Merged "{who}"', {'who': v.who}),
+    VersionReason.picked => v.who == null || v.who!.isEmpty ? tr('Changes were cherry-picked') : tr('Cherry-picked "{what}"', {'what': v.who}),
+    VersionReason.reverted => v.who == null || v.who!.isEmpty ? tr('Changes were reverted') : tr('Reverted "{what}"', {'what': v.who}),
     VersionReason.assistantBefore => v.label?.trim().isNotEmpty == true ? tr('Before the assistant: {what}', {'what': v.label}) : tr('Before the assistant changed the note'),
     VersionReason.assistant => v.label?.trim().isNotEmpty == true ? tr('Made by the assistant: {what}', {'what': v.label}) : tr('Made by the assistant'),
   };
@@ -122,6 +132,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   String? _viewBranch; // the branch whose versions are listed (null: the one the note is on)
   CompareWith _compare = CompareWith.nothing;
   bool _busy = false;
+  bool _advanced = false;
   late Future<({int total, int? budget, bool manualOverBudget})> _usage = widget.history.usage();
 
   @override
@@ -129,6 +140,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
     super.initState();
     widget.history.addListener(_reload);
     _loadBranches();
+    widget.history.showsAdvanced().then((on) {
+      if (mounted && on) setState(() => _advanced = true);
+    });
   }
 
   Future<void> _loadBranches() async {
@@ -257,8 +271,43 @@ class _HistoryPanelState extends State<HistoryPanel> {
     });
   }
 
+  /// Opens the review of a merge, cherry-pick or revert, and applies what was picked there.
+  Future<void> _review(String title, HistoryOperation operation, Future<PreparedMerge> Function() prepare, {String? source, String? what}) async {
+    PreparedMerge? prepared;
+    await _guarded(() async {
+      await widget.current(); // (the note on screen is saved first)
+      prepared = await prepare();
+    });
+    final ready = prepared;
+    if (ready == null || !mounted) return;
+    final choice = await Navigator.of(context).push<({Set<String>? only, Map<String, MergeSide> choices})>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (context) => _ReviewPage(title: title, prepared: ready, current: widget.current)),
+    );
+    if (choice == null || !mounted) return;
+    await _guarded(() async {
+      // (worked out again with the note as it is now: it may have changed while the review was open)
+      final result = ready.run(await widget.current(), only: choice.only, choices: choice.choices);
+      final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
+      await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
+      await widget.applyChanges!(result.ops);
+      // (a merge of which only a part was taken is not a merge: the rest is offered again the next time)
+      if (operation == HistoryOperation.merge && choice.only == null) {
+        await widget.history.completeMerge(widget.noteId, source!, ready.version);
+      } else if (result.ops.isNotEmpty) {
+        await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.picked : reason, who: what ?? source);
+      }
+      if (!mounted) return;
+      setState(() => _shown = null);
+      _snack(tr('{n} changes were put into the note', {'n': result.ops.length}));
+    });
+  }
+
   Future<void> _merge(String source) async {
     final into = _active;
+    if (_advanced) {
+      await _review(tr('Merge "{from}" into "{into}"', {'from': source, 'into': into}), HistoryOperation.merge, () => widget.history.prepareMerge(widget.noteId, source), source: source);
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => PlatformAlertDialog(
@@ -368,6 +417,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
         await _restore(v);
       case 'branch':
         await _newBranch(from: v);
+      case 'pick':
+        await _review(tr('Cherry-pick "{what}"', {'what': versionTitle(v)}), HistoryOperation.cherryPick, () => widget.history.prepareCherryPick(v), what: versionTitle(v));
+      case 'revert':
+        await _review(tr('Revert "{what}"', {'what': versionTitle(v)}), HistoryOperation.revert, () => widget.history.prepareRevert(v), what: versionTitle(v));
       case 'keep':
         final name = await _askName(context, title: tr('Keep this version'), initial: versionTitle(v));
         if (name != null) await widget.history.keep(v, name.isEmpty ? versionTitle(v) : name);
@@ -537,6 +590,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
               const PopupMenuItem(value: 'compare', child: Text('Compare with now')),
               const PopupMenuItem(value: 'restore', child: Text('Restore')),
               if (_canBranch) const PopupMenuItem(value: 'branch', child: Text('Branch from this version')),
+              if (_canBranch && _advanced) const PopupMenuItem(value: 'pick', child: Text('Cherry-pick changes...')),
+              if (_canBranch && _advanced) const PopupMenuItem(value: 'revert', child: Text('Revert changes...')),
               if (manual) const PopupMenuItem(value: 'rename', child: Text('Rename')) else const PopupMenuItem(value: 'keep', child: Text('Keep...')),
               const PopupMenuItem(value: 'delete', child: Text('Delete')),
             ],
@@ -549,6 +604,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
   static IconData _iconOf(VersionReason r) => switch (r) {
         VersionReason.merge => Symbols.call_merge,
         VersionReason.merged => Symbols.merge,
+        VersionReason.picked => Symbols.content_copy,
+        VersionReason.reverted => Symbols.undo,
         VersionReason.restore => Symbols.restore,
         VersionReason.joined => Symbols.group,
         VersionReason.left => Symbols.logout,
