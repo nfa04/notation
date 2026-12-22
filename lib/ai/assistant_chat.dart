@@ -440,14 +440,7 @@ class AssistantChat extends ChangeNotifier {
     final shown = raw.isEmpty ? tr('Explain this image.') : raw;
     // (the passage the question is about goes to the model with it; the conversation shows the question and the quote beside it)
     final q = quote == null || quote.isEmpty ? shown : '${quote.asContext}\n\n$shown';
-    // (before the history is taken: an earlier answer from a source that is switched off now is not given along)
-    _within = null;
-    final scoping = this.scoping;
-    if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
-      if (!_scope!.onlyHere) await scoping.save?.call();
-      _within = {...await _scope!.notes(scoping.notes), for (final r in refs) r.id};
-    }
-    final history = _history(includeLastUserImages: images.isEmpty);
+    final earlier = messages.length;
     final previous = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     messages.add(ChatMessage(true, shown)
       ..refs = refs
@@ -461,6 +454,15 @@ class AssistantChat extends ChangeNotifier {
     final cancel = _cancel = AiCancel();
     notifyListeners();
     try {
+      // (before the history is taken: an earlier answer from a source that is switched off now is not given along. After [_busy] is set: a
+      // second question must not get in while this waits.)
+      _within = null;
+      final scoping = this.scoping;
+      if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
+        if (!_scope!.onlyHere) await scoping.save?.call();
+        _within = {...await _scope!.notes(scoping.notes), for (final r in refs) r.id};
+      }
+      final history = _history(upTo: earlier, includeLastUserImages: images.isEmpty);
       _mention = await _mentions(refs, q);
       final knowledge = _reading;
       final agent = this.agent;
@@ -519,9 +521,9 @@ class AssistantChat extends ChangeNotifier {
       answer.pages = const [];
     } finally {
       // (what it drew on, to leave it out of the history once one of those is no source any more)
-      if (this.scoping != null) {
+      if (scoping != null) {
         answer.drew = {
-          if (_reading == null) ?this.scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
+          if (_reading == null) ?scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
           for (final r in refs) r.id,
         };
       }

@@ -404,7 +404,11 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               Navigator.pop(context);
               _showPassage(p, quote);
             },
-            onShowReading: _showReading,
+            onShowReading: (id, page, quote) {
+              // (a passage of another note is shown after this is closed: Edit opens that note)
+              if (id != null && id != widget.noteId) Navigator.pop(context);
+              unawaited(_showReading(id, page, quote));
+            },
             onAnswerCards: widget.cards == null || !_on(Feature.flashcards) ? null : (r) => unawaited(_cardsFromText(r)),
             onAnswerLink: (r) => unawaited(_linkText(r)),
             onOpenSource: (id, page, {quote}) {
