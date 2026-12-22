@@ -461,7 +461,7 @@ reader was unsure of some words in, or could not read; its popover shows the rea
 near words (or *keep it as read*), *Edit…*, and *Ask about this* (opens the assistant with the reading). Choosing writes the person's correction
 of the reading, the same one as the lasso's *Correct what it says*, so the search, the spell check and the personal reader's training use it.
 **Same in other notes** is the old floating echo chip, now a mark on the page at the top of the screen (same settings, *Notes that say the
-same*). **Recall** is a dot in three shades per page that has cards or quiz answers (orange: weak), with *Practise this*. **Used in** lists what was
+same*). **Recall** marks each page that has cards or quiz answers, with *Practise this* (see *Studying straight from your pages*). **Used in** lists what was
 made from the block or page (see *Sources, in both directions*). The **Lens** button at
 the top of the column draws every reading as small grey text under its ink (unsure words dotted orange). The view controls (top left) have a
 Margin menu: show the margin, the lens, *Quiet margin* (only marks that need a look). Settings → *The margin* turns each kind off. Kept per
@@ -478,6 +478,29 @@ document with a pen is taken by the pen gestures or the system's handwriting as 
 A correction carries the time it was made (`ink_text.corrected_at`, `ca` in the note file): of two corrections of the same strokes on two
 devices the later wins, and any correction beats a machine reading. In a live session a guest's correction goes to the host (`inkfix`), which
 keeps it and passes it on with its readings. (`lib/margin/`, `lib/screens/editor_margin.dart`, `lib/screens/margin_settings.dart`.)
+
+### Studying straight from your pages
+
+**Recall on the page.** The *Recall* mark says how well a page is remembered (the mean over its cards and quiz answers, as everywhere else: see
+[mastery.md](mastery.md)): a ring when weak (also orange), half filled when fair, filled when strong. *Recall band on the page edge* (Settings → *The margin*, off
+until turned on) adds a faint line at the left of each page for the **weakest** single thing on it: short wide dashes when weak, long dashes when
+fair, unbroken when strong, with the percentage for a screen reader. *Quiet margin* keeps only the weak ones.
+
+**Cards worth making.** In a **lecture note** (one written while its sound was recorded), and after *Make cards* was used, the margin offers for
+example "4 definitions and 2 formulas look worth a card" (the *Cards to make* mark). Leaving a lecture note says the same, with *Show*; leaving
+does not wait for it. The blocks are what the reader already read, or what was typed (text boxes, the written document): `term: what it means`
+(not times, addresses, ratios, headings that end in a colon, or notes to yourself such as *Homework:* or *Room:*) and formulas set on their own
+with a left side (not `x = 3`, not arithmetic, not a formula inside a sentence). No model is started for it. *Choose cards* lists them all ticked;
+take single ones out, then *Make cards*: handwriting becomes a picture card of your own ink (the term, or the left side of the formula, asks; the
+ink answers), typed text a question and answer card, each linked to its page. Nothing is made without that tap. Blocks that have a card already
+are not offered; what was put away or taken out is not offered again (kept per device, as hashes). *Pages* → *Cards from definitions and
+formulas...* lists them in any note, also the put-away ones. A locked note is offered nothing.
+
+**Practise this page** (the *Recall* mark, and the *Pages* menu) goes through the cards of the page that are due, then asks the saved quiz
+questions about it in the quiz screen (answers count for what you know and wrong ones become cards as their quiz says; the round is not listed
+under a quiz's earlier attempts). Cards and questions about the note as a whole count for each of its pages. With neither, it says so. Not on
+the infinite canvas. (`lib/review/card_worthy.dart`, `lib/margin/margin_cards.dart`, `lib/screens/editor_card_offer.dart`,
+`lib/screens/practise_page.dart`.)
 
 ### Show as text
 
