@@ -105,14 +105,15 @@ void main() {
     expect(invite.inbox!.queryParameters['drop'], '1');
 
     final guest = await guestOpens(invite);
-    final edited = (await guestNotes.loadNote(guest.noteId))!..strokes[1] = [line('s3', 99)];
+    final edited = (await guestNotes.loadNote(guest.noteId))!..strokes[1] = [line('stroke-of-the-guest', 99)];
     await guestNotes.saveNote(edited);
     await guestSends(invite, guest.noteId, guest.baseline);
     expect(nextcloud.dropped.single, startsWith('changes-g1-'));
 
     // the file is in the folder of the inbox, sealed
     final inbox = nextcloud.files.keys.where((k) => k.contains('/inbox-')).single;
-    expect(String.fromCharCodes(nextcloud.files[inbox]!), isNot(contains('s3')));
+    // (a long name: two letters turn up in random bytes by chance)
+    expect(String.fromCharCodes(nextcloud.files[inbox]!), isNot(contains('stroke-of-the-guest')));
   });
 
   test('the owner takes in what a guest changed, once, into the saved note, and is told', () async {
