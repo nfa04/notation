@@ -206,6 +206,11 @@ void main() {
     ));
     Future<void> openMerge() async {
       await until(find.byKey(const ValueKey('branch-select')));
+      // (the branches are read after the panel is up: until then the list has only the main one)
+      for (var i = 0; i < 80 && tester.widget<DropdownButton<String>>(find.byKey(const ValueKey('branch-select'))).items!.length < 2; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.tap(find.byKey(const ValueKey('branch-select')));
       await until(find.textContaining(branch));
       await tester.tap(find.textContaining(branch).last);
