@@ -1315,6 +1315,18 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   renamed, retaken (a new exam; the old result stays), its questions changed (a handed-in exam is left as it was and a new one started) and deleted,
   which also takes away the cards that existed only for it.
   `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
+* **Practise by hand**: written answers and gaps of a quiz, the answers of a practice exam and flashcards in the review can be written on a
+  pad instead of typed (*Type it* / *Write it*; typing is the default, and for flashcards the choice is remembered for each deck on this
+  device). The pad is a strip with the pen as on a page (predicted ink, pressure, a resting palm does not write, the eraser end and side
+  button rub out) with its own eraser, undo and clear; fingers write on it while no pen has been seen, as the pen settings say, and it
+  never scrolls the screen behind it. When the pen rests, the writing is read by the handwriting reader, and a line that is nothing but maths by the formula
+  reader as well. What was read stands under the pad and can be corrected; that text is what gets marked, the button waits while a reading
+  is under way, and writing that was not read is never marked wrong. Without the handwriting model you compare your writing with the answer
+  and mark yourself. A picture of the writing is kept with the answer (in a quiz attempt or a practice exam), and the card of a question you
+  got wrong shows it under its answer. Those pictures are synced, backed up and sealed with a locked note like the pictures of cards, are
+  removed when nothing shows them any more, and are not given away with a shared deck. An older version of the app ignores them; one
+  that changes a practice exam drops the pictures it named.
+  `lib/widgets/writing_pad.dart`, `lib/ink/pad_reading.dart`, `lib/screens/written_answer.dart`, `lib/data/picture_refs.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.
