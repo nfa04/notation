@@ -11,6 +11,8 @@ import '../markdown/live_markdown.dart';
 import '../models/canvas_models.dart';
 import '../models/canvas_view.dart';
 import '../models/image_item.dart';
+import 'package:notation_content/data/ink_look.dart';
+
 import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
@@ -51,6 +53,9 @@ class ExportScene {
   /// The page the note keeps for its written document (see `NoteData.documentPage`).
   final int? keptDocumentPage;
   final Map<int, List<DrawingStroke>> strokes;
+
+  /// The handwriting shown as text (see [InkLook]): the PDF has its text there instead of the lines.
+  final Map<String, InkLook> inkLooks;
   final Map<int, List<TextBoxWidgetModel>> textBoxes;
   final Map<int, List<PdfHighlight>> highlights;
   final Map<int, List<ImageItem>> images;
@@ -118,6 +123,7 @@ class ExportScene {
     required this.nativePages,
     this.keptDocumentPage,
     required Map<int, List<DrawingStroke>> strokes,
+    this.inkLooks = const {},
     StudyTapeInExport studyTape = StudyTapeInExport.none,
     required this.textBoxes,
     required this.highlights,

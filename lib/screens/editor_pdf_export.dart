@@ -22,6 +22,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
         nativePages: _nativePages,
         keptDocumentPage: _documentPageKept,
         strokes: _strokesPerPage,
+        inkLooks: _inkLooks,
         textBoxes: boxesForExport(_textBoxesPerPage, layouts: _boxes.layouts, context: mounted ? context : null),
         highlights: _highlightsPerPage,
         images: _imagesPerPage,

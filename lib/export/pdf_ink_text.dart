@@ -321,12 +321,16 @@ class PdfInkText {
   PdfInkText({required this.known, this.read, this.budget = const Duration(seconds: 60)});
 
   /// The lines of text for the writing in [strokes] of [page] (the strokes the page shows: what is on a hidden layer is not among them).
-  Future<List<InkTextLine>> pageLines(int page, Iterable<DrawingStroke> strokes) async {
+  ///
+  /// [hidden] are strokes whose text is printed in their place (handwriting shown as text): nothing is put under them, so that the text
+  /// is in the PDF once.
+  Future<List<InkTextLine>> pageLines(int page, Iterable<DrawingStroke> strokes, {Set<DrawingStroke> hidden = const {}}) async {
     // (finding the blocks of writing on a page costs: nothing to put under them, nothing to find)
     if (known.isEmpty && read == null) return const [];
     _clock.start();
     final lines = <InkTextLine>[];
     for (final cluster in clusterStrokes(page, strokes)) {
+      if (hidden.isNotEmpty && cluster.strokes.every(hidden.contains)) continue;
       var text = known[cluster.key];
       if (text == null) {
         final reader = read;
@@ -344,10 +348,28 @@ class PdfInkText {
           continue;
         }
       }
-      if (text.isNotEmpty) lines.addAll(inkTextLines(cluster, text));
+      if (text.isNotEmpty) lines.addAll(hidden.isEmpty ? inkTextLines(cluster, text) : withoutHidden(inkTextLines(cluster, text), hidden));
     }
     return lines;
   }
+}
+
+/// [lines] without what is written with [hidden] strokes: a line with none of them stays, one of which only some words are left stays
+/// with those (when the words of the text and of the ink can be told apart), and any other goes.
+List<InkTextLine> withoutHidden(List<InkTextLine> lines, Set<DrawingStroke> hidden) {
+  final out = <InkTextLine>[];
+  for (final line in lines) {
+    if (!line.words.any((w) => w.strokes.any(hidden.contains))) {
+      out.add(line);
+      continue;
+    }
+    final said = line.text.split(RegExp(r'\s+'));
+    if (said.length != line.words.length) continue;
+    final left = [for (var i = 0; i < said.length; i++) if (!line.words[i].strokes.any(hidden.contains)) i];
+    if (left.isEmpty) continue;
+    out.add(InkTextLine([for (final i in left) said[i]].join(' '), [for (final i in left) line.words[i].box].reduce((a, b) => a.expandToInclude(b)), words: [for (final i in left) line.words[i]]));
+  }
+  return out;
 }
 
 /// [text] with the i that carries a stroke instead of a dot (read as ì, í, î or ï: a hurried dot is a tick) written as a plain i. The

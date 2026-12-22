@@ -203,6 +203,7 @@ class NoteExportService {
       nativePages: data.nativePages,
       keptDocumentPage: data.documentPage,
       strokes: data.strokes,
+      inkLooks: data.inkLooks,
       textBoxes: boxesForExport(data.textBoxes, context: context),
       highlights: data.highlights,
       images: data.images,
