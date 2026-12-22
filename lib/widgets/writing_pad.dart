@@ -47,6 +47,9 @@ class _WritingPadState extends State<WritingPad> {
   final _tick = ValueNotifier<int>(0);
   bool _penSeen = false, _eraser = false, _refused = false;
 
+  /// Whether the pen has been on this pad: a touch after that is the hand that holds it, and is told nothing.
+  bool _penHere = false;
+
   int? _pointer;
   bool _finger = false, _rubbing = false, _rubbed = false;
   DrawingStroke? _stroke;
@@ -102,6 +105,8 @@ class _WritingPadState extends State<WritingPad> {
 
   bool _drawsWith(PointerEvent e) {
     if (_isPen(e)) {
+      _penHere = true;
+      if (_refused) setState(() => _refused = false);
       if (!_penSeen) {
         _penSeen = true;
         unawaited(widget.settings?.set(_penSeenKey, '1'));
@@ -136,7 +141,7 @@ class _WritingPadState extends State<WritingPad> {
     if (_pointer != null) return; // (a palm, or a second finger)
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryButton) return;
     if (!_drawsWith(e)) {
-      if (!isPalmContact(e) && !_refused) setState(() => _refused = true);
+      if (!isPalmContact(e) && !_refused && !_penHere) setState(() => _refused = true);
       return;
     }
     _pointer = e.pointer;

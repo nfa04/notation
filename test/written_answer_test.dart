@@ -304,7 +304,7 @@ void main() {
     expect(ink.strokes.length, 2);
     await write(tester, kind: PointerDeviceKind.touch);
     expect(ink.strokes.length, 2);
-    expect(find.byKey(const ValueKey('pad-pen-only')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pad-pen-only')), findsNothing, reason: 'the hand that holds the pen is told nothing');
     // taking back and clearing
     await tester.tap(find.byKey(const ValueKey('pad-clear')));
     await tester.pump();
@@ -328,6 +328,7 @@ void main() {
     await settle(tester);
     await write(tester, kind: PointerDeviceKind.touch);
     expect(ink.strokes, isEmpty);
+    expect(find.byKey(const ValueKey('pad-pen-only')), findsOneWidget, reason: 'a finger is told why nothing came of it');
   });
 
   testWidgets('writing on the pad does not scroll what is behind it', (tester) async {
