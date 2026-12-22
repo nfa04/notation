@@ -40,7 +40,7 @@ const double _railWidth = 22;
 const double _popoverWidth = 310;
 
 /// The size of what a finger taps (the rail of a phone).
-const double _touch = 44;
+const double _touch = 48;
 
 /// The margin: one row of marks beside each block of handwriting (and page marks near the top of a page), in the empty space just
 /// outside the right edge of the page. Where there is no room (a phone, a page zoomed in) it is a thin rail inside the edge of the page
@@ -95,7 +95,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
           final room = snap.rightLimit - (first.right + 10);
           final column = room >= _markSize;
           final rows = layoutMarginRows(marks,
-              pageRect: snap.pageRect, scale: snap.scale, top: 0, bottom: snap.area.height, minPageY: column ? 52 : (model.canLens ? 74 : 22), gap: column ? 32 : _touch, blockRect: snap.blockRect, docPage: snap.docPage);
+              pageRect: snap.pageRect, scale: snap.scale, top: 0, bottom: snap.area.height, minPageY: column ? 52 : (model.canLens ? 80 : _touch / 2), gap: column ? 32 : _touch, blockRect: snap.blockRect, docPage: snap.docPage);
           if (column) {
             children.addAll(_column(context, snap, first, room, rows));
           } else {

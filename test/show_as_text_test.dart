@@ -209,7 +209,7 @@ void main() {
       final id = await saved();
       final base = (await files.exportBytes(id))!;
       Future<Uint8List> changed(void Function(NoteData n) change) async {
-        await files.importBytes(base, id: id);
+        await files.restoreDeliberately(id, base);
         final n = (await repo.loadNote(id))!;
         change(n);
         await repo.saveNote(n);
@@ -236,7 +236,7 @@ void main() {
       expect(note.title, 'renamed by an older app');
 
       // (put in without a merge, as when nothing was changed here: the look stays; a backup put back on purpose is taken as it is)
-      await files.importBytes(edited, id: id);
+      await files.restoreDeliberately(id, edited);
       await files.restoreInto(id, olderApp);
       expect((await repo.loadNote(id))!.inkLooks.values.single.text, 'edited here');
       await files.restoreDeliberately(id, olderApp);

@@ -120,7 +120,8 @@ void main() {
     final noteAi = NoteAi(repo, AiService(providers: [FakeModel('A summary of the cell.')]));
     await noteAi.makeFromSources(NoteAiKind.summary, await scienceOnly().notes(repo), course: folder);
     final made = (await noteAi.madeFromSources(course: folder)).single;
-    expect((made.content, made.sources), ('A summary of the cell.', {biology: 'Biology'}));
+    expect(made.content, 'A summary of the cell.');
+    expect(made.sources, {biology: 'Biology'});
     expect((await repo.cited.citing(biology)).single.madeKind, 'course');
 
     final locks = NoteLockService(repo, NoteFileService(repo, supportDirectory: () async => dir), deviceAuth: NoDeviceAuth(), vault: MapVault(), iterations: 1000);

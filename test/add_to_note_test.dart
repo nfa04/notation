@@ -91,6 +91,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-target-document')));
     await tester.pumpAndSettle();
     await savedDocument(tester);
+    await letRead(tester, 1000); // (the record is written after the save, in steps that each need real time and a pump)
     await tester.runAsync(() async {
       final n = (await repo.loadNote(id))!;
       final run = originRuns(n.documentText, n.documentSpans).single;
@@ -236,7 +237,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-target-document')));
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\nGreece had city-states.\n');
-    expect((await tester.runAsync(() => repo.ai.of(id)))!, hasLength(1), reason: 'and it stays kept');
+    await letRead(tester, 1000); // (the record of where the added text came from is written after the save)
+    expect((await tester.runAsync(() => repo.ai.of(id, kind: 'saved')))!, hasLength(1), reason: 'and it stays kept');
+    expect((await tester.runAsync(() => repo.ai.of(id, kind: NoteAiRow.originKind)))!, hasLength(1), reason: 'the text put in says where it came from');
     // and it can be thrown away
     await tester.tap(find.byKey(ValueKey('generated-delete-${rows.single.key}')));
     for (var i = 0; i < 20 && item.evaluate().isNotEmpty; i++) {
@@ -244,7 +247,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(item, findsNothing);
-    expect((await tester.runAsync(() => repo.ai.of(id)))!, isEmpty);
+    expect((await tester.runAsync(() => repo.ai.of(id, kind: 'saved')))!, isEmpty);
+    await closeEditor(tester); // (what the panel read reaches the database)
   });
 
   testWidgets('what the sheet made is not offered to be kept: it is kept already', (tester) async {
@@ -271,6 +275,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('add-target-document')), findsOneWidget);
     expect(find.byKey(const ValueKey('add-target-keep')), findsNothing);
+    await letRead(tester, 200); // (what the Made tab reads of what was made from sources is still on its way to the database)
+    await closeEditor(tester);
   });
 
   test('a kept text goes with the note in its file', () async {

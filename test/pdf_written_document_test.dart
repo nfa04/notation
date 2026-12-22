@@ -18,6 +18,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/fake_model.dart';
 import 'support/native_libs.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -293,6 +294,8 @@ void main() {
     expect(saved.nativePages, {2});
     expect(saved.documentText, '## Summary\n\nCells divide.\n');
     expect(saved.textBoxes.values.expand((b) => b), isEmpty);
+    await letRead(tester, 1000); // (where the summary came from is written after the save, and the Made tab reads again)
+    await closeEditor(tester);
   });
 
   testWidgets('a page added between the pages of the PDF can hold the written document: the mode button says Document there and the document is kept on it',

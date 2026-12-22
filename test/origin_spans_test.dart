@@ -43,6 +43,12 @@ void main() {
       expect(c.attributes.where((a) => a.type == AttributeType.origin), isEmpty);
     });
 
+    test('a letter corrected in a single word keeps the mark', () {
+      final c = text('Athens');
+      type(c, 4, 'm', 1);
+      expect(marked(c), 'Athems');
+    });
+
     test('clearing the formatting keeps where the text came from', () {
       final c = text(made);
       c.selection = TextSelection(baseOffset: 0, extentOffset: made.length);

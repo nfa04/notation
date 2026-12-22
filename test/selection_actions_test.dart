@@ -12,6 +12,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/selection_actions.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/fake_model.dart';
+import 'close_editor.dart';
 
 class _Reader extends InkRecognizer {
   @override
@@ -133,7 +134,7 @@ void main() {
         id = await repo.createNote();
         final note = (await repo.loadNote(id))!;
         if (ink) {
-          note.strokes[0] = [DrawingStroke(color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i <= 20; i++) Offset(150 + i * 15.0, 300 + (i.isEven ? 0 : 8))])];
+          note.strokes[0] = [DrawingStroke(color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i <= 20; i++) Offset(150 + i * 12.0, 300 + (i.isEven ? 0 : 8))])];
         } else {
           note.textBoxes[0] = [TextBoxWidgetModel(id: 'b', position: const Offset(100, 100), initialText: 'The cat sat on the mat.')];
         }
@@ -192,6 +193,7 @@ void main() {
       expect(model.prompts.first.user, contains('What is this?'));
       expect(find.byKey(const ValueKey('assistant-quote')), findsNothing, reason: 'it was sent with the question');
       expect(find.byKey(const ValueKey('assistant-question-quote-0')), findsOneWidget);
+      await closeEditor(tester); // (the stroke is handwriting: what was read of it is saved as the editor closes)
     });
 
     testWidgets('a selected text box has the same shared actions, in the same order', (tester) async {

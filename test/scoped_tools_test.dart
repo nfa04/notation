@@ -91,13 +91,14 @@ void main() {
     for (final call in [() => api.noteLinks(b), () => api.noteBacklinks(b), () => api.notesWithTag('biology'), () => api.listTags(), () => api.listCards(), () => api.inkReadings(), () => api.listStudyPlans()]) {
       await expectLater(call(), throwsA(isA<ExtensionError>()));
     }
-    // and what is a source is still found and read
-    expect([for (final m in await api.searchNotes('energy')) m['id']], [a]);
-    expect([for (final m in await api.listNotes()) m['id']], [a]);
-    expect((await api.readNote(a))['title'], 'Allowed');
+    // and what is a source is still found and read (with a limit of its own: the tools above made notes, which joined the first one's)
+    final fresh = ScopedNotesApi(inner, {a}, openNote: b);
+    expect([for (final m in await fresh.searchNotes('energy')) m['id']], [a]);
+    expect([for (final m in await fresh.listNotes()) m['id']], [a]);
+    expect((await fresh.readNote(a))['title'], 'Allowed');
     // (a note that the assistant makes may be read by it)
-    final made = await api.createNote('Made', 'text');
-    expect((await api.readNote(made))['title'], 'Made');
+    final made = await fresh.createNote('Made', 'text');
+    expect((await fresh.readNote(made))['title'], 'Made');
   });
 
   test('the tools offered under a limit are those that name no other note', () {

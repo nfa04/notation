@@ -107,7 +107,8 @@ void main() {
       final card = _ink('Osmosis: water moves through a membrane').inkCard(picture: 'p', width: 400, height: 80, note: 'n', area: const Rect.fromLTWH(92, 92, 216, 56));
       expect(card.front, 'Osmosis');
       final r = RegionCard.of(card)!;
-      expect((r.reverse, r.note, r.page, r.area), (true, 'n', 0, [92.0, 92.0, 216.0, 56.0]));
+      expect((r.reverse, r.note, r.page), (true, 'n', 0));
+      expect(r.area, [92.0, 92.0, 216.0, 56.0]);
     });
 
     test('the sentence counts both kinds', () {
