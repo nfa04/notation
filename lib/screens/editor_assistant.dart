@@ -349,6 +349,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         noteId: widget.noteId,
         changed: _generatedTick,
         onAdd: onAdd ?? _addGenerated,
+        top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated),
         onOpen: (kind) => _openNoteAi(kind),
         onEdited: () => unawaited(_adoptStamp()),
         onFlashcards: _on(Feature.flashcards) && _assistant != null

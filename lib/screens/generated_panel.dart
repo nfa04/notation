@@ -40,7 +40,10 @@ class GeneratedPanel extends StatefulWidget {
   /// Whether the panel has its own heading; not when it is the "Made" tab of the assistant.
   final bool header;
 
-  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose, this.onEdited, this.onFlashcards, this.header = true});
+  /// Shown first in the list: what was made from several sources.
+  final Widget? top;
+
+  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose, this.onEdited, this.onFlashcards, this.header = true, this.top});
 
   /// The kinds whose result is text, which can be read in the panel and put in the note.
   static bool isText(NoteAiKind kind) => kind == NoteAiKind.summary || kind == NoteAiKind.studyGuide;
@@ -70,7 +73,8 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
 
   Future<void> _read() async {
     final token = ++_reading;
-    final rows = await widget.store.of(widget.noteId);
+    // (what was made from several notes is listed by [GeneratedPanel.top], not as the note's own summary)
+    final rows = [for (final r in await widget.store.of(widget.noteId)) if (!r.key.startsWith(NoteAi.fromSourcesKey)) r];
     final list = <({NoteAiRow row, bool stale})>[];
     for (final r in rows) {
       var stale = false;
@@ -136,6 +140,7 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
           child: rows == null
               ? const Center(child: CircularProgressIndicator.adaptive())
               : ListView(padding: const EdgeInsets.all(8), children: [
+                  ?widget.top,
                   for (final r in rows) _item(context, r.row, r.stale),
                   if (!anything)
                     Padding(

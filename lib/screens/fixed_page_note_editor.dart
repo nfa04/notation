@@ -327,6 +327,7 @@ import 'onnx_places.dart';
 import 'text_box_style_dialog.dart';
 import '../style/platform_dialog.dart';
 import 'what_ai_read.dart';
+import 'sources_made.dart';
 import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';

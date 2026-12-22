@@ -64,6 +64,8 @@ import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/chat_scope.dart';
 import 'what_ai_read.dart';
+import 'sources_made.dart';
+import '../ai/note_ai.dart';
 import '../ai/note_agent.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/note_lookup.dart';
@@ -521,6 +523,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             onClose: () => Navigator.pop(context),
             flashcards: false,
             title: tr('Ask this course'),
+            made: (_) => ListView(padding: const EdgeInsets.all(8), children: [SourcesMadeList(chat: chat, noteAi: NoteAi(_app.repository, ai))]),
             invitation: tr('Ask anything about the notes of this course.'),
             suggestions: const [],
             onOpenSource: (id, page, {quote}) {

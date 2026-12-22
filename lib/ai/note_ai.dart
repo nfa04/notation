@@ -6,6 +6,7 @@ import '../data/note_repository.dart';
 import '../automations/note_sorter.dart';
 import '../l10n/language.dart';
 import 'ai_prompt.dart';
+import '../data/learning_repository.dart';
 import 'ai_service.dart';
 import 'document_index.dart';
 import 'note_knowledge.dart';
@@ -26,6 +27,20 @@ enum NoteAiKind {
   const NoteAiKind(this.id, this.label, this.description);
 
   static NoteAiKind? byId(String id) => values.where((k) => k.id == id).firstOrNull;
+}
+
+/// Something made from several notes: its text, when, and the notes it drew on by id with their titles. It is a [row] of a note or the
+/// [item] (the id of a `learning_items` row) of a course.
+class SourcesMade {
+  final NoteAiKind kind;
+  final String content;
+  final DateTime at;
+  final Map<String, String> sources;
+  final NoteAiRow? row;
+  final String? item;
+  const SourcesMade(this.kind, this.content, this.at, this.sources, {this.row, this.item});
+
+  String get id => item ?? '${row!.noteId}/${row!.kind}/${row!.key}';
 }
 
 /// Now, and in any case later than [before]: a newer text must win over the one it was made from, also when another device's clock was ahead.
@@ -128,6 +143,94 @@ class NoteAi {
       await _notes.ai.put(row);
     }
     return row;
+  }
+
+  /// The kinds that can be made from several notes.
+  static const fromSourcesKinds = [NoteAiKind.summary, NoteAiKind.studyGuide];
+
+  /// Makes a [kind] from the notes [sources] (the locked ones say nothing) and keeps it, with the notes it was made from: with the course
+  /// of folder [course], else with note [noteId].
+  Future<void> makeFromSources(NoteAiKind kind, Set<String> sources, {String? course, String? noteId, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    assert(course != null || noteId != null);
+    final chunks = <DocChunk>[];
+    final used = <String>[];
+    for (final n in await _notes.listNotes()) {
+      if (!sources.contains(n.id)) continue;
+      final own = await chunksOfNote(_notes, n.id);
+      if (own.every((c) => c.text.trim().isEmpty)) continue;
+      used.add(n.id);
+      final title = n.title.trim().isEmpty ? 'Untitled' : n.title.trim();
+      chunks.addAll([for (final c in own) DocChunk('$title - ${c.where}', c.page, c.text)]);
+    }
+    if (chunks.isEmpty) throw StateError(tr('The chosen sources have no text to work from.'));
+    final provider = ai.provider;
+    if (provider == null) throw StateError(tr('No AI provider is set up.'));
+    final index = DocumentIndex(chunks);
+    final passages = index.totalChars <= ai.contextChars
+        ? index.select('', ai.contextChars).text
+        : await ai.condense(AiService.evenly(index.parts(ai.contextChars)), budget: ai.contextChars, onProgress: onPartial, cancel: cancel);
+    final prompt = _prompt(kind, passages);
+    final stop = cancel ?? AiCancel();
+    final text = (await provider.complete(prompt.$1, maxTokens: prompt.$2 * 2, onPartial: onPartial, cancel: stop)).trim();
+    if (stop.cancelled) throw StateError(tr('(stopped)'));
+    if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
+    final model = provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id;
+    final now = DateTime.now();
+    final cites = [for (final id in used) CitedPlace(id)];
+    if (course != null) {
+      await LearningRepository(_notes.database).put('${LearningRepository.courseMadePrefix}$course', 'made', {
+        'kind': kind.id,
+        'content': text,
+        'model': model,
+        'at': now.millisecondsSinceEpoch,
+        'cites': [for (final c in cites) c.toJson()],
+      });
+    } else {
+      await _notes.ai.put(NoteAiRow(noteId: noteId!, kind: kind.id, key: '$fromSourcesKey${now.microsecondsSinceEpoch}', content: text, model: model, createdAt: now, cites: cites));
+    }
+  }
+
+  /// What the key of a [NoteAiRow] made from several notes starts with.
+  static const fromSourcesKey = 'from:';
+
+  /// What was made from several notes and is kept with the course of folder [course] and with note [noteId], the newest first. One that
+  /// drew on a note that is locked now is not shown: it may say what is in it.
+  Future<List<SourcesMade>> madeFromSources({String? course, String? noteId}) async {
+    final open = {for (final n in await _notes.listNotes()) if (!n.locked) n.id: n.title.trim().isEmpty ? 'Untitled' : n.title.trim()};
+    final out = <SourcesMade>[];
+    void add(String? kind, String content, DateTime at, List<CitedPlace> cites, {NoteAiRow? row, String? item}) {
+      final k = kind == null ? null : NoteAiKind.byId(kind);
+      if (k == null || cites.any((c) => !open.containsKey(c.noteId))) return;
+      out.add(SourcesMade(k, content, at, {for (final c in cites) c.noteId: open[c.noteId]!}, row: row, item: item));
+    }
+
+    if (course != null) {
+      for (final i in await LearningRepository(_notes.database).list('${LearningRepository.courseMadePrefix}$course', kind: 'made')) {
+        final d = i.data;
+        add(d['kind'] as String?, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), CitedPlace.listFrom(d['cites']), item: i.id);
+      }
+    }
+    if (noteId != null) {
+      for (final r in await _notes.ai.of(noteId)) {
+        if (r.key.startsWith(fromSourcesKey)) add(r.kind, r.content, r.createdAt, r.cites, row: r);
+      }
+    }
+    return out..sort((a, b) => b.at.compareTo(a.at));
+  }
+
+  /// Takes away what [madeFromSources] gave; the answer puts it back.
+  Future<Future<void> Function()> removeMade(SourcesMade made) async {
+    final row = made.row, item = made.item;
+    if (row != null) {
+      await _notes.ai.delete(row.noteId, row.kind, row.key);
+      return () => _notes.ai.put(row);
+    }
+    final learning = LearningRepository(_notes.database);
+    final was = await learning.get(item!);
+    await learning.remove(item);
+    return () async {
+      if (was != null) await learning.put(was.grp, was.kind, was.data, id: was.id);
+    };
   }
 
   /// Keeps [row] with its text changed by hand (an answer that was kept, which has no kind of its own).
