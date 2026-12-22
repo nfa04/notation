@@ -460,21 +460,22 @@ class SpeechToText extends ModelFilesService {
 
   /// Like [transcribeTimed], for sound that arrives as it is decoded (a long video): [chunks] are 16 kHz mono blocks of any size.
   /// About 90 seconds are held back at a time, cut at a quiet place; the rest is written down. [progress] gets the seconds of sound
-  /// that are done. The sound of the whole file is never held in memory.
+  /// that are done. The sound of the whole file is never held in memory. [onLanguage] is told the language once it was found out.
   Future<List<TranscriptSegment>> transcribeTimedStream(
     Stream<Float32List> chunks, {
     String? language,
     void Function(List<TranscriptSegment> soFar)? onSegments,
     void Function(double seconds)? progress,
     bool Function()? shouldStop,
+    void Function(String language)? onLanguage,
   }) {
-    final result = _queue.then((_) => whileInUse(() => _transcribeStream(chunks, language ?? this.language, onSegments, progress, shouldStop)));
+    final result = _queue.then((_) => whileInUse(() => _transcribeStream(chunks, language ?? this.language, onSegments, progress, shouldStop, onLanguage)));
     _queue = result.then((_) {}, onError: (_) {});
     return result;
   }
 
   Future<List<TranscriptSegment>> _transcribeStream(
-      Stream<Float32List> chunks, String? lang, void Function(List<TranscriptSegment>)? onSegments, void Function(double)? progress, bool Function()? shouldStop) async {
+      Stream<Float32List> chunks, String? lang, void Function(List<TranscriptSegment>)? onSegments, void Function(double)? progress, bool Function()? shouldStop, void Function(String)? onLanguage) async {
     if (!installed) throw StateError('The speech model is not downloaded yet.');
     _unloadTimer?.cancel();
     try {
@@ -488,7 +489,10 @@ class SpeechToText extends ModelFilesService {
       Future<void> write(Float32List piece) async {
         final seconds = piece.length / whisperSampleRate;
         if (loudness(piece) >= 0.004) {
-          final said = await engine.transcribeTimed(piece, language: spoken, detected: (l) => spoken ??= l, shouldStop: shouldStop);
+          final said = await engine.transcribeTimed(piece, language: spoken, detected: (l) {
+            if (spoken == null) onLanguage?.call(l);
+            spoken ??= l;
+          }, shouldStop: shouldStop);
           for (final t in said) {
             out.add(TranscriptSegment(offset + t.start, offset + t.end, t.text));
           }

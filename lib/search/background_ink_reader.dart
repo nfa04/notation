@@ -94,6 +94,9 @@ class BackgroundInkReading {
   /// How many blocks were read since this started (for the tests and the log).
   int blocksRead = 0;
 
+  /// Whether it is reading now (other heavy work waits for it).
+  bool get running => _running;
+
   void start() => _timer ??= Timer.periodic(every, (_) => unawaited(tick()));
 
   bool get _quiet => !_disposed && !editorOpen() && activity.since >= quiet;

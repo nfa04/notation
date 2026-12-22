@@ -192,6 +192,8 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     final kept = await audio.add(widget.noteId, result.wav,
         title: tr('Lecture {date}', {'date': '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}'}), duration: result.length);
     await audio.saveMarks(widget.noteId, kept.id, result.marks);
+    // (written down by itself later, also when no line was written while it ran)
+    await audio.wantTranscript(widget.noteId, kept.id);
     await _loadSoundMarks();
     return result.marks.length;
   }
