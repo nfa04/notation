@@ -185,22 +185,53 @@ String _withoutOrigin(String text, List<TextSpanAttribute> spans) {
   return out.toString();
 }
 
-/// What the person has at a place of note [noteId] now: the typed text of the page (null: of the whole note) without what the assistant
-/// made, and the handwriting there. A place cited as strokes ([anchor]) is the block of handwriting they are part of. Null: it cannot
-/// be told (the note is gone).
-Future<({String typed, String ink})?> _placeContent(NoteRepository notes, String noteId, int? page, String anchor) async {
-  final note = await notes.loadNote(noteId);
-  if (note == null) return null;
-  try {
+/// What one pass over records reads of the notes: each note once, the PDF's text once, the clusters of a page once. [dispose] it at
+/// the end of the pass. It may be given what an open editor has in memory ([open]), which is taken for the typed text and for the
+/// strokes of a whole page: those give what the saved note would. The clusters of cited handwriting are worked out from the saved
+/// note, as that was when the record was made: points are kept in less precise numbers than the editor holds, and a gap right at the
+/// limit could group differently.
+class OriginReader {
+  final NoteRepository notes;
+
+  /// The note as the editor holds it (never disposed here); null: it is not open.
+  final NoteData? Function(String noteId)? open;
+
+  /// How many notes were read whole from the database.
+  int loads = 0;
+
+  /// How many passes over the records of a note there were, for tests.
+  static int passes = 0;
+
+  final _loaded = <String, Future<NoteData?>>{};
+  final _pdf = <String, Future<List<String>?>>{};
+  final _clusters = <(String, int), List<InkCluster>>{};
+
+  OriginReader(this.notes, {this.open});
+
+  Future<NoteData?> _load(String noteId) => _loaded[noteId] ??= () {
+        loads++;
+        return notes.loadNote(noteId);
+      }();
+
+  /// What the person has at a place of note [noteId] now: the typed text of the page (null: of the whole note) without what the
+  /// assistant made, and the handwriting there. A place cited as strokes ([anchor]) is the block of handwriting they are part of.
+  /// Null: it cannot be told (the note is gone).
+  Future<({String typed, String ink})?> content(String noteId, int? page, String anchor) async {
     if (anchor.isNotEmpty) {
+      final note = await _load(noteId);
+      if (note == null) return null;
       final wanted = anchor.split(',').toSet();
+      final found = _clusters[(noteId, page ?? 0)] ??= clusterStrokes(page ?? 0, note.strokes[page ?? 0] ?? const []);
       final ids = <String>{
-        for (final c in clusterStrokes(page ?? 0, note.strokes[page ?? 0] ?? const []))
+        for (final c in found)
           if (c.ids.any(wanted.contains)) ...c.ids,
       }.toList()
         ..sort();
       return (typed: '', ink: ids.join(','));
     }
+    final pdf = await (_pdf[noteId] ??= notes.text.pdfPages(noteId));
+    final note = open?.call(noteId) ?? await _load(noteId);
+    if (note == null) return null;
     final parts = <String>[];
     final blank = note.pdfPath == null;
     final documentPage = documentPageOf(isBlank: blank, infinite: blank && note.pageFormat.isInfinite, nativePages: note.nativePages, pageCount: note.pdfPageCount ?? 0, kept: note.documentPage);
@@ -211,7 +242,6 @@ Future<({String typed, String ink})?> _placeContent(NoteRepository notes, String
         parts.add(_withoutOrigin(b.text, b.attributes));
       }
     }
-    final pdf = await notes.text.pdfPages(noteId);
     if (pdf != null) {
       if (page == null) {
         parts.addAll(pdf);
@@ -224,39 +254,82 @@ Future<({String typed, String ink})?> _placeContent(NoteRepository notes, String
         if (page == null || e.key == page)
           for (final s in e.value) s.id,
     ]..sort();
-    return (typed: _wordsOf(parts.join('\n')).join(' '), ink: strokes.join(','));
-  } finally {
-    for (final boxes in note.textBoxes.values) {
-      for (final b in boxes) {
-        b.dispose();
+    return (typed: parts.where((t) => t.trim().isNotEmpty).join('\n'), ink: strokes.join(','));
+  }
+
+  Future<void> dispose() async {
+    for (final load in _loaded.values) {
+      final note = await load.catchError((Object _) => null);
+      if (note == null) continue;
+      for (final boxes in note.textBoxes.values) {
+        for (final b in boxes) {
+          b.dispose();
+        }
       }
     }
+    _loaded.clear();
+  }
+}
+
+/// [run] with [given], or with a reader of its own that is let go afterwards.
+Future<T> _reading<T>(NoteRepository notes, OriginReader? given, Future<T> Function(OriginReader reader) run) async {
+  final reader = given ?? OriginReader(notes);
+  try {
+    return await run(reader);
+  } finally {
+    if (given == null) await reader.dispose();
   }
 }
 
 /// The fingerprint of a place: of its typed text where it has any (so that writing beside a slide is no change of the slide), else of
 /// its handwriting. Empty: there is nothing to watch.
-Future<String> placeDigest(NoteRepository notes, String noteId, int? page, String anchor, {bool? byInk}) async {
-  final c = await _placeContent(notes, noteId, page, anchor);
-  if (c == null) return '';
-  final ink = byInk ?? c.typed.isEmpty;
-  final of = ink ? c.ink : c.typed;
-  if (of.isEmpty && byInk == null) return '';
-  return '${ink ? 'i' : 't'}:${_digest(of)}';
-}
+Future<String> placeDigest(NoteRepository notes, String noteId, int? page, String anchor, {bool? byInk, OriginReader? reader}) => _reading(notes, reader, (reader) async {
+      final c = await reader.content(noteId, page, anchor);
+      if (c == null) return '';
+      final typed = _wordsOf(c.typed).join(' ');
+      final ink = byInk ?? typed.isEmpty;
+      final of = ink ? c.ink : typed;
+      if (of.isEmpty && byInk == null) return '';
+      return '${ink ? 'i' : 't'}:${_digest(of)}';
+    });
 
 /// Whether a passage [record] was made from has changed since (the record is kept with note [noteId]). A note that is locked or gone
 /// says nothing.
-Future<bool> originStale(NoteRepository notes, String noteId, OriginRecord record) async {
-  for (final s in record.sources) {
-    final note = s.note;
-    if (note == null || s.digest.isEmpty) continue;
-    final of = note.isEmpty ? noteId : note;
-    if (of != noteId && await notes.locks.lockModeOf(of) != 0) continue;
-    final now = await placeDigest(notes, of, s.page, s.anchor, byInk: s.digest.startsWith('i:'));
-    if (now.isNotEmpty && now != s.digest) return true;
-  }
-  return false;
+Future<bool> originStale(NoteRepository notes, String noteId, OriginRecord record, {OriginReader? reader}) => _reading(notes, reader, (reader) async {
+      for (final s in record.sources) {
+        final note = s.note;
+        if (note == null || s.digest.isEmpty) continue;
+        final of = note.isEmpty ? noteId : note;
+        if (of != noteId && await notes.locks.lockModeOf(of) != 0) continue;
+        final now = await placeDigest(notes, of, s.page, s.anchor, byInk: s.digest.startsWith('i:'), reader: reader);
+        if (now.isNotEmpty && now != s.digest) return true;
+      }
+      return false;
+    });
+
+/// One pass: the ids of those of [records] of note [noteId] that are out of date.
+Future<Set<String>> originStaleOf(OriginReader reader, String noteId, Iterable<OriginRecord> records) async {
+  OriginReader.passes++;
+  return {
+    for (final record in records)
+      if (await originStale(reader.notes, noteId, record, reader: reader)) record.id,
+  };
+}
+
+/// What the names of the sources of [records] go by: it changes when a record does, or a source's title or lock, or what is shared.
+Future<String> originNamesKey(NoteRepository notes, Iterable<OriginRecord> records) async {
+  final ids = {
+    for (final r in records)
+      for (final s in r.sources)
+        if (s.note != null && s.note!.isNotEmpty) s.note!,
+  }.toList()
+    ..sort();
+  final rows = ids.isEmpty ? const <Map<String, Object?>>[] : await notes.database.query('notes', columns: ['id', 'title', 'lock_mode', 'deleted_at'], where: 'id IN (${List.filled(ids.length, '?').join(',')})', whereArgs: ids, orderBy: 'id');
+  return jsonEncode([
+    [for (final r in records) r.id]..sort(),
+    [for (final r in rows) [r['id'], r['title'], r['lock_mode'], r['deleted_at']]],
+    await notes.settings.get('shared_with_me'),
+  ]);
 }
 
 // ---- names ------------------------------------------------------------------------------
@@ -295,7 +368,8 @@ String originSourceName(OriginSource source, String noteId, Map<String, String> 
 ///
 /// Call it once the note is saved: the fingerprints are of the note as it is kept (what the assistant made is left out of them).
 Future<NoteAiRow?> originRow(NoteRepository notes, String noteId, String id, String placed,
-    {String raw = '', List<CitedSource>? cited, String ask = '', bool others = false, String from = 'answer', String model = ''}) async {
+    {String raw = '', List<CitedSource>? cited, String ask = '', bool others = false, String from = 'answer', String model = '', OriginReader? reader}) async {
+  final reading = reader ?? OriginReader(notes);
   final open = {for (final n in await notes.listNotes()) if (!n.locked) n.id, noteId};
   final sources = <OriginSource>[];
   final cites = <CitedPlace>[];
@@ -305,7 +379,7 @@ Future<NoteAiRow?> originRow(NoteRepository notes, String noteId, String id, Str
       return;
     }
     final own = place.noteId == noteId;
-    sources.add(OriginSource(n, own ? '' : place.noteId, page: place.page, anchor: place.anchor, quote: own ? quote : '', digest: await placeDigest(notes, place.noteId, place.page, place.anchor)));
+    sources.add(OriginSource(n, own ? '' : place.noteId, page: place.page, anchor: place.anchor, quote: own ? quote : '', digest: await placeDigest(notes, place.noteId, place.page, place.anchor, reader: reading)));
     cites.add(place);
   }
 
@@ -331,6 +405,7 @@ Future<NoteAiRow?> originRow(NoteRepository notes, String noteId, String id, Str
       await add(++n, c);
     }
   }
+  if (reader == null) await reading.dispose();
   final drewElsewhere = others || sources.any((s) => s.note != '');
   return NoteAiRow(
     noteId: noteId,
@@ -372,29 +447,29 @@ Future<void> keepAgentOrigin(NoteRepository notes, String noteId, String id, Str
 // ---- making it again --------------------------------------------------------------------
 
 /// The request for writing [old] anew from the passages of [record] as they are now; null: none of them can be read.
-Future<AiPrompt?> originAgainPrompt(NoteRepository notes, String noteId, OriginRecord record, String old) async {
-  final passages = StringBuffer();
-  for (final s in record.sources) {
-    final of = s.note == null ? null : (s.note!.isEmpty ? noteId : s.note!);
-    if (of == null || (of != noteId && await notes.locks.lockModeOf(of) != 0)) continue;
-    var text = '';
-    final content = await _placeContent(notes, of, s.page, s.anchor);
-    if (content == null) continue;
-    final read = [
-      for (final t in await notes.text.inkTexts(of))
-        if ((s.page == null || t.page == s.page) && (s.anchor.isEmpty || t.ids.isEmpty || t.ids.split(',').any(s.anchor.split(',').contains))) t.text,
-    ];
-    text = [content.typed, ...read].where((t) => t.trim().isNotEmpty).join('\n');
-    if (text.isEmpty) continue;
-    passages.writeln('[${s.n}]\n${text.length > 6000 ? text.substring(0, 6000) : text}\n');
-  }
-  if (passages.isEmpty) return null;
-  return AiPrompt(
-    system: 'You write a text of a student\'s notes again, because the passages it was written from have changed. Keep its form, its language and about its length. Say only what the passages say. '
-        'Cite a passage with its number in square brackets, like [1]. Write only the new text.',
-    user: '${record.ask.isEmpty ? '' : 'What was asked for:\n${record.ask}\n\n'}The text as it was:\n\n${plainCitations(old)}\n\nThe passages as they are now:\n\n$passages',
-  );
-}
+Future<AiPrompt?> originAgainPrompt(NoteRepository notes, String noteId, OriginRecord record, String old, {OriginReader? reader}) => _reading(notes, reader, (reader) async {
+    final passages = StringBuffer();
+    for (final s in record.sources) {
+      final of = s.note == null ? null : (s.note!.isEmpty ? noteId : s.note!);
+      if (of == null || (of != noteId && await notes.locks.lockModeOf(of) != 0)) continue;
+      var text = '';
+      final content = await reader.content(of, s.page, s.anchor);
+      if (content == null) continue;
+      final read = [
+        for (final t in await notes.text.inkTexts(of))
+          if ((s.page == null || t.page == s.page) && (s.anchor.isEmpty || t.ids.isEmpty || t.ids.split(',').any(s.anchor.split(',').contains))) t.text,
+      ];
+      text = [content.typed, ...read].where((t) => t.trim().isNotEmpty).join('\n');
+      if (text.isEmpty) continue;
+      passages.writeln('[${s.n}]\n${text.length > 6000 ? text.substring(0, 6000) : text}\n');
+    }
+    if (passages.isEmpty) return null;
+    return AiPrompt(
+      system: 'You write a text of a student\'s notes again, because the passages it was written from have changed. Keep its form, its language and about its length. Say only what the passages say. '
+          'Cite a passage with its number in square brackets, like [1]. Write only the new text.',
+      user: '${record.ask.isEmpty ? '' : 'What was asked for:\n${record.ask}\n\n'}The text as it was:\n\n${plainCitations(old)}\n\nThe passages as they are now:\n\n$passages',
+    );
+    });
 
 // ---- exports ----------------------------------------------------------------------------
 

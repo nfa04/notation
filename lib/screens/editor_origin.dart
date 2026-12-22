@@ -13,11 +13,27 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     _documentController.addListener(_originChanged);
     // (a passage a text was made from may be in any note: looked at a moment after a save)
     _originSaves = widget.repository.saved.listen((id) {
-      if (!_originShown || !_originRecords.values.any((r) => r.sources.any((s) => s.note == id || (id == widget.noteId && s.note == '')))) return;
-      _originTimer?.cancel();
-      _originTimer = Timer(const Duration(seconds: 2), () => unawaited(_loadOrigins()));
+      if (!_originShown || !_originRecords.values.any((r) => r.sources.any((s) => _sourceNote(s) == id))) return;
+      _originDue.add(id);
+      _originWait();
     });
   }
+
+  String? _sourceNote(OriginSource s) => s.note == '' ? widget.noteId : s.note;
+
+  /// The check waits until the person has left the note alone for a while.
+  void _originWait() {
+    _originTimer?.cancel();
+    _originTimer = Timer(const Duration(seconds: 8), () => _penDown ? _originWait() : unawaited(_loadOrigins()));
+  }
+
+  /// Something was written: a check that is waiting waits anew.
+  void _originHeld() {
+    if (_originTimer?.isActive ?? false) _originWait();
+  }
+
+  /// A reader of notes that takes the open one from memory.
+  OriginReader _originReader() => OriginReader(widget.repository, open: (id) => id == widget.noteId && _loaded ? _liveNote() : null);
 
   void _disposeOrigin() {
     _originTimer?.cancel();
@@ -49,7 +65,8 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     _margin.refreshSoon();
   }
 
-  /// Reads the records of the spans in the note, and tells which are out of date.
+  /// Reads the records of the spans in the note, and tells which are out of date: those not looked at yet, and those with a source
+  /// in a note that was saved since. What is known of the others is kept.
   Future<void> _loadOrigins() async {
     if (!mounted || !_hasOriginSpans) return;
     if (_originLoading) {
@@ -57,24 +74,35 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
       return;
     }
     _originLoading = true;
+    final reader = _originReader();
     try {
       do {
         _originLoadAgain = false;
+        final due = {..._originDue};
+        _originDue.clear();
         final ids = {for (final p in _originPlaces()) p.run.id};
         _originAsked.addAll(ids);
-        final records = <String, OriginRecord>{};
+        final records = {..._originRecords};
         for (final row in await widget.repository.ai.of(widget.noteId, kind: NoteAiRow.originKind)) {
           final record = OriginRecord.fromRow(row);
           if (record != null && ids.contains(record.id)) records[record.id] = record;
         }
-        final names = await originNames(widget.repository);
-        final stale = <String>{};
-        for (final record in records.values) {
-          if (await originStale(widget.repository, widget.noteId, record)) stale.add(record.id);
+        bool touched(OriginRecord r) => r.sources.any((s) => due.contains(_sourceNote(s)));
+        // (a record whose text is not in the note now is looked at again when its text comes back)
+        for (final r in records.values.where((r) => !ids.contains(r.id) && touched(r))) {
+          _originChecked.remove(r.id);
+          _originAsked.remove(r.id);
         }
+        final check = [for (final r in records.values) if (ids.contains(r.id) && (!_originChecked.contains(r.id) || touched(r))) r];
+        final stale = {..._originStaleIds}..removeAll([for (final r in check) r.id]);
+        if (check.isNotEmpty) stale.addAll(await originStaleOf(reader, widget.noteId, check));
+        _originChecked.addAll([for (final r in check) r.id]);
+        final key = await originNamesKey(widget.repository, records.values);
+        final names = key == _originNamesFor ? _originNames : await originNames(widget.repository);
         if (!mounted) return;
         _originRecords = records;
         _originNames = names;
+        _originNamesFor = key;
         _originStaleIds = stale;
         _margin.refreshSoon();
       } while (_originLoadAgain && mounted);
@@ -82,6 +110,7 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
       debugPrint('where the text of the assistant came from could not be read: $e');
     } finally {
       _originLoading = false;
+      await reader.dispose();
     }
   }
 
@@ -202,7 +231,9 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     await _saveNow(); // (the passages are read as they are now)
     // (a heading the app put above it stays)
     final heading = RegExp(r'^#{1,6} [^\n]*\n+').firstMatch(old)?[0] ?? '';
-    final prompt = await originAgainPrompt(widget.repository, widget.noteId, record, old.substring(heading.length));
+    final reader = _originReader();
+    final prompt = await originAgainPrompt(widget.repository, widget.noteId, record, old.substring(heading.length), reader: reader);
+    await reader.dispose();
     if (!mounted) return;
     if (prompt == null) {
       _showAdded(tr('The passages it was made from cannot be read here.'));
@@ -266,16 +297,18 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     await _saveNow();
     final sources = <OriginSource>[];
     final cites = <CitedPlace>[];
+    final reader = _originReader();
     for (final s in was.sources) {
       final of = s.note == null ? null : (s.note!.isEmpty ? widget.noteId : s.note!);
       if (of == null) {
         sources.add(s);
         continue;
       }
-      final digest = await placeDigest(widget.repository, of, s.page, s.anchor);
+      final digest = await placeDigest(widget.repository, of, s.page, s.anchor, reader: reader);
       sources.add(OriginSource(s.n, s.note, page: s.page, anchor: s.anchor, quote: s.quote, digest: digest));
       cites.add(CitedPlace(of, page: s.page, anchor: s.anchor));
     }
+    await reader.dispose();
     final record = OriginRecord(id: id, at: DateTime.now(), from: was.from, ask: was.ask, textHash: originTextHash(text), words: originWords(text), sources: sources);
     await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: NoteAiRow.originKind, key: id, content: record.content, createdAt: record.at, cites: cites));
     await _adoptStamp();
@@ -303,7 +336,9 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     _flushMeta();
     final mark = _undoStack.mark; // (the text is the step before this)
     await _saveNow();
-    final row = await originRow(widget.repository, widget.noteId, placing.id, placed, raw: placing.raw, cited: placing.cited, ask: placing.ask, others: placing.others, model: placing.model);
+    final reader = _originReader();
+    final row = await originRow(widget.repository, widget.noteId, placing.id, placed, raw: placing.raw, cited: placing.cited, ask: placing.ask, others: placing.others, model: placing.model, reader: reader);
+    await reader.dispose();
     if (!mounted) return;
     if (row == null) {
       into.attributes.removeWhere((a) => a.type == AttributeType.origin && a.value == placing.id);

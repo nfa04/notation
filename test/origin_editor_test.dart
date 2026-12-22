@@ -89,6 +89,29 @@ void main() {
     await closeEditor(tester);
   });
 
+  testWidgets('a save of a note no record cites starts no pass; one of a cited note does, after a quiet', (tester) async {
+    await open(tester);
+    Future<void> save(String? note) => tester.runAsync(() async {
+          final of = note ?? await repo.createNote(title: 'Elsewhere');
+          final n = (await repo.loadNote(of))!;
+          n.documentText = '${n.documentText} More.';
+          await repo.saveNote(n);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+    final before = OriginReader.passes;
+    await save(null);
+    await tester.pump(const Duration(seconds: 10));
+    await letRead(tester, 500);
+    expect(OriginReader.passes, before);
+    await save(other);
+    await tester.pump(const Duration(seconds: 3));
+    expect(OriginReader.passes, before, reason: 'not while the person may still be writing');
+    await tester.pump(const Duration(seconds: 6));
+    await letRead(tester, 1000);
+    expect(OriginReader.passes, before + 1);
+    await closeEditor(tester);
+  });
+
   testWidgets('"Make it mine" takes the mark off and leaves the words; undo puts it back', (tester) async {
     await open(tester);
     await openMark(tester);

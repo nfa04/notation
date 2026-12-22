@@ -1226,7 +1226,8 @@ agent (a word, a typo) are not marked.
 The margin shows an **AI** mark beside it (margin menu and Settings → *The margin* turn it off). It names the sources, and the small numbers
 in the text lead to the cited place. When a cited place has changed, the mark says *Out of date* and offers *Make again*, which replaces only
 that stretch, as one step to take back, and asks first if the person had changed it. *Make it mine* takes the mark off (undo puts it back);
-it is offered in particular when more than half of the text was changed.
+it is offered in particular when more than half of the text was changed. Whether a place changed is looked at when
+the note is opened, and some seconds after a note it drew on was saved, once nothing is being written.
 
 **Exports** print nothing of this. The export sheet of a note with such text has *Say in footnotes what the assistant made* (off unless
 chosen): PDF, Word, web page, Markdown, LaTeX, plain text and publishing then carry footnotes. Pictures, SVG and layered files cannot. A locked

@@ -2291,6 +2291,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Map<String, OriginRecord> _originRecords = const {};
   Map<String, String> _originNames = const {};
   Set<String> _originStaleIds = const {};
+  final _originChecked = <String>{}, _originDue = <String>{};
+  String _originNamesFor = '';
   final _originAsked = <String>{};
   bool _originShown = false, _originLoading = false, _originLoadAgain = false;
   Timer? _originTimer;
@@ -2595,6 +2597,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _changes++; // (the word changes only when something is really written: opening a note asks for saves that find nothing new)
     _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
+    _originHeld();
     _inkMaybeChanged(); // the writing that changed is read again, a moment later
     if (_questionMarksOn) _margin.refreshSoon(); // (a question mark written, erased or undone: with or without a reader)
     _refreshInkSpellingSoon();

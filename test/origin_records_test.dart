@@ -107,6 +107,27 @@ void main() {
     expect(await originStale(repo, id, record), isTrue);
   });
 
+  test('one pass over several records and sources of one note loads it once', () async {
+    OriginRecord record(String r) => OriginRecord(id: r, at: DateTime(2026), sources: [OriginSource(1, other, page: 0, digest: 't:old'), OriginSource(2, other, page: 1, digest: 't:old'), OriginSource(3, other, digest: 't:old')]);
+    final reader = OriginReader(repo);
+    expect(await originStaleOf(reader, id, [record('a'), record('b'), record('c')]), {'a', 'b', 'c'});
+    // (and a record whose sources all match reads each of them, from the same load)
+    final kept = OriginRecord(id: 'd', at: DateTime(2026), sources: [for (var i = 0; i < 3; i++) OriginSource(i + 1, other, page: 0, digest: await placeDigest(repo, other, 0, '', reader: reader))]);
+    expect(await originStaleOf(reader, id, [kept]), isEmpty);
+    expect(reader.loads, 1);
+    await reader.dispose();
+  });
+
+  test('the open note is taken from memory and says what the saved one says', () async {
+    await write(other, box: 'Athens was a city state.');
+    final saved = await placeDigest(repo, other, 0, '');
+    final held = (await repo.loadNote(other))!;
+    final reader = OriginReader(repo, open: (note) => note == other ? held : null);
+    expect(await placeDigest(repo, other, 0, '', reader: reader), saved);
+    expect(reader.loads, 0);
+    await reader.dispose();
+  });
+
   test('span and record go through a note file', () async {
     await place(other);
     final bytes = (await files.exportBytes(id))!;
