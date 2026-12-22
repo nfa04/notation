@@ -40,13 +40,16 @@ class TypeWriteSwitch extends StatelessWidget {
   const TypeWriteSwitch({super.key, required this.write, this.onChanged});
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) {
+    // (a finger needs a target of its size; with a mouse the switch stays as low as the line it stands on)
+    final touch = Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded;
+    return Semantics(
         container: true,
         label: tr('Answer by'),
         child: SegmentedButton<bool>(
           key: const ValueKey('type-write'),
           showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(minimumSize: const Size(44, 44), visualDensity: VisualDensity.standard),
+          style: SegmentedButton.styleFrom(minimumSize: Size(48, touch ? 48 : 32), visualDensity: VisualDensity.standard),
           segments: const [
             ButtonSegment(value: false, label: Text('Type it', key: ValueKey('answer-type'))),
             ButtonSegment(value: true, label: Text('Write it', key: ValueKey('answer-write'))),
@@ -55,6 +58,7 @@ class TypeWriteSwitch extends StatelessWidget {
           onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.single),
         ),
       );
+  }
 }
 
 /// A pad to write an answer on, with what was read of it underneath, where it can be corrected before it is marked.
