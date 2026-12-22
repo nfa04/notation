@@ -69,12 +69,12 @@ class _WritingPadState extends State<WritingPad> {
   @override
   void didUpdateWidget(WritingPad old) {
     super.didUpdateWidget(old);
-    if (old.ink != widget.ink || !widget.enabled) _drop();
+    if (old.ink != widget.ink || !widget.enabled) _letGoLater(old.ink);
   }
 
   @override
   void dispose() {
-    if (_pointer != null) widget.ink.drawing = false;
+    _letGoLater(widget.ink);
     _tick.dispose();
     super.dispose();
   }
@@ -87,6 +87,15 @@ class _WritingPadState extends State<WritingPad> {
     _predictor = null;
     _tick.value++;
     widget.ink.drawing = false;
+  }
+
+  /// [_drop] while the tree is being built or taken down: what listens to [ink] is told when that is done.
+  void _letGoLater(PadStrokes ink) {
+    if (_pointer == null) return;
+    _pointer = null;
+    _stroke = null;
+    _predictor = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => ink.drawing = false);
   }
 
   static bool _isPen(PointerEvent e) => e.kind == PointerDeviceKind.stylus || e.kind == PointerDeviceKind.invertedStylus;
