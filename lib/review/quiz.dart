@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../ai/cloze.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
+import '../data/picture_refs.dart';
 
 /// The kinds of questions of a saved quiz.
 enum QuizType {
@@ -233,10 +234,10 @@ class QuizRepository {
   Future<String> create({required String name, String? courseId, String origin = Quiz.hand, String? key, bool wrongToCards = true, List<QuizItem> questions = const []}) async {
     final id = LearningRepository.newId();
     final grp = LearningRepository.quizGroup(id);
-    await store.put(grp, 'quiz', Quiz(id: id, name: name, courseId: courseId, origin: origin, key: key, wrongToCards: wrongToCards).toData(), id: id);
-    for (final (i, q) in questions.indexed) {
-      await store.put(grp, 'question', _clean(q.copyWith(order: i + 1.0).toData()));
-    }
+    await store.insertAll(grp, [
+      (id: id, kind: 'quiz', data: Quiz(id: id, name: name, courseId: courseId, origin: origin, key: key, wrongToCards: wrongToCards).toData()),
+      for (final (i, q) in questions.indexed) (id: LearningRepository.newId(), kind: 'question', data: _clean(q.copyWith(order: i + 1.0).toData())),
+    ]);
     return id;
   }
 
@@ -244,10 +245,10 @@ class QuizRepository {
   /// so edits and removals stay. [questions] need ids of their own; their order is the order given.
   Future<void> importIfAbsent(Quiz quiz, List<QuizItem> questions, {required int hlc}) async {
     final grp = LearningRepository.quizGroup(quiz.id);
-    await store.insertIfAbsent(grp, 'quiz', quiz.toData(), id: quiz.id, hlc: hlc);
-    for (final (i, q) in questions.indexed) {
-      await store.insertIfAbsent(grp, 'question', _clean(q.copyWith(order: i + 1.0).toData()), id: q.id, hlc: hlc);
-    }
+    await store.insertAll(grp, [
+      (id: quiz.id, kind: 'quiz', data: quiz.toData()),
+      for (final (i, q) in questions.indexed) (id: q.id, kind: 'question', data: _clean(q.copyWith(order: i + 1.0).toData())),
+    ], hlc: hlc);
   }
 
   static Map<String, Object?> _clean(Map<String, Object?> data) => data..removeWhere((_, v) => v == null);
@@ -256,9 +257,11 @@ class QuizRepository {
   Future<void> setCourse(String quizId, String? courseId) => store.update(quizId, {'course': courseId});
   Future<void> setWrongToCards(String quizId, bool on) => store.update(quizId, {'wrongToCards': on});
   Future<void> delete(String quizId) async {
-    await store.removeGroup(LearningRepository.quizGroup(quizId));
-    // (the pictures of the written answers of its attempts)
-    await CardRepository.prunePicturesIn(store.database);
+    final grp = LearningRepository.quizGroup(quizId);
+    final pictured = (await store.list(grp, kind: 'attempt')).any((a) => answerPictures(a.data).isNotEmpty);
+    await store.removeGroup(grp);
+    // (the pictures of the written answers of its attempts; without any there is nothing to look through)
+    if (pictured) await CardRepository.prunePicturesIn(store.database);
   }
 
   /// Adds [q] as the last question. Throws [ArgumentError] when it is too large to keep.

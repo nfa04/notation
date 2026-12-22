@@ -97,6 +97,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
     return _pad!;
   }
 
+  /// The [_turn] whose kept writing was read ahead.
+  int _readAhead = -1;
+
   String _groupOf(ReviewCard c) => _groups[c.id] ?? c.source;
 
   Future<void> _loadDecks(List<ReviewCard> due) async {
@@ -320,6 +323,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final pad = write ? _padNow() : null;
     final flipped = _flipped;
     final written = review.card.media?[inkMediaKey];
+    // (the picture is read while the question is up, so that it stands under the answer as soon as the card is turned)
+    if (written is String && _readAhead != _turn) {
+      _readAhead = _turn;
+      widget.cards.picture(written).ignore(); // (a picture that cannot be read is simply not shown)
+    }
     return StudyCard(
       cardKey: _turn,
       front: review.card.faces.$1,

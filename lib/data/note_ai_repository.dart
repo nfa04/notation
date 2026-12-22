@@ -19,7 +19,8 @@ class NoteAiRepository {
   Future<List<NoteAiRow>> of(String noteId, {String? kind}) async {
     final rows = await _db.query('note_ai',
         where: kind == null ? 'note_id = ?' : 'note_id = ? AND kind = ?', whereArgs: kind == null ? [noteId] : [noteId, kind], orderBy: 'created_at DESC');
-    final cites = await _cited.ofPrefix(CitedPlacesRepository.ai, '$noteId/');
+    // (nothing made: no places to look for)
+    final cites = rows.isEmpty ? const <String, List<CitedPlace>>{} : await _cited.ofPrefix(CitedPlacesRepository.ai, '$noteId/');
     return [
       for (final r in rows)
         NoteAiRow(
