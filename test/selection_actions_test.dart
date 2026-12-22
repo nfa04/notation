@@ -166,7 +166,7 @@ void main() {
       await open(tester, ink: true);
       await lasso(tester);
       final pill = tester.widget<SelectionPill>(find.byType(SelectionPill));
-      expect(pill.shared.map((e) => e.$1), [SharedAction.ask, SharedAction.explain, SharedAction.makeCards, SharedAction.link, SharedAction.copy]);
+      expect(pill.shared.map((e) => e.$1), [SharedAction.ask, SharedAction.explain, SharedAction.makeCards, SharedAction.link, SharedAction.copy, SharedAction.showAsText]);
       // the old keys of what stays are still there
       expect(find.byKey(const ValueKey('make-cards-from-selection')), findsOneWidget);
       expect(find.byKey(const ValueKey('link-from-ink')), findsOneWidget);
