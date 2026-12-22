@@ -123,7 +123,9 @@ extension _EditorMargin on _FixedPageNoteEditorState {
 
   /// Opens what a "Used in" mark names: what is kept with this note in the "Made" tab, anything else to read here.
   Future<void> _openUsedIn(UsedIn item) async {
-    if (item.madeKind == CitedPlacesRepository.ai && item.owner == widget.noteId) return _showMade();
+    if (item.madeKind == CitedPlacesRepository.ai && item.owner == widget.noteId) {
+      return item.madeId.split('/')[1] == NoteAiRow.originKind ? _showOrigin(item.madeId.split('/').sublist(2).join('/')) : _showMade();
+    }
     final other = item.owner.isNotEmpty && item.owner != widget.noteId;
     final go = await showDialog<bool>(
       context: context,

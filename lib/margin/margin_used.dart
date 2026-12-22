@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseExecutor;
 
 import '../ai/note_ai.dart';
 import '../data/learning_repository.dart';
+import '../data/note_data.dart' show NoteAiRow;
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -44,6 +46,11 @@ Future<List<UsedIn>> usedInOf(NoteRepository repository, String noteId) async {
         if (parts.length < 3 || !titles.containsKey(parts[0])) continue;
         final item = await repository.ai.get(parts[0], parts[1], parts.sublist(2).join('/'));
         if (item == null) continue;
+        if (item.kind == NoteAiRow.originKind) {
+          // (the record of a stretch of text: counted while the text is there; its content is nothing to read)
+          if (await _spanStands(db, item.noteId, item.key)) out.add(made('Added to a note', '', owner: item.noteId));
+          continue;
+        }
         out.add(made(NoteAiKind.byId(item.kind)?.label ?? 'Kept answer', item.content, owner: item.noteId));
       case 'card':
         final card = await db.query('review_cards', columns: ['source', 'front', 'back'], where: 'id = ?', whereArgs: [row.madeId]);
@@ -62,6 +69,12 @@ Future<List<UsedIn>> usedInOf(NoteRepository repository, String noteId) async {
   }
   return out;
 }
+
+/// Whether the written document or a text box of note [noteId] still has text under the record [id].
+Future<bool> _spanStands(DatabaseExecutor db, String noteId, String id) async => (await db.rawQuery(
+        'SELECT 1 FROM notes WHERE id = ? AND instr(document_spans, ?) > 0 UNION ALL SELECT 1 FROM text_boxes WHERE note_id = ? AND instr(spans, ?) > 0 LIMIT 1',
+        [noteId, id, noteId, id]))
+    .isNotEmpty;
 
 /// A block of handwriting as the reader has it: its key in this run, where it lies and its strokes.
 typedef UsedBlock = ({String key, int page, Rect bounds, Set<String> ids});

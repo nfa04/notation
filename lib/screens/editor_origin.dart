@@ -154,6 +154,12 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     return found.firstOrNull;
   }
 
+  /// Goes to the page with the text of record [id].
+  void _showOrigin(String id) {
+    final place = _originPlaces().where((p) => p.run.id == id).firstOrNull;
+    if (place != null && !_infinite) _jumpToPage(place.page);
+  }
+
   /// Takes the mark off a stretch: the words are the person's. One step to take back.
   void _makeMine(TextBoxWidgetModel? box, String id, int near) {
     final place = _originPlace(id, box, near);
