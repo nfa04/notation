@@ -189,8 +189,7 @@ void main() {
     final scrolled = tester.getCenter(doc).dy;
     final controller = tester.widget<BlockEditor>(find.byType(BlockEditor)).controller;
     controller.value = TextEditingValue(text: 'Added above\nAnd this\n${controller.text}', selection: const TextSelection.collapsed(offset: 0));
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle(); // (the lines are laid out, then the margin hears of it and draws itself again)
     expect(tester.getCenter(doc).dy, greaterThan(scrolled + 20));
     atTheLine();
     await closeEditor(tester);
