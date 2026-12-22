@@ -93,10 +93,11 @@ class CardSync {
   /// digest, so that a device of an older version, which drops it, is not sent the deck at every sync.
   Future<List<Map<String, Object?>>> deck(String source) async {
     final logs = await _logs(source: source);
-    final cited = CitedPlacesRepository(_db);
+    // (all of the deck's in one read)
+    final cited = await CitedPlacesRepository(_db).ofSource(source);
     final out = <Map<String, Object?>>[];
     for (final r in await _db.query('review_cards', where: 'source = ?', whereArgs: [source], orderBy: 'id')) {
-      final places = await cited.of(CitedPlacesRepository.card, r['id'] as String);
+      final places = cited[r['id']] ?? const [];
       out.add({..._cardJson(r, logs[r['id']] ?? const []), if (places.isNotEmpty) 'x': [for (final p in places) p.toJson()]});
     }
     return out;

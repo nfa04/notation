@@ -136,7 +136,7 @@ class _SourcesMadeListState extends State<SourcesMadeList> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ListTile(
               dense: true,
-              title: Text(m.kind.label),
+              title: Text(m.label),
               subtitle: Text.verbatim('${formatDate(m.at)} · ${tr('Sources: {names}', {'names': m.sources.values.join(', ')})}', style: small),
               trailing: Icon(_open.contains(m.id) ? Symbols.expand_less : Symbols.expand_more, size: 20),
               onTap: () => setState(() => _open.contains(m.id) ? _open.remove(m.id) : _open.add(m.id)),

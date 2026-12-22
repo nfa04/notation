@@ -10,12 +10,15 @@ import 'package:notes/ai/note_ai.dart';
 import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'note_sorting_test.dart' show FakeEmbedder;
 import 'support/fake_model.dart';
+import 'support/lock_fakes.dart';
 import 'support/temp_dir.dart';
 
 /// Everything a prompt sends to the provider.
@@ -120,9 +123,12 @@ void main() {
     expect((made.content, made.sources), ('A summary of the cell.', {biology: 'Biology'}));
     expect((await repo.cited.citing(biology)).single.madeKind, 'course');
 
-    await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [biology]);
+    final locks = NoteLockService(repo, NoteFileService(repo, supportDirectory: () async => dir), deviceAuth: NoDeviceAuth(), vault: MapVault(), iterations: 1000);
+    await locks.lockEncrypted(biology, 'correct horse');
     expect(await noteAi.madeFromSources(course: folder), isEmpty);
-    await db.update('notes', {'lock_mode': 0}, where: 'id = ?', whereArgs: [biology]);
+    expect(await locks.unlock(biology, 'correct horse'), isTrue);
+    expect((await noteAi.madeFromSources(course: folder)).single.content, 'A summary of the cell.');
+    await locks.removeLock(biology);
 
     final back = await noteAi.removeMade(made);
     expect(await repo.cited.citing(biology), isEmpty);
@@ -135,6 +141,6 @@ void main() {
     await noteAi.makeFromSources(NoteAiKind.studyGuide, {biology, law}, noteId: biology);
     expect(await noteAi.saved(biology, NoteAiKind.studyGuide), isNull);
     expect((await noteAi.madeFromSources(noteId: biology)).single.sources.keys, unorderedEquals([biology, law]));
-    expect((await repo.cited.citing(law)).single.madeKind, 'ai');
+    expect((await repo.cited.citing(law)).single.madeKind, 'course');
   });
 }

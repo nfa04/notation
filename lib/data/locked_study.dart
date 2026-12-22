@@ -54,6 +54,10 @@ class LockedStudy {
   /// Whether the content [data] of a made item lists one of [notes] among what it cites.
   static bool citesNote(Object? data, Set<String> notes) => data is Map && CitedPlace.listFrom(data['cites']).any((c) => notes.contains(c.noteId));
 
+  /// Whether the made item with content [data] in group [grp] belongs to one of [notes]: it cites one, or it is kept with one.
+  static bool madeFrom(String grp, Object? data, Set<String> notes) =>
+      citesNote(data, notes) || (grp.startsWith(LearningRepository.noteMadePrefix) && notes.contains(grp.substring(LearningRepository.noteMadePrefix.length)));
+
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
 
   /// A card without what it cites: those rows are purged before the card is compared (see [purge]).
@@ -83,8 +87,8 @@ class LockedStudy {
     for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'g:'", orderBy: 'grp, id')) {
       if (namesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }
-    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) = 'mc:'", orderBy: 'grp, id')) {
-      if (citesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
+    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')", orderBy: 'grp, id')) {
+      if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }
     return out;
   }
@@ -171,6 +175,44 @@ class LockedStudy {
       if (exams.isNotEmpty) 'exams': exams,
       if (plans.isNotEmpty) 'plans': plans,
     };
+  }
+
+  /// The made items in [study] (the block of a note) that are not in the database and cannot be put there now, because another of their
+  /// notes is locked and put away (group -> rows, as [collect] gives them). Who holds the block keeps them in it (see [NoteLockService]).
+  Future<Map<String, List<Object?>>> heldBack(Map<String, Object?> study) async {
+    final closed = await closedNotes(_db);
+    final out = <String, List<Object?>>{};
+    for (final MapEntry(key: grp, value: rows) in ((study['learn'] as Map?) ?? const {}).entries) {
+      if (grp is! String || !LearningRepository.isMade(grp) || rows is! List) continue;
+      for (final r in rows) {
+        if (r is! Map || r['removed'] != 0 || !madeFrom(grp, r['data'], closed)) continue;
+        if ((await _db.query('learning_items', columns: ['id'], where: 'id = ?', whereArgs: [r['id']])).isEmpty) (out[grp] ??= []).add(r);
+      }
+    }
+    return out;
+  }
+
+  /// Adds to [study] (from [collect]) the rows [held] by the block before, so that the block written next still has them. A row that is
+  /// in the database again, also as removed, is left to [collect].
+  Future<void> keepHeld(Map<String, Object?> study, Map<String, List<Object?>> held) async {
+    if (held.isEmpty) return;
+    final learn = {...?(study['learn'] as Map?)?.cast<String, Object?>()};
+    for (final MapEntry(key: grp, value: rows) in held.entries) {
+      final keep = [
+        for (final r in rows)
+          if ((await _db.query('learning_items', columns: ['id'], where: 'id = ?', whereArgs: [(r as Map)['id']])).isEmpty) r,
+      ];
+      if (keep.isNotEmpty) learn[grp] = [...?(learn[grp] as List?), ...keep];
+    }
+    if (learn.isNotEmpty) study['learn'] = learn;
+  }
+
+  /// Puts in the database what was [held] back and no longer has a note that is put away: the others stay where they are.
+  Future<void> putBack(Map<String, List<Object?>> held) async {
+    final sync = LearningSync(_db);
+    for (final MapEntry(key: grp, value: rows) in held.entries) {
+      await sync.applyRows(grp, rows);
+    }
   }
 
   /// Writes down what the block of [noteId] now holds ([study], from [collect]); true when that is not what it held before.
