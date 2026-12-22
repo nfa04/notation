@@ -32,6 +32,11 @@ class LectureRecorder {
 
   bool get recording => _on;
 
+  static int _running = 0;
+
+  /// Whether a lecture is being recorded somewhere in the app (nothing heavy is started beside it).
+  static bool get anyRecording => _running > 0;
+
   /// How long has been recorded.
   Duration get length => _mic.length;
 
@@ -46,6 +51,7 @@ class LectureRecorder {
     _marks.begin(existing);
     await _mic.start();
     _on = true;
+    _running++;
     _tick = Timer.periodic(_every, (_) => _kept.add(_mic.take()));
     return true;
   }
@@ -59,6 +65,7 @@ class LectureRecorder {
   Future<LectureResult?> finish() async {
     if (!_on) return null;
     _on = false;
+    _running--;
     _tick?.cancel();
     final length = _mic.length;
     _kept.add(_mic.take());
@@ -72,6 +79,7 @@ class LectureRecorder {
   Future<void> cancel() async {
     if (!_on) return;
     _on = false;
+    _running--;
     _tick?.cancel();
     await _mic.stop();
     _mic.dispose();

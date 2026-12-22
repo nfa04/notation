@@ -61,6 +61,8 @@ import '../core/content_text.dart';
 /// `audio` lists the sounds kept with the note: `id`, `kind` ("recording" or "speech"), `title`, `file`, `durationMs` and `createdAt`, and for a
 /// recording that has them `marks`: the entry (`media/audio/<id>.marks.json`, `{"marks": [[element id, page, offset in ms], ...]}`) that says at which
 /// moment of the sound each stroke or text box was written, for the follow-along. A reader that does not know `marks` ignores it.
+/// Likewise `transcript`: the entry (`media/audio/<id>.transcript.json`, with a `version` of its own) with what was said, its times and
+/// the lines the person corrected.
 /// A reader must ignore fields it does not know; a change that breaks readers
 /// raises `version`.
 /// The extension new note files get, and the ones a file may have to be opened (the older `.uninote` still opens).
@@ -91,7 +93,10 @@ class AudioPart {
   /// Which moment of the sound each stroke or text box was written at (see `SoundMark`): the follow-along of a recording.
   final List<SoundMark> marks;
 
-  const AudioPart({required this.id, required this.kind, required this.title, required this.bytes, required this.durationMs, required this.createdAt, this.marks = const []});
+  /// What was said, as the app's transcript file of the recording (JSON); null when it has none. It is not looked into here.
+  final Uint8List? transcript;
+
+  const AudioPart({required this.id, required this.kind, required this.title, required this.bytes, required this.durationMs, required this.createdAt, this.marks = const [], this.transcript});
 }
 
 /// What goes into a note file: the note, and the bytes of the files it refers to
@@ -594,7 +599,12 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       marksFile = '${file.substring(0, file.length - 4)}.marks.json';
       add(marksFile, Uint8List.fromList(utf8.encode(jsonEncode({'marks': [for (final m in a.marks) [m.elementId, m.page, m.offsetMs]]}))));
     }
-    audio.add({'id': a.id, 'kind': a.kind, 'title': a.title, 'file': file, 'durationMs': a.durationMs, 'createdAt': a.createdAt.millisecondsSinceEpoch, 'marks': ?marksFile});
+    String? transcriptFile;
+    if (a.transcript != null) {
+      transcriptFile = '${file.substring(0, file.length - 4)}.transcript.json';
+      add(transcriptFile, a.transcript!);
+    }
+    audio.add({'id': a.id, 'kind': a.kind, 'title': a.title, 'file': file, 'durationMs': a.durationMs, 'createdAt': a.createdAt.millisecondsSinceEpoch, 'marks': ?marksFile, 'transcript': ?transcriptFile});
   }
   final hasPdf = n.pdfName != null;
   if (hasPdf && parts.pdf != null) add('source.pdf', parts.pdf!, compress: false);
@@ -1179,6 +1189,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     }
     audio.add(AudioPart(
       marks: _readMarks(fileBytes(a['marks'])),
+      transcript: fileBytes(a['transcript']),
       id: id,
       kind: _str(a['kind']) ?? 'recording',
       title: _str(a['title']) ?? '',

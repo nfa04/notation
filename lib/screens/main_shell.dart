@@ -2232,6 +2232,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           links: _app.links,
           reminders: _app.reminders,
           audio: _app.audio,
+          transcription: _app.transcription,
           onOpenNoteAt: _openAtPage,
           onOpenCited: _openCited,
           onTrigger: _fireTrigger,

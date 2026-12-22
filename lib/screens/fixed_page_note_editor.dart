@@ -113,6 +113,7 @@ import '../audio/lecture_recorder.dart';
 import '../audio/sound_marks.dart';
 import 'audio_panel.dart';
 import '../data/audio_repository.dart';
+import '../transcript/recording_transcription.dart';
 import '../data/bookmark_repository.dart';
 import 'outline_panel.dart';
 import '../data/card_repository.dart';
@@ -679,6 +680,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Sound kept with the note (the Sound button in the top bar, "keep the sound" when dictating); null: not offered.
   final AudioRepository? audio;
 
+  /// Writes the recordings of the note down; null: not offered.
+  final RecordingTranscription? transcription;
+
   /// Makes the player for the sounds of the note; null: the one of this system.
   final SoundPlayer Function()? soundPlayer;
 
@@ -752,6 +756,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.links,
     this.reminders,
     this.audio,
+    this.transcription,
     this.soundPlayer,
     this.lectureMic,
     this.navigation,

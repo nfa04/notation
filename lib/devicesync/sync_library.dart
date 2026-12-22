@@ -311,6 +311,10 @@ class SyncManifest {
   /// The lecture recordings and their marks: a digest of each note's. Null from a device that does not sync them (an older version, a share).
   final Map<String, String>? audio;
 
+  /// The transcripts of the recordings: a digest of each note's that has any (see [AudioSync.transcriptDigests]). Null from a device that
+  /// has none or does not know them.
+  final Map<String, String>? transcripts;
+
   /// An incremental manifest holds only the lines the device it is sent to has not acknowledged (never the decks of cards, which are
   /// whole): what it does not list is unchanged, never gone (a deletion is a tombstone, as ever). [watermark] is the clock the receiver
   /// repeats when it has taken the manifest in. A manifest from a device of an older version has neither.
@@ -325,6 +329,7 @@ class SyncManifest {
     this.mastery,
     this.learn,
     this.audio,
+    this.transcripts,
     this.incremental = false,
     this.watermark,
   });
@@ -344,6 +349,7 @@ class SyncManifest {
         'mastery': ?mastery,
         'learn': ?learn,
         'audio': ?audio,
+        'transcripts': ?transcripts,
         if (incremental) 'inc': 1,
         if (watermark != null && watermark != 0) 'w': watermark,
       };
@@ -363,6 +369,7 @@ class SyncManifest {
         mastery: j['mastery'] is Map ? {for (final e in (j['mastery'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         learn: j['learn'] is Map ? {for (final e in (j['learn'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         audio: j['audio'] is Map ? {for (final e in (j['audio'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
+        transcripts: j['transcripts'] is Map ? {for (final e in (j['transcripts'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         incremental: j['inc'] == 1,
         watermark: j['w'] is int ? j['w'] as int : null,
       );
@@ -611,7 +618,8 @@ class SyncLibrary {
     final graphs = [
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
-    return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
+    final transcripts = await audio.transcriptDigests();
+    return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
       graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), learn: await learning.digests(), audio: await audio.digests());
   }
 
@@ -947,7 +955,8 @@ class SyncLibrary {
     final myAudio = mine.audio, theirAudio = theirs.audio;
     if (myAudio != null && theirAudio != null && !lazy) {
       for (final MapEntry(key: noteId, value: digest) in theirAudio.entries) {
-        if (myAudio[noteId] == digest || myTombs.containsKey('note:$noteId')) continue;
+        final transcript = theirs.transcripts?[noteId];
+        if ((myAudio[noteId] == digest && (transcript == null || transcript == mine.transcripts?[noteId])) || myTombs.containsKey('note:$noteId')) continue;
         final l = myNotes[noteId];
         if (l != null ? l.locked : !plan.notes.containsKey(noteId)) continue;
         plan.audioNotes.add(noteId);
