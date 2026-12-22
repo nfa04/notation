@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:notation_content/history/commit_graph.dart';
+import 'package:notation_content/history/three_way.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -139,7 +140,10 @@ class BranchMerge {
   /// The version the branch is at: the next merge begins from there.
   final NoteVersion head;
 
-  const BranchMerge(this.changes, this.conflicts, this.head);
+  /// Everything the branch offers, for choosing from it.
+  final MergeResult result;
+
+  const BranchMerge(this.changes, this.conflicts, this.head, this.result);
 }
 
 /// Where each thing of a note comes from: the version it first appeared in with the look it has now (a thing that changed
@@ -514,8 +518,9 @@ class NoteHistory extends ChangeNotifier {
   }
 
   /// What taking the changes of the branch [source] into the note [current] (on the branch it is on) comes to: what the branch changed
-  /// since it began (or since the last merge) and the note has not, three ways. Where both changed a thing, the note's stays.
-  Future<BranchMerge> mergeChanges(String noteId, String source, NoteData current) async {
+  /// since the two last had the same, put into the note ([threeWay]). What both changed differently stays as the note has it unless
+  /// [choices] says otherwise.
+  Future<BranchMerge> mergeChanges(String noteId, String source, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
     final active = await activeBranch(noteId);
     if (source == active) throw StateError('A branch cannot be merged into itself');
     final theirsVersion = await head(noteId, source);
@@ -524,23 +529,28 @@ class NoteHistory extends ChangeNotifier {
     final baseId = theirsVersion == null || ours == null ? null : mergeBase(g.parents, g.times, ours.id, theirsVersion.id);
     final baseVersion = baseId == null ? null : await _byId(baseId);
     if (theirsVersion == null || baseVersion == null) throw StateError('The branches have no common version to compare with');
-    final theirs = await read(theirsVersion), base = await read(baseVersion);
+    final result = await _apart3(noteId, (await read(baseVersion)).note, current, await read(theirsVersion), only: only, choices: choices);
+    return BranchMerge(result.ops, result.conflicts.length, theirsVersion, result);
+  }
+
+  /// What putting just what [version] changed (from the version it was made from) into the note [current] comes to.
+  Future<MergeResult> cherryPick(String noteId, NoteVersion version, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
+    final before = version.parent == null ? null : await _byId(version.parent!);
+    return _apart3(noteId, before == null ? NoteData(id: noteId) : (await read(before)).note, current, await read(version), only: only, choices: choices);
+  }
+
+  /// What taking back what [version] changed, keeping what was done since, comes to for the note [current].
+  Future<MergeResult> revert(String noteId, NoteVersion version, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
+    final before = version.parent == null ? null : await _byId(version.parent!);
+    if (before == null) throw StateError(tr('This is the oldest version that is kept: there is nothing before it to go back to.'));
+    return _apart3(noteId, (await read(version)).note, current, await read(before), only: only, choices: choices);
+  }
+
+  Future<MergeResult> _apart3(String noteId, NoteData base, NoteData current, ParsedNoteFile theirs, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
     if (!samePdfPages(theirs.note, current)) throw PdfPagesDiffer();
     await _putDocumentImages(theirs);
-    final b = NoteDelta.digests(base.note), o = NoteDelta.digests(current), t = NoteDelta.digests(theirs.note);
-    final take = <String>{};
-    var conflicts = 0;
-    for (final key in {...b.keys, ...o.keys, ...t.keys}) {
-      if (t[key] == b[key] || o[key] == t[key]) continue; // the branch did not change it, or the note is the same already
-      if (o[key] == b[key]) {
-        take.add(key); // only the branch changed it
-      } else {
-        conflicts++; // both did: the note's stays
-      }
-    }
     final pictures = picturesByPath(theirs);
-    final ops = NoteDelta.changesSince(theirs.note, o, readImage: (path) => pictures[path]);
-    return BranchMerge([for (final op in ops) if (take.contains(Replica.keyOf(op.kind, op.id))) op], conflicts, theirsVersion);
+    return threeWay(base, current, theirs.note, only: only, choices: choices, readImage: (path) => pictures[path]);
   }
 
   /// Notes that [merged], the version the branch [source] was at, was taken into the note: the note as it is now is kept as a version

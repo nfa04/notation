@@ -1181,6 +1181,7 @@ const italianTexts = <String, String>{
   'the written document': 'il documento scritto',
   'filled-in form fields': 'i campi modulo compilati',
   'Merged changes': 'Modifiche unite',
+  'This is the oldest version that is kept: there is nothing before it to go back to.': 'Questa è la versione più vecchia conservata: non c’è nulla di precedente a cui tornare.',
   'Merged "{who}"': '“{who}” unito',
   'The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.': 'Le pagine PDF di questa versione non sono quelle che la nota ha ora, quindi non può essere riportata nella nota.',
   'Back to the list': 'Torna all’elenco',

@@ -3,10 +3,10 @@ import 'dart:ui';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
+import 'package:notation_content/history/box_merge.dart';
 
 import '../collab/note_delta.dart';
 import '../collab/replica.dart';
-import '../collab/text_diff.dart';
 import '../data/note_file.dart';
 import '../data/safe_zip.dart';
 import '../models/canvas_models.dart';
@@ -225,102 +225,12 @@ class NoteMerge {
 
   // ---- boxes and the document
 
-  /// The text box [key] put together from what it was ([base]) and what each device made of it, or null when that cannot be done (one
-  /// device removed it, or both changed the same part of it in different ways).
+  /// The text box [key] put together from what it was and what each device made of it ([mergeBoxData]), or null when that cannot be
+  /// done. (The written document is not put together here: it holds the whole of a person's writing in one piece, and two devices that
+  /// changed it separately keep both versions; it merges by characters in a live session only.)
   static CollabOp? _putTogether(String key, Map<String, Object?>? base, Map<String, Object?>? local, Map<String, Object?>? theirs, ElementKind? kind, String? id) {
-    if (base == null || local == null || theirs == null || kind == null || id == null) return null;
-    // (the written document is not put together by its text: it holds the whole of a person's writing in one piece, and two devices that
-    // changed it separately keep both versions; it merges by characters in a live session only)
-    if (kind != ElementKind.box) return null;
-    final out = <String, Object?>{...theirs};
-    // every part but the text is changed by one device only, or the same on both
-    for (final field in {...base.keys, ...local.keys, ...theirs.keys}) {
-      if (field == 'text' || field == 'spans') continue;
-      final bv = jsonEncode(base[field]), lv = jsonEncode(local[field]), tv = jsonEncode(theirs[field]);
-      if (lv == tv || lv == bv) continue; // (theirs is in already)
-      if (tv == bv) {
-        if (local.containsKey(field)) {
-          out[field] = local[field];
-        } else {
-          out.remove(field);
-        }
-        continue;
-      }
-      return null;
-    }
-    final text = _text(base['text'] as String? ?? '', local['text'] as String? ?? '', theirs['text'] as String? ?? '', base['spans'], local['spans'], theirs['spans']);
-    if (text == null) return null;
-    out['text'] = text.text;
-    out['spans'] = text.spans;
-    return CollabOp(kind, id, const Version(1, 'merge'), data: out);
-  }
-
-  /// The texts [a] and [b] (made from [base]) put together, with their formatting; null when the same place was changed on both sides.
-  static ({String text, List<Map<String, Object?>> spans})? _text(String base, String a, String b, Object? baseSpans, Object? aSpans, Object? bSpans) {
-    final ea = diffText(base, a), eb = diffText(base, b);
-    final edits = <TextEdit>[];
-    var i = 0, j = 0;
-    while (i < ea.length || j < eb.length) {
-      if (j >= eb.length) {
-        edits.add(ea[i++]);
-      } else if (i >= ea.length) {
-        edits.add(eb[j++]);
-      } else {
-        final x = ea[i], y = eb[j];
-        if (x == y) {
-          edits.add(x); // the same change on both sides
-          i++;
-          j++;
-        } else if (x.start + x.removed <= y.start && x.start != y.start) {
-          edits.add(x);
-          i++;
-        } else if (y.start + y.removed <= x.start && x.start != y.start) {
-          edits.add(y);
-          j++;
-        } else {
-          return null; // both changed the same place
-        }
-      }
-    }
-    var text = base;
-    for (final e in edits.reversed) {
-      text = text.replaceRange(e.start, e.start + e.removed, e.inserted);
-    }
-    // the formatting is made for the text of the side that made it: it moves with the other side's edits only while that side did not edit
-    final bj = jsonEncode(baseSpans), aj = jsonEncode(aSpans), cj = jsonEncode(bSpans);
-    final List<Map<String, Object?>> spans;
-    if (aj == bj && cj == bj) {
-      spans = _moved(baseSpans, edits);
-    } else if (cj == bj && a == base) {
-      spans = _moved(aSpans, eb);
-    } else if (aj == bj && b == base) {
-      spans = _moved(bSpans, ea);
-    } else if (aj == cj && a == b) {
-      spans = _moved(aSpans, const []);
-    } else {
-      return null; // formatted on one side and the text changed on the other, or formatted differently on both
-    }
-    return (text: text, spans: spans);
-  }
-
-  /// The spans [json] with their places moved as the [edits] (in the text they were made for) move the text.
-  static List<Map<String, Object?>> _moved(Object? json, List<TextEdit> edits) {
-    int at(int p) {
-      var shift = 0;
-      for (final e in edits) {
-        if (p <= e.start) break;
-        if (p >= e.start + e.removed) {
-          shift += e.inserted.length - e.removed;
-        } else {
-          return e.start + shift + e.inserted.length;
-        }
-      }
-      return p + shift;
-    }
-
-    return [
-      for (final m in (json is List ? json : const []).whereType<Map>())
-        if (at((m['s'] as num).toInt()) < at((m['e'] as num).toInt())) {...m.cast<String, Object?>(), 's': at((m['s'] as num).toInt()), 'e': at((m['e'] as num).toInt())},
-    ];
+    if (kind != ElementKind.box || id == null) return null;
+    final out = mergeBoxData(base, local, theirs);
+    return out == null ? null : CollabOp(ElementKind.box, id, const Version(1, 'merge'), data: out);
   }
 }

@@ -1259,6 +1259,7 @@ const germanTexts = <String, String>{
   'the written document': 'das geschriebene Dokument',
   'filled-in form fields': 'ausgefüllte Formularfelder',
   'Merged changes': 'Änderungen zusammengeführt',
+  'This is the oldest version that is kept: there is nothing before it to go back to.': 'Dies ist die älteste aufbewahrte Version: Es gibt nichts davor, zu dem man zurückkehren könnte.',
   'Merged "{who}"': '„{who}“ zusammengeführt',
   'The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.': 'Die PDF-Seiten dieser Version sind nicht dieselben wie die, die die Notiz jetzt hat, deshalb kann sie nicht in die Notiz übernommen werden.',
   'Back to the list': 'Zurück zur Liste',
