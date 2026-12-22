@@ -323,7 +323,7 @@ class NoteExportService {
       final text = repository.text;
       final made = await noteToMarkdown(
         note,
-        handwriting: await text.inkTexts(noteId),
+        handwriting: [...await text.inkTexts(noteId), ...await text.typedLookTexts(noteId)],
         formulas: await text.inkFormulas(noteId),
         readPicture: (path) async {
           try {

@@ -228,6 +228,11 @@ class NoteMerge {
   /// The text box [key] put together from what it was ([base]) and what each device made of it, or null when that cannot be done (one
   /// device removed it, or both changed the same part of it in different ways).
   static CollabOp? _putTogether(String key, Map<String, Object?>? base, Map<String, Object?>? local, Map<String, Object?>? theirs, ElementKind? kind, String? id) {
+    // (how handwriting is shown: of two choices the later one wins, and there is nothing to keep a copy for: the strokes are not of it)
+    if (kind == ElementKind.look && local != null && theirs != null && id != null) {
+      final at = (local['at'] as num? ?? 0).compareTo(theirs['at'] as num? ?? 0);
+      return CollabOp(ElementKind.look, id, const Version(1, 'merge'), data: at > 0 ? local : theirs);
+    }
     if (base == null || local == null || theirs == null || kind == null || id == null) return null;
     // (the written document is not put together by its text: it holds the whole of a person's writing in one piece, and two devices that
     // changed it separately keep both versions; it merges by characters in a live session only)

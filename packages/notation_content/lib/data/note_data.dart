@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import '../core/content_text.dart';
+import 'ink_look.dart';
 import 'note_pdfs.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
@@ -9,6 +10,8 @@ import '../models/page_background.dart';
 import '../models/page_format.dart';
 import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
+
+export 'ink_look.dart';
 
 /// Whether a title says nothing: empty, or the English "Untitled Note" that notes were given before (stored, so it is not
 /// translated: it is shown as "Untitled" in the language of the app).
@@ -210,6 +213,9 @@ class NoteData {
   /// the "on" state (or `Off`) of a checkbox or radio group, the chosen values of a choice. A field that is not here has what its PDF gave it.
   Map<String, List<String>> formValues;
 
+  /// The handwriting that is shown as text (or was, and was switched back), by the id of the look (see [InkLook]).
+  Map<String, InkLook> inkLooks;
+
   /// The layers lines are drawn on (see `layers.dart`).
   LayerStack layers;
 
@@ -241,6 +247,7 @@ class NoteData {
     this.documentPage,
     this.layers = LayerStack.plain,
     Map<String, List<String>>? formValues,
+    Map<String, InkLook>? inkLooks,
     Map<int, List<DrawingStroke>>? strokes,
     Map<int, List<TextBoxWidgetModel>>? textBoxes,
     Map<int, List<PdfHighlight>>? highlights,
@@ -248,6 +255,7 @@ class NoteData {
   })  : documentSpans = documentSpans ?? [],
         nativePages = nativePages ?? {},
         formValues = formValues ?? {},
+        inkLooks = inkLooks ?? {},
         strokes = strokes ?? {},
         textBoxes = textBoxes ?? {},
         highlights = highlights ?? {},

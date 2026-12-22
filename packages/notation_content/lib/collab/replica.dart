@@ -57,8 +57,8 @@ class Version implements Comparable<Version> {
 
 /// What a change is about. [note] is the note's own settings: `title`, `setup` (the look of its
 /// pages) and `doc` (the written document). [field] is what was filled into one form field of an imported PDF (the id is the field's key,
-/// see `pdf_forms.dart`).
-enum ElementKind { stroke, box, image, mark, note, field }
+/// see `pdf_forms.dart`), [look] is handwriting shown as text (see [InkLook]; the id is the look's, and of two choices the later one wins like any change).
+enum ElementKind { stroke, box, image, mark, note, field, look }
 
 /// One change: element [id] of [kind] now has [data] (or is gone, if [deleted]), as of [version].
 /// Every change replaces the element as a whole, and the later one wins ([Version]).
@@ -318,6 +318,8 @@ class Replica {
   static Map<String, Object?> _fieldData(List<String> values) => {'v': values};
   static int _fieldPrint(List<String> values) => Object.hashAll(values);
 
+  static int _lookPrint(InkLook l) => jsonEncode(l.toJson()).hashCode;
+
   static Map<String, Object?> _noteData(NoteData n, String field) => switch (field) {
         'title' => {'title': n.title},
         'setup' => {
@@ -392,6 +394,7 @@ class Replica {
       }
     });
     note.formValues.forEach((key, values) => add(ElementKind.field, key, _fieldData(values)));
+    note.inkLooks.forEach((id, look) => add(ElementKind.look, id, look.toJson()));
     for (final f in noteFields) {
       add(ElementKind.note, f, _noteData(note, f));
     }
@@ -870,6 +873,7 @@ class Replica {
       }
     });
     note.formValues.forEach((key, values) => check(ElementKind.field, key, _fieldPrint(values), () => _fieldData(values)));
+    note.inkLooks.forEach((id, look) => check(ElementKind.look, id, _lookPrint(look), look.toJson));
     for (final f in noteFields) {
       if (f == 'doc' && mergesTexts) {
         check(ElementKind.note, f, _notePrint(note, f), () => _noteData(note, f), crdt: _synced(_docKey, note.documentText, note.documentSpans));
@@ -965,6 +969,7 @@ class Replica {
       }
     });
     note.formValues.forEach((key, values) => add(ElementKind.field, key, () => _fieldData(values)));
+    note.inkLooks.forEach((id, look) => add(ElementKind.look, id, look.toJson));
     for (final f in noteFields) {
       add(ElementKind.note, f, () => _noteData(note, f), spans: f == 'doc' ? note.documentSpans : null);
     }
@@ -1214,6 +1219,15 @@ class Replica {
         final values = [for (final v in (d['v'] is List ? d['v'] as List : const [])) if (v is String) v];
         note.formValues[op.id] = values;
         fingerprint = _fieldPrint(values);
+      case ElementKind.look:
+        if (op.deleted) {
+          note.inkLooks.remove(op.id);
+          break;
+        }
+        final look = InkLook.fromJson(d);
+        if (look == null || look.id != op.id) return false;
+        note.inkLooks[op.id] = look;
+        fingerprint = _lookPrint(look);
       case ElementKind.note:
         var field = d;
         if (op.id == 'doc') {
