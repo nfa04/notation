@@ -8,6 +8,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/origin_spans.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -78,6 +79,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added to the written document'), findsOneWidget);
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\nGreece had city-states.\n');
+  });
+
+  testWidgets('what is added keeps a span and a record of where it came from, over the save', (tester) async {
+    await open(tester);
+    await openAssistant(tester);
+    await ask(tester);
+    await tester.tap(find.byKey(const ValueKey('assistant-add-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add-target-document')));
+    await tester.pumpAndSettle();
+    await savedDocument(tester);
+    await tester.runAsync(() async {
+      final n = (await repo.loadNote(id))!;
+      final run = originRuns(n.documentText, n.documentSpans).single;
+      expect(n.documentText.substring(run.start, run.end), 'Greece had city-states.');
+      expect((await repo.ai.of(id, kind: NoteAiRow.originKind)).single.key, run.id);
+    });
   });
 
   testWidgets('"a page of its own" is a page break and then the text; on an empty note there is no page to break from', (tester) async {
