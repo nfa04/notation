@@ -133,7 +133,7 @@ void main() {
         id = await repo.createNote();
         final note = (await repo.loadNote(id))!;
         if (ink) {
-          note.strokes[0] = [DrawingStroke(color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i <= 20; i++) Offset(150 + i * 15.0, 300 + (i.isEven ? 0 : 8))])];
+          note.strokes[0] = [DrawingStroke(color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i <= 20; i++) Offset(150 + i * 12.0, 300 + (i.isEven ? 0 : 8))])];
         } else {
           note.textBoxes[0] = [TextBoxWidgetModel(id: 'b', position: const Offset(100, 100), initialText: 'The cat sat on the mat.')];
         }

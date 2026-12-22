@@ -161,7 +161,7 @@ void main() {
     final id = await synced();
     final other = await a.note('Other', 'other text');
     await meet();
-    final data = LearningRepository.encodeData({'kind': 'summary', 'content': 'HIDDENSUMMARY', 'model': 'm', 'at': 1, 'cites': [for (final n in [id, other]) {'note': n}]})!;
+    final data = LearningRepository.encodeData({'kind': 'summary', 'content': 'HIDDENSUMMARY', 'model': 'm', 'at': 1, 'cites': [for (final n in [id, other]) {'n': n}]})!;
     final hlc = Hlc.tick(0);
     await b.db.insert('learning_items', {'id': 'made-1', 'grp': 'mn:$id', 'kind': 'made', 'data': data, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 0});
     await tick();

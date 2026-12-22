@@ -20,6 +20,7 @@ import 'package:notes/screens/review_export.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 /// A plain PNG [w] x [h] pixels.
 Future<Uint8List> _png(int w, int h) async {
@@ -280,5 +281,7 @@ void main() {
     expect(r.area![0], lessThan(150));
     expect(await tester.runAsync(() => cards.picture(r.picture)), isNotNull);
     expect(kept.first.schedule.isDue(now.add(const Duration(days: 9999))), isTrue);
+    await letRead(tester, 500); // (the new cards cite the note, which the editor reads again for its "Used in" mark)
+    await closeEditor(tester);
   });
 }
