@@ -1101,11 +1101,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         _selectedImage = null;
                       }
                       _selectedStrokePage = pageIndex;
-                    } else if (stroke != null && tap && !_addingToSelection && _inkLooks.isNotEmpty && _looksOf(pageIndex).at(_downAt) != null) {
+                      // (a tap with the lasso that took nothing: on writing shown as text it shows the ink)
+                      if (_travel < 6 && !_hasSelection) _peekAt(pageIndex, _downAt);
+                    } else if (stroke != null && tap && !_addingToSelection && _tapOnShownText(pageIndex, stroke, _downAt)) {
                       // a tap on writing shown as text shows its ink for a moment: no dot is written on what is not seen
-                      _strokesPerPage[pageIndex]?.remove(stroke);
                       _clearSelection();
-                      _peekAt(pageIndex, _downAt);
                     } else if (stroke != null && _travel < 6 && _shape == ShapeTool.freehand && !_erasesWith(event) && !_addingToSelection && _selection.isEmpty && _groupBoxes.isEmpty && _groupImages.isEmpty && event.kind != PointerDeviceKind.mouse) {
                       // a dot (of an i, a full stop): a short tap with a pen or finger writes one while nothing is selected
                       _clearSelection();

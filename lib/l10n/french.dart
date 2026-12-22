@@ -5717,4 +5717,13 @@ const frenchTexts = <String, String>{
   'To ask about it, set up the AI in the settings.': 'Pour poser la question, configurez l’IA dans les réglages.',
   'There is nothing beside this question mark to ask about.': 'Il n’y a rien à côté de ce point d’interrogation sur quoi poser une question.',
   'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'L’écriture à côté n’a pas été lue. Installez le lecteur d’écriture manuscrite dans les réglages pour poser des questions sur l’écriture.',
+  'Handwriting shown as text: {text}': 'Écriture affichée en texte : {text}',
+  'Show ink': 'Afficher l’encre',
+  'Keep the ink': 'Garder l’encre',
+  'Changed since': 'Modifié depuis',
+  'Changed since it was shown as text': 'Modifié depuis son affichage en texte',
+  'The writing changed since it was shown as text, so the ink is shown.': 'L’écriture a changé depuis son affichage en texte : l’encre est donc affichée.',
+  'Handwriting that was shown as text and has changed since': 'Écriture affichée en texte et modifiée depuis',
+  'There is no handwriting here to show as text.': 'Il n’y a ici aucune écriture à afficher en texte.',
+  'Shown as text. Tap it to see the ink.': 'Affiché en texte. Touchez-le pour voir l’encre.',
 };

@@ -130,6 +130,12 @@ class NoteMerge {
     for (final key in {...db.keys, ...dl.keys, ...dt.keys}) {
       final bd = db[key], ld = dl[key], td = dt[key];
       if (ld == td) continue;
+      // (a look is never deleted, only switched off: one that is missing on a side was left out by a version of the app that does not
+      // know looks, and is kept)
+      if (key.startsWith(Replica.keyOf(ElementKind.look, '')) && (ld == null || td == null)) {
+        if ((ld == null ? t : l) == other) fromOther.add(key);
+        continue;
+      }
       final localChanged = ld != bd, theirsChanged = td != bd;
       if (!localChanged || !theirsChanged) {
         // changed on one side only: that one's change is the result

@@ -5717,4 +5717,13 @@ const italianTexts = <String, String>{
   'To ask about it, set up the AI in the settings.': 'Per chiedere a riguardo, configura l’IA nelle impostazioni.',
   'There is nothing beside this question mark to ask about.': 'Accanto a questo punto interrogativo non c’è niente di cui chiedere.',
   'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'La scrittura accanto non è stata letta. Installa il lettore di scrittura a mano nelle impostazioni per chiedere della scrittura.',
+  'Handwriting shown as text: {text}': 'Scrittura mostrata come testo: {text}',
+  'Show ink': 'Mostra l’inchiostro',
+  'Keep the ink': 'Tieni l’inchiostro',
+  'Changed since': 'Cambiato da allora',
+  'Changed since it was shown as text': 'Cambiato da quando è stato mostrato come testo',
+  'The writing changed since it was shown as text, so the ink is shown.': 'La scrittura è cambiata da quando è stata mostrata come testo, perciò si vede l’inchiostro.',
+  'Handwriting that was shown as text and has changed since': 'Scrittura mostrata come testo e cambiata da allora',
+  'There is no handwriting here to show as text.': 'Qui non c’è scrittura da mostrare come testo.',
+  'Shown as text. Tap it to see the ink.': 'Mostrato come testo. Toccalo per vedere l’inchiostro.',
 };

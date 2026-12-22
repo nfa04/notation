@@ -71,10 +71,13 @@ extension _EditorInkLooks on _FixedPageNoteEditorState {
     final bounds = strokes.map(strokeBounds).reduce((a, b) => a.expandToInclude(b));
     final scheme = Theme.of(context).colorScheme;
     Widget button(Key key, String label, VoidCallback on) => TextButton(key: key, style: TextButton.styleFrom(minimumSize: const Size(44, 44)), onPressed: on, child: Text(tr(label)));
+    final scale = _pageScale; // (the bar is as big on the screen however far the page is zoomed out)
     return Positioned(
-      left: math.max(0, bounds.left),
-      top: bounds.top >= 56 ? bounds.top - 52 : bounds.bottom + 8,
-      child: TapRegion(
+      left: math.max(0, math.min(bounds.left, _paperWidth - 220 / scale)),
+      top: bounds.top >= 56 / scale ? bounds.top - 52 / scale : bounds.bottom + 8,
+      child: Transform.scale(
+        scale: 1 / scale,
+        alignment: Alignment.topLeft,
         child: Material(
           key: const ValueKey('ink-look-bar'),
           color: scheme.surface,
@@ -91,10 +94,21 @@ extension _EditorInkLooks on _FixedPageNoteEditorState {
   /// The look whose text is tapped at [at] shows its ink for a moment; false when there is none there.
   bool _peekAt(int page, Offset at) {
     if (_inkLooks.isEmpty) return false;
-    final hit = _looksOf(page).at(at);
+    final hit = _looksOf(page).at(at, least: 44 / _pageScale); // (44 dp on the screen)
     if (hit == null) return false;
     _peekLook(hit.look.id);
     return true;
+  }
+
+  /// Whether the tap at [at] that began the line [tapped] was on writing shown as text: then the line is taken off the page (it is
+  /// no dot) and the ink is shown.
+  bool _tapOnShownText(int page, DrawingStroke tapped, Offset at) {
+    if (_inkLooks.isEmpty) return false;
+    final strokes = _strokesPerPage[page];
+    if (strokes == null || !strokes.remove(tapped)) return false;
+    if (_peekAt(page, at)) return true;
+    strokes.add(tapped); // (it was the last: it is where it was)
+    return false;
   }
 
   void _peekLook(String id) {
@@ -177,9 +191,14 @@ extension _EditorInkLooks on _FixedPageNoteEditorState {
     final parts = read == null && whole && blocks.isNotEmpty ? blocks : [ink];
     // (nothing read yet and no model: the conversion asks to download it, and offers this afterwards)
     if (read == null && reader != null && reader.status != HandwritingStatus.installed && parts.every((p) => _ink?.lookupText(p) == null && _ink?.lookupMath(p) == null)) {
+      setState(() {
+        _selection = ink;
+        _selectedStrokePage = page;
+      });
       await _convertSelection(reader);
       return;
     }
+    if (read == null && parts.any((p) => _ink?.lookupText(p) == null && _ink?.lookupMath(p) == null)) _showAdded(tr('Reading the {what}...', {'what': tr('handwriting')}));
     final texts = <String>[];
     for (final part in parts) {
       texts.add(read ?? await _textOfInk(part));

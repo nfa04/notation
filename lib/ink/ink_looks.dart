@@ -37,8 +37,11 @@ class PageLooks {
 
   bool get isEmpty => shown.isEmpty && changed.isEmpty;
 
-  /// The look whose text lies at [at]; null if none does.
-  PlacedLook? at(Offset at) => shown.where((p) => p.bounds.inflate(8).contains(at)).firstOrNull;
+  /// The look whose text lies at [at] (or next to it: a small one can be hit in a square of [least] units); null if none does.
+  PlacedLook? at(Offset at, {double least = 0}) => shown.where((p) {
+        final reach = p.bounds.inflate(8);
+        return Rect.fromCenter(center: reach.center, width: reach.width < least ? least : reach.width, height: reach.height < least ? least : reach.height).contains(at);
+      }).firstOrNull;
 
   /// The look that hides [stroke]; null if it is drawn.
   PlacedLook? of(DrawingStroke stroke) => hidden.contains(stroke) ? shown.where((p) => p.strokes.any((s) => identical(s, stroke))).firstOrNull : null;

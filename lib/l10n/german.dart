@@ -6199,4 +6199,13 @@ const germanTexts = <String, String>{
   'To ask about it, set up the AI in the settings.': 'Um danach zu fragen, richte die KI in den Einstellungen ein.',
   'There is nothing beside this question mark to ask about.': 'Neben diesem Fragezeichen steht nichts, wonach man fragen könnte.',
   'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'Die Schrift daneben wurde nicht gelesen. Installiere in den Einstellungen den Handschriftleser, um nach Handschrift zu fragen.',
+  'Handwriting shown as text: {text}': 'Handschrift als Text gezeigt: {text}',
+  'Show ink': 'Tinte zeigen',
+  'Keep the ink': 'Tinte behalten',
+  'Changed since': 'Seither geändert',
+  'Changed since it was shown as text': 'Geändert, seit es als Text gezeigt wurde',
+  'The writing changed since it was shown as text, so the ink is shown.': 'Die Schrift wurde geändert, seit sie als Text gezeigt wurde. Deshalb wird die Tinte gezeigt.',
+  'Handwriting that was shown as text and has changed since': 'Handschrift, die als Text gezeigt wurde und seither geändert wurde',
+  'There is no handwriting here to show as text.': 'Hier ist keine Handschrift, die als Text gezeigt werden kann.',
+  'Shown as text. Tap it to see the ink.': 'Als Text gezeigt. Antippen, um die Tinte zu sehen.',
 };

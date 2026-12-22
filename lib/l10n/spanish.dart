@@ -5717,4 +5717,13 @@ const spanishTexts = <String, String>{
   'To ask about it, set up the AI in the settings.': 'Para preguntar sobre ello, configura la IA en los ajustes.',
   'There is nothing beside this question mark to ask about.': 'No hay nada junto a este signo de interrogación sobre lo que preguntar.',
   'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'La escritura de al lado no se ha leído. Instala el lector de escritura a mano en los ajustes para preguntar sobre escritura.',
+  'Handwriting shown as text: {text}': 'Escritura mostrada como texto: {text}',
+  'Show ink': 'Mostrar la tinta',
+  'Keep the ink': 'Conservar la tinta',
+  'Changed since': 'Cambiado desde entonces',
+  'Changed since it was shown as text': 'Cambiado desde que se mostró como texto',
+  'The writing changed since it was shown as text, so the ink is shown.': 'La escritura cambió desde que se mostró como texto, por eso se muestra la tinta.',
+  'Handwriting that was shown as text and has changed since': 'Escritura que se mostró como texto y ha cambiado desde entonces',
+  'There is no handwriting here to show as text.': 'Aquí no hay escritura que mostrar como texto.',
+  'Shown as text. Tap it to see the ink.': 'Mostrado como texto. Tócalo para ver la tinta.',
 };
