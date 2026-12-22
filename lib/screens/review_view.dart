@@ -142,7 +142,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
         : await widget.cards.due(now: _now(), source: widget.source, sources: widget.sources, decks: widget.decks, newLimit: widget.newLimit);
     // (the new cards that wait for the next days, said when the round is over)
     final waiting = ids != null ? 0 : await widget.cards.newWaiting(now: _now(), source: widget.source, sources: widget.sources, decks: widget.decks, newLimit: widget.newLimit);
-    await _loadDecks(due);
+    // (only where the choice to write is remembered: without it every card goes by its source)
+    if (settings != null) await _loadDecks(due);
     if (!mounted) return;
     setState(() {
       _queue = [...due];
@@ -341,8 +342,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
       onRate: (i) => _answer(Recall.values[i]),
       progress: _total == 0 ? 0 : _done / _total,
       autofocus: true,
-      header: Row(children: [
-        Expanded(child: Text.verbatim(tr('{n} left', {'n': _queue!.length}), key: const ValueKey('review-left'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
+      // (a Wrap: on a phone, and with large text, the switch goes under the line instead of squeezing it)
+      header: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+        Text.verbatim(tr('{n} left', {'n': _queue!.length}), key: const ValueKey('review-left'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
         TypeWriteSwitch(write: write, onChanged: flipped ? null : (v) => _setWrite(review, v)),
       ]),
     );

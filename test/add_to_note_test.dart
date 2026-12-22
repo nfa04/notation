@@ -13,6 +13,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -281,5 +282,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('generated-panel')), findsNothing);
     expect(find.byKey(const ValueKey('assistant-input')), findsOneWidget);
+    await closeEditor(tester); // (what the Made tab began to read reaches the database)
   });
 }

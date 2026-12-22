@@ -372,8 +372,9 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
     final position = _quiet(context, marking ? tr('Mark your written answers ({n} left)', {'n': _pending.length}) : tr('Question {n} of {total}', {'n': _at + 1, 'total': _run.length}), key: const ValueKey('quiz-position'));
     return QuizPage(children: [
       if (!marking && (q.type == QuizType.free || q.type == QuizType.cloze))
-        Row(children: [
-          Expanded(child: position),
+        // (a Wrap: on a phone, and with large text, the switch goes under the line instead of squeezing it)
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+          position,
           TypeWriteSwitch(write: _write, onChanged: _revealed || _busy ? null : (v) => setState(() {
                     _write = v;
                     _error = null;

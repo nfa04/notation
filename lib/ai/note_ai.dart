@@ -198,17 +198,17 @@ class NoteAi {
   /// drew on a note that is put away is not shown: it may say what is in it. (On the device the note was locked on it is not in the
   /// database at all then, see `LockedStudy`.)
   Future<List<SourcesMade>> madeFromSources({String? course, String? noteId}) async {
+    final learning = LearningRepository(_notes.database);
+    final rows = [for (final grp in [if (course != null) '${LearningRepository.courseMadePrefix}$course', if (noteId != null) '${LearningRepository.noteMadePrefix}$noteId']) ...await learning.list(grp, kind: 'made')];
+    if (rows.isEmpty) return const []; // (the notes are only read where there is something to name them for)
     final closed = await LockedStudy.closedNotes(_notes.database);
     final titles = {for (final n in await _notes.listNotes()) n.id: n.title.trim().isEmpty ? 'Untitled' : n.title.trim()};
-    final learning = LearningRepository(_notes.database);
     final out = <SourcesMade>[];
-    for (final grp in [if (course != null) '${LearningRepository.courseMadePrefix}$course', if (noteId != null) '${LearningRepository.noteMadePrefix}$noteId']) {
-      for (final i in await learning.list(grp, kind: 'made')) {
-        final d = i.data;
-        final kind = d['kind'], cites = CitedPlace.listFrom(d['cites']);
-        if (kind is! String || LockedStudy.citesNote(d, closed)) continue;
-        out.add(SourcesMade(i.id, kind, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), {for (final c in cites) c.noteId: ?titles[c.noteId]}));
-      }
+    for (final i in rows) {
+      final d = i.data;
+      final kind = d['kind'], cites = CitedPlace.listFrom(d['cites']);
+      if (kind is! String || LockedStudy.citesNote(d, closed)) continue;
+      out.add(SourcesMade(i.id, kind, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), {for (final c in cites) c.noteId: ?titles[c.noteId]}));
     }
     return out..sort((a, b) => b.at.compareTo(a.at));
   }

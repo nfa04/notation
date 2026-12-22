@@ -371,7 +371,8 @@ class _MockExamScreenState extends State<MockExamScreen> {
   final _pads = <String, PadAnswer>{};
   final _fromPad = <String>{}, _unkept = <String>{};
   final _padSeen = <String, int>{};
-  Future<void> _keeping = Future.value();
+  /// The pictures being kept; null: none are.
+  Future<void>? _keeping;
   late final PadReader _reader = widget.reader ?? padReaderOf(context);
 
   PadAnswer _padOf(String id) => _pads.putIfAbsent(id, () {
@@ -391,21 +392,30 @@ class _MockExamScreenState extends State<MockExamScreen> {
     if (_fromPad.contains(id)) _exam = _exam.copyWith(answers: {..._exam.answers, id: pad.text});
   }
 
-  /// Keeps the pictures of what was written since the last time, and names them in the exam (which is saved by who calls this).
-  Future<void> _keepWritten() => _keeping = _keeping.then((_) async {
-        for (final id in [..._unkept]) {
-          final pad = _pads[id];
-          if (pad == null || !mounted) continue;
-          _unkept.remove(id);
-          try {
-            final shot = await pictureOfAnswers(context, [pad]);
-            final picture = shot == null ? null : await widget.cards.putPicture(shot.png, width: shot.width, height: shot.height);
-            _exam = _exam.copyWith(pictures: {..._exam.pictures}..remove(id)..addAll({id: ?picture}));
-          } catch (e) {
-            debugPrint('keeping the picture of a written answer failed: $e'); // (what it says is kept all the same)
-          }
+  /// Keeps the pictures of what was written since the last time, and names them in the exam (which is saved by who calls this). Null when
+  /// there is nothing to wait for: then going on and marking happen at once.
+  Future<void>? _keepWritten() {
+    if (_unkept.isEmpty) return _keeping;
+    final before = _keeping;
+    late final Future<void> job;
+    job = () async {
+      await before;
+      for (final id in [..._unkept]) {
+        final pad = _pads[id];
+        if (pad == null || !mounted) continue;
+        _unkept.remove(id);
+        try {
+          final shot = await pictureOfAnswers(context, [pad]);
+          final picture = shot == null ? null : await widget.cards.putPicture(shot.png, width: shot.width, height: shot.height);
+          _exam = _exam.copyWith(pictures: {..._exam.pictures}..remove(id)..addAll({id: ?picture}));
+        } catch (e) {
+          debugPrint('keeping the picture of a written answer failed: $e'); // (what it says is kept all the same)
         }
-      });
+      }
+      if (identical(_keeping, job)) _keeping = null;
+    }();
+    return _keeping = job;
+  }
 
   @override
   void initState() {
@@ -447,7 +457,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
 
   Future<void> _go(int to) async {
     if (to < 0 || to >= _exam.cardIds.length) return;
-    await _keepWritten();
+    if (_keepWritten() case final kept?) await kept;
     await widget.exams.save(_exam);
     setState(() {
       _at = to;
@@ -461,13 +471,13 @@ class _MockExamScreenState extends State<MockExamScreen> {
       _exam = _exam.copyWith(finishedAt: _now());
       _at = 0;
     });
-    await _keepWritten();
+    if (_keepWritten() case final kept?) await kept;
     await widget.exams.save(_exam);
     if (mounted) setState(() {});
   }
 
   Future<void> _mark(Mark m) async {
-    await _keeping;
+    if (_keeping case final kept?) await kept;
     final marks = {..._exam.marks, _id: m};
     setState(() => _exam = _exam.copyWith(marks: marks));
     await widget.exams.save(_exam);
@@ -585,8 +595,9 @@ class _MockExamScreenState extends State<MockExamScreen> {
             ),
         ]),
         const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: Text.verbatim(tr('Question {n} of {total}', {'n': _at + 1, 'total': n}), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12))),
+        // (a Wrap: on a phone, and with large text, the switch goes under the line instead of squeezing it)
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+          Text.verbatim(tr('Question {n} of {total}', {'n': _at + 1, 'total': n}), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
           if (!marking)
             _whenRead((reading) => TypeWriteSwitch(
                 write: _write,
