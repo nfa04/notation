@@ -72,6 +72,9 @@ class LearningRepository {
 
   LearningRepository(this._db);
 
+  /// The database the content is in, for the pictures its rows name (see `picture_refs.dart`).
+  Database get database => _db;
+
   /// The group of the decks.
   static const decksGroup = 'decks';
 

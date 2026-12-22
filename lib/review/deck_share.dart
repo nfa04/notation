@@ -10,6 +10,7 @@ import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/card_sync.dart';
+import '../data/picture_refs.dart';
 
 /// A deck of flashcards as it is shared with other people: what the cards say (front, back, kind, occlusion regions and their
 /// pictures), never how well anyone knows them. A person's schedule (FSRS state), their answers and their mastery stay on their own
@@ -238,7 +239,8 @@ class DeckShare {
           'b': r['back'],
           'k': r['kind'] ?? CardKind.basic,
           if (r['page'] is int) 'p': r['page'],
-          if (r['media'] is String) 'm': r['media'],
+          // (what the person wrote when they got a card wrong is theirs and is not given away with the deck)
+          if (r['media'] is String) 'm': ?_withoutInk(r['media'] as String),
         },
     ];
     final name = await _nameOf(group);
@@ -356,9 +358,9 @@ class DeckShare {
           await txn.insert('review_cards', {'id': id, 'source': group, 'front': front, 'back': back, 'page': c['p'], 'kind': c['k'], 'media': c['m'], 'due': at, 'created_at': at},
               conflictAlgorithm: ConflictAlgorithm.ignore);
           changed++;
-        } else if (here['front'] != front || here['back'] != back || here['kind'] != c['k'] || here['media'] != c['m'] || here['page'] != c['p']) {
-          // only what the card says changes; its schedule columns and its log are the person's
-          await txn.update('review_cards', {'front': front, 'back': back, 'page': c['p'], 'kind': c['k'], 'media': c['m']}, where: 'id = ?', whereArgs: [id]);
+        } else if (here['front'] != front || here['back'] != back || here['kind'] != c['k'] || !_sameMedia(here['media'], c['m']) || here['page'] != c['p']) {
+          // only what the card says changes; its schedule columns, its log and what the person wrote when they got it wrong are theirs
+          await txn.update('review_cards', {'front': front, 'back': back, 'page': c['p'], 'kind': c['k'], 'media': _withInkOf(here['media'], c['m'])}, where: 'id = ?', whereArgs: [id]);
           changed++;
         }
       }
@@ -393,4 +395,40 @@ class DeckShare {
     cardsChangedElsewhere();
     return copy;
   }
+}
+
+/// The media of a card without what is the person's own: the picture of what they wrote (see `picture_refs.dart`), and the count of
+/// changes that comes with it. Null: nothing else is in it.
+Map? _shared(Object? media) {
+  if (media is! String) return null;
+  try {
+    final m = jsonDecode(media);
+    if (m is! Map) return null;
+    final out = {...m}..remove(inkMediaKey);
+    if (m.containsKey(inkMediaKey)) out.remove('rev');
+    return out.isEmpty ? null : out;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// The media of a card as it is given to others.
+String? _withoutInk(String media) => media.contains('"$inkMediaKey"') ? (_shared(media) == null ? null : jsonEncode(_shared(media))) : media;
+
+/// Whether a card here says the same as the one published, what the person wrote left aside.
+bool _sameMedia(Object? here, Object? published) {
+  if (here == published) return true;
+  if (here is! String || !here.contains('"$inkMediaKey"')) return false;
+  // (the count of changes is not compared: writing on the card raised it here)
+  String said(Object? media) => jsonEncode({...?_shared(media)}..remove('rev'));
+  return said(here) == said(published);
+}
+
+/// The published media with the picture of what the person wrote kept on it.
+Object? _withInkOf(Object? here, Object? published) {
+  if (here is! String || !here.contains('"$inkMediaKey"')) return published;
+  final was = jsonDecode(here) as Map;
+  if (was[inkMediaKey] == null) return published;
+  // (the count of changes goes on from the one here, so that the new text wins over the old on the person's other devices)
+  return jsonEncode({if (published is String) ...jsonDecode(published) as Map, inkMediaKey: was[inkMediaKey], 'rev': ((was['rev'] as num?)?.toInt() ?? 0) + 1});
 }

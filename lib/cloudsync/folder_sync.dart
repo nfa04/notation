@@ -777,7 +777,6 @@ class FolderSync {
     // the flashcards: what was deleted there, then the decks that differ (merged, see CardSync), with the pictures they need
     if (plan.deleteCards.isNotEmpty) taken += await library.cards.applyDeletions(plan.deleteCards);
     if (plan.cardDecks.isNotEmpty) {
-      final have = await library.cards.pictureIds();
       for (final source in plan.cardDecks) {
         if (stop?.call() ?? false) return taken;
         final file = theirs.cardDecks[source];
@@ -790,13 +789,15 @@ class FolderSync {
           final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
           final deck = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
           if (deck is! List) continue;
-          for (final id in CardSync.picturesOf([for (final c in deck) if (c is Map) c.cast<String, Object?>()]).difference(have)) {
+          await library.cards.applyDeck(source, deck);
+          // (after the cards, and only what one here shows: nothing of a note that is put away here is stored)
+          final shown = CardSync.picturesOf([for (final c in deck) if (c is Map) c.cast<String, Object?>()]);
+          for (final id in shown.isEmpty ? const <String>{} : shown.intersection(await library.cards.missingPictures())) {
             final pic = theirs.cardPictures[id];
             final bytes = pic == null ? null : await folder.read('$dir/${pic.file}');
             if (pic == null || bytes == null) continue;
-            if (await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height)) have.add(id);
+            await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
           }
-          await library.cards.applyDeck(source, deck);
           if (theirs.rooted && theirs.manifest.cards?[source] != null) _adopted['k:$source'] = {'v': theirs.manifest.cards![source], 'f': file, 'h': await _hashOf(raw)};
           taken++;
         } catch (err, st) {
@@ -890,6 +891,20 @@ class FolderSync {
       if (plan.settings.contains(s.key)) {
         await library.applySetting(s);
         taken++;
+      }
+    }
+    // the pictures of written answers, which the rows of quiz attempts and practice exams taken in above name
+    for (final id in await library.cards.missingPictures()) {
+      if (stop?.call() ?? false) return taken;
+      final pic = theirs.cardPictures[id];
+      if (pic == null) continue;
+      try {
+        final bytes = await folder.read('$dir/${pic.file}');
+        if (bytes != null) await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the picture of an answer', err, st);
+        _problems.add('${tr('Flashcards')}: ${_why(err)}');
       }
     }
     taken += await _takeAudio(plan, theirs, dir, stop);

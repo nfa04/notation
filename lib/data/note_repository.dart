@@ -745,6 +745,8 @@ class NoteRepository {
     if (result.goneMastery) masteryChangedElsewhere();
     if (result.cardsRemoved) cardsChangedElsewhere();
     if (result.groups.isNotEmpty) LearningRepository.announce(_db, result.groups);
+    // (the pictures of answers that were written to quizzes that went with the note)
+    if (result.groups.isNotEmpty) await CardRepository.prunePicturesIn(_db);
     if (result.dataSha != null) await BlobColumn.release(_db, ContentStore.shared, result.dataSha);
     for (final sha in result.pendingBlobs) {
       await BlobColumn.release(_db, ContentStore.shared, sha);

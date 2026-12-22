@@ -7,6 +7,7 @@ import '../widgets/bounded_image.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
+import '../ink/palm.dart';
 import 'dart:async';
 import 'package:share_plus/share_plus.dart';
 import 'publish_dialog.dart';
@@ -19,6 +20,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 export '../models/page_format.dart' show basePageWidth;
+export '../ink/palm.dart' show palmRadius, isPalmContact;
 import '../data/file_digest.dart';
 import '../data/note_pdfs.dart';
 import '../pdf/note_pdf_document.dart';
