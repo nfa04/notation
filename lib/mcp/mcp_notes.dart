@@ -330,6 +330,7 @@ class McpNotes implements McpResources {
     SearchPlace.textBox: 'text box',
     SearchPlace.pdfText: 'pdf text',
     SearchPlace.handwriting: 'handwriting',
+    SearchPlace.spoken: 'recording',
   };
 
   Future<String> _searchNotes(Map<String, Object?> a) async {

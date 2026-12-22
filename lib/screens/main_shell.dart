@@ -1865,6 +1865,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           initialFilter: _searchFilter,
           onFilterChanged: (f) => _searchFilter = f,
           onOpen: _openFromSearch,
+          onOpenMoment: _openMoment,
           noteActions: (changed) => NoteActions(
             repository: _app.repository,
             onOpenNote: (id) => _go(index: 3, note: id),
