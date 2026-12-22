@@ -95,7 +95,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
           final room = snap.rightLimit - (first.right + 10);
           final column = room >= _markSize;
           final rows = layoutMarginRows(marks,
-              pageRect: snap.pageRect, scale: snap.scale, top: 0, bottom: snap.area.height, minPageY: column ? 52 : (model.canLens ? 74 : 0), gap: column ? 32 : _touch, blockRect: snap.blockRect, docPage: snap.docPage);
+              pageRect: snap.pageRect, scale: snap.scale, top: 0, bottom: snap.area.height, minPageY: column ? 52 : (model.canLens ? 74 : 22), gap: column ? 32 : _touch, blockRect: snap.blockRect, docPage: snap.docPage);
           if (column) {
             children.addAll(_column(context, snap, first, room, rows));
           } else {
