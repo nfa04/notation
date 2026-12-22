@@ -310,7 +310,9 @@ class AudioRepository {
   }
 
   /// Marks a recording as one to write down by itself (it was made with *Record while writing*, lines or none).
-  Future<void> wantTranscript(String noteId, String audioId) => updateTranscript(noteId, audioId, (t) => (t ?? const RecordingTranscript()).copyWith(wanted: true), announce: false);
+  Future<void> wantTranscript(String noteId, String audioId) async {
+    await updateTranscript(noteId, audioId, (t) => (t ?? const RecordingTranscript()).copyWith(wanted: true), announce: false);
+  }
 
   /// Keeps what the person made of [line] (see [RecordingTranscript.correct]).
   Future<bool> correctLine(String noteId, String audioId, TranscriptLine line, String text, {DateTime? now}) =>
