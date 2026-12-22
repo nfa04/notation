@@ -35,7 +35,7 @@ Future<InkText?> showWhatAiRead(BuildContext context, {required NoteRepository r
         key: const ValueKey('ai-read-ink'),
         width: 220,
         height: 140,
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: scheme.outlineVariant)),
+        decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(8), border: Border.all(color: scheme.outlineVariant)),
         clipBehavior: Clip.antiAlias,
         child: CustomPaint(painter: _InkCrop(ink, area)),
       );

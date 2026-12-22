@@ -115,7 +115,7 @@ class _SourcesMadeListState extends State<SourcesMadeList> {
     final offered = scoping != null && scope != null && !scope.onlyHere && (_course != null || widget.noteId != null);
     if (!offered && _made.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final small = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (offered) ...[
         const Padding(padding: EdgeInsets.fromLTRB(8, 4, 8, 4), child: Text('Make from the chosen sources')),
