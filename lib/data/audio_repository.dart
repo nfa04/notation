@@ -243,15 +243,22 @@ class AudioRepository {
     return rows.isEmpty ? null : _readTranscript(await _fileFor(_transcriptName(rows.single['file'] as String)));
   }
 
-  /// The transcripts of the sounds of the note, by the sound's id.
-  Future<Map<String, RecordingTranscript>> transcriptsOf(String noteId) async {
+  /// The transcripts of the recordings of the note, by the sound's id ([sounds]: the note's sounds, when they are at hand already).
+  Future<Map<String, RecordingTranscript>> transcriptsOf(String noteId, {List<NoteAudio>? sounds}) async {
     final out = <String, RecordingTranscript>{};
-    for (final a in await list(noteId)) {
-      final t = await _readTranscript(await _fileFor(_transcriptName(a.file)));
+    for (final a in sounds ?? await list(noteId)) {
+      if (a.kind != AudioKind.recording) continue;
+      // (looked at and read at once: a few small files, most often none)
+      final f = await _fileFor(_transcriptName(a.file));
+      if (f == null || !f.existsSync()) continue;
+      final t = RecordingTranscript.decode(f.readAsBytesSync());
       if (t != null) out[a.id] = t;
     }
     return out;
   }
+
+  /// Whether the note is locked (open or not).
+  Future<bool> isNoteLocked(String noteId) async => (await _db.query('notes', columns: ['lock_mode'], where: 'id = ? AND lock_mode != 0', whereArgs: [noteId])).isNotEmpty;
 
   /// Puts what [change] makes of the transcript of a recording (null: it is left as it is) in its place. False when nothing may be written:
   /// the recording is gone, [unlockedOnly] is set and the note is locked (open or not), or the file is one of a later version.
@@ -294,7 +301,7 @@ class AudioRepository {
   Future<void> _deleteTranscript(String file, {bool wipe = false}) => _inLane(() async {
         for (final name in [_transcriptName(file), '${_transcriptName(file)}.part']) {
           final f = await _fileFor(name);
-          if (f == null || !await f.exists()) continue;
+          if (f == null || !f.existsSync()) continue;
           if (wipe) {
             await LockRepository.wipeFile(f.path);
           } else {

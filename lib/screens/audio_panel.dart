@@ -48,8 +48,9 @@ class _AudioPanelState extends State<AudioPanel> {
   Map<String, RecordingTranscript> _transcripts = const {};
   Map<String, List<TranscriptLine>> _lines = const {};
 
-  /// The recordings that may be written down (not those of a locked note), and those with lines tied to their moments.
-  Set<String> _allowed = const {}, _marked = const {};
+  /// The recordings with lines tied to their moments, and whether the note is locked (its recordings are not written down).
+  Set<String> _marked = const {};
+  bool _locked = false;
 
   /// The transcripts opened and closed by hand; the one of the sound that plays is open unless it was closed.
   final Set<String> _opened = {}, _closed = {};
@@ -79,11 +80,8 @@ class _AudioPanelState extends State<AudioPanel> {
   Future<void> _load() async {
     final list = await widget.audio.list(widget.noteId);
     final marks = await widget.audio.marksOf(widget.noteId);
-    final transcripts = await widget.audio.transcriptsOf(widget.noteId);
-    final allowed = <String>{
-      for (final a in list)
-        if (a.kind == AudioKind.recording && await widget.audio.mayTranscribe(a.noteId, a.id)) a.id,
-    };
+    final transcripts = await widget.audio.transcriptsOf(widget.noteId, sounds: list);
+    final locked = widget.transcription != null && await widget.audio.isNoteLocked(widget.noteId);
     if (mounted) {
       setState(() {
         _sounds = list;
@@ -91,7 +89,7 @@ class _AudioPanelState extends State<AudioPanel> {
         _marked = {for (final m in marks.values) m.audioId};
         _transcripts = transcripts;
         _lines = {for (final e in transcripts.entries) e.key: e.value.lines()};
-        _allowed = allowed;
+        _locked = locked;
         _loaded = true;
       });
     }
@@ -217,7 +215,7 @@ class _AudioPanelState extends State<AudioPanel> {
           (action, label) = ('stop', 'Stop');
         case TranscriptionPhase.waiting:
           said = tr('Waiting to be transcribed');
-          (action, label) = ('now', 'Transcribe now');
+          (action, label) = service.isQueued(a) ? ('stop', 'Stop') : ('now', 'Transcribe now');
         case TranscriptionPhase.failed:
           said = tr('Could not be transcribed: {reason}', {'reason': state.reason});
           (action, label) = ('now', 'Try again');
@@ -228,7 +226,7 @@ class _AudioPanelState extends State<AudioPanel> {
           (action, label) = ('now', 'Transcribe now');
       }
       if (action == 'now') {
-        if (!_allowed.contains(a.id)) {
+        if (_locked) {
           said = tr('Locked notes are not transcribed');
           action = null;
         } else if (!service.canTranscribe) {
@@ -248,7 +246,7 @@ class _AudioPanelState extends State<AudioPanel> {
               key: ValueKey('transcript-$action-${a.id}'),
               style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
               onPressed: () => action == 'stop' ? service!.stop(a) : unawaited(service!.transcribeNow(a)),
-              child: Text(tr(label!)),
+              child: Text(label!),
             ),
           if (lines.isNotEmpty)
             TextButton.icon(
@@ -442,7 +440,7 @@ class _AudioPanelState extends State<AudioPanel> {
             PopupMenuItem(key: ValueKey('audio-rename-${a.id}'), value: () => _rename(a), child: const Text('Name')),
             if (_lines[a.id]?.isNotEmpty ?? false)
               PopupMenuItem(key: ValueKey('audio-copy-${a.id}'), value: () => _copy([for (final l in _lines[a.id]!) '${clockText(l.startMs / 1000)} ${l.text}'].join('\n')), child: const Text('Copy the transcript')),
-            if (widget.transcription != null && widget.transcription!.canTranscribe && _allowed.contains(a.id) && (_transcripts[a.id]?.complete ?? false))
+            if (widget.transcription != null && widget.transcription!.canTranscribe && !_locked && (_transcripts[a.id]?.complete ?? false))
               PopupMenuItem(key: ValueKey('audio-again-${a.id}'), value: () => unawaited(widget.transcription!.transcribeNow(a)), child: const Text('Transcribe again')),
             PopupMenuItem(key: ValueKey('audio-delete-${a.id}'), value: () => _delete(a), child: const Text('Delete')),
           ],

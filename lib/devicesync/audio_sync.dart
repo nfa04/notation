@@ -90,10 +90,16 @@ class AudioSync {
     final repo = _repo();
     if (repo == null) return null;
     final lines = <String, StringBuffer>{};
+    final byNote = <String, List<NoteAudio>>{};
     for (final r in await _recordings()) {
-      final a = r.audio;
-      final travels = (await repo.transcriptOf(a.noteId, a.id))?.forTravel();
-      if (travels != null) (lines[a.noteId] ??= StringBuffer()).write('${a.id}|${sha1.convert(travels.encode())}\n');
+      (byNote[r.audio.noteId] ??= []).add(r.audio);
+    }
+    for (final MapEntry(key: noteId, value: sounds) in byNote.entries) {
+      final transcripts = await repo.transcriptsOf(noteId, sounds: sounds);
+      for (final a in sounds) {
+        final travels = transcripts[a.id]?.forTravel();
+        if (travels != null) (lines[noteId] ??= StringBuffer()).write('${a.id}|${sha1.convert(travels.encode())}\n');
+      }
     }
     return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
   }

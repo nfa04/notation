@@ -104,6 +104,9 @@ class RecordingTranscription extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether [a] was asked for and waits its turn.
+  bool isQueued(NoteAudio a) => _queued.contains(keyOf(a));
+
   TranscriptionState stateOf(NoteAudio a, RecordingTranscript? transcript, {bool marked = false}) {
     final key = keyOf(a);
     if (_current == key) return TranscriptionState(TranscriptionPhase.running, fraction: _fraction);

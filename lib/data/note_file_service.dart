@@ -159,11 +159,13 @@ class NoteFileService {
     final repo = audio;
     if (repo == null) return const [];
     final parts = <AudioPart>[];
-    for (final a in await repo.list(noteId)) {
+    final sounds = await repo.list(noteId);
+    final transcripts = await repo.transcriptsOf(noteId, sounds: sounds);
+    for (final a in sounds) {
       if (!recordings && a.kind == AudioKind.recording) continue;
       final bytes = await repo.bytesOf(a);
       final recording = a.kind == AudioKind.recording;
-      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: recording ? await repo.marksOfRecording(noteId, a.id) : const [], transcript: recording ? (await repo.transcriptOf(noteId, a.id))?.forTravel()?.encode() : null));
+      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: recording ? await repo.marksOfRecording(noteId, a.id) : const [], transcript: transcripts[a.id]?.forTravel()?.encode()));
     }
     return parts;
   }
