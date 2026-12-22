@@ -73,6 +73,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       ai: widget.ai!,
       index: _documentIndex,
       lookup: NoteLookup.of(repo, except: id),
+      scoping: widget.knowledge == null ? null : ScopeSource(repo, widget.knowledge!, ScopeItem(ScopeKind.here, id: id), save: _saveNow),
       whereAmI: () => NoteContext(title: _titleController.text.trim(), page: _visiblePage().$1, pageCount: _pageCount, selected: _currentSelectedText?.trim()),
       visualPages: _visualPages,
       pageImages: _pageImagesForAi,
@@ -915,6 +916,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   /// The page texts of the PDF of this note ([id] null: the open one, as it is shown; else as the app read it), or fails.
   Future<List<String>> _pdfPages(String? id) async {
     final e = _editor;
+    if (!(notesScope?.contains(id ?? e.widget.noteId) ?? true)) throw ExtensionError('That note is not one of the sources chosen for this conversation.');
     if (id != null && id != e.widget.noteId) {
       final pages = await e.widget.repository.text.pdfPages(id);
       return pages ?? (throw ExtensionError('There is no PDF to read in that note (it is not a PDF note, it is locked, or the app has not read its text yet).'));

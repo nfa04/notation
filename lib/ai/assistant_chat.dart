@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'ai_prompt.dart';
 import 'ai_service.dart';
+import 'chat_scope.dart';
 import 'document_index.dart';
 import 'note_agent.dart';
 import 'note_knowledge.dart';
@@ -81,6 +82,9 @@ class ChatMessage {
     }
     return _check;
   }
+
+  /// For an answer: the notes it drew on. It is not given along again when the sources no longer have one of them.
+  Set<String>? drew;
 
   ChatMessage(this.fromUser, this.text, {this.pages = const [], this.sources = const [], this.failed = false});
 }
@@ -189,9 +193,31 @@ class AssistantChat extends ChangeNotifier {
   /// Told after a tool changed something (a note was made or filed, a task added), so that what is on screen shows it.
   final void Function()? onChanged;
 
-  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages})
+  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping})
       : _acting = acting,
+        _scope = scoping?.initial,
         assert(index != null || knowledge != null);
+
+  /// What makes the sources of the conversation the person's choice; null: they are not.
+  final ScopeSource? scoping;
+
+  /// The sources chosen; null without [scoping].
+  ChatScope? get scope => _scope;
+  ChatScope? _scope;
+
+  set scope(ChatScope? chosen) {
+    if (scoping == null || chosen == null) return;
+    _scope = chosen;
+    _keepChat();
+    notifyListeners();
+  }
+
+  /// Where the passages come from when they are not those of the open note alone: [knowledge], or with other sources chosen than the open
+  /// note, what [scoping] reads with.
+  NoteKnowledge? get _reading => knowledge ?? (scoping != null && !_scope!.onlyHere ? scoping!.knowledge : null);
+
+  /// The notes the question being answered may draw on; null: the sources are not limited.
+  Set<String>? _within;
 
   /// Whether the assistant acts on the note ([agent]) instead of only answering. Nothing is done without asking.
   bool get acting => _acting && agent != null;
@@ -229,10 +255,17 @@ class AssistantChat extends ChangeNotifier {
     try {
       final json = await loadChat?.call();
       if (json == null || messages.isNotEmpty || _disposed) return;
-      for (final m in (jsonDecode(json) as List).whereType<Map>()) {
+      // (a list of messages, or with the sources that were chosen: {s: sources, m: messages})
+      var kept = jsonDecode(json);
+      if (kept is Map) {
+        if (scoping != null) _scope = ChatScope.fromJson(kept['s']);
+        kept = kept['m'];
+      }
+      for (final m in (kept as List).whereType<Map>()) {
         messages.add(ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
           ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
-          ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null);
+          ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
+          ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null);
       }
       // (a question without its answer cannot be gone on from)
       if (messages.isNotEmpty && messages.last.fromUser) messages.removeLast();
@@ -248,12 +281,11 @@ class AssistantChat extends ChangeNotifier {
     final kept = messages.length > _keptMessages ? messages.sublist(messages.length - _keptMessages) : messages;
     // (from a question on, so that questions and answers stay in pairs)
     final from = kept.isNotEmpty && !kept.first.fromUser ? 1 : 0;
-    save(kept.length <= from
-        ? null
-        : jsonEncode([
-            for (final m in kept.skip(from))
-              {'u': m.fromUser, 't': m.text, if (m.pages.isNotEmpty) 'p': m.pages, if (m.failed) 'f': true, if (m.notesLooked != null) 'n': m.notesLooked, if (m.check != null && m.check!.cited) 'c': m.check!.toJson()},
-          ]));
+    save(ScopeSource.encode(_scope, scoping?.initial, [
+      if (kept.length > from)
+        for (final m in kept.skip(from))
+          {'u': m.fromUser, 't': m.text, if (m.pages.isNotEmpty) 'p': m.pages, if (m.failed) 'f': true, if (m.notesLooked != null) 'n': m.notesLooked, if (m.check != null && m.check!.cited) 'c': m.check!.toJson(), if (m.drew != null) 'r': m.drew!.toList()},
+    ]));
   }
 
   static String encodeFlashcards(List<Flashcard> cards) =>
@@ -319,7 +351,7 @@ class AssistantChat extends ChangeNotifier {
       ..clear()
       ..addAll(granted);
     messages.clear();
-    saveChat?.call(null);
+    saveChat?.call(ScopeSource.encode(_scope, scoping?.initial, const []));
     notifyListeners();
   }
 
@@ -408,6 +440,13 @@ class AssistantChat extends ChangeNotifier {
     final shown = raw.isEmpty ? tr('Explain this image.') : raw;
     // (the passage the question is about goes to the model with it; the conversation shows the question and the quote beside it)
     final q = quote == null || quote.isEmpty ? shown : '${quote.asContext}\n\n$shown';
+    // (before the history is taken: an earlier answer from a source that is switched off now is not given along)
+    _within = null;
+    final scoping = this.scoping;
+    if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
+      if (!_scope!.onlyHere) await scoping.save?.call();
+      _within = {...await _scope!.notes(scoping.notes), for (final r in refs) r.id};
+    }
     final history = _history(includeLastUserImages: images.isEmpty);
     final previous = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     messages.add(ChatMessage(true, shown)
@@ -423,7 +462,7 @@ class AssistantChat extends ChangeNotifier {
     notifyListeners();
     try {
       _mention = await _mentions(refs, q);
-      final knowledge = this.knowledge;
+      final knowledge = _reading;
       final agent = this.agent;
       if (acting && agent != null) {
         await _act(agent, q, previous, history, answer, cancel, attachedImages: images);
@@ -479,7 +518,14 @@ class AssistantChat extends ChangeNotifier {
       answer.failed = true;
       answer.pages = const [];
     } finally {
-      if (knowledge != null && !answer.failed) {
+      // (what it drew on, to leave it out of the history once one of those is no source any more)
+      if (this.scoping != null) {
+        answer.drew = {
+          if (_reading == null) ?this.scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
+          for (final r in refs) r.id,
+        };
+      }
+      if (_reading != null && !answer.failed) {
         answer.notesLooked = {for (final s in answer.sources) s.noteId, for (final r in refs) r.id}.length;
       }
       _busy = false;
@@ -493,7 +539,7 @@ class AssistantChat extends ChangeNotifier {
   /// one put in other words, or in another language than the notes, is not doubted for that. A hint that was wrong is taken back
   /// once the answer is there; nothing is added.
   Future<void> _verifyMeaning(ChatMessage answer) async {
-    final read = embed ?? knowledge?.embed;
+    final read = embed ?? knowledge?.embed ?? scoping?.knowledge.embed;
     final check = answer.check;
     if (read == null || check == null || answer.failed || _disposed) return;
     final weak = [for (final c in check.claims) if (c.doubt == 'words') c].take(8).toList();
@@ -633,14 +679,17 @@ class AssistantChat extends ChangeNotifier {
     // (what the tools may give back in all of this turn, and what the searches and reads of the notes give: the passages to cite)
     _toolLeft = math.max(3000, ai.contextChars ~/ 2);
     final api = agent.api;
-    final reader = knowledge != null && api is NotesReadApi ? api : null;
-    reader?.notesKnowledge = knowledge;
+    final reading = _reading;
+    final reader = reading != null && api is NotesReadApi ? api : null;
+    reader?.notesKnowledge = reading;
+    reader?.notesScope = scoping == null || _scope!.onlyHere ? null : _within;
     reader?.onNotesSeen = (hits) => _seen(answer, hits);
     try {
       await _actRounds(agent, request, previous, history, answer, cancel, readOnly: readOnly, attachedImages: attachedImages);
     } finally {
       reader?.notesKnowledge = null;
       reader?.onNotesSeen = null;
+      reader?.notesScope = null;
     }
   }
 
@@ -664,7 +713,7 @@ class AssistantChat extends ChangeNotifier {
 
   Future<void> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, List<AiImage> attachedImages = const []}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
-    final knowledge = this.knowledge;
+    final knowledge = _reading;
     final allNotes = knowledge != null;
     // (the passages that fit are given with the question whatever the model: they are found on the device in a moment, so the usual
     // question is answered in one round; a model with tools searches again with its own words only when they do not answer it)
@@ -935,7 +984,7 @@ class AssistantChat extends ChangeNotifier {
       final room = ((budget - _mention.length) ~/ 800).clamp(8, 40);
       final broad = need == RetrievalNeed.broad;
       found = await knowledge.retrieve(query,
-          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, prefer: prefer, status: (s) {
+          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, prefer: {...prefer, ?scoping?.here}, only: scoping == null ? null : _within, status: (s) {
         status = s;
         notifyListeners();
       });
@@ -1002,6 +1051,10 @@ class AssistantChat extends ChangeNotifier {
     for (var i = 0; i + 1 < end; i += 2) {
       final q = messages[i], a = messages[i + 1];
       if (a.failed || a.text.trim().isEmpty || a.text == '(stopped)') continue;
+      // (from a source that is switched off now, or a note locked since. An answer kept from before the sources were kept drew on the
+      // open note, or on any note in the conversation about all of them.)
+      final within = _within;
+      if (within != null && !(a.drew ?? {scoping?.here ?? ''}).every(within.contains)) continue;
       // (for what follows, the assistant has to know what it changed)
       final did = a.steps.where((s) => s.state == AgentStepState.done).map((s) => s.action.summary).join('; ');
       pairs.add((q.text, did.isEmpty ? a.text : '${a.text}\n(Actions taken: $did)', q.images));

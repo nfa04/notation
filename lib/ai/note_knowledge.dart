@@ -496,7 +496,7 @@ class NoteKnowledge {
   /// finds few notes (a question about time is ranked by recency instead, with no such cut). Without a sentence model the share of
   /// the question's words that a passage has is what is cut by.
   Future<Retrieval> retrieve(String question,
-      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, Set<String> prefer = const {}, void Function(String status)? status}) async {
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, Set<String> prefer = const {}, Set<String>? only, void Function(String status)? status}) async {
     final perNoteMost = math.max(relevant ? 3 : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
@@ -507,7 +507,8 @@ class NoteKnowledge {
 
     status?.call(tr('Looking for the notes that fit...'));
     final citing = await _citingNotes(question);
-    final open = [for (final n in await _notes.listNotes()) if (!n.locked) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    // ([only]: the sources the person chose; nothing outside them is read or given)
+    final open = [for (final n in await _notes.listNotes()) if (!n.locked && (only == null || only.contains(n.id))) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     // what is not held yet is made now (the newest first), as far as the background has not done so
     var reads = _lazyReads, checks = 200;
     for (final n in open) {

@@ -61,6 +61,7 @@ import 'graph_view.dart';
 import '../graph/graph_service.dart';
 import '../previews/note_preview.dart';
 import '../ai/assistant_chat.dart';
+import '../ai/chat_scope.dart';
 import '../ai/note_agent.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/note_lookup.dart';
@@ -1738,6 +1739,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           ai: ai,
           knowledge: _knowledge,
           lookup: NoteLookup.of(_app.repository),
+          scoping: ScopeSource(_app.repository, _knowledge, const ScopeItem(ScopeKind.all)),
           agent: NoteAgent(
             more: _app.extensions == null ? null : () => extensionAgentTools(_app.extensions!),
             api: CommandApi(_app.repository,
