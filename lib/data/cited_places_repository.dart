@@ -30,8 +30,6 @@ class CitedPlacesRepository {
 
   Stream<void> get changes => _feedOf(_db).stream;
 
-  static Map<String, Object?> _row(String madeKind, String madeId, CitedPlace p) => {'made_kind': madeKind, 'made_id': madeId, 'note_id': p.noteId, 'page': p.page ?? -1, 'anchor': p.anchor};
-
   static CitedRow _read(Map<String, Object?> r) => (
         madeKind: r['made_kind'] as String,
         madeId: r['made_id'] as String,
@@ -41,17 +39,19 @@ class CitedPlacesRepository {
   /// Writes [places] as what the item cites. With [replace] they take the place of what was there, else they are added to it. A place in a
   /// locked note that is put away is left out: nothing of such a note is kept in the open.
   Future<void> put(String madeKind, String madeId, Iterable<CitedPlace> places, {bool replace = true, DatabaseExecutor? within}) async {
-    final to = within ?? _db;
-    if (replace) await to.delete('cited_places', where: 'made_kind = ? AND made_id = ?', whereArgs: [madeKind, madeId]);
-    if (places.isNotEmpty) {
-      final closed = await LockedStudy.closedNotes(to);
-      for (final p in places) {
-        if (closed.contains(p.noteId)) continue;
-        await to.insert('cited_places', _row(madeKind, madeId, p), conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
+    final batch = (within ?? _db).batch();
+    if (replace) batch.delete('cited_places', where: 'made_kind = ? AND made_id = ?', whereArgs: [madeKind, madeId]);
+    for (final p in places) {
+      add(batch, madeKind, madeId, p);
     }
+    await batch.commit(noResult: true);
     announce(_db);
   }
+
+  /// Adds to [batch] the writing of one place; it writes nothing when the note of the place is locked and put away (see [LockedStudy.closedNotes]).
+  static void add(Batch batch, String madeKind, String madeId, CitedPlace p) => batch.rawInsert(
+      'INSERT OR IGNORE INTO cited_places (made_kind, made_id, note_id, page, anchor) SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM note_locks WHERE note_id = ? AND open = 0)',
+      [madeKind, madeId, p.noteId, p.page ?? -1, p.anchor, p.noteId]);
 
   /// What one item cites.
   Future<List<CitedPlace>> of(String madeKind, String madeId, {DatabaseExecutor? within}) async => [
