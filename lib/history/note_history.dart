@@ -704,11 +704,31 @@ class NoteHistory extends ChangeNotifier {
   }
 
   /// What would make [current] what it was in [version]: the changes to apply to the note to restore it. Pictures
-  /// carry their bytes.
+  /// carry their bytes. What it does to how handwriting is shown is a choice made now (see [_looksChosenNow]).
   Future<List<CollabOp>> restoreChanges(NoteVersion version, NoteData current) async {
     final old = await read(version);
     final pictures = picturesByPath(old);
-    return NoteDelta.changesSince(old.note, NoteDelta.digests(current), readImage: (path) => pictures[path]);
+    return _looksChosenNow(NoteDelta.changesSince(old.note, NoteDelta.digests(current), readImage: (path) => pictures[path]), current);
+  }
+
+  /// [changes] with those to the looks (handwriting shown as text) made choices of now, so that they win over what another device still
+  /// has (of two choices the later one wins): a look the version did not have is switched off, not removed, and one that was other then
+  /// is set as it was.
+  List<CollabOp> _looksChosenNow(List<CollabOp> changes, NoteData current) {
+    final at = _now().millisecondsSinceEpoch;
+    final out = <CollabOp>[];
+    for (final op in changes) {
+      if (op.kind != ElementKind.look) {
+        out.add(op);
+        continue;
+      }
+      final here = current.inkLooks[op.id];
+      final then = op.deleted ? here?.copyWith(shown: false) : InkLook.fromJson(op.data);
+      // (nothing to choose when it is so already)
+      if (then == null || (here != null && jsonEncode(here.copyWith(at: 0).toJson()) == jsonEncode(then.copyWith(at: 0).toJson()))) continue;
+      out.add(CollabOp(ElementKind.look, op.id, op.version, generation: op.generation, data: then.copyWith(at: at).toJson()));
+    }
+    return out;
   }
 
   /// The bytes of the pictures of a note read from a version, by the path its pictures have there.

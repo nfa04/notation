@@ -375,7 +375,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           }),
         ),
         Positioned.fill(
-          child: IgnorePointer(
+          // (nothing of the drawing is for a screen reader to act on: the taps over shown text are, see below)
+          child: ExcludeSemantics(child: IgnorePointer(
             // (drawings, pictures and boxes are cut at the paper's edge, as on every other page: not drawn over its borders or in the gap between sheets)
             child: ClipPath(
               clipper: _SheetsClipper(sheets: _sheetsOfDocument, height: basePageHeight, gap: _FixedPageNoteEditorState._sheetGap),
@@ -408,8 +409,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               ],
             ),
             ),
-          ),
+          )),
         ),
+        // a tap on writing shown as text opens it, as on every page
+        _shownTextTaps(index),
+        if (_lookPeek != null) ?_lookPeekBar(index),
       ],
     );
   }

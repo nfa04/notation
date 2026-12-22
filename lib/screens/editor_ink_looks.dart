@@ -60,6 +60,27 @@ extension _EditorInkLooks on _FixedPageNoteEditorState {
         ),
       );
 
+  /// Where a tap opens shown text on a page that otherwise takes no touches (the page of the written document, while it is typed on):
+  /// only the box of the text itself, so that a tap beside it is the document's.
+  Widget _shownTextTaps(int page) => Positioned.fill(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _inkRevisionOf(page),
+          builder: (context, _, _) => Stack(children: [
+            for (final p in _looksOf(page).shown)
+              Positioned.fromRect(
+                rect: p.bounds.inflate(2),
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  label: tr('Handwriting shown as text: {text}', {'text': p.look.text}),
+                  onTap: () => _peekLook(p.look.id),
+                  child: GestureDetector(key: ValueKey('ink-look-tap-${p.look.id}'), behavior: HitTestBehavior.opaque, excludeFromSemantics: true, onTap: () => _peekLook(p.look.id)),
+                ),
+              ),
+          ]),
+        ),
+      );
+
   /// What can be done with the block whose ink is shown for a moment, above it.
   Widget? _lookPeekBar(int page) {
     final id = _lookPeek;
