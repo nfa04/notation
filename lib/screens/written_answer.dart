@@ -48,8 +48,8 @@ class TypeWriteSwitch extends StatelessWidget {
           showSelectedIcon: false,
           style: SegmentedButton.styleFrom(minimumSize: const Size(44, 44), visualDensity: VisualDensity.standard),
           segments: const [
-            ButtonSegment(value: false, label: Text('Type', key: ValueKey('answer-type'))),
-            ButtonSegment(value: true, label: Text('Write', key: ValueKey('answer-write'))),
+            ButtonSegment(value: false, label: Text('Type it', key: ValueKey('answer-type'))),
+            ButtonSegment(value: true, label: Text('Write it', key: ValueKey('answer-write'))),
           ],
           selected: {write},
           onSelectionChanged: onChanged == null ? null : (v) => onChanged!(v.single),
