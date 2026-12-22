@@ -12,6 +12,7 @@ import 'document_index.dart';
 import 'note_agent.dart';
 import 'note_knowledge.dart';
 import 'note_lookup.dart';
+import 'scoped_api.dart';
 import 'retrieval_gate.dart';
 import 'selection_reading.dart';
 import 'flashcards.dart';
@@ -218,6 +219,9 @@ class AssistantChat extends ChangeNotifier {
 
   /// The notes the question being answered may draw on; null: the sources are not limited.
   Set<String>? _within;
+
+  /// The notes the tools gave the text of in the question being answered.
+  final _gave = <String>{};
 
   /// Whether the assistant acts on the note ([agent]) instead of only answering. Nothing is done without asking.
   bool get acting => _acting && agent != null;
@@ -457,6 +461,7 @@ class AssistantChat extends ChangeNotifier {
       // (before the history is taken: an earlier answer from a source that is switched off now is not given along. After [_busy] is set: a
       // second question must not get in while this waits.)
       _within = null;
+      _gave.clear();
       final scoping = this.scoping;
       if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
         if (!_scope!.onlyHere) await scoping.save?.call();
@@ -525,6 +530,7 @@ class AssistantChat extends ChangeNotifier {
         answer.drew = {
           if (_reading == null) ?scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
           for (final r in refs) r.id,
+          ..._gave,
         };
       }
       if (_reading != null && !answer.failed) {
@@ -686,9 +692,16 @@ class AssistantChat extends ChangeNotifier {
     reader?.notesKnowledge = reading;
     reader?.notesScope = scoping == null || _scope!.onlyHere ? null : _within;
     reader?.onNotesSeen = (hits) => _seen(answer, hits);
+    // (also with the open note as the only source, when the tools reach other notes)
+    final asked = api is NotesReadApi ? api : null;
+    asked?.onNoteGiven = _gave.add;
+    final within = _within, scope = _scope;
+    final limited = scoping != null && within != null && scope != null && !scope.onlyHere && !scope.on.any((i) => i.kind == ScopeKind.all);
+    final here = scoping?.here;
     try {
-      await _actRounds(agent, request, previous, history, answer, cancel, readOnly: readOnly, attachedImages: attachedImages);
+      await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here) : agent, request, previous, history, answer, cancel, readOnly: readOnly, attachedImages: attachedImages);
     } finally {
+      asked?.onNoteGiven = null;
       reader?.notesKnowledge = null;
       reader?.onNotesSeen = null;
       reader?.notesScope = null;

@@ -936,6 +936,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     if (!(notesScope?.contains(id ?? e.widget.noteId) ?? true)) throw ExtensionError('That note is not one of the sources chosen for this conversation.');
     if (id != null && id != e.widget.noteId) {
       final pages = await e.widget.repository.text.pdfPages(id);
+      if (pages != null) onNoteGiven?.call(id);
       return pages ?? (throw ExtensionError('There is no PDF to read in that note (it is not a PDF note, it is locked, or the app has not read its text yet).'));
     }
     final pages = await e._readPdfPageTexts();

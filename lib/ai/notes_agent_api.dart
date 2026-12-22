@@ -98,6 +98,7 @@ class NotesAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNo
     if (id == null || id.isEmpty) throw ExtensionError('No note is open: give the "id" of the note whose PDF to read.');
     if (!(notesScope?.contains(id) ?? true)) throw ExtensionError('That note is not one of the sources chosen for this conversation.');
     final pages = await repository.text.pdfPages(id);
+    if (pages != null) onNoteGiven?.call(id);
     return pages ?? (throw ExtensionError('There is no PDF to read in that note (it is not a PDF note, it is locked, or the app has not read its text yet).'));
   }
 
