@@ -1181,6 +1181,7 @@ const spanishTexts = <String, String>{
   'the written document': 'el documento escrito',
   'filled-in form fields': 'los campos de formulario rellenados',
   'Merged changes': 'Cambios fusionados',
+  'The note changed while you were looking: please look again.': 'La nota ha cambiado mientras tanto: vuelve a revisarla.',
   'Set aside': 'Apartado',
   'A name is needed.': 'Hace falta un nombre.',
   '"{name}" is taken already.': '«{name}» ya está en uso.',

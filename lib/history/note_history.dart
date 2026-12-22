@@ -381,8 +381,8 @@ class NoteHistory extends ChangeNotifier {
   /// The newest version of the branch the note is on (or of [branch]).
   Future<NoteVersion?> _latest(String noteId, {bool automaticOnly = false, String? branch}) async {
     final rows = await _db.query('note_versions',
-        where: automaticOnly ? 'note_id = ? AND manual = 0 AND branch = ?' : 'note_id = ? AND branch = ?',
-        whereArgs: [noteId, branch ?? await activeBranch(noteId)],
+        where: '${automaticOnly ? 'note_id = ? AND manual = 0 AND branch = ?' : 'note_id = ? AND branch = ?'} AND reason <> ?',
+        whereArgs: [noteId, branch ?? await activeBranch(noteId), VersionReason.stash.name],
         orderBy: 'created_at DESC',
         limit: 1);
     return rows.isEmpty ? null : NoteVersion._fromRow(rows.single);
@@ -622,11 +622,17 @@ class NoteHistory extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _addRef(String noteId, String kind, String name, String target) async {
+  /// [name] as it is stored, if it can be given to a new [kind] of [noteId].
+  Future<String> _freeName(String noteId, String kind, String name) async {
     final clean = name.trim();
     if (clean.isEmpty) throw StateError(tr('A name is needed.'));
     final there = await _db.query('note_refs', columns: ['name'], where: 'note_id = ? AND kind = ? AND name = ?', whereArgs: [noteId, kind, clean]);
     if (there.isNotEmpty) throw StateError(tr('"{name}" is taken already.', {'name': clean}));
+    return clean;
+  }
+
+  Future<void> _addRef(String noteId, String kind, String name, String target) async {
+    final clean = await _freeName(noteId, kind, name);
     await _db.insert('note_refs', {'note_id': noteId, 'kind': kind, 'name': clean, 'target': target, 'created_at': _now().millisecondsSinceEpoch});
   }
 
@@ -648,6 +654,7 @@ class NoteHistory extends ChangeNotifier {
     final base = await lastSaved(noteId);
     if (base == null) throw StateError(tr('Save a version first: what you set aside is what changed since then.'));
     await _checkPdfPages(noteId, base);
+    await _freeName(noteId, 'stash', name);
     final kept = await _oneAtATime(() => _snapshot(noteId, reason: VersionReason.stash, aside: base));
     if (kept == null) return null;
     await _addRef(noteId, 'stash', name, kept.id);

@@ -290,6 +290,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
     await _guarded(() async {
       // (worked out again with the note as it is now: it may have changed while the review was open)
       final result = ready.run(await widget.current(), only: choice.only, choices: choice.choices);
+      // (a change made meanwhile can have brought a conflict nobody has seen)
+      if (result.conflicts.any((c) => !choice.choices.containsKey(c.key))) throw StateError(tr('The note changed while you were looking: please look again.'));
       final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
       await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
       await widget.applyChanges!(result.ops);

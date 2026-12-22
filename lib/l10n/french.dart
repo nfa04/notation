@@ -1181,6 +1181,7 @@ const frenchTexts = <String, String>{
   'the written document': 'le document écrit',
   'filled-in form fields': 'les champs de formulaire remplis',
   'Merged changes': 'Modifications fusionnées',
+  'The note changed while you were looking: please look again.': 'La note a changé entre-temps : veuillez la revoir.',
   'Set aside': 'Mis de côté',
   'A name is needed.': 'Il faut un nom.',
   '"{name}" is taken already.': '« {name} » est déjà pris.',

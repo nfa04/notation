@@ -1259,6 +1259,7 @@ const germanTexts = <String, String>{
   'the written document': 'das geschriebene Dokument',
   'filled-in form fields': 'ausgefüllte Formularfelder',
   'Merged changes': 'Änderungen zusammengeführt',
+  'The note changed while you were looking: please look again.': 'Die Notiz hat sich inzwischen geändert: bitte noch einmal ansehen.',
   'Set aside': 'Beiseitegelegt',
   'A name is needed.': 'Ein Name wird gebraucht.',
   '"{name}" is taken already.': '„{name}“ ist schon vergeben.',

@@ -1181,6 +1181,7 @@ const italianTexts = <String, String>{
   'the written document': 'il documento scritto',
   'filled-in form fields': 'i campi modulo compilati',
   'Merged changes': 'Modifiche unite',
+  'The note changed while you were looking: please look again.': 'La nota è cambiata nel frattempo: ricontrolla.',
   'Set aside': 'Messo da parte',
   'A name is needed.': 'Serve un nome.',
   '"{name}" is taken already.': '“{name}” è già usato.',

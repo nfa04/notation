@@ -98,7 +98,8 @@ String _itemTitle(_ReviewItem item) {
 }
 
 /// A copy of [note] with [ops] applied, with the files its pages need. The note itself is not touched.
-Future<ParsedNoteFile> _previewOf(NoteData note, List<CollabOp> ops) async {
+@visibleForTesting
+Future<ParsedNoteFile> previewOf(NoteData note, List<CollabOp> ops) async {
   Future<Uint8List?> read(String? path) async {
     if (path == null) return null;
     try {
@@ -115,9 +116,13 @@ Future<ParsedNoteFile> _previewOf(NoteData note, List<CollabOp> ops) async {
   }
   final pdf = await read(note.pdfPath);
   final more = <Uint8List>[for (var i = 1; i < (note.pdfs?.files.length ?? 0); i++) await read(note.pdfs!.files[i].path) ?? Uint8List(0)];
-  // (written and read back: applying changes moves the lines it is given, and these are the editor's own)
+  // (written and read back: applying changes moves the lines it is given, and these are the editor's own. The files stand in as one
+  // byte each: without any, the pictures and the PDF would be left out, and the real ones are handed over below)
+  final stand = Uint8List(1);
   final copy = decodeNoteFile(encodeNoteFile(NoteFileParts(note,
-      pdf: pdf == null ? null : Uint8List(0), morePdfs: [for (final _ in more) Uint8List(0)])));
+      pdf: pdf == null ? null : stand,
+      morePdfs: [for (final _ in more) stand],
+      images: {for (final m in note.images.values.expand((l) => l)) m.id: stand})));
   final raw = Replica('preview');
   for (final op in ops) {
     raw.apply(copy.note, op,
@@ -150,6 +155,7 @@ class _ReviewPageState extends State<_ReviewPage> {
   final Set<String> _left = {};
   final Map<String, MergeSide> _choices = {};
   ParsedNoteFile? _preview;
+  Future<ParsedNoteFile>? _before;
   MergeResult? _result;
   VersionDiff? _diff;
   bool _after = true;
@@ -181,7 +187,7 @@ class _ReviewPageState extends State<_ReviewPage> {
     final turn = ++_turn;
     try {
       final result = widget.prepared.run(current, only: _only, choices: _choices);
-      final preview = await _previewOf(current, result.ops);
+      final preview = await previewOf(current, result.ops);
       if (!mounted || turn != _turn) return;
       setState(() {
         _result = result;
@@ -198,10 +204,14 @@ class _ReviewPageState extends State<_ReviewPage> {
     _update();
   }
 
-  void _choose(_ReviewItem item, MergeSide side) {
+  void _choose(_ReviewItem item, MergeSide? side) {
     setState(() {
       for (final k in item.keys) {
-        _choices[k] = side;
+        if (side == null) {
+          _choices.remove(k);
+        } else {
+          _choices[k] = side;
+        }
       }
       _left.removeAll(item.keys);
     });
@@ -242,7 +252,7 @@ class _ReviewPageState extends State<_ReviewPage> {
                 onChanged: (v) => _take(item, v ?? false),
               );
             }
-            final chosen = _choices[item.first.key] ?? MergeSide.ours;
+            final chosen = _choices[item.first.key];
             final canKeepBoth = item.first.kind != ElementKind.field && (item.first.kind != ElementKind.note || item.first.id == 'doc');
             return ListTile(
               key: ValueKey('review-conflict-${item.first.key}'),
@@ -253,13 +263,14 @@ class _ReviewPageState extends State<_ReviewPage> {
                 const SizedBox(height: 4),
                 SegmentedButton<MergeSide>(
                   showSelectedIcon: false,
+                  emptySelectionAllowed: true, // (nothing is chosen for you: applying waits until you have)
                   segments: [
                     const ButtonSegment(value: MergeSide.ours, label: Text('Keep mine')),
                     const ButtonSegment(value: MergeSide.theirs, label: Text('Take theirs')),
                     if (canKeepBoth) const ButtonSegment(value: MergeSide.both, label: Text('Keep both')),
                   ],
-                  selected: {chosen},
-                  onSelectionChanged: (s) => _choose(item, s.first),
+                  selected: {?chosen},
+                  onSelectionChanged: (s) => _choose(item, s.firstOrNull),
                 ),
               ]),
             );
@@ -285,7 +296,7 @@ class _ReviewPageState extends State<_ReviewPage> {
       Expanded(
         child: FutureBuilder<ParsedNoteFile>(
           key: ValueKey('review-pages-$_turn-$_after'),
-          future: _after ? Future.value(preview) : _previewOf(current, const []),
+          future: _after ? Future.value(preview) : (_before ??= previewOf(current, const [])),
           builder: (context, snap) => snap.data == null
               ? const SizedBox.shrink()
               : NotePagesView(key: ValueKey(snap.data), file: snap.data!, diff: _diff, newer: _after, onTapPage: _tapped),
@@ -297,6 +308,7 @@ class _ReviewPageState extends State<_ReviewPage> {
   @override
   Widget build(BuildContext context) {
     final count = _result?.ops.length ?? 0;
+    final settled = _result?.conflicts.every((c) => _choices.containsKey(c.key)) ?? false;
     return Scaffold(
       key: const ValueKey('history-review'),
       appBar: AppBar(
@@ -306,7 +318,7 @@ class _ReviewPageState extends State<_ReviewPage> {
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: FilledButton(
               key: const ValueKey('review-apply'),
-              onPressed: _result == null || (count == 0 && _left.isNotEmpty) ? null : () => Navigator.pop(context, (only: _only, choices: _choices)),
+              onPressed: !settled || (count == 0 && _left.isNotEmpty) ? null : () => Navigator.pop(context, (only: _only, choices: _choices)),
               child: const Text('Apply'),
             ),
           ),
