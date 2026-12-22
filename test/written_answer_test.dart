@@ -160,6 +160,13 @@ void main() {
       await tap(tester, 'quiz-self-wrong');
       await tap(tester, 'quiz-next');
       expect(tester.takeException(), isNull);
+      // the review shows it under the answer of the card
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(MaterialApp(home: ReviewScreen(cards: cards, source: note, clock: () => DateTime.now().add(const Duration(days: 1)))));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('ink-picture')), findsNothing, reason: 'not on the question');
+      await tap(tester, 'flashcard-flip');
+      expect(find.byKey(const ValueKey('ink-picture')), findsOneWidget);
       await tester.runAsync(() async {
         final answer = (await quizzes.load(id))!.attempts.single.answers.single;
         expect(answer.answer, 'meiosis');
