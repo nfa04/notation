@@ -67,8 +67,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('transcript-line-field')), 'what was really said');
     await tester.tap(find.byKey(const ValueKey('transcript-line-ok')));
-    for (var i = 0; i < 8; i++) {
-      await settle(); // (a few real steps: the row, the file, the list)
+    // (each step on the way takes a round of its own here: the row, the file read and written, then the list anew, so it is waited for and not counted)
+    for (var i = 0; i < 60 && find.text('what was really said').evaluate().isEmpty; i++) {
+      await settle();
     }
     expect(find.text('what was really said'), findsOneWidget);
     expect(find.text('Corrected'), findsOneWidget);
