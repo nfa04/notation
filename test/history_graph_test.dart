@@ -51,6 +51,17 @@ void main() {
     });
   });
 
+  test('the lanes of the graph, and runs of plain versions as one', () {
+    final Parents parents = {'a': [], 'b': ['a'], 'c': ['b'], 'd': ['c'], 'e': ['b'], 'm': ['d', 'e']};
+    final order = newestFirst(parents, {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'm': 6});
+    expect(order, ['m', 'e', 'd', 'c', 'b', 'a']);
+    final rows = {for (final r in layoutLanes(order, parents)) r.id: r};
+    expect((rows['m']!.lane, rows['m']!.below), (0, [0, 1]));
+    expect((rows['e']!.lane, rows['d']!.lane), (1, 0));
+    expect(rows['b']!.above, hasLength(2));
+    expect(foldRuns(order, parents, (id) => id != 'm'), {'d': ['d', 'c']});
+  });
+
   group('the versions of a note', () {
     late Directory dir;
     late Database db;
@@ -118,6 +129,27 @@ void main() {
       expect(left.firstWhere((v) => v.id == c.id).parent, a.id);
       await history.delete(c);
       expect((await history.head(id, 'main'))!.id, a.id);
+    });
+
+    test('a tagged version stays, and what was set aside comes back', () async {
+      final a = await commit('a');
+      await history.keep(a, 'Saved');
+      final b = await commit('b');
+      await history.addTag(b, 'handed in');
+      expect(await history.tags(id), {b.id: ['handed in']});
+      await expectLater(history.addTag(a, 'handed in'), throwsStateError);
+
+      await notes.saveNote((await note())..strokes = {0: [line('s1', 10), line('draft', 80)]});
+      clock = clock.add(const Duration(minutes: 1));
+      final base = (await history.stash(id, 'draft'))!;
+      expect(base.id, a.id);
+      final aside = (await history.stashes(id)).single;
+      expect(aside.name, 'draft');
+      expect((await history.head(id, 'main'))!.id, isNot(aside.version.id));
+      final back = (await history.prepareCherryPick(aside.version)).run((await history.read(base)).note);
+      expect([for (final op in back.ops) op.id], contains('draft'));
+      await history.dropStash(id, 'draft');
+      expect(await history.stashes(id), isEmpty);
     });
 
     test('versions from before the graph get what they were made from, and their names', () async {

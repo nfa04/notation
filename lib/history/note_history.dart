@@ -62,6 +62,9 @@ enum VersionReason {
 
   /// What one version changed was taken back out of the note.
   reverted,
+
+  /// Changes that were set aside (a stash).
+  stash,
 }
 
 /// What a [PreparedMerge] does.
@@ -597,6 +600,80 @@ class NoteHistory extends ChangeNotifier {
     await _oneAtATime(() => _snapshot(noteId, reason: VersionReason.merged, who: source, mergeOf: merged));
   }
 
+  // ---- tags and stashes
+
+  /// The tags of the versions of [noteId], by version.
+  Future<Map<String, List<String>>> tags(String noteId) async {
+    final out = <String, List<String>>{};
+    for (final r in await _db.query('note_refs', where: "note_id = ? AND kind = 'tag' AND deleted = 0", whereArgs: [noteId], orderBy: 'name')) {
+      (out[r['target'] as String] ??= []).add(r['name'] as String);
+    }
+    return out;
+  }
+
+  /// Names [version] [name]. A tag stays where it is put; the version it names is not thinned out.
+  Future<void> addTag(NoteVersion version, String name) async {
+    await _addRef(version.noteId, 'tag', name, version.id);
+    notifyListeners();
+  }
+
+  Future<void> removeTag(String noteId, String name) async {
+    await _db.delete('note_refs', where: "note_id = ? AND kind = 'tag' AND name = ?", whereArgs: [noteId, name]);
+    notifyListeners();
+  }
+
+  Future<void> _addRef(String noteId, String kind, String name, String target) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw StateError(tr('A name is needed.'));
+    final there = await _db.query('note_refs', columns: ['name'], where: 'note_id = ? AND kind = ? AND name = ?', whereArgs: [noteId, kind, clean]);
+    if (there.isNotEmpty) throw StateError(tr('"{name}" is taken already.', {'name': clean}));
+    await _db.insert('note_refs', {'note_id': noteId, 'kind': kind, 'name': clean, 'target': target, 'created_at': _now().millisecondsSinceEpoch});
+  }
+
+  /// What was set aside, newest first.
+  Future<List<({String name, NoteVersion version})>> stashes(String noteId) async {
+    final out = <({String name, NoteVersion version})>[];
+    for (final r in await _db.query('note_refs', where: "note_id = ? AND kind = 'stash' AND deleted = 0", whereArgs: [noteId], orderBy: 'created_at DESC')) {
+      final v = await _byId(r['target'] as String);
+      if (v != null) out.add((name: r['name'] as String, version: v));
+    }
+    return out;
+  }
+
+  /// The newest version of the branch the note is on that the person saved.
+  Future<NoteVersion?> lastSaved(String noteId) async => (await chain(noteId, await activeBranch(noteId))).reversed.where((v) => v.manual).firstOrNull;
+
+  /// Sets aside, as [name], what was changed since the last saved version. Returns that version, which the caller makes the note.
+  Future<NoteVersion?> stash(String noteId, String name) async {
+    final base = await lastSaved(noteId);
+    if (base == null) throw StateError(tr('Save a version first: what you set aside is what changed since then.'));
+    await _checkPdfPages(noteId, base);
+    final kept = await _oneAtATime(() => _snapshot(noteId, reason: VersionReason.stash, aside: base));
+    if (kept == null) return null;
+    await _addRef(noteId, 'stash', name, kept.id);
+    notifyListeners();
+    return base;
+  }
+
+  Future<void> dropStash(String noteId, String name) async {
+    final rows = await _db.query('note_refs', columns: ['target'], where: "note_id = ? AND kind = 'stash' AND name = ?", whereArgs: [noteId, name]);
+    await _db.delete('note_refs', where: "note_id = ? AND kind = 'stash' AND name = ?", whereArgs: [noteId, name]);
+    final version = rows.isEmpty ? null : await _byId(rows.single['target'] as String);
+    if (version != null) {
+      await delete(version);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Folds [versions] into what comes after them: they are taken out of the graph, but for those that are saved, tagged or needed.
+  Future<void> squash(String noteId, List<NoteVersion> versions) async {
+    final needed = await _needed(noteId);
+    await _remove([for (final v in versions) if (!v.manual && !needed.contains(v.id)) v]);
+    await _oneAtATime(_collect);
+    notifyListeners();
+  }
+
   /// What a note is, as one short text: two notes with the same content have the same one.
   static String fingerprint(NoteData note) {
     final digests = NoteDelta.digests(note);
@@ -609,16 +686,18 @@ class NoteHistory extends ChangeNotifier {
   Future<NoteVersion?> snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who}) =>
       _oneAtATime(() => _snapshot(noteId, reason: reason, manual: manual, label: label, who: who));
 
-  Future<NoteVersion?> _snapshot(String noteId, {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who, NoteVersion? mergeOf}) async {
+  Future<NoteVersion?> _snapshot(String noteId,
+      {VersionReason reason = VersionReason.edit, bool manual = false, String? label, String? who, NoteVersion? mergeOf, NoteVersion? aside}) async {
     // an encrypted note has no copies of itself lying about (they would be the plain text the encryption is there to keep)
     if (await _notes.locks.lockModeOf(noteId) == 2) return null;
     final note = await _notes.loadNote(noteId);
     if (note == null) return null;
     final print = fingerprint(note);
     final branch = await activeBranch(noteId);
-    final from = await head(noteId, branch);
+    // (what is set aside is made from the version it was set aside from, and no branch moves to it)
+    final from = aside ?? await head(noteId, branch);
     // (a merge is a version even when the note did not change: it is what says the other line was taken in)
-    if (!manual && mergeOf == null && from != null && from.branch == branch && from._fingerprint == print) return from;
+    if (!manual && aside == null && mergeOf == null && from != null && from.branch == branch && from._fingerprint == print) return from;
 
     final held = <String>[]; // (the checksums this snapshot keeps safe until its row is in)
     void hold(String sum) {
@@ -715,7 +794,7 @@ class NoteHistory extends ChangeNotifier {
         'size': zipped.length,
       };
       await _db.insert('note_versions', row);
-      await _setHead(noteId, branch, id);
+      if (aside == null) await _setHead(noteId, branch, id);
       for (final sum in held) {
         _release(sum);
       }

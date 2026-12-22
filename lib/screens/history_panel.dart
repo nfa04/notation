@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 
+import 'package:notation_content/history/commit_graph.dart';
 import 'package:notation_content/history/three_way.dart';
 
 import '../data/note_data.dart';
@@ -28,6 +29,7 @@ import '../painters/canvas_painters.dart';
 import 'note_pages.dart';
 import '../style/platform_dialog.dart';
 
+part 'history_graph.dart';
 part 'history_review.dart';
 part 'note_pages_view.dart';
 
@@ -46,6 +48,7 @@ String versionTitle(NoteVersion v) {
     VersionReason.manual => tr('Saved version'),
     VersionReason.merged => v.who == null || v.who!.isEmpty ? tr('Merged changes') : tr('Merged "{who}"', {'who': v.who}),
     VersionReason.picked => v.who == null || v.who!.isEmpty ? tr('Changes were cherry-picked') : tr('Cherry-picked "{what}"', {'what': v.who}),
+    VersionReason.stash => tr('Set aside'),
     VersionReason.reverted => v.who == null || v.who!.isEmpty ? tr('Changes were reverted') : tr('Reverted "{what}"', {'what': v.who}),
     VersionReason.assistantBefore => v.label?.trim().isNotEmpty == true ? tr('Before the assistant: {what}', {'what': v.label}) : tr('Before the assistant changed the note'),
     VersionReason.assistant => v.label?.trim().isNotEmpty == true ? tr('Made by the assistant: {what}', {'what': v.label}) : tr('Made by the assistant'),
@@ -500,8 +503,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   }
 
   Widget _lists(BuildContext context) {
+    final graph = _advanced && _canBranch;
     return DefaultTabController(
-      length: 2,
+      key: ValueKey('history-tabs-$graph'),
+      length: graph ? 3 : 2,
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -534,6 +539,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         TabBar(tabs: [
           Tab(key: const ValueKey('history-auto'), text: tr('Automatic')),
           Tab(key: const ValueKey('history-manual'), text: tr('Saved by you')),
+          if (graph) Tab(key: const ValueKey('history-graph'), text: tr('Graph')),
         ]),
         Expanded(
           child: FutureBuilder<List<NoteVersion>>(
@@ -543,8 +549,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
               if (!snap.hasData) return const Center(child: CircularProgressIndicator.adaptive(),);
               final all = snap.data!;
               return TabBarView(children: [
-                _list([for (final v in all) if (!v.manual && (!_canBranch || v.branch == _viewing)) v], all, manual: false),
+                _list([for (final v in all) if (!v.manual && v.reason != VersionReason.stash && (!_canBranch || v.branch == _viewing)) v], all, manual: false),
                 _list([for (final v in all) if (v.manual && (!_canBranch || v.branch == _viewing)) v], all, manual: true),
+                if (graph) _GraphView(panel: this, versions: all),
               ]);
             },
           ),
@@ -606,6 +613,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         VersionReason.merged => Symbols.merge,
         VersionReason.picked => Symbols.content_copy,
         VersionReason.reverted => Symbols.undo,
+        VersionReason.stash => Symbols.inventory_2,
         VersionReason.restore => Symbols.restore,
         VersionReason.joined => Symbols.group,
         VersionReason.left => Symbols.logout,
