@@ -22,6 +22,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/widgets/shown_ink_text.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
 import 'ink_prefetch_test.dart' show word;
 import 'support/temp_dir.dart';
 
@@ -299,8 +300,7 @@ void main() {
         await repo.saveNote(note);
       });
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, cards: CardRepository(repo.database), handwriting: _Reader())));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await tester.pumpAndSettle();
+      await settleEditor(tester);
     }
 
     Offset at(WidgetTester tester, double x, double y) {
@@ -329,7 +329,11 @@ void main() {
 
     Future<NoteData> stored(WidgetTester tester) async {
       await tester.pump(const Duration(seconds: 3));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      // (a save is several steps, each needing real time and a pump for what follows it)
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
       return (await tester.runAsync(() => repo.loadNote(id)))!;
     }
 
@@ -361,6 +365,7 @@ void main() {
       expect(find.byType(ShownInkText), findsNothing);
       note = await stored(tester);
       expect(note.inkLooks.values.single.shown, isFalse);
+      await closeEditor(tester);
     });
 
     testWidgets('the first pass of the eraser shows the ink and takes nothing', (tester) async {
@@ -376,6 +381,7 @@ void main() {
       await tester.pumpAndSettle();
       expect((await stored(tester)).strokes[0]!.length, lessThan(4));
       expect(find.byType(ShownInkText), findsNothing);
+      await closeEditor(tester);
     });
   });
 }

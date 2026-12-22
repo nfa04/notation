@@ -23,6 +23,7 @@ import 'package:notes/screens/note_pages.dart';
 import 'package:notes/screens/history_panel.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
 import 'ink_prefetch_test.dart' show word;
 import 'support/temp_dir.dart';
 
@@ -178,8 +179,7 @@ void main() {
       return id;
     }))!;
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await tester.pumpAndSettle();
+    await settleEditor(tester);
     await tester.tap(find.text('Document'));
     await tester.pumpAndSettle();
     final target = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('ink-look-tap-'));
@@ -199,6 +199,7 @@ void main() {
     expect(find.byKey(const ValueKey('ink-look-bar')), findsNothing);
     expect(target, findsNothing);
     await tester.pump(const Duration(seconds: 3)); // (saved)
+    await closeEditor(tester);
   });
 
   test('restoring a version chooses the looks now, so another device does not bring the newer choice back', () async {
