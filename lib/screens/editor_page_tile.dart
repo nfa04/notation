@@ -398,9 +398,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       layers: _layers,
                       pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6,
                       only: _usualInk(stacking),
+                      hidden: _inkHidden(index),
                     ),
                   ),
                 ),
+                _shownTextLayer(index),
                 ...(_textBoxesPerPage[index] ?? []).where((b) => !_inGutter(b) && _boxUsual(stacking, b)).map(_buildFloatingTextBox),
                 if (stacking != null) ..._stackedAbove(stacking, index),
               ],
@@ -652,13 +654,15 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 child: ValueListenableBuilder<int>(
                   valueListenable: _inkRevisionOf(pageIndex),
                   builder: (context, _, _) => CustomPaint(
-                    painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? pageStrokes, skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, only: _usualInk(stacking), pixelScale: _inkPixelScale),
+                    painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? pageStrokes, skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, only: _usualInk(stacking), pixelScale: _inkPixelScale, hidden: _inkHidden(pageIndex)),
                     isComplex: true,
                     size: Size(_paperWidth, pageHeight),
                   ),
                 ),
               ),
             ),
+            // (the handwriting shown as text, where the ink of it is)
+            _shownTextLayer(pageIndex),
             // (always there, so that a line begun needs no build: it paints the line only while it is being drawn here)
             IgnorePointer(
               child: RepaintBoundary(
@@ -737,6 +741,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         const Duration(milliseconds: 350)) {
                       return;
                     }
+                    // (writing shown as text: a tap shows its ink for a moment)
+                    if (!_addingToSelection && _peekAt(pageIndex, e.localPosition)) return;
                     final strokes =
                         _strokesPerPage[pageIndex] ?? const <DrawingStroke>[];
                     final i = strokes.lastIndexWhere(
@@ -1095,6 +1101,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         _selectedImage = null;
                       }
                       _selectedStrokePage = pageIndex;
+                    } else if (stroke != null && tap && !_addingToSelection && _inkLooks.isNotEmpty && _looksOf(pageIndex).at(_downAt) != null) {
+                      // a tap on writing shown as text shows its ink for a moment: no dot is written on what is not seen
+                      _strokesPerPage[pageIndex]?.remove(stroke);
+                      _clearSelection();
+                      _peekAt(pageIndex, _downAt);
                     } else if (stroke != null && _travel < 6 && _shape == ShapeTool.freehand && !_erasesWith(event) && !_addingToSelection && _selection.isEmpty && _groupBoxes.isEmpty && _groupImages.isEmpty && event.kind != PointerDeviceKind.mouse) {
                       // a dot (of an i, a full stop): a short tap with a pen or finger writes one while nothing is selected
                       _clearSelection();
@@ -1297,6 +1308,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             _gapGuideLayer(pageIndex, pageHeight), // (the insert-space tool's line and arrow)
 
             _selectionOverlay(pageIndex),
+            if (_lookPeek != null) ?_lookPeekBar(pageIndex),
 
             // Z-INDEX 5: Floating Text Boxes
             ...pageBoxes.where((box) => !_inGutter(box) && _boxUsual(stacking, box)).map((box) => _buildFloatingTextBox(box)),

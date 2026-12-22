@@ -130,7 +130,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
         texts.add(box.controller.text);
       }
     }
-    for (final t in await widget.repository.text.inkTexts(widget.noteId)) {
+    for (final t in [...await widget.repository.text.inkTexts(widget.noteId), ...await widget.repository.text.typedLookTexts(widget.noteId)]) {
       if (t.text.isEmpty || t.page >= _pageCount) continue;
       pieces.add(_FindMatch(t.page, SearchPlace.handwriting, 0, 0, area: t.bounds));
       texts.add(t.text);

@@ -171,6 +171,7 @@ import '../ink/hand_synth.dart';
 import 'hand_calibration_screen.dart';
 import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart' show strokeBounds;
+import '../ink/ink_looks.dart';
 import '../ink/ink_prefetcher.dart';
 import '../ink/ink_recognizer.dart';
 import '../ink/fast_ink.dart';
@@ -294,6 +295,8 @@ import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
 import '../margin/margin_read.dart';
 import '../margin/margin_question.dart';
+import '../margin/margin_changed.dart';
+import '../widgets/shown_ink_text.dart';
 import '../ink/question_mark.dart';
 import '../margin/margin_echo_recall.dart';
 import 'practise.dart' show practisePlaces;
@@ -378,6 +381,7 @@ part 'editor_page_tile.dart';
 part 'editor_collab.dart';
 part 'editor_history.dart';
 part 'editor_duplicate.dart';
+part 'editor_ink_looks.dart';
 part 'editor_ink_prefetch.dart';
 part 'editor_math_check.dart';
 part 'editor_ink_spelling.dart';
@@ -1853,6 +1857,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<int, List<DrawingStroke>> _strokesPerPage = {};
   DrawingStroke? _currentActiveStroke;
 
+  /// The handwriting shown as text (see [InkLook] and editor_ink_looks.dart).
+  final Map<String, InkLook> _inkLooks = {};
+  final _LookCache _lookCache = _LookCache();
+
+  /// The look whose ink is shown for a moment.
+  String? _lookPeek;
+  Timer? _lookPeekTimer;
+
+  /// The strokes the eraser leaves until it is lifted (their ink had not been seen when it came to them).
+  final Set<DrawingStroke> _eraseKept = Set.identity();
+
   /// Ticks at every move of the pen while a line (or the lasso) is drawn: only what is being drawn is painted again, nothing is
   /// built (a page full of writing, or of the words of a PDF, would make every move slow).
   final _inkTick = ValueNotifier<int>(0);
@@ -2431,6 +2446,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _pdfTable = table;
         _forms.useSource(PdfFormSource.forNote(table: table, path: pdfPath));
         _forms.replaceValues(note.formValues);
+        _inkLooks
+          ..clear()
+          ..addAll(note.inkLooks);
+        _lookCache.clear();
+        _lookPeek = null;
         for (final d in _tableDocs.values) {
           d.dispose();
         }
@@ -2601,6 +2621,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
     documentPage: _pdfFilePath == null ? null : _documentPageKept,
     formValues: {for (final e in _forms.values.entries) e.key: List.of(e.value)},
+    inkLooks: Map.of(_inkLooks),
     strokes: {for (final e in _strokesPerPage.entries) e.key: List.of(e.value)},
     textBoxes: {
       for (final e in _textBoxesPerPage.entries) e.key: [for (final b in e.value) b.frozenCopy()],
@@ -2631,6 +2652,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     nativePages: _pdfFilePath == null ? null : _nativePages,
     documentPage: _pdfFilePath == null ? null : _documentPageKept,
     formValues: _forms.values,
+    inkLooks: _inkLooks,
     strokes: _strokesPerPage,
     textBoxes: _textBoxesPerPage,
     highlights: _highlightsPerPage,
@@ -2659,6 +2681,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pdfTable?.toJsonText(),
     _totalPages,
     _forms.signature,
+    for (final l in _inkLooks.values) Object.hash(l.id, l.at, l.shown, l.text, l.print, l.x, l.y, l.beside.length),
     ..._nativePages,
     _documentPageKept,
     for (final e in _strokesPerPage.entries)
@@ -2805,6 +2828,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _lookPeekTimer?.cancel();
     _recordingOfferSub?.cancel();
     _mouseMenu.remove();
     _pdfContentTimer?.cancel();

@@ -52,6 +52,7 @@ extension _EditorInkPrefetch on _FixedPageNoteEditorState {
         _currentMarks(); // (the lines that look wrong are read again here, for the guests that check: see [_currentMarks])
       }
       _refreshInkSpelling();
+      _followCorrections(); // (text shown over the ink says what the person corrected)
       _inkShows(() {}); // (the buttons over a selection show whether it is ready)
     });
   }
