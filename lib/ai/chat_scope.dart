@@ -112,6 +112,9 @@ class ScopeSource {
 
   String? get here => start.kind == ScopeKind.here ? start.id : null;
 
+  /// What can be added to a conversation of [source] (see [ChatScope.choices]).
+  static Future<List<ScopeItem>> choicesOf(ScopeSource source) => ChatScope.choices(source.notes, except: source.here);
+
   ChatScope get initial => ChatScope([start]);
 
   /// The text a conversation is kept as: the list of its messages as it always was, with the sources beside it when they were changed.

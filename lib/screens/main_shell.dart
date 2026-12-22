@@ -60,8 +60,10 @@ import '../speech/read_aloud.dart';
 import 'graph_view.dart';
 import '../graph/graph_service.dart';
 import '../previews/note_preview.dart';
+import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/chat_scope.dart';
+import 'what_ai_read.dart';
 import '../ai/note_agent.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/note_lookup.dart';
@@ -474,6 +476,73 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   Future<void> _openCited(String id, int? page, {String? quote, bool correct = false}) async {
     await _openAtPage(id, page, quote: correct ? null : quote);
     if (correct && quote != null && mounted) _app.navigation.showCitation(id, page, quote, correct: true);
+  }
+
+  /// A conversation about the library: all notes, or what [start] says to begin with (a course), kept under [key].
+  AssistantChat _libraryChat(AiService ai, String key, ScopeItem start) => AssistantChat(
+        ai: ai,
+        knowledge: _knowledge,
+        lookup: NoteLookup.of(_app.repository),
+        scoping: ScopeSource(_app.repository, _knowledge, start),
+        agent: NoteAgent(
+          more: _app.extensions == null ? null : () => extensionAgentTools(_app.extensions!),
+          api: CommandApi(_app.repository,
+              tasks: _app.tasks,
+              tags: _app.tags,
+              reminders: _app.reminders,
+              calendar: CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics),
+              planner: _app.planner,
+              isOpen: (id) => _tabs.contains(id),
+              links: _app.links,
+              cards: _app.cards,
+              citations: _app.citations?.repository,
+              ai: _app.ai),
+        ),
+        // (every question reads all the notes: reading one more by its id is not asked about)
+        granted: const {ExtensionPermission.notesReadAll},
+        onChanged: RepoChanges.shared.announceAll,
+        loadChat: () => _app.repository.settings.get(key),
+        saveChat: (json) => json == null ? _app.repository.settings.remove(key) : _app.repository.settings.set(key, json),
+      )..restoreChat();
+
+  /// "Ask this course": the assistant with the notes of the course of folder [folderId] as what it looks in.
+  Future<void> _askCourse(String folderId, String name) async {
+    final ai = _app.ai;
+    if (ai == null) return;
+    final chat = _libraryChat(ai, 'assistant_chat:course:$folderId', ScopeItem(ScopeKind.course, id: folderId, title: name));
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (context) => Scaffold(
+        body: SafeArea(
+          child: AssistantPanel(
+            key: const ValueKey('course-assistant'),
+            ai: ai,
+            chat: chat,
+            onClose: () => Navigator.pop(context),
+            flashcards: false,
+            title: tr('Ask this course'),
+            invitation: tr('Ask anything about the notes of this course.'),
+            suggestions: const [],
+            onOpenSource: (id, page, {quote}) {
+              Navigator.pop(context);
+              _openCited(id, page, quote: quote);
+            },
+            onShowReading: _showReading,
+          ),
+        ),
+      ),
+    ));
+    chat.stop();
+    chat.dispose();
+  }
+
+  /// "What the AI read" for a citation of the assistant over the library; Edit opens the note and asks there.
+  Future<void> _showReading(String? noteId, int? page, String quote) async {
+    if (noteId == null) return;
+    final edit = await showWhatAiRead(context, repository: _app.repository, noteId: noteId, page: page, quote: quote);
+    if (edit == null || !mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await _openCited(noteId, edit.page, quote: quote, correct: true);
   }
 
   Future<void> _openFromSearch(String id, SearchQuery query, int page) async {
@@ -1726,6 +1795,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           examTools: ExamTools(papers: _app.papers, maker: _app.planner?.maker, mastery: _app.mastery),
           planner: _studyOn ? _app.planner : null,
           onOpenNoteAt: (id, page) => _openAtPage(id, page),
+          onAskCourse: _aiOn && _f(Feature.assistant) && _app.ai != null ? _askCourse : null,
           mastery: _cardsOn ? _mastery : null,
           events: _f(Feature.calendar) ? CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics).events : null,
           onAddTask: (title, due) async {
@@ -1735,32 +1805,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       case 9:
         final ai = _app.ai;
         if (ai == null) return const SizedBox.shrink();
-        final chat = _notesChat ??= AssistantChat(
-          ai: ai,
-          knowledge: _knowledge,
-          lookup: NoteLookup.of(_app.repository),
-          scoping: ScopeSource(_app.repository, _knowledge, const ScopeItem(ScopeKind.all)),
-          agent: NoteAgent(
-            more: _app.extensions == null ? null : () => extensionAgentTools(_app.extensions!),
-            api: CommandApi(_app.repository,
-                tasks: _app.tasks,
-                tags: _app.tags,
-                reminders: _app.reminders,
-                calendar: CalendarAccess.of(caldav: _app.caldav, device: _app.device, ics: _app.ics),
-                planner: _app.planner,
-                isOpen: (id) => _tabs.contains(id),
-                links: _app.links,
-                cards: _app.cards,
-                citations: _app.citations?.repository,
-                ai: _app.ai),
-          ),
-          // (every question reads all the notes: reading one more by its id is not asked about)
-          granted: const {ExtensionPermission.notesReadAll},
-          onChanged: RepoChanges.shared.announceAll,
-          loadChat: () => _app.repository.settings.get('assistant_chat:all'),
-          saveChat: (json) => json == null ? _app.repository.settings.remove('assistant_chat:all') : _app.repository.settings.set('assistant_chat:all', json),
-        )
-          ..restoreChat();
+        final chat = _notesChat ??= _libraryChat(ai, 'assistant_chat:all', const ScopeItem(ScopeKind.all));
         return Material(
           color: Theme.of(context).colorScheme.surface,
           child: AssistantPanel(
@@ -1771,7 +1816,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             title: tr('Ask your notes'),
             invitation: tr('Ask anything: the notes that fit your question are found first, then the passages in them that answer it.'),
             suggestions: [tr('What did I write about deadlines?'), tr('Summarise my latest notes'), tr('Where did I note something about exams?')],
-            onOpenSource: _openAtPage,
+            onOpenSource: _openCited,
+            onShowReading: _showReading,
             draft: _notesDraft,
           ),
         );

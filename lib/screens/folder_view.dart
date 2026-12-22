@@ -106,6 +106,9 @@ class FolderView extends StatefulWidget {
   final Future<List<DayEvent>> Function(DateTime from, DateTime to)? events;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
+  /// "Ask this course" on a course: the assistant over its notes; null: not offered.
+  final void Function(String folderId, String name)? onAskCourse;
+
   /// "Study now" in a note's menu and on a course; null: not offered. [onOpenNoteAt] opens a note at a page from the session.
   final StudyPlanner? planner;
   final OpenNoteAt? onOpenNoteAt;
@@ -116,7 +119,7 @@ class FolderView extends StatefulWidget {
   /// Publishes a note as a web page; null: the menu does not offer it.
   final NotePublisher? publisher;
 
-  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask, this.planner, this.onOpenNoteAt});
+  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask, this.onAskCourse, this.planner, this.onOpenNoteAt});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -1357,6 +1360,7 @@ class _FolderViewState extends State<FolderView> {
           events: widget.events,
           onAddTask: widget.onAddTask,
           onStudyNow: widget.planner == null ? null : () => _studyNow(noteIds: _courseStudyIds, course: true),
+          onAsk: widget.onAskCourse == null ? null : () => widget.onAskCourse!(course.folderId, _folder(_scope)?.name ?? ''),
         ),
       if (subfolders.isNotEmpty) ...[
         const SizedBox(height: 16),

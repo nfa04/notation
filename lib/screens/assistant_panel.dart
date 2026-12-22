@@ -1,4 +1,5 @@
 import 'unread_ink_line.dart';
+import 'scope_row.dart';
 import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:file_picker/file_picker.dart';
@@ -292,6 +293,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           return Column(children: [
             _header(context, provider),
             if (widget.made != null && !chat.cardMode) _tabs(context, made),
+            if (chat.scoping != null && !chat.cardMode) ScopeRow(chat: chat),
             if (!made && chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
             const Divider(height: 1),
             if (widget.unread != null) UnreadInkLine(source: widget.unread!),
