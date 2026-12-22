@@ -143,11 +143,11 @@ List<GraphRow> layoutLanes(List<String> order, Parents parents) {
     }
     final below = <int>[];
     for (final p in parents[id] ?? const <String>[]) {
-      var at = lanes.indexOf(p);
-      if (at < 0) {
-        at = below.isEmpty ? lane : free();
-        lanes[at] = p;
-      }
+      // (the first parent carries straight on in this lane, even if another goes to it too: they join where it is, so a line of
+      // work keeps its place; a merged line comes in from the lane that already goes to it)
+      var at = below.isEmpty ? lane : lanes.indexOf(p);
+      if (at < 0) at = free();
+      lanes[at] = p;
       below.add(at);
     }
     rows.add(GraphRow(id, lane, above, through, below));
