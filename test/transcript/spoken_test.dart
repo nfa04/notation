@@ -232,6 +232,11 @@ void main() {
     await tester.tap(find.byKey(ValueKey('search-hit-$lecture-0')));
     expect(played, (lecture, rec.id, 50000));
     await tester.pumpWidget(const SizedBox());
+    // (the tap keeps the search in the history: that is written before the database is closed)
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
   });
 
   testWidgets('a line of a transcript has the shared selection menu; in a locked note it can only be copied and corrected', (tester) async {

@@ -110,7 +110,7 @@ class _SearchViewState extends State<SearchView> {
       _sourcesVersion = text.indexVersion;
       _sources = await text.searchSources();
     }
-    return [..._sources!, ...await _spokenSources()];
+    return [..._sources!, ..._spokenSources()];
   }
 
   /// What was said in the recordings, read from their transcript files once while this screen is open (and again when a sound or a
@@ -118,30 +118,48 @@ class _SearchViewState extends State<SearchView> {
   /// moment they were found at.
   final List<SpokenPassage> _moments = [];
   final Map<String, int> _momentIndex = {};
-  Future<List<SearchSource>>? _spoken;
-  bool _spokenStale = true;
 
-  Future<List<SearchSource>> _spokenSources() {
-    final audio = AudioRepository.of(widget.repository.database);
-    if (audio == null) return Future.value(const []);
-    // (the reading itself is kept: a search typed while it goes on waits for it too)
-    if (_spokenStale || _spoken == null) {
-      _spokenStale = false;
-      _spoken = _readSpoken(audio);
-    }
-    return _spoken!;
+  /// Null: not read yet, or it may have changed since.
+  List<SearchSource>? _said;
+  bool _saidReading = false;
+  int _saidChanges = 0;
+
+  void _dropSaid() {
+    _said = null;
+    _saidChanges++;
   }
 
-  Future<List<SearchSource>> _readSpoken(AudioRepository audio) async {
+  /// What was said, as far as it has been read. A search never waits for the files: what is written is found at once, and the search is
+  /// made again when what was said is there.
+  List<SearchSource> _spokenSources() {
+    final said = _said;
+    if (said != null) return said;
+    final audio = AudioRepository.of(widget.repository.database);
+    if (audio != null && !_saidReading) unawaited(_readSpoken(audio));
+    return const [];
+  }
+
+  Future<void> _readSpoken(AudioRepository audio) async {
+    _saidReading = true;
+    final changes = _saidChanges;
     final out = <SearchSource>[];
-    for (final p in await audio.spokenOfAll()) {
-      final i = _momentIndex.putIfAbsent('${p.noteId}|${p.audioId}|${p.startMs}|${p.text}', () {
-        _moments.add(p);
-        return _moments.length - 1;
-      });
-      out.add(SearchSource(p.noteId, SearchPlace.spoken, p.text, page: i));
+    try {
+      for (final p in await audio.spokenOfAll()) {
+        final i = _momentIndex.putIfAbsent('${p.noteId}|${p.audioId}|${p.startMs}|${p.text}', () {
+          _moments.add(p);
+          return _moments.length - 1;
+        });
+        out.add(SearchSource(p.noteId, SearchPlace.spoken, p.text, page: i));
+      }
+    } catch (e) {
+      debugPrint('what was said could not be read: $e');
     }
-    return out;
+    _saidReading = false;
+    if (_gone) return;
+    // (changed while it was read: a note may have been locked meanwhile, so it is read again)
+    if (changes != _saidChanges) return _readSpoken(audio);
+    _said = out;
+    if (!_meaning && (out.isNotEmpty || _busy)) unawaited(_search());
   }
 
   /// The passage a hit in what was said is in (null for any other hit).
@@ -164,9 +182,12 @@ class _SearchViewState extends State<SearchView> {
   void initState() {
     super.initState();
     for (final stream in [widget.repository.changes, widget.repository.saved]) {
-      _changeSubs.add(stream.listen((_) => _sourcesStale = _spokenStale = true));
+      _changeSubs.add(stream.listen((_) {
+        _sourcesStale = true;
+        _dropSaid();
+      }));
     }
-    if (AudioRepository.of(widget.repository.database) case final audio?) _soundSub = audio.changes.listen((_) => _spokenStale = true);
+    if (AudioRepository.of(widget.repository.database) case final audio?) _soundSub = audio.changes.listen((_) => _dropSaid());
     _load();
   }
 
@@ -273,9 +294,7 @@ class _SearchViewState extends State<SearchView> {
       if (_gone || turn != _searchTurn) return;
       if (fts != null && fts.isNotEmpty) {
         // (what was said is not in that index: it is looked through as it is)
-        final said = await _spokenSources();
-        if (_gone || turn != _searchTurn) return;
-        final ftsSources = _filter.apply([...fts, ...said], _notes, _folders, tagsOfNotes: _tagsOfNotes);
+        final ftsSources = _filter.apply([...fts, ..._spokenSources()], _notes, _folders, tagsOfNotes: _tagsOfNotes);
         if (ftsSources.isNotEmpty) {
           final run = RunningSearch.start(query, ftsSources);
           _running = run;
@@ -305,7 +324,7 @@ class _SearchViewState extends State<SearchView> {
       if (_gone || turn != _searchTurn || _running != run) return;
       setState(() {
         _results = r;
-        _busy = false;
+        _busy = _saidReading && r.total == 0; // (nothing written fits, and what was said is still being read: not "nothing found" yet)
       });
     } catch (e) {
       if (_gone || searchWasCancelled(e) || turn != _searchTurn || _running != run) return;
@@ -693,7 +712,7 @@ class _SearchViewState extends State<SearchView> {
           ])),
         ),
         Reveal(open: _showFilters, child: _filterPanel()),
-        if (r != null)
+        if (r != null && !(r.total == 0 && _saidReading))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(children: [
@@ -737,7 +756,7 @@ class _SearchViewState extends State<SearchView> {
             final meaningCards = _meaning ? _meaningCards() : const <Widget>[];
             final head = hasRecent ? 1 : 0;
             if (!_meaning && _failure == null && !_query.isEmpty && _query.problem == null) {
-              if (r == null && _busy) return _searchingNote();
+              if (_busy && (r == null || (r.total == 0 && _saidReading))) return _searchingNote();
               if (r != null && r.total == 0 && !_busy) return _noMatches();
             }
             return ListView.builder(

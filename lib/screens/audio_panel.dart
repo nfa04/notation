@@ -104,10 +104,9 @@ class _AudioPanelState extends State<AudioPanel> {
   }
 
   Future<void> _load() async {
-    final list = await widget.audio.list(widget.noteId);
+    final (list, locked) = await widget.audio.listWithLock(widget.noteId);
     final marks = await widget.audio.marksOf(widget.noteId);
     final transcripts = await widget.audio.transcriptsOf(widget.noteId, sounds: list);
-    final locked = await widget.audio.isNoteLocked(widget.noteId);
     if (mounted) {
       setState(() {
         _sounds = list;

@@ -37,7 +37,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     if (!mounted) return;
     setState(() => _audio.marks = marks); // (the lit lines are worked out again from them)
     if (marks.isNotEmpty) _margin.refreshSoon(); // (a lecture note: the margin may offer cards)
-    await _loadSaid();
+    unawaited(_loadSaid()); // (the margin is told when it is there: nothing waits for it)
   }
 
   /// Reads what was said in the marked recordings, for the margin. A note without marks costs nothing here, a locked one gives nothing.
@@ -267,9 +267,9 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     final kept = await audio.add(widget.noteId, result.wav,
         title: tr('Lecture {date}', {'date': '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}'}), duration: result.length);
     await audio.saveMarks(widget.noteId, kept.id, result.marks);
-    // (written down by itself later, also when no line was written while it ran)
-    await audio.wantTranscript(widget.noteId, kept.id);
     await _loadSoundMarks();
+    // (written down by itself later, also when no line was written while it ran; not waited for, the recording is kept without it)
+    unawaited(audio.wantTranscript(widget.noteId, kept.id).catchError((Object e) => debugPrint('the recording could not be marked to be written down: $e')));
     return result.marks.length;
   }
 

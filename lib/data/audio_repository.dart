@@ -117,6 +117,13 @@ class AudioRepository {
     return rows.map(fromRow).toList();
   }
 
+  /// [list], with whether the note is locked (open or not; false when it has no sounds, where nothing depends on it), in one query: the
+  /// sound panel shows nothing until it has both.
+  Future<(List<NoteAudio>, bool)> listWithLock(String noteId) async {
+    final rows = await _db.rawQuery('SELECT a.*, n.lock_mode FROM note_audio a LEFT JOIN notes n ON n.id = a.note_id WHERE a.note_id = ? ORDER BY a.created_at, a.id', [noteId]);
+    return (rows.map(fromRow).toList(), rows.any((r) => (r['lock_mode'] ?? 0) != 0));
+  }
+
   /// How many sounds each note has (only notes that have any).
   Future<Map<String, int>> counts() async {
     final rows = await _db.rawQuery('SELECT note_id, COUNT(*) AS n FROM note_audio GROUP BY note_id');
