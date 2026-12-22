@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../ai/citations.dart';
 import '../data/note_repository.dart';
-import '../l10n/l10n.dart';
+import '../l10n/language.dart';
+import '../l10n/text.dart';
 import '../models/canvas_models.dart' show DrawingStroke;
 import '../models/free_transform.dart' show boundsOfPoints;
 import '../painters/canvas_painters.dart' show paintStrokes;

@@ -178,9 +178,7 @@ class LockRepository {
         );
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
         if (lock.mode != 0) {
-          // (what cites this note says where in it: nothing of that is kept in the open)
-      if (tables.contains('cited_places')) await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
-      await NoteTextRepository.purgeNoteFts(txn, id);
+          await NoteTextRepository.purgeNoteFts(txn, id);
           await LinkRepository.deleteNoteLinks(txn, id);
         } else {
           await NoteTextRepository.reindexNoteFts(txn, id);
@@ -286,6 +284,8 @@ class LockRepository {
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }
+      // (what cites this note says where in it: nothing of that is kept in the open)
+      if (tables.contains('cited_places')) await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
       await NoteTextRepository.purgeNoteFts(txn, id);
       if (tables.contains('note_links')) await txn.delete('note_links', where: 'source_id = ?', whereArgs: [id]);
       if (hasMarksBase) {
