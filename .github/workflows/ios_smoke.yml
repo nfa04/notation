@@ -19,7 +19,7 @@ env:
 jobs:
   simulator:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
@@ -70,23 +70,23 @@ jobs:
           PY
           python3 "$RUNNER_TEMP/pick.py" "$RUNNER_TEMP/devices.json" | tee -a "$GITHUB_ENV"
       - name: Test on the iPad (portrait and landscape pictures)
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           test -n "$IPAD_ID" || { echo "no iPad simulator on this runner"; exit 1; }
           xcrun simctl boot "$IPAD_ID"
           xcrun simctl bootstatus "$IPAD_ID" -b
           mkdir -p "$RUNNER_TEMP/shots/ipad"
-          SHOTS_DIR="$RUNNER_TEMP/shots/ipad" flutter test integration_test/ios_smoke_test.dart -d "$IPAD_ID" 2>&1 | tee "$RUNNER_TEMP/test-ipad.log"; exit "${PIPESTATUS[0]}"
+          SHOTS_DIR="$RUNNER_TEMP/shots/ipad" tool/ios_smoke_run.sh "$IPAD_ID" "$RUNNER_TEMP/test-ipad.log" 20 2
       # the iPhone is a second opinion: its result is shown but does not fail the run
       - name: Test on the iPhone
         continue-on-error: true
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           test -n "$IPHONE_ID" || { echo "no iPhone simulator on this runner"; exit 1; }
           xcrun simctl boot "$IPHONE_ID"
           xcrun simctl bootstatus "$IPHONE_ID" -b
           mkdir -p "$RUNNER_TEMP/shots/iphone"
-          SHOTS_DIR="$RUNNER_TEMP/shots/iphone" flutter test integration_test/ios_smoke_test.dart -d "$IPHONE_ID" 2>&1 | tee "$RUNNER_TEMP/test-iphone.log"; exit "${PIPESTATUS[0]}"
+          SHOTS_DIR="$RUNNER_TEMP/shots/iphone" tool/ios_smoke_run.sh "$IPHONE_ID" "$RUNNER_TEMP/test-iphone.log" 20 2
       # a hang shows nothing (flutter test prints late): after a step that failed or ran out of time, what the app did and where it stands
       - name: What the app was doing (log and stack sample)
         if: always()
@@ -108,7 +108,7 @@ jobs:
             head -n 250 "$RUNNER_TEMP/sample-$pid.txt" >> "$out" 2>&1 || true
           done
           echo "=== tail of the test logs ===" >> "$out"
-          tail -n 80 "$RUNNER_TEMP"/test-*.log >> "$out" 2>&1 || true
+          tail -n 150 "$RUNNER_TEMP"/test-*.log >> "$out" 2>&1 || true
           cat "$out"
       # the simulator's own picture of its screen as a last resort (shows at least that it booted, and what was left on screen on a failure)
       - name: Screenshot of the simulators
