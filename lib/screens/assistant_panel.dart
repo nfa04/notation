@@ -1,9 +1,11 @@
 import 'unread_ink_line.dart';
 import 'scope_row.dart';
+import 'selection_actions.dart';
 import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
@@ -84,6 +86,9 @@ class AssistantPanel extends StatefulWidget {
   /// What the person selected and wants to ask about ("Ask about this"): shown above the field and sent with the next question, with its
   /// place. It is cleared when the question is sent or the person takes it off.
   final ValueNotifier<SelectionReading?>? quote;
+
+  /// "Make cards" and "Link to..." on words selected in an answer (Ask, Explain and Copy are the panel's own); null: not offered.
+  final void Function(SelectionReading reading)? onAnswerCards, onAnswerLink;
   /// Says how much of the note's handwriting was not read yet (null: no line).
   final UnreadInk? unread;
 
@@ -107,6 +112,8 @@ class AssistantPanel extends StatefulWidget {
     this.draft,
     this.onPickImages,
     this.quote,
+    this.onAnswerCards,
+    this.onAnswerLink,
     this.unread,
   });
 
@@ -132,6 +139,29 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// Whether the panel is about all notes, not one.
   bool get _allNotes => widget.title != null;
 
+  final _ownQuote = ValueNotifier<SelectionReading?>(null);
+
+  /// What is quoted above the field.
+  ValueNotifier<SelectionReading?> get _quote => widget.quote ?? _ownQuote;
+
+  /// The menu of words selected in an answer: the actions every selection has.
+  List<ContextMenuButtonItem> _answerMenu(String selected, VoidCallback hide) {
+    final reading = SelectionReading(kind: SelectionKind.answer, text: selected.trim(), noteId: widget.chat.scoping?.here ?? '');
+    VoidCallback run(VoidCallback f) => () {
+          hide();
+          f();
+        };
+    final asks = widget.ai.canSummarize;
+    final handlers = SharedHandlers(
+      ask: asks ? run(() => _quote.value = reading) : null,
+      explain: asks ? run(() => unawaited(widget.chat.ask(tr('Explain this'), quote: reading))) : null,
+      makeCards: widget.onAnswerCards == null ? null : run(() => widget.onAnswerCards!(reading)),
+      link: widget.onAnswerLink == null ? null : run(() => widget.onAnswerLink!(reading)),
+      copy: run(() => Clipboard.setData(ClipboardData(text: reading.quote))),
+    );
+    return [for (final (_, i) in sharedItems(reading, handlers)) ContextMenuButtonItem(label: i.label, onPressed: i.onPressed)];
+  }
+
   static const _agentSuggestions = ['Give this note a clear structure with headings', 'Fix the spelling mistakes', 'Turn the to-dos in this note into tasks'];
 
   @override
@@ -140,7 +170,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     widget.chat.addListener(_followAnswer);
     _input.addListener(_typed);
     widget.draft?.addListener(_takeDraft);
-    widget.quote?.addListener(_quoteChanged);
+    _quote.addListener(_quoteChanged);
     _takeDraft();
   }
 
@@ -159,8 +189,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
   void dispose() {
     widget.chat.removeListener(_followAnswer);
     widget.draft?.removeListener(_takeDraft);
-    widget.quote?.removeListener(_quoteChanged);
+    _quote.removeListener(_quoteChanged);
     _ownMade.dispose();
+    _ownQuote.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -253,8 +284,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _refs.clear();
     if (text == null) _attached.clear();
     setState(() => _offered = const []);
-    final quoted = widget.quote?.value;
-    widget.quote?.value = null;
+    final quoted = _quote.value;
+    _quote.value = null;
     widget.chat.ask(q, refs: refs, images: images, quote: quoted);
   }
 
@@ -273,7 +304,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           tooltip: tr('Remove'),
           visualDensity: VisualDensity.compact,
           icon: const Icon(Symbols.close, size: 16),
-          onPressed: () => widget.quote?.value = null,
+          onPressed: () => _quote.value = null,
         ),
       ]),
     );
@@ -562,6 +593,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 : ChatText(
                     done && (m.check?.cited ?? false) ? m.check!.linked : m.text,
                     key: ValueKey('assistant-text-$i'),
+                    menu: _answerMenu,
                     color: scheme.onSurface,
                     onLink: (link) {
                       final n = link.startsWith('cite:') ? int.tryParse(link.substring(5)) : null;
@@ -1010,7 +1042,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               ),
             ),
           ),
-        if (widget.quote?.value case final q? when !q.isEmpty) _quoteChip(context, q),
+        if (_quote.value case final q? when !q.isEmpty) _quoteChip(context, q),
         Row(children: [
         Expanded(
           child: TextField(
@@ -1060,7 +1092,9 @@ class ChatText extends StatefulWidget {
 
   /// Called with the target of a link in the text (`cite:2`).
   final ValueChanged<String>? onLink;
-  const ChatText(this.text, {super.key, required this.color, this.fontSize = 14, this.onLink});
+  /// What the menu of selected words offers; null: the usual one.
+  final List<ContextMenuButtonItem> Function(String selected, VoidCallback hide)? menu;
+  const ChatText(this.text, {super.key, required this.color, this.fontSize = 14, this.onLink, this.menu});
 
   @override
   State<ChatText> createState() => _ChatTextState();
@@ -1088,7 +1122,15 @@ class _ChatTextState extends State<ChatText> {
     super.dispose();
   }
 
+  String _selected = '';
+
   @override
-  Widget build(BuildContext context) => SelectionArea(child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink));
+  Widget build(BuildContext context) => SelectionArea(
+        onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+        contextMenuBuilder: (context, region) => widget.menu == null || _selected.trim().isEmpty
+            ? AdaptiveTextSelectionToolbar.selectableRegion(selectableRegionState: region)
+            : AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: widget.menu!(_selected, region.hideToolbar)),
+        child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink),
+      );
 }
 

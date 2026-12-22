@@ -405,6 +405,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               _showPassage(p, quote);
             },
             onShowReading: _showReading,
+            onAnswerCards: widget.cards == null || !_on(Feature.flashcards) ? null : (r) => unawaited(_cardsFromText(r)),
+            onAnswerLink: (r) => unawaited(_linkText(r)),
             onOpenSource: (id, page, {quote}) {
               Navigator.pop(context);
               _openCitedSource(id, page, quote: quote);
