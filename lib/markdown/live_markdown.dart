@@ -345,6 +345,8 @@ class _LiveBuilder {
             c.sup = true;
           case AttributeType.subscript:
             c.sub = true;
+          case AttributeType.origin:
+            break; // (no look of its own: the margin says it)
         }
       }
     }

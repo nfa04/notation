@@ -298,6 +298,9 @@ class _EditorCommandApi extends _EditorAgentApi with MoreApi {
   _EditorCommandApi(super.editor, this._name);
 
   @override
+  bool get writesAreAi => false; // (a command of an extension, not the assistant)
+
+  @override
   NoteRepository? get moreNotes => _editor.widget.repository;
   @override
   LinkRepository? get moreLinks => _editor.widget.links;

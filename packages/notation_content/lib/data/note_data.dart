@@ -120,8 +120,13 @@ class NoteAiRow {
   /// Written or changed by the person: making it again asks first.
   bool get byHand => model == handModel || model.startsWith(editedPrefix);
 
-  /// What only the person can bring back if it is lost: written or changed by hand, or an answer they kept ('saved').
-  bool get userMade => byHand || kind == 'saved';
+  /// The [kind] of the record of a text the assistant put into the note (where it came from, see `lib/ai/origin.dart`); it is no item
+  /// of its own and is shown nowhere but at its text.
+  static const originKind = 'origin';
+
+  /// What only the person can bring back if it is lost: written or changed by hand, an answer they kept ('saved'), or the record of
+  /// where a text of the note came from.
+  bool get userMade => byHand || kind == 'saved' || kind == originKind;
 }
 
 /// A fact taken from a note, for the graph view.

@@ -329,9 +329,15 @@ class NoteMerge {
       return p + shift;
     }
 
+    // (what the assistant made does not grow at its start: what was put right before it is the person's)
+    int startOf(Map<Object?, Object?> m) {
+      final s = (m['s'] as num).toInt();
+      return at(s) + (m['t'] != 'origin' ? 0 : edits.where((e) => e.removed == 0 && e.start == s).fold(0, (n, e) => n + e.inserted.length));
+    }
+
     return [
       for (final m in (json is List ? json : const []).whereType<Map>())
-        if (at((m['s'] as num).toInt()) < at((m['e'] as num).toInt())) {...m.cast<String, Object?>(), 's': at((m['s'] as num).toInt()), 'e': at((m['e'] as num).toInt())},
+        if (startOf(m) < at((m['e'] as num).toInt())) {...m.cast<String, Object?>(), 's': startOf(m), 'e': at((m['e'] as num).toInt())},
     ];
   }
 }

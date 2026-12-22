@@ -12,6 +12,7 @@ import '../data/locked_study.dart';
 import 'ai_service.dart';
 import 'document_index.dart';
 import 'note_knowledge.dart';
+import 'origin.dart';
 import 'text_provider.dart';
 
 /// What the AI can make of a whole note. The result is kept with the note (in the database and in the note file), so it is
@@ -87,8 +88,13 @@ class NoteAi {
 
   Future<NoteAiRow?> saved(String noteId, NoteAiKind kind) => _notes.ai.get(noteId, kind.id);
 
-  /// Whether the note has changed since [row] was made.
-  Future<bool> isStale(NoteAiRow row) async => row.sourceHash != 0 && row.sourceHash != await currentHash(row.noteId);
+  /// Whether the note has changed since [row] was made; for the record of a text put into the note, whether a passage it was made from
+  /// has ([originStale]).
+  Future<bool> isStale(NoteAiRow row) async {
+    final origin = OriginRecord.fromRow(row);
+    if (origin != null) return originStale(_notes, row.noteId, origin);
+    return row.sourceHash != 0 && row.sourceHash != await currentHash(row.noteId);
+  }
 
   Future<void> delete(String noteId, NoteAiKind kind) => _notes.ai.delete(noteId, kind.id);
 

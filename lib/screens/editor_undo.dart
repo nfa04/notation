@@ -547,6 +547,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     _highlightsPerPage
       ..clear()
       ..addAll({for (final e in m.highlights.entries) e.key: List.of(e.value.highlights)});
+    _originChanged(); // (a mark may have come back or gone)
     _boxes.layouts.clear();
     _boxes.reflowAll(); // (the frames of a chain show the parts of the text as it is now)
     final present = {for (final l in _textBoxesPerPage.values) for (final b in l) b};

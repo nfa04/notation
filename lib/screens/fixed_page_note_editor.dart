@@ -84,7 +84,10 @@ import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/chat_scope.dart';
 import '../ai/cite_places.dart';
-import '../ai/citations.dart' show citedInk, handwritingMark, quoteQuery;
+import '../ai/citations.dart' show CitedSource, citedInk, handwritingMark, quoteQuery;
+import '../ai/origin.dart';
+import '../editor/origin_spans.dart';
+import '../margin/margin_ai.dart';
 import '../ai/document_index.dart';
 import '../ai/flashcards.dart' show Flashcard, RegionCard, clozeCards;
 import '../ai/cloze.dart' show clozeAround;
@@ -356,6 +359,7 @@ part 'editor_comments.dart';
 part 'editor_assistant.dart';
 part 'editor_margin.dart';
 part 'editor_margin_places.dart';
+part 'editor_origin.dart';
 part 'editor_lookup.dart';
 part 'editor_citations.dart';
 part 'editor_zoom.dart';
@@ -900,10 +904,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   ExtensionApi get agentApi => _EditorAgentApi(this);
 
   @override
-  Future<void> agentSetDocument(String text) async => _agentEdit(() {
+  Future<void> agentSetDocument(String text) => _aiWrite(() async => _agentEdit(() {
         if (!_isBlank || _infinite) throw ExtensionError('This note has no written document: it is a PDF or an infinite canvas.');
         _documentController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
-      });
+      }));
 
   @override
   void setNoteTitle(String title) {
@@ -2155,6 +2159,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
     _documentController.addListener(_documentHeldChanged);
+    _initOrigin();
     _documentController.addListener(() => _echoesSoon(() => withoutParagraphFormats(_documentController.text)));
     if (widget.ai != null) _assistant = _newAssistant();
     if (widget.collab != null) {
@@ -2281,6 +2286,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   DateTime? _echoIndexAt;
   EchoPrefs _echoPrefs = EchoPrefs.standard;
   Timer? _echoTimer;
+
+  /// Where the text the assistant put into the note came from (see editor_origin.dart).
+  Map<String, OriginRecord> _originRecords = const {};
+  Map<String, String> _originNames = const {};
+  Set<String> _originStaleIds = const {};
+  final _originAsked = <String>{};
+  bool _originShown = false, _originLoading = false, _originLoadAgain = false;
+  Timer? _originTimer;
+  StreamSubscription<String>? _originSaves; // (cancelled in _disposeOrigin)
+  late final OriginMemory _originMemory = OriginMemory(_originTexts);
 
   /// For what adds its own marks to the margin (see [DocBlock]), in the tests.
   @visibleForTesting
@@ -2467,6 +2482,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _totalPages = doc?.pages.length ?? 0;
         if (doc != null) _applyPageSizes(doc);
         _loaded = true;
+        _originChanged();
         _applyStartMode();
         if (!_ready.isCompleted) _ready.complete();
         _lastSavedSignature = _signature();
@@ -2843,6 +2859,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _collab.dispose();
     _inkView.dispose();
     _disposeMargin();
+    _disposeOrigin();
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();

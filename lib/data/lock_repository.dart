@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'note_ai_repository.dart';
 import 'note_pdfs.dart';
 import 'content_store.dart';
 import 'link_repository.dart';
@@ -286,6 +287,7 @@ class LockRepository {
       }
       // (what cites this note says where in it: nothing of that is kept in the open)
       if (tables.contains('cited_places')) await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
+      if (tables.contains('note_ai')) await NoteAiRepository.forgetPlacesIn(txn, id);
       await NoteTextRepository.purgeNoteFts(txn, id);
       if (tables.contains('note_links')) await txn.delete('note_links', where: 'source_id = ?', whereArgs: [id]);
       if (hasMarksBase) {

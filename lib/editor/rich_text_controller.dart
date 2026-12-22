@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../markdown/code_highlight.dart';
+import 'origin_spans.dart';
 import '../models/rich_text.dart';
 import '../spelling/spell_service.dart';
 
@@ -40,6 +41,9 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
   }
 
   // ---- the formatting follows the text it is on
+
+  /// Lets the mark of what the assistant made come along when such text is copied or moved within the open note; null: it does not.
+  OriginMemory? originMemory;
 
   /// Set while the attributes are being moved by whoever changes the text (they are then not moved again here).
   bool _attributesMoved = false;
@@ -124,11 +128,42 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
     // (Markdown marks put around formatted text do not take its formatting)
     final marks = inserted > 0 && q == p && RegExp(r'^[*_~`=]+$').hasMatch(now.substring(p, p + inserted));
     final pendingHere = _pendingAt == p && q == p && inserted > 0;
+    // (looked at before the spans move: what is in the texts now, and what is about to be cut out)
+    final memory = originMemory;
+    final fragments = memory != null && inserted >= OriginMemory.shortest ? memory.fragments() : const <({String text, String id})>[];
+    if (memory != null && q > p) {
+      for (final a in attributes) {
+        if (a.type == AttributeType.origin && a.value != null && a.start < q && a.end > p) memory.remember(old.substring(math.max(a.start, p), math.min(a.end, q)), a.value!);
+      }
+    }
     if (attributes.isNotEmpty) {
       final moved = <TextSpanAttribute>[];
       for (final a in attributes) {
         int s, e;
-        if (q == p) {
+        if (a.type == AttributeType.origin) {
+          // what the assistant made does not grow at its edges: what is typed before or after it is the person's
+          if (q == p) {
+            s = a.start >= p ? a.start + delta : a.start;
+            e = a.end > p ? a.end + delta : a.end;
+          } else if (q <= a.start) {
+            s = a.start + delta;
+            e = a.end + delta;
+          } else if (p >= a.end) {
+            s = a.start;
+            e = a.end;
+          } else if (p <= a.start && q >= a.end) {
+            continue; // all of it was replaced or taken out
+          } else if (p >= a.start && q <= a.end) {
+            s = a.start;
+            e = a.end + delta;
+          } else if (p < a.start) {
+            s = p + inserted;
+            e = a.end + delta;
+          } else {
+            s = a.start;
+            e = p;
+          }
+        } else if (q == p) {
           // only typed: it joins the formatting it is typed into
           final grows = !marks && (lineStart ? a.start <= p && a.end > p : a.start < p && a.end >= p);
           s = a.start > p || (a.start == p && !grows) ? a.start + delta : a.start;
@@ -142,6 +177,11 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
       attributes
         ..clear()
         ..addAll(moved);
+    }
+    if (fragments.isNotEmpty) {
+      for (final m in OriginMemory.marksFor(now, p, inserted, fragments)) {
+        if (!attributes.any((a) => a.type == AttributeType.origin && a.start <= m.start && a.end >= m.end)) attributes.add(m);
+      }
     }
     if (pendingHere) {
       final pending = Map.of(_pending);
@@ -248,14 +288,15 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
     if (sel.isCollapsed) {
       _pending
         ..clear()
-        ..addAll({for (final t in AttributeType.values) t: null});
+        ..addAll({for (final t in AttributeType.values) if (t != AttributeType.origin) t: null});
       _pendingAt = sel.baseOffset;
       notifyListeners();
       return;
     }
     final kept = <TextSpanAttribute>[];
     for (final a in attributes) {
-      if (a.end <= sel.start || a.start >= sel.end) {
+      // (where the text came from is no formatting: it stays)
+      if (a.end <= sel.start || a.start >= sel.end || a.type == AttributeType.origin) {
         kept.add(a);
         continue;
       }

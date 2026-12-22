@@ -824,6 +824,14 @@ List<List<String>> _correctedReadings(Object? ink) {
   ]..sort((a, b) => a[0].compareTo(b[0]));
 }
 
+/// Of what the AI made (which each device may have made for itself, and is no change of the note), only the records of where texts of
+/// the note came from stay in [manifest] for the comparison: they belong to text in the note and have to reach the other devices.
+void _keepOrigins(Map<String, Object?> manifest) {
+  final ai = manifest.remove('ai');
+  final origins = [for (final a in ai is List ? ai : const []) if (a is Map && a['kind'] == NoteAiRow.originKind) a];
+  if (origins.isNotEmpty) manifest['origins'] = origins;
+}
+
 /// A digest of what a note file holds, the same for two files that [sameNoteContent] takes for the same (the sounds are not counted);
 /// null for anything that is not a note file.
 String? noteContentDigest(Uint8List bytes) {
@@ -838,8 +846,8 @@ String? noteContentDigest(Uint8List bytes) {
       if (name == 'manifest.json') {
         final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
           ..remove('exportedAt')
-          ..remove('ai')
           ..remove('audio');
+        _keepOrigins(m);
         // (what the reader made of the strokes is no change of the note, but what the person corrected is: it has to reach the other devices)
         final fixed = _correctedReadings(m.remove('ink'));
         if (fixed.isNotEmpty) m['inkCorrected'] = fixed;
@@ -874,8 +882,8 @@ bool sameNoteContent(Uint8List a, Uint8List b) {
     String manifest(ArchiveFile f) {
       final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
         ..remove('exportedAt')
-        ..remove('ai')
         ..remove('audio');
+      _keepOrigins(m);
       final fixed = _correctedReadings(m.remove('ink'));
       if (fixed.isNotEmpty) m['inkCorrected'] = fixed;
       final note = (m['note'] as Map?)?.cast<String, Object?>();

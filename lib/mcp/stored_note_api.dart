@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color, Offset, Size;
 
+import '../ai/origin.dart';
+import '../collab/text_diff.dart';
+import '../editor/origin_spans.dart';
+import '../models/rich_text.dart';
 import '../ai/flashcards.dart' show Flashcard;
 import '../data/bookmark_repository.dart';
 import '../data/card_repository.dart';
@@ -64,15 +68,28 @@ class StoredNoteApi extends ExtensionApi {
         for (final box in note.textBoxes[page]!)
           if (note.layers.byId(box.layer).editable) (label: tr('Text box on page {n} (size {size})', {'n': page + 1, 'size': box.fontSize.round()}), text: box.controller),
     ];
+    final before = [for (final p in parts) p.text.text];
     return (
       texts: [for (final p in parts) p.text],
       labels: [for (final p in parts) p.label],
       save: () async {
+        // (what was written is marked as the assistant's)
+        final id = NoteRepository.newId();
+        final said = markOrigin([for (var i = 0; i < parts.length; i++) (parts[i].text, addedRanges(before[i], parts[i].text.text))], id);
         note.documentText = document.text;
         note.documentSpans = [for (final s in document.attributes) s.copy()];
         await repository.saveNote(note);
+        if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
       },
     );
+  }
+
+  /// A new box with a text written through here, marked as the assistant's.
+  Future<void> _putAiBox(int page, TextBoxWidgetModel box, String text) async {
+    final id = NoteRepository.newId();
+    if (text.trim().isNotEmpty) box.attributes.add(TextSpanAttribute(start: 0, end: text.length, type: AttributeType.origin, value: id));
+    await repository.putTextBox(noteId, page, box);
+    if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
   }
 
   @override
@@ -97,13 +114,16 @@ class StoredNoteApi extends ExtensionApi {
         }
       }
       final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text, fontSize: 14);
-      await repository.putTextBox(noteId, page, box);
+      await _putAiBox(page, box, text);
       return;
     }
     final now = note.documentText;
     final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
     note.documentText = '$now$gap$text';
+    final id = NoteRepository.newId();
+    if (text.trim().isNotEmpty) note.documentSpans = [...note.documentSpans, TextSpanAttribute(start: now.length + gap.length, end: note.documentText.length, type: AttributeType.origin, value: id)];
     await repository.saveNote(note);
+    if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
   }
 
   @override
@@ -125,9 +145,22 @@ class StoredNoteApi extends ExtensionApi {
   Future<void> setDocument(String text) async {
     final note = await _load();
     if (_hasNoDocument(note)) throw ExtensionError('This note has no written document (it is a PDF or an infinite canvas).');
+    // (the marks of what the assistant wrote before stay on what stays; what is new now is marked)
+    final before = note.documentText;
+    final kept = RichInlineTextController()..text = before;
+    kept.attributes.addAll([for (final s in note.documentSpans) if (s.type == AttributeType.origin) s.copy()]);
+    kept.replaceRanges([for (final e in diffText(before, text)) (start: e.start, end: e.start + e.removed, text: e.inserted)]);
+    final id = NoteRepository.newId();
+    final added = addedRanges(before, kept.text);
+    for (final r in added) {
+      kept.attributes.removeWhere((a) => a.start >= r.start && a.end <= r.end);
+    }
+    final said = markOrigin([(kept, added)], id);
     note.documentText = text;
-    note.documentSpans = [];
+    note.documentSpans = [for (final s in kept.attributes) s.copy()];
+    kept.dispose();
     await repository.saveNote(note);
+    if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
   }
 
   @override
@@ -371,7 +404,7 @@ class StoredNoteApi extends ExtensionApi {
     final index = n.pageFormat.isInfinite && n.pdfPath == null ? 0 : _index(n, page);
     final id = 'mcp-${NoteRepository.newId()}';
     final box = TextBoxWidgetModel(id: id, position: Offset(x ?? 40, y ?? 40), size: Size(width ?? 260, 0), initialText: text, fontSize: 14);
-    await repository.putTextBox(noteId, index, box);
+    await _putAiBox(index, box, text);
     return id;
   }
 

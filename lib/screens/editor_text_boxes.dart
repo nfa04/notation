@@ -3,8 +3,10 @@ part of 'fixed_page_note_editor.dart';
 /// Text boxes and tables: making, pasting, resizing and showing them.
 extension _EditorTextBoxes on _FixedPageNoteEditorState {
   void _attachBox(TextBoxWidgetModel box) {
+    box.controller.originMemory = _originMemory;
     box.controller.addListener(() {
       _scheduleSave();
+      _originChanged();
       _echoesSoon(() => box.controller.text);
       // (the text of a chain is the text of its first frame: a change of it moves where the text is cut)
       final chain = box.chainId;

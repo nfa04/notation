@@ -24,8 +24,9 @@ class GeneratedPanel extends StatefulWidget {
   /// Counts up when something was made, changed or removed, so that the list is read again.
   final ValueListenable<int> changed;
 
-  /// Puts text in the note.
+  /// Puts text in the note; [onAddOwn] a text the person wrote from nothing, which is not the assistant's (null: [onAdd]).
   final AddToNote onAdd;
+  final AddToNote? onAddOwn;
 
   /// Opens [kind] where it is shown (and made, if it is not made yet).
   final void Function(NoteAiKind kind) onOpen;
@@ -43,7 +44,7 @@ class GeneratedPanel extends StatefulWidget {
   /// Shown first in the list: what was made from several sources.
   final Widget? top;
 
-  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, required this.onOpen, this.onClose, this.onEdited, this.onFlashcards, this.header = true, this.top});
+  const GeneratedPanel({super.key, required this.store, this.noteAi, required this.noteId, required this.changed, required this.onAdd, this.onAddOwn, required this.onOpen, this.onClose, this.onEdited, this.onFlashcards, this.header = true, this.top});
 
   /// The kinds whose result is text, which can be read in the panel and put in the note.
   static bool isText(NoteAiKind kind) => kind == NoteAiKind.summary || kind == NoteAiKind.studyGuide;
@@ -277,7 +278,7 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
                 icon: const Icon(Symbols.content_copy, size: 16),
                 onPressed: () => Clipboard.setData(ClipboardData(text: row.content)),
               ),
-            if (text) AddToNoteMenu(canKeep: false, buttonKey: ValueKey('generated-add-${kind.id}'), onSelected: (target) => widget.onAdd(row.content, target, title: kind.label)),
+            if (text) AddToNoteMenu(canKeep: false, buttonKey: ValueKey('generated-add-${kind.id}'), onSelected: (target) => (row.model == NoteAiRow.handModel ? widget.onAddOwn ?? widget.onAdd : widget.onAdd)(row.content, target, title: kind.label)),
             TextButton(key: ValueKey('generated-open-${kind.id}'), onPressed: () => widget.onOpen(kind), child: Text(text ? 'Open' : 'Open it')),
           ]),
         ),

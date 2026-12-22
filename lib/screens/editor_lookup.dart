@@ -157,6 +157,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
 
   /// A tapped link: another note opens here, a web address in the browser.
   Future<void> _openLink(String target) async {
+    if (originLink(target) case final link?) return _openOriginLink(link.id, link.n);
     if (target.startsWith('note:')) {
       final id = target.substring(5);
       if (!await widget.repository.noteExists(id)) {

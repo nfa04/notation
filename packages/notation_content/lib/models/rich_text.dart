@@ -1,7 +1,10 @@
 import 'package:notation_content/ui_types.dart' show Color;
 
 /// The formatting a piece of text can have. Those from [font] on carry a [TextSpanAttribute.value].
-enum AttributeType { bold, italic, underline, font, size, color, highlight, superscript, subscript }
+///
+/// [origin] is no look: it says that the assistant made the text, and its value names the record of what it was made from. A version
+/// of the app that does not know it leaves it out and keeps the text.
+enum AttributeType { bold, italic, underline, font, size, color, highlight, superscript, subscript, origin }
 
 /// The fonts text can be set in: the name that is shown and saved, and the family it is drawn with (bundled, so that it looks
 /// the same everywhere).

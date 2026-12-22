@@ -25,6 +25,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         },
         ask: widget.ai != null && _assistant != null ? (key, text) => _askAboutReading(text) : null,
       ))
+      ..register(AiMarks(_aiSpans))
       ..register(ChangedLookMarks(
         changed: _changedLooks,
         again: (page, p) {

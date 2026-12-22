@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../ai/origin.dart';
+import '../models/rich_text.dart';
 import '../ai/note_agent.dart';
 import '../models/authorship.dart';
 import '../models/editor_handles.dart' show NoteEditorHandle;
@@ -670,7 +672,10 @@ class McpNotes implements McpResources {
     if (text.isNotEmpty) {
       final note = (await repository.loadNote(id))!;
       note.documentText = text;
+      final origin = NoteRepository.newId();
+      note.documentSpans = [TextSpanAttribute(start: 0, end: text.length, type: AttributeType.origin, value: origin)];
       await repository.saveNote(note);
+      await keepAgentOrigin(repository, id, origin, text, from: 'mcp');
     }
     if (noteTags != null) await tags?.setTags(id, (noteTags as List).cast<String>());
     return 'Made the note "$title". Its id is $id.';

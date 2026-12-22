@@ -25,6 +25,7 @@ const marginKinds = <MarginKind>[
   MarginKind('echo', 'Same in other notes', 'Other notes that say the same as what is on the page'),
   MarginKind('recall', 'Recall', 'How well what is on the page is remembered, with a way to practise it'),
   MarginKind('used', 'Used in', 'What was made from what is on the page: answers, summaries, cards and questions'),
+  MarginKind('ai', 'AI', 'Text made with the assistant, with what it was made from'),
   MarginKind('question', 'Question marks', 'A question mark written by hand beside something: tap it to ask about that'),
 ];
 

@@ -115,7 +115,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         sources: widget.extensions?.transcriptChoices ?? const [],
         speech: widget.speech,
         addToNoteId: widget.noteId,
-        addHere: (title, text) => _addGenerated(text, AddTarget.document, title: title),
+        addHere: (title, text) => _addGenerated(text, AddTarget.document, title: title, ai: false),
       );
 
   Future<void> _remindAboutNote() => showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: widget.noteId, title: _titleController.text.trim().isEmpty ? tr('Untitled') : _titleController.text.trim());

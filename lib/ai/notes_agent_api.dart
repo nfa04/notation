@@ -29,6 +29,8 @@ class NotesAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNo
   NotesAgentApi(this.repository, {this.tasks, this.tags, this.reminders, this.calendar, this.planner, required this.isOpen});
 
   @override
+  bool get writesAreAi => true;
+  @override
   NoteRepository get notesRepository => repository;
   @override
   TaskRepository? get libraryTasks => tasks;
