@@ -343,14 +343,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// The "Made" tab of the assistant: what the AI made of the note and kept with it, and what it can make.
-  Widget _generatedPanel({AddToNote? onAdd}) => GeneratedPanel(
+  Widget _generatedPanel({AddToNote? onAdd, void Function(String noteId, String audioId, int ms)? onPlay}) => GeneratedPanel(
         header: false,
         store: widget.repository.ai,
         noteAi: widget.ai == null ? null : NoteAi(widget.repository, widget.ai!),
         noteId: widget.noteId,
         changed: _generatedTick,
         onAdd: onAdd ?? _addGenerated,
-        top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated),
+        top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated, onPlayMoment: onPlay ?? _openCitedMoment),
         onOpen: (kind) => _openNoteAi(kind),
         onEdited: () => unawaited(_adoptStamp()),
         onFlashcards: _on(Feature.flashcards) && _assistant != null
@@ -443,6 +443,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
+            }, onPlay: (noteId, audioId, ms) {
+              Navigator.pop(context);
+              _openCitedMoment(noteId, audioId, ms);
             }),
           ),
         ),

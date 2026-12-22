@@ -14,6 +14,9 @@ import 'document_index.dart';
 import 'note_ai.dart';
 import 'text_provider.dart';
 
+/// The things that can be made of one recording.
+enum SpeechMake { summary, flashcards, quiz }
+
 /// What is made of what was said in one recording, only when the person asks: a summary, flashcards and quiz questions. Each rests on
 /// moments of the recording (`CitedPlace.momentAnchor`). Nothing is made of the recordings of a locked note, open or not.
 class SpokenMaker {

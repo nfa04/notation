@@ -12,6 +12,8 @@ import '../data/learning_repository.dart';
 import '../l10n/dates.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../transcript/spoken.dart' show spokenMark;
+import '../transcript/transcript.dart' show clockText;
 import '../util/user_message.dart';
 import '../widgets/delete_rule.dart';
 import 'add_to_note.dart';
@@ -28,7 +30,9 @@ class SourcesMadeList extends StatefulWidget {
 
   /// Puts text in the note; null: not offered.
   final AddToNote? onAdd;
-  const SourcesMadeList({super.key, required this.chat, required this.noteAi, this.noteId, this.onAdd});
+  /// Plays a moment of a recording that something was made from; null: the moments are not offered.
+  final void Function(String noteId, String audioId, int ms)? onPlayMoment;
+  const SourcesMadeList({super.key, required this.chat, required this.noteAi, this.noteId, this.onAdd, this.onPlayMoment});
 
   @override
   State<SourcesMadeList> createState() => _SourcesMadeListState();
@@ -142,6 +146,20 @@ class _SourcesMadeListState extends State<SourcesMadeList> {
               onTap: () => setState(() => _open.contains(m.id) ? _open.remove(m.id) : _open.add(m.id)),
             ),
             if (_open.contains(m.id)) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ChatText(m.content, color: scheme.onSurface)),
+            if (widget.onPlayMoment != null && m.cites.any((c) => c.moment != null))
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(spacing: 6, children: [
+                  for (final c in m.cites)
+                    if (c.moment case final at?)
+                      ActionChip(
+                        key: ValueKey('sources-moment-${m.id}-${at.ms}'),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        label: Text.verbatim('$spokenMark${clockText(at.ms / 1000)}', semanticsLabel: '${tr('Play from here')}, ${clockText(at.ms / 1000)}'),
+                        onPressed: () => widget.onPlayMoment!(c.noteId, at.audioId, at.ms),
+                      ),
+                ]),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Wrap(children: [

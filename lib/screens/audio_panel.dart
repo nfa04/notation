@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
+import '../ai/selection_reading.dart';
+import '../ai/spoken_make.dart' show SpeechMake;
 import '../ai/text_provider.dart' show AiCancel;
 import '../audio/sound_marks.dart';
 import '../audio/sound_player.dart';
@@ -15,6 +17,7 @@ import '../style/platform_dialog.dart';
 import '../transcript/recording_transcript.dart';
 import '../transcript/recording_transcription.dart';
 import '../transcript/transcript.dart' show clockText;
+import 'selection_actions.dart';
 
 /// The sounds kept with a note: recordings made while writing it down, and the note read aloud into a file. Each can be played,
 /// paused, moved within, named and deleted. A recording has its transcript under it: the line being said is lit while it plays, a press on
@@ -34,7 +37,25 @@ class AudioPanel extends StatefulWidget {
   /// Writes recordings down; null: what was written down is shown, nothing new is.
   final RecordingTranscription? transcription;
 
-  const AudioPanel({super.key, required this.noteId, required this.audio, required this.player, required this.canMakeReading, this.onMakeReading, this.onClose, this.transcription});
+  /// The shared selection actions (Ask, Explain, Make cards, Link to) for a line; a line of a locked note has copying only.
+  final SharedHandlers Function(SelectionReading line)? actions;
+
+  /// What can be made of a recording that is written down, and the making of it (the answer is what to tell the person).
+  final Set<SpeechMake> makes;
+  final Future<String> Function(SpeechMake what, NoteAudio sound, String name, AiCancel cancel)? onMake;
+
+  const AudioPanel(
+      {super.key,
+      required this.noteId,
+      required this.audio,
+      required this.player,
+      required this.canMakeReading,
+      this.onMakeReading,
+      this.onClose,
+      this.transcription,
+      this.actions,
+      this.makes = const {},
+      this.onMake});
 
   @override
   State<AudioPanel> createState() => _AudioPanelState();
@@ -60,6 +81,10 @@ class _AudioPanelState extends State<AudioPanel> {
   (int, int)? _making;
   AiCancel? _cancel;
 
+  /// The recording something is being made of, if any.
+  String? _makingFrom;
+  AiCancel? _speechCancel;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +97,7 @@ class _AudioPanelState extends State<AudioPanel> {
   @override
   void dispose() {
     _cancel?.cancel();
+    _speechCancel?.cancel();
     _sub?.cancel();
     widget.transcription?.removeListener(_load);
     super.dispose();
@@ -81,7 +107,7 @@ class _AudioPanelState extends State<AudioPanel> {
     final list = await widget.audio.list(widget.noteId);
     final marks = await widget.audio.marksOf(widget.noteId);
     final transcripts = await widget.audio.transcriptsOf(widget.noteId, sounds: list);
-    final locked = widget.transcription != null && await widget.audio.isNoteLocked(widget.noteId);
+    final locked = await widget.audio.isNoteLocked(widget.noteId);
     if (mounted) {
       setState(() {
         _sounds = list;
@@ -197,6 +223,68 @@ class _AudioPanelState extends State<AudioPanel> {
     if (mounted) setState(() => _making = null);
   }
 
+  static String _makeLabel(SpeechMake what) => switch (what) { SpeechMake.summary => 'Summarise this recording', SpeechMake.flashcards => 'Make flashcards', SpeechMake.quiz => 'Make a quiz' };
+
+  Future<void> _makeFrom(NoteAudio a, SpeechMake what) async {
+    final make = widget.onMake;
+    if (make == null || _makingFrom != null) return;
+    final cancel = _speechCancel = AiCancel();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() {
+      _makingFrom = a.id;
+      _problem = null;
+    });
+    try {
+      final done = await make(what, a, _title(a), cancel);
+      messenger?.showSnackBar(SnackBar(content: Text.verbatim(done)));
+    } catch (e) {
+      if (mounted && !cancel.cancelled) setState(() => _problem = userMessage(e));
+    }
+    if (mounted) setState(() => _makingFrom = null);
+  }
+
+  /// A line as a selection: its words, and the moment it was said.
+  SelectionReading _reading(NoteAudio a, TranscriptLine line) =>
+      SelectionReading(kind: SelectionKind.transcriptLine, text: line.text, noteId: widget.noteId, audioId: a.id, at: line.startMs);
+
+  /// The shared selection actions of a line (copying only, in a locked note: nothing said there goes to the model or into cards).
+  List<(SharedAction, SelectionItem)> _lineActions(NoteAudio a, TranscriptLine line) {
+    final reading = _reading(a, line);
+    final given = _locked ? null : widget.actions?.call(reading);
+    return sharedItems(reading, SharedHandlers(ask: given?.ask, explain: given?.explain, makeCards: given?.makeCards, link: given?.link, copy: () => _copy(line.text)));
+  }
+
+  List<SelectionItem> _corrections(NoteAudio a, TranscriptLine line) => [
+        SelectionItem(key: const ValueKey('line-correct'), icon: const Icon(Symbols.edit), label: tr('Correct'), onPressed: () => unawaited(_correct(a, line))),
+        if (line.corrected)
+          SelectionItem(key: const ValueKey('line-uncorrect'), icon: const Icon(Symbols.undo), label: tr('Undo the correction'), onPressed: () => unawaited(widget.audio.correctLine(a.noteId, a.id, line, ''))),
+      ];
+
+  /// The menu of a line: the shared selection menu (a sheet on a phone), then the correcting of it.
+  Widget _lineMenu(BuildContext context, NoteAudio a, TranscriptLine line) {
+    final key = ValueKey('line-menu-${a.id}-${line.startMs}');
+    if (MediaQuery.sizeOf(context).width < 600) {
+      return IconButton(
+        key: key,
+        tooltip: tr('Line options'),
+        icon: const Icon(Symbols.more_vert, size: 18),
+        onPressed: () => unawaited(showSelectionSheet(context, title: tr('Said, {time}', {'time': clockText(line.startMs / 1000)}), reading: _reading(a, line), shared: _lineActions(a, line), moreLabel: tr('Correct this line'), own: _corrections(a, line))),
+      );
+    }
+    PopupMenuItem<VoidCallback> entry(SelectionItem i) => PopupMenuItem(key: i.key, value: i.onPressed, child: Text.verbatim(i.label));
+    return PopupMenuButton<VoidCallback>(
+      key: key,
+      tooltip: tr('Line options'),
+      icon: const Icon(Symbols.more_vert, size: 18),
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        for (final (_, i) in _lineActions(a, line)) entry(i),
+        const PopupMenuDivider(),
+        for (final i in _corrections(a, line)) entry(i),
+      ],
+    );
+  }
+
   /// The state of the transcript of [a], what can be done about it and the button that opens it.
   Widget _transcriptHead(BuildContext context, NoteAudio a, bool open) {
     final service = widget.transcription;
@@ -266,6 +354,13 @@ class _AudioPanelState extends State<AudioPanel> {
             ),
         ]),
         if (fraction != null) LinearProgressIndicator(value: fraction),
+        if (_makingFrom == a.id)
+          Row(key: ValueKey('speech-making-${a.id}'), children: [
+            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Making it...')),
+            TextButton(key: ValueKey('speech-stop-${a.id}'), style: TextButton.styleFrom(minimumSize: const Size(44, 44)), onPressed: () => _speechCancel?.cancel(), child: const Text('Stop')),
+          ]),
       ]),
     );
   }
@@ -306,17 +401,7 @@ class _AudioPanelState extends State<AudioPanel> {
             ),
           ),
         ),
-        PopupMenuButton<VoidCallback>(
-          key: ValueKey('line-menu-${a.id}-${line.startMs}'),
-          tooltip: tr('Line options'),
-          icon: const Icon(Symbols.more_vert, size: 18),
-          onSelected: (action) => action(),
-          itemBuilder: (_) => [
-            PopupMenuItem(value: () => _copy(line.text), child: const Text('Copy')),
-            PopupMenuItem(value: () => _correct(a, line), child: const Text('Correct')),
-            if (line.corrected) PopupMenuItem(value: () => widget.audio.correctLine(a.noteId, a.id, line, ''), child: const Text('Undo the correction')),
-          ],
-        ),
+        _lineMenu(context, a, line),
       ]),
     );
   }
@@ -442,6 +527,9 @@ class _AudioPanelState extends State<AudioPanel> {
               PopupMenuItem(key: ValueKey('audio-copy-${a.id}'), value: () => _copy([for (final l in _lines[a.id]!) '${clockText(l.startMs / 1000)} ${l.text}'].join('\n')), child: const Text('Copy the transcript')),
             if (widget.transcription != null && widget.transcription!.canTranscribe && !_locked && (_transcripts[a.id]?.complete ?? false))
               PopupMenuItem(key: ValueKey('audio-again-${a.id}'), value: () => unawaited(widget.transcription!.transcribeNow(a)), child: const Text('Transcribe again')),
+            if (widget.onMake != null && !_locked && _makingFrom == null && a.kind == AudioKind.recording && (_lines[a.id]?.isNotEmpty ?? false))
+              for (final what in SpeechMake.values)
+                if (widget.makes.contains(what)) PopupMenuItem(key: ValueKey('audio-${what.name}-${a.id}'), value: () => unawaited(_makeFrom(a, what)), child: Text(_makeLabel(what))),
             PopupMenuItem(key: ValueKey('audio-delete-${a.id}'), value: () => _delete(a), child: const Text('Delete')),
           ],
         ),

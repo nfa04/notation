@@ -529,7 +529,16 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             onClose: () => Navigator.pop(context),
             flashcards: false,
             title: tr('Ask this course'),
-            made: (_) => ListView(padding: const EdgeInsets.all(8), children: [SourcesMadeList(chat: chat, noteAi: NoteAi(_app.repository, ai))]),
+            made: (_) => ListView(padding: const EdgeInsets.all(8), children: [
+              SourcesMadeList(
+                chat: chat,
+                noteAi: NoteAi(_app.repository, ai),
+                onPlayMoment: (id, audioId, ms) {
+                  Navigator.pop(context);
+                  _openMoment(id, audioId, ms);
+                },
+              )
+            ]),
             invitation: tr('Ask anything about the notes of this course.'),
             suggestions: const [],
             onOpenSource: (id, page, {quote}) {

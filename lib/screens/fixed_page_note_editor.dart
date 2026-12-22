@@ -163,6 +163,7 @@ import 'add_to_note.dart';
 import 'transcript_import.dart';
 import 'generated_panel.dart';
 import '../ai/note_agent.dart';
+import '../ai/spoken_make.dart';
 import '../ai/note_knowledge.dart';
 import '../export/note_markdown.dart';
 import '../ai/note_lookup.dart';
