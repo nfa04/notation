@@ -153,6 +153,8 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
             e = a.end;
           } else if (p <= a.start && q >= a.end) {
             continue; // all of it was replaced or taken out
+          } else if (inserted > 0 && !_keepsWord(old, a, p, q)) {
+            continue; // replaced all but a letter or a full stop that the old text and the new one happen to share
           } else if (p >= a.start && q <= a.end) {
             s = a.start;
             e = a.end + delta;
@@ -193,6 +195,10 @@ class RichInlineTextController extends TextEditingController implements TextBoxT
       _pending.clear();
     }
   }
+
+  /// Whether a whole word of what [a] marks in [old] stays when [p] to [q] is replaced.
+  static bool _keepsWord(String old, TextSpanAttribute a, int p, int q) =>
+      RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(old.substring(a.start, math.min(a.end, old.length))).any((m) => m.end + a.start <= p || m.start + a.start >= q);
 
   /// The attribute of [type] on the character at [offset] (for a caret: the one before it, at a line start the one after it).
   TextSpanAttribute? attributeAt(AttributeType type, int offset) {
