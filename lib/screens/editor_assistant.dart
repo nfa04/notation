@@ -499,7 +499,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     // (an answer of the assistant cites what it named; anything else, the handwriting it takes its words from)
     final answer = _assistant?.messages.where((m) => !m.fromUser && m.text.trim() == text).lastOrNull;
     final cites = await citedPlacesOf(widget.repository, widget.noteId, text, sources: answer?.check?.sources ?? const []);
-    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
+    final others = {for (final c in cites) c.noteId, ...?answer?.drew}..remove(widget.noteId);
+    if (others.isEmpty) {
+      await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
+    } else {
+      // (it may say what is in another note, and has to go into the block of that one if it is locked)
+      final drawn = {...others, widget.noteId}..removeAll([for (final c in cites) c.noteId]);
+      await keepMade(widget.repository, keptKind, kept, [...cites, for (final id in drawn) CitedPlace(id)], noteId: widget.noteId);
+    }
     await _adoptStamp();
     _generatedTick.value++;
     if (!mounted) return;
@@ -929,6 +936,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     if (!(notesScope?.contains(id ?? e.widget.noteId) ?? true)) throw ExtensionError('That note is not one of the sources chosen for this conversation.');
     if (id != null && id != e.widget.noteId) {
       final pages = await e.widget.repository.text.pdfPages(id);
+      if (pages != null) onNoteGiven?.call(id);
       return pages ?? (throw ExtensionError('There is no PDF to read in that note (it is not a PDF note, it is locked, or the app has not read its text yet).'));
     }
     final pages = await e._readPdfPageTexts();

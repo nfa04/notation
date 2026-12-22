@@ -94,19 +94,25 @@ class LearningRepository {
     if (grp.length <= 2 || grp.length > 102) return const {};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
-    // (what was made from several notes of a course)
-    if (grp.startsWith(courseMadePrefix)) return const {'made'};
+    if (isMade(grp)) return const {'made'};
     return const {};
   }
 
   /// The group of what was made from several notes of the course of a folder: `mc:<folderId>`.
   static const courseMadePrefix = 'mc:';
 
+  /// The group of what was made from several notes and is kept with one note: `mn:<noteId>`. It is not a `note_ai` row, because it has to
+  /// go into the encrypted block of any of its notes that is locked, not only of the note it is kept with (see `LockedStudy`).
+  static const noteMadePrefix = 'mn:';
+
+  /// Whether [grp] is a group of what was made from several notes.
+  static bool isMade(String grp) => grp.startsWith(courseMadePrefix) || grp.startsWith(noteMadePrefix);
+
   /// Writes down what the row [id] cites, as its content [data] says it: a question has its note, page and strokes (`anchor`); a made item
   /// of a course lists them under `cites`. Called for every row written, also one that came from another device.
   static Future<void> cite(Database db, DatabaseExecutor on, String id, String grp, String kind, Object? data, {bool removed = false}) async {
     final question = kind == 'question' && grp.startsWith('q:');
-    if (!question && !(kind == 'made' && grp.startsWith(courseMadePrefix))) return;
+    if (!question && !(kind == 'made' && isMade(grp))) return;
     final places = <CitedPlace>[];
     if (!removed && data is Map) {
       final note = data['noteId'], page = data['page'], anchor = data['anchor'];

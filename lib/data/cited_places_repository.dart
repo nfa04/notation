@@ -15,7 +15,7 @@ class CitedPlacesRepository {
 
   CitedPlacesRepository(this._db);
 
-  /// The kinds of made items.
+  /// The kinds of made items ([course]: what was made from several notes, of a course or kept with a note).
   static const ai = 'ai', card = 'card', quiz = 'quiz', course = 'course';
 
   /// The id of a `note_ai` row: the note it is kept with, its kind and its key.
@@ -62,6 +62,16 @@ class CitedPlacesRepository {
   Future<Map<String, List<CitedPlace>>> ofPrefix(String madeKind, String prefix) async {
     final out = <String, List<CitedPlace>>{};
     for (final r in await _db.query('cited_places', where: 'made_kind = ? AND substr(made_id, 1, ?) = ?', whereArgs: [madeKind, prefix.length, prefix], orderBy: 'made_id, note_id, page, anchor')) {
+      final row = _read(r);
+      (out[row.madeId] ??= []).add(row.place);
+    }
+    return out;
+  }
+
+  /// What the flashcards of the deck of [source] cite, by card id.
+  Future<Map<String, List<CitedPlace>>> ofSource(String source) async {
+    final out = <String, List<CitedPlace>>{};
+    for (final r in await _db.rawQuery('SELECT p.* FROM cited_places p JOIN review_cards c ON c.id = p.made_id WHERE p.made_kind = ? AND c.source = ? ORDER BY p.made_id, p.note_id, p.page, p.anchor', [card, source])) {
       final row = _read(r);
       (out[row.madeId] ??= []).add(row.place);
     }

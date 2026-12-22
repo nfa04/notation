@@ -96,8 +96,10 @@ class LearningSync {
           if (data == null) continue;
           if (removed == 0 && closed.isNotEmpty) {
             final content = t['data'] as Map, answers = content['answers'];
-            if (held.contains(id) || closed.contains(content['noteId']) || (grp.startsWith('g:') && LockedStudy.namesNote(content, closed)) || LockedStudy.citesNote(content, closed) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
+            if (held.contains(id) || closed.contains(content['noteId']) || (grp.startsWith('g:') && LockedStudy.namesNote(content, closed)) || LockedStudy.madeFrom(grp, content, closed) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
           }
+          // (what was kept with a note that is deleted for good does not come back)
+          if (removed == 0 && grp.startsWith(LearningRepository.noteMadePrefix) && (await txn.query('sync_tombstones', columns: ['id'], where: "kind = 'note' AND id = ?", whereArgs: [grp.substring(LearningRepository.noteMadePrefix.length)])).isNotEmpty) continue;
           final old = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
           String text(Object? grp, Object? kind, Object? removed, Object? data, Object? at) => jsonEncode([grp, kind, removed, data, at]);
           if (old.isNotEmpty) {

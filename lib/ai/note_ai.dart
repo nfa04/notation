@@ -8,6 +8,7 @@ import '../l10n/language.dart';
 import 'ai_prompt.dart';
 import 'cite_places.dart';
 import '../data/learning_repository.dart';
+import '../data/locked_study.dart';
 import 'ai_service.dart';
 import 'document_index.dart';
 import 'note_knowledge.dart';
@@ -30,19 +31,28 @@ enum NoteAiKind {
   static NoteAiKind? byId(String id) => values.where((k) => k.id == id).firstOrNull;
 }
 
-/// Something made from several notes: its text, when, and the notes it drew on by id with their titles. It is a [row] of a note or the
-/// [item] (the id of a `learning_items` row) of a course.
+/// Something made from several notes: its [kind] (the id of a [NoteAiKind], or of a kept answer), its text, when, and the notes it drew
+/// on by id with their titles. [id] is its row in `learning_items`, in the group of a course or of a note (see [LearningRepository]).
 class SourcesMade {
-  final NoteAiKind kind;
+  final String id;
+  final String kind;
   final String content;
   final DateTime at;
   final Map<String, String> sources;
-  final NoteAiRow? row;
-  final String? item;
-  const SourcesMade(this.kind, this.content, this.at, this.sources, {this.row, this.item});
+  const SourcesMade(this.id, this.kind, this.content, this.at, this.sources);
 
-  String get id => item ?? '${row!.noteId}/${row!.kind}/${row!.key}';
+  String get label => NoteAiKind.byId(kind)?.label ?? 'Kept answer';
 }
+
+/// Keeps [content], made from the notes [cites] names, with the course of folder [course], else with note [noteId].
+Future<void> keepMade(NoteRepository notes, String kind, String content, List<CitedPlace> cites, {String? course, String? noteId, String model = ''}) =>
+    LearningRepository(notes.database).put(course != null ? '${LearningRepository.courseMadePrefix}$course' : '${LearningRepository.noteMadePrefix}${noteId!}', 'made', {
+      'kind': kind,
+      'content': content,
+      'model': model,
+      'at': DateTime.now().millisecondsSinceEpoch,
+      'cites': [for (final c in cites) c.toJson()],
+    });
 
 /// Now, and in any case later than [before]: a newer text must win over the one it was made from, also when another device's clock was ahead.
 DateTime laterThan(DateTime? before) {
@@ -177,47 +187,27 @@ class NoteAi {
     if (stop.cancelled) throw StateError(tr('(stopped)'));
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
     final model = provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id;
-    final now = DateTime.now();
     final cites = <CitedPlace>[];
     for (final id in used) {
       cites.addAll(await citedPlacesOf(_notes, id, text));
     }
-    if (course != null) {
-      await LearningRepository(_notes.database).put('${LearningRepository.courseMadePrefix}$course', 'made', {
-        'kind': kind.id,
-        'content': text,
-        'model': model,
-        'at': now.millisecondsSinceEpoch,
-        'cites': [for (final c in cites) c.toJson()],
-      });
-    } else {
-      await _notes.ai.put(NoteAiRow(noteId: noteId!, kind: kind.id, key: '$fromSourcesKey${now.microsecondsSinceEpoch}', content: text, model: model, createdAt: now, cites: cites));
-    }
+    await keepMade(_notes, kind.id, text, cites, course: course, noteId: noteId, model: model);
   }
 
-  /// What the key of a [NoteAiRow] made from several notes starts with.
-  static const fromSourcesKey = 'from:';
-
   /// What was made from several notes and is kept with the course of folder [course] and with note [noteId], the newest first. One that
-  /// drew on a note that is locked now is not shown: it may say what is in it.
+  /// drew on a note that is put away is not shown: it may say what is in it. (On the device the note was locked on it is not in the
+  /// database at all then, see `LockedStudy`.)
   Future<List<SourcesMade>> madeFromSources({String? course, String? noteId}) async {
-    final open = {for (final n in await _notes.listNotes()) if (!n.locked) n.id: n.title.trim().isEmpty ? 'Untitled' : n.title.trim()};
+    final closed = await LockedStudy.closedNotes(_notes.database);
+    final titles = {for (final n in await _notes.listNotes()) n.id: n.title.trim().isEmpty ? 'Untitled' : n.title.trim()};
+    final learning = LearningRepository(_notes.database);
     final out = <SourcesMade>[];
-    void add(String? kind, String content, DateTime at, List<CitedPlace> cites, {NoteAiRow? row, String? item}) {
-      final k = kind == null ? null : NoteAiKind.byId(kind);
-      if (k == null || cites.any((c) => !open.containsKey(c.noteId))) return;
-      out.add(SourcesMade(k, content, at, {for (final c in cites) c.noteId: open[c.noteId]!}, row: row, item: item));
-    }
-
-    if (course != null) {
-      for (final i in await LearningRepository(_notes.database).list('${LearningRepository.courseMadePrefix}$course', kind: 'made')) {
+    for (final grp in [if (course != null) '${LearningRepository.courseMadePrefix}$course', if (noteId != null) '${LearningRepository.noteMadePrefix}$noteId']) {
+      for (final i in await learning.list(grp, kind: 'made')) {
         final d = i.data;
-        add(d['kind'] as String?, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), CitedPlace.listFrom(d['cites']), item: i.id);
-      }
-    }
-    if (noteId != null) {
-      for (final r in await _notes.ai.of(noteId)) {
-        if (r.key.startsWith(fromSourcesKey)) add(r.kind, r.content, r.createdAt, r.cites, row: r);
+        final kind = d['kind'], cites = CitedPlace.listFrom(d['cites']);
+        if (kind is! String || LockedStudy.citesNote(d, closed)) continue;
+        out.add(SourcesMade(i.id, kind, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), {for (final c in cites) c.noteId: ?titles[c.noteId]}));
       }
     }
     return out..sort((a, b) => b.at.compareTo(a.at));
@@ -225,14 +215,9 @@ class NoteAi {
 
   /// Takes away what [madeFromSources] gave; the answer puts it back.
   Future<Future<void> Function()> removeMade(SourcesMade made) async {
-    final row = made.row, item = made.item;
-    if (row != null) {
-      await _notes.ai.delete(row.noteId, row.kind, row.key);
-      return () => _notes.ai.put(row);
-    }
     final learning = LearningRepository(_notes.database);
-    final was = await learning.get(item!);
-    await learning.remove(item);
+    final was = await learning.get(made.id);
+    await learning.remove(made.id);
     return () async {
       if (was != null) await learning.put(was.grp, was.kind, was.data, id: was.id);
     };

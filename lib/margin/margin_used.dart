@@ -8,6 +8,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../models/canvas_models.dart' show DrawingStroke;
 import '../models/free_transform.dart' show boundsOfPoints;
+import '../screens/add_to_note.dart' show keptKind;
 import 'margin_marks.dart';
 
 /// Something that was made and cites a place of the open note.
@@ -50,11 +51,13 @@ Future<List<UsedIn>> usedInOf(NoteRepository repository, String noteId) async {
         final source = card.single['source'] as String;
         out.add(made('Card', '${card.single['front']}\n\n${card.single['back']}', owner: titles.containsKey(source) ? source : ''));
       case 'quiz' || 'course':
-        final item = await db.query('learning_items', columns: ['data'], where: 'id = ? AND removed = 0', whereArgs: [row.madeId]);
+        final item = await db.query('learning_items', columns: ['grp', 'data'], where: 'id = ? AND removed = 0', whereArgs: [row.madeId]);
         if (item.isEmpty) continue;
         final data = LearningRepository.decodeData(item.single['data']);
         final what = row.madeKind == 'quiz' ? 'Quiz question' : NoteAiKind.byId('${data['kind']}')?.label ?? 'Made';
-        out.add(made(what, '${row.madeKind == 'quiz' ? data['prompt'] ?? '' : data['content'] ?? ''}'));
+        final grp = item.single['grp'] as String;
+        final owner = grp.startsWith(LearningRepository.noteMadePrefix) ? grp.substring(LearningRepository.noteMadePrefix.length) : '';
+        out.add(made(data['kind'] == keptKind ? 'Kept answer' : what, '${row.madeKind == 'quiz' ? data['prompt'] ?? '' : data['content'] ?? ''}', owner: titles.containsKey(owner) ? owner : ''));
     }
   }
   return out;

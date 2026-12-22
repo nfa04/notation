@@ -1105,16 +1105,29 @@ lit up by the find. A long press on the citation, or the button beside it, shows
 (the same correction as in the margin). Words selected in an answer have the actions every selection has.
 
 **What it looks in.** Chips under the panel's tabs name the sources: *This note*, other notes, courses, folders or *All notes*, each switched on or
-off, `+` adds one. The choice is kept with the conversation and limits what the provider is sent, also by the agent's tools; a locked note never
-contributes. With only *This note* on, the note's assistant works as before; with anything else it is the assistant of the notes. An earlier answer
-that drew on a source that is off now is not given along. A course has *Ask this course*. (`lib/ai/chat_scope.dart`)
+off, `+` adds one. The choice is kept with the conversation and limits what the provider is sent; a locked note never contributes. With only
+*This note* on, the note's assistant works as before (its tools may still search the other notes); with anything else it is the assistant of the
+notes. An earlier answer that drew on a source that is off now is not given along. A course has *Ask this course*. (`lib/ai/chat_scope.dart`)
+
+While the sources are a choice (not *This note* alone and not *All notes*), the assistant's tools read, list and file only the chosen notes and
+those it makes. Tools that could name other notes are not offered then: the lists of tasks, reminders, calendar events and study plans (their
+titles carry note titles), and the tools of extensions (which run code of their own and may have kept text of any note). Adding a task, an event or
+a reminder still works. (`lib/ai/scoped_api.dart`: the one place that decides; a new call is refused until it is written down there.)
 
 **Made from several sources.** In the *Made* tab, with other sources chosen, a summary or a study guide can be made from them. It is kept with the
-course when the sources are one course, else with the open note, and lists the notes it drew on. One that drew on a note that is locked is not shown.
+course when the sources are one course, else with the open note, and lists the notes it drew on. A kept answer of the assistant that drew on
+another note is kept the same way.
+
+Such an item may say what is in any of its notes, so it is locked with any of them: locking a source, or the note it is kept with, takes it into
+that note's encrypted block and out of the database. It comes back once none of its notes is locked and put away; with several locked, all have to
+be opened. Taking the lock off the note that holds it while another of its notes is still locked drops it (make it again). It travels by device
+sync and backup (not in a single note's file), and is deleted when the note it is kept with is deleted for good. A device that already had it
+before a lock reached it by sync keeps its copy, hidden, as it does with cards and quizzes. (`learning_items` groups `mc:<folder>` and
+`mn:<note>`, `lib/data/locked_study.dart`)
 
 **From the note to what was made.** Kept answers, summaries, study guides, cards and quiz questions write down where they rest (`cited_places`: note,
 page, stroke ids). The margin's **Used in** mark beside that place lists them and opens one. These rows are part of the made item: they are in note
-files, decks, backups and device sync, are removed with it, and are purged with a locked note. (`lib/data/cited_places_repository.dart`,
+files (for what a note file holds), decks, backups and device sync, are removed with it, and are purged with a locked note. (`lib/data/cited_places_repository.dart`,
 `lib/ai/cite_places.dart`, `lib/margin/margin_used.dart`)
 
 ## The assistant as an agent

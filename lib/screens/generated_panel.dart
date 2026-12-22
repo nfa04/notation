@@ -73,8 +73,7 @@ class _GeneratedPanelState extends State<GeneratedPanel> {
 
   Future<void> _read() async {
     final token = ++_reading;
-    // (what was made from several notes is listed by [GeneratedPanel.top], not as the note's own summary)
-    final rows = [for (final r in await widget.store.of(widget.noteId)) if (!r.key.startsWith(NoteAi.fromSourcesKey)) r];
+    final rows = await widget.store.of(widget.noteId);
     final list = <({NoteAiRow row, bool stale})>[];
     for (final r in rows) {
       var stale = false;
