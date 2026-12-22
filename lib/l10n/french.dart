@@ -1198,6 +1198,7 @@ const frenchTexts = <String, String>{
   'Cherry-picked "{what}"': 'Repris de « {what} »',
   'Changes were reverted': 'Modifications annulées',
   'Reverted "{what}"': '« {what} » annulée',
+  '1 change was put into the note': '1 modification a été mise dans la note',
   '{n} changes were put into the note': '{n} modifications ont été mises dans la note',
   'Cherry-pick "{what}"': 'Reprendre de « {what} »',
   'Revert "{what}"': 'Annuler « {what} »',

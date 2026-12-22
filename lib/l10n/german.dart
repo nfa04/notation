@@ -1276,6 +1276,7 @@ const germanTexts = <String, String>{
   'Cherry-picked "{what}"': 'Aus „{what}“ übernommen',
   'Changes were reverted': 'Änderungen wurden zurückgenommen',
   'Reverted "{what}"': '„{what}“ zurückgenommen',
+  '1 change was put into the note': '1 Änderung wurde in die Notiz übernommen',
   '{n} changes were put into the note': '{n} Änderungen wurden in die Notiz übernommen',
   'Cherry-pick "{what}"': 'Aus „{what}“ übernehmen',
   'Revert "{what}"': '„{what}“ zurücknehmen',

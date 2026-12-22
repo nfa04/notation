@@ -223,7 +223,7 @@ class _ReviewPageState extends State<_ReviewPage> {
       if (conflicts > 0)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text.verbatim(tr('{n} changed on both sides: choose', {'n': conflicts}), key: const ValueKey('review-conflicts'), style: TextStyle(color: scheme.error, fontSize: 13)),
+          child: Text.verbatim(tr('{n} changed on both sides: choose', {'n': conflicts}), key: const ValueKey('review-conflicts'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.error)),
         ),
       Expanded(
         child: ListView.builder(

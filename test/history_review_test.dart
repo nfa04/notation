@@ -58,6 +58,15 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
+    // (every read of a file or the database that opening takes needs its own turn, and how many that is is not ours to know)
+    Future<void> until(Finder finder) async {
+      for (var i = 0; i < 80 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(finder, findsOneWidget, reason: 'on screen: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList()}');
+    }
+
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: HistoryPanel(
@@ -85,11 +94,11 @@ void main() {
     await settle();
     await tester.tap(find.text('Cherry-pick changes...'));
     await settle();
-    expect(find.byKey(const ValueKey('history-review')), findsOneWidget);
-    expect(find.byKey(const ValueKey('review-item-stroke:s2')), findsOneWidget);
+    await until(find.byKey(const ValueKey('review-item-stroke:s2')));
 
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.byKey(const ValueKey('review-apply')));
-    await settle();
+    await until(find.text('1 change was put into the note'));
     await tester.runAsync(() async {
       final note = (await repo.loadNote(id))!;
       expect([for (final s in note.strokes[0]!) s.id], containsAll(['s1', 's2']));

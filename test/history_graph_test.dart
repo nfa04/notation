@@ -56,7 +56,8 @@ void main() {
     final order = newestFirst(parents, {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'm': 6});
     expect(order, ['m', 'e', 'd', 'c', 'b', 'a']);
     final rows = {for (final r in layoutLanes(order, parents)) r.id: r};
-    expect((rows['m']!.lane, rows['m']!.below), (0, [0, 1]));
+    expect(rows['m']!.lane, 0);
+    expect(rows['m']!.below, [0, 1]);
     expect((rows['e']!.lane, rows['d']!.lane), (1, 0));
     expect(rows['b']!.above, hasLength(2));
     expect(foldRuns(order, parents, (id) => id != 'm'), {'d': ['d', 'c']});

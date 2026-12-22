@@ -301,7 +301,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       }
       if (!mounted) return;
       setState(() => _shown = null);
-      _snack(tr('{n} changes were put into the note', {'n': result.ops.length}));
+      _snack(trCount(result.ops.length, '1 change was put into the note', '{n} changes were put into the note'));
     });
   }
 

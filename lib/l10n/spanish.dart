@@ -1198,6 +1198,7 @@ const spanishTexts = <String, String>{
   'Cherry-picked "{what}"': 'Tomado de «{what}»',
   'Changes were reverted': 'Cambios revertidos',
   'Reverted "{what}"': '«{what}» revertida',
+  '1 change was put into the note': 'Se ha puesto 1 cambio en la nota',
   '{n} changes were put into the note': 'Se han puesto {n} cambios en la nota',
   'Cherry-pick "{what}"': 'Tomar de «{what}»',
   'Revert "{what}"': 'Revertir «{what}»',

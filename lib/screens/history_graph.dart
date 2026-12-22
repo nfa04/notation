@@ -70,7 +70,7 @@ class _GraphViewState extends State<_GraphView> {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 13),
           const SizedBox(width: 2),
-          Text.verbatim(text, style: const TextStyle(fontSize: 11)),
+          Text.verbatim(text, style: Theme.of(context).textTheme.labelSmall),
         ]),
       );
 
@@ -141,12 +141,12 @@ class _GraphViewState extends State<_GraphView> {
                     key: ValueKey('graph-${v.id}'),
                     onTap: () => run == null ? widget.panel._show(v, widget.versions) : setState(() => _open.add(v.id)),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text.verbatim(run == null ? versionTitle(v) : tr('{n} automatic versions', {'n': run.length}), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                      Text.verbatim(run == null ? versionTitle(v) : tr('{n} automatic versions', {'n': run.length}), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                       ClipRect(
                         child: Row(children: [
                           for (final b in heads) _chip(b, Symbols.account_tree),
                           for (final t in tags) _chip(t, Symbols.sell),
-                          Flexible(child: Text.verbatim(_when(context, v.at), overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant))),
+                          Flexible(child: Text.verbatim(_when(context, v.at), overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
                         ]),
                       ),
                     ]),

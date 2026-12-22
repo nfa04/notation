@@ -1198,6 +1198,7 @@ const italianTexts = <String, String>{
   'Cherry-picked "{what}"': 'Ripreso da “{what}”',
   'Changes were reverted': 'Modifiche annullate',
   'Reverted "{what}"': '“{what}” annullata',
+  '1 change was put into the note': '1 modifica è stata inserita nella nota',
   '{n} changes were put into the note': '{n} modifiche sono state inserite nella nota',
   'Cherry-pick "{what}"': 'Riprendi da “{what}”',
   'Revert "{what}"': 'Annulla “{what}”',
