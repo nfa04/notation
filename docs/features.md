@@ -1216,6 +1216,27 @@ in the panel, where it can be read, copied, put in the note later or removed. A 
 the other choices as a text box. `lib/screens/add_to_note.dart`,
 `lib/screens/generated_panel.dart`.
 
+## AI text keeps where it came from
+
+Text put into a note by *Add to the note* (the written document, a text box, a page of its own), by the agent or by a program over MCP keeps a
+span that names a record of what it was made from. The span stays through editing, splitting and joining blocks, undo, cut, copy and paste
+within the note, saving, history, live sessions, sync and note files; what is typed before or after it is the person's. Small fixes of the
+agent (a word, a typo) are not marked.
+
+The margin shows an **AI** mark beside it (margin menu and Settings → *The margin* turn it off). It names the sources, and the small numbers
+in the text lead to the cited place. When a cited place has changed, the mark says *Out of date* and offers *Make again*, which replaces only
+that stretch, as one step to take back, and asks first if the person had changed it. *Make it mine* takes the mark off (undo puts it back);
+it is offered in particular when more than half of the text was changed.
+
+**Exports** print nothing of this. The export sheet of a note with such text has *Say in footnotes what the assistant made* (off unless
+chosen): PDF, Word, web page, Markdown, LaTeX, plain text and publishing then carry footnotes. Pictures, SVG and layered files cannot. A locked
+note, or a note somebody else shared, is never named. Locking a note also takes what other records kept of its places.
+
+**Limits.** A live session carries the span but not the record, so a guest sees the mark without sources. A version of the app from before this
+keeps the text, and drops the span when it saves or imports the note; its links in the text do nothing. An infinite canvas has no margin.
+Copying only a part that runs across the edge of a span does not mark the copy. (`lib/ai/origin.dart`, `lib/editor/origin_spans.dart`,
+`lib/margin/margin_ai.dart`, `lib/screens/editor_origin.dart`)
+
 ## Calendar: events, tasks on a calendar, kept events
 
 * **New event** (calendar bar) writes an event to a calendar of the server (CalDAV) or of the phone, if it allows writing.
