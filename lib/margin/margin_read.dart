@@ -225,4 +225,4 @@ class _Link extends StatelessWidget {
 }
 
 /// The icon of a kind (for the settings and the menu).
-IconData marginKindIcon(String kind) => switch (kind) { 'echo' => Symbols.hub, 'recall' => Symbols.psychology, _ => Symbols.text_fields };
+IconData marginKindIcon(String kind) => switch (kind) { 'echo' => Symbols.hub, 'recall' => Symbols.psychology, 'question' => Symbols.question_mark, _ => Symbols.text_fields };

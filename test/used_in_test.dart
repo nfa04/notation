@@ -47,7 +47,7 @@ void main() {
     final inRow = UsedMarks(entries: () => used, blocks: () => [(key: 'b', page: 0, bounds: const Rect.fromLTRB(90, 90, 210, 130), ids: {stroke.id})], strokes: (p) => [stroke], pageCount: () => 1, open: opened.add).marks();
     expect(inRow.single.block, 'b');
 
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => marks.single.body(context, () {})))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) => marks.single.body!(context, () {})))));
     await tester.tap(find.byKey(const ValueKey('margin-used-0')));
     expect(opened.single.content, 'A summary.');
   });

@@ -6191,4 +6191,12 @@ const germanTexts = <String, String>{
   'Used in': 'Verwendet in',
   'What the AI read': 'Was die KI gelesen hat',
   'What was made from what is on the page: answers, summaries, cards and questions': 'Was aus dem Inhalt der Seite entstanden ist: Antworten, Zusammenfassungen, Karten und Fragen',
+  'Question marks': 'Fragezeichen',
+  'A question mark written by hand beside something: tap it to ask about that': 'Ein von Hand neben etwas geschriebenes Fragezeichen: antippen, um danach zu fragen',
+  'Question: ask about what is beside it': 'Frage: nach dem fragen, was daneben steht',
+  'A "?" written beside something asks about it': 'Ein daneben geschriebenes „?“ fragt danach',
+  'Write a question mark beside a block, apart from it: a mark appears in the margin, and a tap on it asks the assistant about what is beside it. The ink stays.': 'Schreibe ein Fragezeichen neben einen Block, mit etwas Abstand: Im Rand erscheint ein Zeichen, und ein Tipp darauf fragt den Assistenten nach dem, was daneben steht. Die Tinte bleibt.',
+  'To ask about it, set up the AI in the settings.': 'Um danach zu fragen, richte die KI in den Einstellungen ein.',
+  'There is nothing beside this question mark to ask about.': 'Neben diesem Fragezeichen steht nichts, wonach man fragen könnte.',
+  'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'Die Schrift daneben wurde nicht gelesen. Installiere in den Einstellungen den Handschriftleser, um nach Handschrift zu fragen.',
 };

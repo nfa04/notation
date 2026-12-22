@@ -72,6 +72,9 @@ class BlockEditor extends StatefulWidget {
   /// The sheets of paper the text is on (null: one long sheet).
   final ({double room, double step})? sheets;
 
+  /// Called after a frame in which the lines were laid out: where one is (see [BlockEditorState.placeOf]) may be another.
+  final VoidCallback? onLaidOut;
+
   /// Takes a picture the keyboard puts in (a sticker, a GIF; see [blockContentTypes]); null: the keyboard is not asked for any.
   final Future<void> Function(KeyboardInsertedContent content)? onContent;
 
@@ -91,6 +94,7 @@ class BlockEditor extends StatefulWidget {
     this.nearby,
     this.sheets,
     this.onContent,
+    this.onLaidOut,
   });
 
   @override
@@ -523,6 +527,28 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
 
   /// How many sheets of paper the text is on, as far as it is known.
   int get sheetCount => _lines.sheetCount;
+
+  /// Where the line of the place [offset] of the text is, down from the top of the text (with the gaps between the sheets), and how tall
+  /// it is: for what stands beside it. Known for every line, built or not (a guess until it was laid out); null: there is no text.
+  ({double top, double height})? placeOf(int offset) {
+    if (_lines.length == 0) return null;
+    final i = _lines.lineAt(offset.clamp(0, _c.text.length));
+    return (top: _lines.topOf(i), height: _lines.lines[i].height);
+  }
+
+  /// The place in the text of the line that is [y] down from the top of the text; null: there is no text.
+  int? offsetAtHeight(double y) => _lines.length == 0 ? null : _lines.blocks[_lines.lineAtY(y)].start;
+
+  bool _laidOutDue = false;
+
+  void _laidOut() {
+    if (_laidOutDue || widget.onLaidOut == null) return;
+    _laidOutDue = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _laidOutDue = false;
+      if (mounted) widget.onLaidOut?.call();
+    });
+  }
 
   /// Puts the caret at [offset] and scrolls so that its line is at the top of the screen (the entries of the table of contents).
   void goTo(int offset) {
@@ -1151,6 +1177,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
                       anchor: () => _anchor,
                       onAbove: _heightAbove,
                       onHeight: _shapeChanged,
+                      onLaidOut: _laidOut,
                       shown: (line) => line >= _first && line <= _last || !_measuring.contains(line),
                       children: _children(),
                     ),

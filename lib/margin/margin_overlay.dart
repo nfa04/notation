@@ -27,13 +27,20 @@ class MarginSnapshot {
   /// Nothing is drawn to the right of this (the page scrollbar is there).
   final double rightLimit;
 
-  const MarginSnapshot({required this.area, required this.scale, required this.pageRect, required this.pages, required this.rightLimit});
+  /// Where a block of the written document is on the screen (null: it cannot be told), and the page the document is on.
+  final Rect? Function(DocBlock block)? blockRect;
+  final int docPage;
+
+  const MarginSnapshot({required this.area, required this.scale, required this.pageRect, required this.pages, required this.rightLimit, this.blockRect, this.docPage = 0});
 }
 
 const double _markSize = 28;
 const double _markGap = 6;
 const double _railWidth = 22;
 const double _popoverWidth = 310;
+
+/// The size of what a finger taps (the rail of a phone).
+const double _touch = 44;
 
 /// The margin: one row of marks beside each block of handwriting (and page marks near the top of a page), in the empty space just
 /// outside the right edge of the page. Where there is no room (a phone, a page zoomed in) it is a thin rail inside the edge of the page
@@ -87,11 +94,12 @@ class _MarginOverlayState extends State<MarginOverlay> {
         if (first != null) {
           final room = snap.rightLimit - (first.right + 10);
           final column = room >= _markSize;
-          final rows = layoutMarginRows(marks, pageRect: snap.pageRect, scale: snap.scale, top: 0, bottom: snap.area.height, minPageY: column ? 52 : 0);
+          final rows = layoutMarginRows(marks,
+              pageRect: snap.pageRect, scale: snap.scale, top: 0, bottom: snap.area.height, minPageY: column ? 52 : (model.canLens ? 74 : 22), gap: column ? 32 : _touch, blockRect: snap.blockRect, docPage: snap.docPage);
           if (column) {
             children.addAll(_column(context, snap, first, room, rows));
           } else {
-            children.addAll(_rail(context, snap, rows));
+            children.addAll(_rail(context, snap, first, rows));
           }
         }
         // (the margin is a place of its own for the Tab key: after the work surface, before the toolbar again)
@@ -227,7 +235,8 @@ class _MarginOverlayState extends State<MarginOverlay> {
           width: _markSize + (m.count > 1 && m.icon != null ? 12 : 0),
           border: border,
           dot: m.dot,
-          onTap: () => setState(() => _open = _open == m.id ? null : m.id),
+          onTap: m.onTap ??
+              (() => setState(() => _open = _open == m.id ? null : m.id)),
           child: m.custom ??
               Row(mainAxisSize: MainAxisSize.min, children: [
                 if (m.icon != null) Icon(m.icon, size: 14, weight: 300, color: color),
@@ -252,7 +261,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
         key: ValueKey('margin-popover-${m.id}'),
         color: scheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: scheme.outlineVariant)),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: m.body(context, _close)),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: m.body!(context, _close)),
       ),
     );
     return [
@@ -266,9 +275,34 @@ class _MarginOverlayState extends State<MarginOverlay> {
 
   // ---- the rail inside the page (a phone, or no room beside the page)
 
-  List<Widget> _rail(BuildContext context, MarginSnapshot snap, List<MarginRow> rows) {
+  List<Widget> _rail(BuildContext context, MarginSnapshot snap, Rect first, List<MarginRow> rows) {
     final scheme = Theme.of(context).colorScheme;
     final out = <Widget>[];
+    // the lens button at the top of the rail, inside the edge of the page like the rail
+    if (widget.model.canLens) {
+      final lensOn = widget.model.prefs.lens;
+      out.add(Positioned(
+        left: math.min(first.right, snap.rightLimit) - _touch - 4,
+        top: 8,
+        width: _touch,
+        height: _touch,
+        child: Semantics(
+          button: true,
+          label: tr(lensOn ? 'Reading lens: on' : 'Reading lens: off'),
+          child: InkWell(
+            key: const ValueKey('margin-lens'),
+            customBorder: const CircleBorder(),
+            onTap: widget.onLens,
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: scheme.surface, shape: BoxShape.circle, border: Border.all(color: lensOn ? scheme.primary : scheme.outlineVariant)),
+                child: SizedBox(width: _markSize, height: _markSize, child: Icon(Symbols.visibility, size: 16, weight: 300, color: lensOn ? scheme.primary : scheme.onSurface)),
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
     final byPage = <int, List<MarginRow>>{};
     for (final r in rows) {
       byPage.putIfAbsent(r.page, () => []).add(r);
@@ -292,17 +326,17 @@ class _MarginOverlayState extends State<MarginOverlay> {
         final color = switch (worst) { MarkTone.quiet => scheme.onSurface, MarkTone.active => scheme.primary, MarkTone.warn => marginWarn };
         final one = row.marks.length == 1 ? row.marks.first : null;
         out.add(Positioned(
-          left: x,
-          top: row.y - 14,
-          width: _railWidth,
-          height: 28,
+          left: x - (_touch - _railWidth) / 2,
+          top: row.y - _touch / 2,
+          width: _touch,
+          height: _touch,
           child: Semantics(
             button: true,
             label: row.marks.map((m) => m.label).join(', '),
             child: InkWell(
               key: ValueKey('margin-rail-row-${row.page}-${row.block}'),
               customBorder: const CircleBorder(),
-              onTap: () => unawaited(_sheet(context, row)),
+              onTap: one?.onTap ?? (() => unawaited(_sheet(context, row))),
               child: Center(
                 child: row.marks.length > 1
                     ? Text('${row.marks.length}', style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color))
@@ -381,7 +415,7 @@ class _MarginSheetState extends State<_MarginSheet> {
   @override
   void initState() {
     super.initState();
-    if (widget.marks.length == 1) _shown = widget.marks.first;
+    if (widget.marks.length == 1 && widget.marks.first.onTap == null) _shown = widget.marks.first;
   }
 
   @override
@@ -401,14 +435,19 @@ class _MarginSheetState extends State<_MarginSheet> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                     if (widget.marks.length > 1)
                       TextButton.icon(onPressed: () => setState(() => _shown = null), icon: const Icon(Symbols.arrow_back, size: 18), label: Text(tr('Back'))),
-                    shown.body(context, () => Navigator.maybePop(context)),
+                    shown.body!(context, () => Navigator.maybePop(context)),
                   ]),
                 )
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   for (final m in widget.marks)
                     InkWell(
                       key: ValueKey('margin-sheet-${m.id}'),
-                      onTap: () => setState(() => _shown = m),
+                      onTap: m.onTap == null
+                          ? () => setState(() => _shown = m)
+                          : () {
+                              Navigator.pop(context);
+                              m.onTap!();
+                            },
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 44),
                         child: Padding(

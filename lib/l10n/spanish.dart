@@ -5709,4 +5709,12 @@ const spanishTexts = <String, String>{
   'Used in': 'Usado en',
   'What the AI read': 'Lo que leyó la IA',
   'What was made from what is on the page: answers, summaries, cards and questions': 'Lo que se hizo a partir del contenido de la página: respuestas, resúmenes, tarjetas y preguntas',
+  'Question marks': 'Signos de interrogación',
+  'A question mark written by hand beside something: tap it to ask about that': 'Un signo de interrogación escrito a mano junto a algo: tócalo para preguntar sobre ello',
+  'Question: ask about what is beside it': 'Pregunta: preguntar sobre lo que está al lado',
+  'A "?" written beside something asks about it': 'Un «?» escrito al lado pregunta sobre ello',
+  'Write a question mark beside a block, apart from it: a mark appears in the margin, and a tap on it asks the assistant about what is beside it. The ink stays.': 'Escribe un signo de interrogación junto a un bloque, separado de él: aparece una marca en el margen y, al tocarla, se pregunta al asistente sobre lo que está al lado. La tinta se queda.',
+  'To ask about it, set up the AI in the settings.': 'Para preguntar sobre ello, configura la IA en los ajustes.',
+  'There is nothing beside this question mark to ask about.': 'No hay nada junto a este signo de interrogación sobre lo que preguntar.',
+  'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'La escritura de al lado no se ha leído. Instala el lector de escritura a mano en los ajustes para preguntar sobre escritura.',
 };

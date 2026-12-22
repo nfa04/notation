@@ -445,7 +445,16 @@ same*). **Recall** is a dot in three shades per page that has cards or quiz answ
 made from the block or page (see *Sources, in both directions*). The **Lens** button at
 the top of the column draws every reading as small grey text under its ink (unsure words dotted orange). The view controls (top left) have a
 Margin menu: show the margin, the lens, *Quiet margin* (only marks that need a look). Settings → *The margin* turns each kind off. Kept per
-device. Not on the infinite canvas or in the written document. Later phases add marks through `MarginRegistry`.
+device. Not on the infinite canvas. In the rail of a phone the lens button is a 44 dp round button at its top, and a row takes a finger (44 dp).
+**The written document** has the same margin beside its blocks, in the page view and in a phone's text view: a mark can be anchored to a block
+(`DocBlock`: the block's ` ^id` anchor, or a place in the text) and stands at its first line wherever the document is scrolled or edited.
+Later phases add marks through `MarginRegistry`.
+**Question marks** (off until turned on: Settings → *Pen and fingers* → *A "?" written beside something asks about it*). A "?" written by hand
+beside something, apart from other writing (the "?" that ends a sentence is not one), becomes a *?* mark; the ink stays. A tap opens the assistant
+with what is beside it quoted: the nearest handwriting, text box, block of the written document or paragraph of the PDF; without an assistant or
+without a reading of the handwriting it says what is missing. Nothing is stored: the marks are found in the strokes (`lib/ink/question_mark.dart`),
+so they go when the ink is erased or undone and show on every device that has it, with no model installed. A "?" drawn while *typing* the written
+document with a pen is taken by the pen gestures or the system's handwriting as before: it leaves no ink, so it is no mark.
 A correction carries the time it was made (`ink_text.corrected_at`, `ca` in the note file): of two corrections of the same strokes on two
 devices the later wins, and any correction beats a machine reading. In a live session a guest's correction goes to the host (`inkfix`), which
 keeps it and passes it on with its readings. (`lib/margin/`, `lib/screens/editor_margin.dart`, `lib/screens/margin_settings.dart`.)
