@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:ui';
+import 'package:notation_content/ui_types.dart';
 
 import 'package:crypto/crypto.dart';
 
@@ -93,10 +93,12 @@ Map<String, InkLook> inkLooksFromJson(Object? json) {
   try {
     final raw = json is String ? (json.isEmpty ? null : jsonDecode(json)) : json;
     if (raw is! List) return {};
-    return {
-      for (final j in raw.take(5000))
-        if (InkLook.fromJson(j) case final look?) look.id: look,
-    };
+    final out = <String, InkLook>{};
+    for (final j in raw.take(5000)) {
+      final look = InkLook.fromJson(j);
+      if (look != null) out[look.id] = look;
+    }
+    return out;
   } catch (_) {
     return {};
   }
