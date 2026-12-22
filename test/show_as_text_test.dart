@@ -233,6 +233,13 @@ void main() {
       final note = decodeNoteFile(merged.bytes).note;
       expect(note.inkLooks.values.single.text, 'edited here');
       expect(note.title, 'renamed by an older app');
+
+      // (put in without a merge, as when nothing was changed here: the look stays; a backup put back on purpose is taken as it is)
+      await files.importBytes(edited, id: id);
+      await files.restoreInto(id, olderApp);
+      expect((await repo.loadNote(id))!.inkLooks.values.single.text, 'edited here');
+      await files.restoreDeliberately(id, olderApp);
+      expect((await repo.loadNote(id))!.inkLooks, isEmpty);
     });
 
     test('a live session passes a look on, both ways', () {

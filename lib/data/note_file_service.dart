@@ -317,7 +317,9 @@ class NoteFileService {
       nativePages: Set.of(note.nativePages),
       documentPage: note.documentPage,
       formValues: note.formValues,
-      inkLooks: note.inkLooks,
+      // (a look is never taken out of a note, only switched off: one that is here and not in a file the sync puts in was dropped by an
+      // app too old to know looks, and stays)
+      inkLooks: {if (!deliberate) ...?previous?.inkLooks, ...note.inkLooks},
       layers: note.layers,
       marginLeft: note.marginLeft,
       marginRight: note.marginRight,

@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/knowledge_repository.dart' show SavedGraph;
 import '../data/brush_library.dart';
+import '../data/note_data.dart' show inkLooksFromJson;
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
@@ -1266,7 +1267,8 @@ class SyncLibrary {
       }
       // what was written here of what the AI made, and the other's note does not have: it stays (see [NoteFileService.restoreInto]), and the
       // note gets a version of its own that grew from the other's, so that the other device takes it in turn
-      if (existing.isNotEmpty && hereVersion != 0 && identical(content, bytes) && await _aiAhead(info.id, content, since: agreed)) {
+      // (the same for handwriting shown as text, which a note that came through an older app no longer says anything about)
+      if (existing.isNotEmpty && hereVersion != 0 && identical(content, bytes) && (await _aiAhead(info.id, content, since: agreed) || await _looksAhead(info.id, content))) {
         version = Hlc.tick(Hlc.receive(hereVersion!, info.version));
         ancestors = _bounded([info.version, hereVersion, ...ancestors]);
       }
@@ -1333,6 +1335,15 @@ class SyncLibrary {
       final at = r.createdAt.millisecondsSinceEpoch, other = theirs[(r.kind, r.key)];
       return other != null ? at > other : r.userMade && at > since;
     });
+  }
+
+  /// Whether the note here has handwriting shown as text that the note file [bytes] of another device does not speak of at all.
+  Future<bool> _looksAhead(String id, Uint8List bytes) async {
+    final rows = await _db.query('notes', columns: ['ink_looks'], where: 'id = ?', whereArgs: [id]);
+    final mine = inkLooksFromJson(rows.firstOrNull?['ink_looks'] as String?);
+    if (mine.isEmpty) return false;
+    final theirs = decodeNoteFile(bytes).note.inkLooks;
+    return mine.keys.any((k) => !theirs.containsKey(k));
   }
 
   /// Takes in the sealed lock of a note ([bytes], see [SealedLock]) as the note's state here: the note is locked, its content out of the

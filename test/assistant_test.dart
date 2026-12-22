@@ -589,6 +589,11 @@ void main() {
     expect(find.byKey(const ValueKey('assistant-cite-1-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('assistant-cite-ink-1-0')), findsNothing); // (one chip for the page: the first statement decides)
     await tester.tap(find.byKey(const ValueKey('assistant-cite-1-0')));
+    // (the database is asked first whether the passage is handwriting: that needs real time)
+    for (var k = 0; k < 6; k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect((tester.widget<TextField>(find.byKey(const ValueKey('find-field')))).controller!.text, contains(r'Entropy\s+never'));
     expect(find.byKey(const ValueKey('assistant-panel')), findsOneWidget);
