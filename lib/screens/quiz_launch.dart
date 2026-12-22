@@ -44,11 +44,12 @@ Future<void> pushQuizRunner(BuildContext context,
         DateTime Function()? clock,
         SavedQuiz? unsaved,
         bool startAtOnce = false,
+        Set<String> noCards = const {},
         VoidCallback? onFinished}) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => QuizRunnerScreen(
-            quizzes: quizzes, quizId: quizId, cards: cards, mastery: mastery, noteTitles: noteTitles, marker: marker, clock: clock, unsaved: unsaved, startAtOnce: startAtOnce, onFinished: onFinished),
+            quizzes: quizzes, quizId: quizId, cards: cards, mastery: mastery, noteTitles: noteTitles, marker: marker, clock: clock, unsaved: unsaved, startAtOnce: startAtOnce, noCards: noCards, onFinished: onFinished),
       ),
     );
 

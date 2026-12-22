@@ -55,10 +55,9 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         noteId: widget.noteId,
         pageCount: () => _pageCount,
         index: () => widget.mastery?.index,
-        practise: widget.cards == null || widget.mastery == null
-            ? null
-            : (page) => unawaited(practisePlaces(context, places: [Place(widget.noteId, page)], index: widget.mastery!.index, cards: widget.cards!)),
+        practise: widget.cards == null ? null : (page) => unawaited(_practisePage(page)),
       ))
+      ..register(CardOfferMarks(offered: _offeredCards, choose: () => unawaited(_chooseCards(_offeredCards())), putAway: () => unawaited(_putAwayCards(_offeredCards()))))
       ..register(UsedMarks(
         entries: () => _usedIn,
         blocks: () => [for (final r in _ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
@@ -96,6 +95,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
 
   void _disposeMargin() {
     _marginPrefsSub?.cancel();
+    _noteCardsSub?.cancel();
     for (final s in _usedSubs) {
       s.cancel();
     }

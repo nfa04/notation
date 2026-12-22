@@ -36,6 +36,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     final marks = await audio.marksOf(widget.noteId);
     if (!mounted) return;
     setState(() => _audio.marks = marks); // (the lit lines are worked out again from them)
+    if (marks.isNotEmpty) _margin.refreshSoon(); // (a lecture note: the margin may offer cards)
   }
 
   /// Which recording the file [path] is (null: not one of this note's).
@@ -173,6 +174,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     final saved = await _finishLecture();
     if (!mounted) return;
     setState(() => _lecture = null);
+    _margin.refreshSoon();
     if (saved == null) {
       messenger.showSnackBar(SnackBar(content: Text(tr('Nothing was recorded'))));
     } else {

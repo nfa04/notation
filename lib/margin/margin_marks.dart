@@ -27,6 +27,7 @@ const marginKinds = <MarginKind>[
   MarginKind('used', 'Used in', 'What was made from what is on the page: answers, summaries, cards and questions'),
   MarginKind('ai', 'AI', 'Text made with the assistant, with what it was made from'),
   MarginKind('question', 'Question marks', 'A question mark written by hand beside something: tap it to ask about that'),
+  MarginKind('cards', 'Cards to make', 'Definitions and formulas of a lecture note that look worth a card'),
 ];
 
 /// How a mark looks: quiet (the ink), active (the accent: something the person can act on or has chosen) or a warning (orange: unsure
@@ -140,6 +141,21 @@ class LensItem {
   const LensItem({required this.page, required this.bounds, required this.text, this.unsure = const {}});
 }
 
+/// The band at the edge of a page that says how well the weakest thing on it is remembered: [level] 0 weak, 1 fair, 2 strong.
+class PageBand {
+  final int page, level;
+
+  /// What it says to a screen reader.
+  final String label;
+
+  const PageBand({required this.page, required this.level, required this.label});
+}
+
+/// A provider that also has bands at the edges of pages (see [MarginPrefs.band]).
+abstract class BandProvider {
+  List<PageBand> bands();
+}
+
 /// Something that puts marks in the margin. Registered with [MarginRegistry]; asked again whenever the margin is refreshed (not on each
 /// scroll or stroke), so it has to be cheap.
 abstract class MarginProvider {
@@ -172,6 +188,16 @@ class MarginRegistry {
               if (!prefs.quiet || m.attention) m,
       ];
 
+  /// The bands at the page edges, when the person turned them on; the quiet preset keeps the weak ones.
+  List<PageBand> bands(MarginPrefs prefs) => [
+        if (prefs.band)
+          for (final p in _providers)
+            if (prefs.shows(p.kind))
+              if (p case final BandProvider with_)
+                for (final b in with_.bands())
+                  if (!prefs.quiet || b.level == 0) b,
+      ];
+
   /// Whether the lens has anything to draw (of the kinds that are on).
   bool canLens(MarginPrefs prefs) => _providers.any((p) => prefs.shows(p.kind) && p.hasLens);
 
@@ -188,6 +214,7 @@ class MarginModel extends ChangeNotifier {
   MarginPrefs _prefs;
   List<MarginMark> _marks = const [];
   List<LensItem> _lens = const [];
+  List<PageBand> _bands = const [];
   bool _canLens = false;
   String _look = '';
   Timer? _timer;
@@ -198,6 +225,7 @@ class MarginModel extends ChangeNotifier {
   MarginPrefs get prefs => _prefs;
   List<MarginMark> get marks => _marks;
   List<LensItem> get lens => _lens;
+  List<PageBand> get bands => _bands;
 
   /// Whether the lens has anything to draw: its button is shown only then.
   bool get canLens => _canLens;
@@ -219,9 +247,10 @@ class MarginModel extends ChangeNotifier {
     if (_disposed) return;
     _timer?.cancel();
     if (_prefs.hidden) {
-      if (_marks.isEmpty && _lens.isEmpty) return;
+      if (_marks.isEmpty && _lens.isEmpty && _bands.isEmpty) return;
       _marks = const [];
       _lens = const [];
+      _bands = const [];
       _canLens = false;
       _look = '';
       notifyListeners();
@@ -230,9 +259,11 @@ class MarginModel extends ChangeNotifier {
     final marks = registry.collect(_prefs);
     final lens = _prefs.lens ? registry.lens(_prefs) : const <LensItem>[];
     final canLens = registry.canLens(_prefs);
-    final look = '$canLens${marks.map((m) => m.look).join('\n')}\u0001${lens.map((l) => '${l.page}${l.bounds}${l.text}${l.unsure.join(' ')}').join('\n')}';
+    final bands = registry.bands(_prefs);
+    final look = '$canLens${bands.map((b) => '${b.page}:${b.label}').join()}\u0002${marks.map((m) => m.look).join('\n')}\u0001${lens.map((l) => '${l.page}${l.bounds}${l.text}${l.unsure.join(' ')}').join('\n')}';
     _marks = marks;
     _lens = lens;
+    _bands = bands;
     _canLens = canLens;
     if (look == _look) return;
     _look = look;

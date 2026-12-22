@@ -245,6 +245,7 @@ void main() {
     });
 
     test('the choice is kept as one setting, and an unreadable one is the standard', () {
+      expect([for (final k in marginKinds) k.id], containsAll(['ai', 'cards']));
       const p = MarginPrefs(hidden: true, lens: true, quiet: true, off: {'echo', 'recall'});
       expect(MarginPrefs.parse(p.encode()), p);
       expect(MarginPrefs.parse(null), MarginPrefs.standard);

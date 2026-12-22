@@ -64,6 +64,14 @@ class _MarginSettingsState extends State<MarginSettings> {
           value: !_prefs.off.contains(k.id),
           onChanged: _prefs.hidden ? null : (v) => _save(_prefs.withKind(k.id, v)),
         ),
+      SwitchListTile.adaptive(
+        key: const ValueKey('margin-setting-band'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Recall band on the page edge'),
+        subtitle: const Text('A line at the left of each page for the weakest thing on it: short dashes when weak, long dashes when fair, unbroken when strong'),
+        value: _prefs.band,
+        onChanged: _prefs.hidden || _prefs.off.contains('recall') ? null : (v) => _save(_prefs.copyWith(band: v)),
+      ),
     ]);
   }
 }
