@@ -38,7 +38,10 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
   }
 
   /// A reader of notes that takes the open one from memory.
-  OriginReader _originReader() => OriginReader(widget.repository, open: (id) => id == widget.noteId && _loaded ? _liveNote() : null);
+  OriginReader _originReader() {
+    final noteId = widget.noteId;
+    return OriginReader(widget.repository, open: (id) => mounted && id == noteId && _loaded ? _liveNote() : null);
+  }
 
   void _disposeOrigin() {
     _originTimer?.cancel();
@@ -304,23 +307,25 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
   }
 
   Future<void> _writeAgainOrigin(OriginRecord was, String id, String text) async {
+    // (as in _keepPlaced: closing the note does not lose the record)
+    final repository = widget.repository, noteId = widget.noteId, reader = _originReader();
     await _saveNow();
     final sources = <OriginSource>[];
     final cites = <CitedPlace>[];
-    final reader = _originReader();
     for (final s in was.sources) {
-      final of = s.note == null ? null : (s.note!.isEmpty ? widget.noteId : s.note!);
+      final of = s.note == null ? null : (s.note!.isEmpty ? noteId : s.note!);
       if (of == null) {
         sources.add(s);
         continue;
       }
-      final digest = await placeDigest(widget.repository, of, s.page, s.anchor, reader: reader);
+      final digest = await placeDigest(repository, of, s.page, s.anchor, reader: reader);
       sources.add(OriginSource(s.n, s.note, page: s.page, anchor: s.anchor, quote: s.quote, digest: digest));
       cites.add(CitedPlace(of, page: s.page, anchor: s.anchor));
     }
     await reader.dispose();
     final record = OriginRecord(id: id, at: DateTime.now(), from: was.from, ask: was.ask, textHash: originTextHash(text), words: originWords(text), sources: sources);
-    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: NoteAiRow.originKind, key: id, content: record.content, createdAt: record.at, cites: cites));
+    await repository.keepAi(NoteAiRow(noteId: noteId, kind: NoteAiRow.originKind, key: id, content: record.content, createdAt: record.at, cites: cites));
+    if (!mounted) return;
     await _adoptStamp();
     _originAsked.add(id);
     await _loadOrigins();
@@ -345,10 +350,12 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
   Future<void> _keepPlaced(_Placing placing, String placed, RichInlineTextController into) async {
     _flushMeta();
     final mark = _undoStack.mark; // (the text is the step before this)
+    // (the record is kept also when the note is closed meanwhile: its text is saved with the mark)
+    final repository = widget.repository, noteId = widget.noteId, reader = _originReader();
     await _saveNow();
-    final reader = _originReader();
-    final row = await originRow(widget.repository, widget.noteId, placing.id, placed, raw: placing.raw, cited: placing.cited, ask: placing.ask, others: placing.others, model: placing.model, reader: reader);
+    final row = await originRow(repository, noteId, placing.id, placed, raw: placing.raw, cited: placing.cited, ask: placing.ask, others: placing.others, model: placing.model, reader: reader);
     await reader.dispose();
+    if (row != null) await repository.keepAi(row);
     if (!mounted) return;
     if (row == null) {
       into.attributes.removeWhere((a) => a.type == AttributeType.origin && a.value == placing.id);
@@ -357,7 +364,6 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
       _undoStack.joinSince(mark - 1);
       return;
     }
-    await widget.repository.keepAi(row);
     await _adoptStamp();
     _originAsked.add(placing.id);
     await _loadOrigins();
@@ -376,9 +382,10 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     _recordMeta();
     _scheduleSave();
     _undoStack.joinSince(mark);
+    final repository = widget.repository, noteId = widget.noteId, model = widget.ai?.provider?.id ?? '';
     unawaited(() async {
       await _saveNow();
-      await keepAgentOrigin(widget.repository, widget.noteId, id, said, model: widget.ai?.provider?.id ?? '');
+      await keepAgentOrigin(repository, noteId, id, said, model: model);
       if (!mounted) return;
       await _adoptStamp();
       _originAsked.add(id);
