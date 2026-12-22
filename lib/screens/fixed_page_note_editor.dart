@@ -148,6 +148,7 @@ import '../data/note_file_service.dart';
 import '../data/brush_library.dart';
 import 'brush_designer.dart';
 import '../data/note_repository.dart';
+import '../data/repo_changes.dart';
 import '../extensions/draw_result.dart';
 import '../extensions/extension_host.dart';
 import '../extensions/library_api.dart';
@@ -2312,6 +2313,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Timer? _originTimer;
   // ignore: cancel_subscriptions
   StreamSubscription<String>? _originSaves; // (cancelled in _disposeOrigin)
+  // ignore: cancel_subscriptions
+  StreamSubscription<RepoChange>? _originLocks; // (the same)
   late final OriginMemory _originMemory = OriginMemory(_originTexts);
 
   /// For what adds its own marks to the margin (see [DocBlock]), in the tests.

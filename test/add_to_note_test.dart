@@ -79,6 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added to the written document'), findsOneWidget);
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\nGreece had city-states.\n');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('what is added keeps a span and a record of where it came from, over the save', (tester) async {
@@ -96,6 +97,7 @@ void main() {
       expect(n.documentText.substring(run.start, run.end), 'Greece had city-states.');
       expect((await repo.ai.of(id, kind: NoteAiRow.originKind)).single.key, run.id);
     });
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('"a page of its own" is a page break and then the text; on an empty note there is no page to break from', (tester) async {
@@ -108,6 +110,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added on a page of its own'), findsOneWidget);
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\n\\pagebreak\n\nGreece had city-states.\n');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('on a note with no written text yet, the page target just writes the text', (tester) async {
@@ -120,6 +123,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), 'Greece had city-states.\n');
     expect(find.text('Added to the written document'), findsOneWidget, reason: 'no page break was needed: it is the first page');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('adding to the document is one step of the note\'s undo', (tester) async {
@@ -134,6 +138,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('undo-any')));
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('the Summary sheet puts the text in the document under its name', (tester) async {
@@ -162,6 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\n\\pagebreak\n\n## Summary\n\nGreece had city-states.\n');
     expect(find.byKey(const ValueKey('note-ai-text')), findsNothing, reason: 'the sheet closed');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('the Generated panel stays beside the page, shows what was made and puts it in the note', (tester) async {
@@ -194,6 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('generated-panel')), findsOneWidget, reason: 'the panel stays open');
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\n## Study guide\n\n- Key term: polis\n');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('keeping an answer with the note leaves the pages and the written document alone, and the panel has it', (tester) async {

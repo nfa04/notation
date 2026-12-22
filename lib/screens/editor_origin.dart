@@ -17,6 +17,11 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
       _originDue.add(id);
       _originWait();
     });
+    // (a source that is locked is no longer named; locking is no save)
+    _originLocks = RepoChanges.shared.stream.listen((c) {
+      if (c.kind != RepoKind.note || !_originShown || !_originRecords.values.any((r) => r.sources.any((s) => c.ids.contains(s.note)))) return;
+      unawaited(_loadOrigins());
+    });
   }
 
   String? _sourceNote(OriginSource s) => s.note == '' ? widget.noteId : s.note;
@@ -38,6 +43,7 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
   void _disposeOrigin() {
     _originTimer?.cancel();
     _originSaves?.cancel();
+    _originLocks?.cancel();
   }
 
   Iterable<({String text, List<TextSpanAttribute> attributes})> _originTexts() => [

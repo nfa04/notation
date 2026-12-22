@@ -75,6 +75,10 @@ extension _EditorMargin on _FixedPageNoteEditorState {
     for (final changes in [widget.repository.cited.changes, LearningRepository(widget.repository.database).changes, ?widget.cards?.changes]) {
       _usedSubs.add(changes.listen((_) => unawaited(_loadUsedIn())));
     }
+    // (a note that is locked is no longer named)
+    _usedSubs.add(RepoChanges.shared.stream.listen((c) {
+      if (c.kind == RepoKind.note && _usedIn.any((u) => c.ids.contains(u.owner))) unawaited(_loadUsedIn());
+    }));
     unawaited(_loadUsedIn());
     if (widget.audio case final audio?) _usedSubs.add(audio.changes.listen((_) => unawaited(_loadSaid())));
     widget.stylus?.addListener(_margin.refreshSoon);
