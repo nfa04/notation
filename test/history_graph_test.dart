@@ -153,6 +153,27 @@ void main() {
       expect(await history.stashes(id), isEmpty);
     });
 
+    test('what is deleted leaves a marker, and its name can be given again', () async {
+      final a = await commit('a');
+      await history.addTag(a, 'mark');
+      await history.removeTag(id, 'mark');
+      expect(await history.tags(id), isEmpty);
+      var row = (await db.query('note_refs', where: "name = 'mark'")).single;
+      expect(row['deleted'], 1);
+      final gone = row['hlc'] as int;
+      await history.addTag(a, 'mark');
+      row = (await db.query('note_refs', where: "name = 'mark'")).single;
+      expect((row['deleted'], (row['hlc'] as int) > gone), (0, true));
+
+      await history.createBranch(id, 'idea');
+      await history.switchTo(id, 'main');
+      await history.deleteBranch(id, 'idea');
+      expect((await history.branches(id)).map((b) => b.name), ['main']);
+      expect((await db.query('note_branches', where: "name = 'idea'")).single['deleted'], 1);
+      await history.createBranch(id, 'idea');
+      expect((await history.branches(id)).map((b) => b.name), ['main', 'idea']);
+    });
+
     test('versions from before the graph get what they were made from, and their names', () async {
       final a = await commit('a');
       await history.createBranch(id, 'idea');

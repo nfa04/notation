@@ -17,12 +17,14 @@ import '../collab/replica.dart';
 import '../data/note_data.dart';
 import '../data/note_pdfs.dart';
 import '../data/file_digest.dart';
+import '../devicesync/hlc.dart';
 import '../data/lock_repository.dart' show LockRepository;
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/safe_zip.dart';
 import '../l10n/language.dart';
+import '../util/whole_number.dart';
 import 'version_diff.dart' show matchLines;
 
 /// Why a version was made.
@@ -434,9 +436,10 @@ class NoteHistory extends ChangeNotifier {
 
   /// Puts [branch] at the version [id] (the main line gets its row the first time).
   Future<void> _setHead(String noteId, String branch, String id) async {
-    final changed = await _db.update('note_branches', {'head': id}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, branch]);
+    final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, branch]));
+    final changed = await _db.update('note_branches', {'head': id, 'hlc': hlc}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, branch]);
     if (changed == 0) {
-      await _db.insert('note_branches', {'note_id': noteId, 'name': branch, 'created_at': 0, 'active': 0, 'head': id});
+      await _db.insert('note_branches', {'note_id': noteId, 'name': branch, 'created_at': 0, 'active': 0, 'head': id, 'hlc': hlc});
     }
   }
 
@@ -458,7 +461,10 @@ class NoteHistory extends ChangeNotifier {
     if (base == null) throw StateError('This note cannot have branches (it is encrypted, or gone)');
     if (from != null) await _checkPdfPages(noteId, from);
     final created = _now();
-    await _db.insert('note_branches', {'note_id': noteId, 'name': clean, 'base': base.id, 'head': base.id, 'created_at': created.millisecondsSinceEpoch, 'active': 0});
+    // (the name of a branch that was deleted is free again: the marker that it was gives way)
+    final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, clean]));
+    await _db.insert('note_branches', {'note_id': noteId, 'name': clean, 'base': base.id, 'head': base.id, 'created_at': created.millisecondsSinceEpoch, 'active': 0, 'hlc': hlc},
+        conflictAlgorithm: ConflictAlgorithm.replace);
     await _activate(noteId, clean);
     notifyListeners();
     return NoteBranch(clean, base.id, created, true);
@@ -483,14 +489,30 @@ class NoteHistory extends ChangeNotifier {
     if (await activeBranch(noteId) == name) throw StateError('The note is on this branch: switch to another one first');
     final versions = await list(noteId, branch: name);
     final ids = {for (final v in versions) v.id};
-    final dependent = await _db.query('note_branches', where: 'note_id = ? AND name <> ?', whereArgs: [noteId, name]);
+    final dependent = await _db.query('note_branches', where: 'note_id = ? AND name <> ? AND deleted = 0', whereArgs: [noteId, name]);
     if (dependent.any((r) => ids.contains(r['base']))) throw StateError('Another branch began from a version of this one');
     // (what a tag or a stash names stays)
     final named = await _namedVersions(noteId);
     await _remove([for (final v in versions) if (!named.contains(v.id)) v]);
-    await _db.delete('note_branches', where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+    await _markDeleted('note_branches', 'note_id = ? AND name = ?', [noteId, name]);
     await _oneAtATime(_collect);
     notifyListeners();
+  }
+
+  Future<int?> _clockOf(String table, String where, List<Object?> args) async {
+    final rows = await _db.query(table, columns: ['hlc'], where: where, whereArgs: args, limit: 1);
+    final at = rows.isEmpty ? null : rows.single['hlc'];
+    return at == null ? null : wholeNumber(at);
+  }
+
+  /// Deletes branches, tags or stashes by leaving a marker that they are gone: a row that was simply taken out would be sent back by a
+  /// device that still has it.
+  Future<void> _markDeleted(String table, String where, List<Object?> args) async {
+    final key = table == 'note_refs' ? ['note_id', 'kind', 'name'] : ['note_id', 'name'];
+    for (final r in await _db.query(table, where: '$where AND deleted = 0', whereArgs: args)) {
+      await _db.update(table, {'deleted': 1, 'hlc': Hlc.tick(r['hlc'] == null ? null : wholeNumber(r['hlc']))},
+          where: [for (final k in key) '$k = ?'].join(' AND '), whereArgs: [for (final k in key) r[k]]);
+    }
   }
 
   Future<Set<String>> _namedVersions(String noteId) async => {
@@ -618,7 +640,7 @@ class NoteHistory extends ChangeNotifier {
   }
 
   Future<void> removeTag(String noteId, String name) async {
-    await _db.delete('note_refs', where: "note_id = ? AND kind = 'tag' AND name = ?", whereArgs: [noteId, name]);
+    await _markDeleted('note_refs', "note_id = ? AND kind = 'tag' AND name = ?", [noteId, name]);
     notifyListeners();
   }
 
@@ -626,14 +648,16 @@ class NoteHistory extends ChangeNotifier {
   Future<String> _freeName(String noteId, String kind, String name) async {
     final clean = name.trim();
     if (clean.isEmpty) throw StateError(tr('A name is needed.'));
-    final there = await _db.query('note_refs', columns: ['name'], where: 'note_id = ? AND kind = ? AND name = ?', whereArgs: [noteId, kind, clean]);
+    final there = await _db.query('note_refs', columns: ['name'], where: 'note_id = ? AND kind = ? AND name = ? AND deleted = 0', whereArgs: [noteId, kind, clean]);
     if (there.isNotEmpty) throw StateError(tr('"{name}" is taken already.', {'name': clean}));
     return clean;
   }
 
   Future<void> _addRef(String noteId, String kind, String name, String target) async {
     final clean = await _freeName(noteId, kind, name);
-    await _db.insert('note_refs', {'note_id': noteId, 'kind': kind, 'name': clean, 'target': target, 'created_at': _now().millisecondsSinceEpoch});
+    final hlc = Hlc.tick(await _clockOf('note_refs', 'note_id = ? AND kind = ? AND name = ?', [noteId, kind, clean]));
+    await _db.insert('note_refs', {'note_id': noteId, 'kind': kind, 'name': clean, 'target': target, 'created_at': _now().millisecondsSinceEpoch, 'hlc': hlc},
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// What was set aside, newest first.
@@ -663,8 +687,8 @@ class NoteHistory extends ChangeNotifier {
   }
 
   Future<void> dropStash(String noteId, String name) async {
-    final rows = await _db.query('note_refs', columns: ['target'], where: "note_id = ? AND kind = 'stash' AND name = ?", whereArgs: [noteId, name]);
-    await _db.delete('note_refs', where: "note_id = ? AND kind = 'stash' AND name = ?", whereArgs: [noteId, name]);
+    final rows = await _db.query('note_refs', columns: ['target'], where: "note_id = ? AND kind = 'stash' AND name = ? AND deleted = 0", whereArgs: [noteId, name]);
+    await _markDeleted('note_refs', "note_id = ? AND kind = 'stash' AND name = ?", [noteId, name]);
     final version = rows.isEmpty ? null : await _byId(rows.single['target'] as String);
     if (version != null) {
       await delete(version);
@@ -999,7 +1023,7 @@ class NoteHistory extends ChangeNotifier {
   Future<void> rename(NoteVersion version, String label) => keep(version, label);
 
   Future<void> delete(NoteVersion version) async {
-    await _db.delete('note_refs', where: 'note_id = ? AND target = ?', whereArgs: [version.noteId, version.id]);
+    await _markDeleted('note_refs', 'note_id = ? AND target = ?', [version.noteId, version.id]);
     await _remove([version]);
     await _oneAtATime(_collect);
     notifyListeners();
