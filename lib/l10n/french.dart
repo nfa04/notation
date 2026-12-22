@@ -5777,7 +5777,7 @@ const frenchTexts = <String, String>{
   'Make again?': 'Refaire ?',
   'You have changed this text. Making it again replaces your changes; undo brings them back.': 'Vous avez modifié ce texte. Le refaire remplace vos modifications ; annuler les rétablit.',
   'The passages it was made from cannot be read here.': 'Les passages dont il est tiré ne peuvent pas être lus ici.',
-  'Making it again…': 'En train de le refaire…',
+  'Making it again...': 'En train de le refaire...',
   'The text changed meanwhile: nothing was replaced.': 'Le texte a changé entre-temps : rien n’a été remplacé.',
   'A note that is not named here': 'Une note qui n’est pas nommée ici',
   'Added to a note': 'Ajouté à une note',

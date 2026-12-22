@@ -5777,7 +5777,7 @@ const spanishTexts = <String, String>{
   'Make again?': '¿Volver a hacer?',
   'You have changed this text. Making it again replaces your changes; undo brings them back.': 'Has cambiado este texto. Volver a hacerlo sustituye tus cambios; deshacer los recupera.',
   'The passages it was made from cannot be read here.': 'Los pasajes de los que salió no se pueden leer aquí.',
-  'Making it again…': 'Volviendo a hacerlo…',
+  'Making it again...': 'Volviendo a hacerlo...',
   'The text changed meanwhile: nothing was replaced.': 'El texto ha cambiado mientras tanto: no se ha sustituido nada.',
   'A note that is not named here': 'Una nota que no se nombra aquí',
   'Added to a note': 'Añadido a una nota',

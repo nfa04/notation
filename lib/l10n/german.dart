@@ -6258,7 +6258,7 @@ const germanTexts = <String, String>{
   'Make again?': 'Neu erstellen?',
   'You have changed this text. Making it again replaces your changes; undo brings them back.': 'Du hast diesen Text geändert. Neu erstellen ersetzt deine Änderungen; Rückgängig holt sie zurück.',
   'The passages it was made from cannot be read here.': 'Die Stellen, aus denen er erstellt wurde, lassen sich hier nicht lesen.',
-  'Making it again…': 'Wird neu erstellt …',
+  'Making it again...': 'Wird neu erstellt ...',
   'The text changed meanwhile: nothing was replaced.': 'Der Text hat sich inzwischen geändert: Nichts wurde ersetzt.',
   'A note that is not named here': 'Eine Notiz, die hier nicht genannt wird',
   'Added to a note': 'Einer Notiz hinzugefügt',

@@ -5777,7 +5777,7 @@ const italianTexts = <String, String>{
   'Make again?': 'Rifare?',
   'You have changed this text. Making it again replaces your changes; undo brings them back.': 'Hai cambiato questo testo. Rifarlo sostituisce le tue modifiche; annulla le ripristina.',
   'The passages it was made from cannot be read here.': 'I passaggi da cui è tratto non si possono leggere qui.',
-  'Making it again…': 'Lo sto rifacendo…',
+  'Making it again...': 'Lo sto rifacendo...',
   'The text changed meanwhile: nothing was replaced.': 'Nel frattempo il testo è cambiato: non è stato sostituito nulla.',
   'A note that is not named here': 'Una nota che qui non viene nominata',
   'Added to a note': 'Aggiunto a una nota',

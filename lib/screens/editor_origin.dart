@@ -216,7 +216,7 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
       barrierDismissible: false,
       builder: (context) => PlatformAlertDialog(
         key: const ValueKey('make-again-busy'),
-        title: Text(tr('Making it again…')),
+        title: Text(tr('Making it again...')),
         content: const SizedBox(height: 4, child: LinearProgressIndicator()),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel')))],
       ),
