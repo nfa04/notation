@@ -36,6 +36,7 @@ import 'profile/user_profile.dart';
 import 'images/subject_service.dart';
 import 'scan/ocr_service.dart';
 import 'speech/speech_to_text.dart';
+import 'transcript/recording_transcription.dart';
 import 'spelling/spell_service.dart';
 import 'shortcuts/shortcut_service.dart';
 import 'style/accessibility.dart';
@@ -151,6 +152,9 @@ class AiServices {
   /// Writes down what is said (Whisper); null: not offered.
   final SpeechToText? speech;
 
+  /// Writes the recordings of notes down; null: not offered.
+  final RecordingTranscription? transcription;
+
   const AiServices({
     this.llm,
     this.embeddings,
@@ -162,6 +166,7 @@ class AiServices {
     this.ocr,
     this.subject,
     this.speech,
+    this.transcription,
   });
 }
 
@@ -331,6 +336,7 @@ class AppServices {
     OcrService? ocr,
     SubjectService? subject,
     SpeechToText? speech,
+    RecordingTranscription? transcription,
     DeviceSyncService? sync,
     CollabService? collab,
     McpService? mcp,
@@ -357,7 +363,7 @@ class AppServices {
     NavigationRequests? navigation,
   }) : this.grouped(
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations),
-          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech),
+          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
           studyServices: StudyServices(cards: cards, mastery: mastery, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable),
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
@@ -404,6 +410,7 @@ class AppServices {
   OcrService? get ocr => aiServices.ocr;
   SubjectService? get subject => aiServices.subject;
   SpeechToText? get speech => aiServices.speech;
+  RecordingTranscription? get transcription => aiServices.transcription;
   DeviceSyncService? get sync => syncServices.sync;
   CollabService? get collab => syncServices.collab;
   McpService? get mcp => syncServices.mcp;

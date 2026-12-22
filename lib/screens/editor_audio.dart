@@ -100,6 +100,7 @@ extension _EditorAudio on _FixedPageNoteEditorState {
         key: const ValueKey('audio-panel'),
         noteId: widget.noteId,
         audio: widget.audio!,
+        transcription: widget.transcription,
         player: _sounds,
         canMakeReading: reader?.canSynthesize ?? Future.value(false),
         onMakeReading: reader == null ? null : _makeReading,
@@ -126,6 +127,7 @@ extension _EditorAudio on _FixedPageNoteEditorState {
         child: AudioPanel(
           noteId: widget.noteId,
           audio: audio,
+          transcription: widget.transcription,
           player: _sounds,
           canMakeReading: reader?.canSynthesize ?? Future.value(false),
           onMakeReading: reader == null ? null : _makeReading,
