@@ -1257,6 +1257,8 @@ const germanTexts = <String, String>{
   'the page setup': 'die Seiteneinrichtung',
   'the title': 'der Titel',
   'the written document': 'das geschriebene Dokument',
+  'filled-in form fields': 'ausgefüllte Formularfelder',
+  'The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.': 'Die PDF-Seiten dieser Version sind nicht dieselben wie die, die die Notiz jetzt hat, deshalb kann sie nicht in die Notiz übernommen werden.',
   'Back to the list': 'Zurück zur Liste',
   'Restored "{name}"': '„{name}“ wiederhergestellt',
   'A changed drawing shows how it was in red and how it is in green.': 'Eine geänderte Zeichnung zeigt in Rot, wie sie war, und in Grün, wie sie ist.',

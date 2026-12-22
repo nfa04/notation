@@ -17,8 +17,10 @@ import '../data/note_pdfs.dart';
 import '../data/file_digest.dart';
 import '../data/lock_repository.dart' show LockRepository;
 import '../data/note_file.dart';
+import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/safe_zip.dart';
+import '../l10n/language.dart';
 import 'version_diff.dart' show matchLines;
 
 /// Why a version was made.
@@ -144,6 +146,11 @@ class NoteBlame {
     }
     return out;
   }
+}
+
+/// The PDF pages of a version are not those of the note: putting its drawings on them would put them on the wrong pages.
+class PdfPagesDiffer extends StateError {
+  PdfPagesDiffer() : super(tr('The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.'));
 }
 
 /// The history of notes: earlier states, made by the app now and then (and before anything from someone else is taken
@@ -376,6 +383,7 @@ class NoteHistory extends ChangeNotifier {
     final here = await snapshot(noteId, reason: VersionReason.branch);
     final base = from ?? here;
     if (base == null) throw StateError('This note cannot have branches (it is encrypted, or gone)');
+    if (from != null) await _checkPdfPages(noteId, from);
     final created = _now();
     await _db.insert('note_branches', {'note_id': noteId, 'name': clean, 'base': base.id, 'created_at': created.millisecondsSinceEpoch, 'active': 0});
     await _activate(noteId, clean);
@@ -389,6 +397,8 @@ class NoteHistory extends ChangeNotifier {
     if (!(await branches(noteId)).any((b) => b.name == name)) throw StateError('There is no branch "$name"');
     if (await activeBranch(noteId) == name) return null;
     await snapshot(noteId, reason: VersionReason.branch);
+    final there = await head(noteId, name);
+    if (there != null) await _checkPdfPages(noteId, there);
     await _activate(noteId, name);
     notifyListeners();
     return head(noteId, name);
@@ -428,6 +438,8 @@ class NoteHistory extends ChangeNotifier {
     final baseVersion = baseId == null ? null : await _byId(baseId);
     if (theirsVersion == null || baseVersion == null) throw StateError('The branches have no common version to compare with');
     final theirs = await read(theirsVersion), base = await read(baseVersion);
+    if (!samePdfPages(theirs.note, current)) throw PdfPagesDiffer();
+    await _putDocumentImages(theirs);
     final b = NoteDelta.digests(base.note), o = NoteDelta.digests(current), t = NoteDelta.digests(theirs.note);
     final take = <String>{};
     var conflicts = 0;
@@ -497,9 +509,15 @@ class NoteHistory extends ChangeNotifier {
           extensions[m.id] = dot < 0 ? 'png' : m.path.substring(dot + 1).toLowerCase();
         }
       }
+      final documentImages = <String, Uint8List>{};
+      for (final target in NoteFileService.documentImageTargets(note.documentText)) {
+        final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))));
+        if (bytes != null) documentImages[target] = bytes;
+      }
       final hasPdf = note.pdfName != null && note.pdfPath != null;
       final times = await _notes.noteTimes(noteId);
       final entries = noteFileEntries(NoteFileParts(note,
+          documentImages: documentImages,
           createdAt: times?.created, updatedAt: times?.edited, pdf: hasPdf ? Uint8List(0) : null,
           morePdfs: [for (final _ in note.pdfs?.files.skip(1) ?? const <NotePdf>[]) Uint8List(0)], images: images, imageExtensions: extensions));
       final kept = <NoteFileEntry>[];
@@ -707,8 +725,35 @@ class NoteHistory extends ChangeNotifier {
   /// carry their bytes.
   Future<List<CollabOp>> restoreChanges(NoteVersion version, NoteData current) async {
     final old = await read(version);
+    if (!samePdfPages(old.note, current)) throw PdfPagesDiffer();
+    await _putDocumentImages(old);
     final pictures = picturesByPath(old);
     return NoteDelta.changesSince(old.note, NoteDelta.digests(current), readImage: (path) => pictures[path]);
+  }
+
+  /// Whether two states of a note have the same PDF files with the same pages in the same order.
+  static bool samePdfPages(NoteData a, NoteData b) {
+    String shape(NoteData n) => n.pdfName == null
+        ? ''
+        : jsonEncode([n.pdfSha256 ?? '', n.pdfPageCount, if (n.pdfs != null) ...[for (final f in n.pdfs!.files) f.sha256, for (final r in n.pdfs!.layout) '$r']]);
+    return shape(a) == shape(b);
+  }
+
+  Future<void> _checkPdfPages(String noteId, NoteVersion version) async {
+    final now = await _notes.loadNote(noteId);
+    if (now != null && !samePdfPages((await read(version)).note, now)) throw PdfPagesDiffer();
+  }
+
+  /// Puts back the pictures of the written document of a version under the names its text calls them by. A picture that is there
+  /// under a name is left as it is.
+  Future<void> _putDocumentImages(ParsedNoteFile file) async {
+    if (file.documentImages.isEmpty) return;
+    final dir = await Directory(p.join((await _support()).path, 'images')).create(recursive: true);
+    for (final e in file.documentImages.entries) {
+      if (!e.key.startsWith('image:')) continue;
+      final target = File(p.join(dir.path, p.basename(e.key.substring(6))));
+      if (!await target.exists()) await target.writeAsBytes(e.value, flush: true);
+    }
   }
 
   /// The bytes of the pictures of a note read from a version, by the path its pictures have there.

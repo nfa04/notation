@@ -57,6 +57,9 @@ class NoteFileService {
     return '$base (${short.length > 8 ? short.substring(short.length - 8) : short}).$noteFileExtension';
   }
 
+  /// The pictures of the written document that the app keeps, as the text names them (`image:<file name>`).
+  static Set<String> documentImageTargets(String text) => {for (final m in RegExp(r'!\[[^\]\n]*\]\((image:[^)\s]+)\)').allMatches(text)) m.group(1)!};
+
   static String _extensionOf(String path, [String fallback = 'png']) {
     final e = p.extension(path).replaceFirst('.', '').toLowerCase();
     return e.isEmpty || e.length > 5 ? fallback : e;
@@ -126,9 +129,7 @@ class NoteFileService {
     }
     // the pictures in the written document, kept by the app
     final documentImages = <String, Uint8List>{};
-    for (final m in RegExp(r'!\[[^\]\n]*\]\((image:[^)\s]+)\)').allMatches(note.documentText)) {
-      final target = m.group(1)!;
-      if (documentImages.containsKey(target)) continue;
+    for (final target in documentImageTargets(note.documentText)) {
       final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))), lazy);
       if (bytes != null) documentImages[target] = bytes;
     }

@@ -192,6 +192,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
       if (!mounted) return;
       setState(() => _shown = null);
       _snack(tr('Restored "{name}"', {'name': versionTitle(v)}));
+    } on PdfPagesDiffer catch (e) {
+      if (mounted) _snack(e.message);
     } catch (e) {
       if (mounted) _snack(tr('Could not restore the version: {error}', {'error': userMessage(e)}));
     } finally {
@@ -871,6 +873,7 @@ class _VersionViewState extends State<_VersionView> {
                       if (diff.fields.contains('title')) tr('the title'),
                       if (diff.fields.contains('setup')) tr('the page setup'),
                       if (diff.fields.contains('doc')) tr('the written document'),
+                      if (diff.fields.contains('form')) tr('filled-in form fields'),
                     ].join(', ')
                   }),
                   key: const ValueKey('diff-fields'),

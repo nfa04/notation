@@ -104,11 +104,11 @@ class ElementChange {
 }
 
 /// What differs between an [older] and a [newer] state of a note: what was added, removed and changed on the pages,
-/// and which of the note's own fields (title, page setup, written document) changed.
+/// and which of the note's own fields (title, page setup, written document, filled-in forms) changed.
 class VersionDiff {
   final List<ElementChange> elements;
 
-  /// The fields of the note that changed: `title`, `setup`, `doc`.
+  /// The fields of the note that changed: `title`, `setup`, `doc`, and `form` (something filled into a PDF form).
   final Set<String> fields;
 
   /// Lines of the written document that are new, and lines that are gone (a line that was changed is one of each).
@@ -171,6 +171,11 @@ class VersionDiff {
         if (digestsBefore[e.key] != digestsAfter[e.key]) fields.add(e.value.id);
         continue;
       }
+      // (what is filled into a form has no place of its own on a page)
+      if (kind == ElementKind.field) {
+        if (digestsBefore[e.key] != digestsAfter[e.key]) fields.add('form');
+        continue;
+      }
       final place = placesAfter[e.key];
       if (place == null) continue;
       final old = placesBefore[e.key];
@@ -189,6 +194,10 @@ class VersionDiff {
     }
     for (final e in before.entries) {
       if (e.value.kind == ElementKind.note || after.containsKey(e.key)) continue;
+      if (e.value.kind == ElementKind.field) {
+        fields.add('form');
+        continue;
+      }
       final place = placesBefore[e.key];
       if (place != null) elements.add(ElementChange(ChangeKind.removed, e.value.kind, e.value.id, place.page, place.rect, older: place.item));
     }

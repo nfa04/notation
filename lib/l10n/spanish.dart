@@ -1179,6 +1179,8 @@ const spanishTexts = <String, String>{
   'the page setup': 'la configuración de página',
   'the title': 'el título',
   'the written document': 'el documento escrito',
+  'filled-in form fields': 'los campos de formulario rellenados',
+  'The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.': 'Las páginas PDF de esa versión no son las que la nota tiene ahora, así que no se puede poner en la nota.',
   'Back to the list': 'Volver a la lista',
   'Restored "{name}"': '«{name}» restaurada',
   'A changed drawing shows how it was in red and how it is in green.': 'Un dibujo modificado muestra cómo era en rojo y cómo es en verde.',

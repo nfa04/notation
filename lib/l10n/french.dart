@@ -1179,6 +1179,8 @@ const frenchTexts = <String, String>{
   'the page setup': 'la mise en page',
   'the title': 'le titre',
   'the written document': 'le document écrit',
+  'filled-in form fields': 'les champs de formulaire remplis',
+  'The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.': 'Les pages PDF de cette version ne sont pas celles que la note a maintenant, elle ne peut donc pas être reprise dans la note.',
   'Back to the list': 'Retour à la liste',
   'Restored "{name}"': '« {name} » restaurée',
   'A changed drawing shows how it was in red and how it is in green.': 'Un dessin modifié montre son état précédent en rouge et son état actuel en vert.',
