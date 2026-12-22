@@ -50,7 +50,8 @@ import '../core/content_text.dart';
 /// has `authors` (the names) and `by` (stroke id -> number of its name); all are left out
 /// where the author is not known.
 /// What the AI made of the note (a summary, a presentation, ...) is `ai`, a list of `kind`, `key`, `content`, `sourceHash`, `model`
-/// and `createdAt`: it travels with the note so that it need not be made again.
+/// and `createdAt`: it travels with the note so that it need not be made again. An item that rests on places of notes has `cites`, a list of
+/// `n` (note id), `p` (page from 0, left out: the whole note) and `a` (stroke ids, comma-separated, or a block id).
 /// What the handwriting reader made of the strokes is `ink`: `texts` (`key`, `page`, `text`, `l`, `t`, `r`, `b`: the text of a block of strokes
 /// and where it lies) and `reads` (`key`, `ids`, `text`, `latex`: formulas and conversions of selections). The keys name the strokes as
 /// they are, so a device that gets the note does not read it again. It is not part of what makes two note files the same note.
@@ -737,6 +738,7 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
             'sourceHash': a.sourceHash,
             if (a.model.isNotEmpty) 'model': a.model,
             'createdAt': a.createdAt.millisecondsSinceEpoch,
+            if (a.cites.isNotEmpty) 'cites': [for (final c in a.cites) c.toJson()],
           },
       ],
     if (parts.properties.isNotEmpty) 'properties': [for (final p in ([...parts.properties]..sort((a, b) => a.key.compareTo(b.key)))) p.toJson()],
@@ -1139,6 +1141,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
           sourceHash: _int(a['sourceHash']) ?? 0,
           model: _str(a['model']) ?? '',
           createdAt: time(a['createdAt']) ?? DateTime.now(),
+          cites: CitedPlace.listFrom(a['cites']),
         ),
   ];
   final inkMap = m['ink'] is Map ? (m['ink'] as Map).cast<String, Object?>() : const <String, Object?>{};

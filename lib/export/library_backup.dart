@@ -114,6 +114,8 @@ const _tables = <_Table>[
   _Table('learning_items', ['id'], time: ['updated_at']),
   _Table('card_meta', ['card_id'], time: ['updated_at']),
   _Table('card_pictures', ['id']),
+  // (where the cards, quizzes and other made items cite; the rows of a locked note are not here: they are purged when it is put away)
+  _Table('cited_places', ['made_kind', 'made_id', 'note_id', 'page', 'anchor']),
   _Table('saved_graphs', ['uid'], time: ['updated_at'], skip: ['id']),
   _Table('local_calendars', ['id'], time: ['updated_at']),
   _Table('local_events', ['id'], time: ['updated_at']),

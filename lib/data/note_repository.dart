@@ -29,6 +29,7 @@ import 'lock_repository.dart';
 import 'note_ai_repository.dart';
 import 'property_repository.dart';
 import 'note_activity.dart';
+import 'cited_places_repository.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
 import 'note_sort.dart';
@@ -68,6 +69,9 @@ class NoteRepository {
   /// What the AI made of a note.
   final NoteAiRepository ai;
 
+  /// Where the made items cite (see [CitedPlacesRepository]).
+  final CitedPlacesRepository cited;
+
   /// The typed properties of notes (they travel inside the note's file).
   final PropertyRepository properties;
 
@@ -79,6 +83,7 @@ class NoteRepository {
         text = NoteTextRepository(db),
         knowledge = KnowledgeRepository(db),
         ai = NoteAiRepository(db),
+        cited = CitedPlacesRepository(db),
         properties = PropertyRepository(db) {
     knowledge.onChange = _changed;
   }

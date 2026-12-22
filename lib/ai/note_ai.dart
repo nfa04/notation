@@ -44,6 +44,7 @@ Future<void> editNoteAi(NoteRepository notes, NoteAiRow row, String text) => not
       sourceHash: row.sourceHash,
       model: row.byHand || row.kind == 'saved' ? row.model : '${NoteAiRow.editedPrefix}${row.model}',
       createdAt: laterThan(row.createdAt),
+      cites: row.cites,
     ));
 
 /// Makes and keeps what the AI makes of a note.

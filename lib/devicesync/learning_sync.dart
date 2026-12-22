@@ -96,7 +96,7 @@ class LearningSync {
           if (data == null) continue;
           if (removed == 0 && closed.isNotEmpty) {
             final content = t['data'] as Map, answers = content['answers'];
-            if (held.contains(id) || closed.contains(content['noteId']) || (grp.startsWith('g:') && LockedStudy.namesNote(content, closed)) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
+            if (held.contains(id) || closed.contains(content['noteId']) || (grp.startsWith('g:') && LockedStudy.namesNote(content, closed)) || LockedStudy.citesNote(content, closed) || (answers is List && answers.any((a) => a is Map && held.contains(a['q'])))) continue;
           }
           final old = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
           String text(Object? grp, Object? kind, Object? removed, Object? data, Object? at) => jsonEncode([grp, kind, removed, data, at]);
@@ -106,6 +106,7 @@ class LearningSync {
             groups.add(o['grp'] as String);
           }
           await txn.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': data, 'hlc': hlc, 'updated_at': at, 'removed': removed}, conflictAlgorithm: ConflictAlgorithm.replace);
+          await LearningRepository.cite(_db, txn, id, grp, kind, LearningRepository.decodeData(data), removed: removed != 0);
           groups.add(grp);
         }
         changed++;

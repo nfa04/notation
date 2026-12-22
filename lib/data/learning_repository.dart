@@ -6,6 +6,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../devicesync/hlc.dart';
 import '../review/mastery_repository.dart' show MasteryEntry;
 import '../util/whole_number.dart';
+import 'cited_places_repository.dart';
+import 'note_data.dart';
 
 /// One piece of study content the person made or changed: a deck, a quiz, one of its questions or attempts, or an edit of a graph (table
 /// `learning_items`). Each row is merged on its own between devices (see `LearningSync`).
@@ -92,7 +94,26 @@ class LearningRepository {
     if (grp.length <= 2 || grp.length > 102) return const {};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
+    // (what was made from several notes of a course)
+    if (grp.startsWith(courseMadePrefix)) return const {'made'};
     return const {};
+  }
+
+  /// The group of what was made from several notes of the course of a folder: `mc:<folderId>`.
+  static const courseMadePrefix = 'mc:';
+
+  /// Writes down what the row [id] cites, as its content [data] says it: a question has its note, page and strokes (`anchor`); a made item
+  /// of a course lists them under `cites`. Called for every row written, also one that came from another device.
+  static Future<void> cite(Database db, DatabaseExecutor on, String id, String grp, String kind, Object? data, {bool removed = false}) async {
+    final question = kind == 'question' && grp.startsWith('q:');
+    if (!question && !(kind == 'made' && grp.startsWith(courseMadePrefix))) return;
+    final places = <CitedPlace>[];
+    if (!removed && data is Map) {
+      final note = data['noteId'], page = data['page'], anchor = data['anchor'];
+      if (question && note is String && note.isNotEmpty) places.add(CitedPlace(note, page: page is num && page >= 0 ? page.toInt() : null, anchor: anchor is String ? anchor : ''));
+      if (!question) places.addAll(CitedPlace.listFrom(data['cites']));
+    }
+    await CitedPlacesRepository(db).put(question ? CitedPlacesRepository.quiz : CitedPlacesRepository.course, id, places, within: on);
   }
 
   /// The longest id, deck id and content (in bytes of the text it is kept as) a row may have.
@@ -206,6 +227,7 @@ class LearningRepository {
     await _db.transaction((txn) async {
       if ((await txn.query('learning_items', columns: ['id'], where: 'id = ?', whereArgs: [id])).isNotEmpty) return;
       await txn.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 0});
+      await cite(_db, txn, id, grp, kind, data);
       written = true;
     });
     if (written) announce(_db, {grp});
@@ -250,6 +272,7 @@ class LearningRepository {
     final hlc = Hlc.tick(previous);
     final row = <String, Object?>{'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': removed ? 1 : 0};
     await txn.insert('learning_items', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    await cite(_db, txn, id, grp, kind, decodeData(text), removed: removed);
     return LearningItem.fromRow(row);
   }
 

@@ -480,7 +480,9 @@ class NoteFileService {
             : {for (final r in await txn.query('note_ai', columns: ['kind', 'key', 'created_at'], where: 'note_id = ?', whereArgs: [id])) (r['kind'] as String, r['key'] as String): r['created_at'] as int};
         for (final a in parsed.ai) {
           if ((newer[(a.kind, a.key)] ?? 0) > a.createdAt.millisecondsSinceEpoch) continue;
-          await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt), txn);
+          // (a note that comes in under another id than it left with cites itself under the new one)
+          final cites = [for (final c in a.cites) c.noteId == parsed.note.id ? CitedPlace(id, page: c.page, anchor: c.anchor) : c];
+          await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt, cites: cites), txn);
         }
         if (inkTexts != null || inkReads != null) {
           try {

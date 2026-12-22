@@ -66,6 +66,34 @@ class StoredChunk {
   const StoredChunk(this.page, this.label, this.text, this.vector);
 }
 
+/// A place that something made (a kept answer, a summary, a card, a quiz question) rests on: a note, the page in it (from 0; null: the note
+/// as a whole) and what on the page: the ids of the strokes, comma-separated, or the id of a block (empty: the page). Stroke ids only, never
+/// a hash of the strokes: a hash of this kind differs from run to run.
+class CitedPlace {
+  final String noteId;
+  final int? page;
+  final String anchor;
+  const CitedPlace(this.noteId, {this.page, this.anchor = ''});
+
+  List<String> get strokeIds => anchor.isEmpty ? const [] : anchor.split(',');
+
+  Map<String, Object?> toJson() => {'n': noteId, if (page != null) 'p': page, if (anchor.isNotEmpty) 'a': anchor};
+
+  /// The places in [json], a list of [toJson]; anything else in it is left out.
+  static List<CitedPlace> listFrom(Object? json) => [
+        if (json is List)
+          for (final j in json)
+            if (j is Map && j['n'] is String && (j['n'] as String).isNotEmpty)
+              CitedPlace(j['n'] as String, page: j['p'] is int && (j['p'] as int) >= 0 ? j['p'] as int : null, anchor: j['a'] is String ? j['a'] as String : ''),
+      ];
+
+  @override
+  bool operator ==(Object other) => other is CitedPlace && other.noteId == noteId && other.page == page && other.anchor == anchor;
+
+  @override
+  int get hashCode => Object.hash(noteId, page, anchor);
+}
+
 /// Something the AI made of a note, kept with it: [kind] says what ('summary', 'presentation', ...), [key] tells apart several of a kind.
 class NoteAiRow {
   final String noteId;
@@ -78,7 +106,10 @@ class NoteAiRow {
   final String model;
   final DateTime createdAt;
 
-  const NoteAiRow({required this.noteId, required this.kind, this.key = '', required this.content, this.sourceHash = 0, this.model = '', required this.createdAt});
+  /// The places it rests on (see [CitedPlace]); they travel with it.
+  final List<CitedPlace> cites;
+
+  const NoteAiRow({required this.noteId, required this.kind, this.key = '', required this.content, this.sourceHash = 0, this.model = '', required this.createdAt, this.cites = const []});
 
   /// The [model] of a text the person wrote from nothing, and the start of the [model] of one made by the AI and changed by hand.
   static const handModel = 'hand', editedPrefix = 'edited:';

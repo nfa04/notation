@@ -178,7 +178,9 @@ class LockRepository {
         );
         await txn.update('notes', {'lock_mode': lock.mode}, where: 'id = ?', whereArgs: [id]);
         if (lock.mode != 0) {
-          await NoteTextRepository.purgeNoteFts(txn, id);
+          // (what cites this note says where in it: nothing of that is kept in the open)
+      if (tables.contains('cited_places')) await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
+      await NoteTextRepository.purgeNoteFts(txn, id);
           await LinkRepository.deleteNoteLinks(txn, id);
         } else {
           await NoteTextRepository.reindexNoteFts(txn, id);

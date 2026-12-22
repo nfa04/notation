@@ -10,6 +10,7 @@ import '../ai/cloze.dart';
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
+import 'cited_places_repository.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';
 import 'repo_changes.dart';
@@ -202,8 +203,8 @@ class CardRepository {
       };
 
   /// Keeps [cards] for review, due now. A card of [source] with the same question is not added again (its schedule is kept).
-  /// The answer is how many were new.
-  Future<int> addAll(String source, Iterable<Flashcard> cards, {DateTime? now}) async {
+  /// The answer is how many were new. A new card of a note cites the page it is from, with the strokes [anchor] when it was made from some.
+  Future<int> addAll(String source, Iterable<Flashcard> cards, {DateTime? now, String anchor = ''}) async {
     final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
     var added = 0;
     await _db.transaction((txn) async {
@@ -215,12 +216,18 @@ class CardRepository {
         );
         if (n > 0) {
           added++;
+          // (a source that is not a note - the graph, an imported deck - cites nothing)
+          await txn.rawInsert('INSERT OR IGNORE INTO cited_places (made_kind, made_id, note_id, page, anchor) SELECT ?, ?, id, ?, ? FROM notes WHERE id = ? AND lock_mode = 0',
+              [CitedPlacesRepository.card, idOf(source, c.identity), c.page ?? -1, anchor, source]);
           // (made again after it was deleted: no longer deleted for the other devices)
           await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['card', idOf(source, c.identity)]);
         }
       }
     });
-    if (added > 0) _changed();
+    if (added > 0) {
+      CitedPlacesRepository.announce(_db);
+      _changed();
+    }
     return added;
   }
 

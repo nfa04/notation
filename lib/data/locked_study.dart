@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'note_data.dart';
 
 import '../ai/fsrs.dart';
 import '../devicesync/card_sync.dart';
@@ -50,7 +51,13 @@ class LockedStudy {
     return data.values.any((v) => namesNote(v, notes));
   }
 
+  /// Whether the content [data] of a made item lists one of [notes] among what it cites.
+  static bool citesNote(Object? data, Set<String> notes) => data is Map && CitedPlace.listFrom(data['cites']).any((c) => notes.contains(c.noteId));
+
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
+
+  /// A card without what it cites: those rows are purged before the card is compared (see [purge]).
+  static String _cardHash(Map card) => _hash({...card}..remove('x'));
 
   static String _itemHash(Map<String, Object?> r) => _hash([r['grp'], r['kind'], r['removed'], r['data'], r['hlc']]);
 
@@ -75,6 +82,9 @@ class LockedStudy {
     }
     for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'g:'", orderBy: 'grp, id')) {
       if (namesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
+    }
+    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) = 'mc:'", orderBy: 'grp, id')) {
+      if (citesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }
     return out;
   }
@@ -167,7 +177,7 @@ class LockedStudy {
   Future<bool> record(String noteId, Map<String, Object?> study) async {
     final rows = <(String, String), String>{};
     for (final c in (study['cards'] as List?) ?? const []) {
-      rows[('card', (c as Map)['id'] as String)] = _hash(c);
+      rows[('card', (c as Map)['id'] as String)] = _cardHash(c);
     }
     for (final MapEntry(key: grp, value: items) in ((study['learn'] as Map?) ?? const {}).entries) {
       for (final i in items as List) {
@@ -208,7 +218,7 @@ class LockedStudy {
     if ((await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'locked_study'")).isEmpty) return;
     final listed = {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
     if (listed.isEmpty) return;
-    final cards = [for (final c in await _cards.deck(noteId)) if (listed[('card', c['id'] as String)] == _hash(c)) c];
+    final cards = [for (final c in await _cards.deck(noteId)) if (listed[('card', c['id'] as String)] == _cardHash(c)) c];
     final exams = await _exams(noteId);
     final gone = <String, Map<String, Object?>>{};
     for (final MapEntry(key: exam, value: kept) in exams.entries) {
