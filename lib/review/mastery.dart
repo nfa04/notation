@@ -208,6 +208,34 @@ class MasteryIndex {
     return (buckets: out, places: seenPlaces.length, known: known);
   }
 
+  /// Whether anything was ever tried in the note (or a card was answered there): nothing has to be worked out for one without.
+  bool hasEvidence(String noteId) => _notes[noteId]?.hasEvidence ?? false;
+
+  /// The recall of the logged answers of [b] at [when]; null when there are none.
+  double? _logRecall(_Bucket b, DateTime when) {
+    final s = b.logStability, at = b.logLast;
+    if (s == null || at == null) return null;
+    final r = _fsrs.retrievability(s, math.max(0, when.add(recallHorizon).difference(at).inDays));
+    return b.logFailed ? math.min(r, failedRecall) : r;
+  }
+
+  /// The recall of the weakest single thing at [places] at [when] (the card, or the answers of a place, that is remembered worst); null
+  /// when nothing was tried there. [recallAt] is the mean.
+  double? weakestAt(Iterable<Place> places, DateTime when) {
+    double? low;
+    void take(double? r) {
+      if (r != null && (low == null || r < low!)) low = r;
+    }
+
+    for (final b in _match(places).buckets) {
+      for (final (c, _) in b.seen) {
+        take(_cardRecall(c.schedule, when));
+      }
+      take(_logRecall(b, when));
+    }
+    return low?.clamp(0.0, 1.0).toDouble();
+  }
+
   /// What is known of [places] at [when] (today, or the day of an exam: what has faded by then is counted).
   Mastery recallAt(Iterable<Place> places, DateTime when) {
     final m = _match(places);
@@ -232,13 +260,12 @@ class MasteryIndex {
         sum += r * w;
         weight += w;
       }
-      final s = b.logStability, at = b.logLast;
-      if (s != null && at != null) {
+      final logged = _logRecall(b, when);
+      if (logged != null) {
         final w = math.min(b.logCount, _maxWeight);
-        final r = _fsrs.retrievability(s, math.max(0, when.add(recallHorizon).difference(at).inDays));
-        sum += (b.logFailed ? math.min(r, failedRecall) : r) * w;
+        sum += logged * w;
         weight += w;
-        seenAt(at);
+        seenAt(b.logLast);
       }
     }
     return Mastery(
