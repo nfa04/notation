@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 85;
+const int schemaVersion = 86;
 
 const List<String> createStatements = [
   _createFolders,
@@ -143,6 +143,7 @@ const List<String> createStatements = [
   _createNoteVersions,
   _indexNoteVersions,
   _createNoteBranches,
+  _createNoteRefs,
   _createPdfText,
   _createInkText,
   _createInkReads,
@@ -823,7 +824,14 @@ const String _createNoteVersions = '''
     fingerprint TEXT NOT NULL,                    -- of the content, to skip a version that is the same as the one before
     file        TEXT NOT NULL,
     blobs       TEXT NOT NULL DEFAULT '',
-    size        INTEGER NOT NULL DEFAULT 0
+    size        INTEGER NOT NULL DEFAULT 0,
+    parent      TEXT,                             -- the version it was made from (the nearest one still kept; NULL: the first)
+    merge_parent TEXT,                            -- for a merge: the version of the other line that was taken in
+    parents     TEXT,                             -- the commit hashes it was made from, comma-separated; never changes (see commitHash)
+    commit_hash TEXT,                             -- its name on every device; NULL until it was worked out (see NoteHistory)
+    tree        TEXT,                             -- the SHA-256 of [file]
+    author      TEXT,                             -- the name of the person who made it
+    hlc         INTEGER                           -- the version of what can change (label, manual), for the sync
   )
   ''';
 
@@ -836,9 +844,41 @@ const String _createNoteBranches = '''
     base        TEXT,                              -- the version it began from (NULL for main)
     created_at  INTEGER NOT NULL,
     active      INTEGER NOT NULL DEFAULT 0,        -- 1: the note is on this branch now
+    head        TEXT,                              -- the version it is at (NULL: its newest)
+    hlc         INTEGER,
+    deleted     INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (note_id, name)
   )
   ''';
+
+/// Named places in the versions of a note that do not move as branches do: tags ([kind] 'tag') and what was put aside ('stash').
+const String _createNoteRefs = '''
+  CREATE TABLE IF NOT EXISTS note_refs (
+    note_id     TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    target      TEXT NOT NULL,                     -- the version it names
+    created_at  INTEGER NOT NULL,
+    hlc         INTEGER,
+    deleted     INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (note_id, kind, name)
+  )
+  ''';
+
+/// The versions made before they named what they were made from: the one before on the same branch, for the first of a branch the
+/// version the branch began from, and where that is lost (merges used to overwrite it) the newest of the main line at that time.
+const String _backfillVersionParents = '''
+  UPDATE note_versions SET parent = COALESCE(
+    (SELECT p.id FROM note_versions p WHERE p.note_id = note_versions.note_id AND p.branch = note_versions.branch
+       AND (p.created_at < note_versions.created_at OR (p.created_at = note_versions.created_at AND p.rowid < note_versions.rowid))
+       ORDER BY p.created_at DESC, p.rowid DESC LIMIT 1),
+    (SELECT v.id FROM note_branches b JOIN note_versions v ON v.id = b.base
+       WHERE b.note_id = note_versions.note_id AND b.name = note_versions.branch AND v.branch <> note_versions.branch AND v.created_at <= note_versions.created_at),
+    (SELECT m.id FROM note_branches b JOIN note_versions m ON m.note_id = b.note_id AND m.branch = 'main' AND m.created_at <= b.created_at
+       WHERE b.note_id = note_versions.note_id AND b.name = note_versions.branch AND note_versions.branch <> 'main'
+       ORDER BY m.created_at DESC LIMIT 1))
+  WHERE parent IS NULL
+''';
 
 /// To-do items of the calendar. `due_date` is a calendar day as 'YYYY-MM-DD'
 /// (not a moment: a task due on the 5th is due on the 5th in every time
@@ -1085,6 +1125,22 @@ const List<String> _noteLinkIndexes = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // the versions of a note are a graph: each names what it was made from, and there are tags and stashes
+  85: [
+    _createNoteBranches,
+    'ALTER TABLE note_versions ADD COLUMN parent TEXT',
+    'ALTER TABLE note_versions ADD COLUMN merge_parent TEXT',
+    'ALTER TABLE note_versions ADD COLUMN parents TEXT',
+    'ALTER TABLE note_versions ADD COLUMN commit_hash TEXT',
+    'ALTER TABLE note_versions ADD COLUMN tree TEXT',
+    'ALTER TABLE note_versions ADD COLUMN author TEXT',
+    'ALTER TABLE note_versions ADD COLUMN hlc INTEGER',
+    'ALTER TABLE note_branches ADD COLUMN head TEXT',
+    'ALTER TABLE note_branches ADD COLUMN hlc INTEGER',
+    'ALTER TABLE note_branches ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0',
+    _createNoteRefs,
+    _backfillVersionParents,
+  ],
   // a correction of a reading knows when it was made: of two corrections (two devices) the later one wins, and any correction beats a machine reading
   84: [_createInkText, 'ALTER TABLE ink_text ADD COLUMN corrected_at INTEGER'],
   // a reading knows which reader made it (base model + the person's adapter): after a new adapter the old readings are read again, corrections stay

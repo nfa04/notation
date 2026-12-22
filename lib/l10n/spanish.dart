@@ -1180,6 +1180,8 @@ const spanishTexts = <String, String>{
   'the title': 'el título',
   'the written document': 'el documento escrito',
   'filled-in form fields': 'los campos de formulario rellenados',
+  'Merged changes': 'Cambios fusionados',
+  'Merged "{who}"': '«{who}» fusionada',
   'The PDF pages of that version are not the ones the note has now, so it cannot be put into the note.': 'Las páginas PDF de esa versión no son las que la nota tiene ahora, así que no se puede poner en la nota.',
   'Back to the list': 'Volver a la lista',
   'Restored "{name}"': '«{name}» restaurada',

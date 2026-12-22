@@ -94,8 +94,8 @@ class _Table {
 ///  - what is made from the notes and made again by the app: `note_chunks`, `note_chunk_state`, `note_embeddings`, `pdf_text`, `facts`,
 ///    `fact_state`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
 ///  - what belongs to this device: `sync_*` (the state of the device sync: marks, lineage, digests, tombstones, stubs), `native_shares`
-///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `note_versions` and `note_branches`
-///    (the history of edits is local, and big), `graph_snapshots`.
+///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `note_versions`, `note_branches`
+///    and `note_refs` (the history of edits is local, and big), `graph_snapshots`.
 ///  - `citation_sources` (only a database upgraded from an old version has it; the sources are in the settings).
 ///  - settings that are secrets or identity ([isSecretSetting]). Secrets themselves (CalDAV password, API keys, the data keys of locked
 ///    notes, the keys and pairing of the device sync) live in the platform keystore and are never in the database, so are not here.

@@ -36,6 +36,7 @@ String versionTitle(NoteVersion v) {
     VersionReason.joined => tr('Before joining a live session'),
     VersionReason.branch => tr('Before switching branch'),
     VersionReason.manual => tr('Saved version'),
+    VersionReason.merged => v.who == null || v.who!.isEmpty ? tr('Merged changes') : tr('Merged "{who}"', {'who': v.who}),
     VersionReason.assistantBefore => v.label?.trim().isNotEmpty == true ? tr('Before the assistant: {what}', {'what': v.label}) : tr('Before the assistant changed the note'),
     VersionReason.assistant => v.label?.trim().isNotEmpty == true ? tr('Made by the assistant: {what}', {'what': v.label}) : tr('Made by the assistant'),
   };
@@ -202,13 +203,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   }
 
   void _show(NoteVersion v, List<NoteVersion> all, {CompareWith compare = CompareWith.nothing}) {
-    // the version made before it on its branch (of either kind; a branch's first follows the version it began from), to compare with
-    final line = [for (final x in all) if (x.branch == v.branch) x];
-    final i = line.indexWhere((x) => x.id == v.id);
-    final base = _branches.where((b) => b.name == v.branch).firstOrNull?.base;
+    // the version it was made from, to compare with
     setState(() {
       _shown = v;
-      _previous = i >= 0 && i + 1 < line.length ? line[i + 1] : (base == null ? null : all.where((x) => x.id == base).firstOrNull);
+      _previous = all.where((x) => x.id == v.parent).firstOrNull;
       _compare = compare;
     });
   }
@@ -550,6 +548,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
 
   static IconData _iconOf(VersionReason r) => switch (r) {
         VersionReason.merge => Symbols.call_merge,
+        VersionReason.merged => Symbols.merge,
         VersionReason.restore => Symbols.restore,
         VersionReason.joined => Symbols.group,
         VersionReason.left => Symbols.logout,
