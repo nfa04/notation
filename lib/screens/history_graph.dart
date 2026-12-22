@@ -65,13 +65,16 @@ class _GraphViewState extends State<_GraphView> {
     await widget.panel._guarded(() => _history.addTag(v, name));
   }
 
-  Widget _chip(String text, IconData icon) => Padding(
-        padding: const EdgeInsetsDirectional.only(end: 6),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 13),
-          const SizedBox(width: 2),
-          Text.verbatim(text, style: Theme.of(context).textTheme.labelSmall),
-        ]),
+  /// A name at a version. It gives way (cut short) where the panel is narrow.
+  Widget _chip(String text, IconData icon) => Flexible(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 6),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 13),
+            const SizedBox(width: 2),
+            Flexible(child: Text.verbatim(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall)),
+          ]),
+        ),
       );
 
   @override
@@ -142,13 +145,11 @@ class _GraphViewState extends State<_GraphView> {
                     onTap: () => run == null ? widget.panel._show(v, widget.versions) : setState(() => _open.add(v.id)),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text.verbatim(run == null ? versionTitle(v) : tr('{n} automatic versions', {'n': run.length}), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
-                      ClipRect(
-                        child: Row(children: [
-                          for (final b in heads) _chip(b, Symbols.account_tree),
-                          for (final t in tags) _chip(t, Symbols.sell),
-                          Flexible(child: Text.verbatim(_when(context, v.at), overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
-                        ]),
-                      ),
+                      Row(children: [
+                        for (final b in heads) _chip(b, Symbols.account_tree),
+                        for (final t in tags) _chip(t, Symbols.sell),
+                        Flexible(child: Text.verbatim(_when(context, v.at), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
+                      ]),
                     ]),
                   ),
                 ),
