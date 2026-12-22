@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../data/audio_repository.dart';
 import '../data/file_digest.dart';
 import '../data/safe_names.dart';
+import '../transcript/recording_transcript.dart';
 import 'hlc.dart';
 
 /// The lecture recordings and their marks between devices, the recordings of one note at a time.
@@ -82,6 +83,21 @@ class AudioSync {
     return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
   }
 
+  /// A digest of the transcripts of each note's recordings as they travel (see [RecordingTranscript.forTravel]); only notes that have one.
+  /// It is told apart from [digests], so that a device of a version without transcripts goes on comparing what it knows. Null when this
+  /// device keeps no sound.
+  Future<Map<String, String>?> transcriptDigests() async {
+    final repo = _repo();
+    if (repo == null) return null;
+    final lines = <String, StringBuffer>{};
+    for (final r in await _recordings()) {
+      final a = r.audio;
+      final travels = (await repo.transcriptOf(a.noteId, a.id))?.forTravel();
+      if (travels != null) (lines[a.noteId] ??= StringBuffer()).write('${a.id}|${sha1.convert(travels.encode())}\n');
+    }
+    return {for (final e in lines.entries) e.key: sha1.convert(utf8.encode(e.value.toString())).toString().substring(0, 20)};
+  }
+
   /// A digest of what a note file would carry of each note's recordings (their ids, lengths, titles and times; not the marks, which a note
   /// file carries but an older device only takes when it has none for the recording): it changes when a recording is added, renamed or removed. Null when this device keeps no sound.
   Future<Map<String, String>?> soundDigests() async {
@@ -115,7 +131,8 @@ class AudioSync {
       final a = r.audio;
       final f = await _repo()!.fileOf(a);
       if (f == null) continue;
-      out.add({'id': a.id, 't': a.title, 'd': a.duration.inMilliseconds, 'b': r.length, 'c': a.createdAt.millisecondsSinceEpoch, 'h': a.hlc, 'mh': a.marksHlc, 'sha': await sha256OfFile(f.path)});
+      final transcript = (await _repo()!.transcriptOf(noteId, a.id))?.forTravel();
+      out.add({'id': a.id, 't': a.title, 'd': a.duration.inMilliseconds, 'b': r.length, 'c': a.createdAt.millisecondsSinceEpoch, 'h': a.hlc, 'mh': a.marksHlc, 'sha': await sha256OfFile(f.path), 'tx': ?transcript?.toJson()});
     }
     return {'rec': out, 'marks': marks};
   }
@@ -178,11 +195,12 @@ class _Mark {
 class _Pending {
   final String noteId, id, title, sha;
   final int duration, bytes, created, hlc, marksHlc;
+  final RecordingTranscript? transcript;
   int got = 0;
   File? part;
   // ignore: close_sinks
   IOSink? sink;
-  _Pending(this.noteId, this.id, this.title, this.duration, this.bytes, this.created, this.sha, this.hlc, this.marksHlc);
+  _Pending(this.noteId, this.id, this.title, this.duration, this.bytes, this.created, this.sha, this.hlc, this.marksHlc, this.transcript);
 }
 
 /// What one meeting (or one run on a cloud folder) takes in: the description of a note's recordings, then the pieces of the files that
@@ -223,6 +241,7 @@ class AudioIntake {
     final need = <String>[];
     final forget = <String>[];
     final changes = <Future<void> Function(Transaction txn)>[];
+    final transcripts = <String, RecordingTranscript>{};
     for (final r in recs) {
       if (r is! Map) continue;
       final id = r['id'], title = r['t'], d = r['d'], b = r['b'], c = r['c'], sha = r['sha'];
@@ -238,8 +257,10 @@ class AudioIntake {
       }
       final mine = here[id];
       final set = theirMarks[id] ?? const <_Mark>[];
+      final transcript = RecordingTranscript.fromJson(r['tx']);
+      if (mine != null && transcript != null) transcripts[id] = transcript;
       if (mine == null) {
-        _pending['$noteId/$id'] = _Pending(noteId, id, title, d, b, c, sha, h, mh);
+        _pending['$noteId/$id'] = _Pending(noteId, id, title, d, b, c, sha, h, mh, transcript);
         need.add(id);
         changes.add((txn) => _replaceMarks(txn, noteId, id, set));
         continue;
@@ -265,6 +286,10 @@ class AudioIntake {
         ];
         if (_canon(set).compareTo(_canon(mineSet)) > 0) changes.add((txn) => _replaceMarks(txn, noteId, id, set));
       }
+    }
+    // (merged, not replaced: a correction made here stays)
+    for (final MapEntry(key: id, value: theirs) in transcripts.entries) {
+      await repo.takeTranscript(noteId, id, theirs, unlockedOnly: true);
     }
     if (changes.isEmpty && forget.isEmpty) return need;
     await db.transaction((txn) async {
@@ -322,6 +347,7 @@ class AudioIntake {
     }
     await repo.adoptPart(part,
         noteId: noteId, id: id, title: p.title, duration: Duration(milliseconds: p.duration), createdAt: DateTime.fromMillisecondsSinceEpoch(p.created), hlc: p.hlc, marksHlc: p.marksHlc);
+    if (p.transcript != null) await repo.takeTranscript(noteId, id, p.transcript!, unlockedOnly: true);
     return true;
   }
 

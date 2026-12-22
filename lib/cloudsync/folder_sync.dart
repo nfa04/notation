@@ -1395,7 +1395,10 @@ class FolderSync {
     for (final MapEntry(key: noteId, value: digest) in (manifest.audio ?? const <String, String>{}).entries) {
       if (stop?.call() ?? false) break;
       final have = published['a:$noteId'];
-      if (have != null && have['v'] == digest && have['f'] is String) {
+      // (a new transcript or a corrected line writes the description again, under a new name; without one it is named as before)
+      final transcript = manifest.transcripts?[noteId];
+      final version = transcript == null ? digest : sha1.convert(utf8.encode('$digest|$transcript')).toString().substring(0, 20);
+      if (have != null && have['v'] == version && have['f'] is String) {
         audioFiles[noteId] = {'f': have['f'], 'r': have['r'] ?? const {}};
         nextPublished['a:$noteId'] = have;
         continue;
@@ -1438,12 +1441,12 @@ class FolderSync {
           continue;
         }
         await noteRemoved(noteId, before, now);
-        final name = _audioMetaName(noteId, digest);
+        final name = _audioMetaName(noteId, version);
         final body = Uint8List.fromList(utf8.encode(jsonEncode({'rec': [for (final r in meta['rec'] as List) if (now.containsKey((r as Map)['id'])) r], 'marks': meta['marks']})));
         final h = await putShared(name, encrypted ? await packMessage(body) : body);
         put++;
         audioFiles[noteId] = {'f': name, 'r': now};
-        nextPublished['a:$noteId'] = {'v': digest, 'f': name, 'r': now, 'h': ?h};
+        nextPublished['a:$noteId'] = {'v': version, 'f': name, 'r': now, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the recordings of $noteId', e, st);
@@ -1528,7 +1531,8 @@ class FolderSync {
                       cardPictures: manifest.cardPictures,
                       mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value},
                       learn: manifest.learn == null ? null : {for (final e in manifest.learn!.entries) if (!failedLearn.contains(e.key)) e.key: e.value},
-                      audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
+                      audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value},
+                      transcripts: manifest.transcripts == null ? null : {for (final e in manifest.transcripts!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
       'notes': noteFiles,
       if (graphFiles.isNotEmpty) 'graphs': graphFiles,
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,

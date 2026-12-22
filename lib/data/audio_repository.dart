@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../audio/sound_marks.dart';
 import '../audio/wav.dart';
 import '../devicesync/hlc.dart';
+import '../transcript/recording_transcript.dart';
+import '../transcript/said_around.dart';
 import '../util/whole_number.dart';
 import 'lock_repository.dart' show LockRepository;
 import 'note_repository.dart';
@@ -210,6 +213,122 @@ class AudioRepository {
     _changed();
   }
 
+  // ---- transcripts: a file beside each sound (`<sound>.transcript.json`), no table of their own
+
+  /// Writes and removals of transcript files happen one after the other, so that none is written for a sound that was just taken away.
+  Future<void> _transcriptLane = Future.value();
+
+  Future<T> _inLane<T>(Future<T> Function() work) {
+    final result = _transcriptLane.then((_) => work());
+    _transcriptLane = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  static String _transcriptName(String file) => '${p.withoutExtension(file)}$transcriptSuffix';
+
+  /// What the name of a transcript file ends in.
+  static const transcriptSuffix = '.transcript.json';
+
+  Future<List<Map<String, Object?>>> _soundRow(String noteId, String audioId) =>
+      _db.rawQuery('SELECT a.file, a.kind, n.lock_mode FROM note_audio a JOIN notes n ON n.id = a.note_id WHERE a.note_id = ? AND a.id = ?', [noteId, audioId]);
+
+  Future<RecordingTranscript?> _readTranscript(File? file) async {
+    if (file == null || !await file.exists()) return null;
+    return RecordingTranscript.decode(await file.readAsBytes());
+  }
+
+  /// The transcript of a sound; null when there is none (or one this version cannot read).
+  Future<RecordingTranscript?> transcriptOf(String noteId, String audioId) async {
+    final rows = await _soundRow(noteId, audioId);
+    return rows.isEmpty ? null : _readTranscript(await _fileFor(_transcriptName(rows.single['file'] as String)));
+  }
+
+  /// The transcripts of the sounds of the note, by the sound's id.
+  Future<Map<String, RecordingTranscript>> transcriptsOf(String noteId) async {
+    final out = <String, RecordingTranscript>{};
+    for (final a in await list(noteId)) {
+      final t = await _readTranscript(await _fileFor(_transcriptName(a.file)));
+      if (t != null) out[a.id] = t;
+    }
+    return out;
+  }
+
+  /// Puts what [change] makes of the transcript of a recording (null: it is left as it is) in its place. False when nothing may be written:
+  /// the recording is gone, [unlockedOnly] is set and the note is locked (open or not), or the file is one of a later version.
+  Future<bool> updateTranscript(String noteId, String audioId, RecordingTranscript? Function(RecordingTranscript? current) change, {bool unlockedOnly = false, bool announce = true}) async {
+    var changed = false;
+    final done = await _inLane(() async {
+      final rows = await _soundRow(noteId, audioId);
+      if (rows.isEmpty || rows.single['kind'] != AudioKind.recording.name || (unlockedOnly && rows.single['lock_mode'] != 0)) return false;
+      final file = await _fileFor(_transcriptName(rows.single['file'] as String));
+      if (file == null) return false;
+      final was = await file.exists() ? await file.readAsBytes() : null;
+      if (was != null && RecordingTranscript.isNewer(was)) return false;
+      final next = change(was == null ? null : RecordingTranscript.decode(was));
+      if (next == null) return true;
+      final bytes = next.encode();
+      if (was != null && listEquals(was, bytes)) return true;
+      await file.parent.create(recursive: true);
+      // (written beside it first: a cut leaves the old one, never a half)
+      final part = File('${file.path}.part');
+      await part.writeAsBytes(bytes, flush: true);
+      await part.rename(file.path);
+      changed = true;
+      return true;
+    });
+    if (changed && announce) _changed();
+    return done;
+  }
+
+  /// Marks a recording as one to write down by itself (it was made with *Record while writing*, lines or none).
+  Future<void> wantTranscript(String noteId, String audioId) => updateTranscript(noteId, audioId, (t) => (t ?? const RecordingTranscript()).copyWith(wanted: true), announce: false);
+
+  /// Keeps what the person made of [line] (see [RecordingTranscript.correct]).
+  Future<bool> correctLine(String noteId, String audioId, TranscriptLine line, String text, {DateTime? now}) =>
+      updateTranscript(noteId, audioId, (t) => t?.correct(line, text, (now ?? DateTime.now()).millisecondsSinceEpoch));
+
+  /// Takes in a transcript that came with a note file or from another device: merged with the one here (see [RecordingTranscript.merge]).
+  Future<bool> takeTranscript(String noteId, String audioId, RecordingTranscript theirs, {bool unlockedOnly = false}) =>
+      updateTranscript(noteId, audioId, (mine) => mine == null ? theirs : RecordingTranscript.merge(mine, theirs), unlockedOnly: unlockedOnly);
+
+  Future<void> _deleteTranscript(String file, {bool wipe = false}) => _inLane(() async {
+        for (final name in [_transcriptName(file), '${_transcriptName(file)}.part']) {
+          final f = await _fileFor(name);
+          if (f == null || !await f.exists()) continue;
+          if (wipe) {
+            await LockRepository.wipeFile(f.path);
+          } else {
+            await f.delete();
+          }
+        }
+      });
+
+  /// What was said around the elements [elementIds] of the note, recording by recording (see [saidAround]).
+  Future<List<SaidAround>> saidAroundElements(String noteId, Set<String> elementIds, {Duration around = const Duration(seconds: 30)}) async {
+    final recordings = <MarkedRecording>[
+      for (final a in await list(noteId))
+        if (a.kind == AudioKind.recording)
+          MarkedRecording(audioId: a.id, durationMs: a.duration.inMilliseconds, marks: await marksOfRecording(noteId, a.id), transcript: await transcriptOf(noteId, a.id)),
+    ];
+    return saidAround(elementIds, recordings, around: around);
+  }
+
+  /// The recordings of notes that are neither locked nor in the trash, the newest first, with whether lines are tied to their moments:
+  /// what may be written down without being asked.
+  Future<List<({NoteAudio audio, bool marked})>> transcriptionCandidates() async {
+    final rows = await _db.rawQuery('''
+      SELECT a.*, EXISTS(SELECT 1 FROM audio_marks m WHERE m.note_id = a.note_id AND m.audio_id = a.id) AS marked
+        FROM note_audio a JOIN notes n ON n.id = a.note_id
+       WHERE a.kind = 'recording' AND n.lock_mode = 0 AND n.deleted_at IS NULL ORDER BY a.created_at DESC, a.id''');
+    return [for (final r in rows) (audio: fromRow(r), marked: r['marked'] == 1)];
+  }
+
+  /// Whether a recording may be written down now: it is there and its note is not locked (not even one that is open).
+  Future<bool> mayTranscribe(String noteId, String audioId) async {
+    final rows = await _soundRow(noteId, audioId);
+    return rows.isNotEmpty && rows.single['kind'] == AudioKind.recording.name && rows.single['lock_mode'] == 0;
+  }
+
   /// The marks of one recording (see [saveMarks]), for a note file.
   Future<List<SoundMark>> marksOfRecording(String noteId, String audioId) async {
     final rows = await _db.query('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [noteId, audioId], orderBy: 'offset_ms, element_id');
@@ -268,6 +387,7 @@ class AudioRepository {
     });
     final f = await _fileFor(audio.file);
     if (f != null && await f.exists()) await f.delete();
+    await _deleteTranscript(audio.file);
     _changed();
   }
 
@@ -283,6 +403,7 @@ class AudioRepository {
     for (final r in rows) {
       final f = await _fileFor(r['file'] as String);
       if (f != null && await f.exists()) await f.delete();
+      await _deleteTranscript(r['file'] as String);
     }
     if (rows.isNotEmpty) _changed();
   }
@@ -325,6 +446,7 @@ class AudioRepository {
           await f.delete();
         }
       }
+      await _deleteTranscript(r['file'] as String, wipe: wipe);
     }
     if (rows.isNotEmpty) _changed();
   }
@@ -333,7 +455,9 @@ class AudioRepository {
   Future<int> purgeOrphans() async {
     final root = await _root();
     if (!await root.exists()) return 0;
-    final known = {for (final r in await _db.query('note_audio', columns: ['file'])) p.normalize(r['file'] as String)};
+    final files = [for (final r in await _db.query('note_audio', columns: ['file'])) r['file'] as String];
+    // (a transcript stays as long as its sound)
+    final known = {for (final f in files) ...[p.normalize(f), p.normalize(_transcriptName(f))]};
     var gone = 0;
     await for (final e in root.list(recursive: true, followLinks: false)) {
       if (e is! File) continue;

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import '../cloudsync/cloud_folder.dart';
 import '../export/backup_zip.dart';
 import '../models/image_item.dart';
+import '../transcript/recording_transcript.dart';
 import 'audio_repository.dart';
 import 'brush_library.dart';
 import 'note_data.dart';
@@ -161,7 +162,8 @@ class NoteFileService {
     for (final a in await repo.list(noteId)) {
       if (!recordings && a.kind == AudioKind.recording) continue;
       final bytes = await repo.bytesOf(a);
-      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: a.kind == AudioKind.recording ? await repo.marksOfRecording(noteId, a.id) : const []));
+      final recording = a.kind == AudioKind.recording;
+      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: recording ? await repo.marksOfRecording(noteId, a.id) : const [], transcript: recording ? (await repo.transcriptOf(noteId, a.id))?.forTravel()?.encode() : null));
     }
     return parts;
   }
@@ -500,6 +502,17 @@ class NoteFileService {
       if (propertiesChanged) _notes.properties.announceMerged(id);
       for (final a in staged) {
         sounds!.announce(a, fromFile: true);
+      }
+      // what was said in the recordings (merged with what is here); a failure loses only that
+      for (final a in parsed.audio) {
+        final bytes = a.transcript;
+        final theirs = bytes == null ? null : RecordingTranscript.decode(bytes);
+        if (theirs == null || !staged.any((s) => s.audio.id == a.id)) continue;
+        try {
+          await sounds!.takeTranscript(id, a.id, theirs);
+        } catch (e) {
+          debugPrint('a transcript of a note file was not kept: $e');
+        }
       }
       if (inkTexts != null) _notes.text.indexVersion++;
       for (final path in oldFiles) {
