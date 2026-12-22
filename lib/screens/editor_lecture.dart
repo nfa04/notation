@@ -58,6 +58,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
   /// The blocks of handwriting and the text boxes that have one of the elements [marked] (those written while a recording ran).
   List<SaidBlock> _saidBlocks(Set<String> marked) {
     final out = <SaidBlock>[];
+    final hidden = {for (var i = 0; i < _layers.layers.length; i++) if (!_layers.isShown(i)) _layers.layers[i].id};
     for (final MapEntry(key: page, value: strokes) in _strokesPerPage.entries) {
       if (!strokes.any((s) => marked.contains(s.id))) continue;
       // (the writing is grouped again only when the page's strokes are others, or have been moved)
@@ -65,12 +66,14 @@ extension _EditorLecture on _FixedPageNoteEditorState {
       var held = _saidClusters[page];
       if (held == null || held.signature != signature) held = _saidClusters[page] = (signature: signature, clusters: clusterStrokes(page, strokes));
       for (final c in held.clusters) {
+        // (nothing stands beside writing that is not shown)
+        if (hidden.isNotEmpty && c.strokes.every((s) => hidden.contains(s.layer))) continue;
         if (c.ids.any(marked.contains)) out.add((key: c.key, page: page, bounds: c.bounds, ids: c.ids.toSet()));
       }
     }
     for (final MapEntry(key: page, value: boxes) in _textBoxesPerPage.entries) {
       for (final b in boxes) {
-        if (marked.contains(b.id)) out.add((key: 'box:${b.id}', page: page, bounds: _boxRect(b), ids: {b.id}));
+        if (marked.contains(b.id) && !hidden.contains(b.layer)) out.add((key: 'box:${b.id}', page: page, bounds: _boxRect(b), ids: {b.id}));
       }
     }
     return out;
