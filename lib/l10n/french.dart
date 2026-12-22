@@ -5709,4 +5709,9 @@ const frenchTexts = <String, String>{
   'Used in': 'Utilisé dans',
   'What the AI read': 'Ce que l\'IA a lu',
   'What was made from what is on the page: answers, summaries, cards and questions': 'Ce qui a été tiré du contenu de la page : réponses, résumés, cartes et questions',
+  'Take the lock off?': 'Retirer le verrou ?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Cela supprimerait 1 élément créé par l’IA : il a aussi été créé à partir d’une autre note encore verrouillée. Pour le garder, annulez et ouvrez d’abord cette note.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Cela supprimerait {n} éléments créés par l’IA : ils ont aussi été créés à partir d’une autre note encore verrouillée. Pour les garder, annulez et ouvrez d’abord cette note.',
+  'Delete it and take the lock off': 'Le supprimer et retirer le verrou',
+  'Delete them and take the lock off': 'Les supprimer et retirer le verrou',
 };

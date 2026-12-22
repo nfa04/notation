@@ -5709,4 +5709,9 @@ const italianTexts = <String, String>{
   'Used in': 'Usato in',
   'What the AI read': 'Cosa ha letto l\'IA',
   'What was made from what is on the page: answers, summaries, cards and questions': 'Ciò che è stato ricavato dal contenuto della pagina: risposte, riassunti, schede e domande',
+  'Take the lock off?': 'Rimuovere il blocco?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Così si eliminerebbe 1 elemento creato dall’IA: è stato creato anche da un’altra nota ancora bloccata. Per conservarlo, annulla e apri prima quella nota.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Così si eliminerebbero {n} elementi creati dall’IA: sono stati creati anche da un’altra nota ancora bloccata. Per conservarli, annulla e apri prima quella nota.',
+  'Delete it and take the lock off': 'Eliminalo e rimuovi il blocco',
+  'Delete them and take the lock off': 'Eliminali e rimuovi il blocco',
 };

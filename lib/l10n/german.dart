@@ -6191,4 +6191,9 @@ const germanTexts = <String, String>{
   'Used in': 'Verwendet in',
   'What the AI read': 'Was die KI gelesen hat',
   'What was made from what is on the page: answers, summaries, cards and questions': 'Was aus dem Inhalt der Seite entstanden ist: Antworten, Zusammenfassungen, Karten und Fragen',
+  'Take the lock off?': 'Sperre entfernen?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Dabei würde 1 von der KI erstellter Eintrag gelöscht: Er wurde auch aus einer anderen Notiz erstellt, die noch gesperrt ist. Um ihn zu behalten, brich ab und öffne zuerst diese Notiz.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Dabei würden {n} von der KI erstellte Einträge gelöscht: Sie wurden auch aus einer anderen Notiz erstellt, die noch gesperrt ist. Um sie zu behalten, brich ab und öffne zuerst diese Notiz.',
+  'Delete it and take the lock off': 'Löschen und Sperre entfernen',
+  'Delete them and take the lock off': 'Alle löschen und Sperre entfernen',
 };

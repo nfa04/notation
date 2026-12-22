@@ -28,6 +28,15 @@ enum LockMode {
   static LockMode of(int i) => i >= 0 && i < values.length ? values[i] : none;
 }
 
+/// Taking a lock off was refused: it would delete the items [ids], made from several notes, that only this note's block holds while
+/// another of their notes is locked.
+class HeldItemsException implements Exception {
+  final Set<String> ids;
+  const HeldItemsException(this.ids);
+  @override
+  String toString() => 'HeldItemsException: ${ids.length} items would be deleted';
+}
+
 /// The device's own way to unlock: fingerprint, face or the screen lock. [available] says whether there is one.
 abstract class DeviceAuth {
   Future<bool> available();
@@ -632,22 +641,40 @@ class NoteLockService extends ChangeNotifier {
 
   // ---- changing
 
+  /// What the block of the open note [noteId] holds that cannot come out of it now: items made from several notes, another of which is
+  /// locked and put away (group -> rows).
+  Future<Map<String, List<Object?>>> _stillHeld(String noteId) async => repository.locks.study.heldBack({'learn': _held[noteId] ?? const <String, List<Object?>>{}});
+
+  static Set<String> _idsOf(Map<String, List<Object?>> held) => {for (final rows in held.values) for (final r in rows) (r as Map)['id'] as String};
+
+  /// The ids of the items that taking the lock off [noteId] would delete (see [removeLock]).
+  Future<Set<String>> heldBy(String noteId) async => _idsOf(await _stillHeld(noteId));
+
   /// Takes the lock off [noteId], which must be open. Returns false if it is not.
-  Future<bool> removeLock(String noteId) async {
-    if (!repository.locks.unlocked.contains(noteId)) return false;
-    // (what this block held back goes with it: what still has a note that is put away cannot be kept in the open)
-    final held = _held.remove(noteId);
-    if (held != null) await repository.locks.study.putBack(held);
-    await repository.locks.removeLock(noteId);
-    await repository.locks.touch(noteId); // (newer than the locked version: the other devices take the plain note and drop their lock)
-    await vault.delete(noteId);
-    await _cleared(noteId);
-    _keys.remove(noteId);
-    _forgetRefresh(noteId);
-    repository.locks.unlocked.remove(noteId);
-    notifyListeners();
-    return true;
-  }
+  ///
+  /// Where that would delete items (see [heldBy]), it throws a [HeldItemsException] and changes nothing, unless [delete] names every
+  /// one of them: the person has been asked.
+  Future<bool> removeLock(String noteId, {Set<String> delete = const {}}) => _serial(noteId, () async {
+        if (!repository.locks.unlocked.contains(noteId)) return false;
+        final gone = await _stillHeld(noteId);
+        final ids = _idsOf(gone);
+        if (!delete.containsAll(ids)) throw HeldItemsException(ids);
+        // (what can come back does, before its block goes)
+        await repository.locks.study.putBack({
+          for (final MapEntry(key: grp, value: rows) in (_held[noteId] ?? const <String, List<Object?>>{}).entries) grp: [for (final r in rows) if (!ids.contains((r as Map)['id'])) r],
+        });
+        await repository.locks.study.discard(gone);
+        _held.remove(noteId);
+        await repository.locks.removeLock(noteId);
+        await repository.locks.touch(noteId); // (newer than the locked version: the other devices take the plain note and drop their lock)
+        await vault.delete(noteId);
+        await _cleared(noteId);
+        _keys.remove(noteId);
+        _forgetRefresh(noteId);
+        repository.locks.unlocked.remove(noteId);
+        notifyListeners();
+        return true;
+      });
 
   /// A new passcode or passphrase for an open note. The note gets a new data key too, so that what the keystore held of the old one
   /// opens nothing.

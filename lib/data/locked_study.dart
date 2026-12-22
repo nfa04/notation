@@ -6,7 +6,9 @@ import 'note_data.dart';
 
 import '../ai/fsrs.dart';
 import '../devicesync/card_sync.dart';
+import '../devicesync/hlc.dart';
 import '../devicesync/learning_sync.dart';
+import '../util/whole_number.dart';
 import 'card_repository.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';
@@ -57,6 +59,29 @@ class LockedStudy {
   /// Whether the made item with content [data] in group [grp] belongs to one of [notes]: it cites one, or it is kept with one.
   static bool madeFrom(String grp, Object? data, Set<String> notes) =>
       citesNote(data, notes) || (grp.startsWith(LearningRepository.noteMadePrefix) && notes.contains(grp.substring(LearningRepository.noteMadePrefix.length)));
+
+  /// Whether the item with content [data] in group [grp] was made from, or is kept with, another note than [noteId] too.
+  static bool _shared(String grp, Object? data, String noteId) =>
+      LearningRepository.isMade(grp) &&
+      ((grp.startsWith(LearningRepository.noteMadePrefix) && grp.substring(LearningRepository.noteMadePrefix.length) != noteId) || (data is Map && CitedPlace.listFrom(data['cites']).any((c) => c.noteId != noteId)));
+
+  /// Whether the block of [noteId] holds an item made from several notes that is nowhere in the database: with the block, it would go.
+  Future<bool> onlyInBlock(String noteId) async =>
+      (await _db.rawQuery("SELECT 1 FROM locked_study WHERE note_id = ? AND kind = 'made' AND id NOT IN (SELECT id FROM learning_items) LIMIT 1", [noteId])).isNotEmpty;
+
+  /// Deletes the items [held] back, as a removal that the other devices and the other blocks that have them take too.
+  Future<void> discard(Map<String, List<Object?>> held) async {
+    await _db.transaction((txn) async {
+      for (final MapEntry(key: grp, value: rows) in held.entries) {
+        for (final r in rows) {
+          final m = r as Map;
+          final hlc = Hlc.tick(wholeNumber(m['hlc']));
+          await txn.insert('learning_items', {'id': m['id'], 'grp': grp, 'kind': m['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      }
+    });
+    LearningRepository.announce(_db, held.keys.toSet());
+  }
 
   static String _hash(Object? o) => sha1.convert(utf8.encode(jsonEncode(o))).toString();
 
@@ -225,7 +250,8 @@ class LockedStudy {
       for (final i in items as List) {
         final m = i as Map;
         // (as the row is kept, see [_itemHash])
-        rows[('item', m['id'] as String)] = _itemHash({'grp': grp, 'kind': m['kind'], 'removed': m['removed'], 'data': LearningRepository.encodeData(m['data']), 'hlc': m['hlc']});
+        final hash = _itemHash({'grp': grp, 'kind': m['kind'], 'removed': m['removed'], 'data': LearningRepository.encodeData(m['data']), 'hlc': m['hlc']});
+        rows[(_shared(grp as String, m['data'], noteId) ? 'made' : 'item', m['id'] as String)] = hash;
       }
     }
     for (final MapEntry(key: exam, value: kept) in ((study['exams'] as Map?) ?? const {}).entries) {
@@ -279,7 +305,7 @@ class LockedStudy {
         await txn.delete('review_log', where: 'card_id = ?', whereArgs: [c['id']]);
       }
       for (final MapEntry(key: (kind, id), value: hash) in listed.entries) {
-        if (kind != 'item') continue;
+        if (kind != 'item' && kind != 'made') continue;
         final rows = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
         if (rows.isEmpty || _itemHash(rows.single) != hash) continue;
         await txn.delete('learning_items', where: 'id = ?', whereArgs: [id]);

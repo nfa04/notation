@@ -5709,4 +5709,9 @@ const spanishTexts = <String, String>{
   'Used in': 'Usado en',
   'What the AI read': 'Lo que leyó la IA',
   'What was made from what is on the page: answers, summaries, cards and questions': 'Lo que se hizo a partir del contenido de la página: respuestas, resúmenes, tarjetas y preguntas',
+  'Take the lock off?': '¿Quitar el bloqueo?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Esto borraría 1 elemento creado por la IA: también se creó a partir de otra nota que sigue bloqueada. Para conservarlo, cancela y abre primero esa nota.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Esto borraría {n} elementos creados por la IA: también se crearon a partir de otra nota que sigue bloqueada. Para conservarlos, cancela y abre primero esa nota.',
+  'Delete it and take the lock off': 'Borrarlo y quitar el bloqueo',
+  'Delete them and take the lock off': 'Borrarlos y quitar el bloqueo',
 };
