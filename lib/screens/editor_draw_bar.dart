@@ -215,6 +215,8 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onClose: () => _panels.close(SidePanel.assistant),
             onJumpToPage: _jumpToPage,
             onShowPassage: _showPassage,
+            onShowReading: _showReading,
+            onOpenSource: _openCitedSource,
             onAddToNote: _addGenerated,
             flashcards: _on(Feature.flashcards),
             unread: _unreadInk(),

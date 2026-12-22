@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import '../search/search_query.dart' show SearchQuery;
+import '../search/search_query.dart' show InkText, SearchQuery;
 import 'document_index.dart' show cosineOf, searchTerms;
 
 /// What starts a line that was read out of handwriting (or a formula in it) by the app, in the text the model is given: that reading
@@ -428,6 +428,16 @@ AnswerCheck checkAnswer(String answer, String given, List<KnownMark> known, {Set
 
 /// The search that finds [quote] (a few words of a passage) where it is written, whatever lies between its words.
 SearchQuery quoteQuery(String quote) => SearchQuery(quote.trim().split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+'), regex: true);
+
+/// The block of handwriting that [quote] was read from, on [page] (null: any page); null when it is not in handwriting.
+InkText? citedInk(Iterable<InkText> rows, int? page, String quote) {
+  if (quote.trim().isEmpty) return null;
+  final query = quoteQuery(quote);
+  for (final r in rows) {
+    if ((page == null || r.page == page) && query.find(r.text, limit: 1).isNotEmpty) return r;
+  }
+  return null;
+}
 
 const _words = {
   'en': {'the', 'and', 'of', 'to', 'in', 'is', 'are', 'was', 'were', 'that', 'with', 'for', 'as', 'by', 'on', 'which', 'from', 'this', 'their', 'they', 'had', 'has', 'be', 'or', 'it', 'its', 'not', 'at', 'an', 'while'},

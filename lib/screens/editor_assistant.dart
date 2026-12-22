@@ -366,9 +366,17 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// Goes to [page] and lights up [quote], a few words of an answer's source, there (the assistant stays open).
-  void _showPassage(int page, String quote) {
-    _jumpToPage(page);
-    _openFind(query: quoteQuery(quote), page: page, keepPanels: true);
+  void _showPassage(int page, String quote) => unawaited(_showCitation(page, quote));
+
+  /// A source an answer drew on: here, or in another note.
+  void _openCitedSource(String noteId, int? page, {String? quote}) {
+    if (noteId == widget.noteId) {
+      unawaited(_showCitation(page, quote ?? ''));
+    } else if (widget.onOpenCited != null) {
+      widget.onOpenCited!(noteId, page, quote: quote);
+    } else {
+      widget.onOpenNote?.call(noteId);
+    }
   }
 
   void _toggleAssistant() {
@@ -393,6 +401,11 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             onShowPassage: (p, quote) {
               Navigator.pop(context);
               _showPassage(p, quote);
+            },
+            onShowReading: _showReading,
+            onOpenSource: (id, page, {quote}) {
+              Navigator.pop(context);
+              _openCitedSource(id, page, quote: quote);
             },
             onAddToNote: (text, target, {title}) {
               Navigator.pop(context);

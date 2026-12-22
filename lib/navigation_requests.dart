@@ -119,6 +119,27 @@ class NavigationRequests {
     if (!_fragmentController.isClosed) _fragmentController.add(noteId);
   }
 
+  // ---- showing what an answer cites
+
+  final Map<String, ({int? page, String quote, bool correct})> _citations = {};
+  late final StreamController<String> _citationController = StreamController<String>.broadcast();
+
+  /// The ids of the notes that were asked to show a cited passage (see [showCitation]).
+  Stream<String> get citationRequests => _citationController.stream;
+
+  /// The passage note [noteId] was asked to show and has not yet, or null.
+  ({int? page, String quote, bool correct})? citationFor(String noteId) => _citations[noteId];
+
+  /// The editor of [noteId] showed it.
+  void citationDone(String noteId) => _citations.remove(noteId);
+
+  /// Asks the editor of note [noteId] to light up [quote] (a few words of it, on [page]) and, with [correct], to ask what the handwriting
+  /// there really says. Call it once the note is on screen.
+  void showCitation(String noteId, int? page, String quote, {bool correct = false}) {
+    _citations[noteId] = (page: page, quote: quote, correct: correct);
+    if (!_citationController.isClosed) _citationController.add(noteId);
+  }
+
   // ---- offering to record a lecture
 
   final Set<String> _recordingOffers = {};
@@ -184,6 +205,7 @@ class NavigationRequests {
   void dispose() {
     _controller.close();
     _fragmentController.close();
+    _citationController.close();
     _offerController.close();
   }
 }

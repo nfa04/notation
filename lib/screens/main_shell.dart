@@ -61,7 +61,6 @@ import 'graph_view.dart';
 import '../graph/graph_service.dart';
 import '../previews/note_preview.dart';
 import '../ai/assistant_chat.dart';
-import '../ai/citations.dart' show quoteQuery;
 import '../ai/note_agent.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/note_lookup.dart';
@@ -463,9 +462,17 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// Opens a note at a page (an answer of the assistant points at it).
   Future<void> _openAtPage(String id, int? page, {String? quote}) async {
-    _openWithFind = page == null ? null : (note: id, query: quote == null ? null : quoteQuery(quote), page: page);
+    _openWithFind = page == null ? null : (note: id, query: null, page: page);
     if (page != null) _forgetKept(id);
     await _go(index: 3, note: id);
+    // (the editor lights the words up, or outlines the handwriting: also one that was open already)
+    if (quote != null && mounted) _app.navigation.showCitation(id, page, quote);
+  }
+
+  /// [_openAtPage] for a source an answer of another note cites.
+  Future<void> _openCited(String id, int? page, {String? quote, bool correct = false}) async {
+    await _openAtPage(id, page, quote: correct ? null : quote);
+    if (correct && quote != null && mounted) _app.navigation.showCitation(id, page, quote, correct: true);
   }
 
   Future<void> _openFromSearch(String id, SearchQuery query, int page) async {
@@ -2175,6 +2182,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           reminders: _app.reminders,
           audio: _app.audio,
           onOpenNoteAt: _openAtPage,
+          onOpenCited: _openCited,
           onTrigger: _fireTrigger,
           initialFind: _openWithFind?.note == id ? _openWithFind!.query : null,
           initialPage: _openWithFind?.note == id ? _openWithFind!.page : 0,

@@ -548,6 +548,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               builder: (_, words, _) => words == null ? const SizedBox.shrink() : _findOverlay(pageIndex, words),
             ),
             _inkFindOverlay(pageIndex),
+            _citedOutline(pageIndex),
             _followOverlay(pageIndex),
             _inkLinkOverlay(pageIndex),
             ?_pdfFileLabel(pageIndex),

@@ -79,7 +79,7 @@ import '../citations/lookup.dart';
 import '../citations/source.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
-import '../ai/citations.dart' show handwritingMark, quoteQuery;
+import '../ai/citations.dart' show citedInk, handwritingMark, quoteQuery;
 import '../ai/document_index.dart';
 import '../ai/flashcards.dart' show Flashcard, RegionCard, clozeCards;
 import '../ai/cloze.dart' show clozeAround;
@@ -325,6 +325,7 @@ import 'table_editor.dart';
 import 'onnx_places.dart';
 import 'text_box_style_dialog.dart';
 import '../style/platform_dialog.dart';
+import 'what_ai_read.dart';
 import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
@@ -677,6 +678,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Opens another note at a page (zero-based); without it [onOpenNote] is used and the page is ignored.
   final void Function(String noteId, int? page)? onOpenNoteAt;
 
+  /// Opens another note at a passage an answer cites, lit up ([correct]: and asks what its handwriting says).
+  final void Function(String noteId, int? page, {String? quote, bool correct})? onOpenCited;
+
   /// How long the writing has to be left alone before it is read ahead of time.
   final Duration inkIdle;
 
@@ -737,6 +741,7 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.navigation,
     this.onTrigger,
     this.onOpenNoteAt,
+    this.onOpenCited,
     this.inkIdle = const Duration(milliseconds: 2500),
     this.readClipboard,
   });
@@ -2072,6 +2077,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_lookForSheets);
     _pageScroll.addListener(_echoesOnView);
     _initMargin();
+    _listenForCitations();
     _pageScroll.addListener(_followWrittenPages);
     _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
@@ -2274,6 +2280,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _replaceOpen = false;
   final TextEditingController _replaceField = TextEditingController();
   final FocusNode _replaceFocus = FocusNode();
+  /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
+  ({int page, Rect area})? _cited;
+  Timer? _citedTimer;
+  StreamSubscription<String>? _citationSub;
+
   Timer? _findDebounce;
   int _findRun = 0;
 
@@ -2322,7 +2333,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
 
       int savedPage = 0;
-      if (!reload && widget.initialFind == null && widget.initialPage == 0) {
+      if (!reload && widget.initialFind == null && widget.initialPage == 0 && widget.navigation?.citationFor(widget.noteId) == null) {
         final raw = await widget.repository.settings.get(_lastPageKey);
         savedPage = int.tryParse(raw ?? '') ?? 0;
       }
@@ -2791,6 +2802,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _view.dispose();
     _hScroll.dispose();
     _findDebounce?.cancel();
+    _citedTimer?.cancel();
+    _citationSub?.cancel();
     _hover.dispose();
     _pickLoupe.dispose();
     _inkTick.dispose();

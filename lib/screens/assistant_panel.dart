@@ -43,6 +43,9 @@ class AssistantPanel extends StatefulWidget {
   /// Goes to a page and lights up [quote] (a few words of it) there: where an answer's source is.
   final void Function(int page, String quote)? onShowPassage;
 
+  /// Shows what was read of the handwriting a citation rests on, beside the writing ([noteId] null: the open note); null: not offered.
+  final void Function(String? noteId, int? page, String quote)? onShowReading;
+
   /// Puts an answer on the note.
   final AddToNote? onAddToNote;
 
@@ -90,6 +93,7 @@ class AssistantPanel extends StatefulWidget {
     this.onClose,
     this.onJumpToPage,
     this.onShowPassage,
+    this.onShowReading,
     this.onAddToNote,
     this.flashcards = true,
     this.onKeepCards,
@@ -657,6 +661,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// as the note has it, and a warning, with why, when it does not seem to say what the answer says.
   Widget _sourceRow(CitedSource src, int i, int n, ColorScheme scheme, TextStyle small, String Function(KnownMark) label, void Function(KnownMark, String) open) {
     final reason = src.reason;
+    // (long-press on a citation of handwriting, or the button beside it: what was read there)
+    final read = !src.handwriting || src.quote.isEmpty || widget.onShowReading == null ? null : () => widget.onShowReading!(src.mark.noteId.isEmpty ? null : src.mark.noteId, src.mark.page, src.quote);
     final why = reason == null
         ? null
         : reason.startsWith('numbers:')
@@ -670,7 +676,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              ActionChip(
+              GestureDetector(
+                onLongPress: read,
+                child: ActionChip(
                 key: ValueKey('assistant-cite-$i-$n'),
                 avatar: why != null
                     ? Icon(Symbols.warning_amber_rounded, size: 16, color: scheme.error, key: ValueKey('assistant-cite-doubt-$i-$n'))
@@ -678,11 +686,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ? Icon(Symbols.draw, size: 16, key: ValueKey('assistant-cite-ink-$i-$n'))
                         : null,
                 label: Text.verbatim(label(src.mark)),
-                tooltip: src.handwriting ? tr('Read from handwriting by the app: it can be misread.') : null,
+                // (a tooltip would take the long press)
+                tooltip: src.handwriting && read == null ? tr('Read from handwriting by the app: it can be misread.') : null,
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 onPressed: () => open(src.mark, src.quote),
-              ),
+              )),
+              if (read != null) IconButton(key: ValueKey('assistant-read-$i-$n'), icon: const Icon(Symbols.text_snippet, size: 16), tooltip: tr('What the AI read'), onPressed: read),
             ]),
             for (final e in src.evidence)
               Padding(
