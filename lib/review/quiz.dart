@@ -80,10 +80,13 @@ class QuizItem {
   final String? noteId;
   final int? page;
 
+  /// Where on that page, or in that note, it rests (see `CitedPlace.anchor`): for a question made from speech, the moment of the recording.
+  final String anchor;
+
   /// Where it stands among the questions of its quiz (smaller first).
   final double order;
 
-  const QuizItem({this.id = '', required this.type, required this.prompt, this.options = const [], this.correct = const [], this.answer = '', this.explanation = '', this.noteId, this.page, this.order = 0});
+  const QuizItem({this.id = '', required this.type, required this.prompt, this.options = const [], this.correct = const [], this.answer = '', this.explanation = '', this.noteId, this.page, this.anchor = '', this.order = 0});
 
   bool get isTrue => correct.firstOrNull == 0;
 
@@ -97,6 +100,8 @@ class QuizItem {
         'explanation': explanation.isEmpty ? null : explanation,
         'noteId': noteId,
         'page': noteId == null ? null : page,
+        // (only when there is one: a question changed by hand keeps what it had)
+        if (anchor.isNotEmpty) 'anchor': anchor,
         'order': order,
       };
 
@@ -113,12 +118,13 @@ class QuizItem {
       explanation: _text(d['explanation']),
       noteId: d['noteId'] is String ? d['noteId'] as String : null,
       page: page is num ? page.toInt() : null,
+      anchor: d['anchor'] is String ? d['anchor'] as String : '',
       order: order is num ? order.toDouble() : 0,
     );
   }
 
   QuizItem copyWith({String? id, double? order}) =>
-      QuizItem(id: id ?? this.id, type: type, prompt: prompt, options: options, correct: correct, answer: answer, explanation: explanation, noteId: noteId, page: page, order: order ?? this.order);
+      QuizItem(id: id ?? this.id, type: type, prompt: prompt, options: options, correct: correct, answer: answer, explanation: explanation, noteId: noteId, page: page, anchor: anchor, order: order ?? this.order);
 }
 
 /// How one question went in an attempt.

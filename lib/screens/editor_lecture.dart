@@ -37,6 +37,76 @@ extension _EditorLecture on _FixedPageNoteEditorState {
     if (!mounted) return;
     setState(() => _audio.marks = marks); // (the lit lines are worked out again from them)
     if (marks.isNotEmpty) _margin.refreshSoon(); // (a lecture note: the margin may offer cards)
+    await _loadSaid();
+  }
+
+  /// Reads what was said in the marked recordings, for the margin. A note without marks costs nothing here, a locked one gives nothing.
+  Future<void> _loadSaid() async {
+    final audio = widget.audio;
+    if (audio == null) return;
+    var heard = const <MarkedRecording>[];
+    try {
+      if (_soundMarks.isNotEmpty) heard = await audio.markedRecordingsOf(widget.noteId);
+    } catch (e) {
+      debugPrint('what was said could not be read: $e');
+    }
+    if (!mounted || (heard.isEmpty && _heard.isEmpty)) return;
+    _heard = heard;
+    _margin.refreshSoon();
+  }
+
+  /// The blocks of handwriting and the text boxes that have one of the elements [marked] (those written while a recording ran).
+  List<SaidBlock> _saidBlocks(Set<String> marked) {
+    final out = <SaidBlock>[];
+    for (final MapEntry(key: page, value: strokes) in _strokesPerPage.entries) {
+      if (!strokes.any((s) => marked.contains(s.id))) continue;
+      // (the writing is grouped again only when the page's strokes are others, or have been moved)
+      final signature = Object.hashAll([for (final s in strokes) Object.hash(s.id, s.points.firstOrNull)]);
+      var held = _saidClusters[page];
+      if (held == null || held.signature != signature) held = _saidClusters[page] = (signature: signature, clusters: clusterStrokes(page, strokes));
+      for (final c in held.clusters) {
+        if (c.ids.any(marked.contains)) out.add((key: c.key, page: page, bounds: c.bounds, ids: c.ids.toSet()));
+      }
+    }
+    for (final MapEntry(key: page, value: boxes) in _textBoxesPerPage.entries) {
+      for (final b in boxes) {
+        if (marked.contains(b.id)) out.add((key: 'box:${b.id}', page: page, bounds: _boxRect(b), ids: {b.id}));
+      }
+    }
+    return out;
+  }
+
+  /// What was written around the moment [ms] of recording [audioId]: the page and the ids of the elements (null: nothing was).
+  ({int page, List<String> ids})? _writtenAt(String audioId, int ms) {
+    final near = <(int, String)>[
+      for (final MapEntry(key: id, value: point) in _soundMarks.entries)
+        if (point.audioId == audioId && point.offset.inMilliseconds >= ms - 5000 && point.offset.inMilliseconds <= ms + spokenPassageMs) (point.offset.inMilliseconds, id),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (near.isEmpty) return null;
+    final ids = [for (final n in near) n.$2];
+    final page = _pageOfElements({ids.first});
+    return page == null ? null : (page: page, ids: ids);
+  }
+
+  /// Plays the recording [audioId] from [ms] (the margin, a citation of something that was said), with its lines in the sound panel.
+  Future<void> _playMoment(String audioId, int ms) async {
+    final audio = widget.audio;
+    if (audio == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final sound = (await audio.list(widget.noteId)).where((a) => a.id == audioId).firstOrNull;
+    final file = sound == null ? null : await audio.fileOf(sound);
+    if (!mounted) return;
+    if (file == null) {
+      messenger.showSnackBar(SnackBar(content: Text(tr('This recording is not there any more'))));
+      return;
+    }
+    if (!_audioOpen || !_roomForSidePanel) unawaited(_openAudio());
+    try {
+      await _sounds.play(file.path, from: Duration(milliseconds: ms), length: sound!.duration);
+      if (mounted) setState(() {});
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
+    }
   }
 
   /// Which recording the file [path] is (null: not one of this note's).

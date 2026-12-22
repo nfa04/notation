@@ -71,7 +71,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final repo = widget.repository;
     final chat = AssistantChat(
       ai: widget.ai!,
-      index: _documentIndex,
+      // (with what was said in the recordings: the assistant reads it, reading aloud and exports do not)
+      index: () async => DocumentIndex([...(await _documentIndex()).chunks, ...await spokenChunks(repo, id)]),
       lookup: NoteLookup.of(repo, except: id),
       scoping: widget.knowledge == null ? null : ScopeSource(repo, widget.knowledge!, ScopeItem(ScopeKind.here, id: id), save: _saveNow),
       whereAmI: () => NoteContext(title: _titleController.text.trim(), page: _visiblePage().$1, pageCount: _pageCount, selected: _currentSelectedText?.trim()),
@@ -381,6 +382,17 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     }
   }
 
+  /// Plays a cited moment of a recording of this note ([noteId] null or its own), or opens the note it is in.
+  void _openCitedMoment(String? noteId, String audioId, int ms) {
+    if (noteId == null || noteId == widget.noteId) {
+      unawaited(_playMoment(audioId, ms));
+    } else if (widget.onOpenMoment != null) {
+      widget.onOpenMoment!(noteId, audioId, ms);
+    } else {
+      widget.onOpenNote?.call(noteId);
+    }
+  }
+
   void _toggleAssistant() {
     final chat = _assistant;
     if (chat == null) return;
@@ -414,6 +426,10 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             onOpenSource: (id, page, {quote}) {
               Navigator.pop(context);
               _openCitedSource(id, page, quote: quote);
+            },
+            onPlayMoment: (id, audioId, ms) {
+              Navigator.pop(context);
+              _openCitedMoment(id, audioId, ms);
             },
             onAddToNote: (text, target, {title}) {
               Navigator.pop(context);

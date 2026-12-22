@@ -9,6 +9,8 @@ import '../l10n/text.dart';
 import '../models/canvas_models.dart' show DrawingStroke;
 import '../models/free_transform.dart' show boundsOfPoints;
 import '../screens/add_to_note.dart' show keptKind;
+import '../transcript/spoken.dart' show spokenMark;
+import '../transcript/transcript.dart' show clockText;
 import 'margin_marks.dart';
 
 /// Something that was made and cites a place of the open note.
@@ -25,7 +27,10 @@ class UsedIn {
   /// Where it cites: the page (null: the note as a whole) and the strokes (empty: the page).
   final int? page;
   final List<String> strokeIds;
-  const UsedIn({required this.madeKind, required this.madeId, required this.what, required this.content, this.owner = '', this.ownerTitle = '', this.page, this.strokeIds = const []});
+
+  /// The moment of a recording it cites, when it cites something that was said.
+  final ({String audioId, int ms})? moment;
+  const UsedIn({required this.madeKind, required this.madeId, required this.what, required this.content, this.owner = '', this.ownerTitle = '', this.page, this.strokeIds = const [], this.moment});
 }
 
 /// What cites note [noteId], read from the database (when the table changes: the margin itself only looks at this list).
@@ -37,7 +42,7 @@ Future<List<UsedIn>> usedInOf(NoteRepository repository, String noteId) async {
   final out = <UsedIn>[];
   for (final row in rows) {
     UsedIn made(String what, String content, {String owner = ''}) =>
-        UsedIn(madeKind: row.madeKind, madeId: row.madeId, what: what, content: content, owner: owner, ownerTitle: titles[owner] ?? '', page: row.place.page, strokeIds: row.place.strokeIds);
+        UsedIn(madeKind: row.madeKind, madeId: row.madeId, what: what, content: content, owner: owner, ownerTitle: titles[owner] ?? '', page: row.place.page, strokeIds: row.place.strokeIds, moment: row.place.moment);
     switch (row.madeKind) {
       case 'ai':
         final parts = row.madeId.split('/');
@@ -74,7 +79,10 @@ class UsedMarks extends MarginProvider {
   final int Function() pageCount;
   final void Function(UsedIn item) open;
 
-  UsedMarks({required this.entries, required this.blocks, required this.strokes, required this.pageCount, required this.open});
+  /// What was written around a moment of a recording (null: nothing was, or the recording is gone).
+  final ({int page, List<String> ids})? Function(String audioId, int ms)? writtenAt;
+
+  UsedMarks({required this.entries, required this.blocks, required this.strokes, required this.pageCount, required this.open, this.writtenAt});
 
   @override
   String get kind => 'used';
@@ -86,13 +94,16 @@ class UsedMarks extends MarginProvider {
     final known = blocks();
     final at = <(int, String?), ({Rect? bounds, List<UsedIn> items})>{};
     for (final u in all) {
-      final page = u.page ?? 0;
+      // (what rests on something said stands beside what was written then, if anything was)
+      final then = u.moment == null ? null : writtenAt?.call(u.moment!.audioId, u.moment!.ms);
+      final ids = then?.ids ?? u.strokeIds;
+      final page = then?.page ?? u.page ?? 0;
       if (page >= pageCount()) continue;
       String? block;
       Rect? bounds;
-      if (u.strokeIds.isNotEmpty) {
+      if (ids.isNotEmpty) {
         // (the block that holds the first of the strokes: the mark stands in the row of its other marks)
-        final wanted = u.strokeIds.toSet();
+        final wanted = ids.toSet();
         final found = known.where((b) => b.page == page && b.ids.any(wanted.contains)).firstOrNull;
         if (found != null) {
           block = found.key;
@@ -100,7 +111,7 @@ class UsedMarks extends MarginProvider {
         } else {
           final here = [for (final s in strokes(page)) if (wanted.contains(s.id) && s.points.isNotEmpty) boundsOfPoints(s.points)];
           if (here.isNotEmpty) {
-            block = 'used:${u.strokeIds.first}';
+            block = 'used:${ids.first}';
             bounds = here.reduce((a, b) => a.expandToInclude(b));
           }
         }
@@ -130,7 +141,10 @@ class UsedMarks extends MarginProvider {
                   close();
                   open(v.items[i]);
                 },
-                child: Text.verbatim([tr(v.items[i].what), _line(v.items[i]), v.items[i].ownerTitle].where((s) => s.isNotEmpty).join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                child: Text.verbatim(
+                    [tr(v.items[i].what), if (v.items[i].moment case final m?) '$spokenMark${clockText(m.ms / 1000)}', _line(v.items[i]), v.items[i].ownerTitle].where((s) => s.isNotEmpty).join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
               ),
           ]),
         ),

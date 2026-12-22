@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../search/search_query.dart' show InkText, SearchQuery;
+import '../transcript/spoken.dart' show spokenMark;
 import 'document_index.dart' show cosineOf, searchTerms;
 
 /// What starts a line that was read out of handwriting (or a formula in it) by the app, in the text the model is given: that reading
@@ -20,12 +21,16 @@ class KnownMark {
 
   /// The note it is in ('' for the open note).
   final String noteId;
-  const KnownMark(this.mark, {this.title = '', this.page, this.noteId = ''});
 
-  Map<String, Object?> toJson() => {'m': mark, if (title.isNotEmpty) 't': title, if (page != null) 'p': page, if (noteId.isNotEmpty) 'n': noteId};
+  /// For something that was said: the recording and the moment (in ms) it is played from.
+  final String audioId;
+  final int? at;
+  const KnownMark(this.mark, {this.title = '', this.page, this.noteId = '', this.audioId = '', this.at});
+
+  Map<String, Object?> toJson() => {'m': mark, if (title.isNotEmpty) 't': title, if (page != null) 'p': page, if (noteId.isNotEmpty) 'n': noteId, if (audioId.isNotEmpty) 'a': audioId, if (at != null) 's': at};
 
   static KnownMark fromJson(Map<Object?, Object?> j) =>
-      KnownMark('${j['m']}', title: '${j['t'] ?? ''}', page: (j['p'] as num?)?.toInt(), noteId: '${j['n'] ?? ''}');
+      KnownMark('${j['m']}', title: '${j['t'] ?? ''}', page: (j['p'] as num?)?.toInt(), noteId: '${j['n'] ?? ''}', audioId: '${j['a'] ?? ''}', at: (j['s'] as num?)?.toInt());
 }
 
 /// A source the answer names, and whether the passage it names says what the answer says there.
@@ -202,7 +207,7 @@ List<KnownMark> _resolve(String text, List<KnownMark> known) {
   if (titled.isNotEmpty) {
     final hit = titled.where((k) => k.page != null && pages.contains(k.page)).toList();
     if (hit.isNotEmpty) return hit;
-    final title = titled.where((k) => k.page == null).toList();
+    final title = titled.where((k) => k.page == null && k.at == null).toList();
     if (title.isNotEmpty && pages.isEmpty) return title;
     return const [];
   }
@@ -227,7 +232,7 @@ List<KnownMark> _resolve(String text, List<KnownMark> known) {
 /// Whether [text] looks like the name of a source, so that one that matches nothing given is told to the person ("[Page 40]").
 bool _looksLikeCitation(String text, List<KnownMark> known) {
   final t = text.trim();
-  if (_pageWord.hasMatch(t)) return true;
+  if (_pageWord.hasMatch(t) || t.startsWith(spokenMark.trim())) return true;
   final c = _norm(t);
   if (known.any((k) => k.title.isNotEmpty && c.contains(_norm(k.title)))) return true;
   return known.isNotEmpty && RegExp(r'^[^\d]{2,60}\s*[-,]\s*(?:page|p\.?|seite|s\.)\s*\d+$', caseSensitive: false).hasMatch(t);

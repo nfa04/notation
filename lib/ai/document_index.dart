@@ -10,7 +10,11 @@ class DocChunk {
   final int? page;
   final String text;
 
-  const DocChunk(this.where, this.page, this.text);
+  /// For something that was said: the recording and the moment (in ms) it begins at.
+  final String audioId;
+  final int? at;
+
+  const DocChunk(this.where, this.page, this.text, {this.audioId = '', this.at});
 }
 
 /// What was picked from the document for a question.
@@ -172,6 +176,25 @@ class DocumentIndex {
 
   bool get isEmpty => chunks.isEmpty;
 
+  /// What was written, without what was said.
+  DocumentIndex get written => _part(false);
+
+  /// What was said in the recordings.
+  DocumentIndex get spoken => _part(true);
+
+  DocumentIndex _part(bool said) {
+    final keep = [for (var i = 0; i < chunks.length; i++) if ((chunks[i].at != null) == said) i];
+    return DocumentIndex([for (final i in keep) chunks[i]], vectors: [for (final i in keep) vectors[i]]);
+  }
+
+  /// Passages spread evenly over all of them, as many as fit [budget] (for a question about the whole of a long recording: its start
+  /// alone would say nothing of the rest).
+  String _spread(int budget) {
+    final each = totalChars ~/ chunks.length;
+    final n = (budget ~/ math.max(1, each)).clamp(1, chunks.length);
+    return _render([for (var i = 0; i < n; i++) i * chunks.length ~/ n], clip: budget);
+  }
+
   /// How many pages the document has (as far as its chunks say).
   int get pageCount => chunks.fold(0, (n, c) => c.page != null && c.page! + 1 > n ? c.page! + 1 : n);
 
@@ -206,6 +229,9 @@ class DocumentIndex {
   /// read by the sentence model, to find passages that say it in other words.
   Excerpts select(String query, int budget, {QuestionFocus focus = QuestionFocus.passages, Float32List? queryVector}) {
     if (chunks.isEmpty) return const Excerpts('', [], true);
+    // (what was said has no pages)
+    final said = chunks.every((c) => c.at != null);
+    if (said && focus.scope == QuestionScope.pages) focus = QuestionFocus.passages;
     final terms = searchTerms(query).toSet();
     final scores = _scores(terms, queryVector);
 
@@ -222,6 +248,7 @@ class DocumentIndex {
     }
 
     if (totalChars <= budget) return Excerpts(_render(List.generate(chunks.length, (i) => i)), pages, true);
+    if (said && (focus.scope == QuestionScope.whole || ranked.isEmpty)) return Excerpts(_spread(budget), const [], false);
 
     final picked = <int>{};
     var used = 0;

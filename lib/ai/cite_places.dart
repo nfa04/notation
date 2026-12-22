@@ -25,6 +25,11 @@ Future<List<CitedPlace>> citedPlacesOf(NoteRepository repository, String noteId,
   for (final s in sources) {
     final note = s.mark.noteId.isEmpty ? noteId : s.mark.noteId;
     if (!open.contains(note)) continue;
+    // (something that was said: the moment of the recording is the place)
+    if (s.mark.at case final at?) {
+      out.add(CitedPlace(note, anchor: CitedPlace.momentAnchor(s.mark.audioId, at)));
+      continue;
+    }
     final row = s.handwriting ? citedInk(await inkOf(note), s.mark.page, s.quote) : null;
     out.add(CitedPlace(note, page: row?.page ?? s.mark.page, anchor: row == null ? '' : await strokesOf(note, row)));
   }

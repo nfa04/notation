@@ -16,6 +16,7 @@ import 'scoped_api.dart';
 import 'retrieval_gate.dart';
 import 'selection_reading.dart';
 import 'flashcards.dart';
+import '../transcript/spoken.dart' show spokenMark;
 import 'text_provider.dart';
 import '../extensions/extension_host.dart';
 import 'citations.dart';
@@ -399,7 +400,8 @@ class AssistantChat extends ChangeNotifier {
     final cancel = _cancel = AiCancel();
     notifyListeners();
     try {
-      final doc = await index!();
+      // (cards of what was said are asked for where the recording is, so that each has its moment)
+      final doc = (await index!()).written;
       if (doc.isEmpty) throw StateError(tr('The document has no text to make flashcards from.'));
       // (a long document is read whole, part by part, by the flashcard request)
       final excerpts = doc.select('', ai.readLimit);
@@ -593,7 +595,7 @@ class AssistantChat extends ChangeNotifier {
             final from = number(args['from'] ?? args['page']);
             if (from == null || from < 1) throw ExtensionError('"from" has to be a page number from 1.');
             final to = number(args['to']) ?? from;
-            final doc = await index!();
+            final doc = (await index!()).written;
             final pages = [for (var p = from - 1; p < math.min(to, from + 19); p++) p];
             final e = doc.select('', math.max(2000, ai.contextChars ~/ 2), focus: QuestionFocus(QuestionScope.pages, pages));
             final there = doc.pageCount;
@@ -718,7 +720,8 @@ class AssistantChat extends ChangeNotifier {
     for (final h in hits) {
       final mark = '${h.title} - ${h.label}';
       if (!answer.known.any((k) => k.mark == mark)) {
-        answer.known = [...answer.known, KnownMark(mark, title: h.title, page: h.page, noteId: h.noteId)];
+        final said = h.label.startsWith(spokenMark) ? _reading?.momentOf(h.noteId, h.label) : null;
+        answer.known = [...answer.known, KnownMark(mark, title: h.title, page: h.page, noteId: h.noteId, audioId: said?.audioId ?? '', at: said?.at)];
         given.write('\n\n[$mark]\n${h.text}');
       }
       if (!answer.sources.any((o) => o.noteId == h.noteId && o.page == h.page)) answer.sources = [...answer.sources, ChatSource(h.noteId, h.title, h.page)];
@@ -1011,12 +1014,13 @@ class AssistantChat extends ChangeNotifier {
     final seenMarks = <String>{};
     answer.known = [
       for (final p in found.passages)
-        if (seenMarks.add('${p.noteId}|${p.label}')) KnownMark('${p.title} - ${p.label}', title: p.title, page: p.page, noteId: p.noteId),
+        if (seenMarks.add('${p.noteId}|${p.label}')) KnownMark('${p.title} - ${p.label}', title: p.title, page: p.page, noteId: p.noteId, audioId: p.audioId, at: p.at),
     ];
     final ids = {for (final p in found.passages) p.title: p.noteId};
     final notes = ids.isEmpty ? '' : '\n\nThe notes, with their ids: ${ids.entries.map((e) => '"${e.key}" (id ${e.value})').join('; ')}.';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
-    return answer.given = '${_today()}$notes$mention\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
+    final heard = found.passages.any((p) => p.at != null) ? '\n\nPassages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its whole mark.' : '';
+    return answer.given = '${_today()}$notes$mention$heard\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
   }
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {List<AiImage> attachedImages = const []}) async {
@@ -1214,7 +1218,18 @@ class AssistantChat extends ChangeNotifier {
       asked = await embed(query);
       if (asked != null) doc = doc.withVectors(await _vectorsOf(doc, query, embed));
     }
-    final excerpts = doc.select(query, (budget - _mention.length).clamp(800, 1 << 30), focus: focus, queryVector: asked);
+    final room = (budget - _mention.length).clamp(800, 1 << 30);
+    final said = doc.spoken;
+    final Excerpts excerpts;
+    if (!said.isEmpty && doc.totalChars > room) {
+      // (a long recording is not to crowd out what was written: it has the room the writing leaves, and up to half of it in any case)
+      final written = doc.written;
+      final heard = said.select(query, math.min(said.totalChars, math.max(room - written.totalChars, room ~/ 2)), focus: focus, queryVector: asked);
+      final rest = written.select(query, math.max(800, room - heard.text.length), focus: focus, queryVector: asked);
+      excerpts = Excerpts([rest.text, heard.text].where((t) => t.isNotEmpty).join('\n\n'), rest.pages, rest.complete && heard.complete);
+    } else {
+      excerpts = doc.select(query, room, focus: focus, queryVector: asked);
+    }
 
     final attached = <AiImage>[];
     final attachedPages = <int>[];
@@ -1262,6 +1277,9 @@ class AssistantChat extends ChangeNotifier {
       else if (pageCount > 1) 'The note has $pageCount pages.',
       if (where?.page != null && pageCount > 1) 'The user is looking at page ${where!.page! + 1}.',
       _today(),
+      if (!said.isEmpty)
+        'Passages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its mark, like [${said.chunks.first.where}]. '
+            '${'[$spokenMark'.allMatches(excerpts.text).length} of ${said.chunks.length} stretches of what was said are given.',
       if (excerpts.complete)
         'You are given all of its text.'
       else if (focus.scope == QuestionScope.whole)
@@ -1284,7 +1302,7 @@ class AssistantChat extends ChangeNotifier {
     final seen = <String>{};
     final marks = [
       for (final c in doc.chunks)
-        if (seen.add(c.where)) KnownMark(c.where, page: c.page),
+        if (seen.add(c.where)) KnownMark(c.where, page: c.page, audioId: c.audioId, at: c.at),
       for (final p in attachedPages)
         if (seen.add(tr('Page {n}', {'n': p + 1}))) KnownMark(tr('Page {n}', {'n': p + 1}), page: p),
     ];

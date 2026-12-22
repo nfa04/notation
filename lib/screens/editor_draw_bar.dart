@@ -219,6 +219,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onAnswerCards: widget.cards == null || !_on(Feature.flashcards) ? null : (r) => unawaited(_cardsFromText(r)),
             onAnswerLink: (r) => unawaited(_linkText(r)),
             onOpenSource: _openCitedSource,
+            onPlayMoment: _openCitedMoment,
             onAddToNote: _addGenerated,
             flashcards: _on(Feature.flashcards),
             unread: _unreadInk(),

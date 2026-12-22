@@ -63,12 +63,19 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         strokes: (page) => _strokesPerPage[page] ?? const [],
         pageCount: () => _pageCount,
         open: (item) => unawaited(_openUsedIn(item)),
+        writtenAt: _writtenAt,
+      ))
+      ..register(SaidMarks(
+        recordings: () => _lockMode == LockMode.none ? _heard : const [],
+        blocks: _saidBlocks,
+        play: (audioId, ms) => unawaited(_playMoment(audioId, ms)),
       ))
       ..register(QuestionMarks(enabled: () => _questionMarksOn, strokes: _questionStrokes, ask: (mark, page) => unawaited(_askAboutQuestion(mark, page))));
     for (final changes in [widget.repository.cited.changes, LearningRepository(widget.repository.database).changes, ?widget.cards?.changes]) {
       _usedSubs.add(changes.listen((_) => unawaited(_loadUsedIn())));
     }
     unawaited(_loadUsedIn());
+    if (widget.audio case final audio?) _usedSubs.add(audio.changes.listen((_) => unawaited(_loadSaid())));
     widget.stylus?.addListener(_margin.refreshSoon);
     _inkView.addListener(_margin.refreshSoon);
     _reader.pending.addListener(_margin.refreshSoon);
