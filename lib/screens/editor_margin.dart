@@ -19,7 +19,24 @@ extension _EditorMargin on _FixedPageNoteEditorState {
           _margin.refreshSoon();
         },
         edit: _correctReading,
+        showAsText: (key, text) {
+          final found = (_ink?.readings() ?? const []).where((r) => r.block.key == key).firstOrNull;
+          if (found != null) unawaited(_showAsText(found.block.page, found.block.strokes));
+        },
         ask: widget.ai != null && _assistant != null ? (key, text) => _askAboutReading(text) : null,
+      ))
+      ..register(ChangedLookMarks(
+        changed: _changedLooks,
+        again: (page, p) {
+          // the writing as it is now: the blocks the strokes of the look are part of
+          final ids = p.look.ids.toSet();
+          final strokes = [
+            for (final c in clusterStrokes(page, _strokesPerPage[page] ?? const <DrawingStroke>[]))
+              if (c.ids.any(ids.contains)) ...c.strokes,
+          ];
+          unawaited(_showAsText(page, strokes.isEmpty ? p.strokes : strokes));
+        },
+        keepInk: (page, p) => _showInk(p.look),
       ))
       ..register(EchoMarks(
         echoes: () => _echoes,

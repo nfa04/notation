@@ -459,6 +459,33 @@ A correction carries the time it was made (`ink_text.corrected_at`, `ca` in the 
 devices the later wins, and any correction beats a machine reading. In a live session a guest's correction goes to the host (`inkfix`), which
 keeps it and passes it on with its readings. (`lib/margin/`, `lib/screens/editor_margin.dart`, `lib/screens/margin_settings.dart`.)
 
+### Show as text
+
+*Show as text* keeps the handwriting and draws its reading instead: typeset in the box the ink takes, in the ink's colour, formulas typeset as
+formulas. It is in the lasso's selection menu (the sheet on a phone), in the margin's reading popover, and is the default in the convert dialog
+(*Add text box* and *Replace drawing* stay). It never happens by itself. Whole blocks of writing get one look each; a selection that cuts a block
+gets one look of its own.
+
+- **A tap** shows the ink for a few seconds, with *Show ink* (ink again, for good) and *Edit text*. Editing is a correction of the reading (the one
+  the margin makes), not a text box. For a selection that is not a whole block the typed words are kept with the look and are found by the search,
+  Ask, read aloud and the Markdown export from there.
+- **A change falls back to ink.** A stroke erased, added to the block or close beside it, resized or made thicker: the ink is drawn again, the
+  margin says *Changed since* (with *Show as text* and *Keep the ink*), and the block is read again. Moving the whole block is no change. Undo
+  brings the text back.
+- **The pen** writes over shown text as anywhere (which changes the block, so the ink comes back); a short tap writes no dot there. **The lasso**
+  takes the hidden ink, and what is selected is drawn as ink while it is selected. **The eraser** takes nothing of hidden ink on its first pass: it
+  shows the ink, and erases from the next pass.
+- **Everywhere a page is shown** it has the text and not the ink: PDF and print (the text once: nothing invisible is put under it; elsewhere the
+  ink keeps its invisible text), PNG, OpenRaster and SVG (the text goes into an SVG as a picture of it), web publishing, the small pictures of the
+  notes and of pages, presenting, history previews and study pages. The ink is shown where the lines are what is looked at (history coloured by
+  author or version, and writing that a comparison marks as changed; replay; the zoom writing box; onion skin), and where there is no app on screen
+  to set the text in (a preview or export made without one; the PDF has the text there too).
+- **The written document's page** takes a tap on shown text like any page; a tap beside it is the document's.
+- **History.** Restoring a version makes its looks choices of now, so another device's later choice does not undo the restore.
+- **Kept** in the note file (`inkLooks`, named by stroke ids) and in `notes.ink_looks`, so it goes with device sync, backups, history, copies,
+  locked notes (sealed) and live sessions. Of two devices the later choice wins, *Show ink* included; strokes are never changed by it. An older
+  version of the app shows the ink. (`lib/ink/ink_looks.dart`, `lib/screens/editor_ink_looks.dart`, `lib/widgets/shown_ink_text.dart`.)
+
 ### Facts that disagree
 
 In the facts graph, two facts of different notes that are about the same thing and give different numbers ("the exam is on 20 June" and "... on 21 June";

@@ -5734,4 +5734,13 @@ const frenchTexts = <String, String>{
   'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Cela supprimerait {n} éléments créés par l’IA : ils ont aussi été créés à partir d’une autre note encore verrouillée. Pour les garder, annulez et ouvrez d’abord cette note.',
   'Delete it and take the lock off': 'Le supprimer et retirer le verrou',
   'Delete them and take the lock off': 'Les supprimer et retirer le verrou',
+  'Handwriting shown as text: {text}': 'Écriture affichée en texte : {text}',
+  'Show ink': 'Afficher l’encre',
+  'Keep the ink': 'Garder l’encre',
+  'Changed since': 'Modifié depuis',
+  'Changed since it was shown as text': 'Modifié depuis son affichage en texte',
+  'The writing changed since it was shown as text, so the ink is shown.': 'L’écriture a changé depuis son affichage en texte : l’encre est donc affichée.',
+  'Handwriting that was shown as text and has changed since': 'Écriture affichée en texte et modifiée depuis',
+  'There is no handwriting here to show as text.': 'Il n’y a ici aucune écriture à afficher en texte.',
+  'Shown as text. Tap it to see the ink.': 'Affiché en texte. Touchez-le pour voir l’encre.',
 };

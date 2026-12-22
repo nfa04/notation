@@ -5734,4 +5734,13 @@ const italianTexts = <String, String>{
   'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Così si eliminerebbero {n} elementi creati dall’IA: sono stati creati anche da un’altra nota ancora bloccata. Per conservarli, annulla e apri prima quella nota.',
   'Delete it and take the lock off': 'Eliminalo e rimuovi il blocco',
   'Delete them and take the lock off': 'Eliminali e rimuovi il blocco',
+  'Handwriting shown as text: {text}': 'Scrittura mostrata come testo: {text}',
+  'Show ink': 'Mostra l’inchiostro',
+  'Keep the ink': 'Tieni l’inchiostro',
+  'Changed since': 'Cambiato da allora',
+  'Changed since it was shown as text': 'Cambiato da quando è stato mostrato come testo',
+  'The writing changed since it was shown as text, so the ink is shown.': 'La scrittura è cambiata da quando è stata mostrata come testo, perciò si vede l’inchiostro.',
+  'Handwriting that was shown as text and has changed since': 'Scrittura mostrata come testo e cambiata da allora',
+  'There is no handwriting here to show as text.': 'Qui non c’è scrittura da mostrare come testo.',
+  'Shown as text. Tap it to see the ink.': 'Mostrato come testo. Toccalo per vedere l’inchiostro.',
 };

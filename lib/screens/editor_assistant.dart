@@ -16,7 +16,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       try {
         await _reader.saveReadings();
         final pieces = <({int page, double top, double left, String text})>[
-          for (final t in await widget.repository.text.inkTexts(widget.noteId))
+          for (final t in [...await widget.repository.text.inkTexts(widget.noteId), ...await widget.repository.text.typedLookTexts(widget.noteId)])
             if (t.text.trim().isNotEmpty) (page: t.page, top: t.bounds.top, left: t.bounds.left, text: '$handwritingMark${t.text.trim()}'),
           for (final f in await widget.repository.text.inkFormulas(widget.noteId)) (page: f.page, top: f.top, left: f.left, text: '$handwritingMark\$${f.latex.trim()}\$'),
         ]..sort((a, b) => a.page != b.page ? a.page.compareTo(b.page) : (a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left)));

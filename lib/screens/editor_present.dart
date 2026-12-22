@@ -69,6 +69,7 @@ extension _EditorPresent on _FixedPageNoteEditorState {
     setState(() {
       _activeSelectedBox = null;
       _presenting = true;
+      _lookPeek = null; // (slides show the page as it is kept: text where the writing is shown as text)
     });
     final immersive = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     if (immersive) await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);

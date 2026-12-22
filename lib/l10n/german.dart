@@ -6216,4 +6216,13 @@ const germanTexts = <String, String>{
   'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Dabei würden {n} von der KI erstellte Einträge gelöscht: Sie wurden auch aus einer anderen Notiz erstellt, die noch gesperrt ist. Um sie zu behalten, brich ab und öffne zuerst diese Notiz.',
   'Delete it and take the lock off': 'Löschen und Sperre entfernen',
   'Delete them and take the lock off': 'Alle löschen und Sperre entfernen',
+  'Handwriting shown as text: {text}': 'Handschrift als Text gezeigt: {text}',
+  'Show ink': 'Tinte zeigen',
+  'Keep the ink': 'Tinte behalten',
+  'Changed since': 'Seither geändert',
+  'Changed since it was shown as text': 'Geändert, seit es als Text gezeigt wurde',
+  'The writing changed since it was shown as text, so the ink is shown.': 'Die Schrift wurde geändert, seit sie als Text gezeigt wurde. Deshalb wird die Tinte gezeigt.',
+  'Handwriting that was shown as text and has changed since': 'Handschrift, die als Text gezeigt wurde und seither geändert wurde',
+  'There is no handwriting here to show as text.': 'Hier ist keine Handschrift, die als Text gezeigt werden kann.',
+  'Shown as text. Tap it to see the ink.': 'Als Text gezeigt. Antippen, um die Tinte zu sehen.',
 };

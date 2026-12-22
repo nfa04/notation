@@ -861,6 +861,7 @@ class NoteRepository {
       documentPage: r['document_page'] as int?,
       layers: LayerStack.fromJsonText(r['layers'] as String?),
       formValues: decodeFormValues(r['form_values'] as String?),
+      inkLooks: inkLooksFromJson(r['ink_looks'] as String?),
     );
 
     for (final s in results[2]) {
@@ -1054,6 +1055,7 @@ class NoteRepository {
           'native_pages': jsonEncode((n.nativePages.toList()..sort())),
           'document_page': n.documentPage,
           'form_values': encodeFormValues(n.formValues),
+          'ink_looks': encodeInkLooks(n.inkLooks),
           'updated_at': _now(),
         },
         where: expectedUpdatedAt == null ? 'id = ?' : 'id = ? AND updated_at = ?',

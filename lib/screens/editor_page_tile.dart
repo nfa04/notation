@@ -375,7 +375,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           }),
         ),
         Positioned.fill(
-          child: IgnorePointer(
+          // (nothing of the drawing is for a screen reader to act on: the taps over shown text are, see below)
+          child: ExcludeSemantics(child: IgnorePointer(
             // (drawings, pictures and boxes are cut at the paper's edge, as on every other page: not drawn over its borders or in the gap between sheets)
             child: ClipPath(
               clipper: _SheetsClipper(sheets: _sheetsOfDocument, height: basePageHeight, gap: _FixedPageNoteEditorState._sheetGap),
@@ -398,16 +399,21 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                       layers: _layers,
                       pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6,
                       only: _usualInk(stacking),
+                      hidden: _inkHidden(index),
                     ),
                   ),
                 ),
+                _shownTextLayer(index),
                 ...(_textBoxesPerPage[index] ?? []).where((b) => !_inGutter(b) && _boxUsual(stacking, b)).map(_buildFloatingTextBox),
                 if (stacking != null) ..._stackedAbove(stacking, index),
               ],
             ),
             ),
-          ),
+          )),
         ),
+        // a tap on writing shown as text opens it, as on every page
+        _shownTextTaps(index),
+        if (_lookPeek != null) ?_lookPeekBar(index),
       ],
     );
   }
@@ -652,13 +658,15 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 child: ValueListenableBuilder<int>(
                   valueListenable: _inkRevisionOf(pageIndex),
                   builder: (context, _, _) => CustomPaint(
-                    painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? pageStrokes, skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, only: _usualInk(stacking), pixelScale: _inkPixelScale),
+                    painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? pageStrokes, skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, only: _usualInk(stacking), pixelScale: _inkPixelScale, hidden: _inkHidden(pageIndex)),
                     isComplex: true,
                     size: Size(_paperWidth, pageHeight),
                   ),
                 ),
               ),
             ),
+            // (the handwriting shown as text, where the ink of it is)
+            _shownTextLayer(pageIndex),
             // (always there, so that a line begun needs no build: it paints the line only while it is being drawn here)
             IgnorePointer(
               child: RepaintBoundary(
@@ -737,6 +745,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         const Duration(milliseconds: 350)) {
                       return;
                     }
+                    // (writing shown as text: a tap shows its ink for a moment)
+                    if (!_addingToSelection && _peekAt(pageIndex, e.localPosition)) return;
                     final strokes =
                         _strokesPerPage[pageIndex] ?? const <DrawingStroke>[];
                     final i = strokes.lastIndexWhere(
@@ -1095,6 +1105,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                         _selectedImage = null;
                       }
                       _selectedStrokePage = pageIndex;
+                      // (a tap with the lasso that took nothing: on writing shown as text it shows the ink)
+                      if (_travel < 6 && !_hasSelection) _peekAt(pageIndex, _downAt);
+                    } else if (stroke != null && tap && !_addingToSelection && _tapOnShownText(pageIndex, stroke, _downAt)) {
+                      // a tap on writing shown as text shows its ink for a moment: no dot is written on what is not seen
+                      _clearSelection();
                     } else if (stroke != null && _travel < 6 && _shape == ShapeTool.freehand && !_erasesWith(event) && !_addingToSelection && _selection.isEmpty && _groupBoxes.isEmpty && _groupImages.isEmpty && event.kind != PointerDeviceKind.mouse) {
                       // a dot (of an i, a full stop): a short tap with a pen or finger writes one while nothing is selected
                       _clearSelection();
@@ -1297,6 +1312,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             _gapGuideLayer(pageIndex, pageHeight), // (the insert-space tool's line and arrow)
 
             _selectionOverlay(pageIndex),
+            if (_lookPeek != null) ?_lookPeekBar(pageIndex),
 
             // Z-INDEX 5: Floating Text Boxes
             ...pageBoxes.where((box) => !_inGutter(box) && _boxUsual(stacking, box)).map((box) => _buildFloatingTextBox(box)),

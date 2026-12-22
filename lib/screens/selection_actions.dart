@@ -13,7 +13,7 @@ enum SharedAction {
   link,
   copy,
 
-  /// Handwriting only: lays the reading over it as text (the hook of "Show as text"; hidden while it has no handler).
+  /// Handwriting only: lays the reading over it as text ("Show as text"; hidden while it has no handler).
   showAsText,
 }
 
@@ -49,7 +49,7 @@ List<(SharedAction, SelectionItem)> sharedItems(SelectionReading reading, Shared
     if (h.makeCards != null) (SharedAction.makeCards, item(SharedAction.makeCards, Symbols.style, 'Make cards', h.makeCards)),
     if (h.link != null) (SharedAction.link, item(SharedAction.link, Symbols.link, 'Link to...', h.link)),
     if (h.copy != null) (SharedAction.copy, item(SharedAction.copy, Symbols.content_copy, reading.copiesLatex ? 'Copy as LaTeX' : 'Copy as text', h.copy)),
-    if (h.showAsText != null && reading.kind == SelectionKind.ink) (SharedAction.showAsText, item(SharedAction.showAsText, Symbols.abc, 'Show as text', h.showAsText)),
+    if (h.showAsText != null && reading.kind == SelectionKind.ink) (SharedAction.showAsText, item(SharedAction.showAsText, Symbols.text_fields, 'Show as text', h.showAsText)),
   ];
 }
 

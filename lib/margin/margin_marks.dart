@@ -21,6 +21,7 @@ class MarginKind {
 /// The kinds there are. The id is stable: it is kept in the settings.
 const marginKinds = <MarginKind>[
   MarginKind('read', 'Reading', 'Handwriting the reader was unsure of, or could not read'),
+  MarginKind('changed', 'Changed since', 'Handwriting that was shown as text and has changed since'),
   MarginKind('echo', 'Same in other notes', 'Other notes that say the same as what is on the page'),
   MarginKind('recall', 'Recall', 'How well what is on the page is remembered, with a way to practise it'),
   MarginKind('used', 'Used in', 'What was made from what is on the page: answers, summaries, cards and questions'),

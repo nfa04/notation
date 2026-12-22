@@ -92,7 +92,7 @@ class NotePublisher {
   }
 
   static bool _hasMoreThanDocument(ExportScene scene, int i) =>
-      (scene.strokes[i] ?? const []).isNotEmpty || (scene.textBoxes[i] ?? const []).isNotEmpty || (scene.highlights[i] ?? const []).isNotEmpty || (scene.images[i] ?? const []).isNotEmpty;
+      (scene.allStrokes[i] ?? const []).isNotEmpty || (scene.textBoxes[i] ?? const []).isNotEmpty || (scene.highlights[i] ?? const []).isNotEmpty || (scene.images[i] ?? const []).isNotEmpty;
 
   /// What is known of the note's published page, or null.
   Future<PublishedNote?> published(String noteId) async => PublishedNote.fromJson(await settings.get(_key(noteId)));

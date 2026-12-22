@@ -893,6 +893,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
       textBoxes: note.textBoxes,
       highlights: note.highlights,
       images: note.images,
+      inkLooks: note.inkLooks,
     );
     final pdf = w.pdf;
     if (pdf != null && pdf.isTable) {

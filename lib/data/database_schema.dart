@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 86;
+const int schemaVersion = 87;
 
 const List<String> createStatements = [
   _createFolders,
@@ -52,6 +52,7 @@ const List<String> createStatements = [
     native_pages    TEXT NOT NULL DEFAULT '[]',   -- JSON [page, ...]: pages of the PDF that are notebook pages (added ones: the paper shows, not the file)
     document_page   INTEGER,                      -- a note from a PDF: the notebook page its written document starts on (NULL: the first added after the PDF)
     form_values     TEXT,                         -- JSON {field key: [value, ...]}: what was filled into the form fields of the PDFs (NULL: nothing)
+    ink_looks       TEXT,                         -- JSON [look, ...]: the handwriting shown as text (see InkLook; NULL: none)
 
     page_width      REAL NOT NULL DEFAULT 800,
     created_at      INTEGER NOT NULL,
@@ -1109,6 +1110,8 @@ const List<String> _citedPlaceExtras = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // handwriting can be shown as text: which of it, and what it says, is kept with the note
+  86: ['ALTER TABLE notes ADD COLUMN ink_looks TEXT'],
   // what the made items cite, for the mark "Used in" (the tables the triggers are on are made first if a database somehow lacks them)
   85: [_createNoteAi, _createReviewCards, _createLearningItems, _createCitedPlaces, ..._citedPlaceExtras],
   // a correction of a reading knows when it was made: of two corrections (two devices) the later one wins, and any correction beats a machine reading

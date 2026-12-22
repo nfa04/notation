@@ -317,6 +317,7 @@ class NoteFileService {
       nativePages: Set.of(note.nativePages),
       documentPage: note.documentPage,
       formValues: note.formValues,
+      inkLooks: note.inkLooks,
       layers: note.layers,
       marginLeft: note.marginLeft,
       marginRight: note.marginRight,

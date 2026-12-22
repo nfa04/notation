@@ -55,6 +55,9 @@ import '../core/content_text.dart';
 /// What the handwriting reader made of the strokes is `ink`: `texts` (`key`, `page`, `text`, `l`, `t`, `r`, `b`: the text of a block of strokes
 /// and where it lies) and `reads` (`key`, `ids`, `text`, `latex`: formulas and conversions of selections). The keys name the strokes as
 /// they are, so a device that gets the note does not read it again. It is not part of what makes two note files the same note.
+/// `inkLooks` is the handwriting shown as text ("Show as text"): a list of `ids` (the strokes), `print`, `text`, `ink` (switched back to ink),
+/// `edited`, `at` (when it was chosen), `beside`, `x`, `y` (see `InkLook`). It is part of the note: the sync carries a change of it, and of two
+/// devices the later choice wins.
 /// `audio` lists the sounds kept with the note: `id`, `kind` ("recording" or "speech"), `title`, `file`, `durationMs` and `createdAt`, and for a
 /// recording that has them `marks`: the entry (`media/audio/<id>.marks.json`, `{"marks": [[element id, page, offset in ms], ...]}`) that says at which
 /// moment of the sound each stroke or text box was written, for the follow-along. A reader that does not know `marks` ignores it.
@@ -741,6 +744,8 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
             if (a.cites.isNotEmpty) 'cites': [for (final c in a.cites) c.toJson()],
           },
       ],
+    // (how handwriting is shown, beside what was read of it; a version of the app that does not know it shows the ink)
+    if (n.inkLooks.isNotEmpty) 'inkLooks': inkLooksToJson(n.inkLooks),
     if (parts.properties.isNotEmpty) 'properties': [for (final p in ([...parts.properties]..sort((a, b) => a.key.compareTo(b.key)))) p.toJson()],
     if (!parts.ink.isEmpty)
       'ink': {
@@ -1014,6 +1019,8 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     pdfPageCount: pdfBytes == null ? null : (table?.pageCount ?? _int(pdf!['pages'])),
     pdfs: table,
   );
+
+  note.inkLooks = inkLooksFromJson(m['inkLooks']);
 
   final strokesInfo = _mapOf(m['strokes']);
   final strokeBytes = fileBytes(strokesInfo['file']);

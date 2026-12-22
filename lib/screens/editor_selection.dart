@@ -758,7 +758,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
 
     final controller = TextEditingController(text: text);
     final choice =
-        await showDialog<({String text, bool replace, String? solution})>(
+        await showDialog<({String text, bool replace, String? solution, bool show})>(
           context: context,
           builder: (context) => PlatformAlertDialog(
             title: Text(
@@ -793,6 +793,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                         text: controller.text,
                         replace: false,
                         solution: solved,
+                        show: false,
                       ));
                     }
                   },
@@ -803,16 +804,29 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                   text: controller.text,
                   replace: false,
                   solution: null,
+                  show: false,
                 )),
                 child: const Text('Add text box'),
               ),
-              FilledButton(
+              OutlinedButton(
                 onPressed: () => Navigator.pop(context, (
                   text: controller.text,
                   replace: true,
                   solution: null,
+                  show: false,
                 )),
                 child: const Text('Replace drawing'),
+              ),
+              // (the choice that keeps the ink)
+              FilledButton(
+                key: const ValueKey('convert-show-as-text'),
+                onPressed: () => Navigator.pop(context, (
+                  text: controller.text,
+                  replace: false,
+                  solution: null,
+                  show: true,
+                )),
+                child: const Text('Show as text'),
               ),
             ],
           ),
@@ -823,6 +837,11 @@ extension _EditorSelection on _FixedPageNoteEditorState {
 
     final result = choice.text.trim();
     final shown = math && !result.startsWith(r'$') ? '\$$result\$' : result;
+    if (choice.show) {
+      // (read again block by block unless what it says was typed over, or is a formula: the field has it without its dollar signs)
+      final typed = result != text.trim();
+      return _showAsText(page, strokes, read: typed || math ? shown : null, typed: typed);
+    }
     _addTextBoxAt(
       page,
       bounds.topLeft,

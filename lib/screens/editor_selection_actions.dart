@@ -173,6 +173,8 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
       makeCards: !cardsOn ? null : makeCards ?? run(() => _cardsFromText(r)),
       link: link ?? run(() => _linkText(r)),
       copy: run(() => _copyReading(r)),
+      // (handwriting only: the reading is laid where the ink is)
+      showAsText: r.kind == SelectionKind.ink && _selectedStrokePage >= 0 && _selection.any(isInkStroke) ? run(() => _showAsText(_selectedStrokePage, List.of(_selection))) : null,
       keys: keys,
     );
   }

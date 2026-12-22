@@ -314,6 +314,7 @@ class LockRepository {
           'native_pages': '[]',
           'document_page': null,
           'form_values': null,
+          'ink_looks': null,
       };
       cleared.removeWhere((k, _) => !columns.contains(k));
       await txn.update('notes', cleared, where: 'id = ?', whereArgs: [id]);

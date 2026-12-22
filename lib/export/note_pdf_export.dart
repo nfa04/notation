@@ -31,6 +31,7 @@ import '../pdf/pdf_links.dart';
 import '../pdf/pdf_page_loader.dart' show loadPdfLinks;
 import '../pdf/pdf_pages.dart';
 import '../screens/document_sheet.dart';
+import '../ink/ink_looks.dart';
 import 'export_scene.dart';
 import 'pdf_brush.dart';
 import 'pdf_ink_text.dart';
@@ -70,7 +71,7 @@ class PdfExportRun {
   /// Called when the pages are laid out, before the handwriting is read (the editor's spinner goes then for an automation's export).
   final void Function()? laidOut;
 
-  final List<({int page, List<DrawingStroke> strokes, List<InkTextLine> lines})> _pending = [];
+  final List<({int page, List<DrawingStroke> strokes, Set<DrawingStroke> hidden, List<InkTextLine> lines})> _pending = [];
 
   PdfExportRun(this.ink, {this.prepared, this.laidOut});
 
@@ -78,9 +79,9 @@ class PdfExportRun {
   PdfExportRun again() => PdfExportRun(ink, prepared: prepared, laidOut: laidOut);
 
   /// The lines of text for the handwriting [strokes] of [page]: empty now, filled by [readInk].
-  List<InkTextLine> inkFor(int page, List<DrawingStroke> strokes) {
+  List<InkTextLine> inkFor(int page, List<DrawingStroke> strokes, {Set<DrawingStroke> hidden = const {}}) {
     final lines = <InkTextLine>[];
-    if (ink != null && strokes.isNotEmpty) _pending.add((page: page, strokes: strokes, lines: lines));
+    if (ink != null && strokes.isNotEmpty) _pending.add((page: page, strokes: strokes, hidden: hidden, lines: lines));
     return lines;
   }
 
@@ -91,7 +92,7 @@ class PdfExportRun {
     final text = ink;
     if (text == null) return;
     for (final p in _pending) {
-      p.lines.addAll(await text.pageLines(p.page, p.strokes));
+      p.lines.addAll(await text.pageLines(p.page, p.strokes, hidden: p.hidden));
     }
   }
 }
@@ -120,12 +121,16 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
     highlights = highlights.where((h) => h.commentBox == null || !ids.contains(h.commentBox)).toList();
     boxes = boxes.where((b) => !ids.contains(b.id)).toList();
   }
+  // (handwriting that is shown as text is printed as that text: the scene's strokes have none of its lines)
+  final texts = scene.textsOf(i);
+  final drawn = Set<DrawingStroke>.identity()..addAll(scene.strokes[i] ?? const []);
+  final hidden = Set<DrawingStroke>.identity()..addAll([if (texts.isNotEmpty) for (final st in scene.allStrokes[i] ?? const <DrawingStroke>[]) if (!drawn.contains(st)) st]);
   // (the lines of the shown layers, in the order of the layers, with a see-through layer's opacity in their colour)
   final strokes = scene.layers.forExport((scene.strokes[i] ?? []).where((st) => st.points.length >= 2));
   final sensitivity =
       scene.sensitivity; // (as the pages on the screen have it)
   final shownStroke = {
-    for (final st in scene.strokes[i] ?? const <DrawingStroke>[]) st.id: st,
+    for (final st in scene.allStrokes[i] ?? const <DrawingStroke>[]) st.id: st,
   };
   final pictures = <(ImageItem, Uint8List)>[];
   for (final m in scene.images[i] ?? const <ImageItem>[]) {
@@ -134,13 +139,13 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
     if (await file.exists()) pictures.add((m, await file.readAsBytes()));
   }
   if (blank && skipEmpty && !scene.isDocumentPage(i) && highlights.isEmpty && boxes.isEmpty && strokes.isEmpty &&
-      pictures.isEmpty) {
+      pictures.isEmpty && texts.isEmpty) {
     return null;
   }
   // (a page added to the PDF has the paper's lines drawn on it, over the empty page of the file)
   final paper = blank || scene.nativePages.contains(i);
   if (!blank && background == null && highlights.isEmpty && boxes.isEmpty && strokes.isEmpty &&
-      pictures.isEmpty && !(paper && scene.background != PageBackground.blank)) {
+      pictures.isEmpty && texts.isEmpty && !(paper && scene.background != PageBackground.blank)) {
     return null;
   }
   final documentPage = blank && scene.isDocumentPage(i);
@@ -159,7 +164,11 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
   };
   // what the handwriting says, as text under it that a PDF viewer can select (not what is on a hidden layer): read after the pages
   // are laid out (see PdfExportRun), and put in when the PDF is written
-  final inkLines = run.inkFor(i, [for (final st in scene.strokes[i] ?? const <DrawingStroke>[]) if (scene.layers.byId(st.layer).visible) st]);
+  final inkLines = run.inkFor(i, [for (final st in scene.allStrokes[i] ?? const <DrawingStroke>[]) if (scene.layers.byId(st.layer).visible) st], hidden: hidden);
+  final lookMath = <PlacedLook, MathImages>{
+    for (final p in texts)
+      p: host == null ? MathImages.empty : await renderMathImages(host, _lookFormulas(p.look.text), fontSize: _lookSize, color: p.color),
+  };
   // (pictures, lines and boxes lie over each other by their layers: see PageStacking)
   final stacking = PageStacking(
     scene.layers,
@@ -390,6 +399,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
           ),
         ),
       if (usualStrokes.isNotEmpty) strokesOf(usualStrokes),
+      for (final p in texts) _lookOnPdf(p, lookMath[p]!, scene.layers.byId(p.strokes.first.layer).opacity),
       ...boxesOf(usualBoxes),
       if (run.ink != null)
         pw_widgets.Positioned(
@@ -405,7 +415,7 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
           }),
         ),
       // handwriting that is a link to a web address is one in the PDF too (a link to a note or a page has nothing to point at there)
-      for (final (box, link) in inkLinkRects(strokes))
+      for (final (box, link) in inkLinkRects([...strokes, ...scene.layers.forExport(hidden)]))
         if (link.webAddress != null)
           pw_widgets.Positioned(
             left: box.left,
@@ -440,6 +450,53 @@ Future<pw_widgets.Page?> buildOverlayPage(ExportScene scene, int i, PdfExportRun
   );
 }
 
+
+/// The size handwriting shown as text is set at before it is fitted into its box.
+const _lookSize = 20.0;
+
+final _lookMathSpan = RegExp(r'\$\$([^$]+)\$\$|\$([^$]+)\$');
+
+/// The formulas of a shown text, as [renderMathImages] takes them.
+Set<(String, bool)> _lookFormulas(String text) => {
+      for (final line in text.trim().split('\n'))
+        for (final m in _lookMathSpan.allMatches(line.trim())) (m[1] ?? m[2]!, m.start == 0 && m.end == line.trim().length),
+    };
+
+/// Handwriting shown as text: its reading where the ink was, fitted into the same box.
+pw_widgets.Widget _lookOnPdf(PlacedLook p, MathImages math, double opacity) {
+  final style = pdfTextStyle(null).copyWith(fontSize: _lookSize, color: pdfColor(p.color, 1));
+  pw_widgets.Widget line(String l) {
+    final spans = <pw_widgets.InlineSpan>[];
+    var at = 0;
+    for (final m in _lookMathSpan.allMatches(l)) {
+      if (m.start > at) spans.add(pw_widgets.TextSpan(text: l.substring(at, m.start)));
+      final picture = math.of(m[1] ?? m[2]!, display: m.start == 0 && m.end == l.length);
+      spans.add(picture == null
+          ? pw_widgets.TextSpan(text: m[0])
+          : pw_widgets.WidgetSpan(baseline: -picture.height * 0.25, child: pw_widgets.Image(pw_widgets.MemoryImage(picture.png), width: picture.width, height: picture.height)));
+      at = m.end;
+    }
+    if (at < l.length) spans.add(pw_widgets.TextSpan(text: l.substring(at)));
+    return pw_widgets.RichText(softWrap: false, text: pw_widgets.TextSpan(style: style, children: spans));
+  }
+
+  return pw_widgets.Positioned(
+    left: p.bounds.left - 2,
+    top: p.bounds.top - 2,
+    child: pw_widgets.Opacity(
+      opacity: opacity,
+      child: pw_widgets.SizedBox(
+        width: p.bounds.width + 4,
+        height: p.bounds.height + 4,
+        child: pw_widgets.FittedBox(
+          fit: pw_widgets.BoxFit.contain,
+          alignment: pw_widgets.Alignment.centerLeft,
+          child: pw_widgets.Column(mainAxisSize: pw_widgets.MainAxisSize.min, crossAxisAlignment: pw_widgets.CrossAxisAlignment.start, children: [for (final l in p.look.text.trim().split('\n')) line(l.trim())]),
+        ),
+      ),
+    ),
+  );
+}
 
 /// What a comment says in an export, with the replies under it (who, when, what) and a last line when it was settled.
 String commentTextWithThread(String said, CommentThread? thread) {
