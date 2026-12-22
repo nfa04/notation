@@ -5729,4 +5729,9 @@ const frenchTexts = <String, String>{
   'Writing pad: write your answer with a pen or a finger': 'Zone d\'écriture : écris ta réponse avec un stylet ou un doigt',
   'Writing pad for blank {n}': 'Zone d\'écriture pour le trou {n}',
   'Write with the pen. To write with a finger, change it in the pen settings.': 'Écris avec le stylet. Pour écrire avec un doigt, change-le dans les réglages du stylet.',
+  'Take the lock off?': 'Retirer le verrou ?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Cela supprimerait 1 élément créé par l’IA : il a aussi été créé à partir d’une autre note encore verrouillée. Pour le garder, annulez et ouvrez d’abord cette note.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Cela supprimerait {n} éléments créés par l’IA : ils ont aussi été créés à partir d’une autre note encore verrouillée. Pour les garder, annulez et ouvrez d’abord cette note.',
+  'Delete it and take the lock off': 'Le supprimer et retirer le verrou',
+  'Delete them and take the lock off': 'Les supprimer et retirer le verrou',
 };

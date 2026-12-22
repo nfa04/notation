@@ -1270,6 +1270,11 @@ class SyncLibrary {
         version = Hlc.tick(Hlc.receive(hereVersion!, info.version));
         ancestors = _bounded([info.version, hereVersion, ...ancestors]);
       }
+      // What only the block here holds of items made from several notes would go with the lock, and nobody is here to ask: the block is
+      // kept, as a locked note of its own (opening it brings them back).
+      if (lockedHere && await notes.locks.study.onlyInBlock(info.id)) {
+        await _keepLockedCopy(info.id, hereVersion!, existing.single['folder_id'] as String?, (await _lineageOf(info.id))?.anc ?? const []);
+      }
       if (lockedHere) {
         // The lock was taken off on the other device. It is marked open first: if the app stops between the content coming in and the lock
         // going, the next start takes the content out again (and the note asks for this version again), as with any open locked note.

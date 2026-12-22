@@ -1120,7 +1120,10 @@ another note is kept the same way.
 
 Such an item may say what is in any of its notes, so it is locked with any of them: locking a source, or the note it is kept with, takes it into
 that note's encrypted block and out of the database. It comes back once none of its notes is locked and put away; with several locked, all have to
-be opened. Taking the lock off the note that holds it while another of its notes is still locked drops it (make it again). It travels by device
+be opened. Taking the lock off the note that holds it while another of its notes is still locked would delete it, so the app asks first and
+cancels unless told otherwise; opening the other note first keeps it. A lock taken off on another device asks nobody: where only the block
+here has such an item, the block is kept as a locked note of its own, and opening it brings the item back. Deleting the note that holds it
+for good deletes it. It travels by device
 sync and backup (not in a single note's file), and is deleted when the note it is kept with is deleted for good. A device that already had it
 before a lock reached it by sync keeps its copy, hidden, as it does with cards and quizzes. (`learning_items` groups `mc:<folder>` and
 `mn:<note>`, `lib/data/locked_study.dart`)

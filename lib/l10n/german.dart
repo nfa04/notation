@@ -6211,4 +6211,9 @@ const germanTexts = <String, String>{
   'Writing pad: write your answer with a pen or a finger': 'Schreibfeld: Schreibe deine Antwort mit Stift oder Finger',
   'Writing pad for blank {n}': 'Schreibfeld für Lücke {n}',
   'Write with the pen. To write with a finger, change it in the pen settings.': 'Schreibe mit dem Stift. Um mit dem Finger zu schreiben, ändere das in den Stifteinstellungen.',
+  'Take the lock off?': 'Sperre entfernen?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Dabei würde 1 von der KI erstellter Eintrag gelöscht: Er wurde auch aus einer anderen Notiz erstellt, die noch gesperrt ist. Um ihn zu behalten, brich ab und öffne zuerst diese Notiz.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Dabei würden {n} von der KI erstellte Einträge gelöscht: Sie wurden auch aus einer anderen Notiz erstellt, die noch gesperrt ist. Um sie zu behalten, brich ab und öffne zuerst diese Notiz.',
+  'Delete it and take the lock off': 'Löschen und Sperre entfernen',
+  'Delete them and take the lock off': 'Alle löschen und Sperre entfernen',
 };

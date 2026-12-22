@@ -5729,4 +5729,9 @@ const italianTexts = <String, String>{
   'Writing pad: write your answer with a pen or a finger': 'Riquadro di scrittura: scrivi la risposta con la penna o con un dito',
   'Writing pad for blank {n}': 'Riquadro di scrittura per lo spazio {n}',
   'Write with the pen. To write with a finger, change it in the pen settings.': 'Scrivi con la penna. Per scrivere con un dito, cambialo nelle impostazioni della penna.',
+  'Take the lock off?': 'Rimuovere il blocco?',
+  'This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.': 'Così si eliminerebbe 1 elemento creato dall’IA: è stato creato anche da un’altra nota ancora bloccata. Per conservarlo, annulla e apri prima quella nota.',
+  'This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.': 'Così si eliminerebbero {n} elementi creati dall’IA: sono stati creati anche da un’altra nota ancora bloccata. Per conservarli, annulla e apri prima quella nota.',
+  'Delete it and take the lock off': 'Eliminalo e rimuovi il blocco',
+  'Delete them and take the lock off': 'Eliminali e rimuovi il blocco',
 };

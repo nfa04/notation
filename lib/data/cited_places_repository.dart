@@ -71,6 +71,8 @@ class CitedPlacesRepository {
   /// What the flashcards of the deck of [source] cite, by card id.
   Future<Map<String, List<CitedPlace>>> ofSource(String source) async {
     final out = <String, List<CitedPlace>>{};
+    // (a deck is also read to purge the copy made before an upgrade, which may be of a schema without the table)
+    if ((await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'cited_places'")).isEmpty) return out;
     for (final r in await _db.rawQuery('SELECT p.* FROM cited_places p JOIN review_cards c ON c.id = p.made_id WHERE p.made_kind = ? AND c.source = ? ORDER BY p.made_id, p.note_id, p.page, p.anchor', [card, source])) {
       final row = _read(r);
       (out[row.madeId] ??= []).add(row.place);

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/learning_repository.dart';
 import 'package:notes/devicesync/hlc.dart';
 import 'package:notes/devicesync/sealed_lock.dart';
 import 'package:notes/devicesync/sync_devices.dart';
@@ -154,6 +155,33 @@ void main() {
     await meet();
     expect(await lb.unlock(id, 'pw'), isTrue);
     expect(await b.text(id), 'edited on the laptop');
+  });
+
+  test('a lock taken off on the other device keeps, as a locked copy, what only the block here has of an item made from two notes', () async {
+    final id = await synced();
+    final other = await a.note('Other', 'other text');
+    await meet();
+    final data = LearningRepository.encodeData({'kind': 'summary', 'content': 'HIDDENSUMMARY', 'model': 'm', 'at': 1, 'cites': [for (final n in [id, other]) {'note': n}]})!;
+    final hlc = Hlc.tick(0);
+    await b.db.insert('learning_items', {'id': 'made-1', 'grp': 'mn:$id', 'kind': 'made', 'data': data, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 0});
+    await tick();
+    await lb.lockEncrypted(id, 'pw');
+    await lb.lockEncrypted(other, 'other pw');
+    await meet();
+    await tick();
+    // taken off on the laptop: the other note is opened first, and put away again (the item goes into its block there)
+    expect(await la.unlock(id, 'pw'), isTrue);
+    expect(await la.unlock(other, 'other pw'), isTrue);
+    expect(await la.removeLock(id), isTrue);
+    await la.seal(other);
+    await meet();
+
+    expect(await b.repo.locks.lockModeOf(id), 0);
+    final copies = (await b.db.query('note_locks', columns: ['note_id'])).map((r) => r['note_id'] as String).where((n) => n != other).toList();
+    expect(copies, hasLength(1));
+    expect(await lb.unlock(copies.single, 'pw'), isTrue);
+    expect(await lb.unlock(other, 'other pw'), isTrue);
+    expect((await b.db.query('learning_items', where: "id = 'made-1' AND removed = 0")).single['data'], contains('HIDDENSUMMARY'));
   });
 
   test('taking the lock off on one device brings the plain note to the other, which drops its lock', () async {

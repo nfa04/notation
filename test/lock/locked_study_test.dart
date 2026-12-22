@@ -267,6 +267,82 @@ void main() {
     expect(await cards.all(), hasLength(1));
   });
 
+  group('taking the lock off a note that holds what another locked note also went into', () {
+    /// Both locked, "A" first, so that only its block has the summary; "A" opened again, "Secret" still put away.
+    Future<({String a, String secret, NoteAi ai})> held() async {
+      final m = await madeFromTwo();
+      await locks.lockEncrypted(m.a, 'correct horse');
+      await locks.lockEncrypted(m.secret, 'battery staple');
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      return m;
+    }
+
+    test('is refused unless what would go is named, and then changes nothing', () async {
+      final m = await held();
+      final before = await everything();
+      expect(await locks.heldBy(m.a), hasLength(1));
+      await expectLater(locks.removeLock(m.a), throwsA(isA<HeldItemsException>()));
+      await expectLater(locks.removeLock(m.a, delete: {'another'}), throwsA(isA<HeldItemsException>()));
+      expect(await everything(), before);
+      expect(locks.isOpen(m.a), isTrue);
+      expect(await repo.locks.lockModeOf(m.a), isNot(0));
+      // the block still has it
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      await locks.sealAll();
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      expect(await sourcesOf(m.ai, m.a), hasLength(2));
+    });
+
+    test('deletes those items and nothing else when that is said', () async {
+      final m = await held();
+      final card = (await cards.insertNew(m.a, [const Flashcard('front', 'back')], now: DateTime(2026))).single;
+      expect(await locks.removeLock(m.a, delete: await locks.heldBy(m.a)), isTrue);
+      expect(await repo.locks.lockModeOf(m.a), 0);
+      expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+      expect([for (final c in await cards.all()) c.id], [card]);
+      expect((await repo.loadNote(m.a))!.textBoxes[0], hasLength(1));
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      expect(await m.ai.madeFromSources(noteId: m.a), isEmpty);
+    });
+
+    test('keeps them when the other note is opened first', () async {
+      final m = await held();
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      expect(await locks.heldBy(m.a), isEmpty);
+      expect(await locks.removeLock(m.a), isTrue);
+      expect(await sourcesOf(m.ai, m.a), {m.a: 'A', m.secret: 'Secret'});
+    });
+
+    test('keeps them through a new passphrase', () async {
+      final m = await held();
+      expect(await locks.changeSecret(m.a, 'new passphrase'), isTrue);
+      await locks.seal(m.a);
+      expect(await locks.unlock(m.a, 'new passphrase'), isTrue);
+      expect(await locks.heldBy(m.a), hasLength(1));
+    });
+
+    test('keeps them when a passcode note is turned into an encrypted one', () async {
+      final m = await madeFromTwo();
+      await locks.lockWithPasscode(m.a, '1234');
+      await locks.seal(m.a);
+      await locks.lockEncrypted(m.secret, 'battery staple');
+      expect(await locks.unlock(m.a, '1234'), isTrue);
+      await locks.upgradeToEncrypted(m.a, 'correct horse');
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      expect(await locks.heldBy(m.a), hasLength(1));
+    });
+
+    test('keeps them when another version of the note, or a file of it, is put over its content', () async {
+      final m = await held();
+      final files = NoteFileService(repo, supportDirectory: () async => dir);
+      await files.restoreInto(m.a, (await files.exportBytes(m.a))!);
+      await locks.seal(m.a);
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      expect(await locks.heldBy(m.a), hasLength(1));
+    });
+  });
+
   test('a normal export of an open locked note holds no study content', () async {
     final m = await make();
     await locks.lockWithPasscode(m.note, '1234');
