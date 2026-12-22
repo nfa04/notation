@@ -265,8 +265,12 @@ extension _EditorInkLooks on _FixedPageNoteEditorState {
       _refreshInkSpelling();
       _reader.sendCorrection(key);
     }
+    final after = now.copyWith(text: said, edited: !corrected, at: DateTime.now().millisecondsSinceEpoch);
     // (not a block of writing: the words are kept with the look, and the search and the exports take them from there)
-    _setLooks({now.id: now.copyWith(text: said, edited: !corrected, at: DateTime.now().millisecondsSinceEpoch)});
+    if (!corrected) return _setLooks({now.id: after});
+    // (a correction of the reading is not a step to take back, here as in the margin: the text would say it again at once)
+    setState(() => _inkLooks[now.id] = after);
+    _scheduleSave();
   }
 
   /// A reading the person corrected elsewhere (the margin, another device) is what the shown text says too. A machine reading again is
