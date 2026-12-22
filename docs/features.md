@@ -1068,9 +1068,11 @@ A version with other PDF pages than the note cannot be put into it.
 **With the advanced settings shown:**
 
 - *Merge* opens a **review** of what will happen, before and after on the pages. Untick what to leave (handwriting is offered by word
-  or line), and settle conflicts. Taking only a part does not count as merged: the rest is offered again.
+  or line), and settle conflicts: nothing is chosen for you, and *Apply* waits until each is. Taking only a part does not count as merged: the rest is offered again.
 - A version's menu has **Cherry-pick changes...** (put just what that version changed into the note) and **Revert changes...** (take
   it back out, keeping what came after), both through the same review.
+- A version's preview compares it with the note now, with the version before or with **any other version**, marked on the pages or
+  **side by side**, scrolled together.
 - A **Graph** tab draws the lines of work, with branches and tags named. Runs of automatic versions are one node, which can be opened
   or combined into one. Versions can be tagged.
 - **Set changes aside** (a stash) keeps what changed since the last version you saved, puts the note back to that version, and offers

@@ -131,6 +131,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   bool get _canBranch => widget.apply != null && widget.applyChanges != null;
   NoteVersion? _shown;
   NoteVersion? _previous;
+  List<NoteVersion> _all = const []; // the versions there were when one was opened, to compare it with another
   List<NoteBranch> _branches = [NoteBranch(NoteHistory.mainBranch, null, DateTime.fromMillisecondsSinceEpoch(0), true)];
   String? _viewBranch; // the branch whose versions are listed (null: the one the note is on)
   CompareWith _compare = CompareWith.nothing;
@@ -224,6 +225,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     setState(() {
       _shown = v;
       _previous = all.where((x) => x.id == v.parent).firstOrNull;
+      _all = all;
       _compare = compare;
     });
   }
@@ -495,6 +497,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
                   history: widget.history,
                   version: shown,
                   previous: _previous,
+                  all: _all,
                   current: widget.current,
                   compare: _compare,
                   onCompare: (c) => setState(() => _compare = c),
@@ -632,11 +635,12 @@ class _VersionView extends StatefulWidget {
   final NoteVersion version;
   final NoteVersion? previous;
   final Future<NoteData> Function() current;
+  final List<NoteVersion> all;
   final CompareWith compare;
   final ValueChanged<CompareWith> onCompare;
 
   const _VersionView(
-      {super.key, required this.history, required this.version, this.previous, required this.current, required this.compare, required this.onCompare});
+      {super.key, required this.history, required this.version, this.previous, this.all = const [], required this.current, required this.compare, required this.onCompare});
 
   @override
   State<_VersionView> createState() => _VersionViewState();
@@ -646,6 +650,10 @@ class _VersionViewState extends State<_VersionView> {
   ParsedNoteFile? _file;
   NoteData? _now;
   NoteData? _before;
+  NoteVersion? _other; // the version chosen to compare with
+  ParsedNoteFile? _otherFile;
+  bool _sideBySide = false;
+  Future<ParsedNoteFile>? _against; // what stands on the other side, for the two next to each other
   Object? _error;
   NoteBlame? _blame;
   double? _blaming; // how far the blame is (0 to 1) while it is worked out
@@ -660,7 +668,52 @@ class _VersionViewState extends State<_VersionView> {
   void didUpdateWidget(_VersionView old) {
     super.didUpdateWidget(old);
     if (widget.compare == CompareWith.blame && old.compare != CompareWith.blame) _loadBlame();
+    if (widget.compare != old.compare) _against = null;
   }
+
+  Future<void> _pickOther() async {
+    final picked = await showDialog<NoteVersion>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Compare with which version?'),
+        children: [
+          for (final v in widget.all)
+            if (v.id != widget.version.id && v.reason != VersionReason.stash)
+              SimpleDialogOption(
+                key: ValueKey('compare-pick-${v.id}'),
+                onPressed: () => Navigator.pop(context, v),
+                child: Text.verbatim('${versionTitle(v)} · ${_when(context, v.at)}'),
+              ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final file = await widget.history.read(picked);
+      if (!mounted) return;
+      setState(() {
+        _other = picked;
+        _otherFile = file;
+        _against = null;
+      });
+      widget.onCompare(CompareWith.other);
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  /// Whether the version shown is the newer of the two compared.
+  bool get _shownIsNewer => switch (widget.compare) {
+        CompareWith.previous => true,
+        CompareWith.other => _other != null && widget.version.at.isAfter(_other!.at),
+        _ => false,
+      };
+
+  Future<ParsedNoteFile> _otherSide() => switch (widget.compare) {
+        CompareWith.previous => widget.history.read(widget.previous!),
+        CompareWith.other => Future.value(_otherFile!),
+        _ => previewOf(_now!, const []),
+      };
 
   Future<void> _loadBlame() async {
     final file = _file;
@@ -710,6 +763,10 @@ class _VersionViewState extends State<_VersionView> {
       CompareWith.nothing || CompareWith.authors || CompareWith.blame => null,
       CompareWith.now => _now == null ? null : VersionDiff.between(file.note, _now!),
       CompareWith.previous => _before == null ? null : VersionDiff.between(_before!, file.note),
+      CompareWith.other => switch (_otherFile) {
+          null => null,
+          final other => _shownIsNewer ? VersionDiff.between(other.note, file.note) : VersionDiff.between(file.note, other.note),
+        },
     };
   }
 
@@ -722,13 +779,23 @@ class _VersionViewState extends State<_VersionView> {
     return Column(children: [
       _compareBar(context, diff),
       Expanded(
-        child: NotePagesView(
-          file: file,
-          diff: diff,
-          newer: widget.compare == CompareWith.previous,
-          byAuthor: widget.compare == CompareWith.authors,
-          blame: widget.compare == CompareWith.blame ? _blame : null,
-        ),
+        child: _sideBySide && diff != null
+            ? FutureBuilder<ParsedNoteFile>(
+                future: _against ??= _otherSide(),
+                builder: (context, snap) {
+                  final other = snap.data;
+                  if (other == null) return const Center(child: CircularProgressIndicator.adaptive());
+                  final older = _shownIsNewer ? other : file, newer = _shownIsNewer ? file : other;
+                  return _SideBySide(key: ValueKey(other), older: older, newer: newer, diff: diff);
+                },
+              )
+            : NotePagesView(
+                file: file,
+                diff: diff,
+                newer: _shownIsNewer,
+                byAuthor: widget.compare == CompareWith.authors,
+                blame: widget.compare == CompareWith.blame ? _blame : null,
+              ),
       ),
     ]);
   }
@@ -878,6 +945,7 @@ class _VersionViewState extends State<_VersionView> {
           Flexible(child: Text.verbatim(text, style: const TextStyle(fontSize: 12))),
         ]);
     final toNow = widget.compare == CompareWith.now;
+    final two = widget.compare == CompareWith.other;
     return Material(
       color: scheme.surfaceContainerLow,
       child: Padding(
@@ -897,23 +965,38 @@ class _VersionViewState extends State<_VersionView> {
                   DropdownMenuItem(value: CompareWith.nothing, child: Text(tr('Nothing'))),
                   DropdownMenuItem(value: CompareWith.now, child: Text(tr('The note now'))),
                   if (widget.previous != null) DropdownMenuItem(value: CompareWith.previous, child: Text(tr('The version before'))),
+                  DropdownMenuItem(value: CompareWith.other, child: Text(tr('Another version...'))),
                   DropdownMenuItem(value: CompareWith.authors, child: Text(tr('Who added what'))),
                   DropdownMenuItem(value: CompareWith.blame, child: Text(tr('Blame: when each thing came in'))),
                 ],
                 onChanged: (c) {
-                  if (c != null) widget.onCompare(c);
+                  if (c == CompareWith.other) {
+                    _pickOther();
+                  } else if (c != null) {
+                    widget.onCompare(c);
+                  }
                 },
               ),
             ),
+            if (diff != null)
+              IconButton(
+                key: const ValueKey('compare-side'),
+                tooltip: tr('Side by side'),
+                isSelected: _sideBySide,
+                icon: const Icon(Symbols.splitscreen),
+                onPressed: () => setState(() => _sideBySide = !_sideBySide),
+              ),
           ]),
+          if (two && _other != null)
+            Text.verbatim(tr('Changes between this version and "{name}" from {when}', {'name': versionTitle(_other!), 'when': _when(context, _other!.at)}), style: Theme.of(context).textTheme.labelSmall),
           if (diff != null) ...[
             const SizedBox(height: 6),
             if (diff.isEmpty)
-              Text(toNow ? 'The note now is the same as this version.' : 'Nothing changed from the version before.', key: const ValueKey('diff-none'), style: const TextStyle(fontSize: 12))
+              Text(toNow ? 'The note now is the same as this version.' : two ? 'The two versions are the same.' : 'Nothing changed from the version before.', key: const ValueKey('diff-none'), style: const TextStyle(fontSize: 12))
             else
               Wrap(spacing: 14, runSpacing: 4, children: [
-                legend(Colors.green, (toNow ? tr('Added since: {n}', {'n': diff.count(ChangeKind.added)}) : tr('New in this version: {n}', {'n': diff.count(ChangeKind.added)})) + _kinds(diff.byKind(ChangeKind.added)) + _by(diff.byAuthor(ChangeKind.added))),
-                legend(Colors.red, (toNow ? tr('Removed since: {n}', {'n': diff.count(ChangeKind.removed)}) : tr('Removed in this version: {n}', {'n': diff.count(ChangeKind.removed)})) + _kinds(diff.byKind(ChangeKind.removed)) + _by(diff.byAuthor(ChangeKind.removed))),
+                legend(Colors.green, (toNow ? tr('Added since: {n}', {'n': diff.count(ChangeKind.added)}) : tr(two ? 'Added: {n}' : 'New in this version: {n}', {'n': diff.count(ChangeKind.added)})) + _kinds(diff.byKind(ChangeKind.added)) + _by(diff.byAuthor(ChangeKind.added))),
+                legend(Colors.red, (toNow ? tr('Removed since: {n}', {'n': diff.count(ChangeKind.removed)}) : tr(two ? 'Removed: {n}' : 'Removed in this version: {n}', {'n': diff.count(ChangeKind.removed)})) + _kinds(diff.byKind(ChangeKind.removed)) + _by(diff.byAuthor(ChangeKind.removed))),
                 legend(Colors.orange, tr('Changed: {n}', {'n': diff.count(ChangeKind.changed)}) + _kinds(diff.byKind(ChangeKind.changed)) + _by(diff.byAuthor(ChangeKind.changed))),
               ]),
             if (diff.linesAdded > 0 || diff.linesRemoved > 0)
@@ -971,4 +1054,4 @@ Future<bool?> confirmRestore(BuildContext context, NoteVersion v,) => showDialog
     );
 
 /// What a version is compared with in the preview.
-enum CompareWith { nothing, now, previous, authors, blame }
+enum CompareWith { nothing, now, previous, other, authors, blame }

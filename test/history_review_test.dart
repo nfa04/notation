@@ -232,6 +232,30 @@ void main() {
       expect([for (final op in again.changes) op.id], contains('s2'), reason: 'a part taken is not a merge');
     });
 
+    // any two versions, next to each other
+    late NoteVersion first, last;
+    await tester.runAsync(() async {
+      // (the panel is still listing the side branch)
+      first = (await history.list(id)).last;
+      last = (await history.list(id, branch: branch)).first;
+    });
+    await tester.tap(find.byKey(ValueKey('version-menu-${last.id}')));
+    await until(find.text('Preview'));
+    await tester.tap(find.text('Preview'));
+    await until(find.byKey(const ValueKey('preview-compare')));
+    await tester.tap(find.byKey(const ValueKey('preview-compare')));
+    await until(find.text('Another version...'));
+    await tester.tap(find.text('Another version...').last);
+    await until(find.byKey(ValueKey('compare-pick-${first.id}')));
+    await tester.ensureVisible(find.byKey(ValueKey('compare-pick-${first.id}')));
+    await tester.tap(find.byKey(ValueKey('compare-pick-${first.id}')));
+    await until(find.byKey(const ValueKey('compare-side')));
+    await tester.tap(find.byKey(const ValueKey('compare-side')));
+    await until(find.byKey(const ValueKey('side-true')));
+    expect(find.byKey(const ValueKey('side-false')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('history-back')));
+    await tester.pump(const Duration(seconds: 1));
+
     tester.view.physicalSize = const Size(360, 700);
     await tester.pump(const Duration(seconds: 5));
     await until(find.byKey(const ValueKey('history-graph')));
