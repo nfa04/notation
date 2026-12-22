@@ -123,6 +123,7 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     if (made == null || made.isEmpty || !mounted) return;
     final added = await cards.addAll(widget.noteId, made, anchor: (r.strokeIds.toList()..sort()).join(','));
     if (!mounted) return;
+    _offerMoreCards();
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
       content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),

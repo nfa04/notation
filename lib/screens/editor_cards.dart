@@ -37,6 +37,7 @@ extension _EditorCards on _FixedPageNoteEditorState {
     final made = draft.cards(base);
     final added = await cards.addAll(widget.noteId, made);
     if (!mounted) return;
+    _offerMoreCards(); // (the margin offers what else looks worth a card)
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
       content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),

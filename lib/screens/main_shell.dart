@@ -704,6 +704,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             flushed[id] = save;
             await save; // automations, history, and shared copies see its latest state
           }
+          if (handle case final CardOfferOnLeave offering) _sayCardOffer(id, offering.cardOfferOnLeave()); // (not waited for)
           if (automations != null) {
             final info = await _app.repository.noteInfo(id);
             await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
@@ -801,6 +802,21 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         });
       }
     }
+  }
+
+  /// What a lecture note that was left offers: said once it is known, with a way back to the note, whose margin has the offer.
+  void _sayCardOffer(String id, Future<String?>? offer) {
+    if (offer == null) return;
+    unawaited(offer.then((text) {
+      if (!mounted || text == null) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        key: const ValueKey('card-offer-left'),
+        content: Text.verbatim(text),
+        action: SnackBarAction(label: tr('Show'), onPressed: () => unawaited(_go(index: 3, note: id))),
+        persist: false,
+        duration: const Duration(seconds: 8),
+      ));
+    }).catchError((Object e) => debugPrint('the offer of cards could not be made: $e')));
   }
 
   Future<void> _loadTitle(String id) async {

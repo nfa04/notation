@@ -48,8 +48,12 @@ class QuizRunnerScreen extends StatefulWidget {
   /// What reads answers written on the pad; null: the readers of the app.
   final PadReader? reader;
 
+  /// The ids of the questions whose wrong answers make no card although [Quiz.wrongToCards] of the quiz shown says so (questions taken
+  /// together from several quizzes).
+  final Set<String> noCards;
+
   const QuizRunnerScreen(
-      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished, this.reader});
+      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished, this.reader, this.noCards = const {}});
 
   @override
   State<QuizRunnerScreen> createState() => _QuizRunnerScreenState();
@@ -210,7 +214,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
       await recordQuizAnswer(
         study.QuizQuestion(question, expected, fact: study.StudyFact('', expected, noteId: noteId, page: q.page)),
         study.Grade(a.score, right, ''),
-        cards: _quiz!.quiz.wrongToCards ? widget.cards : null,
+        cards: _quiz!.quiz.wrongToCards && !widget.noCards.contains(q.id) ? widget.cards : null,
         mastery: widget.mastery,
         now: widget.clock?.call(),
         ink: shot,

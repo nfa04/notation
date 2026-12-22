@@ -789,16 +789,23 @@ extension _EditorPages on _FixedPageNoteEditorState {
       icon: const Icon(Symbols.auto_stories, size: 20),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        PopupMenuItem(value: () => _movePage(page, -1), enabled: page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1))), child: Text(tr('Move page up'))),
-        PopupMenuItem(value: () => _movePage(page, 1), enabled: !(_isBlank && document) && page + 1 < _pageCount, child: Text(tr('Move page down'))),
-        PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages...'))),
-        const PopupMenuDivider(),
-        PopupMenuItem(value: () => _insertPage(page), enabled: !(_isBlank && document), child: Text(tr('Insert a blank page before'))),
-        PopupMenuItem(value: () => _insertPage(page + 1), child: Text(tr('Insert a blank page after'))),
-        if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
-        const PopupMenuDivider(),
+        if (_canShapePages) ...[
+          PopupMenuItem(value: () => _movePage(page, -1), enabled: page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1))), child: Text(tr('Move page up'))),
+          PopupMenuItem(value: () => _movePage(page, 1), enabled: !(_isBlank && document) && page + 1 < _pageCount, child: Text(tr('Move page down'))),
+          PopupMenuItem(key: const ValueKey('arrange-pages'), value: _arrangePages, enabled: _pageCount > 2 || (!_isBlank && _pageCount > 1), child: Text(tr('Arrange pages...'))),
+          const PopupMenuDivider(),
+          PopupMenuItem(value: () => _insertPage(page), enabled: !(_isBlank && document), child: Text(tr('Insert a blank page before'))),
+          PopupMenuItem(value: () => _insertPage(page + 1), child: Text(tr('Insert a blank page after'))),
+          if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
+          const PopupMenuDivider(),
+        ],
         PopupMenuItem(key: const ValueKey('replay-writing'), value: _replayWriting, child: Text(tr('Replay writing'))),
-        PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
+        if (_canShapePages) PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
+        if (_cardsOn) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(key: const ValueKey('practise-page'), value: () => unawaited(_practisePage(page)), child: Text(tr('Practise this page'))),
+          if (_lockMode == LockMode.none) PopupMenuItem(key: const ValueKey('cards-from-note'), value: () => unawaited(_askForCards()), child: Text(tr('Cards from definitions and formulas...'))),
+        ],
       ],
     );
   }

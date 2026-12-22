@@ -33,7 +33,10 @@ import '../export/pdf_page_cut.dart';
 import '../export/note_pictures.dart' show oraPage, paperLayer, picturePage, svgPage;
 export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
+import 'card_offer_dialog.dart';
 import 'card_from_selection.dart';
+import 'practise_page.dart';
+import 'quiz_launch.dart';
 import 'selection_actions.dart';
 import 'card_editor.dart' show writeQuestion;
 import '../ai/selection_reading.dart';
@@ -72,7 +75,7 @@ import '../citations/cite_picker.dart';
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
 import '../citations/citation_document.dart';
-import '../markdown/markdown_parser.dart' show MdMarkup, MdMarkupKind, MdRun, blockAt, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/markdown_parser.dart' show MdBlockType, MdMarkup, MdMarkupKind, MdRun, blockAt, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
 import '../markdown/note_embeds.dart' show anchorOf, offsetOfFragment;
 import '../markdown/document_dialogs.dart' show showCommentDialog;
 import 'document_words.dart';
@@ -287,12 +290,15 @@ import 'document_sheet.dart';
 import 'document_sheets.dart';
 import '../app_services.dart';
 import '../navigation_requests.dart';
+import '../review/quiz.dart';
+import '../review/quiz_generate.dart' show QuizModel;
+import '../review/card_worthy.dart';
 import '../review/vocabulary.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
 import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import '../review/mastery_service.dart' show MasteryService;
-import '../review/mastery.dart' show Place;
+import '../margin/margin_cards.dart';
 import '../margin/margin_marks.dart';
 import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
@@ -302,7 +308,6 @@ import '../margin/margin_changed.dart';
 import '../widgets/shown_ink_text.dart';
 import '../ink/question_mark.dart';
 import '../margin/margin_echo_recall.dart';
-import 'practise.dart' show practisePlaces;
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/grammar.dart';
@@ -351,6 +356,7 @@ import 'replay_screen.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_document_words.dart';
+part 'editor_card_offer.dart';
 part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
@@ -771,7 +777,7 @@ class FixedPageNoteEditor extends StatefulWidget {
   State<FixedPageNoteEditor> createState() => _FixedPageNoteEditorState();
 }
 
-class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable {
+class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable, CardOfferOnLeave {
   /// Who adds what in this note (see [FixedPageNoteEditor.authorship]).
   late final Authorship _authorship = widget.authorship ?? Authorship();
 
@@ -2305,6 +2311,22 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<String, int?> _docAnchors = {};
   // ignore: cancel_subscriptions
   StreamSubscription<String>? _marginPrefsSub; // (cancelled in _disposeMargin)
+
+  // the offer of cards (editor_card_offer.dart): whether "Make cards" was chosen, what it is filtered by (read only when it is offered),
+  // and the blocks already named when the note was left
+  bool _cardsAsked = false, _cardsHeldLoading = false, _cardsHeldStale = false;
+  ({List<ReviewCard> cards, Set<String> anchored, Set<String> away})? _heldCards;
+  // ignore: cancel_subscriptions (cancelled in _disposeMargin)
+  StreamSubscription<void>? _noteCardsSub;
+  final _cardsSaid = <String>{};
+
+  @override
+  Future<String?>? cardOfferOnLeave() {
+    if (!mounted || !_loaded || !_cardsOn || _infinite || !_margin.prefs.shows('cards') || _lockMode != LockMode.none || (_lecture == null && _soundMarks.isEmpty)) return null;
+    // (taken now, from what is in memory: the editor may be gone by the time the cards are looked up)
+    final candidates = _cardCandidates();
+    return candidates.isEmpty ? null : _worthyOnLeave(candidates);
+  }
   String? _translateLast;
   String _translateWords = '';
   String Function()? _echoText;
