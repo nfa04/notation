@@ -1048,25 +1048,35 @@ what they are in brackets ("Added since: 3 [3 drawings]") and per person. A thin
 not one removed and one added (both pages still mark it). The written document is counted by line ("Written text: 2 lines new,
 1 line gone"), by the longest run of lines in the same order.
 
-**Branches.** Above the lists is a branch selector (`NoteHistory.branches`, schema 30). A note starts on `main`. *New branch from
-the note now* (or *Branch from this version* in a version's menu) makes a branch and puts the note on it: the versions made from
-then on belong to it, and the note as it was is kept first on the branch it leaves. *Switch the note to...* keeps the note as it is on
-the branch it is on and makes it what the other branch is at (a branch with no version of its own is at the version it began from).
-*Merge "x" into "y"* is a three-way merge by thing: what only the branch changed since it began (or since the last merge) comes in,
-what only the note changed stays, and where both changed the same thing the note keeps its own (the count of those is shown). The
-note is kept as a version first, so a merge can be undone, and in a live session the others get the merged changes like any other.
-A branch can be deleted with its versions, except the main one, the one the note is on, or one another began from. The version a
-branch began from and where each branch is are never thinned out.
+**Branches.** Above the lists is a branch selector (`NoteHistory.branches`). A note starts on `main`. *New branch from the note now*
+(or *Branch from this version* in a version's menu) makes a branch and puts the note on it: the versions made from then on belong to
+it, and the note as it was is kept first on the branch it leaves. *Switch the note to...* keeps the note as it is and makes it what the
+other branch is at. A branch can be deleted with its versions, except the main one, the one the note is on, or one another began from.
 
-**Blame.** *Compare with > Blame* colours every drawing, text box, picture and highlight of the shown version by the version it
-is from (blue for old to orange for new, grey for "from before the oldest kept version", purple for "not in a version yet"): the
-first version from which the thing looked the way it does ever after. A legend gives each version with how many things (and by
-whom) came in then, and *Written text, line by line* does the same for the lines of the written document. It goes through the
-versions of the branch, after the ones it began from; the first run reads them all (with a progress bar), later ones are quick.
+**The versions are a graph** (schema 86). Each version names the one it was made from (two for a merge) and has a commit hash over
+those, its content, author, time and reason (`packages/notation_content/lib/history/commit_graph.dart`). Where the branches are, what
+they began from, what tags and stashes name, and what two branches last had in common are never thinned out; deleting a version
+joins what was made from it to what it was made from. Versions from before the graph are linked by branch and time when the database
+is upgraded, and their hashes are worked out after start-up.
 
-A version is the note's `.notation` file without its PDF and pictures. Those are kept once, by their checksum, in
-`versions/blobs/` of the app's storage, so many versions of a note made from a big PDF hold the PDF once. Files no
-version needs any more are removed; so are the versions of a note that is deleted for good.
+**Merging, cherry-picking and reverting** are one three-way merge (`history/three_way.dart`): what the other side changed since the
+common version is put into the note; what only the note changed stays. It follows pages that were put in or taken out, merges the
+written document line by line, and brings the layer or comment text that a picked thing needs. Where both changed the same thing it
+is a conflict: the note's stays unless you choose theirs or both. A merge is a version of its own, so a branch can be merged again.
+A version with other PDF pages than the note cannot be put into it.
+
+**With the advanced settings shown:**
+
+- *Merge* opens a **review** of what will happen, before and after on the pages. Untick what to leave (handwriting is offered by word
+  or line), and settle conflicts. Taking only a part does not count as merged: the rest is offered again.
+- A version's menu has **Cherry-pick changes...** (put just what that version changed into the note) and **Revert changes...** (take
+  it back out, keeping what came after), both through the same review.
+- A **Graph** tab draws the lines of work, with branches and tags named. Runs of automatic versions are one node, which can be opened
+  or combined into one. Versions can be tagged.
+- **Set changes aside** (a stash) keeps what changed since the last version you saved, puts the note back to that version, and offers
+  the changes again when you want them.
+
+History stays on this device: it does not sync, is not in backups, and is not sent when a note is shared.
 
 ## The trash, previews and PDF notes
 
