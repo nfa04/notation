@@ -23,13 +23,42 @@ const marginKinds = <MarginKind>[
   MarginKind('read', 'Reading', 'Handwriting the reader was unsure of, or could not read'),
   MarginKind('echo', 'Same in other notes', 'Other notes that say the same as what is on the page'),
   MarginKind('recall', 'Recall', 'How well what is on the page is remembered, with a way to practise it'),
+  MarginKind('question', 'Question marks', 'A question mark written by hand beside something: tap it to ask about that'),
 ];
 
 /// How a mark looks: quiet (the ink), active (the accent: something the person can act on or has chosen) or a warning (orange: unsure
 /// reading, weak recall).
 enum MarkTone { quiet, active, warn }
 
-/// One mark in the margin, at a row: a block of handwriting ([block] and [bounds]), or the page as a whole ([block] null).
+/// A block of the written document that a mark stands beside. A mark anchored this way (see [MarginMark.docBlock]) needs no page and no
+/// place of its own: the margin asks the layout of the document where the block is each time it draws, so the mark follows scrolling and
+/// editing by itself, on the sheets and in the phone's text view alike, and is not shown while the block is not in the document.
+///
+/// How a provider uses it: return `MarginMark(docBlock: DocBlock('abc'), ...)` from [MarginProvider.marks] for the block that ends with the
+/// anchor ` ^abc` (see `withAnchorAt`; the anchor stays with the block when the text around it changes), or `DocBlock.at(offset)` for a
+/// block with no anchor, where `offset` is a place in the text as it is now: such a provider must be asked again after the text changed
+/// (`MarginModel.refreshSoon`). Register the provider in `editor_margin.dart` and name its kind in [marginKinds].
+class DocBlock {
+  /// The id of the block's anchor (without the `^`).
+  final String? anchor;
+
+  /// A place in the text of the document.
+  final int? offset;
+
+  const DocBlock(String this.anchor) : offset = null;
+  const DocBlock.at(int this.offset) : anchor = null;
+
+  String get key => anchor != null ? 'doc:^$anchor' : 'doc:$offset';
+
+  @override
+  bool operator ==(Object other) => other is DocBlock && other.anchor == anchor && other.offset == offset;
+
+  @override
+  int get hashCode => Object.hash(anchor, offset); // (only ever used in memory)
+}
+
+/// One mark in the margin, at a row: a block of handwriting ([block] and [bounds]), a block of the written document ([docBlock]), or
+/// the page as a whole (neither).
 class MarginMark {
   /// The kind it belongs to ([MarginKind.id]).
   final String kind;
@@ -37,8 +66,11 @@ class MarginMark {
   /// Names it among all marks (the kind and what it is about): a popover stays open across a refresh by it.
   final String id;
 
-  /// The page it is on (zero-based).
+  /// The page it is on (zero-based); of no account for a mark of a block of the written document, which is where the document is.
   final int page;
+
+  /// The block of the written document it stands beside; null: it is not of the document's text.
+  final DocBlock? docBlock;
 
   /// The block of handwriting it belongs to ([InkCluster.key]); null: the page.
   final String? block;
@@ -64,13 +96,17 @@ class MarginMark {
   /// Whether it needs a look: the quiet preset shows only these.
   final bool attention;
 
-  /// What the popover (and the sheet of a phone) shows for it; [close] closes it.
-  final Widget Function(BuildContext context, VoidCallback close) body;
+  /// What the popover (and the sheet of a phone) shows for it; [close] closes it. Not asked for when [onTap] is there.
+  final Widget Function(BuildContext context, VoidCallback close)? body;
+
+  /// What a tap on it does at once, in place of a popover.
+  final VoidCallback? onTap;
 
   const MarginMark({
     required this.kind,
     required this.id,
-    required this.page,
+    this.page = 0,
+    this.docBlock,
     this.block,
     this.bounds,
     this.icon,
@@ -81,11 +117,12 @@ class MarginMark {
     this.dot = false,
     required this.label,
     this.attention = false,
-    required this.body,
-  });
+    this.body,
+    this.onTap,
+  }) : assert(body != null || onTap != null);
 
   /// What is drawn of it, for telling whether the margin changed.
-  String get look => '$id|$page|${bounds?.left.toStringAsFixed(1)},${bounds?.top.toStringAsFixed(1)},${bounds?.bottom.toStringAsFixed(1)}|$count|${tone.index}|$dot|$label|$glyph|$icon|${custom.runtimeType}';
+  String get look => '$id|$page|${docBlock?.key}|${bounds?.left.toStringAsFixed(1)},${bounds?.top.toStringAsFixed(1)},${bounds?.bottom.toStringAsFixed(1)}|$count|${tone.index}|$dot|$label|$glyph|$icon|${custom.runtimeType}';
 }
 
 /// The reading of a block drawn under its ink by the lens.
@@ -218,19 +255,27 @@ class MarginRow {
 
 /// Where the rows of [marks] are: each at the middle of its block (a page mark near the top of its page, never higher than [minPageY]
 /// so that it does not lie under the lens button), rows that would overlap pushed down to [gap] apart, and those out of
-/// [top] .. [bottom] left out. [pages] gives the rectangle of a page on the screen (null: not on screen).
-List<MarginRow> layoutMarginRows(Iterable<MarginMark> marks, {required Rect? Function(int page) pageRect, required double scale, required double top, required double bottom, double minPageY = 0, double gap = 32}) {
+/// [top] .. [bottom] left out. [pages] gives the rectangle of a page on the screen (null: not on screen). A mark of a block of the written
+/// document is at the first line of the block, which [blockRect] gives (on the screen; null: not in the document), on page [docPage].
+List<MarginRow> layoutMarginRows(Iterable<MarginMark> marks, {required Rect? Function(int page) pageRect, required double scale, required double top, required double bottom, double minPageY = 0, double gap = 32, Rect? Function(DocBlock block)? blockRect, int docPage = 0}) {
   final groups = <(int, String?), List<MarginMark>>{};
   for (final m in marks) {
-    if (pageRect(m.page) == null) continue;
-    groups.putIfAbsent((m.page, m.block), () => []).add(m);
+    final doc = m.docBlock;
+    final page = doc == null ? m.page : docPage;
+    if (pageRect(page) == null) continue;
+    groups.putIfAbsent((page, doc?.key ?? m.block), () => []).add(m);
   }
   final rows = <MarginRow>[];
   for (final e in groups.entries) {
     final (page, block) = e.key;
     final r = pageRect(page)!;
+    final doc = e.value.first.docBlock;
     double y;
-    if (block == null || e.value.first.bounds == null) {
+    if (doc != null) {
+      final at = blockRect?.call(doc);
+      if (at == null) continue;
+      y = at.top + (at.height / 2 < 14 * scale ? at.height / 2 : 14 * scale);
+    } else if (block == null || e.value.first.bounds == null) {
       y = r.top + 22;
       if (y < minPageY) y = minPageY <= r.bottom - 22 ? minPageY : r.bottom - 22;
     } else {

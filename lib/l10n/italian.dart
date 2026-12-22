@@ -5694,4 +5694,12 @@ const italianTexts = <String, String>{
   '1 handwritten part not read yet': '1 parte scritta a mano non ancora letta',
   '{n} handwritten parts not read yet': '{n} parti scritte a mano non ancora lette',
   'Read now': 'Leggi ora',
+  'Question marks': 'Punti interrogativi',
+  'A question mark written by hand beside something: tap it to ask about that': 'Un punto interrogativo scritto a mano accanto a qualcosa: toccalo per chiedere a riguardo',
+  'Question: ask about what is beside it': 'Domanda: chiedi di ciò che sta accanto',
+  'A "?" written beside something asks about it': 'Un «?» scritto accanto fa la domanda',
+  'Write a question mark beside a block, apart from it: a mark appears in the margin, and a tap on it asks the assistant about what is beside it. The ink stays.': 'Scrivi un punto interrogativo accanto a un blocco, staccato: nel margine compare un segno e toccandolo si chiede all’assistente di ciò che sta accanto. L’inchiostro resta.',
+  'To ask about it, set up the AI in the settings.': 'Per chiedere a riguardo, configura l’IA nelle impostazioni.',
+  'There is nothing beside this question mark to ask about.': 'Accanto a questo punto interrogativo non c’è niente di cui chiedere.',
+  'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'La scrittura accanto non è stata letta. Installa il lettore di scrittura a mano nelle impostazioni per chiedere della scrittura.',
 };

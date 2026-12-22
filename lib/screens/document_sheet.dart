@@ -71,6 +71,9 @@ class DocumentSheet extends StatefulWidget {
   /// Takes a picture the keyboard puts in (a sticker, a GIF).
   final Future<void> Function(KeyboardInsertedContent content)? onContent;
 
+  /// Told after the lines of the written document were laid out (see [BlockEditor.onLaidOut]).
+  final VoidCallback? onLaidOut;
+
   static const double fontSize = 16;
 
   const DocumentSheet({
@@ -96,6 +99,7 @@ class DocumentSheet extends StatefulWidget {
     this.shadow = true,
     this.blocksKey,
     this.onContent,
+    this.onLaidOut,
   });
 
   @override
@@ -332,6 +336,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
               hint: tr('Start writing...'),
               onPaste: _paste,
               onContent: widget.onContent,
+              onLaidOut: widget.onLaidOut,
               menuBuilder: widget.menuBuilder,
               selectionControls: widget.selectionControls,
               onShape: _shapeChanged,

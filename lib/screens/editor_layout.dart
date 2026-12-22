@@ -725,7 +725,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           minHeight: box.maxHeight,
           background: PageBackground.blank,
           marginLeft: 16,
-          marginRight: 16,
+          marginRight: _documentInsets.$3, // (room for the rail of the margin)
           marginTop: 12,
           marginBottom: 96,
           menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
@@ -734,6 +734,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           spell: widget.spell,
           blocksKey: _documentEditor,
           onContent: _insertKeyboardPicture,
+          onLaidOut: _documentLaidOut,
         ),
       ),
     );

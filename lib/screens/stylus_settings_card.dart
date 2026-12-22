@@ -119,6 +119,14 @@ class StylusSettingsCard extends StatelessWidget {
           style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
         ),
         SwitchListTile.adaptive(
+          key: const ValueKey('stylus-question-mark'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('A "?" written beside something asks about it'),
+          subtitle: const Text('Write a question mark beside a block, apart from it: a mark appears in the margin, and a tap on it asks the assistant about what is beside it. The ink stays.'),
+          value: settings.questionMark,
+          onChanged: settings.setQuestionMark,
+        ),
+        SwitchListTile.adaptive(
           key: const ValueKey('stylus-hover'),
           contentPadding: EdgeInsets.zero,
           title: const Text('Show a ring where the pen hovers'),

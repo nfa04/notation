@@ -70,7 +70,8 @@ import '../citations/cite_picker.dart';
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
 import '../citations/citation_document.dart';
-import '../markdown/markdown_parser.dart' show MdMarkup, MdMarkupKind, MdRun, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/markdown_parser.dart' show MdMarkup, MdMarkupKind, MdRun, blockAt, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/note_embeds.dart' show anchorOf, offsetOfFragment;
 import '../markdown/document_dialogs.dart' show showCommentDialog;
 import 'document_words.dart';
 import '../citations/citation_library_screen.dart';
@@ -290,6 +291,8 @@ import '../margin/margin_marks.dart';
 import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
 import '../margin/margin_read.dart';
+import '../margin/margin_question.dart';
+import '../ink/question_mark.dart';
 import '../margin/margin_echo_recall.dart';
 import 'practise.dart' show practisePlaces;
 import 'print_preview.dart';
@@ -339,6 +342,7 @@ part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
 part 'editor_margin.dart';
+part 'editor_margin_places.dart';
 part 'editor_lookup.dart';
 part 'editor_citations.dart';
 part 'editor_zoom.dart';
@@ -1114,28 +1118,45 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void _readHeading(int at) {
     final length = _documentController.text.length;
     if (length == 0) return;
-    double? y;
-    final context = _documentMeasureKey.currentContext, box = context?.findRenderObject();
-    if (context != null && box is RenderBox && box.hasSize) {
-      final paragraphs = <int, RenderParagraph>{};
-      void look(Element e) {
-        if (e.widget.key case LivePieceKey(:final value,) when e.renderObject is RenderParagraph) paragraphs[value] = e.renderObject as RenderParagraph;
-        e.visitChildren(look);
-      }
+    _scrollTo(_documentAt ?? 0, _documentY(_readTextY(at) ?? _documentContentHeight * at / length));
+  }
 
-      (context as Element).visitChildren(look);
-      var from = 0;
-      for (final i in paragraphs.keys.toList()..sort()) {
-        final paragraph = paragraphs[i]!;
-        final end = from + paragraph.text.toPlainText(includeSemanticsLabels: false).length;
-        if (at <= end || i == paragraphs.keys.reduce(math.max)) {
-          if (paragraph.hasSize) y = paragraph.localToGlobal(paragraph.getOffsetForCaret(TextPosition(offset: (at - from).clamp(0, end - from)), Rect.zero), ancestor: box).dy;
-          break;
-        }
-        from = end + 1;
-      }
+  /// The pieces the written document is shown in while it is read, each with where its text begins and how far down the text it is; empty
+  /// until they are laid out. Kept until the text or its layout is another.
+  List<(int, RenderParagraph, double)> _readParagraphs() {
+    final context = _documentMeasureKey.currentContext, box = context?.findRenderObject();
+    if (context == null || box is! RenderBox || !box.hasSize) return const [];
+    final signature = Object.hash(identityHashCode(_documentController.text), box, box.size, identityHashCode(_docBreaks), _readPieces.shown.length, _readPieces.working);
+    if (signature == _readParagraphsOf && _readParagraphsKept.every((p) => p.$2.attached)) return _readParagraphsKept;
+    final paragraphs = <int, RenderParagraph>{};
+    void look(Element e) {
+      if (e.widget.key case LivePieceKey(:final value,) when e.renderObject is RenderParagraph) paragraphs[value] = e.renderObject as RenderParagraph;
+      e.visitChildren(look);
     }
-    _scrollTo(_documentAt ?? 0, _documentY(y ?? _documentContentHeight * at / length));
+
+    (context as Element).visitChildren(look);
+    final out = <(int, RenderParagraph, double)>[];
+    var from = 0;
+    for (final i in paragraphs.keys.toList()..sort()) {
+      final paragraph = paragraphs[i]!;
+      if (!paragraph.hasSize) return const [];
+      out.add((from, paragraph, paragraph.localToGlobal(Offset.zero, ancestor: box).dy));
+      from += paragraph.text.toPlainText(includeSemanticsLabels: false).length + 1;
+    }
+    _readParagraphsOf = signature;
+    return _readParagraphsKept = out;
+  }
+
+  int _readParagraphsOf = 0;
+  List<(int, RenderParagraph, double)> _readParagraphsKept = const [];
+
+  /// How far down the text the place [at] is, as the document is shown while it is read; null: not laid out.
+  double? _readTextY(int at) {
+    final pieces = _readParagraphs();
+    if (pieces.isEmpty) return null;
+    final (from, paragraph, top) = pieces.lastWhere((p) => p.$1 <= at, orElse: () => pieces.first);
+    final length = paragraph.text.toPlainText(includeSemanticsLabels: false).length;
+    return top + paragraph.getOffsetForCaret(TextPosition(offset: (at - from).clamp(0, length)), Rect.zero).dy;
   }
 
   /// How many sheets the written document is shown on.
@@ -2227,10 +2248,23 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   EchoPrefs _echoPrefs = EchoPrefs.standard;
   Timer? _echoTimer;
 
+  /// For what adds its own marks to the margin (see [DocBlock]), in the tests.
+  @visibleForTesting
+  void debugAddMarginProvider(MarginProvider provider) {
+    _marginRegistry.register(provider);
+    _margin.refresh();
+  }
+
   /// The margin beside the pages (marks of reading, echoes, recall; the lens): see editor_margin.dart.
   final MarginRegistry _marginRegistry = MarginRegistry();
   late final MarginModel _margin = MarginModel(_marginRegistry);
-  late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view]);
+  late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view, _docPlaces]);
+
+  /// Goes up when a block of the written document with a mark at it has moved (see editor_margin_places.dart), and what was last seen.
+  final ValueNotifier<int> _docPlaces = ValueNotifier(0);
+  int _docPlacesSeen = 0;
+  String? _docAnchorsOf;
+  final Map<String, int?> _docAnchors = {};
   // ignore: cancel_subscriptions
   StreamSubscription<String>? _marginPrefsSub; // (cancelled in _disposeMargin)
   String? _translateLast;
@@ -2497,6 +2531,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
     _inkMaybeChanged(); // the writing that changed is read again, a moment later
+    if (_questionMarksOn) _margin.refreshSoon(); // (a question mark written, erased or undone: with or without a reader)
     _refreshInkSpellingSoon();
     if (_checkOn) {
       _marksTimer?.cancel();
@@ -2999,7 +3034,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                       ),
                     ),
                   ),
-                  if (!_infinite && !_textView && !_presenting) _marginOverlay(),
+                  if (!_infinite && !_presenting) _marginOverlay(),
                   if (_pickingOn) _eyedropperLayer(),
                   _eyedropperLoupe(),
                 ],

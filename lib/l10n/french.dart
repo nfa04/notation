@@ -5694,4 +5694,12 @@ const frenchTexts = <String, String>{
   '1 handwritten part not read yet': '1 partie manuscrite pas encore lue',
   '{n} handwritten parts not read yet': '{n} parties manuscrites pas encore lues',
   'Read now': 'Lire maintenant',
+  'Question marks': 'Points d’interrogation',
+  'A question mark written by hand beside something: tap it to ask about that': 'Un point d’interrogation écrit à la main à côté de quelque chose : touchez-le pour poser une question à ce sujet',
+  'Question: ask about what is beside it': 'Question : interroger sur ce qui est à côté',
+  'A "?" written beside something asks about it': 'Un « ? » écrit à côté pose la question',
+  'Write a question mark beside a block, apart from it: a mark appears in the margin, and a tap on it asks the assistant about what is beside it. The ink stays.': 'Écrivez un point d’interrogation à côté d’un bloc, à l’écart : un repère apparaît dans la marge, et le toucher interroge l’assistant sur ce qui est à côté. L’encre reste.',
+  'To ask about it, set up the AI in the settings.': 'Pour poser la question, configurez l’IA dans les réglages.',
+  'There is nothing beside this question mark to ask about.': 'Il n’y a rien à côté de ce point d’interrogation sur quoi poser une question.',
+  'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'L’écriture à côté n’a pas été lue. Installez le lecteur d’écriture manuscrite dans les réglages pour poser des questions sur l’écriture.',
 };

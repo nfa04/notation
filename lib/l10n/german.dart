@@ -6176,4 +6176,12 @@ const germanTexts = <String, String>{
   '1 handwritten part not read yet': '1 handschriftlicher Teil noch nicht gelesen',
   '{n} handwritten parts not read yet': '{n} handschriftliche Teile noch nicht gelesen',
   'Read now': 'Jetzt lesen',
+  'Question marks': 'Fragezeichen',
+  'A question mark written by hand beside something: tap it to ask about that': 'Ein von Hand neben etwas geschriebenes Fragezeichen: antippen, um danach zu fragen',
+  'Question: ask about what is beside it': 'Frage: nach dem fragen, was daneben steht',
+  'A "?" written beside something asks about it': 'Ein daneben geschriebenes „?“ fragt danach',
+  'Write a question mark beside a block, apart from it: a mark appears in the margin, and a tap on it asks the assistant about what is beside it. The ink stays.': 'Schreibe ein Fragezeichen neben einen Block, mit etwas Abstand: Im Rand erscheint ein Zeichen, und ein Tipp darauf fragt den Assistenten nach dem, was daneben steht. Die Tinte bleibt.',
+  'To ask about it, set up the AI in the settings.': 'Um danach zu fragen, richte die KI in den Einstellungen ein.',
+  'There is nothing beside this question mark to ask about.': 'Neben diesem Fragezeichen steht nichts, wonach man fragen könnte.',
+  'The writing beside it has not been read. Install the handwriting reader in the settings to ask about handwriting.': 'Die Schrift daneben wurde nicht gelesen. Installiere in den Einstellungen den Handschriftleser, um nach Handschrift zu fragen.',
 };

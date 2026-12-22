@@ -25,7 +25,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         echoes: () => _echoes,
         titles: () => _echoTitles,
         hidden: () => _echoHidden,
-        page: () => _screenPages().$1,
+        page: () => _textView ? _marginDocPage : _screenPages().$1,
         open: (e) => widget.onOpenNoteAt != null ? widget.onOpenNoteAt!(e.noteId, e.page) : widget.onOpenNote?.call(e.noteId),
         more: (e, at) => unawaited(_echoMenu(e, at)),
         hide: () {
@@ -40,7 +40,9 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         practise: widget.cards == null || widget.mastery == null
             ? null
             : (page) => unawaited(practisePlaces(context, places: [Place(widget.noteId, page)], index: widget.mastery!.index, cards: widget.cards!)),
-      ));
+      ))
+      ..register(QuestionMarks(enabled: () => _questionMarksOn, strokes: _questionStrokes, ask: (mark, page) => unawaited(_askAboutQuestion(mark, page))));
+    widget.stylus?.addListener(_margin.refreshSoon);
     _inkView.addListener(_margin.refreshSoon);
     _reader.pending.addListener(_margin.refreshSoon);
     widget.mastery?.addListener(_margin.refreshSoon);
@@ -51,6 +53,11 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   }
 
   void _marginWidgetUpdated(FixedPageNoteEditor old) {
+    if (!identical(old.stylus, widget.stylus)) {
+      old.stylus?.removeListener(_margin.refreshSoon);
+      widget.stylus?.addListener(_margin.refreshSoon);
+      _margin.refreshSoon();
+    }
     if (!identical(old.mastery, widget.mastery)) {
       old.mastery?.removeListener(_margin.refreshSoon);
       widget.mastery?.addListener(_margin.refreshSoon);
@@ -63,6 +70,8 @@ extension _EditorMargin on _FixedPageNoteEditorState {
     _inkView.removeListener(_margin.refreshSoon);
     _reader.pending.removeListener(_margin.refreshSoon);
     widget.mastery?.removeListener(_margin.refreshSoon);
+    widget.stylus?.removeListener(_margin.refreshSoon);
+    _docPlaces.dispose();
     _margin.dispose();
   }
 
@@ -95,7 +104,13 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   MarginSnapshot _marginSnapshot() {
     final area = Size(_viewportW, _viewportH);
     final rects = <int, Rect>{};
-    if (_pageScroll.hasClients && !_infinite) {
+    var right = _viewportW - 40; // (the page scrollbar is there)
+    if (_textView) {
+      // the written document as text, the width of the screen: it is the one "page", and there is no scrollbar beside it
+      final v = _pageScroll.hasClients ? _pageScroll.offset : 0.0;
+      rects[_marginDocPage] = Rect.fromLTWH(0, -v, _viewportW, v + _viewportH);
+      right = _viewportW;
+    } else if (_pageScroll.hasClients && !_infinite) {
       final scale = _pageScale;
       final v = _pageScroll.offset, h = _hScroll.hasClients ? _hScroll.offset : 0.0;
       final (first, last) = _screenPages();
@@ -104,7 +119,17 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         if (r.bottom > 0 && r.top < area.height) rects[p] = r;
       }
     }
-    return MarginSnapshot(area: area, scale: _pageScale, pageRect: (p) => rects[p], pages: rects.keys, rightLimit: _viewportW - 40);
+    final docPage = _marginDocPage;
+    final document = _hasDocument ? rects[docPage] : null;
+    return MarginSnapshot(
+      area: area,
+      scale: _textView ? 1 : _pageScale,
+      pageRect: (p) => rects[p],
+      pages: rects.keys,
+      rightLimit: right,
+      docPage: docPage,
+      blockRect: document == null ? null : (block) => _docBlockRect(block, document),
+    );
   }
 
   Widget _marginOverlay() => Positioned.fill(
