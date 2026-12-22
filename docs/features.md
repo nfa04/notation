@@ -441,7 +441,8 @@ reader was unsure of some words in, or could not read; its popover shows the rea
 near words (or *keep it as read*), *Edit…*, and *Ask about this* (opens the assistant with the reading). Choosing writes the person's correction
 of the reading, the same one as the lasso's *Correct what it says*, so the search, the spell check and the personal reader's training use it.
 **Same in other notes** is the old floating echo chip, now a mark on the page at the top of the screen (same settings, *Notes that say the
-same*). **Recall** is a dot in three shades per page that has cards or quiz answers (orange: weak), with *Practise this*. The **Lens** button at
+same*). **Recall** is a dot in three shades per page that has cards or quiz answers (orange: weak), with *Practise this*. **Used in** lists what was
+made from the block or page (see *Sources, in both directions*). The **Lens** button at
 the top of the column draws every reading as small grey text under its ink (unsure words dotted orange). The view controls (top left) have a
 Margin menu: show the margin, the lens, *Quiet margin* (only marks that need a look). Settings → *The margin* turns each kind off. Kept per
 device. Not on the infinite canvas or in the written document. Later phases add marks through `MarginRegistry`.
@@ -1087,6 +1088,25 @@ found (by the vectors the sorting of notes keeps, and by their words), then, in 
 cut into passages once, each with a vector (`note_chunks`), made again only when the note changes. The passages are given to the
 assistant, and the answer names the notes and pages (tap to open). Without the sentence model the words alone find the passages.
 `lib/ai/note_knowledge.dart`.
+
+### Sources, in both directions
+
+**From an answer to the note.** A cited passage of handwriting outlines the writing where it lies for two seconds (also in another note); other text is
+lit up by the find. A long press on the citation, or the button beside it, shows *What the AI read*: the writing beside its reading, with *Edit*
+(the same correction as in the margin). Words selected in an answer have the actions every selection has.
+
+**What it looks in.** Chips under the panel's tabs name the sources: *This note*, other notes, courses, folders or *All notes*, each switched on or
+off, `+` adds one. The choice is kept with the conversation and limits what the provider is sent, also by the agent's tools; a locked note never
+contributes. With only *This note* on, the note's assistant works as before; with anything else it is the assistant of the notes. An earlier answer
+that drew on a source that is off now is not given along. A course has *Ask this course*. (`lib/ai/chat_scope.dart`)
+
+**Made from several sources.** In the *Made* tab, with other sources chosen, a summary or a study guide can be made from them. It is kept with the
+course when the sources are one course, else with the open note, and lists the notes it drew on. One that drew on a note that is locked is not shown.
+
+**From the note to what was made.** Kept answers, summaries, study guides, cards and quiz questions write down where they rest (`cited_places`: note,
+page, stroke ids). The margin's **Used in** mark beside that place lists them and opens one. These rows are part of the made item: they are in note
+files, decks, backups and device sync, are removed with it, and are purged with a locked note. (`lib/data/cited_places_repository.dart`,
+`lib/ai/cite_places.dart`, `lib/margin/margin_used.dart`)
 
 ## The assistant as an agent
 
