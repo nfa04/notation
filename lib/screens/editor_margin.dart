@@ -40,7 +40,18 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         practise: widget.cards == null || widget.mastery == null
             ? null
             : (page) => unawaited(practisePlaces(context, places: [Place(widget.noteId, page)], index: widget.mastery!.index, cards: widget.cards!)),
+      ))
+      ..register(UsedMarks(
+        entries: () => _usedIn,
+        blocks: () => [for (final r in _ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
+        strokes: (page) => _strokesPerPage[page] ?? const [],
+        pageCount: () => _pageCount,
+        open: (item) => unawaited(_openUsedIn(item)),
       ));
+    for (final changes in [widget.repository.cited.changes, LearningRepository(widget.repository.database).changes, ?widget.cards?.changes]) {
+      _usedSubs.add(changes.listen((_) => unawaited(_loadUsedIn())));
+    }
+    unawaited(_loadUsedIn());
     _inkView.addListener(_margin.refreshSoon);
     _reader.pending.addListener(_margin.refreshSoon);
     widget.mastery?.addListener(_margin.refreshSoon);
@@ -60,10 +71,47 @@ extension _EditorMargin on _FixedPageNoteEditorState {
 
   void _disposeMargin() {
     _marginPrefsSub?.cancel();
+    for (final s in _usedSubs) {
+      s.cancel();
+    }
     _inkView.removeListener(_margin.refreshSoon);
     _reader.pending.removeListener(_margin.refreshSoon);
     widget.mastery?.removeListener(_margin.refreshSoon);
     _margin.dispose();
+  }
+
+  /// Reads again what cites this note (the margin itself only looks at what is in memory).
+  Future<void> _loadUsedIn() async {
+    List<UsedIn> used;
+    try {
+      used = await usedInOf(widget.repository, widget.noteId);
+    } catch (e) {
+      debugPrint('what cites the note could not be read: $e');
+      return;
+    }
+    if (!mounted) return;
+    _usedIn = used;
+    _margin.refreshSoon();
+  }
+
+  /// Opens what a "Used in" mark names: what is kept with this note in the "Made" tab, anything else to read here.
+  Future<void> _openUsedIn(UsedIn item) async {
+    if (item.madeKind == CitedPlacesRepository.ai && item.owner == widget.noteId) return _showMade();
+    final other = item.owner.isNotEmpty && item.owner != widget.noteId;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        key: const ValueKey('used-in-item'),
+        title: Text(tr(item.what)),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: ChatText(item.content, color: Theme.of(context).colorScheme.onSurface))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Close'))),
+          if (other) FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Open note'))),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    widget.onOpenNote?.call(item.owner);
   }
 
   Future<void> _loadMarginPrefs() async {

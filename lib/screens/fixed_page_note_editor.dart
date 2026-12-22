@@ -328,6 +328,9 @@ import 'onnx_places.dart';
 import 'text_box_style_dialog.dart';
 import '../style/platform_dialog.dart';
 import 'what_ai_read.dart';
+import '../data/cited_places_repository.dart';
+import '../data/learning_repository.dart';
+import '../margin/margin_used.dart';
 import 'sources_made.dart';
 import '../style/touch_size.dart';
 import '../style/platform_look.dart';
@@ -2237,6 +2240,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Timer? _echoTimer;
 
   /// The margin beside the pages (marks of reading, echoes, recall; the lens): see editor_margin.dart.
+  /// What cites this note, for the "Used in" marks.
+  List<UsedIn> _usedIn = const [];
+  final _usedSubs = <StreamSubscription<Object?>>[];
+
   final MarginRegistry _marginRegistry = MarginRegistry();
   late final MarginModel _margin = MarginModel(_marginRegistry);
   late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view]);
