@@ -189,6 +189,8 @@ class _GraphViewState extends State<_GraphView> {
                       widget.panel._guarded(() => _history.removeTag(_noteId, c.substring(6)));
                     } else if (c.startsWith('merge:')) {
                       widget.panel._merge(c.substring(6));
+                    } else if (c.startsWith('rebase:')) {
+                      widget.panel._rebase(c.substring(7));
                     } else {
                       widget.panel._menu(c, v, widget.versions);
                     }
@@ -204,6 +206,9 @@ class _GraphViewState extends State<_GraphView> {
                     const PopupMenuItem(value: 'revert', child: Text('Revert changes...')),
                     for (final b in heads)
                       if (b != widget.panel._active) PopupMenuItem(value: 'merge:$b', child: Text.verbatim(tr('Merge "{from}" into "{into}"', {'from': b, 'into': widget.panel._active}))),
+                    for (final b in heads)
+                      if (b != widget.panel._active && widget.panel.widget.apply != null)
+                        PopupMenuItem(value: 'rebase:$b', child: Text.verbatim(tr('Rebase "{branch}" onto "{onto}"', {'branch': widget.panel._active, 'onto': b}))),
                     const PopupMenuItem(value: 'tag', child: Text('Add a tag...')),
                     for (final t in tags) PopupMenuItem(value: 'untag:$t', child: Text.verbatim(tr('Remove the tag "{name}"', {'name': t}))),
                   ],

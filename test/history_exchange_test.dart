@@ -9,6 +9,7 @@ import 'package:notes/history/note_history.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/history_fixture.dart' show applyOps;
 import 'support/temp_dir.dart';
 
 DrawingStroke line(String id, double y) =>
@@ -84,6 +85,34 @@ void main() {
     expect((await b.history.graph(id)).parents[there.id], hasLength(1));
     expect(await b.history.tags(id), {there.id: ['handed in']});
     expect(await send(a, b), 0);
+  });
+
+  test('a branch rebased on one device moves along on the other, with no branch beside it', () async {
+    await commit(a, [line('base', 10)]);
+    await a.history.createBranch(id, 'side');
+    await commit(a, [line('base', 10), line('side1', 100)]);
+    Future<void> to(NoteVersion v) async => a.notes.saveNote((await a.notes.loadNote(id))!..strokes = (await a.history.read(v)).note.strokes);
+    await to((await a.history.switchTo(id, 'main'))!);
+    await commit(a, [line('base', 10), line('main1', 300)]);
+    await to((await a.history.switchTo(id, 'side'))!);
+    await send(a, b);
+    await b.notes.saveNote((await b.notes.loadNote(id))!..strokes = (await a.notes.loadNote(id))!.strokes);
+
+    clock = clock.add(const Duration(minutes: 1));
+    await a.history.rebase(id, 'main',
+        current: () async => (await a.notes.loadNote(id))!,
+        applyVersion: to,
+        applyChanges: (ops) async {
+          final note = (await a.notes.loadNote(id))!;
+          applyOps(note, ops);
+          await a.notes.saveNote(note);
+        },
+        tag: 'before rebase');
+    // (the note arrives first, then its history, as in a sync)
+    await b.notes.saveNote((await b.notes.loadNote(id))!..strokes = (await a.notes.loadNote(id))!.strokes);
+    await send(a, b);
+    expect((await b.history.branches(id)).map((x) => x.name), unorderedEquals(['main', 'side']));
+    expect((await b.history.head(id, 'side'))!.commit, (await a.history.head(id, 'side'))!.commit);
   });
 
   test('what is not what it says is not taken', () async {

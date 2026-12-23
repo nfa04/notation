@@ -6,6 +6,8 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'dart:ui';
+import '../models/canvas_models.dart';
 import 'package:notation_content/history/commit_graph.dart';
 import 'package:notation_content/history/three_way.dart';
 import 'package:path/path.dart' as p;
@@ -758,6 +760,94 @@ class NoteHistory extends ChangeNotifier {
   Future<PreparedMerge> prepareCherryPick(NoteVersion version) async {
     final before = version.parent == null ? null : await _byId(version.parent!);
     return _prepared(before == null ? NoteData(id: version.noteId) : (await read(before)).note, version, version);
+  }
+
+  /// Puts the branch the note is on on top of [onto]: the note becomes what [onto] holds, and what was done on this branch since the
+  /// two parted is put into it again, one saved or tagged version at a time (and the newest), each kept as a version of its own.
+  /// Where any of that changes what [onto] changed too, nothing at all is done (a merge can ask which to take).
+  ///
+  /// Where the branch was is kept under a tag. [current] is the note on screen, saved; [applyVersion] makes the note what a version
+  /// holds, [applyChanges] puts changes into it. Returns how many versions were made.
+  Future<int> rebase(String noteId, String onto,
+      {required Future<NoteData> Function() current,
+      required Future<void> Function(NoteVersion version) applyVersion,
+      required Future<void> Function(List<CollabOp> changes) applyChanges,
+      required String tag}) async {
+    final branch = await activeBranch(noteId);
+    if (branch == onto) throw StateError(tr('The note is on that branch already.'));
+    await current();
+    await safetySnapshot(noteId, reason: VersionReason.restore);
+    final old = await head(noteId, branch), target = await head(noteId, onto);
+    if (old == null || target == null) throw StateError(tr('There is nothing on that branch yet.'));
+    final parents = (await graph(noteId)).parents;
+    bool before(String a, {required String of}) => a == of || isAncestor(parents, a, of: of);
+    if (before(target.id, of: old.id)) throw StateError(tr('The branch is on top of that one already.'));
+
+    // what this branch added, oldest first
+    final added = <NoteVersion>[];
+    NoteVersion? at = old;
+    while (at != null && !before(at.id, of: target.id)) {
+      if (at.mergeParent != null) throw StateError(tr('This branch has taken in another one since they parted: merge instead.'));
+      added.add(at);
+      at = at.parent == null ? null : await _byId(at.parent!);
+    }
+    if (at == null) throw StateError(tr('What the two branches began from is not kept any more: merge instead.'));
+    final tagged = (await tags(noteId)).keys.toSet();
+    final steps = [for (final v in added.reversed) if (v.id == old.id || v.manual || tagged.contains(v.id)) v];
+
+    // worked out in memory first: all of it goes, or nothing is touched
+    final onTarget = (await read(target)).note;
+    final prepared = <PreparedMerge>[];
+    var from = at;
+    for (final step in steps) {
+      final replay = await _prepared((await read(from)).note, step, step);
+      final result = replay.run(onTarget);
+      if (result.conflicts.isNotEmpty) throw StateError(tr('Both branches changed the same things: merge instead, which asks which to keep.'));
+      final raw = Replica('rebase');
+      for (final op in result.ops) {
+        raw.apply(onTarget, op,
+            makeBox: (id) => TextBoxWidgetModel(id: id, position: Offset.zero),
+            saveImage: (id, bytes, ext) => 'rebase:$id.$ext',
+            onNoteField: (f, d) => Replica.applyNoteField(onTarget, f, d));
+      }
+      prepared.add(replay);
+      from = step;
+    }
+
+    await addTag(old, '$tag ${old.commit?.substring(0, 6) ?? ''}'.trim());
+    var made = 0;
+    try {
+      await _oneAtATime(() => _setHead(noteId, branch, target.id));
+      await applyVersion(target);
+      for (var i = 0; i < steps.length; i++) {
+        final result = prepared[i].run(await current());
+        if (result.conflicts.isNotEmpty) throw StateError(tr('The note changed while this was done: nothing was moved.'));
+        if (result.ops.isEmpty) continue;
+        await applyChanges(result.ops);
+        await snapshot(noteId, reason: VersionReason.picked, manual: steps[i].manual, label: steps[i].label);
+        made++;
+      }
+    } on NotSaved {
+      rethrow;
+    } catch (_) {
+      await _oneAtATime(() => _setHead(noteId, branch, old.id));
+      await applyVersion(old);
+      rethrow;
+    }
+    await _oneAtATime(() async {
+      final now = await head(noteId, branch);
+      // (said for the other devices: their branch at the old place moves along, instead of becoming a branch beside this one)
+      if (now != null && old.commit != null) await _putMoved(noteId, old.commit!, now.id);
+      await _db.update('note_branches', {'base': target.id}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, branch]);
+    });
+    _edited(noteId);
+    return made;
+  }
+
+  Future<void> _putMoved(String noteId, String from, String to) async {
+    final hlc = Hlc.tick(await _clockOf('note_refs', "note_id = ? AND kind = 'moved' AND name = ?", [noteId, from]));
+    await _db.insert('note_refs', {'note_id': noteId, 'kind': 'moved', 'name': from, 'target': to, 'created_at': _now().millisecondsSinceEpoch, 'hlc': hlc},
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Reads what taking back what [version] changed, keeping what was done since, needs.

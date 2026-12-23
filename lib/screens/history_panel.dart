@@ -324,6 +324,31 @@ class _HistoryPanelState extends State<HistoryPanel> {
     });
   }
 
+  Future<void> _rebase(String onto) async {
+    final on = _active;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text.verbatim(tr('Rebase "{branch}" onto "{onto}"?', {'branch': on, 'onto': onto})),
+        content: Text.verbatim(tr(
+            'The note becomes what "{onto}" holds, with what was done on "{branch}" put on top. Where the two branches changed the same things, nothing is done. Where "{branch}" was is kept under a tag.',
+            {'branch': on, 'onto': onto})),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(key: const ValueKey('rebase-ok'), onPressed: () => Navigator.pop(context, true), child: const Text('Rebase')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _guarded(() async {
+      final made = await widget.history.rebase(widget.noteId, onto,
+          current: widget.current, applyVersion: widget.apply!, applyChanges: widget.applyChanges!, tag: tr('before rebase'));
+      if (!mounted) return;
+      setState(() => _shown = null);
+      _snack(trCount(made, '1 version was put on top', '{n} versions were put on top'));
+    });
+  }
+
   Future<void> _merge(String source) async {
     final into = _active;
     if (_advanced) {

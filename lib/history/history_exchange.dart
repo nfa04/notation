@@ -357,6 +357,20 @@ extension HistoryExchange on NoteHistory {
     });
   }
 
+  /// Whether [there] is where a rebase put a branch that was at [here] (or had gone no further): [moved] says from which commit to
+  /// which.
+  Future<bool> _movedOn(String noteId, NoteVersion here, NoteVersion there, List<({String from, String? to})> moved) async {
+    if (moved.isEmpty) return false;
+    final parents = (await graph(noteId)).parents;
+    final ids = {for (final r in await _db.query('note_versions', columns: ['id', 'commit_hash'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId])) r['commit_hash']: r['id'] as String};
+    bool before(String a, String b) => a == b || isAncestor(parents, a, of: b);
+    for (final m in moved) {
+      final from = ids[m.from], to = ids[m.to];
+      if (from != null && to != null && before(here.id, from) && before(to, there.id)) return true;
+    }
+    return false;
+  }
+
   /// The version that says [x] and [y] came to the same. Every device that has both makes the very same one (its name is made of
   /// nothing but the two), so devices that each join them agree without another exchange.
   Future<String> _join(String noteId, String branch, NoteVersion x, NoteVersion y) async {
@@ -432,7 +446,7 @@ extension HistoryExchange on NoteHistory {
       for (final r in theirs.refs)
         if (r['kind'] == 'gone')
           (kind: 'gone', name: _hash(r['name']), target: _text(r['target'], 2000), at: 0, hlc: null as int?, deleted: false)
-        else if (r['kind'] == 'tag' || r['kind'] == 'stash')
+        else if (r['kind'] == 'tag' || r['kind'] == 'stash' || r['kind'] == 'moved')
           (
             kind: r['kind'] as String,
             name: _text(r['name'], 200) ?? (throw HistoryRejected('a ref without a name')),
@@ -488,7 +502,8 @@ extension HistoryExchange on NoteHistory {
             // both lines are in the note: the version says so, and the next merge begins from here
             await _snapshot(noteId, reason: VersionReason.merged, mergeOf: other);
           } else if (here._content != content) {
-            final forward = other != null && other._content == content && isAncestor(parents, here.id, of: other.id);
+            final moved = [for (final r in refs) if (r.kind == 'moved' && !r.deleted) (from: r.name, to: r.target)];
+            final forward = other != null && other._content == content && (isAncestor(parents, here.id, of: other.id) || await _movedOn(noteId, here, other, moved));
             if (!forward) await _snapshot(noteId);
           }
         }
@@ -625,7 +640,12 @@ extension HistoryExchange on NoteHistory {
       if (here.id == at) continue;
       final g = await graph(noteId);
       if (isAncestor(g.parents, at, of: here.id)) continue;
-      final forward = isAncestor(g.parents, here.id, of: at);
+      final moved = [
+        for (final r in await _db.query('note_refs', columns: ['name', 'target'], where: "note_id = ? AND kind = 'moved' AND deleted = 0", whereArgs: [noteId]))
+          (from: r['name'] as String, to: (await _byId(r['target'] as String))?.commit),
+      ];
+      // (rebased there: what is here was taken along, and where it was is kept under a tag)
+      final forward = isAncestor(g.parents, here.id, of: at) || await _movedOn(noteId, here, other, moved);
       final follows = b.name != active || other._content == content;
       if (forward) {
         if (follows) await _setHead(noteId, b.name, at);
