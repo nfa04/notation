@@ -63,7 +63,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
   CoachModel? _coachModel() {
     final ai = widget.ai;
     if (ai == null || ai.provider?.state != ProviderState.ready) return null;
-    return (prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: 700, whole: false);
+    return (prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: 1200);
   }
 
   Future<List<AiImage>> _coachImages(int page) async => (widget.ai?.canSeeImages ?? false) && _pageHasVisuals(page) ? _pageImagesForAi(page) : const [];
@@ -162,7 +162,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final quizzes = QuizRepository(LearningRepository(db));
     final title = _titleController.text.trim().isEmpty ? tr('Coach') : _titleController.text.trim();
     final ai = widget.ai;
-    final QuizModel? model = _coachModel() == null ? null : (p, {maxTokens = 900, cancel}) => ai!.generate(p, maxTokens: maxTokens, cancel: cancel, whole: false);
+    final QuizModel? model = _coachModel() == null ? null : (p, {maxTokens = 900, cancel}) => ai!.generate(p, maxTokens: maxTokens, cancel: cancel);
     var locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
     if (!mounted) return;
     // (a locked note leaves nothing behind: no card, no evidence, no kept quiz)

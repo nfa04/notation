@@ -875,6 +875,7 @@ class AssistantChat extends ChangeNotifier {
     final done = <String>{};
     var visionStripped = false;
     for (var round = 0; round < _agentRounds; round++) {
+      cancel.cutOff = false;
       roundImages.clear();
       status = tr('Thinking...');
       notifyListeners();
@@ -945,8 +946,10 @@ class AssistantChat extends ChangeNotifier {
       }
       if (calls.isEmpty) {
         answer.text = reply.trim();
-        // (the rest is asked for from the passages and the question; what the tools read on the way is not given again)
-        if (readOnly) answer.cutOff = cancel.cutOff;
+        answer.cutOff = cancel.cutOff && !cancel.cancelled;
+        if (answer.cutOff) {
+          answer.prompt = _continuePrompt(systemFor(false), user, turns, userImages);
+        }
         if (answer.text.isEmpty) {
           answer.text = answer.steps.isEmpty ? tr('The model gave no answer.') : tr('Done.');
           answer.failed = answer.steps.isEmpty;
@@ -980,6 +983,42 @@ class AssistantChat extends ChangeNotifier {
       }
     }
     answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': _agentRounds});
+  }
+
+  static AiPrompt _continuePrompt(String system, String user, List<AiTurn> turns, List<AiImage> images) {
+    if (turns.every((t) => t.calls.isEmpty && t.resultOf == null)) {
+      return AiPrompt(system: system, user: user, history: List.of(turns), images: images);
+    }
+    final plain = <AiTurn>[];
+    final results = <String>[];
+    void flushResults() {
+      if (results.isEmpty) return;
+      plain.add(AiTurn(true, 'Tool results:\n${results.join('\n')}'));
+      results.clear();
+    }
+
+    for (final t in turns) {
+      if (t.resultOf != null) {
+        results.add(t.text);
+        continue;
+      }
+      flushResults();
+      if (t.calls.isNotEmpty) {
+        if (t.text.trim().isNotEmpty) plain.add(AiTurn(false, t.text));
+      } else {
+        plain.add(t);
+      }
+    }
+    flushResults();
+    var nextUser = user;
+    if (nextUser.isEmpty) {
+      if (plain.isNotEmpty && plain.last.fromUser) {
+        nextUser = plain.removeLast().text;
+      } else {
+        nextUser = 'Answer the question from the tool results above.';
+      }
+    }
+    return AiPrompt(system: system, user: nextUser, history: plain, images: images);
   }
 
   /// Set once the service has refused tools: the rest of the conversation writes its calls as text.

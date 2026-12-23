@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../ai/ai_prompt.dart';
+import '../ai/ai_service.dart';
 import '../ai/flashcards.dart';
 import '../ai/text_provider.dart';
 import '../l10n/language.dart';
@@ -196,7 +197,7 @@ class StudyMaterialMaker {
     final replies = await runParallel(used, parallelOf(provider), (note, i) async {
       final n = count ~/ used.length + (i < count % used.length ? 1 : 0);
       if (n == 0) return null;
-      return provider.complete(examQuestionsPrompt(note.$2, n), maxTokens: 140 * n + 60, cancel: cancel);
+      return AiService.completeWhole(provider, examQuestionsPrompt(note.$2, n), maxTokens: 200 * n + 200, cancel: cancel);
     }, cancel: cancel);
     if (cancel?.cancelled ?? false) return out;
     for (final (i, (id, _)) in used.indexed) {
@@ -221,8 +222,8 @@ class StudyMaterialMaker {
     var cards = const <Flashcard>[];
     // (the summary and the cards are asked for together when the service takes several requests at once)
     final both = await runParallel([0, 1], parallelOf(provider), (what, _) async {
-      if (what == 0) return budget.points > 0 ? provider.complete(summaryPrompt(passages, budget.points), maxTokens: 70 * budget.points + 60, cancel: cancel) : null;
-      return budget.cards > 0 ? provider.complete(flashcardPrompt(passages, budget.cards), maxTokens: 80 * budget.cards + 60, cancel: cancel) : null;
+      if (what == 0) return budget.points > 0 ? AiService.completeWhole(provider, summaryPrompt(passages, budget.points), maxTokens: 120 * budget.points + 200, cancel: cancel) : null;
+      return budget.cards > 0 ? AiService.completeWhole(provider, flashcardPrompt(passages, budget.cards), maxTokens: 140 * budget.cards + 200, cancel: cancel) : null;
     }, cancel: cancel);
     if (cancel?.cancelled ?? false) return (material: const UnitMaterial(), cards: const <Flashcard>[]);
     if (both[0] != null) points = parseSummaryPoints(both[0]!, max: budget.points + 3);

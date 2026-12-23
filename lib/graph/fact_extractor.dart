@@ -140,7 +140,7 @@ class FactExtractor {
         for (var attempt = 0; attempt <= retries && found.isEmpty; attempt++) {
           if (cancel?.cancelled ?? false) return found;
           try {
-            Future<String> ask() => provider.complete(promptFor(w.text), maxTokens: big ? 1500 : 700, cancel: cancel);
+            Future<String> ask() => AiService.completeWhole(provider, promptFor(w.text), maxTokens: big ? 2200 : 1000, cancel: cancel);
             final answer = await (pool == null ? ask() : pool.run(ask));
             found = parseFacts(answer);
             if (answer.trim().isEmpty) break; // nothing to take out of this window: not an error

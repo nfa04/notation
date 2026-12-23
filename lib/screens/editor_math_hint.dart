@@ -77,7 +77,7 @@ class _MathHelpPanelState extends State<_MathHelpPanel> {
       _failed = null;
     });
     try {
-      final text = await ai.generate(widget.help.aiPrompt(language: AppLanguage.instance.code), maxTokens: 700);
+      final text = await ai.generate(widget.help.aiPrompt(language: AppLanguage.instance.code), maxTokens: 1000);
       if (mounted) setState(() => _answer = text.trim());
     } catch (_) {
       if (mounted) setState(() => _failed = tr('The assistant could not answer'));

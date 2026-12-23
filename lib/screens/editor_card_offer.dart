@@ -16,7 +16,7 @@ extension _EditorCardOffer on _FixedPageNoteEditorState {
     final cards = widget.cards;
     if (cards == null) return;
     final provider = widget.ai?.provider;
-    final QuizModel? model = provider == null || provider.state != ProviderState.ready ? null : (p, {maxTokens = 900, cancel}) => provider.complete(p, maxTokens: maxTokens, cancel: cancel);
+    final QuizModel? model = provider == null || provider.state != ProviderState.ready ? null : (p, {maxTokens = 900, cancel}) => AiService.completeWhole(provider, p, maxTokens: maxTokens, cancel: cancel);
     await practisePage(context,
         noteId: widget.noteId,
         page: page,

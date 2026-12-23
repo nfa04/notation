@@ -45,7 +45,7 @@ extension _EditorTranslate on _FixedPageNoteEditorState {
     unawaited(settings.set(translateLanguageKey, choice.code));
     unawaited(settings.set(translateGlossaryKey, _translateWords));
 
-    final translator = NoteTranslator((prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: (prompt.user.length ~/ 2).clamp(200, 2400)), keep: choice.keepWords);
+    final translator = NoteTranslator((prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: (prompt.user.length * 3 ~/ 4).clamp(400, 4000)), keep: choice.keepWords);
     final results = <TextBoxWidgetModel, String>{};
     String? document;
     Object? failure;

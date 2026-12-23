@@ -6,8 +6,11 @@ import 'ai_prompt.dart';
 
 /// Lets the person who asked stop a request that is taking long.
 class AiCancel {
+  final AiCancel? _parent;
+  AiCancel([this._parent]);
+
   bool _cancelled = false;
-  bool get cancelled => _cancelled;
+  bool get cancelled => _cancelled || (_parent?.cancelled ?? false);
   void cancel() => _cancelled = true;
 
   /// Set by the provider when the answer stopped because it reached the most it may write (not because it was finished): the

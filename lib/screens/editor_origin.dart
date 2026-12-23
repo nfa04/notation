@@ -271,7 +271,7 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
     var answer = '';
     String? problem;
     try {
-      answer = (await provider.complete(prompt, maxTokens: (old.length ~/ 2 + 400).clamp(450, 4000), cancel: cancel)).trim();
+      answer = (await AiService.completeWhole(provider, prompt, maxTokens: (old.length ~/ 2 + 600).clamp(800, 4000), cancel: cancel)).trim();
     } catch (e) {
       problem = userMessage(e);
     }

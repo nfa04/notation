@@ -132,14 +132,7 @@ class NoteAi {
 
     final prompt = _prompt(kind, passages, summaryWords: summaryWords);
     final stop = cancel ?? AiCancel();
-    var text = await provider.complete(prompt.$1, maxTokens: prompt.$2, onPartial: onPartial, cancel: stop);
-    // an answer that ran into its limit is asked for again with room for twice as much; if it still does, what is half written at
-    // its end is left out, so that no sentence stops in the middle
-    if (stop.cutOff && !stop.cancelled) {
-      stop.cutOff = false;
-      text = await provider.complete(prompt.$1, maxTokens: prompt.$2 * 2, onPartial: onPartial, cancel: stop);
-      if (stop.cutOff && !stop.cancelled) text = withoutLastPiece(text);
-    }
+    var text = await AiService.completeWhole(provider, prompt.$1, maxTokens: prompt.$2, onPartial: onPartial, cancel: stop);
     if (stop.cancelled) throw StateError(tr('(stopped)'));
     text = text.trim();
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
@@ -191,7 +184,7 @@ class NoteAi {
         : await ai.condense(AiService.evenly(index.parts(ai.contextChars)), budget: ai.contextChars, onProgress: onPartial, cancel: cancel);
     final prompt = _prompt(kind, passages);
     final stop = cancel ?? AiCancel();
-    final text = (await provider.complete(prompt.$1, maxTokens: prompt.$2 * 2, onPartial: onPartial, cancel: stop)).trim();
+    final text = (await AiService.completeWhole(provider, prompt.$1, maxTokens: prompt.$2 * 2, onPartial: onPartial, cancel: stop)).trim();
     if (stop.cancelled) throw StateError(tr('(stopped)'));
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
     final model = provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id;
@@ -239,13 +232,68 @@ class NoteAi {
       ? editNoteAi(_notes, from, text)
       : _notes.keepAi(NoteAiRow(noteId: noteId, kind: kind.id, content: text.trim(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
 
-  /// [text] without its last, unfinished line, or - when it is a single paragraph - without the sentence at its end.
+  static final _fenceLine = RegExp(r'^\s*(?:```|~~~)', multiLine: true);
+  static final _qaBlockStart = RegExp(
+    r'^(?:\*\*)?(?:[-*]\s*)?(?:\d+[.)]\s*)?(?:Q(?:uestion)?|Front|Frage|Vorderseite)\s*\d*\s*[:.\-)]',
+    caseSensitive: false,
+  );
+  static final _headingLine = RegExp(r'^\s*#{1,6}\s');
+  static final _danglingMarker = RegExp(r'^\s*(?:[-*•]|>)\s*$');
+  static final _sentenceEnd = RegExp(r'''(?:[.!?…]["'”’»)\]*_`\$]*(?=\s|$)|[。！？]["'”’»」』）)\]*_`\$]*)''');
+
+  static String _stripDangling(String text) {
+    var t = text.trimRight();
+    while (true) {
+      final nl = t.lastIndexOf('\n');
+      if (nl <= 0) break;
+      final last = t.substring(nl + 1);
+      if (last.trim().isEmpty || _headingLine.hasMatch(last) || _danglingMarker.hasMatch(last)) {
+        final before = t.substring(0, nl).trimRight();
+        if (before.isEmpty) break;
+        t = before;
+      } else {
+        break;
+      }
+    }
+    return t;
+  }
+
+  /// [text] without its last, unfinished piece: unclosed code fences, incomplete trailing Q/A blocks, headings, pipe-delimited
+  /// fact lines, or a trailing half-written sentence.
   static String withoutLastPiece(String text) {
-    final t = text.trimRight();
-    final line = t.lastIndexOf('\n');
-    if (line > 0) return t.substring(0, line).trimRight();
-    final end = t.lastIndexOf(RegExp(r'[.!?](?=\s|$)'));
-    return end > 0 ? t.substring(0, end + 1) : t;
+    var t = text.trimRight();
+    if (t.isEmpty) return t;
+
+    final fences = _fenceLine.allMatches(t).toList();
+    if (fences.length.isOdd) {
+      final open = fences.last.start;
+      final before = open > 0 ? t.substring(0, open).trimRight() : '';
+      if (before.isNotEmpty) return _stripDangling(before);
+    }
+
+    final lastBlank = t.lastIndexOf(RegExp(r'\n\s*\n'));
+    if (lastBlank > 0) {
+      final tail = t.substring(lastBlank).trimLeft();
+      if (_qaBlockStart.hasMatch(tail)) {
+        return _stripDangling(t.substring(0, lastBlank).trimRight());
+      }
+    }
+
+    final lastNl = t.lastIndexOf('\n');
+    final lastLine = lastNl < 0 ? t : t.substring(lastNl + 1);
+    if (_headingLine.hasMatch(lastLine) || lastLine.contains(' | ')) {
+      if (lastNl > 0) t = t.substring(0, lastNl).trimRight();
+      return _stripDangling(t);
+    }
+
+    final matches = _sentenceEnd.allMatches(lastLine).toList();
+    if (matches.isNotEmpty) {
+      final prefix = lastNl < 0 ? '' : t.substring(0, lastNl + 1);
+      t = '$prefix${lastLine.substring(0, matches.last.end)}'.trimRight();
+    } else if (lastNl > 0) {
+      t = t.substring(0, lastNl).trimRight();
+    }
+    return _stripDangling(t);
   }
 
   /// The shortest and the longest summary the slider gives, in words.
@@ -269,7 +317,7 @@ class NoteAi {
     switch (kind) {
       case NoteAiKind.summary:
         // (a word is about 1.5 tokens; a language with long words needs more)
-        return (AiTask.noteSummary.template.fill(values), (words * 2 + 150).clamp(450, 8000));
+        return (AiTask.noteSummary.template.fill(values), (words * 3 + 250).clamp(700, 8000));
       case NoteAiKind.presentation:
         return (
           AiTask.presentation.template.fill(values,
@@ -280,18 +328,18 @@ class NoteAi {
                   '- another bullet\n'
                   '> what the speaker says (one or two sentences)\n'
                   'Make 6 to 10 slides with 2 to 5 short bullets each.'),
-          1100,
+          2200,
         );
       case NoteAiKind.studyGuide:
-        return (AiTask.studyGuide.template.fill(values), 900);
+        return (AiTask.studyGuide.template.fill(values), 2200);
       case NoteAiKind.quiz:
-        return (noteQuizPrompt(passages, 6), 900);
+        return (noteQuizPrompt(passages, 6), 1600);
       case NoteAiKind.actions:
         return (
           AiTask.noteTasks.template.fill(values,
               format: 'Write one per line, exactly like "- the task (due: YYYY-MM-DD)", and leave "(due: ...)" out when the notes name no '
                   'day. If there are no tasks, write "None".'),
-          400,
+          800,
         );
     }
   }
