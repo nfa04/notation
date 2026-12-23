@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../ai/flashcards.dart';
 import '../ai/spaced_repetition.dart';
+import '../ink/pad_reading.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
@@ -21,6 +22,7 @@ import '../review/study_generate.dart' show StudyMaterialMaker;
 import 'exam_questions.dart';
 import 'card_picture.dart';
 import 'study_card.dart' show CardFaceText;
+import 'written_answer.dart';
 
 /// What a practice exam can use besides the cards of a course.
 class ExamTools {
@@ -340,7 +342,10 @@ class MockExamScreen extends StatefulWidget {
   final MasteryRepository? mastery;
   final DateTime Function()? clock;
 
-  const MockExamScreen({super.key, required this.exam, required this.cards, required this.exams, required this.courses, this.mastery, this.clock});
+  /// What reads answers written on the pad; null: the readers of the app.
+  final PadReader? reader;
+
+  const MockExamScreen({super.key, required this.exam, required this.cards, required this.exams, required this.courses, this.mastery, this.clock, this.reader});
 
   @override
   State<MockExamScreen> createState() => _MockExamScreenState();
@@ -357,6 +362,60 @@ class _MockExamScreenState extends State<MockExamScreen> {
   bool _loaded = false;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  // ---- answers written by hand
+  /// Whether answers are written on a pad rather than typed.
+  bool _write = false;
+
+  /// The pads by card id; those whose writing is the answer (not typed over since), and those whose picture is not kept yet.
+  final _pads = <String, PadAnswer>{};
+  final _fromPad = <String>{}, _unkept = <String>{};
+  final _padSeen = <String, int>{};
+  /// The pictures being kept; null: none are.
+  Future<void>? _keeping;
+  late final PadReader _reader = widget.reader ?? padReaderOf(context);
+
+  PadAnswer _padOf(String id) => _pads.putIfAbsent(id, () {
+        final pad = PadAnswer(_reader);
+        pad.addListener(() => _padChanged(id, pad));
+        return pad;
+      });
+
+  void _padChanged(String id, PadAnswer pad) {
+    // (nothing changes an answer once it was handed in, also not a reading that comes late)
+    if (_exam.finished) return;
+    if (pad.ink.revision != (_padSeen[id] ?? 0)) {
+      _padSeen[id] = pad.ink.revision;
+      _fromPad.add(id);
+      _unkept.add(id);
+    }
+    if (_fromPad.contains(id)) _exam = _exam.copyWith(answers: {..._exam.answers, id: pad.text});
+  }
+
+  /// Keeps the pictures of what was written since the last time, and names them in the exam (which is saved by who calls this). Null when
+  /// there is nothing to wait for: then going on and marking happen at once.
+  Future<void>? _keepWritten() {
+    if (_unkept.isEmpty) return _keeping;
+    final before = _keeping;
+    late final Future<void> job;
+    job = () async {
+      await before;
+      for (final id in [..._unkept]) {
+        final pad = _pads[id];
+        if (pad == null || !mounted) continue;
+        _unkept.remove(id);
+        try {
+          final shot = await pictureOfAnswers(context, [pad]);
+          final picture = shot == null ? null : await widget.cards.putPicture(shot.png, width: shot.width, height: shot.height);
+          _exam = _exam.copyWith(pictures: {..._exam.pictures}..remove(id)..addAll({id: ?picture}));
+        } catch (e) {
+          debugPrint('keeping the picture of a written answer failed: $e'); // (what it says is kept all the same)
+        }
+      }
+      if (identical(_keeping, job)) _keeping = null;
+    }();
+    return _keeping = job;
+  }
 
   @override
   void initState() {
@@ -390,11 +449,15 @@ class _MockExamScreenState extends State<MockExamScreen> {
     _tick?.cancel();
     _left.dispose();
     _answer.dispose();
+    for (final pad in _pads.values) {
+      pad.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _go(int to) async {
     if (to < 0 || to >= _exam.cardIds.length) return;
+    if (_keepWritten() case final kept?) await kept;
     await widget.exams.save(_exam);
     setState(() {
       _at = to;
@@ -408,10 +471,13 @@ class _MockExamScreenState extends State<MockExamScreen> {
       _exam = _exam.copyWith(finishedAt: _now());
       _at = 0;
     });
+    if (_keepWritten() case final kept?) await kept;
     await widget.exams.save(_exam);
+    if (mounted) setState(() {});
   }
 
   Future<void> _mark(Mark m) async {
+    if (_keeping case final kept?) await kept;
     final marks = {..._exam.marks, _id: m};
     setState(() => _exam = _exam.copyWith(marks: marks));
     await widget.exams.save(_exam);
@@ -441,6 +507,8 @@ class _MockExamScreenState extends State<MockExamScreen> {
       final mark = _exam.marks[id];
       if (card == null || mark == null || mark == Mark.right) continue;
       await widget.cards.review(card, mark == Mark.wrong ? Recall.again : Recall.hard, now: now);
+      // (the card shows what was written when it was got wrong)
+      if (_exam.pictures[id] case final picture?) await widget.cards.setInkPicture(id, picture);
     }
     // (questions made for this exam that were right need no card: only the mistakes stay)
     await removeRightQuestions(widget.cards, _exam);
@@ -463,6 +531,22 @@ class _MockExamScreenState extends State<MockExamScreen> {
   static String _clock(Duration d) {
     final s = d.isNegative ? 0 : d.inSeconds;
     return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// What was answered to [card]: the picture of what was written and what was typed or read; [orElse] when there is neither.
+  Widget _given({required String card, required Widget orElse}) {
+    final said = _exam.answers[card] ?? '', picture = _exam.pictures[card];
+    if (picture == null && said.trim().isEmpty) return orElse;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (picture != null) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: KeptInkPicture(cards: widget.cards, id: picture)),
+      if (said.trim().isNotEmpty) Text.verbatim(said, key: const ValueKey('exam-given')),
+    ]);
+  }
+
+  /// [build] with whether writing that is an answer is still being read, again whenever that changes.
+  Widget _whenRead(Widget Function(bool reading) build) {
+    if (_write) _padOf(_id);
+    return ListenableBuilder(listenable: Listenable.merge(_pads.values.toList()), builder: (context, _) => build(_fromPad.any((id) => _pads[id]!.busy)));
   }
 
   Widget _face(ReviewCard? c, {required bool front, required Color color}) {
@@ -511,7 +595,19 @@ class _MockExamScreenState extends State<MockExamScreen> {
             ),
         ]),
         const SizedBox(height: 16),
-        Text.verbatim(tr('Question {n} of {total}', {'n': _at + 1, 'total': n}), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+        // (a Wrap: on a phone, and with large text, the switch goes under the line instead of squeezing it)
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+          Text.verbatim(tr('Question {n} of {total}', {'n': _at + 1, 'total': n}), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+          if (!marking)
+            _whenRead((reading) => TypeWriteSwitch(
+                write: _write,
+                onChanged: _pads[_id]?.busy == true
+                    ? null
+                    : (v) => setState(() {
+                          _write = v;
+                          if (!v) _answer.text = _exam.answers[_id] ?? '';
+                        }))),
+        ]),
         const SizedBox(height: 8),
         Container(
           key: const ValueKey('exam-question'),
@@ -521,13 +617,22 @@ class _MockExamScreenState extends State<MockExamScreen> {
         ),
         const SizedBox(height: 12),
         if (!marking) ...[
-          TextField(
-            key: const ValueKey('exam-answer'),
-            controller: _answer,
-            minLines: 3,
-            maxLines: 8,
-            decoration: InputDecoration(labelText: tr('Your answer'), border: const OutlineInputBorder()),
-          ),
+          if (_write) ...[
+            WrittenAnswer(key: ValueKey('written-$_id'), answer: _padOf(_id), settings: widget.exams.settings),
+            // (an exam taken up again: the writing itself is gone, its picture and what it said are not)
+            ListenableBuilder(
+              listenable: _padOf(_id),
+              builder: (context, _) => _padOf(_id).ink.isEmpty && !_fromPad.contains(_id) ? _given(card: _id, orElse: const SizedBox.shrink()) : const SizedBox.shrink(),
+            ),
+          ] else
+            TextField(
+              key: const ValueKey('exam-answer'),
+              controller: _answer,
+              minLines: 3,
+              maxLines: 8,
+              onChanged: (_) => _fromPad.remove(_id),
+              decoration: InputDecoration(labelText: tr('Your answer'), border: const OutlineInputBorder()),
+            ),
           Row(children: [
             // (the button gives way to the arrows on a narrow phone)
             Expanded(
@@ -545,10 +650,10 @@ class _MockExamScreenState extends State<MockExamScreen> {
             IconButton(tooltip: tr('Next'), icon: const Icon(Symbols.chevron_right), onPressed: _at < n - 1 ? () => _go(_at + 1) : null),
           ]),
           const SizedBox(height: 8),
-          FilledButton(key: const ValueKey('exam-hand-in'), onPressed: _handIn, child: const Text('Hand in')),
+          _whenRead((reading) => FilledButton(key: const ValueKey('exam-hand-in'), onPressed: reading ? null : _handIn, child: Text(reading ? 'Reading...' : 'Hand in'))),
         ] else ...[
           Text('Your answer', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-          Text.verbatim((_exam.answers[_id] ?? '').trim().isEmpty ? tr('(nothing written)') : _exam.answers[_id]!, key: const ValueKey('exam-given')),
+          _given(card: _id, orElse: Text.verbatim(tr('(nothing written)'), key: const ValueKey('exam-given'))),
           const SizedBox(height: 12),
           Container(
             key: const ValueKey('exam-solution'),

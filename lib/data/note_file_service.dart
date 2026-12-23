@@ -9,7 +9,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import '../cloudsync/cloud_folder.dart';
 import '../export/backup_zip.dart';
 import '../models/image_item.dart';
+import '../transcript/recording_transcript.dart';
 import 'audio_repository.dart';
 import 'brush_library.dart';
 import 'note_data.dart';
@@ -145,6 +146,11 @@ class NoteFileService {
       final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))), lazy);
       if (bytes != null) documentImages[target] = bytes;
     }
+    if (leaveOutOld) {
+      // (what stood for writing that is gone says what it said)
+      final here = {for (final page in note.strokes.values) for (final s in page) s.id};
+      note.inkLooks.removeWhere((_, look) => !look.ids.every(here.contains));
+    }
     final parts = NoteFileParts(
       note,
       documentImages: documentImages,
@@ -171,10 +177,13 @@ class NoteFileService {
     final repo = audio;
     if (repo == null) return const [];
     final parts = <AudioPart>[];
-    for (final a in await repo.list(noteId)) {
+    final sounds = await repo.list(noteId);
+    final transcripts = await repo.transcriptsOf(noteId, sounds: sounds);
+    for (final a in sounds) {
       if (!recordings && a.kind == AudioKind.recording) continue;
       final bytes = await repo.bytesOf(a);
-      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: a.kind == AudioKind.recording ? await repo.marksOfRecording(noteId, a.id) : const []));
+      final recording = a.kind == AudioKind.recording;
+      if (bytes != null) parts.add(AudioPart(id: a.id, kind: a.kind.name, title: a.title, bytes: bytes, durationMs: a.duration.inMilliseconds, createdAt: a.createdAt, marks: recording ? await repo.marksOfRecording(noteId, a.id) : const [], transcript: transcripts[a.id]?.forTravel()?.encode()));
     }
     return parts;
   }
@@ -369,6 +378,9 @@ class NoteFileService {
       nativePages: Set.of(note.nativePages),
       documentPage: note.documentPage,
       formValues: note.formValues,
+      // (a look is never taken out of a note, only switched off: one that is here and not in a file the sync puts in was dropped by an
+      // app too old to know looks, and stays)
+      inkLooks: {if (!deliberate) ...?previous?.inkLooks, ...note.inkLooks},
       layers: note.layers,
       marginLeft: note.marginLeft,
       marginRight: note.marginRight,
@@ -532,7 +544,9 @@ class NoteFileService {
             : {for (final r in await txn.query('note_ai', columns: ['kind', 'key', 'created_at'], where: 'note_id = ?', whereArgs: [id])) (r['kind'] as String, r['key'] as String): r['created_at'] as int};
         for (final a in parsed.ai) {
           if ((newer[(a.kind, a.key)] ?? 0) > a.createdAt.millisecondsSinceEpoch) continue;
-          await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt), txn);
+          // (a note that comes in under another id than it left with cites itself under the new one)
+          final cites = [for (final c in a.cites) c.noteId == parsed.note.id ? CitedPlace(id, page: c.page, anchor: c.anchor) : c];
+          await _notes.ai.put(NoteAiRow(noteId: id, kind: a.kind, key: a.key, content: a.content, sourceHash: a.sourceHash, model: a.model, createdAt: a.createdAt, cites: cites), txn);
         }
         if (inkTexts != null || inkReads != null) {
           try {
@@ -552,6 +566,17 @@ class NoteFileService {
       if (propertiesChanged) _notes.properties.announceMerged(id);
       for (final a in staged) {
         sounds!.announce(a, fromFile: true);
+      }
+      // what was said in the recordings (merged with what is here); a failure loses only that
+      for (final a in parsed.audio) {
+        final bytes = a.transcript;
+        final theirs = bytes == null ? null : RecordingTranscript.decode(bytes);
+        if (theirs == null || !staged.any((s) => s.audio.id == a.id)) continue;
+        try {
+          await sounds!.takeTranscript(id, a.id, theirs);
+        } catch (e) {
+          debugPrint('a transcript of a note file was not kept: $e');
+        }
       }
       if (inkTexts != null) _notes.text.indexVersion++;
       for (final path in oldFiles) {

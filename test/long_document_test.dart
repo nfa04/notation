@@ -11,6 +11,8 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/page_scrollbar.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
+
 /// A document that is several pages long.
 String longDocument() => [
       for (var i = 1; i <= 12; i++) ...[
@@ -279,8 +281,8 @@ void main() {
     await tester.pumpAndSettle();
     await expectKeptToSheets(tester, controller, 'after typing in the run', atLeast: 9);
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+    await letRead(tester, 1000); // (where the agent's text came from is written after the save, in steps that each need real time and a pump)
+    await closeEditor(tester);
   });
 
   for (final (name, line) in const [('plain lines', 'Some words on a line'), ('a list', '- some item of a list')]) {

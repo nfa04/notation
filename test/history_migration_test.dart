@@ -1,4 +1,4 @@
-// A database from before the version graph (schema 85), with the history a person had in it: every version must still be there and open,
+// A database from before the version graph (schema 87), with the history a person had in it: every version must still be there and open,
 // and the history must work on.
 import 'dart:io';
 
@@ -38,13 +38,13 @@ void main() {
     for (final column in ['parent', 'merge_parent', 'parents', 'commit_hash', 'tree', 'author', 'hlc']) {
       await db.execute('ALTER TABLE note_versions DROP COLUMN $column');
     }
-    for (final column in ['head', 'hlc', 'deleted']) {
+    for (final column in ['head', 'hlc', 'deleted', 'activated']) {
       await db.execute('ALTER TABLE note_branches DROP COLUMN $column');
     }
     await db.delete('note_branches', where: "name = 'main'");
     // (merging then moved where the branch began to its own head)
     await db.update('note_branches', {'base': ideaHead.id}, where: "name = 'idea'");
-    await db.execute('PRAGMA user_version = 85');
+    await db.execute('PRAGMA user_version = 87');
     bench.history.dispose();
     await db.close();
 

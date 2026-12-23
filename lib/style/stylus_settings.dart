@@ -57,13 +57,14 @@ class StylusSettings extends ChangeNotifier {
   static const _kPredict = 'stylus_predict';
   static const _kPredictFrames = 'stylus_predict_frames';
   static const _kFastInk = 'stylus_fast_ink';
+  static const _kQuestionMark = 'stylus_question_mark';
 
   final SettingsRepository? _settings;
 
   StylusSettings(SettingsRepository this._settings);
 
   /// Remembers nothing: for tests and previews.
-  StylusSettings.inMemory({bool pressure = true, double sensitivity = 0.6, BarrelAction barrel = BarrelAction.erase, FingerMode fingers = FingerMode.auto, bool hoverRing = true, double curve = 0, double tilt = 0, bool predict = true, double predictFrames = 1.5, bool fastInk = false})
+  StylusSettings.inMemory({bool pressure = true, double sensitivity = 0.6, BarrelAction barrel = BarrelAction.erase, FingerMode fingers = FingerMode.auto, bool hoverRing = true, double curve = 0, double tilt = 0, bool predict = true, double predictFrames = 1.5, bool fastInk = false, bool questionMark = false})
       : _settings = null,
         _pressure = pressure,
         _sensitivity = sensitivity,
@@ -74,7 +75,8 @@ class StylusSettings extends ChangeNotifier {
         _tilt = tilt,
         _predict = predict,
         _predictFrames = predictFrames,
-        _fastInk = fastInk;
+        _fastInk = fastInk,
+        _questionMark = questionMark;
 
   bool _pressure = true;
   double _sensitivity = 0.6;
@@ -86,6 +88,11 @@ class StylusSettings extends ChangeNotifier {
   bool _predict = true;
   double _predictFrames = 1.5;
   bool _fastInk = false;
+  bool _questionMark = false;
+
+  /// A "?" written by hand beside something becomes a mark in the margin that asks about it (see `question_mark.dart`). Off unless asked
+  /// for.
+  bool get questionMark => _questionMark;
 
   /// Android only, a test: the line being written is drawn by a native layer that is front buffered (see `fast_ink.dart`) instead of
   /// by Flutter. Off unless asked for.
@@ -142,6 +149,7 @@ class StylusSettings extends ChangeNotifier {
     _predict = await s.get(_kPredict) != '0';
     _predictFrames = (double.tryParse(await s.get(_kPredictFrames) ?? '') ?? 1.5).clamp(0.0, 2.0);
     _fastInk = await s.get(_kFastInk) == '1';
+    _questionMark = await s.get(_kQuestionMark) == '1';
   }
 
   Future<void> _put(String key, String value) async {
@@ -197,5 +205,10 @@ class StylusSettings extends ChangeNotifier {
   Future<void> setFastInk(bool v) {
     _fastInk = v;
     return _put(_kFastInk, v ? '1' : '0');
+  }
+
+  Future<void> setQuestionMark(bool v) {
+    _questionMark = v;
+    return _put(_kQuestionMark, v ? '1' : '0');
   }
 }

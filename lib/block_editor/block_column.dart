@@ -23,13 +23,16 @@ class BlockColumn extends MultiChildRenderObjectWidget {
   /// Called when all of it got taller or shorter.
   final VoidCallback onHeight;
 
+  /// Called whenever the lines were laid out (where one is may be another).
+  final VoidCallback? onLaidOut;
+
   /// Which lines are drawn: the others are only being measured.
   final bool Function(int line) shown;
 
-  const BlockColumn({super.key, required this.lines, required this.width, required this.anchor, required this.onAbove, required this.onHeight, required this.shown, required super.children});
+  const BlockColumn({super.key, required this.lines, required this.width, required this.anchor, required this.onAbove, required this.onHeight, this.onLaidOut, required this.shown, required super.children});
 
   @override
-  RenderBlockColumn createRenderObject(BuildContext context) => RenderBlockColumn(lines, width, anchor, onAbove, onHeight, shown);
+  RenderBlockColumn createRenderObject(BuildContext context) => RenderBlockColumn(lines, width, anchor, onAbove, onHeight, shown)..onLaidOut = onLaidOut;
 
   @override
   void updateRenderObject(BuildContext context, RenderBlockColumn renderObject) => renderObject
@@ -37,6 +40,7 @@ class BlockColumn extends MultiChildRenderObjectWidget {
     ..anchor = anchor
     ..onAbove = onAbove
     ..onHeight = onHeight
+    ..onLaidOut = onLaidOut
     ..shown = shown;
 }
 
@@ -68,6 +72,7 @@ class RenderBlockColumn extends RenderBox with ContainerRenderObjectMixin<Render
   void Function(DocumentLine line, double height) onAbove;
   VoidCallback onHeight;
   bool Function(int line) shown;
+  VoidCallback? onLaidOut;
 
   RenderBlockColumn(this.lines, this._width, this.anchor, this.onAbove, this.onHeight, this.shown);
 
@@ -109,6 +114,7 @@ class RenderBlockColumn extends RenderBox with ContainerRenderObjectMixin<Render
     final was = hasSize ? size.height : -1;
     size = constraints.constrain(Size(_width, lines.height));
     if (size.height != was) onHeight();
+    onLaidOut?.call();
   }
 
   @override

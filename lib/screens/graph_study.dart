@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../ai/flashcards.dart';
 import '../data/card_repository.dart';
+import '../ink/pad_strokes.dart' show PadPicture;
 import '../ai/text_provider.dart';
 import '../graph/graph_model.dart';
 import '../graph/graph_service.dart';
@@ -87,7 +88,9 @@ class GraphStudyFacts implements StudyFactSource, StudyQuestions {
 /// What a graded quiz answer leaves behind: a row of evidence at the place of the fact the question was made from (the score as a share of
 /// 10), and, for an answer that was not correct, the question as a card of that fact's note (page kept) that is answered "again" once, as a
 /// practice exam does for a wrong answer. Nothing is kept for a question whose fact has no note; either of [cards] and [mastery] may be null.
-Future<void> recordQuizAnswer(QuizQuestion q, Grade g, {CardRepository? cards, MasteryRepository? mastery, DateTime? now}) async {
+///
+/// [ink] is the picture of an answer written by hand: the card of a wrong one shows it.
+Future<void> recordQuizAnswer(QuizQuestion q, Grade g, {CardRepository? cards, MasteryRepository? mastery, DateTime? now, PadPicture? ink}) async {
   final fact = q.fact, noteId = fact?.noteId;
   if (fact == null || noteId == null || noteId.isEmpty) return;
   final at = now ?? DateTime.now();
@@ -97,7 +100,9 @@ Future<void> recordQuizAnswer(QuizQuestion q, Grade g, {CardRepository? cards, M
   await cards.addAll(noteId, [card], now: at);
   final id = CardRepository.idOf(noteId, card.identity);
   final made = (await cards.all(source: noteId)).where((c) => c.id == id).firstOrNull;
-  if (made != null) await cards.review(made, Recall.again, now: at);
+  if (made == null) return;
+  await cards.review(made, Recall.again, now: at);
+  if (ink != null) await cards.setInkPicture(id, await cards.putPicture(ink.png, width: ink.width, height: ink.height));
 }
 
 /// Keeps the cards of [made] with the notes their facts are from (those whose fact has no note go to the deck of the graph). The answer is

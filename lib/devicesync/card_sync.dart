@@ -5,12 +5,14 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
+import '../data/cited_places_repository.dart';
 import '../data/content_store.dart';
 import '../data/locked_study.dart';
+import '../data/note_data.dart';
+import '../data/picture_refs.dart';
 
 /// [base] with the answers of [log] given in their order: where a card stands after them.
 CardSchedule replaySchedule(CardSchedule base, Iterable<(int at, Recall recall)> log, Fsrs fsrs) {
@@ -87,12 +89,18 @@ class CardSync {
         'log': [for (final e in log) [e['at'], e['recall']]],
       };
 
-  /// The deck of [source]: its cards with their history, in a fixed order.
+  /// The deck of [source]: its cards with their history, in a fixed order. What a card cites goes with it under `x`; it is not part of the
+  /// digest, so that a device of an older version, which drops it, is not sent the deck at every sync.
   Future<List<Map<String, Object?>>> deck(String source) async {
     final logs = await _logs(source: source);
-    return [
-      for (final r in await _db.query('review_cards', where: 'source = ?', whereArgs: [source], orderBy: 'id')) _cardJson(r, logs[r['id']] ?? const []),
-    ];
+    // (all of the deck's in one read)
+    final cited = await CitedPlacesRepository(_db).ofSource(source);
+    final out = <Map<String, Object?>>[];
+    for (final r in await _db.query('review_cards', where: 'source = ?', whereArgs: [source], orderBy: 'id')) {
+      final places = cited[r['id']] ?? const [];
+      out.add({..._cardJson(r, logs[r['id']] ?? const []), if (places.isNotEmpty) 'x': [for (final p in places) p.toJson()]});
+    }
+    return out;
   }
 
   /// A digest of every deck: what two devices compare.
@@ -108,12 +116,11 @@ class CardSync {
   /// The ids of the card pictures here.
   Future<Set<String>> pictureIds() async => {for (final r in await _db.query('card_pictures', columns: ['id'])) r['id'] as String};
 
-  /// The pictures the cards of [deck] show.
-  static Set<String> picturesOf(List<Map<String, Object?>> deck) => {
-        for (final c in deck)
-          if (c['k'] == CardKind.region && c['m'] is String)
-            if (_decode(c['m'] as String)?['picture'] case final String id) id,
-      };
+  /// The pictures something here names that are not here (see `picture_refs.dart`): those of written answers, whose rows came first.
+  Future<Set<String>> missingPictures() async => (await referencedPictures(_db)).difference(await pictureIds());
+
+  /// The pictures the cards of [deck] show (see `picture_refs.dart`).
+  static Set<String> picturesOf(List<Map<String, Object?>> deck) => {for (final c in deck) ...mediaPictures(c['m'])};
 
   static Map? _decode(String json) {
     try {
@@ -183,6 +190,8 @@ class CardSync {
         final id = t['id'], front = t['f'], back = t['b'], kind = t['k'], created = t['c'], base = t['base'], log = t['log'];
         if (id is! String || front is! String || back is! String || kind is! String || created is! int || base is! Map || log is! List) continue;
         if (tombs.containsKey(id)) continue; // (deleted here: it stays deleted)
+        // (what it cites is added to what is cited here, whether or not the card itself changed)
+        final places = CitedPlace.listFrom(t['x']);
         final theirLog = <(int, int)>{
           for (final e in log)
             if (e is List && e.length == 2 && e[0] is int && e[1] is int && (e[1] as int) >= 1 && (e[1] as int) <= 4) (e[0] as int, e[1] as int),
@@ -198,7 +207,10 @@ class CardSync {
         // (a card whose covers were edited carries a higher `rev`: that version wins on both devices)
         final content = myContent == null || _theirsFirst(theirContent, myContent) ? theirContent : myContent;
         final start = here == null || _canon(base).compareTo(_canon(here['base'])) < 0 ? base : here['base'] as Map;
-        if (here != null && union.length == myLog.length && identical(content, myContent) && identical(start, here['base'])) continue;
+        if (here != null && union.length == myLog.length && identical(content, myContent) && identical(start, here['base'])) {
+          if (places.isNotEmpty) await CitedPlacesRepository(_db).put(CitedPlacesRepository.card, id, places, replace: false, within: txn);
+          continue;
+        }
         final s = replaySchedule(CardSchedule.fromJson(start), [for (final (at, r) in union) (at, Recall.values[r - 1])], fsrs);
         final row = {
           'front': content['f'],
@@ -225,6 +237,7 @@ class CardSync {
         for (final (at, r) in theirLog.difference(myLog)) {
           await txn.insert('review_log', {'card_id': id, 'at': at, 'recall': r}, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
+        if (places.isNotEmpty) await CitedPlacesRepository(_db).put(CitedPlacesRepository.card, id, places, replace: false, within: txn);
         changed++;
       }
     });

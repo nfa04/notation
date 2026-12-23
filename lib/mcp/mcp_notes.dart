@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../ai/origin.dart';
+import '../ai/provenance.dart';
+import '../models/rich_text.dart';
 import '../ai/note_agent.dart';
 import '../models/authorship.dart';
 import '../models/editor_handles.dart' show NoteEditorHandle;
@@ -31,6 +34,8 @@ const mcpInstructions = 'Notation is a note-taking app. These tools read and cha
     '- Find a note with list_notes or search_notes, read it with read_note. A note has an id; titles are not unique.\n'
     '- The text of a note is Markdown (# headings, **bold**, - lists, - [ ] tasks). Pen drawings are not text: a note shows only what was typed, '
     'and the handwriting the app has already read.\n'
+    '- read_handwriting says which readings the person corrected, list_text_origins which text an assistant or a program wrote and from what, '
+    'list_cited_places what was made from a note. They only read.\n'
     '- Locked notes are never available. Notes in the trash are not listed.\n'
     '- Every change to a note keeps a version of it before and after, which the person can restore in the app. Prefer small changes '
     '(append_to_note, replace_in_note) to rewriting a note with set_note_text.\n'
@@ -47,6 +52,9 @@ const Map<String, McpKind> mcpToolKinds = {
   'list_notes': McpKind.read,
   'search_notes': McpKind.read,
   'read_note': McpKind.read,
+  'read_handwriting': McpKind.read,
+  'list_text_origins': McpKind.read,
+  'list_cited_places': McpKind.read,
   'list_folders': McpKind.read,
   'list_tags': McpKind.read,
   'list_tasks': McpKind.read,
@@ -330,6 +338,7 @@ class McpNotes implements McpResources {
     SearchPlace.textBox: 'text box',
     SearchPlace.pdfText: 'pdf text',
     SearchPlace.handwriting: 'handwriting',
+    SearchPlace.spoken: 'recording',
   };
 
   Future<String> _searchNotes(Map<String, Object?> a) async {
@@ -420,6 +429,25 @@ class McpNotes implements McpResources {
     final text = b.toString().trimRight();
     return text.length <= max ? text : '${text.substring(0, max)}\n\n[Cut off after $max of ${text.length} characters.]';
   }
+
+  /// The note a read of its readings, origins or cited places is about, saved if it is open.
+  Future<String> _provenanceNote(Map<String, Object?> a) async {
+    final id = _text(a, 'note_id');
+    await _usable(id);
+    final open = editorOf?.call(id);
+    if (open != null) await _saveOpen(open);
+    return id;
+  }
+
+  Future<String> _readHandwriting(Map<String, Object?> a) async {
+    final id = await _provenanceNote(a);
+    final page = a['page'] == null ? null : _int(a, 'page', 1, 1, 100000);
+    return _json({'readings': await noteReadings(repository, id, page: page)});
+  }
+
+  Future<String> _listTextOrigins(Map<String, Object?> a) async => _json({'origins': await noteOrigins(repository, await _provenanceNote(a))});
+
+  Future<String> _listCitedPlaces(Map<String, Object?> a) async => _json({'cited': await noteCitedPlaces(repository, await _provenanceNote(a))});
 
   Future<String> _listFolders(Map<String, Object?> a) async {
     final folders = await _folders();
@@ -670,7 +698,10 @@ class McpNotes implements McpResources {
     if (text.isNotEmpty) {
       final note = (await repository.loadNote(id))!;
       note.documentText = text;
+      final origin = NoteRepository.newId();
+      note.documentSpans = [TextSpanAttribute(start: 0, end: text.length, type: AttributeType.origin, value: origin)];
       await repository.saveNote(note);
+      await keepAgentOrigin(repository, id, origin, text, from: 'mcp');
     }
     if (noteTags != null) await tags?.setTags(id, (noteTags as List).cast<String>());
     return 'Made the note "$title". Its id is $id.';
@@ -845,6 +876,25 @@ class McpNotes implements McpResources {
       description: 'Reads a note: title, folder, tags, dates and all of its text (the written document, text boxes by page, the text of a PDF, handwriting the app has read).',
       inputSchema: _object({'note_id': _string(_noteId), 'max_chars': _number('Cut the text off after this many characters (default 40000).')}, required: ['note_id']),
       run: _readNote,
+    ),
+    McpTool(
+      name: 'read_handwriting',
+      description: 'The handwriting of a note as the app has read it (nothing is read now), in reading order: page, top, left and the text or latex of each piece; '
+          '"corrected" marks what the person said it says.',
+      inputSchema: _object({'note_id': _string(_noteId), 'page': _number('Only this page (from 1).')}, required: ['note_id']),
+      run: _readHandwriting,
+    ),
+    McpTool(
+      name: 'list_text_origins',
+      description: 'The text in a note that the assistant of the app or a program wrote (the written document and text boxes), with when, how and from which notes and pages.',
+      inputSchema: _object({'note_id': _string(_noteId)}, required: ['note_id']),
+      run: _listTextOrigins,
+    ),
+    McpTool(
+      name: 'list_cited_places',
+      description: 'What was made from places of a note (answers, summaries, flashcards, quiz questions): its kind, the note it is kept with and the page or moment it cites.',
+      inputSchema: _object({'note_id': _string(_noteId)}, required: ['note_id']),
+      run: _listCitedPlaces,
     ),
     McpTool(name: 'list_folders', description: 'Lists all folders with their id, name, parent and path.', inputSchema: _object({}), run: _listFolders),
     McpTool(name: 'list_tags', description: 'Lists the tags in use with the number of notes that have each. Tags nest with "/" ("school/maths").', inputSchema: _object({}), run: _listTags),

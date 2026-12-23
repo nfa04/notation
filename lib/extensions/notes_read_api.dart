@@ -22,16 +22,24 @@ mixin NotesReadApi on ExtensionApi {
   /// Set by the assistant: told what a search or a read gave back, so that its citations can be checked against it.
   void Function(List<NoteHit> hits)? onNotesSeen;
 
+  /// Set by the assistant when the person chose what it may look in: only these notes are found, listed and read.
+  Set<String>? notesScope;
+
+  bool _inScope(String id) => notesScope?.contains(id) ?? true;
+
+  /// Set by the assistant: told every note whose text a call gave back, to know what an answer drew on.
+  void Function(String noteId)? onNoteGiven;
+
   @override
   Future<List<Map<String, Object?>>> searchNotes(String query, {int limit = 10}) async {
     final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     if (words.isEmpty) throw ExtensionError('"query" is empty.');
     final repo = notesRepository;
-    final titles = {for (final n in await repo.listNotes()) n.id: n.title};
+    final titles = {for (final n in await repo.listNotes()) if (_inScope(n.id)) n.id: n.title};
     final knowledge = notesKnowledge;
     if (knowledge != null) {
       // (the passages that fit best, with their pages: a locked note has no passages)
-      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true);
+      final found = await knowledge.retrieve(query, notes: limit.clamp(3, 8), passages: limit, relevant: true, only: notesScope);
       final passages = [for (final p in found.passages) if (titles.containsKey(p.noteId)) p];
       if (passages.isNotEmpty || knowledge.ready()) {
         String snippet(String t) {
@@ -47,6 +55,9 @@ mixin NotesReadApi on ExtensionApi {
             {'id': p.noteId, 'title': titles[p.noteId], 'label': p.label, 'page': p.page == null ? null : p.page! + 1, 'pages': counts[p.noteId], 'snippet': snippet(p.text), 'score': double.parse(p.score.toStringAsFixed(3))},
         ];
         onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: '${m['label']}', page: m['page'] == null ? null : (m['page'] as int) - 1, text: '${m['snippet']}')]);
+        for (final m in out) {
+          onNoteGiven?.call('${m['id']}');
+        }
         return out;
       }
     }
@@ -77,6 +88,9 @@ mixin NotesReadApi on ExtensionApi {
     found.sort((a, b) => b.score.compareTo(a.score));
     final out = [for (final f in found.take(limit)) {'id': f.id, 'title': titles[f.id], 'snippet': f.snippet}];
     onNotesSeen?.call([for (final m in out) (noteId: '${m['id']}', title: '${m['title']}', label: 'Title', page: null, text: '${m['snippet']}')]);
+    for (final f in found.take(limit)) {
+      onNoteGiven?.call(f.id);
+    }
     return out;
   }
 
@@ -88,13 +102,14 @@ mixin NotesReadApi on ExtensionApi {
   @override
   Future<Map<String, Object?>> readNote(String id, {int? page}) async {
     final repo = notesRepository;
-    final title = (await repo.listNotes()).where((n) => n.id == id).firstOrNull?.title;
+    final title = (await repo.listNotes()).where((n) => n.id == id && _inScope(n.id)).firstOrNull?.title;
     if (title == null) throw ExtensionError('There is no such note, or it is locked.');
     final chunks = await chunksOfNote(repo, id);
     if (chunks.isEmpty) {
       final text = await repo.text.noteText(id, limit: 20000);
       if (text.isEmpty) throw ExtensionError('There is no such note, or it is locked.');
       onNotesSeen?.call([(noteId: id, title: title, label: 'Title', page: null, text: text)]);
+      onNoteGiven?.call(id);
       return {'id': id, 'title': title, 'text': text, 'pages': 0};
     }
     // (the passages of one page together, in the order of the pages; what is on no page is first)
@@ -129,6 +144,7 @@ mixin NotesReadApi on ExtensionApi {
     }
     if (text.isEmpty) throw ExtensionError('Page $page of the note has no text.');
     onNotesSeen?.call(hits);
+    onNoteGiven?.call(id);
     final said = past ? '[The note has $pages page${pages == 1 ? '' : 's'}: there is no page $asked, this is the last one.]\n' : '';
     return {'id': id, 'title': title, 'text': '$said$text', 'pages': pages, 'page': ?page};
   }
@@ -145,7 +161,7 @@ mixin NotesReadApi on ExtensionApi {
     }
     String two(int n) => n.toString().padLeft(2, '0');
     return [
-      for (final n in (await repo.listNotes()).where((n) => only == null || n.folderId == only).take(limit))
+      for (final n in (await repo.listNotes()).where((n) => (only == null || n.folderId == only) && _inScope(n.id)).take(limit))
         {'id': n.id, 'title': n.locked ? 'Locked note' : n.title, 'folder': folders[n.folderId], 'updated': '${n.updatedAt.year.toString().padLeft(4, '0')}-${two(n.updatedAt.month)}-${two(n.updatedAt.day)}'},
     ];
   }

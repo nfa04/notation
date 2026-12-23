@@ -20,6 +20,7 @@ import '../models/pdf_models.dart';
 import '../painters/canvas_painters.dart';
 import '../pdf/pdf_page_loader.dart';
 import '../screens/document_sheet.dart';
+import '../widgets/shown_ink_text.dart';
 import 'export_scene.dart';
 import 'image_export.dart';
 import 'note_pdf_export.dart' show exportBoxHeight;
@@ -76,7 +77,15 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
     for (final b in scene.textBoxes[i] ?? const <TextBoxWidgetModel>[])
       if (b.controller.text.trim().isNotEmpty && (onLayer ? b.layer == only : (!onPaper && scene.layers.byId(b.layer).visible)) && !scene.inGutterOf(b)) b,
   ];
-  final strokes = [for (final s in scene.strokes[i] ?? const <DrawingStroke>[]) if (s.points.length >= 2 && !onPaper && (!onLayer || s.layer == only)) s];
+  // handwriting shown as text: its text, and the lines without it. With no app on screen to set the text in, the ink is drawn.
+  final host = scene.textsOf(i).isEmpty ? null : scene.host();
+  final texts = [
+    if (host != null)
+      for (final p in scene.textsOf(i))
+        if (!onPaper && (onLayer ? p.strokes.first.layer == only : scene.layers.byId(p.strokes.first.layer).visible)) p,
+  ];
+  final inkOf = host == null ? scene.allStrokes : scene.strokes;
+  final strokes = [for (final s in inkOf[i] ?? const <DrawingStroke>[]) if (s.points.length >= 2 && !onPaper && (!onLayer || s.layer == only)) s];
   final highlights = onLayer ? const <PdfHighlight>[] : (scene.highlights[i] ?? const <PdfHighlight>[]);
   final stacking = scene.stackingOf(i);
   final document = scene.isDocumentPage(i) && !onLayer;
@@ -124,6 +133,7 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
           ),
           child: boxBody(scene, box),
         ),
+      for (final p in texts) shownLookBox(p),
     ];
     final taken = widgets.isEmpty ? const <WidgetPicture?>[] : await pictureWidgets(scene.context(), widgets, pixelRatio: plan.scale);
     shots.addAll(taken.whereType<WidgetPicture>());
@@ -132,6 +142,14 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
       for (var k = 0; k < boxes.length; k++)
         if (taken[k + (document ? 1 : 0)] != null) boxes[k]: taken[k + (document ? 1 : 0)]!,
     };
+    final textShots = [
+      for (var k = 0; k < texts.length; k++)
+        if (taken[widgets.length - texts.length + k] case final shot?) (texts[k], shot),
+    ];
+    // (a text there is no picture of: its ink is drawn, so that the writing is never missing)
+    for (var k = 0; k < texts.length; k++) {
+      if (taken[widgets.length - texts.length + k] == null) strokes.addAll([for (final s in texts[k].strokes) if (s.points.length >= 2 && (!onLayer || s.layer == only)) s]);
+    }
 
     final sensitivity = scene.sensitivity;
     void drawShot(Canvas canvas, WidgetPicture shot, Offset at, double opacity) => canvas.drawImageRect(
@@ -160,6 +178,14 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
       }
     }
 
+    // (each text in the place of its lines: with the usual ones, or with those of its layer where that lies over other things)
+    void drawTexts(Canvas canvas, bool Function(int layer) here) {
+      for (final (p, shot) in textShots) {
+        final layer = p.strokes.first.layer;
+        if (here(scene.layers.indexOf(layer))) drawShot(canvas, shot, p.bounds.topLeft - const Offset(2, 2), onLayer ? 1 : scene.layers.byId(layer).opacity);
+      }
+    }
+
     return await drawImage(plan, (canvas) {
       final bounds = window ?? Offset.zero & size;
       if (window != null) canvas.translate(-window.left, -window.top);
@@ -167,6 +193,7 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
       if (onLayer) {
         drawPictures(canvas, pictures);
         paintStrokes(canvas, strokes, sensitivity);
+        drawTexts(canvas, (_) => true);
         drawBoxes(canvas, boxes);
         return;
       }
@@ -192,6 +219,7 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
       }
       if (onPaper) return;
       paintLayered(canvas, strokes, sensitivity, scene.layers, only: scene.usualInk(stacking));
+      drawTexts(canvas, (layer) => stacking == null || stacking.isUsualFor(StackKind.ink, layer));
       drawBoxes(canvas, [for (final b in boxes) if (scene.boxUsual(stacking, b)) b]);
       // (the parts that lie over those by their layers)
       for (final part in stacking?.above ?? const <StackPart>[]) {
@@ -200,6 +228,7 @@ Future<Uint8List> picturePage(ExportScene scene, int i, ImagePreset preset, {req
             drawPictures(canvas, [for (final p in pictures) if (scene.layers.indexOf(p.$1.layer) == part.layer) p]);
           case StackKind.ink:
             paintLayered(canvas, strokes, sensitivity, scene.layers, only: {part.layer});
+            drawTexts(canvas, (layer) => layer == part.layer);
           case StackKind.box:
             drawBoxes(canvas, [for (final b in boxes) if (scene.layers.indexOf(b.layer) == part.layer) b]);
         }
@@ -263,6 +292,9 @@ Future<String> svgPage(ExportScene scene, int i, {required bool seeThrough}) asy
       if (b.controller.text.trim().isNotEmpty && scene.layers.byId(b.layer).visible && !scene.inGutterOf(b)) b,
   ];
   final document = scene.isDocumentPage(i);
+  // (handwriting shown as text goes in as a picture of the text, set as on the screen; with no app on screen, as its ink)
+  final host = scene.textsOf(i).isEmpty ? null : scene.host();
+  final texts = [if (host != null) for (final p in scene.textsOf(i)) if (scene.layers.byId(p.strokes.first.layer).visible) p];
   await ensureCards(scene, boxes);
   if (!scene.alive()) throw StateError('the note was closed');
   final widgets = [
@@ -283,13 +315,20 @@ Future<String> svgPage(ExportScene scene, int i, {required bool seeThrough}) asy
           ),
           child: boxBody(scene, box),
         ),
+      for (final p in texts) shownLookBox(p),
   ];
   final taken = widgets.isEmpty ? const <WidgetPicture?>[] : await pictureWidgets(scene.context(), widgets, pixelRatio: 2);
+  // (a text there is no picture of: its ink is drawn, so that the writing is never missing)
+  final untaken = [for (var k = 0; k < texts.length; k++) if (taken[widgets.length - texts.length + k] == null) ...texts[k].strokes];
   try {
     if (document && taken.first != null) behind.add(svgImage(await pngOf(taken.first!.image), 'image/png', Offset(scene.marginLeft, scene.marginTop) & taken.first!.size));
     for (var k = 0; k < boxes.length; k++) {
       final shot = taken[k + (document ? 1 : 0)];
       if (shot != null) partsOf(boxes[k].layer).boxes.add(svgImage(await pngOf(shot.image), 'image/png', boxes[k].position & shot.size));
+    }
+    for (var k = 0; k < texts.length; k++) {
+      final shot = taken[widgets.length - texts.length + k];
+      if (shot != null) partsOf(texts[k].strokes.first.layer).ink.add(svgImage(await pngOf(shot.image), 'image/png', (texts[k].bounds.topLeft - const Offset(2, 2)) & shot.size));
     }
   } finally {
     for (final s in taken) {
@@ -308,7 +347,7 @@ Future<String> svgPage(ExportScene scene, int i, {required bool seeThrough}) asy
     final mime = switch (ext) { 'jpg' || 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp', 'bmp' => 'image/bmp', _ => 'image/png' };
     partsOf(m.layer).pictures.add(svgImage(await file.readAsBytes(), mime, m.position & m.size));
   }
-  for (final s in scene.strokes[i] ?? const <DrawingStroke>[]) {
+  for (final s in [...?(host == null ? scene.allStrokes : scene.strokes)[i], ...untaken]) {
     if (s.points.length < 2 || !scene.layers.byId(s.layer).visible) continue;
     final svg = await svgStroke(s, sensitivity: sensitivity, defs: defs, raster: raster);
     if (svg.isNotEmpty) partsOf(s.layer).ink.add(svg);
@@ -326,7 +365,7 @@ Future<Uint8List> oraPage(ExportScene scene, int i, ImagePreset preset, {require
   final blank = await blankPng();
   for (final l in scene.layers.layers) {
     if (l.isGroup) continue;
-    final has = (scene.strokes[i] ?? const <DrawingStroke>[]).any((s) => s.layer == l.id && s.points.length >= 2) ||
+    final has = (scene.allStrokes[i] ?? const <DrawingStroke>[]).any((s) => s.layer == l.id && s.points.length >= 2) ||
         (scene.images[i] ?? const <ImageItem>[]).any((m) => m.layer == l.id) ||
         (scene.textBoxes[i] ?? const <TextBoxWidgetModel>[]).any((b) => b.layer == l.id && b.controller.text.trim().isNotEmpty);
     final file = 'data/layer${names.length + 1}.png';

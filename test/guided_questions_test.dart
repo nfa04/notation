@@ -96,7 +96,27 @@ void main() {
     await real(tester, 2);
   }
 
+  /// The answer of [read], a read of the database while the session is open. The session writes its quizzes in the background: a transaction it began in the fake zone only goes on
+  /// with pumps, so a read that waited for it inside runAsync would wait for ever.
+  Future<T> fromDb<T>(WidgetTester tester, Future<T> Function() read) async {
+    late T out;
+    var done = false;
+    unawaited(read().then((v) {
+      out = v;
+      done = true;
+    }));
+    await until(tester, () => done);
+    return out;
+  }
+
   Finder key(String k) => find.byKey(ValueKey(k));
+
+  /// Takes the session away and lets what it was writing end: the tests share one database, and a transaction left open would hold it for the next one.
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    // (a query has to wait for the database: its answer says that no transaction holds it)
+    await fromDb(tester, () => db.rawQuery('SELECT 1'));
+  }
   bool has(String k) => key(k).evaluate().isNotEmpty;
   String stepName(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('guided-step-name'), matching: find.byType(Text), matchRoot: true).first).data!;
 
@@ -194,7 +214,8 @@ void main() {
         await tester.pump();
         await tester.tap(key('quiz-self-wrong'));
       }
-      await real(tester, 3);
+      // (a counted wrong answer is written as evidence and as a card with the place it cites, more steps of the database than a number of rounds is sure to cover)
+      await until(tester, () => has('quiz-next'));
       await tester.tap(key('quiz-next'));
       await real(tester, 3);
       asked++;
@@ -203,9 +224,9 @@ void main() {
   }
 
   Future<SavedQuiz> kept(WidgetTester tester, String k) async {
-    final id = await tester.runAsync(() => quizzes.findByKey(k));
+    final id = await fromDb(tester, () => quizzes.findByKey(k));
     expect(id, isNotNull, reason: k);
-    return (await tester.runAsync(() => quizzes.load(id!)))!;
+    return (await fromDb<SavedQuiz?>(tester, () => quizzes.load(id!)))!;
   }
 
   String keyOf(StudyUnit u, [String suffix = '']) => '${quizKeyOf(plan.id, u.id)}$suffix';
@@ -219,7 +240,7 @@ void main() {
     final warm = await kept(tester, keyOf(unit, ':warm'));
     expect(warm.questions, hasLength(2));
     expect(warm.quiz.wrongToCards, isFalse);
-    final cardsBefore = await tester.runAsync(() => rows('review_cards'));
+    final cardsBefore = await fromDb(tester, () => rows('review_cards'));
 
     await tester.tap(key('guided-start-warm-today-${unit.id}'));
     await real(tester, 3);
@@ -230,8 +251,8 @@ void main() {
     Navigator.of(tester.element(find.byType(QuizRunnerScreen))).pop();
     await real(tester, 3);
     await real(tester, 3);
-    expect(await tester.runAsync(() => rows('mastery_log')), 0, reason: 'a warm-up writes no evidence');
-    expect(await tester.runAsync(() => rows('review_cards')), cardsBefore, reason: 'and makes no cards');
+    expect(await fromDb(tester, () => rows('mastery_log')), 0, reason: 'a warm-up writes no evidence');
+    expect(await fromDb(tester, () => rows('review_cards')), cardsBefore, reason: 'and makes no cards');
     expect(planner.running!.gone, contains('warmup'), reason: 'the step is gone through now');
 
     await press(tester, 'guided-skip');
@@ -251,9 +272,9 @@ void main() {
     Navigator.of(tester.element(find.byType(QuizRunnerScreen))).pop();
     await real(tester, 3);
     await real(tester, 3);
-    expect(await tester.runAsync(() => rows('mastery_log')), greaterThan(0), reason: 'the quiz counts');
-    expect(await tester.runAsync(() => rows('review_cards')), greaterThan(cardsBefore!));
-    await tester.pumpWidget(const SizedBox());
+    expect(await fromDb(tester, () => rows('mastery_log')), greaterThan(0), reason: 'the quiz counts');
+    expect(await fromDb(tester, () => rows('review_cards')), greaterThan(cardsBefore));
+    await close(tester);
   });
 
   testWidgets('without "again" the quiz is made of new questions only', (tester) async {
@@ -268,7 +289,7 @@ void main() {
     for (final q in warm.questions) {
       expect(quiz.questions.map((x) => x.prompt), isNot(contains(q.prompt)));
     }
-    await tester.pumpWidget(const SizedBox());
+    await close(tester);
   });
 
   testWidgets('earlier material counts: a warm-up of both kinds is two quizzes, only the earlier one leaves evidence', (tester) async {
@@ -290,7 +311,7 @@ void main() {
     Navigator.of(tester.element(find.byType(QuizRunnerScreen))).pop();
     await real(tester, 3);
     await real(tester, 3);
-    expect(await tester.runAsync(() => rows('mastery_log')), 0);
+    expect(await fromDb(tester, () => rows('mastery_log')), 0);
 
     await tester.tap(key('guided-start-warm-earlier-${unit.id}'));
     await real(tester, 3);
@@ -299,10 +320,10 @@ void main() {
     Navigator.of(tester.element(find.byType(QuizRunnerScreen))).pop();
     await real(tester, 3);
     await real(tester, 3);
-    final evidence = await tester.runAsync(() => db.query('mastery_log'));
+    final evidence = await fromDb(tester, () => db.query('mastery_log'));
     expect(evidence, hasLength(3));
-    expect(evidence!.every((r) => r['note_id'] == otherId), isTrue);
-    await tester.pumpWidget(const SizedBox());
+    expect(evidence.every((r) => r['note_id'] == otherId), isTrue);
+    await close(tester);
   });
 
   testWidgets('without a model the questions are made of the flashcards', (tester) async {
@@ -318,7 +339,7 @@ void main() {
     expect(warm.questions.every((q) => q.prompt.startsWith('What makes ATP') && q.type == QuizType.free), isTrue);
     await press(tester, 'guided-next');
     await until(tester, () => has('guided-ready-quiz-${unit.id}'));
-    await tester.pumpWidget(const SizedBox());
+    await close(tester);
   });
 
   testWidgets('with nothing to ask the warm-up is passed over, and the quiz says so and offers to write questions', (tester) async {
@@ -333,9 +354,9 @@ void main() {
     await real(tester, 3);
     await real(tester, 3);
     expect(has('quiz-add-question'), isTrue);
-    final made = await tester.runAsync(() => findQuiz(quizzes, keyOf(unit, ':again'), empty: true));
+    final made = await fromDb(tester, () => findQuiz(quizzes, keyOf(unit, ':again'), empty: true));
     expect(made, isNotNull, reason: 'an empty quiz for the step was made and opened in the editor');
-    await tester.pumpWidget(const SizedBox());
+    await close(tester);
   });
 
   testWidgets('a quiz that is not finished writing is waited for in plain sight, can be skipped, and is there when it is done', (tester) async {
@@ -348,7 +369,7 @@ void main() {
     expect(has('guided-start-warm-today-${unit.id}'), isFalse);
     gate!.complete();
     await until(tester, () => has('guided-ready-warm-today-${unit.id}'));
-    await tester.pumpWidget(const SizedBox());
+    await close(tester);
   });
 
   testWidgets('a stopped job can be tried again', (tester) async {
@@ -366,7 +387,7 @@ void main() {
     await real(tester, 3);
     await tester.tap(key('guided-retry-warm-today-${unit.id}'));
     await until(tester, () => has('guided-ready-warm-today-${unit.id}'));
-    await tester.pumpWidget(const SizedBox());
+    await close(tester);
   });
 
   testWidgets('leaving the session stops the model', (tester) async {
@@ -381,21 +402,21 @@ void main() {
     gate!.complete();
     await real(tester, 3);
     final unit = unitOfSession();
-    expect(await tester.runAsync(() => quizzes.findByKey(keyOf(unit, ':warm'))), isNull, reason: 'nothing was kept of what was stopped');
-    await tester.pumpWidget(const SizedBox());
+    expect(await fromDb(tester, () => quizzes.findByKey(keyOf(unit, ':warm'))), isNull, reason: 'nothing was kept of what was stopped');
+    await close(tester);
   });
 
   testWidgets('a quiz made before is taken again, with no model', (tester) async {
     await setUpSession(tester, [RoutineStep(StepKind.quiz)]);
     final unit = unitOfSession();
-    await tester.runAsync(() => quizzes.create(
+    await fromDb(tester, () => quizzes.create(
         name: 'Mine', key: keyOf(unit), questions: [const QuizItem(type: QuizType.free, prompt: 'My own question?', answer: 'Yes', noteId: null)]));
     modelOn = false;
     await open(tester);
     await until(tester, () => has('guided-ready-quiz-${unit.id}'));
     expect(modelCalls, 0);
     expect(find.text('1 question is ready.'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
+    await close(tester);
   });
 
   for (final language in ['en', 'de']) {
@@ -420,7 +441,7 @@ void main() {
       await real(tester, 3);
       await until(tester, () => has('quiz-position'));
       expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
+      await close(tester);
     });
   }
 }

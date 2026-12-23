@@ -121,8 +121,10 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
     final messenger = ScaffoldMessenger.of(context);
     final made = await writeQuestion(context, cards, draft: Flashcard('', r.quote, page: r.page));
     if (made == null || made.isEmpty || !mounted) return;
-    final added = await cards.addAll(widget.noteId, made);
+    // (of something that was said, the card rests on the moment)
+    final added = await cards.addAll(widget.noteId, made, anchor: r.at != null ? CitedPlace.momentAnchor(r.audioId, r.at!) : (r.strokeIds.toList()..sort()).join(','));
     if (!mounted) return;
+    _offerMoreCards();
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
       content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),
@@ -173,6 +175,8 @@ extension _EditorSelectionActions on _FixedPageNoteEditorState {
       makeCards: !cardsOn ? null : makeCards ?? run(() => _cardsFromText(r)),
       link: link ?? run(() => _linkText(r)),
       copy: run(() => _copyReading(r)),
+      // (handwriting only: the reading is laid where the ink is)
+      showAsText: r.kind == SelectionKind.ink && _selectedStrokePage >= 0 && _selection.any(isInkStroke) ? run(() => _showAsText(_selectedStrokePage, List.of(_selection))) : null,
       keys: keys,
     );
   }

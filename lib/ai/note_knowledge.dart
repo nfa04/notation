@@ -7,8 +7,10 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import '../automations/note_sorter.dart';
 import '../citations/citation_service.dart';
 import '../citations/source.dart';
+import '../data/audio_repository.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
+import '../transcript/spoken.dart';
 import '../graph/graph_builder.dart' show telltaleWords;
 import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
@@ -42,7 +44,11 @@ class Passage {
   /// When the note was last changed; set for a question about time ("my latest notes"), to be told to the assistant.
   final DateTime? edited;
 
-  const Passage(this.noteId, this.title, this.label, this.page, this.text, this.score, {this.edited});
+  /// For something that was said: the recording and the moment (in ms).
+  final String audioId;
+  final int? at;
+
+  const Passage(this.noteId, this.title, this.label, this.page, this.text, this.score, {this.edited, this.audioId = '', this.at});
 }
 
 final _recent = RegExp(
@@ -88,8 +94,9 @@ class Retrieval {
 }
 
 /// The text of note [id] cut into passages: the title, the written document, the text boxes and the text of the PDF, each
-/// with its page. A locked note has none.
-Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id) async {
+/// with its page. A locked note has none. With [spoken], also what was said in its recordings (see [spokenChunks]): the assistant and the
+/// search read that; what is made of a note, its maps and its "changed since" do not.
+Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id, {bool spoken = false}) async {
   if (await notes.locks.lockModeOf(id) != 0) return const [];
   final chunks = <DocChunk>[];
   for (final s in await notes.text.searchSources(noteId: id)) {
@@ -107,8 +114,14 @@ Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id) async {
   for (final e in formulas.entries) {
     chunks.addAll(chunkText(tr('Page {n}', {'n': e.key + 1}), e.key, e.value.join('\n')));
   }
+  if (spoken) chunks.addAll(await spokenChunks(notes, id));
   return chunks;
 }
+
+/// What was said in the recordings of note [id] as passages marked with their moments (`▶ 14:32`); nothing of a locked note.
+Future<List<DocChunk>> spokenChunks(NoteRepository notes, String id) async => [
+      for (final p in await AudioRepository.of(notes.database)?.spokenOf(id) ?? const <SpokenPassage>[]) DocChunk(p.label, null, p.text, audioId: p.audioId, at: p.startMs),
+    ];
 
 /// Finds what the notes say about a question in one stage: every note is cut into passages once, each with a vector of its own, kept
 /// until the note changes (made in the background while the app is idle, see [startIndexing]) and in memory; a question is matched
@@ -153,7 +166,7 @@ class NoteKnowledge {
 
   /// The passages of note [id], made now if there are none or the note has changed since. Returns how many there are.
   Future<int> analyse(String id) async {
-    final pieces = [for (final c in await chunksOfNote(_notes, id)) (page: c.page, label: c.where, text: c.text)];
+    final pieces = [for (final c in await chunksOfNote(_notes, id, spoken: true)) (page: c.page, label: c.where, text: c.text)];
     final model = ready() ? _embedder.modelId : '';
     final hash = NoteSorter.hashOf(pieces.map((p) => '${p.label}|${p.text}').join('\n'));
     final state = await _notes.knowledge.chunkState(id);
@@ -279,6 +292,7 @@ class NoteKnowledge {
     final best = <String, ({int? page, String snippet, double score})>{};
     for (final id in open) {
       for (final c in passages[id] ?? const <StoredChunk>[]) {
+        if (c.label.startsWith(spokenMark)) continue; // (the echoes are of what was written)
         final score = cosineOf(qv, c.vector!);
         if (score < from) continue;
         final b = best[id];
@@ -383,15 +397,28 @@ class NoteKnowledge {
   /// Forgets what is held for note [id] (it is made again at the next question or the next round of the background).
   void invalidate(String id) => _index.remove(id);
 
-  bool _valid(_NoteIndex? i, NoteSummary n, String model) => i != null && i.epoch == _epoch && i.textVersion == _notes.text.textVersionOf(n.id) && i.stamp == n.updatedAt && (model.isEmpty || i.model == model);
+  bool _valid(_NoteIndex? i, NoteSummary n, String model) => i != null && i.epoch == _epoch && i.textVersion == _textVersionOf(n.id) && i.stamp == n.updatedAt && (model.isEmpty || i.model == model);
+
+  /// Both count up only: text read from the PDF or the handwriting, and what was said.
+  int _textVersionOf(String id) => _notes.text.textVersionOf(id) + (AudioRepository.of(_notes.database)?.saidVersionOf(id) ?? 0);
+
+  /// The recording and moment of the passage of note [id] marked [label], when it is something that was said (as far as it is held).
+  ({String audioId, int at})? momentOf(String id, String label) {
+    for (final e in _index[id]?.entries ?? const <_Entry>[]) {
+      if (e.label == label && e.at != null) return (audioId: e.audioId, at: e.at!);
+    }
+    return null;
+  }
 
   /// Makes the passages of [n] (when they are not up to date) and holds them in memory.
   Future<_NoteIndex> _load(NoteSummary n) async {
     final model = ready() ? _embedder.modelId : '';
     final epoch = _epoch;
-    final textVersion = _notes.text.textVersionOf(n.id);
+    final textVersion = _textVersionOf(n.id);
     await analyse(n.id);
     final rows = await _notes.knowledge.chunksOf(n.id);
+    // (the moments are not kept in the database: they are told by the marks of the passages)
+    final said = {for (final c in await spokenChunks(_notes, n.id)) c.where: c};
     final entries = <_Entry>[];
     for (var i = 0; i < rows.length; i++) {
       final r = rows[i];
@@ -399,7 +426,8 @@ class NoteKnowledge {
       for (final t in searchTerms(r.text)) {
         tf[t] = (tf[t] ?? 0) + 1;
       }
-      entries.add(_Entry(n.id, i, r.page, r.label, r.text, model.isEmpty ? null : r.vector, tf));
+      final c = r.page == null ? said[r.label] : null;
+      entries.add(_Entry(n.id, i, r.page, r.label, r.text, model.isEmpty ? null : r.vector, tf, audioId: c?.audioId ?? '', at: c?.at));
     }
     return _index[n.id] = _NoteIndex(n.updatedAt, model, epoch, textVersion, entries);
   }
@@ -496,7 +524,7 @@ class NoteKnowledge {
   /// finds few notes (a question about time is ranked by recency instead, with no such cut). Without a sentence model the share of
   /// the question's words that a passage has is what is cut by.
   Future<Retrieval> retrieve(String question,
-      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, Set<String> prefer = const {}, void Function(String status)? status}) async {
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, Set<String> prefer = const {}, Set<String>? only, void Function(String status)? status}) async {
     final perNoteMost = math.max(relevant ? 3 : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
@@ -507,7 +535,8 @@ class NoteKnowledge {
 
     status?.call(tr('Looking for the notes that fit...'));
     final citing = await _citingNotes(question);
-    final open = [for (final n in await _notes.listNotes()) if (!n.locked) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    // ([only]: the sources the person chose; nothing outside them is read or given)
+    final open = [for (final n in await _notes.listNotes()) if (!n.locked && (only == null || only.contains(n.id))) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     // what is not held yet is made now (the newest first), as far as the background has not done so
     var reads = _lazyReads, checks = 200;
     for (final n in open) {
@@ -638,7 +667,7 @@ class NoteKnowledge {
     for (var i = 0; i < all.length; i++) {
       final e = all[i];
       if (!chosenIds.contains(e.noteId) || abs[i] <= 0) continue;
-      hits.add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null), rank[i]));
+      hits.add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null, audioId: e.audioId, at: e.at), rank[i]));
     }
     if (relevant && !recent) {
       final top = hits.fold<double>(0, (m, h) => math.max(m, h.passage.score));
@@ -673,7 +702,7 @@ class NoteKnowledge {
         final x = entries[j];
         if ([...picked, ...around].any((p) => p.entry!.noteId == x.noteId && p.entry!.idx == x.idx)) continue;
         perNote[x.noteId] = (perNote[x.noteId] ?? 0) + 1;
-        around.add(_Hit(x, Passage(x.noteId, h.passage.title, x.label, x.page, x.text, h.passage.score * 0.5, edited: h.passage.edited), h.rank * 0.5));
+        around.add(_Hit(x, Passage(x.noteId, h.passage.title, x.label, x.page, x.text, h.passage.score * 0.5, edited: h.passage.edited, audioId: x.audioId, at: x.at), h.rank * 0.5));
       }
     }
     final best = [...cites, ...picked, ...around];
@@ -716,7 +745,9 @@ class _Entry {
 
   /// How often each word is in the passage.
   final Map<String, int> tf;
-  _Entry(this.noteId, this.idx, this.page, this.label, this.text, this.vector, this.tf);
+  final String audioId;
+  final int? at;
+  _Entry(this.noteId, this.idx, this.page, this.label, this.text, this.vector, this.tf, {this.audioId = '', this.at});
 }
 
 class _Hit {

@@ -115,7 +115,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         sources: widget.extensions?.transcriptChoices ?? const [],
         speech: widget.speech,
         addToNoteId: widget.noteId,
-        addHere: (title, text) => _addGenerated(text, AddTarget.document, title: title),
+        addHere: (title, text) => _addGenerated(text, AddTarget.document, title: title, ai: false),
       );
 
   Future<void> _remindAboutNote() => showRemindDialog(context, widget.reminders!, kind: ReminderKind.note, refId: widget.noteId, title: _titleController.text.trim().isEmpty ? tr('Untitled') : _titleController.text.trim());
@@ -164,7 +164,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
       ],
       'note': [
-      if (_canShapePages) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _replayWriting),
+      if (_canShapePages || (!_infinite && _cardsOn)) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _replayWriting),
       if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _outlineButton(),
       if (!_infinite && _on(Feature.present)) _playPagesButton(),
       if ((widget.audio != null || widget.speech != null || widget.readAloud != null) && _on(Feature.audio)) _soundButton(),
@@ -725,7 +725,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           minHeight: box.maxHeight,
           background: PageBackground.blank,
           marginLeft: 16,
-          marginRight: 16,
+          marginRight: _documentInsets.$3, // (room for the rail of the margin)
           marginTop: 12,
           marginBottom: 96,
           menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
@@ -734,6 +734,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           spell: widget.spell,
           blocksKey: _documentEditor,
           onContent: _insertKeyboardPicture,
+          onLaidOut: _documentLaidOut,
         ),
       ),
     );

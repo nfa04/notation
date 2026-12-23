@@ -777,7 +777,6 @@ class FolderSync {
     // the flashcards: what was deleted there, then the decks that differ (merged, see CardSync), with the pictures they need
     if (plan.deleteCards.isNotEmpty) taken += await library.cards.applyDeletions(plan.deleteCards);
     if (plan.cardDecks.isNotEmpty) {
-      final have = await library.cards.pictureIds();
       for (final source in plan.cardDecks) {
         if (stop?.call() ?? false) return taken;
         final file = theirs.cardDecks[source];
@@ -790,13 +789,15 @@ class FolderSync {
           final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
           final deck = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
           if (deck is! List) continue;
-          for (final id in CardSync.picturesOf([for (final c in deck) if (c is Map) c.cast<String, Object?>()]).difference(have)) {
+          await library.cards.applyDeck(source, deck);
+          // (after the cards, and only what one here shows: nothing of a note that is put away here is stored)
+          final shown = CardSync.picturesOf([for (final c in deck) if (c is Map) c.cast<String, Object?>()]);
+          for (final id in shown.isEmpty ? const <String>{} : shown.intersection(await library.cards.missingPictures())) {
             final pic = theirs.cardPictures[id];
             final bytes = pic == null ? null : await folder.read('$dir/${pic.file}');
             if (pic == null || bytes == null) continue;
-            if (await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height)) have.add(id);
+            await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
           }
-          await library.cards.applyDeck(source, deck);
           if (theirs.rooted && theirs.manifest.cards?[source] != null) _adopted['k:$source'] = {'v': theirs.manifest.cards![source], 'f': file, 'h': await _hashOf(raw)};
           taken++;
         } catch (err, st) {
@@ -890,6 +891,20 @@ class FolderSync {
       if (plan.settings.contains(s.key)) {
         await library.applySetting(s);
         taken++;
+      }
+    }
+    // the pictures of written answers, which the rows of quiz attempts and practice exams taken in above name
+    for (final id in await library.cards.missingPictures()) {
+      if (stop?.call() ?? false) return taken;
+      final pic = theirs.cardPictures[id];
+      if (pic == null) continue;
+      try {
+        final bytes = await folder.read('$dir/${pic.file}');
+        if (bytes != null) await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the picture of an answer', err, st);
+        _problems.add('${tr('Flashcards')}: ${_why(err)}');
       }
     }
     taken += await _takeAudio(plan, theirs, dir, stop);
@@ -1395,7 +1410,10 @@ class FolderSync {
     for (final MapEntry(key: noteId, value: digest) in (manifest.audio ?? const <String, String>{}).entries) {
       if (stop?.call() ?? false) break;
       final have = published['a:$noteId'];
-      if (have != null && have['v'] == digest && have['f'] is String) {
+      // (a new transcript or a corrected line writes the description again, under a new name; without one it is named as before)
+      final transcript = manifest.transcripts?[noteId];
+      final version = transcript == null ? digest : sha1.convert(utf8.encode('$digest|$transcript')).toString().substring(0, 20);
+      if (have != null && have['v'] == version && have['f'] is String) {
         audioFiles[noteId] = {'f': have['f'], 'r': have['r'] ?? const {}};
         nextPublished['a:$noteId'] = have;
         continue;
@@ -1438,12 +1456,12 @@ class FolderSync {
           continue;
         }
         await noteRemoved(noteId, before, now);
-        final name = _audioMetaName(noteId, digest);
+        final name = _audioMetaName(noteId, version);
         final body = Uint8List.fromList(utf8.encode(jsonEncode({'rec': [for (final r in meta['rec'] as List) if (now.containsKey((r as Map)['id'])) r], 'marks': meta['marks']})));
         final h = await putShared(name, encrypted ? await packMessage(body) : body);
         put++;
         audioFiles[noteId] = {'f': name, 'r': now};
-        nextPublished['a:$noteId'] = {'v': digest, 'f': name, 'r': now, 'h': ?h};
+        nextPublished['a:$noteId'] = {'v': version, 'f': name, 'r': now, 'h': ?h};
       } catch (e, st) {
         if (e is CloudAccountMissing) rethrow;
         _trace('publishing the recordings of $noteId', e, st);
@@ -1528,7 +1546,8 @@ class FolderSync {
                       cardPictures: manifest.cardPictures,
                       mastery: manifest.mastery == null ? null : {for (final e in manifest.mastery!.entries) if (!failedMastery.contains(e.key)) e.key: e.value},
                       learn: manifest.learn == null ? null : {for (final e in manifest.learn!.entries) if (!failedLearn.contains(e.key)) e.key: e.value},
-                      audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
+                      audio: manifest.audio == null ? null : {for (final e in manifest.audio!.entries) if (!failedAudio.contains(e.key)) e.key: e.value},
+                      transcripts: manifest.transcripts == null ? null : {for (final e in manifest.transcripts!.entries) if (!failedAudio.contains(e.key)) e.key: e.value})).toJson(),
       'notes': noteFiles,
       if (graphFiles.isNotEmpty) 'graphs': graphFiles,
       if (cardFiles.isNotEmpty) 'cardFiles': cardFiles,

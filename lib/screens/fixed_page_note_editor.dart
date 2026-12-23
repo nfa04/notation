@@ -7,6 +7,7 @@ import '../widgets/bounded_image.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
+import '../ink/palm.dart';
 import 'dart:async';
 import 'package:share_plus/share_plus.dart';
 import 'publish_dialog.dart';
@@ -19,6 +20,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 export '../models/page_format.dart' show basePageWidth;
+export '../ink/palm.dart' show palmRadius, isPalmContact;
 import '../data/file_digest.dart';
 import '../data/note_pdfs.dart';
 import '../pdf/note_pdf_document.dart';
@@ -31,7 +33,10 @@ import '../export/pdf_page_cut.dart';
 import '../export/note_pictures.dart' show oraPage, paperLayer, picturePage, svgPage;
 export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
+import 'card_offer_dialog.dart';
 import 'card_from_selection.dart';
+import 'practise_page.dart';
+import 'quiz_launch.dart';
 import 'selection_actions.dart';
 import 'card_editor.dart' show writeQuestion;
 import '../ai/selection_reading.dart';
@@ -70,7 +75,8 @@ import '../citations/cite_picker.dart';
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
 import '../citations/citation_document.dart';
-import '../markdown/markdown_parser.dart' show MdMarkup, MdMarkupKind, MdRun, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/markdown_parser.dart' show MdBlockType, MdMarkup, MdMarkupKind, MdRun, blockAt, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/note_embeds.dart' show anchorOf, offsetOfFragment;
 import '../markdown/document_dialogs.dart' show showCommentDialog;
 import 'document_words.dart';
 import '../citations/citation_library_screen.dart';
@@ -79,7 +85,12 @@ import '../citations/lookup.dart';
 import '../citations/source.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
-import '../ai/citations.dart' show handwritingMark, quoteQuery;
+import '../ai/chat_scope.dart';
+import '../ai/cite_places.dart';
+import '../ai/citations.dart' show CitedSource, citedInk, handwritingMark, quoteQuery;
+import '../ai/origin.dart';
+import '../editor/origin_spans.dart';
+import '../margin/margin_ai.dart';
 import '../ai/document_index.dart';
 import '../ai/flashcards.dart' show Flashcard, RegionCard, clozeCards;
 import '../ai/cloze.dart' show clozeAround;
@@ -108,6 +119,7 @@ import '../audio/lecture_recorder.dart';
 import '../audio/sound_marks.dart';
 import 'audio_panel.dart';
 import '../data/audio_repository.dart';
+import '../transcript/recording_transcription.dart';
 import '../data/bookmark_repository.dart';
 import 'outline_panel.dart';
 import '../data/card_repository.dart';
@@ -136,6 +148,7 @@ import '../data/note_file_service.dart';
 import '../data/brush_library.dart';
 import 'brush_designer.dart';
 import '../data/note_repository.dart';
+import '../data/repo_changes.dart';
 import '../extensions/draw_result.dart';
 import '../extensions/extension_host.dart';
 import '../extensions/library_api.dart';
@@ -154,6 +167,7 @@ import 'add_to_note.dart';
 import 'transcript_import.dart';
 import 'generated_panel.dart';
 import '../ai/note_agent.dart';
+import '../ai/spoken_make.dart';
 import '../ai/note_knowledge.dart';
 import '../export/note_markdown.dart';
 import '../ai/note_lookup.dart';
@@ -168,6 +182,7 @@ import '../ink/hand_synth.dart';
 import 'hand_calibration_screen.dart';
 import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart' show strokeBounds;
+import '../ink/ink_looks.dart';
 import '../ink/ink_prefetcher.dart';
 import '../ink/ink_recognizer.dart';
 import '../ink/fast_ink.dart';
@@ -280,18 +295,24 @@ import 'document_sheet.dart';
 import 'document_sheets.dart';
 import '../app_services.dart';
 import '../navigation_requests.dart';
+import '../review/quiz.dart';
+import '../review/quiz_generate.dart' show QuizModel;
+import '../review/card_worthy.dart';
 import '../review/vocabulary.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
 import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import '../review/mastery_service.dart' show MasteryService;
-import '../review/mastery.dart' show Place;
+import '../margin/margin_cards.dart';
 import '../margin/margin_marks.dart';
 import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
 import '../margin/margin_read.dart';
+import '../margin/margin_question.dart';
+import '../margin/margin_changed.dart';
+import '../widgets/shown_ink_text.dart';
+import '../ink/question_mark.dart';
 import '../margin/margin_echo_recall.dart';
-import 'practise.dart' show practisePlaces;
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/grammar.dart';
@@ -325,6 +346,14 @@ import 'table_editor.dart';
 import 'onnx_places.dart';
 import 'text_box_style_dialog.dart';
 import '../style/platform_dialog.dart';
+import 'what_ai_read.dart';
+import '../data/cited_places_repository.dart';
+import '../data/learning_repository.dart';
+import '../margin/margin_said.dart';
+import '../transcript/said_around.dart';
+import '../transcript/spoken.dart';
+import '../margin/margin_used.dart';
+import 'sources_made.dart';
 import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
@@ -335,10 +364,13 @@ import 'replay_screen.dart';
 
 part 'editor_pdf_export.dart';
 part 'editor_document_words.dart';
+part 'editor_card_offer.dart';
 part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
 part 'editor_margin.dart';
+part 'editor_margin_places.dart';
+part 'editor_origin.dart';
 part 'editor_lookup.dart';
 part 'editor_citations.dart';
 part 'editor_zoom.dart';
@@ -367,6 +399,7 @@ part 'editor_page_tile.dart';
 part 'editor_collab.dart';
 part 'editor_history.dart';
 part 'editor_duplicate.dart';
+part 'editor_ink_looks.dart';
 part 'editor_ink_prefetch.dart';
 part 'editor_math_check.dart';
 part 'editor_ink_spelling.dart';
@@ -662,6 +695,9 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// Sound kept with the note (the Sound button in the top bar, "keep the sound" when dictating); null: not offered.
   final AudioRepository? audio;
 
+  /// Writes the recordings of the note down; null: not offered.
+  final RecordingTranscription? transcription;
+
   /// Makes the player for the sounds of the note; null: the one of this system.
   final SoundPlayer Function()? soundPlayer;
 
@@ -676,6 +712,12 @@ class FixedPageNoteEditor extends StatefulWidget {
 
   /// Opens another note at a page (zero-based); without it [onOpenNote] is used and the page is ignored.
   final void Function(String noteId, int? page)? onOpenNoteAt;
+
+  /// Opens another note at a passage an answer cites, lit up ([correct]: and asks what its handwriting says).
+  final void Function(String noteId, int? page, {String? quote, bool correct})? onOpenCited;
+
+  /// Opens another note and plays a moment of one of its recordings.
+  final void Function(String noteId, String audioId, int ms)? onOpenMoment;
 
   /// How long the writing has to be left alone before it is read ahead of time.
   final Duration inkIdle;
@@ -732,11 +774,14 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.links,
     this.reminders,
     this.audio,
+    this.transcription,
     this.soundPlayer,
     this.lectureMic,
     this.navigation,
     this.onTrigger,
     this.onOpenNoteAt,
+    this.onOpenCited,
+    this.onOpenMoment,
     this.inkIdle = const Duration(milliseconds: 2500),
     this.readClipboard,
   });
@@ -745,7 +790,7 @@ class FixedPageNoteEditor extends StatefulWidget {
   State<FixedPageNoteEditor> createState() => _FixedPageNoteEditorState();
 }
 
-class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable {
+class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable, CardOfferOnLeave {
   /// Who adds what in this note (see [FixedPageNoteEditor.authorship]).
   late final Authorship _authorship = widget.authorship ?? Authorship();
 
@@ -874,10 +919,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   ExtensionApi get agentApi => _EditorAgentApi(this);
 
   @override
-  Future<void> agentSetDocument(String text) async => _agentEdit(() {
+  Future<void> agentSetDocument(String text) => _aiWrite(() async => _agentEdit(() {
         if (!_isBlank || _infinite) throw ExtensionError('This note has no written document: it is a PDF or an infinite canvas.');
         _documentController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
-      });
+      }));
 
   @override
   void setNoteTitle(String title) {
@@ -1114,28 +1159,45 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void _readHeading(int at) {
     final length = _documentController.text.length;
     if (length == 0) return;
-    double? y;
-    final context = _documentMeasureKey.currentContext, box = context?.findRenderObject();
-    if (context != null && box is RenderBox && box.hasSize) {
-      final paragraphs = <int, RenderParagraph>{};
-      void look(Element e) {
-        if (e.widget.key case LivePieceKey(:final value,) when e.renderObject is RenderParagraph) paragraphs[value] = e.renderObject as RenderParagraph;
-        e.visitChildren(look);
-      }
+    _scrollTo(_documentAt ?? 0, _documentY(_readTextY(at) ?? _documentContentHeight * at / length));
+  }
 
-      (context as Element).visitChildren(look);
-      var from = 0;
-      for (final i in paragraphs.keys.toList()..sort()) {
-        final paragraph = paragraphs[i]!;
-        final end = from + paragraph.text.toPlainText(includeSemanticsLabels: false).length;
-        if (at <= end || i == paragraphs.keys.reduce(math.max)) {
-          if (paragraph.hasSize) y = paragraph.localToGlobal(paragraph.getOffsetForCaret(TextPosition(offset: (at - from).clamp(0, end - from)), Rect.zero), ancestor: box).dy;
-          break;
-        }
-        from = end + 1;
-      }
+  /// The pieces the written document is shown in while it is read, each with where its text begins and how far down the text it is; empty
+  /// until they are laid out. Kept until the text or its layout is another.
+  List<(int, RenderParagraph, double)> _readParagraphs() {
+    final context = _documentMeasureKey.currentContext, box = context?.findRenderObject();
+    if (context == null || box is! RenderBox || !box.hasSize) return const [];
+    final signature = Object.hash(identityHashCode(_documentController.text), box, box.size, identityHashCode(_docBreaks), _readPieces.shown.length, _readPieces.working);
+    if (signature == _readParagraphsOf && _readParagraphsKept.every((p) => p.$2.attached)) return _readParagraphsKept;
+    final paragraphs = <int, RenderParagraph>{};
+    void look(Element e) {
+      if (e.widget.key case LivePieceKey(:final value,) when e.renderObject is RenderParagraph) paragraphs[value] = e.renderObject as RenderParagraph;
+      e.visitChildren(look);
     }
-    _scrollTo(_documentAt ?? 0, _documentY(y ?? _documentContentHeight * at / length));
+
+    (context as Element).visitChildren(look);
+    final out = <(int, RenderParagraph, double)>[];
+    var from = 0;
+    for (final i in paragraphs.keys.toList()..sort()) {
+      final paragraph = paragraphs[i]!;
+      if (!paragraph.hasSize) return const [];
+      out.add((from, paragraph, paragraph.localToGlobal(Offset.zero, ancestor: box).dy));
+      from += paragraph.text.toPlainText(includeSemanticsLabels: false).length + 1;
+    }
+    _readParagraphsOf = signature;
+    return _readParagraphsKept = out;
+  }
+
+  int _readParagraphsOf = 0;
+  List<(int, RenderParagraph, double)> _readParagraphsKept = const [];
+
+  /// How far down the text the place [at] is, as the document is shown while it is read; null: not laid out.
+  double? _readTextY(int at) {
+    final pieces = _readParagraphs();
+    if (pieces.isEmpty) return null;
+    final (from, paragraph, top) = pieces.lastWhere((p) => p.$1 <= at, orElse: () => pieces.first);
+    final length = paragraph.text.toPlainText(includeSemanticsLabels: false).length;
+    return top + paragraph.getOffsetForCaret(TextPosition(offset: (at - from).clamp(0, length)), Rect.zero).dy;
   }
 
   /// How many sheets the written document is shown on.
@@ -1821,6 +1883,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<int, List<DrawingStroke>> _strokesPerPage = {};
   DrawingStroke? _currentActiveStroke;
 
+  /// The handwriting shown as text (see [InkLook] and editor_ink_looks.dart).
+  final Map<String, InkLook> _inkLooks = {};
+  final _LookCache _lookCache = _LookCache();
+
+  /// The look whose ink is shown for a moment.
+  String? _lookPeek;
+  Timer? _lookPeekTimer;
+
+  /// The strokes the eraser leaves until it is lifted (their ink had not been seen when it came to them).
+  final Set<DrawingStroke> _eraseKept = Set.identity();
+
   /// Ticks at every move of the pen while a line (or the lasso) is drawn: only what is being drawn is painted again, nothing is
   /// built (a page full of writing, or of the words of a PDF, would make every move slow).
   final _inkTick = ValueNotifier<int>(0);
@@ -2072,6 +2145,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_lookForSheets);
     _pageScroll.addListener(_echoesOnView);
     _initMargin();
+    _listenForCitations();
     _pageScroll.addListener(_followWrittenPages);
     _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
@@ -2100,6 +2174,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
     _documentController.addListener(_documentHeldChanged);
+    _initOrigin();
     _documentController.addListener(() => _echoesSoon(() => withoutParagraphFormats(_documentController.text)));
     if (widget.ai != null) _assistant = _newAssistant();
     if (widget.collab != null) {
@@ -2227,12 +2302,66 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   EchoPrefs _echoPrefs = EchoPrefs.standard;
   Timer? _echoTimer;
 
+  /// Where the text the assistant put into the note came from (see editor_origin.dart).
+  Map<String, OriginRecord> _originRecords = const {};
+  Map<String, String> _originNames = const {};
+  Set<String> _originStaleIds = const {};
+  final _originChecked = <String>{}, _originDue = <String>{};
+  String _originNamesFor = '';
+  final _originAsked = <String>{};
+  bool _originShown = false, _originLoading = false, _originLoadAgain = false;
+  Timer? _originTimer;
+  // ignore: cancel_subscriptions
+  StreamSubscription<String>? _originSaves; // (cancelled in _disposeOrigin)
+  // ignore: cancel_subscriptions
+  StreamSubscription<RepoChange>? _originLocks; // (the same)
+  late final OriginMemory _originMemory = OriginMemory(_originTexts);
+
+  /// For what adds its own marks to the margin (see [DocBlock]), in the tests.
+  @visibleForTesting
+  void debugAddMarginProvider(MarginProvider provider) {
+    _marginRegistry.register(provider);
+    _margin.refresh();
+  }
+
   /// The margin beside the pages (marks of reading, echoes, recall; the lens): see editor_margin.dart.
+  /// What cites this note, for the "Used in" marks.
+  List<UsedIn> _usedIn = const [];
+  final _usedSubs = <StreamSubscription<Object?>>[];
+
+  /// The marked recordings of this note with what was said in them, and the writing of the pages that were written during them (for the
+  /// margin's "Said").
+  List<MarkedRecording> _heard = const [];
+  final Map<int, ({int signature, List<InkCluster> clusters})> _saidClusters = {};
+
   final MarginRegistry _marginRegistry = MarginRegistry();
   late final MarginModel _margin = MarginModel(_marginRegistry);
-  late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view]);
+  late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view, _docPlaces]);
+
+  /// Goes up when a block of the written document with a mark at it has moved (see editor_margin_places.dart), and what was last seen.
+  final ValueNotifier<int> _docPlaces = ValueNotifier(0);
+  int _docPlacesSeen = 0;
+  String? _docAnchorsOf;
+  final Map<String, int?> _docAnchors = {};
   // ignore: cancel_subscriptions
   StreamSubscription<String>? _marginPrefsSub; // (cancelled in _disposeMargin)
+
+  // the offer of cards (editor_card_offer.dart): whether "Make cards" was chosen, what it is filtered by (read only when it is offered),
+  // and the blocks already named when the note was left
+  bool _cardsAsked = false, _cardsHeldLoading = false, _cardsHeldStale = false;
+  ({List<ReviewCard> cards, Set<String> anchored, Set<String> away})? _heldCards;
+  // ignore: cancel_subscriptions (cancelled in _disposeMargin)
+  StreamSubscription<void>? _noteCardsSub;
+  final _cardsSaid = <String>{};
+  final _worthySeen = <String, Worthy?>{}; // (what was read, and what it is worth a card for)
+
+  @override
+  Future<String?>? cardOfferOnLeave() {
+    if (!mounted || !_loaded || !_cardsOn || _infinite || !_margin.prefs.shows('cards') || _lockMode != LockMode.none || (_lecture == null && _soundMarks.isEmpty)) return null;
+    // (taken now, from what is in memory: the editor may be gone by the time the cards are looked up)
+    final candidates = _cardCandidates();
+    return candidates.isEmpty ? null : _worthyOnLeave(candidates);
+  }
   String? _translateLast;
   String _translateWords = '';
   String Function()? _echoText;
@@ -2274,6 +2403,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _replaceOpen = false;
   final TextEditingController _replaceField = TextEditingController();
   final FocusNode _replaceFocus = FocusNode();
+  /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
+  ({int page, Rect area})? _cited;
+  Timer? _citedTimer;
+  StreamSubscription<String>? _citationSub, _momentSub;
+
   Timer? _findDebounce;
   int _findRun = 0;
 
@@ -2322,7 +2456,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
 
       int savedPage = 0;
-      if (!reload && widget.initialFind == null && widget.initialPage == 0) {
+      if (!reload && widget.initialFind == null && widget.initialPage == 0 && widget.navigation?.citationFor(widget.noteId) == null) {
         final raw = await widget.repository.settings.get(_lastPageKey);
         savedPage = int.tryParse(raw ?? '') ?? 0;
       }
@@ -2376,6 +2510,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _pdfTable = table;
         _forms.useSource(PdfFormSource.forNote(table: table, path: pdfPath));
         _forms.replaceValues(note.formValues);
+        _inkLooks
+          ..clear()
+          ..addAll(note.inkLooks);
+        _lookCache.clear();
+        _lookPeek = null;
         for (final d in _tableDocs.values) {
           d.dispose();
         }
@@ -2385,6 +2524,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _totalPages = doc?.pages.length ?? 0;
         if (doc != null) _applyPageSizes(doc);
         _loaded = true;
+        _originChanged();
         _applyStartMode();
         if (!_ready.isCompleted) _ready.complete();
         _lastSavedSignature = _signature();
@@ -2496,7 +2636,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _changes++; // (the word changes only when something is really written: opening a note asks for saves that find nothing new)
     _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
+    _originHeld();
     _inkMaybeChanged(); // the writing that changed is read again, a moment later
+    if (_questionMarksOn) _margin.refreshSoon(); // (a question mark written, erased or undone: with or without a reader)
     _refreshInkSpellingSoon();
     if (_checkOn) {
       _marksTimer?.cancel();
@@ -2545,6 +2687,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     nativePages: _pdfFilePath == null ? null : Set.of(_nativePages),
     documentPage: _pdfFilePath == null ? null : _documentPageKept,
     formValues: {for (final e in _forms.values.entries) e.key: List.of(e.value)},
+    inkLooks: Map.of(_inkLooks),
     strokes: {for (final e in _strokesPerPage.entries) e.key: List.of(e.value)},
     textBoxes: {
       for (final e in _textBoxesPerPage.entries) e.key: [for (final b in e.value) b.frozenCopy()],
@@ -2575,6 +2718,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     nativePages: _pdfFilePath == null ? null : _nativePages,
     documentPage: _pdfFilePath == null ? null : _documentPageKept,
     formValues: _forms.values,
+    inkLooks: _inkLooks,
     strokes: _strokesPerPage,
     textBoxes: _textBoxesPerPage,
     highlights: _highlightsPerPage,
@@ -2603,6 +2747,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pdfTable?.toJsonText(),
     _totalPages,
     _forms.signature,
+    for (final l in _inkLooks.values) Object.hash(l.id, l.at, l.shown, l.text, l.print, l.x, l.y, l.beside.length),
     ..._nativePages,
     _documentPageKept,
     for (final e in _strokesPerPage.entries)
@@ -2749,6 +2894,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _lookPeekTimer?.cancel();
     _recordingOfferSub?.cancel();
     _mouseMenu.remove();
     _pdfContentTimer?.cancel();
@@ -2756,6 +2902,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _collab.dispose();
     _inkView.dispose();
     _disposeMargin();
+    _disposeOrigin();
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
@@ -2791,6 +2938,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _view.dispose();
     _hScroll.dispose();
     _findDebounce?.cancel();
+    _citedTimer?.cancel();
+    _citationSub?.cancel();
+    _momentSub?.cancel();
     _hover.dispose();
     _pickLoupe.dispose();
     _inkTick.dispose();
@@ -2999,7 +3149,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                       ),
                     ),
                   ),
-                  if (!_infinite && !_textView && !_presenting) _marginOverlay(),
+                  if (!_infinite && !_presenting) _marginOverlay(),
                   if (_pickingOn) _eyedropperLayer(),
                   _eyedropperLoupe(),
                 ],

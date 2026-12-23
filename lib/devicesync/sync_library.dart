@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/knowledge_repository.dart' show SavedGraph;
 import '../data/brush_library.dart';
+import '../data/note_data.dart' show inkLooksFromJson;
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
@@ -310,6 +311,10 @@ class SyncManifest {
   /// The lecture recordings and their marks: a digest of each note's. Null from a device that does not sync them (an older version, a share).
   final Map<String, String>? audio;
 
+  /// The transcripts of the recordings: a digest of each note's that has any (see [AudioSync.transcriptDigests]). Null from a device that
+  /// has none or does not know them.
+  final Map<String, String>? transcripts;
+
   /// An incremental manifest holds only the lines the device it is sent to has not acknowledged (never the decks of cards, which are
   /// whole): what it does not list is unchanged, never gone (a deletion is a tombstone, as ever). [watermark] is the clock the receiver
   /// repeats when it has taken the manifest in. A manifest from a device of an older version has neither.
@@ -324,6 +329,7 @@ class SyncManifest {
     this.mastery,
     this.learn,
     this.audio,
+    this.transcripts,
     this.incremental = false,
     this.watermark,
   });
@@ -343,6 +349,7 @@ class SyncManifest {
         'mastery': ?mastery,
         'learn': ?learn,
         'audio': ?audio,
+        'transcripts': ?transcripts,
         if (incremental) 'inc': 1,
         if (watermark != null && watermark != 0) 'w': watermark,
       };
@@ -362,6 +369,7 @@ class SyncManifest {
         mastery: j['mastery'] is Map ? {for (final e in (j['mastery'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         learn: j['learn'] is Map ? {for (final e in (j['learn'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         audio: j['audio'] is Map ? {for (final e in (j['audio'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
+        transcripts: j['transcripts'] is Map ? {for (final e in (j['transcripts'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         incremental: j['inc'] == 1,
         watermark: j['w'] is int ? j['w'] as int : null,
       );
@@ -617,7 +625,8 @@ class SyncLibrary {
     final graphs = [
       for (final g in await notes.knowledge.listGraphs()) SyncGraph.of(g),
     ];
-    return SyncManifest(folders, noteList, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
+    final transcripts = await audio.transcriptDigests();
+    return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
       graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), learn: await learning.digests(), audio: await audio.digests());
   }
 
@@ -953,7 +962,8 @@ class SyncLibrary {
     final myAudio = mine.audio, theirAudio = theirs.audio;
     if (myAudio != null && theirAudio != null && !lazy) {
       for (final MapEntry(key: noteId, value: digest) in theirAudio.entries) {
-        if (myAudio[noteId] == digest || myTombs.containsKey('note:$noteId')) continue;
+        final transcript = theirs.transcripts?[noteId];
+        if ((myAudio[noteId] == digest && (transcript == null || transcript == mine.transcripts?[noteId])) || myTombs.containsKey('note:$noteId')) continue;
         final l = myNotes[noteId];
         if (l != null ? l.locked : !plan.notes.containsKey(noteId)) continue;
         plan.audioNotes.add(noteId);
@@ -1273,9 +1283,15 @@ class SyncLibrary {
       }
       // what was written here of what the AI made, and the other's note does not have: it stays (see [NoteFileService.restoreInto]), and the
       // note gets a version of its own that grew from the other's, so that the other device takes it in turn
-      if (existing.isNotEmpty && hereVersion != 0 && identical(content, bytes) && await _aiAhead(info.id, content, since: agreed)) {
+      // (the same for handwriting shown as text, which a note that came through an older app no longer says anything about)
+      if (existing.isNotEmpty && hereVersion != 0 && identical(content, bytes) && (await _aiAhead(info.id, content, since: agreed) || await _looksAhead(info.id, content))) {
         version = Hlc.tick(Hlc.receive(hereVersion!, info.version));
         ancestors = _bounded([info.version, hereVersion, ...ancestors]);
+      }
+      // What only the block here holds of items made from several notes would go with the lock, and nobody is here to ask: the block is
+      // kept, as a locked note of its own (opening it brings them back).
+      if (lockedHere && await notes.locks.study.onlyInBlock(info.id)) {
+        await _keepLockedCopy(info.id, hereVersion!, existing.single['folder_id'] as String?, (await _lineageOf(info.id))?.anc ?? const []);
       }
       if (lockedHere) {
         // The lock was taken off on the other device. It is marked open first: if the app stops between the content coming in and the lock
@@ -1339,6 +1355,15 @@ class SyncLibrary {
     });
   }
 
+  /// Whether the note here has handwriting shown as text that the note file [bytes] of another device does not speak of at all.
+  Future<bool> _looksAhead(String id, Uint8List bytes) async {
+    final rows = await _db.query('notes', columns: ['ink_looks'], where: 'id = ?', whereArgs: [id]);
+    final mine = inkLooksFromJson(rows.firstOrNull?['ink_looks'] as String?);
+    if (mine.isEmpty) return false;
+    final theirs = decodeNoteFile(bytes).note.inkLooks;
+    return mine.keys.any((k) => !theirs.containsKey(k));
+  }
+
   /// Takes in the sealed lock of a note ([bytes], see [SealedLock]) as the note's state here: the note is locked, its content out of the
   /// database (`secure_delete`, the log folded in, the files of pictures and PDFs zeroed and deleted: [LockRepository.purgeContent]),
   /// and only the encrypted copy is kept. Nothing is ever unlocked by the sync: opening it needs the secret on this device.
@@ -1377,6 +1402,13 @@ class SyncLibrary {
     await notes.locks.study.forget(info.id);
     await notes.locks.putLock(info.id, lock.copyWith(open: !lockedHere));
     if (!lockedHere) {
+      // (there is no key here to write the note's block with: what was made from it is kept apart until it is opened)
+      await _db.rawQuery('PRAGMA secure_delete = ON'); // (what is taken out is zeroed, as what [LockRepository.purgeContent] takes)
+      try {
+        await notes.locks.hidden.putAwayStudy(info.id);
+      } finally {
+        await _db.rawQuery('PRAGMA secure_delete = OFF');
+      }
       for (final path in await notes.locks.purgeContent(info.id)) {
         await NoteLockService.wipeFile(path);
       }

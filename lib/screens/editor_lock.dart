@@ -65,7 +65,7 @@ extension _EditorLock on _FixedPageNoteEditorState {
           final ok = await changeSecretDialog(context, locks, widget.noteId);
           if (ok) messenger.showSnackBar(SnackBar(content: Text('The lock was changed.')));
         case 'remove':
-          if (await locks.removeLock(widget.noteId) && mounted) {
+          if (await removeLockAsking(context, locks, widget.noteId) && mounted) {
             setState(() => _lockMode = LockMode.none);
             messenger.showSnackBar(SnackBar(content: Text('The lock was taken off.')));
           }

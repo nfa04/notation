@@ -298,6 +298,8 @@ void main() {
       'notation.ai.complete',
       'notation.notes.links',
       'notation.notes.backlinks',
+      'notation.notes.origins',
+      'notation.notes.citedPlaces',
       'notation.notes.byTag',
       'notation.tags.list',
       'notation.cards.list',

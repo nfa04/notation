@@ -1,6 +1,8 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 
+import '../data/audio_repository.dart';
+import '../transcript/spoken.dart';
 import '../widgets/paper.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -46,7 +48,10 @@ class SearchView extends StatefulWidget {
   /// (the list is searched again). Null: a result has no menu.
   final NoteActions Function(VoidCallback onChanged)? noteActions;
 
-  const SearchView({super.key, required this.repository, required this.onOpen, this.initial, this.onChanged, this.initialFilter, this.onFilterChanged, this.tags, this.knowledge, this.noteActions});
+  const SearchView({super.key, required this.repository, required this.onOpen, this.initial, this.onChanged, this.initialFilter, this.onFilterChanged, this.tags, this.knowledge, this.noteActions, this.onOpenMoment});
+
+  /// Opens a note and plays a moment of one of its recordings (what was said was found).
+  final void Function(String noteId, String audioId, int ms)? onOpenMoment;
 
   @override
   State<SearchView> createState() => _SearchViewState();
@@ -96,6 +101,7 @@ class _SearchViewState extends State<SearchView> {
   int _sourcesVersion = -1;
   bool _sourcesStale = true;
   final List<StreamSubscription<String>> _changeSubs = [];
+  StreamSubscription<void>? _soundSub;
 
   Future<List<SearchSource>> _allSources() async {
     final text = widget.repository.text;
@@ -104,7 +110,70 @@ class _SearchViewState extends State<SearchView> {
       _sourcesVersion = text.indexVersion;
       _sources = await text.searchSources();
     }
-    return _sources!;
+    return [..._sources!, ..._spokenSources()];
+  }
+
+  /// What was said in the recordings, read from their transcript files once while this screen is open (and again when a sound or a
+  /// note changed). Locked notes give nothing. The passages are only ever added to, so that the hits on the screen keep naming the
+  /// moment they were found at.
+  final List<SpokenPassage> _moments = [];
+  final Map<String, int> _momentIndex = {};
+
+  /// Null: not read yet, or it may have changed since.
+  List<SearchSource>? _said;
+  bool _saidReading = false;
+  int _saidChanges = 0;
+
+  void _dropSaid() {
+    _said = null;
+    _saidChanges++;
+  }
+
+  /// What was said, as far as it has been read. A search never waits for the files: what is written is found at once, and the search is
+  /// made again when what was said is there.
+  List<SearchSource> _spokenSources() {
+    final said = _said;
+    if (said != null) return said;
+    final audio = AudioRepository.of(widget.repository.database);
+    if (audio != null && !_saidReading) unawaited(_readSpoken(audio));
+    return const [];
+  }
+
+  Future<void> _readSpoken(AudioRepository audio) async {
+    _saidReading = true;
+    final changes = _saidChanges;
+    final out = <SearchSource>[];
+    try {
+      for (final p in await audio.spokenOfAll()) {
+        final i = _momentIndex.putIfAbsent('${p.noteId}|${p.audioId}|${p.startMs}|${p.text}', () {
+          _moments.add(p);
+          return _moments.length - 1;
+        });
+        out.add(SearchSource(p.noteId, SearchPlace.spoken, p.text, page: i));
+      }
+    } catch (e) {
+      debugPrint('what was said could not be read: $e');
+    }
+    _saidReading = false;
+    if (_gone) return;
+    // (changed while it was read: a note may have been locked meanwhile, so it is read again)
+    if (changes != _saidChanges) return _readSpoken(audio);
+    _said = out;
+    if (!_meaning && (out.isNotEmpty || _busy)) unawaited(_search());
+  }
+
+  /// The passage a hit in what was said is in (null for any other hit).
+  SpokenPassage? _momentOf(SearchHit h) => h.place == SearchPlace.spoken && h.page >= 0 && h.page < _moments.length ? _moments[h.page] : null;
+
+  /// Opens the note of a hit: at its page, or playing the moment it was said.
+  void _openHit(String id, SearchQuery query, SearchHit hit) {
+    _remember();
+    final said = _momentOf(hit);
+    if (said != null && widget.onOpenMoment != null) {
+      widget.onOpenMoment!(id, said.audioId, said.startMs);
+    } else {
+      widget.onOpen(id, query, hit.place == SearchPlace.spoken ? -1 : hit.page);
+    }
   }
 
   SearchQuery get _query => SearchQuery(_text.text, regex: _regex, caseSensitive: _case, wholeWord: _word);
@@ -113,8 +182,12 @@ class _SearchViewState extends State<SearchView> {
   void initState() {
     super.initState();
     for (final stream in [widget.repository.changes, widget.repository.saved]) {
-      _changeSubs.add(stream.listen((_) => _sourcesStale = true));
+      _changeSubs.add(stream.listen((_) {
+        _sourcesStale = true;
+        _dropSaid();
+      }));
     }
+    if (AudioRepository.of(widget.repository.database) case final audio?) _soundSub = audio.changes.listen((_) => _dropSaid());
     _load();
   }
 
@@ -220,7 +293,8 @@ class _SearchViewState extends State<SearchView> {
       final fts = await widget.repository.text.searchFts(query.text);
       if (_gone || turn != _searchTurn) return;
       if (fts != null && fts.isNotEmpty) {
-        final ftsSources = _filter.apply(fts, _notes, _folders, tagsOfNotes: _tagsOfNotes);
+        // (what was said is not in that index: it is looked through as it is)
+        final ftsSources = _filter.apply([...fts, ..._spokenSources()], _notes, _folders, tagsOfNotes: _tagsOfNotes);
         if (ftsSources.isNotEmpty) {
           final run = RunningSearch.start(query, ftsSources);
           _running = run;
@@ -250,7 +324,7 @@ class _SearchViewState extends State<SearchView> {
       if (_gone || turn != _searchTurn || _running != run) return;
       setState(() {
         _results = r;
-        _busy = false;
+        _busy = _saidReading && r.total == 0; // (nothing written fits, and what was said is still being read: not "nothing found" yet)
       });
     } catch (e) {
       if (_gone || searchWasCancelled(e) || turn != _searchTurn || _running != run) return;
@@ -271,6 +345,7 @@ class _SearchViewState extends State<SearchView> {
     _debounce?.cancel();
     _running?.cancel();
     _text.dispose();
+    _soundSub?.cancel();
     super.dispose();
   }
 
@@ -293,6 +368,7 @@ class _SearchViewState extends State<SearchView> {
         SearchPlace.textBox => tr('Text box, page {n}', {'n': h.page + 1}),
         SearchPlace.pdfText => tr('PDF, page {n}', {'n': h.page + 1}),
         SearchPlace.handwriting => tr('Handwriting, page {n}', {'n': h.page + 1}),
+        SearchPlace.spoken => '${tr('Recording')} ${_momentOf(h)?.label ?? ''}',
       };
 
   Future<void> _remember() async {
@@ -364,6 +440,7 @@ class _SearchViewState extends State<SearchView> {
         SearchPlace.textBox => tr('Text boxes'),
         SearchPlace.pdfText => tr('PDF text'),
         SearchPlace.handwriting => tr('Handwriting'),
+        SearchPlace.spoken => tr('Recordings'),
       };
 
   String _ageLabel(SearchAge a) => switch (a) {
@@ -635,7 +712,7 @@ class _SearchViewState extends State<SearchView> {
           ])),
         ),
         Reveal(open: _showFilters, child: _filterPanel()),
-        if (r != null)
+        if (r != null && !(r.total == 0 && _saidReading))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(children: [
@@ -679,7 +756,7 @@ class _SearchViewState extends State<SearchView> {
             final meaningCards = _meaning ? _meaningCards() : const <Widget>[];
             final head = hasRecent ? 1 : 0;
             if (!_meaning && _failure == null && !_query.isEmpty && _query.problem == null) {
-              if (r == null && _busy) return _searchingNote();
+              if (_busy && (r == null || (r.total == 0 && _saidReading))) return _searchingNote();
               if (r != null && r.total == 0 && !_busy) return _noMatches();
             }
             return ListView.builder(
@@ -781,7 +858,11 @@ class _SearchViewState extends State<SearchView> {
                 InkWell(
                   onTap: () {
                     _remember();
-                    widget.onOpen(n.id, quoteQuery(_lead(p.text)), p.page ?? -1);
+                    if (p.at != null && widget.onOpenMoment != null) {
+                      widget.onOpenMoment!(n.id, p.audioId, p.at!);
+                    } else {
+                      widget.onOpen(n.id, quoteQuery(_lead(p.text)), p.page ?? -1);
+                    }
                   },
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
@@ -849,17 +930,14 @@ class _SearchViewState extends State<SearchView> {
               ? Text.verbatim('$count')
               : Row(mainAxisSize: MainAxisSize.min, children: [Text.verbatim('$count'), _noteActions.button(note)]),
           onTap: () {
-            _remember();
-            widget.onOpen(id, query, hits.first.page);
+            // (the note where it was written about, when it was: the moment otherwise)
+            _openHit(id, query, hits.where((h) => h.place != SearchPlace.spoken).firstOrNull ?? hits.first);
           },
         )),
         for (final h in hits.take(5))
           InkWell(
             key: ValueKey('search-hit-$id-${hits.indexOf(h)}'),
-            onTap: () {
-              _remember();
-              widget.onOpen(id, query, h.page);
-            },
+            onTap: () => _openHit(id, query, h),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../ai/origin.dart';
 import '../collab/nextcloud_storage.dart';
 import '../data/settings_repository.dart';
 import '../l10n/language.dart';
@@ -75,13 +76,14 @@ class NotePublisher {
         pages.add(await picturePage(scene, i, ImagePreset.web, seeThrough: false));
       }
       final title = scene.title;
+      final written = scene.hasDocument ? originCopy(scene.document, await scene.originNotes?.call()) : null;
       return PublishedPage(
         title,
         publishedFileName(title, noteId),
         Uint8List.fromList(utf8.encode(publishedPageHtml(
           title: title,
-          document: scene.hasDocument ? scene.document.text : '',
-          attributes: scene.hasDocument ? scene.document.attributes.toList() : const [],
+          document: written?.text ?? '',
+          attributes: written?.attributes.toList() ?? const [],
           pages: pages,
           language: AppLanguage.instance.code,
         ))),
@@ -92,7 +94,7 @@ class NotePublisher {
   }
 
   static bool _hasMoreThanDocument(ExportScene scene, int i) =>
-      (scene.strokes[i] ?? const []).isNotEmpty || (scene.textBoxes[i] ?? const []).isNotEmpty || (scene.highlights[i] ?? const []).isNotEmpty || (scene.images[i] ?? const []).isNotEmpty;
+      (scene.allStrokes[i] ?? const []).isNotEmpty || (scene.textBoxes[i] ?? const []).isNotEmpty || (scene.highlights[i] ?? const []).isNotEmpty || (scene.images[i] ?? const []).isNotEmpty;
 
   /// What is known of the note's published page, or null.
   Future<PublishedNote?> published(String noteId) async => PublishedNote.fromJson(await settings.get(_key(noteId)));

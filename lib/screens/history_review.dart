@@ -33,7 +33,7 @@ Rect? _boundsOf(MergeChange c) {
       return Rect.fromLTWH(n('x'), n('y'), n('w'), n('h'));
     case ElementKind.mark:
       return Rect.fromLTRB(n('l'), n('t'), n('r'), n('b'));
-    case ElementKind.note || ElementKind.field:
+    case ElementKind.note || ElementKind.field || ElementKind.look:
       return null;
   }
 }
@@ -91,6 +91,7 @@ String _itemTitle(_ReviewItem item) {
     ElementKind.image => trCount(1, '1 picture', '{n} pictures'),
     ElementKind.mark => trCount(1, '1 highlight', '{n} highlights'),
     ElementKind.field => tr('Form field'),
+    ElementKind.look => tr('Handwriting shown as text'),
     ElementKind.note => switch (c.id) { 'title' => tr('Title'), 'doc' => tr('Written text'), _ => tr('Page settings') },
   };
   final type = switch (c.type) { MergeChangeType.added => tr('Added'), MergeChangeType.removed => tr('Removed'), MergeChangeType.changed => tr('Changed') };

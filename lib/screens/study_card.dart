@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../editor/rich_text_controller.dart';
+import '../ink/pad_reading.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../markdown/markdown_view.dart';
@@ -21,6 +22,14 @@ class StudyRating {
   final bool primary;
 
   const StudyRating({required this.key, required this.label, this.hint, this.primary = false});
+}
+
+/// An answer written by hand on a card: the pad shown under the card, and what was written on it.
+class StudyWriting {
+  final Widget pad;
+  final PadAnswer answer;
+
+  const StudyWriting({required this.pad, required this.answer});
 }
 
 /// The one card of every study screen (the assistant's and the graph's decks, the spaced-repetition review): a bar of how far
@@ -58,6 +67,13 @@ class StudyCard extends StatefulWidget {
   /// answer says whether it was right; null: the card is turned over as usual.
   final bool Function(String typed)? typedCheck;
 
+  /// Set when the card is answered by hand: the pad is shown under the card (on both sides, so that what was written stands beside the
+  /// answer), and what [typedCheck] checks is what was read of it.
+  final StudyWriting? writing;
+
+  /// Something under the text of a side (true: the question); null: none.
+  final Widget? Function(bool front)? under;
+
   const StudyCard({
     super.key,
     required this.cardKey,
@@ -74,6 +90,8 @@ class StudyCard extends StatefulWidget {
     this.picture,
     this.autofocus = false,
     this.typedCheck,
+    this.writing,
+    this.under,
   });
 
   @override
@@ -102,9 +120,10 @@ class _StudyCardState extends State<StudyCard> {
   /// Checks what was typed and shows the answer.
   void _checkTyped() {
     final check = widget.typedCheck;
-    if (check == null || widget.flipped) return;
+    final writing = widget.writing;
+    if (check == null || widget.flipped || (writing != null && (writing.answer.unread || writing.answer.ink.isEmpty))) return;
     setState(() {
-      _typedText = _typed.text.trim();
+      _typedText = writing != null ? writing.answer.text.trim() : _typed.text.trim();
       _typedRight = check(_typedText);
     });
     widget.onFlip();
@@ -136,6 +155,8 @@ class _StudyCardState extends State<StudyCard> {
     if (kb.isControlPressed || kb.isMetaPressed || kb.isAltPressed) return KeyEventResult.ignored;
     final key = e.logicalKey;
     if (widget.typedCheck != null && !widget.flipped && _typedFocus.hasFocus) return KeyEventResult.ignored; // (the keys are for the field)
+    final at = widget.writing == null ? null : FocusManager.instance.primaryFocus?.context;
+    if (at != null && (at.widget is EditableText || at.findAncestorWidgetOfExactType<EditableText>() != null)) return KeyEventResult.ignored; // (the reading is being corrected)
     if (key == LogicalKeyboardKey.space) {
       if (!node.hasPrimaryFocus) return KeyEventResult.ignored; // (a focused button takes the space itself)
       widget.onFlip();
@@ -166,16 +187,18 @@ class _StudyCardState extends State<StudyCard> {
       onKeyEvent: _key,
       child: LayoutBuilder(builder: (context, box) {
         // a wide window: the card is about a page wide and as tall as a card needs, centred; a phone's screen is filled as before
+        final writing = widget.writing;
         final wide = box.maxWidth > _pageWidth + 32 && box.maxHeight.isFinite;
-        final cardHeight = wide ? (box.maxHeight * 0.5).clamp(320.0, 480.0) : null;
-        Widget card(Widget child) => wide ? SizedBox(height: cardHeight, child: child) : Expanded(child: child);
-        return Align(
+        // (with a pad under it the card keeps a height of its own and the whole scrolls: there is not room for both on a small screen)
+        final cardHeight = writing != null ? (box.maxHeight * 0.38).clamp(220.0, 420.0) : (wide ? (box.maxHeight * 0.5).clamp(320.0, 480.0) : null);
+        Widget card(Widget child) => cardHeight != null ? SizedBox(height: cardHeight, child: child) : Expanded(child: child);
+        final content = Align(
           alignment: wide ? Alignment.center : Alignment.topCenter,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: wide ? _pageWidth + 32 : double.infinity),
             child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: Column(mainAxisSize: wide || writing != null ? MainAxisSize.min : MainAxisSize.max, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           widget.header,
           const SizedBox(height: 4),
           TweenAnimationBuilder<double>(
@@ -208,6 +231,7 @@ class _StudyCardState extends State<StudyCard> {
                     front: front,
                     text: front ? widget.front : widget.back,
                     picture: widget.picture?.call(front),
+                    under: widget.under?.call(front),
                     corner: widget.corner,
                     hint: front ? 'Tap to see the answer' : null,
                   ),
@@ -216,7 +240,19 @@ class _StudyCardState extends State<StudyCard> {
             ),
           ),
           const SizedBox(height: 12),
-          if (front && widget.typedCheck != null) ...[
+          if (writing != null) ...[writing.pad, const SizedBox(height: 8)],
+          if (front && writing != null && widget.typedCheck != null && writing.answer.reader.canRead)
+            ListenableBuilder(
+              listenable: writing.answer,
+              builder: (context, _) => Row(children: [
+                Expanded(
+                    child: FilledButton(
+                        key: const ValueKey('typed-check'), onPressed: writing.answer.unread || writing.answer.ink.isEmpty ? null : _checkTyped, child: Text(tr(writing.answer.busy ? 'Reading...' : 'Check')))),
+                const SizedBox(width: 8),
+                OutlinedButton(key: const ValueKey('flashcard-flip'), onPressed: widget.onFlip, child: Text(tr('Show the answer'))),
+              ]),
+            )
+          else if (front && widget.typedCheck != null && writing == null) ...[
             TextField(
               key: const ValueKey('typed-answer'),
               controller: _typed,
@@ -301,6 +337,7 @@ class _StudyCardState extends State<StudyCard> {
             ),
           ),
         );
+        return writing == null ? content : SingleChildScrollView(child: content);
       }),
     );
   }
@@ -322,10 +359,13 @@ class CardFace extends StatelessWidget {
   /// A picture above the text, and a chip in the corner; null: none.
   final Widget? picture, corner;
 
+  /// Something under the text; null: none.
+  final Widget? under;
+
   /// A word in the other corner (that a tap turns the card); null: none.
   final String? hint;
 
-  const CardFace({super.key, required this.front, required this.text, this.picture, this.corner, this.hint});
+  const CardFace({super.key, required this.front, required this.text, this.picture, this.corner, this.hint, this.under});
 
   @override
   Widget build(BuildContext context) {
@@ -347,6 +387,7 @@ class CardFace extends StatelessWidget {
                   if (text.trim().isNotEmpty) const SizedBox(height: 12),
                 ],
                 CardFaceText(text, key: ValueKey(front ? 'flashcard-front' : 'flashcard-back'), color: on),
+                if (under case final under?) Padding(padding: const EdgeInsets.only(top: 12), child: under),
               ]),
             ),
           ),

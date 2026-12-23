@@ -90,6 +90,11 @@ interface Notation {
     /** The notes that link to the note, with a snippet around the link. */
     backlinks(id?: string | null): Promise<{ id: string; title: string; page: number | null; snippet: string }[]>;
     byTag(tag: string): Promise<{ id: string; title: string; tags: string[] }[]>;
+    /** The text of the note (the open one when no id) that the assistant or a program wrote, and where it came from. Read only. */
+    origins(id?: string | null): Promise<{ in: 'document' | 'textBox'; page: number; id?: string; text: string; from?: 'answer' | 'made' | 'agent' | 'mcp'; at?: Time; model?: string;
+      sources: ({ n: number; noteId: string; title: string; page?: number; recording?: string; ms?: number; handwriting?: boolean } | { n: number; named: false })[] }[]>;
+    /** What was made from places of the note (the open one when no id). Read only. */
+    citedPlaces(id?: string | null): Promise<{ kind: 'ai' | 'card' | 'quiz' | 'course'; keptWith?: string; page?: number; handwriting?: boolean; recording?: string; ms?: number }[]>;
   };
   folders: {
     list(): Promise<{ name: string; parent: string | null; notes: number }[]>;
@@ -121,7 +126,7 @@ interface Notation {
   };
   ink: {
     /** What the handwriting reader made of the ink (what is kept; nothing is read now). */
-    read(options?: { page?: number }): Promise<{ page: number; top: number; left: number; text?: string; latex?: string }[]>;
+    read(options?: { page?: number }): Promise<{ page: number; top: number; left: number; text?: string; latex?: string; corrected?: boolean }[]>;
     strokes(options?: { page?: number; box?: { left: number; top: number; right: number; bottom: number } }): Promise<{ points: [number, number][]; color: string; width: number }[]>;
   };
   calendar: {

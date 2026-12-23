@@ -16,7 +16,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       try {
         await _reader.saveReadings();
         final pieces = <({int page, double top, double left, String text})>[
-          for (final t in await widget.repository.text.inkTexts(widget.noteId))
+          for (final t in [...await widget.repository.text.inkTexts(widget.noteId), ...await widget.repository.text.typedLookTexts(widget.noteId)])
             if (t.text.trim().isNotEmpty) (page: t.page, top: t.bounds.top, left: t.bounds.left, text: '$handwritingMark${t.text.trim()}'),
           for (final f in await widget.repository.text.inkFormulas(widget.noteId)) (page: f.page, top: f.top, left: f.left, text: '$handwritingMark\$${f.latex.trim()}\$'),
         ]..sort((a, b) => a.page != b.page ? a.page.compareTo(b.page) : (a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left)));
@@ -71,8 +71,10 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final repo = widget.repository;
     final chat = AssistantChat(
       ai: widget.ai!,
-      index: _documentIndex,
+      // (with what was said in the recordings: the assistant reads it, reading aloud and exports do not)
+      index: () async => DocumentIndex([...(await _documentIndex()).chunks, ...await spokenChunks(repo, id)]),
       lookup: NoteLookup.of(repo, except: id),
+      scoping: widget.knowledge == null ? null : ScopeSource(repo, widget.knowledge!, ScopeItem(ScopeKind.here, id: id), save: _saveNow),
       whereAmI: () => NoteContext(title: _titleController.text.trim(), page: _visiblePage().$1, pageCount: _pageCount, selected: _currentSelectedText?.trim()),
       visualPages: _visualPages,
       pageImages: _pageImagesForAi,
@@ -83,14 +85,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       saveCards: (json) => repo.ai.put(NoteAiRow(noteId: id, kind: 'flashcards', content: json, createdAt: DateTime.now())),
       dropCards: () => repo.ai.delete(id, 'flashcards'),
       // (kept on this device, apart from the note; a locked note keeps none, its text must not lie about in the open)
-      loadChat: () async => _lockMode == LockMode.none ? await repo.settings.get('$_chatSetting$id') : null,
-      saveChat: (json) async {
-        if (json == null || _lockMode != LockMode.none) {
-          await repo.settings.remove('$_chatSetting$id');
-        } else {
-          await repo.settings.set('$_chatSetting$id', json);
-        }
-      },
+      loadChat: () async => _lockMode == LockMode.none ? await repo.locks.hidden.loadChat('$_chatSetting$id') : null,
+      saveChat: (json) => repo.locks.hidden.saveChat('$_chatSetting$id', _lockMode != LockMode.none ? null : json),
+      seal: repo.locks.hidden.seal('$_chatSetting$id'),
       agent: NoteAgent(api: _EditorAgentApi(this), more: widget.extensions == null ? null : () => extensionAgentTools(widget.extensions!), selected: () => _currentSelectedText, copies: () => [for (final c in _agentTexts()) scratchCopy(c)],
         beforeChange: (what) => _keepVersion(VersionReason.assistantBefore, what),
         afterChange: (what) => _keepVersion(VersionReason.assistant, what),
@@ -341,13 +338,18 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// The "Made" tab of the assistant: what the AI made of the note and kept with it, and what it can make.
-  Widget _generatedPanel({AddToNote? onAdd}) => GeneratedPanel(
+  Widget _generatedPanel({AddToNote? onAdd, void Function(String noteId, String audioId, int ms)? onPlay}) => GeneratedPanel(
         header: false,
         store: widget.repository.ai,
         noteAi: widget.ai == null ? null : NoteAi(widget.repository, widget.ai!),
         noteId: widget.noteId,
         changed: _generatedTick,
         onAdd: onAdd ?? _addGenerated,
+        onAddOwn: (text, target, {title}) {
+          if (onAdd != null) Navigator.pop(context); // (the assistant is over the note)
+          _addGenerated(text, target, title: title, ai: false);
+        },
+        top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated, onPlayMoment: onPlay ?? _openCitedMoment),
         onOpen: (kind) => _openNoteAi(kind),
         onEdited: () => unawaited(_adoptStamp()),
         onFlashcards: _on(Feature.flashcards) && _assistant != null
@@ -366,9 +368,28 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// Goes to [page] and lights up [quote], a few words of an answer's source, there (the assistant stays open).
-  void _showPassage(int page, String quote) {
-    _jumpToPage(page);
-    _openFind(query: quoteQuery(quote), page: page, keepPanels: true);
+  void _showPassage(int page, String quote) => unawaited(_showCitation(page, quote));
+
+  /// A source an answer drew on: here, or in another note.
+  void _openCitedSource(String noteId, int? page, {String? quote}) {
+    if (noteId == widget.noteId) {
+      unawaited(_showCitation(page, quote ?? ''));
+    } else if (widget.onOpenCited != null) {
+      widget.onOpenCited!(noteId, page, quote: quote);
+    } else {
+      widget.onOpenNote?.call(noteId);
+    }
+  }
+
+  /// Plays a cited moment of a recording of this note ([noteId] null or its own), or opens the note it is in.
+  void _openCitedMoment(String? noteId, String audioId, int ms) {
+    if (noteId == null || noteId == widget.noteId) {
+      unawaited(_playMoment(audioId, ms));
+    } else if (widget.onOpenMoment != null) {
+      widget.onOpenMoment!(noteId, audioId, ms);
+    } else {
+      widget.onOpenNote?.call(noteId);
+    }
   }
 
   void _toggleAssistant() {
@@ -394,6 +415,21 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               Navigator.pop(context);
               _showPassage(p, quote);
             },
+            onShowReading: (id, page, quote) {
+              // (a passage of another note is shown after this is closed: Edit opens that note)
+              if (id != null && id != widget.noteId) Navigator.pop(context);
+              unawaited(_showReading(id, page, quote));
+            },
+            onAnswerCards: widget.cards == null || !_on(Feature.flashcards) ? null : (r) => unawaited(_cardsFromText(r)),
+            onAnswerLink: (r) => unawaited(_linkText(r)),
+            onOpenSource: (id, page, {quote}) {
+              Navigator.pop(context);
+              _openCitedSource(id, page, quote: quote);
+            },
+            onPlayMoment: (id, audioId, ms) {
+              Navigator.pop(context);
+              _openCitedMoment(id, audioId, ms);
+            },
             onAddToNote: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
@@ -406,6 +442,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
+            }, onPlay: (noteId, audioId, ms) {
+              Navigator.pop(context);
+              _openCitedMoment(noteId, audioId, ms);
             }),
           ),
         ),
@@ -414,15 +453,17 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   }
 
   /// Text the AI made, put in the note where the person chose: a text box, the end of the written document, or after a page break so
-  /// that it has a page of its own. A note without a written document (a PDF, a canvas) takes it as a text box.
-  void _addGenerated(String text, AddTarget target, {String? title}) {
+  /// that it has a page of its own. A note without a written document (a PDF, a canvas) takes it as a text box. The text keeps where it
+  /// came from (see editor_origin.dart), unless it is not the assistant's ([ai] false).
+  void _addGenerated(String text, AddTarget target, {String? title, bool ai = true}) {
     final clean = text.trim();
     if (clean.isEmpty) return;
     if (target == AddTarget.keep) {
       unawaited(_keepWithNote(clean, title));
       return;
     }
-    if (target == AddTarget.textBox || _infinite) return _addAnswerToNote(clean);
+    final placing = ai ? _placing(clean) : null;
+    if (target == AddTarget.textBox || _infinite) return _addAnswerToNote(clean, placing: placing);
     if (_documentController.readingView) {
       _showAdded(tr('The note is shown for reading: it cannot be changed now.'));
       return;
@@ -433,32 +474,38 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         // (the page added for it and the text are one step to take back)
         _flushMeta();
         final mark = _undoStack.mark;
-        if (!await _documentPageAfterPdf()) return _addAnswerToNote(clean);
-        _appendToDocument(clean, target, title: title);
+        if (!await _documentPageAfterPdf()) return _addAnswerToNote(clean, placing: placing);
+        _appendToDocument(clean, target, title: title, placing: placing);
         _undoStack.joinSince(mark);
         final at = _documentAt;
         if (at != null) WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(at));
       }());
       return;
     }
-    _appendToDocument(clean, target, title: title);
+    _appendToDocument(clean, target, title: title, placing: placing);
   }
 
   /// Puts [text] at the end of the written document ([AddTarget.page]: after a page break), under [title] as a heading when there is one.
-  void _appendToDocument(String text, AddTarget target, {String? title}) {
+  void _appendToDocument(String text, AddTarget target, {String? title, _Placing? placing}) {
     _flushMeta();
     final now = _documentController.text;
     final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
     final pageBreak = target == AddTarget.page && now.trim().isNotEmpty ? '\\pagebreak\n\n' : '';
     final heading = title == null || title.trim().isEmpty ? '' : '## ${title.trim()}\n\n';
-    final all = '${now.trim().isEmpty ? '' : now}$gap$pageBreak$heading$text\n';
+    final body = '$heading${placing?.text ?? text}';
+    final all = '${now.trim().isEmpty ? '' : now}$gap$pageBreak$body\n';
     setState(() {
       _documentController.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length));
+      if (placing != null) {
+        _documentController.attributes.add(TextSpanAttribute(start: all.length - 1 - body.length, end: all.length - 1, type: AttributeType.origin, value: placing.id));
+        _documentController.attributesChanged();
+      }
     });
     _recordMeta();
     _scheduleSave();
     // (in a note from a PDF a document that was empty starts on a page of its own, after the PDF)
     _showAdded(target == AddTarget.page && pageBreak.isNotEmpty || !_isBlank && now.trim().isEmpty ? tr('Added on a page of its own') : tr('Added to the written document'));
+    if (placing != null) unawaited(_keepPlaced(placing, body, _documentController));
   }
 
   /// In a note from a PDF: makes sure there is a page for the written document (adds one at the end when there is none, or when the
@@ -475,7 +522,17 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// which goes with the note (also in its file) and shows in the "Made by the AI" panel.
   Future<void> _keepWithNote(String text, String? title) async {
     final kept = title == null || title.trim().isEmpty ? text : '${title.trim()}\n\n$text';
-    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now()));
+    // (an answer of the assistant cites what it named; anything else, the handwriting it takes its words from)
+    final answer = _assistant?.messages.where((m) => !m.fromUser && m.text.trim() == text).lastOrNull;
+    final cites = await citedPlacesOf(widget.repository, widget.noteId, text, sources: answer?.check?.sources ?? const []);
+    final others = {for (final c in cites) c.noteId, ...?answer?.drew}..remove(widget.noteId);
+    if (others.isEmpty) {
+      await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
+    } else {
+      // (it may say what is in another note, and has to go into the block of that one if it is locked)
+      final drawn = {...others, widget.noteId}..removeAll([for (final c in cites) c.noteId]);
+      await keepMade(widget.repository, keptKind, kept, [...cites, for (final id in drawn) CitedPlace(id)], noteId: widget.noteId);
+    }
     await _adoptStamp();
     _generatedTick.value++;
     if (!mounted) return;
@@ -493,9 +550,17 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     ..showSnackBar(SnackBar(content: Text.verbatim(message)));
 
   /// An answer of the assistant, as a text box near the top of the page on screen.
-  void _addAnswerToNote(String text) {
+  void _addAnswerToNote(String text, {_Placing? placing}) {
     final (page, scrolled) = _visiblePage();
-    _addTextBoxAt(page, Offset(_visibleLeft + 40, scrolled + 40), initialText: text);
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final body = placing?.text ?? text;
+    _addTextBoxAt(page, Offset(_visibleLeft + 40, scrolled + 40), initialText: body, id: id);
+    final box = _textBoxesPerPage[page]?.where((b) => b.id == id).firstOrNull;
+    if (placing != null && box != null) {
+      box.controller.attributes.add(TextSpanAttribute(start: 0, end: body.length, type: AttributeType.origin, value: placing.id));
+      box.controller.attributesChanged();
+      unawaited(_keepPlaced(placing, body, box.controller));
+    }
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text.verbatim(_infinite ? tr('Added to the canvas') : tr('Added to page {n}', {'n': page + 1}))));
@@ -510,6 +575,9 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   _EditorAgentApi(this._editor);
 
   @override
+  bool get writesAreAi => true;
+
+  @override
   Future<Map<String, Object?>> note() async {
     await _editor._saveNow();
     final id = _editor.widget.noteId;
@@ -517,11 +585,11 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   }
 
   @override
-  Future<void> insertText(String text) async => _editor._agentInsertAnywhere(text);
+  Future<void> insertText(String text) => _wrote(() => _editor._agentInsertAnywhere(text));
 
   @override
-  Future<int> replaceText(String find, String replacement, {bool all = false}) async =>
-      _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all));
+  Future<int> replaceText(String find, String replacement, {bool all = false}) =>
+      _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all)));
 
   @override
   Future<String> formatText(Map<String, Object?> options) async {
@@ -546,6 +614,9 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
 /// The calls of the extension API that reach past the selection: they work the same for the assistant and for the tools of extensions.
 mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   _FixedPageNoteEditorState get _editor;
+
+  /// Does a write of text, marked as the assistant's where it is ([writesAreAi]).
+  Future<T> _wrote<T>(Future<T> Function() change) => writesAreAi ? _editor._aiWrite(change) : change();
 
   @override
   NoteRepository get managedNotes => _editor.widget.repository;
@@ -574,8 +645,8 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async {
     // (a note with no written text yet has nothing to be at the start of: the text goes where text goes in it)
-    if (atStart && _editor._documentController.text.trim().isEmpty) return _editor._agentInsert(text);
-    _editor._agentEdit(() => insertNoteText(_editor._agentTexts(), text, after: after, before: before, atStart: atStart));
+    if (atStart && _editor._documentController.text.trim().isEmpty) return _wrote(() async => _editor._agentInsert(text));
+    await _wrote(() async => _editor._agentEdit(() => insertNoteText(_editor._agentTexts(), text, after: after, before: before, atStart: atStart)));
   }
 
   @override
@@ -731,7 +802,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     if (e._infinite && index != 0) throw ExtensionError('A canvas has one page.');
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     final at = page == null && x == null && y == null ? Offset(e._visibleLeft + 40, e._visiblePage().$2 + 40) : Offset(x ?? 40, y ?? 40);
-    e._agentEdit(() => e._addTextBoxAt(index, at, initialText: text, id: id, width: width ?? 260));
+    await _wrote(() async => e._agentEdit(() => e._addTextBoxAt(index, at, initialText: text, id: id, width: width ?? 260)));
     return id;
   }
 
@@ -902,8 +973,10 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   /// The page texts of the PDF of this note ([id] null: the open one, as it is shown; else as the app read it), or fails.
   Future<List<String>> _pdfPages(String? id) async {
     final e = _editor;
+    if (!(notesScope?.contains(id ?? e.widget.noteId) ?? true)) throw ExtensionError('That note is not one of the sources chosen for this conversation.');
     if (id != null && id != e.widget.noteId) {
       final pages = await e.widget.repository.text.pdfPages(id);
+      if (pages != null) onNoteGiven?.call(id);
       return pages ?? (throw ExtensionError('There is no PDF to read in that note (it is not a PDF note, it is locked, or the app has not read its text yet).'));
     }
     final pages = await e._readPdfPageTexts();

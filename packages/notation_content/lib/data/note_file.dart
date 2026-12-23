@@ -50,13 +50,19 @@ import '../core/content_text.dart';
 /// has `authors` (the names) and `by` (stroke id -> number of its name); all are left out
 /// where the author is not known.
 /// What the AI made of the note (a summary, a presentation, ...) is `ai`, a list of `kind`, `key`, `content`, `sourceHash`, `model`
-/// and `createdAt`: it travels with the note so that it need not be made again.
+/// and `createdAt`: it travels with the note so that it need not be made again. An item that rests on places of notes has `cites`, a list of
+/// `n` (note id), `p` (page from 0, left out: the whole note) and `a` (stroke ids, comma-separated, or a block id).
 /// What the handwriting reader made of the strokes is `ink`: `texts` (`key`, `page`, `text`, `l`, `t`, `r`, `b`: the text of a block of strokes
 /// and where it lies) and `reads` (`key`, `ids`, `text`, `latex`: formulas and conversions of selections). The keys name the strokes as
 /// they are, so a device that gets the note does not read it again. It is not part of what makes two note files the same note.
+/// `inkLooks` is the handwriting shown as text ("Show as text"): a list of `ids` (the strokes), `print`, `text`, `ink` (switched back to ink),
+/// `edited`, `at` (when it was chosen), `beside`, `x`, `y` (see `InkLook`). It is part of the note: the sync carries a change of it, and of two
+/// devices the later choice wins.
 /// `audio` lists the sounds kept with the note: `id`, `kind` ("recording" or "speech"), `title`, `file`, `durationMs` and `createdAt`, and for a
 /// recording that has them `marks`: the entry (`media/audio/<id>.marks.json`, `{"marks": [[element id, page, offset in ms], ...]}`) that says at which
 /// moment of the sound each stroke or text box was written, for the follow-along. A reader that does not know `marks` ignores it.
+/// Likewise `transcript`: the entry (`media/audio/<id>.transcript.json`, with a `version` of its own) with what was said, its times and
+/// the lines the person corrected.
 /// A reader must ignore fields it does not know; a change that breaks readers
 /// raises `version`.
 /// The extension new note files get, and the ones a file may have to be opened (the older `.uninote` still opens).
@@ -87,7 +93,10 @@ class AudioPart {
   /// Which moment of the sound each stroke or text box was written at (see `SoundMark`): the follow-along of a recording.
   final List<SoundMark> marks;
 
-  const AudioPart({required this.id, required this.kind, required this.title, required this.bytes, required this.durationMs, required this.createdAt, this.marks = const []});
+  /// What was said, as the app's transcript file of the recording (JSON); null when it has none. It is not looked into here.
+  final Uint8List? transcript;
+
+  const AudioPart({required this.id, required this.kind, required this.title, required this.bytes, required this.durationMs, required this.createdAt, this.marks = const [], this.transcript});
 }
 
 /// What goes into a note file: the note, and the bytes of the files it refers to
@@ -590,7 +599,12 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
       marksFile = '${file.substring(0, file.length - 4)}.marks.json';
       add(marksFile, Uint8List.fromList(utf8.encode(jsonEncode({'marks': [for (final m in a.marks) [m.elementId, m.page, m.offsetMs]]}))));
     }
-    audio.add({'id': a.id, 'kind': a.kind, 'title': a.title, 'file': file, 'durationMs': a.durationMs, 'createdAt': a.createdAt.millisecondsSinceEpoch, 'marks': ?marksFile});
+    String? transcriptFile;
+    if (a.transcript != null) {
+      transcriptFile = '${file.substring(0, file.length - 4)}.transcript.json';
+      add(transcriptFile, a.transcript!);
+    }
+    audio.add({'id': a.id, 'kind': a.kind, 'title': a.title, 'file': file, 'durationMs': a.durationMs, 'createdAt': a.createdAt.millisecondsSinceEpoch, 'marks': ?marksFile, 'transcript': ?transcriptFile});
   }
   final hasPdf = n.pdfName != null;
   if (hasPdf && parts.pdf != null) add('source.pdf', parts.pdf!, compress: false);
@@ -737,8 +751,11 @@ List<NoteFileEntry> noteFileEntries(NoteFileParts parts, {DateTime? now}) {
             'sourceHash': a.sourceHash,
             if (a.model.isNotEmpty) 'model': a.model,
             'createdAt': a.createdAt.millisecondsSinceEpoch,
+            if (a.cites.isNotEmpty) 'cites': [for (final c in a.cites) c.toJson()],
           },
       ],
+    // (how handwriting is shown, beside what was read of it; a version of the app that does not know it shows the ink)
+    if (n.inkLooks.isNotEmpty) 'inkLooks': inkLooksToJson(n.inkLooks),
     if (parts.properties.isNotEmpty) 'properties': [for (final p in ([...parts.properties]..sort((a, b) => a.key.compareTo(b.key)))) p.toJson()],
     if (!parts.ink.isEmpty)
       'ink': {
@@ -807,6 +824,14 @@ List<List<String>> _correctedReadings(Object? ink) {
   ]..sort((a, b) => a[0].compareTo(b[0]));
 }
 
+/// Of what the AI made (which each device may have made for itself, and is no change of the note), only the records of where texts of
+/// the note came from stay in [manifest] for the comparison: they belong to text in the note and have to reach the other devices.
+void _keepOrigins(Map<String, Object?> manifest) {
+  final ai = manifest.remove('ai');
+  final origins = [for (final a in ai is List ? ai : const []) if (a is Map && a['kind'] == NoteAiRow.originKind) a];
+  if (origins.isNotEmpty) manifest['origins'] = origins;
+}
+
 /// A digest of what a note file holds, the same for two files that [sameNoteContent] takes for the same (the sounds are not counted);
 /// null for anything that is not a note file.
 String? noteContentDigest(Uint8List bytes) {
@@ -821,8 +846,8 @@ String? noteContentDigest(Uint8List bytes) {
       if (name == 'manifest.json') {
         final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
           ..remove('exportedAt')
-          ..remove('ai')
           ..remove('audio');
+        _keepOrigins(m);
         // (what the reader made of the strokes is no change of the note, but what the person corrected is: it has to reach the other devices)
         final fixed = _correctedReadings(m.remove('ink'));
         if (fixed.isNotEmpty) m['inkCorrected'] = fixed;
@@ -857,8 +882,8 @@ bool sameNoteContent(Uint8List a, Uint8List b) {
     String manifest(ArchiveFile f) {
       final m = (jsonDecode(utf8.decode(f.content)) as Map).cast<String, Object?>()
         ..remove('exportedAt')
-        ..remove('ai')
         ..remove('audio');
+      _keepOrigins(m);
       final fixed = _correctedReadings(m.remove('ink'));
       if (fixed.isNotEmpty) m['inkCorrected'] = fixed;
       final note = (m['note'] as Map?)?.cast<String, Object?>();
@@ -1013,6 +1038,8 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     pdfs: table,
   );
 
+  note.inkLooks = inkLooksFromJson(m['inkLooks']);
+
   final strokesInfo = _mapOf(m['strokes']);
   final strokeBytes = fileBytes(strokesInfo['file']);
   if (strokeBytes != null) {
@@ -1139,6 +1166,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
           sourceHash: _int(a['sourceHash']) ?? 0,
           model: _str(a['model']) ?? '',
           createdAt: time(a['createdAt']) ?? DateTime.now(),
+          cites: CitedPlace.listFrom(a['cites']),
         ),
   ];
   final inkMap = m['ink'] is Map ? (m['ink'] as Map).cast<String, Object?>() : const <String, Object?>{};
@@ -1169,6 +1197,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     }
     audio.add(AudioPart(
       marks: _readMarks(fileBytes(a['marks'])),
+      transcript: fileBytes(a['transcript']),
       id: id,
       kind: _str(a['kind']) ?? 'recording',
       title: _str(a['title']) ?? '',

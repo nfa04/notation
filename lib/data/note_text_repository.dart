@@ -1,10 +1,13 @@
 import 'note_pdfs.dart';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../search/search_query.dart';
 import 'ink_read.dart';
+import 'note_data.dart' show InkLook, inkLooksFromJson;
+import 'point_codec.dart';
 import 'repo_changes.dart';
 import '../util/whole_number.dart';
 
@@ -138,6 +141,9 @@ class NoteTextRepository {
       for (final b in await txn.query('ink_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, top, left')) {
         add(SearchPlace.handwriting, b['page_index'] as int, b['text'] as String);
       }
+      for (final t in await _typedLookTexts(txn, noteId)) {
+        add(SearchPlace.handwriting, t.page, t.text);
+      }
       if (any) await batch.commit(noResult: true);
     } on DatabaseException {
       // FTS5 unavailable in this environment.
@@ -267,7 +273,46 @@ class NoteTextRepository {
       if ((b['text'] as String).isEmpty) continue;
       sources.add(SearchSource(b['note_id'] as String, SearchPlace.handwriting, b['text'] as String, page: b['page_index'] as int));
     }
+    for (final n in await _db.query('notes', columns: ['id'], where: noteId == null ? '($where) AND ink_looks IS NOT NULL' : 'id = ?', whereArgs: args)) {
+      final id = n['id'] as String;
+      for (final t in await _typedLookTexts(_db, id)) {
+        sources.add(SearchSource(id, SearchPlace.handwriting, t.text, page: t.page));
+      }
+    }
     return sources;
+  }
+
+  /// What the person typed over handwriting shown as text where it could not be kept with a block's reading (see [InkLook.edited]): it is
+  /// text of the note like a reading, beside [inkTexts]. One whose strokes are not all there any more is left out. A locked note has none.
+  Future<List<InkText>> typedLookTexts(String noteId) => _typedLookTexts(_db, noteId);
+
+  static Future<List<InkText>> _typedLookTexts(DatabaseExecutor db, String noteId) async {
+    final List<InkLook> typed;
+    try {
+      final rows = await db.query('notes', columns: ['ink_looks'], where: 'id = ? AND lock_mode = 0', whereArgs: [noteId]);
+      if (rows.isEmpty || rows.single['ink_looks'] == null) return const [];
+      typed = [for (final l in inkLooksFromJson(rows.single['ink_looks']).values) if (l.shown && l.edited && l.text.trim().isNotEmpty) l];
+    } on DatabaseException {
+      return const []; // (a database that is partly there)
+    }
+    final out = <InkText>[];
+    for (final look in typed) {
+      final found = <Map<String, Object?>>[];
+      for (var i = 0; i < look.ids.length; i += 400) {
+        final part = look.ids.skip(i).take(400).toList();
+        found.addAll(await db.query('strokes', columns: ['page_index', 'points'], where: 'note_id = ? AND uid IN (${List.filled(part.length, '?').join(',')})', whereArgs: [noteId, ...part]));
+      }
+      if (found.length != look.ids.length) continue;
+      Rect? bounds;
+      for (final r in found) {
+        for (final p in decodePoints(r['points'] as Uint8List)) {
+          final at = Rect.fromLTWH(p.dx, p.dy, 0, 0);
+          bounds = bounds == null ? at : bounds.expandToInclude(at);
+        }
+      }
+      out.add(InkText(key: 'look:${look.id}', page: found.first['page_index'] as int, text: look.text, bounds: bounds ?? Rect.zero));
+    }
+    return out;
   }
 
   /// The notes (not in the trash, not locked) that have pen strokes.

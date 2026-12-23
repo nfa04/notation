@@ -20,6 +20,8 @@ import 'sync_keys.dart';
 import 'sync_library.dart';
 import 'audio_sync.dart';
 import 'card_sync.dart';
+import '../data/picture_refs.dart';
+import '../review/mock_exam.dart' show MockExamRepository;
 import 'device_trust.dart';
 import 'blob_exchange.dart';
 
@@ -397,7 +399,7 @@ class SyncSession {
       // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
       // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
       try {
-        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, if (!lazyNotes && history != null) 'hist': 1});
+        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1, if (!lazyNotes && history != null) 'hist': 1});
       } catch (_) {
         // (a device that does not sync its notes now has answered and closed the line already)
         await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
@@ -514,20 +516,30 @@ class SyncSession {
           });
         }
       }
+      // (the pictures go with what names them: cards, the answers of quiz attempts, practice exams. An older device reads them only of
+      // cards and leaves the rest of the message alone)
+      final theyHave = {...?theirs.cardPictures};
+      Future<Map<String, Object?>> picturesFor(Iterable<String> ids) async {
+        final pictures = <String, Object?>{};
+        if (mine.cards == null) return pictures;
+        for (final id in {...ids}.difference(theyHave)) {
+          final p = await library.cards.picture(id);
+          if (p != null) pictures[id] = {'png': base64.encode(p.png), 'w': p.width, 'h': p.height};
+          theyHave.add(id);
+        }
+        return pictures;
+      }
+
       for (final k in wantSettings) {
         final v = await library.settingValue(k);
-        if (v != null) await _send({'t': 'setting', 's': v.toJson()});
+        if (v == null) continue;
+        final pictures = k.startsWith(MockExamRepository.keyPrefix) ? await picturesFor(examPictures(v.value)) : const <String, Object?>{};
+        await _send({'t': 'setting', 's': v.toJson(), if (pictures.isNotEmpty) 'pics': pictures});
       }
       if (want['cards'] is List && mine.cards != null) {
-        final theyHave = {...?theirs.cardPictures};
         for (final source in [for (final s in want['cards'] as List) if (s is String) s]) {
           final deck = await library.cards.deck(source);
-          final pictures = <String, Object?>{};
-          for (final id in CardSync.picturesOf(deck).difference(theyHave)) {
-            final p = await library.cards.picture(id);
-            if (p != null) pictures[id] = {'png': base64.encode(p.png), 'w': p.width, 'h': p.height};
-            theyHave.add(id);
-          }
+          final pictures = await picturesFor(CardSync.picturesOf(deck));
           await _send({'t': 'cards', 'src': source, 'deck': deck, 'pics': pictures});
         }
       }
@@ -538,13 +550,34 @@ class SyncSession {
       }
       if (want['learn'] is List && mine.learn != null && theirs.learn != null) {
         for (final grp in [for (final g in want['learn'] as List) if (g is String) g]) {
-          await _send({'t': 'learn', 'grp': grp, 'rows': await library.learning.rows(grp)});
+          final rows = await library.learning.rows(grp);
+          final pictures = await picturesFor([for (final r in rows) ...answerPictures(r['data'])]);
+          await _send({'t': 'learn', 'grp': grp, 'rows': rows, if (pictures.isNotEmpty) 'pics': pictures});
         }
+      }
+      // (pictures that rows both have name, and the other does not hold: no row differs, so nothing else would bring them. They go as
+      // `learn` with no rows, to a device that says it reads that; it takes only those it names itself)
+      if (devices['inkPics'] == 1 && mine.cards != null && theirs.learn != null) {
+        final lacking = await picturesFor(await referencedPictures(library.database));
+        if (lacking.isNotEmpty) await _send({'t': 'learn', 'pics': lacking});
       }
       if (want['audio'] is Map && mine.audio != null) await _giveAudio((want['audio'] as Map).cast<Object?, Object?>());
       await _send({'t': 'end'});
 
       // taking
+      // (after the rows that came with them, and only what something here names: nothing made from a note that is put away here is
+      // stored, as its rows were not taken either)
+      Future<void> takePictures(Object? pics) async {
+        if (pics is! Map || pics.isEmpty) return;
+        final wanted = await library.cards.missingPictures();
+        for (final e in pics.entries.where((e) => wanted.contains(e.key))) {
+          final p = e.value;
+          if (e.key is String && p is Map && p['png'] is String && p['w'] is int && p['h'] is int) {
+            await library.cards.applyPicture(e.key as String, base64.decode(p['png'] as String), p['w'] as int, p['h'] as int);
+          }
+        }
+      }
+
       var taken = 0;
       final expected = plan.folders.length + plan.notes.length + plan.settings.length +
           plan.graphs.length + plan.cardDecks.length + plan.masteryNotes.length + plan.learnGroups.length + plan.audioNotes.length;
@@ -579,18 +612,15 @@ class SyncSession {
           }
         } else if (t == 'cards') {
           if (m['src'] is String && m['deck'] is List) {
-            for (final e in ((m['pics'] as Map?) ?? const {}).entries) {
-              final p = e.value;
-              if (e.key is String && p is Map && p['png'] is String && p['w'] is int && p['h'] is int) {
-                await library.cards.applyPicture(e.key as String, base64.decode(p['png'] as String), p['w'] as int, p['h'] as int);
-              }
-            }
             await library.cards.applyDeck(m['src'] as String, m['deck'] as List);
+            await takePictures(m['pics']);
           }
         } else if (t == 'mastery') {
           if (m['note'] is String && m['rows'] is List) await library.mastery.applyRows(m['note'] as String, m['rows'] as List);
         } else if (t == 'learn') {
           if (m['grp'] is String && m['rows'] is List) await library.learning.applyRows(m['grp'] as String, m['rows'] as List);
+          await takePictures(m['pics']);
+          if (m['rows'] == null) continue; // (pictures alone: nothing counts as changed)
         } else if (t == 'audio') {
           if (m['note'] is String && m['meta'] is Map && !lazyNotes) await _audioIn.meta(m['note'] as String, m['meta']);
         } else if (t == 'audiofile') {
@@ -599,6 +629,7 @@ class SyncSession {
           continue;
         } else if (t == 'setting') {
           await library.applySetting(SyncSettingValue.fromJson(m['s'] as Map));
+          await takePictures(m['pics']);
         } else {
           throw _Stop(SyncEnd.failed, tr('The other device did not follow the protocol'));
         }

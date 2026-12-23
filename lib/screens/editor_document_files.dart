@@ -106,11 +106,12 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
   Future<void> _printPreview() async {
     try {
       _setLoadingPdf(true);
-      final text = _documentController.text;
+      final written = originCopy(_documentController, await originFootnotes(widget.repository, widget.noteId));
+      final text = written.text;
       final pictures = await _documentPictures();
       if (!mounted) return;
       final math = await renderMathImages(context, mathIn([text]), fontSize: DocumentSheet.fontSize);
-      final bytes = await documentPdf(_documentController, _documentPages,
+      final bytes = await documentPdf(written, _documentPages,
           fontSize: DocumentSheet.fontSize, math: math, citations: _citationsFor(text), pictures: pictures, blockPictures: await renderBlockPictures(text, width: _documentPages.textWidth));
       if (!mounted) return;
       _setLoadingPdf(false);
@@ -128,9 +129,10 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
     if (kind == 'preview') return _printPreview();
     try {
       _setLoadingPdf(true);
-      final text = _documentController.text;
+      final cites = _citationsFor(_documentController.text);
+      final written = originCopy(_documentController, await originFootnotes(widget.repository, widget.noteId));
+      final text = written.text;
       final pages = _documentPages;
-      final cites = _citationsFor(text);
       final pictures = kind == 'md' || kind == 'txt' ? const <String, Uint8List>{} : await _documentPictures();
       final blockPictures = kind == 'pdf' || kind == 'html' ? await renderBlockPictures(text, width: pages.textWidth) : const <String, BlockPicture>{};
       if (!mounted) return;
@@ -139,16 +141,16 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
       switch (kind) {
         case 'pdf':
           final math = await renderMathImages(context, mathIn([text]), fontSize: DocumentSheet.fontSize);
-          bytes = await documentPdf(_documentController, pages, fontSize: DocumentSheet.fontSize, math: math, citations: cites, pictures: pictures, blockPictures: blockPictures);
+          bytes = await documentPdf(written, pages, fontSize: DocumentSheet.fontSize, math: math, citations: cites, pictures: pictures, blockPictures: blockPictures);
         case 'docx':
-          bytes = documentDocx(text, _documentController.attributes, pages, citations: cites, pictures: pictures);
+          bytes = documentDocx(text, written.attributes, pages, citations: cites, pictures: pictures);
         case 'html':
-          bytes = utf8.encode(documentHtml(text, _documentController.attributes, title: pages.title, citations: cites, pictures: pictures, blockPictures: blockPictures));
+          bytes = utf8.encode(documentHtml(text, written.attributes, title: pages.title, citations: cites, pictures: pictures, blockPictures: blockPictures));
         case 'md':
           bytes = utf8.encode(documentMarkdown(text));
         case 'tex':
           // (a ZIP of the file and its pictures when there are any)
-          final packed = documentLatex(text, _documentController.attributes, title: pages.title, citations: cites, pictures: pictures)
+          final packed = documentLatex(text, written.attributes, title: pages.title, citations: cites, pictures: pictures)
               .pack(_safeFileName(_titleController.text));
           bytes = packed.bytes;
           extension = packed.extension;

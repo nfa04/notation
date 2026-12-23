@@ -119,6 +119,48 @@ class NavigationRequests {
     if (!_fragmentController.isClosed) _fragmentController.add(noteId);
   }
 
+  // ---- showing what an answer cites
+
+  final Map<String, ({int? page, String quote, bool correct})> _citations = {};
+  late final StreamController<String> _citationController = StreamController<String>.broadcast();
+
+  /// The ids of the notes that were asked to show a cited passage (see [showCitation]).
+  Stream<String> get citationRequests => _citationController.stream;
+
+  /// The passage note [noteId] was asked to show and has not yet, or null.
+  ({int? page, String quote, bool correct})? citationFor(String noteId) => _citations[noteId];
+
+  /// The editor of [noteId] showed it.
+  void citationDone(String noteId) => _citations.remove(noteId);
+
+  /// Asks the editor of note [noteId] to light up [quote] (a few words of it, on [page]) and, with [correct], to ask what the handwriting
+  /// there really says. Call it once the note is on screen.
+  void showCitation(String noteId, int? page, String quote, {bool correct = false}) {
+    _citations[noteId] = (page: page, quote: quote, correct: correct);
+    if (!_citationController.isClosed) _citationController.add(noteId);
+  }
+
+  // ---- playing a moment of a recording
+
+  final Map<String, ({String audioId, int ms})> _moments = {};
+  late final StreamController<String> _momentController = StreamController<String>.broadcast();
+
+  /// The ids of the notes that were asked to play a moment (see [showMoment]).
+  Stream<String> get momentRequests => _momentController.stream;
+
+  /// The moment note [noteId] was asked to play and has not yet, or null.
+  ({String audioId, int ms})? momentFor(String noteId) => _moments[noteId];
+
+  /// The editor of [noteId] played it.
+  void momentDone(String noteId) => _moments.remove(noteId);
+
+  /// Asks the editor of note [noteId] to play the recording [audioId] from [ms] (a citation of something that was said). Call it once the
+  /// note is on screen.
+  void showMoment(String noteId, String audioId, int ms) {
+    _moments[noteId] = (audioId: audioId, ms: ms);
+    if (!_momentController.isClosed) _momentController.add(noteId);
+  }
+
   // ---- offering to record a lecture
 
   final Set<String> _recordingOffers = {};
@@ -184,6 +226,8 @@ class NavigationRequests {
   void dispose() {
     _controller.close();
     _fragmentController.close();
+    _citationController.close();
+    _momentController.close();
     _offerController.close();
   }
 }

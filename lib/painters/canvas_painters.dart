@@ -108,10 +108,16 @@ class UnifiedInkPainter extends CustomPainter {
   /// Only the lines of the layers at these places in the stack; null: all.
   final Set<int>? only;
 
-  UnifiedInkPainter({required this.strokes, this.pressureSensitivity = 0.6, this.layers, this.only});
+  /// Lines that are not drawn: handwriting that is shown as text (see `pageLooks`).
+  final Set<DrawingStroke>? hidden;
+
+  UnifiedInkPainter({required this.strokes, this.pressureSensitivity = 0.6, this.layers, this.only, this.hidden});
 
   @override
-  void paint(Canvas canvas, Size size) => paintLayered(canvas, strokes, pressureSensitivity, layers, only: only);
+  void paint(Canvas canvas, Size size) {
+    final hidden = this.hidden;
+    paintLayered(canvas, hidden == null || hidden.isEmpty ? strokes : [for (final s in strokes) if (!hidden.contains(s)) s], pressureSensitivity, layers, only: only);
+  }
 
   @override
   bool shouldRepaint(covariant UnifiedInkPainter oldDelegate) => true;
@@ -528,6 +534,10 @@ class InkLayerPainter extends CustomPainter {
   /// every frame (nothing keeps what is in a RepaintBoundary as pixels with Impeller), which with many lines makes writing stutter.
   final double? pixelScale;
 
+  /// Lines that are not drawn: handwriting that is shown as text (see `pageLooks`). What is kept of the page is made again where they were
+  /// (or are back), like after a line erased (or written).
+  final Set<DrawingStroke>? hidden;
+
   /// From how many points of lines a page is shown as pixels (about thirty words of handwriting): below it the lines cost next to
   /// nothing to draw, above it every page on the screen adds to every frame - a few pages of notes took 5 ms of each on a desktop.
   static const pixelsFrom = 2000;
@@ -554,8 +564,9 @@ class InkLayerPainter extends CustomPainter {
   /// [_drawn] in the order they are drawn in (of their layers).
   late final List<DrawingStroke> _ordered;
 
-  InkLayerPainter({required this.strokes, this.skip, this.pressureSensitivity = 0.6, this.layers, this.only, this.pixelScale}) : super(repaint: pixelScale == null ? null : _pixelsReady) {
-    _drawn = [for (final s in strokes) if (!identical(s, skip)) s];
+  InkLayerPainter({required this.strokes, this.skip, this.pressureSensitivity = 0.6, this.layers, this.only, this.pixelScale, this.hidden}) : super(repaint: pixelScale == null ? null : _pixelsReady) {
+    final hidden = this.hidden;
+    _drawn = [for (final s in strokes) if (!identical(s, skip) && (hidden == null || !hidden.contains(s))) s];
     _seed = _seedOf(pressureSensitivity, layers, only);
     _ordered = layers == null || layers!.isPlain ? _drawn : layers!.ordered(_drawn, only: only);
     _chunks = _chunksOf(_ordered, _seed);

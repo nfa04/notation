@@ -62,10 +62,27 @@ extension _EditorExportShare on _FixedPageNoteEditorState {
     );
   }
 
-  Future<void> _openExportSheet() {
+  Future<void> _openExportSheet() async {
     final busy = _isLoadingPdf;
     final ext = widget.extensions?.exporters ?? const [];
+    var footnotes = false;
+    final made = _hasOriginSpans;
+    if (made) footnotes = await widget.repository.settings.get(originFootnotesSetting) == '1';
+    if (!mounted) return;
     return _showSheet(tr('Export...'), (pick) => [
+          if (made)
+            StatefulBuilder(
+              builder: (context, setTile) => SwitchListTile.adaptive(
+                key: const ValueKey('export-ai-footnotes'),
+                secondary: const Icon(Symbols.auto_awesome),
+                title: Text(tr('Say in footnotes what the assistant made')),
+                value: footnotes,
+                onChanged: (on) {
+                  setTile(() => footnotes = on);
+                  unawaited(widget.repository.settings.set(originFootnotesSetting, on ? '1' : '0'));
+                },
+              ),
+            ),
           if (_on(Feature.pdf) && !_infinite) ...[
             _sheetTile(Symbols.picture_as_pdf, tr('Export as PDF'), () => pick(_exportPdfAsked), key: const ValueKey('export-pdf-button'), enabled: !busy),
           ],

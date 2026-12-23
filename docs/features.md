@@ -420,6 +420,43 @@ is under every service's limit for one request (Dropbox 150 MB, S3 5 GB, a proxy
 OneDrive 4 MB for a simple upload, which is why a piece goes up there in a session of fragments). (`lib/devicesync/audio_sync.dart`, tombstones of kind `audio`, tests in
 `test/devicesync/audio_sync_test.dart`.)
 
+**Transcripts.** A recording made with *Record while writing* (lines or none) is written down by itself with Whisper when a speech model is installed, under
+the rule of the background reading of handwriting: the app is left alone for two minutes, no note is open, nothing is being recorded, and a phone or a tablet
+is charging (a laptop on its battery writes nothing down, a browser never does it by itself). One recording at a time, the newest first; it gives way at once
+and goes on later from the piece it got to (another model begins again). No model is downloaded for it. The switch *Transcribe recordings by itself* in the
+speech settings turns it off. A recording has *Transcribe now* (at once, whatever the rule says, also for other recordings) and its menu *Transcribe
+again*, and it shows where it stands (waiting, a percentage with a *Stop*, failed with the reason). *Stop* holds until the app starts again or
+*Transcribe now*; a failure is not tried again by itself in the same run.
+
+In the sound panel the lines stand under their recording: the one being said is lit, a press plays from it and lines can be selected. A line has the menu
+of every selection (*Ask about this*, *Explain*, *Make cards*, *Link to...*, *Copy as text*; a sheet on a phone) and *Correct*. A corrected line is marked and
+is kept beside what the model heard, so a new transcription does not overwrite it (another model may cut the sentences elsewhere, so a few words next to a
+corrected line can then stand twice). The corrected words are what is read everywhere below.
+
+**What was said, elsewhere in the app.**
+
+* **In the margin**, writing made while a recording ran has the mark *Said*: what was said from 30 seconds before to 30 seconds after it, with a button
+  that plays from there. Handwriting and text boxes on pages have it; the written document does not. It can be switched off like the other marks.
+* **Ask** reads transcripts as a source, within the chosen sources, and cites a moment as *▶ 14:32* (*▶ 14:32 (2)* for the second recording of a note). A tap
+  on the citation plays from there, also in another note. The model is given what was said in passages of up to about 45 seconds; when a recording is too
+  long for it, the passages that fit the question are chosen (an even spread for a question about all of it), it is given the room the writing leaves and at
+  least half, and *What the AI read* says how many stretches of how many were given. What rests on a moment shows in the margin as *Used in*, and stays
+  there when the recording is removed (playing it then says that it is gone).
+* **Search** finds what was said (the place *Recordings*, also by meaning) and a tap on a hit plays the moment. The transcript files are read while the search
+  screen is open (one query and one small file for each recording, at most about 8 million characters, the newest notes first); nothing is kept in the database.
+* **Made from speech**, only when asked for in a recording's menu: *Summarise this recording* (kept under *Made*, with buttons that play the moments it takes
+  most of its words from), *Make flashcards* and *Make a quiz* (each card and question cites the passage it was made from).
+* **Locked notes**: nothing said in them reaches the search, the assistant, the cards or the margin, also while the note is open; a line can only be copied
+  and corrected.
+
+A transcript is the file `media/audio/<id>.transcript.json` beside the marks (segments with their times, the language, the model, a version number and the
+corrections; no database change). It travels with note files, library backups, device sync and folder sync (the manifest field `transcripts`, apart from
+`audio`, so that older versions compare as before and ignore it); a part heard so far stays on its device, and two devices end up with the same: a whole
+hearing before a part, of two the later, the corrections of both. It goes with its recording. A locked note is never written down, open or not, and its
+transcripts are sealed with the note and wiped from the open with the sounds.
+(`lib/transcript/` with `said_around.dart` and `spoken.dart`, `lib/screens/audio_panel.dart`, `lib/margin/margin_said.dart`, `lib/ai/spoken_make.dart`,
+tests in `test/transcript/`.)
+
 ### Notes that say the same
 
 While you write or read, a small note at the bottom ("Also in *Linear algebra 3*") names other notes about the same thing as **what is on the screen
@@ -441,13 +478,73 @@ reader was unsure of some words in, or could not read; its popover shows the rea
 near words (or *keep it as read*), *Edit…*, and *Ask about this* (opens the assistant with the reading). Choosing writes the person's correction
 of the reading, the same one as the lasso's *Correct what it says*, so the search, the spell check and the personal reader's training use it.
 **Same in other notes** is the old floating echo chip, now a mark on the page at the top of the screen (same settings, *Notes that say the
-same*). **Recall** is a dot in three shades per page that has cards or quiz answers (orange: weak), with *Practise this*. The **Lens** button at
+same*). **Recall** marks each page that has cards or quiz answers, with *Practise this* (see *Studying straight from your pages*). **Used in** lists what was
+made from the block or page (see *Sources, in both directions*). The **Lens** button at
 the top of the column draws every reading as small grey text under its ink (unsure words dotted orange). The view controls (top left) have a
 Margin menu: show the margin, the lens, *Quiet margin* (only marks that need a look). Settings → *The margin* turns each kind off. Kept per
-device. Not on the infinite canvas or in the written document. Later phases add marks through `MarginRegistry`.
+device. Not on the infinite canvas. In the rail of a phone the lens button is a 44 dp round button at its top, and a row takes a finger (44 dp).
+**The written document** has the same margin beside its blocks, in the page view and in a phone's text view: a mark can be anchored to a block
+(`DocBlock`: the block's ` ^id` anchor, or a place in the text) and stands at its first line wherever the document is scrolled or edited.
+Later phases add marks through `MarginRegistry`.
+**Question marks** (off until turned on: Settings → *Pen and fingers* → *A "?" written beside something asks about it*). A "?" written by hand
+beside something, apart from other writing (the "?" that ends a sentence is not one), becomes a *?* mark; the ink stays. A tap opens the assistant
+with what is beside it quoted: the nearest handwriting, text box, block of the written document or paragraph of the PDF; without an assistant or
+without a reading of the handwriting it says what is missing. Nothing is stored: the marks are found in the strokes (`lib/ink/question_mark.dart`),
+so they go when the ink is erased or undone and show on every device that has it, with no model installed. A "?" drawn while *typing* the written
+document with a pen is taken by the pen gestures or the system's handwriting as before: it leaves no ink, so it is no mark.
 A correction carries the time it was made (`ink_text.corrected_at`, `ca` in the note file): of two corrections of the same strokes on two
 devices the later wins, and any correction beats a machine reading. In a live session a guest's correction goes to the host (`inkfix`), which
 keeps it and passes it on with its readings. (`lib/margin/`, `lib/screens/editor_margin.dart`, `lib/screens/margin_settings.dart`.)
+
+### Studying straight from your pages
+
+**Recall on the page.** The *Recall* mark says how well a page is remembered (the mean over its cards and quiz answers, as everywhere else: see
+[mastery.md](mastery.md)): a ring when weak (also orange), half filled when fair, filled when strong. *Recall band on the page edge* (Settings → *The margin*, off
+until turned on) adds a faint line at the left of each page for the **weakest** single thing on it: short wide dashes when weak, long dashes when
+fair, unbroken when strong, with the percentage for a screen reader. *Quiet margin* keeps only the weak ones.
+
+**Cards worth making.** In a **lecture note** (one written while its sound was recorded), and after *Make cards* was used, the margin offers for
+example "4 definitions and 2 formulas look worth a card" (the *Cards to make* mark). Leaving a lecture note says the same, with *Show*; leaving
+does not wait for it. The blocks are what the reader already read, or what was typed (text boxes, the written document): `term: what it means`
+(not times, addresses, ratios, headings that end in a colon, or notes to yourself such as *Homework:* or *Room:*) and formulas set on their own
+with a left side (not `x = 3`, not arithmetic, not a formula inside a sentence). No model is started for it. *Choose cards* lists them all ticked;
+take single ones out, then *Make cards*: handwriting becomes a picture card of your own ink (the term, or the left side of the formula, asks; the
+ink answers), typed text a question and answer card, each linked to its page. Nothing is made without that tap. Blocks that have a card already
+are not offered; what was put away or taken out is not offered again (kept per device, as hashes). *Pages* → *Cards from definitions and
+formulas...* lists them in any note, also the put-away ones. A locked note is offered nothing.
+
+**Practise this page** (the *Recall* mark, and the *Pages* menu) goes through the cards of the page that are due, then asks the saved quiz
+questions about it in the quiz screen (answers count for what you know and wrong ones become cards as their quiz says; the round is not listed
+under a quiz's earlier attempts). Cards and questions about the note as a whole count for each of its pages. With neither, it says so. Not on
+the infinite canvas. (`lib/review/card_worthy.dart`, `lib/margin/margin_cards.dart`, `lib/screens/editor_card_offer.dart`,
+`lib/screens/practise_page.dart`.)
+
+### Show as text
+
+*Show as text* keeps the handwriting and draws its reading instead: typeset in the box the ink takes, in the ink's colour, formulas typeset as
+formulas. It is in the lasso's selection menu (the sheet on a phone), in the margin's reading popover, and is the default in the convert dialog
+(*Add text box* and *Replace drawing* stay). It never happens by itself. Whole blocks of writing get one look each; a selection that cuts a block
+gets one look of its own.
+
+- **A tap** shows the ink for a few seconds, with *Show ink* (ink again, for good) and *Edit text*. Editing is a correction of the reading (the one
+  the margin makes), not a text box. For a selection that is not a whole block the typed words are kept with the look and are found by the search,
+  Ask, read aloud and the Markdown export from there.
+- **A change falls back to ink.** A stroke erased, added to the block or close beside it, resized or made thicker: the ink is drawn again, the
+  margin says *Changed since* (with *Show as text* and *Keep the ink*), and the block is read again. Moving the whole block is no change. Undo
+  brings the text back.
+- **The pen** writes over shown text as anywhere (which changes the block, so the ink comes back); a short tap writes no dot there. **The lasso**
+  takes the hidden ink, and what is selected is drawn as ink while it is selected. **The eraser** takes nothing of hidden ink on its first pass: it
+  shows the ink, and erases from the next pass.
+- **Everywhere a page is shown** it has the text and not the ink: PDF and print (the text once: nothing invisible is put under it; elsewhere the
+  ink keeps its invisible text), PNG, OpenRaster and SVG (the text goes into an SVG as a picture of it), web publishing, the small pictures of the
+  notes and of pages, presenting, history previews and study pages. The ink is shown where the lines are what is looked at (history coloured by
+  author or version, and writing that a comparison marks as changed; replay; the zoom writing box; onion skin), and where there is no app on screen
+  to set the text in (a preview or export made without one; the PDF has the text there too).
+- **The written document's page** takes a tap on shown text like any page; a tap beside it is the document's.
+- **History.** Restoring a version makes its looks choices of now, so another device's later choice does not undo the restore.
+- **Kept** in the note file (`inkLooks`, named by stroke ids) and in `notes.ink_looks`, so it goes with device sync, backups, history, copies,
+  locked notes (sealed) and live sessions. Of two devices the later choice wins, *Show ink* included; strokes are never changed by it. An older
+  version of the app shows the ink. (`lib/ink/ink_looks.dart`, `lib/screens/editor_ink_looks.dart`, `lib/widgets/shown_ink_text.dart`.)
 
 ### Facts that disagree
 
@@ -1102,6 +1199,53 @@ cut into passages once, each with a vector (`note_chunks`), made again only when
 assistant, and the answer names the notes and pages (tap to open). Without the sentence model the words alone find the passages.
 `lib/ai/note_knowledge.dart`.
 
+### Sources, in both directions
+
+**From an answer to the note.** A cited passage of handwriting outlines the writing where it lies for two seconds (also in another note); other text is
+lit up by the find. A long press on the citation, or the button beside it, shows *What the AI read*: the writing beside its reading, with *Edit*
+(the same correction as in the margin). Words selected in an answer have the actions every selection has.
+
+**What it looks in.** Chips under the panel's tabs name the sources: *This note*, other notes, courses, folders or *All notes*, each switched on or
+off, `+` adds one. The choice is kept with the conversation and limits what the provider is sent; a locked note never contributes. With only
+*This note* on, the note's assistant works as before (its tools may still search the other notes); with anything else it is the assistant of the
+notes. An earlier answer that drew on a source that is off now is not given along. A course has *Ask this course*. (`lib/ai/chat_scope.dart`)
+
+While the sources are a choice (not *This note* alone and not *All notes*), the assistant's tools read, list and file only the chosen notes and
+those it makes. Tools that could name other notes are not offered then: the lists of tasks, reminders, calendar events and study plans (their
+titles carry note titles), and the tools of extensions (which run code of their own and may have kept text of any note). Adding a task, an event or
+a reminder still works. (`lib/ai/scoped_api.dart`: the one place that decides; a new call is refused until it is written down there.)
+
+**Made from several sources.** In the *Made* tab, with other sources chosen, a summary or a study guide can be made from them. It is kept with the
+course when the sources are one course, else with the open note, and lists the notes it drew on. A kept answer of the assistant that drew on
+another note is kept the same way.
+
+Such an item may say what is in any of its notes, so it is locked with any of them: locking a source, or the note it is kept with, takes it into
+that note's encrypted block and out of the database. It comes back once none of its notes is locked and put away; with several locked, all have to
+be opened. Taking the lock off the note that holds it while another of its notes is still locked would delete it, so the app asks first and
+cancels unless told otherwise; opening the other note first keeps it. A lock taken off on another device asks nobody: where only the block
+here has such an item, the block is kept as a locked note of its own, and opening it brings the item back. Deleting the note that holds it
+for good deletes it. It travels by device
+sync and backup (not in a single note's file), and is deleted when the note it is kept with is deleted for good. A device that had it
+before a lock reached it by sync puts it away, with the note's cards and quizzes, as described below. (`learning_items` groups `mc:<folder>` and
+`mn:<note>`, `lib/data/locked_study.dart`)
+
+**What other places say of a locked note.** A question and answer of the assistant that drew on a note (in another note's conversation, a course's
+or the one about all notes) are taken out of the conversation when that note is put away: a line says that something is hidden, without naming
+the note, and they are not given to the AI as history. They come back in their place when the note is open, also when the conversation has grown
+since; an answer that drew on several locked notes needs all of them open. Text the person added to another note stays (the record of where it
+came from loses the page, strokes and words of the locked one). Conversations stay on their device and the note's block travels, so these are not
+put in the block: they are kept in the settings, encrypted with a key of this device that is in the system's keystore (`lib/data/hidden_text.dart`).
+The same is done with cards, quizzes and made items where there is no key of the note to write its block with: a lock that comes from another
+device, or what an earlier version left in the open (at the next start). This is protected by the keystore, not by the passphrase. Without a
+keystore nothing is moved. A backup restored on another device cannot bring hidden messages back. Deleting the locked note for good leaves them
+hidden, and the line then says they cannot be shown. Not found: an answer that says something of the note without having been recorded as drawing on it (a follow-up such as "make that
+shorter", a conversation kept by an early version without that record), and what a published or shared deck has already given to others.
+
+**From the note to what was made.** Kept answers, summaries, study guides, cards and quiz questions write down where they rest (`cited_places`: note,
+page, stroke ids). The margin's **Used in** mark beside that place lists them and opens one. These rows are part of the made item: they are in note
+files (for what a note file holds), decks, backups and device sync, are removed with it, and are purged with a locked note. (`lib/data/cited_places_repository.dart`,
+`lib/ai/cite_places.dart`, `lib/margin/margin_used.dart`)
+
 ## The assistant as an agent
 
 The *Ask / Agent* switch in the assistant's panel lets it work on the open note: format it (headings, lists, bold, colours, alignment...), replace and add text, change the title,
@@ -1113,6 +1257,9 @@ as it comes (*Allow*, *Allow for this chat*, *Don't allow*); each change is a st
 On Linux, macOS and Windows, *Settings > Extensions > Connect an AI agent* lets a program such as Claude Code find, read and write your notes, folders, tags and tasks
 through the Model Context Protocol. It is off until you turn it on, listens on this computer only and needs a token you give the agent; locked notes are never available to it,
 it cannot delete anything for good, and every change to a note keeps a version before and after. A note that is open is changed through its editor. *Read only* keeps it from writing.
+Extensions (with *read all notes*) and agents over MCP can also look, read only, at your handwriting as it was read, with your corrections
+marked; at which text the assistant or a program wrote and from which notes; and at what was made from a note. Nothing comes from a locked
+note, and a locked note, or one somebody shared with you, is not named as a source. `lib/ai/provenance.dart`.
 `docs/mcp.md`, `lib/mcp/`.
 
 ## What the AI makes of a note is kept
@@ -1137,6 +1284,28 @@ page or in the written document at all, but kept in the same store as the summar
 in the panel, where it can be read, copied, put in the note later or removed. A note without a written document (a PDF, a canvas) takes
 the other choices as a text box. `lib/screens/add_to_note.dart`,
 `lib/screens/generated_panel.dart`.
+
+## AI text keeps where it came from
+
+Text put into a note by *Add to the note* (the written document, a text box, a page of its own), by the agent or by a program over MCP keeps a
+span that names a record of what it was made from. The span stays through editing, splitting and joining blocks, undo, cut, copy and paste
+within the note, saving, history, live sessions, sync and note files; what is typed before or after it is the person's. Small fixes of the
+agent (a word, a typo) are not marked.
+
+The margin shows an **AI** mark beside it (margin menu and Settings → *The margin* turn it off). It names the sources, and the small numbers
+in the text lead to the cited place. When a cited place has changed, the mark says *Out of date* and offers *Make again*, which replaces only
+that stretch, as one step to take back, and asks first if the person had changed it. *Make it mine* takes the mark off (undo puts it back);
+it is offered in particular when more than half of the text was changed. Whether a place changed is looked at when
+the note is opened, and some seconds after a note it drew on was saved, once nothing is being written.
+
+**Exports** print nothing of this. The export sheet of a note with such text has *Say in footnotes what the assistant made* (off unless
+chosen): PDF, Word, web page, Markdown, LaTeX, plain text and publishing then carry footnotes. Pictures, SVG and layered files cannot. A locked
+note, or a note somebody else shared, is never named. Locking a note also takes what other records kept of its places.
+
+**Limits.** A live session carries the span but not the record, so a guest sees the mark without sources. A version of the app from before this
+keeps the text, and drops the span when it saves or imports the note; its links in the text do nothing. An infinite canvas has no margin.
+Copying only a part that runs across the edge of a span does not mark the copy. (`lib/ai/origin.dart`, `lib/editor/origin_spans.dart`,
+`lib/margin/margin_ai.dart`, `lib/screens/editor_origin.dart`)
 
 ## Calendar: events, tasks on a calendar, kept events
 
@@ -1163,6 +1332,12 @@ view, the graph library and the Learning hub's *Maps* tab) starts an empty one t
 with the AI switched off. The edits are kept apart from the graph that was made and survive *Generate again*; one whose node or topic is
 no longer there (a rewritten note, another model) is not lost but listed as *N edits no longer fit*, to attach elsewhere, keep as a node
 of your own or discard. The notes and their facts are never changed.
+
+**Back to the notes.** A chosen topic (in the list of topics, or its node) lists the places it cites: the note, the page and the facts from
+there. *Show in note* (there and on a single fact) opens the note and outlines the handwriting that says it for two seconds. The facts are
+in the model's own words, so the writing is picked by the words they share with what was read from it (from that page to the next one that has facts of the note);
+where no handwriting shares enough, as with typed text and PDFs, the note just opens at the page. In a graph of notes the places are the
+notes themselves. (`citedSpotsOf`, `inkSaying`)
 
 ## Selecting several notes
 
@@ -1329,6 +1504,18 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   renamed, retaken (a new exam; the old result stays), its questions changed (a handed-in exam is left as it was and a new one started) and deleted,
   which also takes away the cards that existed only for it.
   `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
+* **Practise by hand**: written answers and gaps of a quiz, the answers of a practice exam and flashcards in the review can be written on a
+  pad instead of typed (*Type it* / *Write it*; typing is the default, and for flashcards the choice is remembered for each deck on this
+  device). The pad is a strip with the pen as on a page (predicted ink, pressure, a resting palm does not write, the eraser end and side
+  button rub out) with its own eraser, undo and clear; fingers write on it while no pen has been seen, as the pen settings say, and it
+  never scrolls the screen behind it. When the pen rests, the writing is read by the handwriting reader, and a line that is nothing but maths by the formula
+  reader as well. What was read stands under the pad and can be corrected; that text is what gets marked, the button waits while a reading
+  is under way, and writing that was not read is never marked wrong. Without the handwriting model you compare your writing with the answer
+  and mark yourself. A picture of the writing is kept with the answer (in a quiz attempt or a practice exam), and the card of a question you
+  got wrong shows it under its answer. Those pictures are synced, backed up and sealed with a locked note like the pictures of cards, are
+  removed when nothing shows them any more, and are not given away with a shared deck. An older version of the app ignores them; one
+  that changes a practice exam drops the pictures it named.
+  `lib/widgets/writing_pad.dart`, `lib/ink/pad_reading.dart`, `lib/screens/written_answer.dart`, `lib/data/picture_refs.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.

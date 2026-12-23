@@ -10,8 +10,10 @@ import '../ai/cloze.dart';
 import '../ai/flashcards.dart';
 import '../ai/fsrs.dart';
 import '../ai/spaced_repetition.dart';
+import 'cited_places_repository.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';
+import 'picture_refs.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
 import '../review/study_plan.dart';
@@ -202,8 +204,8 @@ class CardRepository {
       };
 
   /// Keeps [cards] for review, due now. A card of [source] with the same question is not added again (its schedule is kept).
-  /// The answer is how many were new.
-  Future<int> addAll(String source, Iterable<Flashcard> cards, {DateTime? now}) async {
+  /// The answer is how many were new. A new card of a note cites the page it is from, with the strokes [anchor] when it was made from some.
+  Future<int> addAll(String source, Iterable<Flashcard> cards, {DateTime? now, String anchor = ''}) async {
     final at = (now ?? DateTime.now()).millisecondsSinceEpoch;
     var added = 0;
     await _db.transaction((txn) async {
@@ -215,12 +217,18 @@ class CardRepository {
         );
         if (n > 0) {
           added++;
+          // (a source that is not a note - the graph, an imported deck - cites nothing)
+          await txn.rawInsert('INSERT OR IGNORE INTO cited_places (made_kind, made_id, note_id, page, anchor) SELECT ?, ?, id, ?, ? FROM notes WHERE id = ? AND lock_mode = 0',
+              [CitedPlacesRepository.card, idOf(source, c.identity), c.page ?? -1, anchor, source]);
           // (made again after it was deleted: no longer deleted for the other devices)
           await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['card', idOf(source, c.identity)]);
         }
       }
     });
-    if (added > 0) _changed();
+    if (added > 0) {
+      CitedPlacesRepository.announce(_db);
+      _changed();
+    }
     return added;
   }
 
@@ -418,11 +426,28 @@ class CardRepository {
   }
 
   /// Keeps the picture [png] ([width] x [height] pixels) of a card; the answer is its id (the same picture is kept once).
-  Future<String> putPicture(Uint8List png, {required int width, required int height}) async {
-    final id = sha1.convert(png).toString();
-    await _db.insert('card_pictures', {'id': id, ...await BlobColumn.cardPicture.pack(ContentStore.shared, png), 'width': width, 'height': height},
+  Future<String> putPicture(Uint8List png, {required int width, required int height}) => putPictureIn(_db, png, width: width, height: height);
+
+  /// [putPicture] into [db], for what has no repository of the cards.
+  static Future<String> putPictureIn(DatabaseExecutor db, Uint8List png, {required int width, required int height}) async {
+    final id = pictureId(png);
+    await db.insert('card_pictures', {'id': id, ...await BlobColumn.cardPicture.pack(ContentStore.shared, png), 'width': width, 'height': height},
         conflictAlgorithm: ConflictAlgorithm.ignore);
     return id;
+  }
+
+  /// The id the picture [png] is kept under.
+  static String pictureId(Uint8List png) => sha1.convert(png).toString();
+
+  /// Says that the card [id] was last got wrong with the writing in the picture [picture]; nothing when there is no such card.
+  Future<void> setInkPicture(String id, String picture) async {
+    final card = (await byIds([id]))[id];
+    if (card == null || card.card.media?[inkMediaKey] == picture) return;
+    final before = card.card.media;
+    // (`rev` goes up so that the card with the writing wins on the other devices, as with [editCard])
+    final media = {...?before, inkMediaKey: picture, 'rev': _revOf(card) + 1};
+    await _db.update('review_cards', {'media': jsonEncode(media)}, where: 'id = ?', whereArgs: [id]);
+    _changed();
   }
 
   final _pictures = <String, Uint8List?>{};
@@ -442,23 +467,24 @@ class CardRepository {
   /// Takes away the pictures nothing shows any more (see [_prunePictures]).
   Future<void> prunePictures() => _prunePictures();
 
-  /// Takes away the pictures no card shows any more, nor a question that a practice exam keeps to make its card again.
+  /// Takes away the pictures nothing names any more (see `picture_refs.dart`).
   Future<void> _prunePictures() async {
-    final pruned = await _prunePicturesRows(_db);
-    for (final sha in pruned.shas) {
-      await BlobColumn.release(_db, ContentStore.shared, sha);
-    }
-    for (final id in pruned.pictures) {
+    for (final id in await prunePicturesIn(_db)) {
       _pictures.remove(id);
     }
   }
 
-  Future<({List<String> shas, List<String> pictures})> _prunePicturesRows(DatabaseExecutor db) async {
-    final used = <String>{
-      for (final r in await db.query('review_cards', columns: ['media'], where: 'kind = ?', whereArgs: [CardKind.region]))
-        if (_media(r['media'])?['picture'] case final String id) id,
-      ...await _examPictures(db),
-    };
+  /// [prunePictures] of [db], for what has no repository of the cards; the answer is the ids of those taken away.
+  static Future<List<String>> prunePicturesIn(Database db) async {
+    final pruned = await _prunePicturesRows(db);
+    for (final sha in pruned.shas) {
+      await BlobColumn.release(db, ContentStore.shared, sha);
+    }
+    return pruned.pictures;
+  }
+
+  static Future<({List<String> shas, List<String> pictures})> _prunePicturesRows(DatabaseExecutor db) async {
+    final used = await referencedPictures(db);
     final shas = <String>[];
     final pictures = <String>[];
     for (final r in await db.query('card_pictures', columns: ['id'])) {
@@ -471,26 +497,6 @@ class CardRepository {
       }
     }
     return (shas: shas, pictures: pictures);
-  }
-
-  /// The pictures of the questions the practice exams keep (see `MockExam.inline`).
-  Future<Set<String>> _examPictures([DatabaseExecutor? within]) async {
-    final db = within ?? _db;
-    final out = <String>{};
-    for (final r in await db.query('settings', columns: ['value'], where: 'substr(key, 1, 10) = ?', whereArgs: ['mock_exam:'])) {
-      try {
-        final exam = jsonDecode(r['value'] as String);
-        final questions = exam is Map ? exam['q'] : null;
-        if (questions is! Map) continue;
-        for (final q in questions.values) {
-          final media = q is Map ? q['m'] : null;
-          if (media is Map && media['picture'] is String) out.add(media['picture'] as String);
-        }
-      } on FormatException {
-        // (a broken line holds nothing)
-      }
-    }
-    return out;
   }
 
   /// The cards of [source] that cover parts of [picture], by the cover each asks for (the picture cards with no cover are left out).

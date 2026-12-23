@@ -58,6 +58,9 @@ class MockExam {
   final Set<String> flagged;
   final Map<String, Mark> marks;
 
+  /// The answers written by hand (by card id): the picture of the writing (see `CardRepository.putPicture`).
+  final Map<String, String> pictures;
+
   /// The cards that were made for this exam (the pages of a past paper, questions the assistant wrote): the ones answered right are
   /// taken away again when it is marked, so that only the mistakes stay as cards.
   final Set<String> made;
@@ -77,6 +80,7 @@ class MockExam {
     this.startedAt,
     this.finishedAt,
     this.answers = const {},
+    this.pictures = const {},
     this.flagged = const {},
     this.marks = const {},
     this.made = const {},
@@ -98,7 +102,7 @@ class MockExam {
   /// The share of the points earned (0 to 1) once all are marked; null before.
   double? get score => marked ? cardIds.fold<double>(0, (s, id) => s + marks[id]!.share) / cardIds.length : null;
 
-  MockExam copyWith({String? title, bool? named, int? minutes, List<String>? cardIds, DateTime? startedAt, DateTime? finishedAt, Map<String, String>? answers, Set<String>? flagged, Map<String, Mark>? marks, Set<String>? made, Map<String, ExamQuestion>? inline}) => MockExam(
+  MockExam copyWith({String? title, bool? named, int? minutes, List<String>? cardIds, DateTime? startedAt, DateTime? finishedAt, Map<String, String>? answers, Set<String>? flagged, Map<String, Mark>? marks, Set<String>? made, Map<String, ExamQuestion>? inline, Map<String, String>? pictures}) => MockExam(
         id: id,
         courseId: courseId,
         title: title ?? this.title,
@@ -108,6 +112,7 @@ class MockExam {
         startedAt: startedAt ?? this.startedAt,
         finishedAt: finishedAt ?? this.finishedAt,
         answers: answers ?? this.answers,
+        pictures: pictures ?? this.pictures,
         flagged: flagged ?? this.flagged,
         marks: marks ?? this.marks,
         made: made ?? this.made,
@@ -123,6 +128,7 @@ class MockExam {
         'start': ?startedAt?.millisecondsSinceEpoch,
         'end': ?finishedAt?.millisecondsSinceEpoch,
         if (answers.isNotEmpty) 'answers': answers,
+        if (pictures.isNotEmpty) 'pics': pictures,
         if (flagged.isNotEmpty) 'flags': flagged.toList(),
         if (marks.isNotEmpty) 'marks': {for (final e in marks.entries) e.key: e.value.name},
         if (made.isNotEmpty) 'made': made.toList(),
@@ -143,6 +149,11 @@ class MockExam {
       finishedAt: time(j['end']),
       answers: {for (final e in ((j['answers'] as Map?) ?? const {}).entries) if (e.key is String && e.value is String) e.key as String: e.value as String},
       flagged: {for (final f in (j['flags'] as List?) ?? const []) if (f is String) f},
+      pictures: {
+        if (j['pics'] case final Map pics)
+          for (final e in pics.entries)
+            if (e.key is String && e.value is String) e.key as String: e.value as String,
+      },
       made: {for (final m in (j['made'] as List?) ?? const []) if (m is String) m},
       named: j['named'] == true,
       inline: {
@@ -307,6 +318,7 @@ Future<MockExam?> composeExam(
       inline: inline,
       answers: {for (final e in from.answers.entries) if (ids.contains(e.key)) e.key: e.value},
       flagged: {for (final f in from.flagged) if (ids.contains(f)) f},
+      pictures: {for (final e in from.pictures.entries) if (ids.contains(e.key)) e.key: e.value},
     );
   } else {
     exam = MockExam(id: LearningRepository.newId(), courseId: course, title: title, named: from?.named ?? false, minutes: minutes, cardIds: ids, made: made, inline: inline, startedAt: now);

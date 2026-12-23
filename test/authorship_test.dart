@@ -239,7 +239,15 @@ void main() {
         nid = await r.createNote();
       });
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(nid), noteId: nid, repository: r, authorship: authorship)));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      // (opening takes several steps of real IO, more on a slow machine than any fixed wait: the page is waited for, then what is read after it)
+      for (var i = 0; i < 100 && find.byKey(const ValueKey('page-0')).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
 
       // a drawing

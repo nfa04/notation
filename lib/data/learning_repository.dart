@@ -6,6 +6,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../devicesync/hlc.dart';
 import '../review/mastery_repository.dart' show MasteryEntry;
 import '../util/whole_number.dart';
+import 'cited_places_repository.dart';
+import 'note_data.dart';
 
 /// One piece of study content the person made or changed: a deck, a quiz, one of its questions or attempts, or an edit of a graph (table
 /// `learning_items`). Each row is merged on its own between devices (see `LearningSync`).
@@ -70,6 +72,9 @@ class LearningRepository {
 
   LearningRepository(this._db);
 
+  /// The database the content is in, for the pictures its rows name (see `picture_refs.dart`).
+  Database get database => _db;
+
   /// The group of the decks.
   static const decksGroup = 'decks';
 
@@ -92,7 +97,38 @@ class LearningRepository {
     if (grp.length <= 2 || grp.length > 102) return const {};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
+    if (isMade(grp)) return const {'made'};
     return const {};
+  }
+
+  /// The group of what was made from several notes of the course of a folder: `mc:<folderId>`.
+  static const courseMadePrefix = 'mc:';
+
+  /// The group of what was made from several notes and is kept with one note: `mn:<noteId>`. It is not a `note_ai` row, because it has to
+  /// go into the encrypted block of any of its notes that is locked, not only of the note it is kept with (see `LockedStudy`).
+  static const noteMadePrefix = 'mn:';
+
+  /// Whether [grp] is a group of what was made from several notes.
+  static bool isMade(String grp) => grp.startsWith(courseMadePrefix) || grp.startsWith(noteMadePrefix);
+
+  /// Writes down what the row [id] cites, as its content [data] says it: a question has its note, page and strokes (`anchor`); a made item
+  /// of a course lists them under `cites`. Called for every row written, also one that came from another device.
+  static Future<void> cite(Database db, DatabaseExecutor on, String id, String grp, String kind, Object? data, {bool removed = false}) async {
+    final madeKind = _madeKind(grp, kind);
+    if (madeKind != null) await CitedPlacesRepository(db).put(madeKind, id, removed ? const [] : _placesOf(kind, data), within: on);
+  }
+
+  /// The kind of made item a row of [kind] in [grp] is in `cited_places`; null: it cites nothing.
+  static String? _madeKind(String grp, String kind) {
+    if (kind == 'question' && grp.startsWith('q:')) return CitedPlacesRepository.quiz;
+    return kind == 'made' && isMade(grp) ? CitedPlacesRepository.course : null;
+  }
+
+  static List<CitedPlace> _placesOf(String kind, Object? data) {
+    if (data is! Map) return const [];
+    if (kind != 'question') return CitedPlace.listFrom(data['cites']);
+    final note = data['noteId'], page = data['page'], anchor = data['anchor'];
+    return note is String && note.isNotEmpty ? [CitedPlace(note, page: page is num && page >= 0 ? page.toInt() : null, anchor: anchor is String ? anchor : '')] : const [];
   }
 
   /// The longest id, deck id and content (in bytes of the text it is kept as) a row may have.
@@ -194,22 +230,39 @@ class LearningRepository {
     return out;
   }
 
-  /// Writes a row with the version [hlc] the caller chose, only when there is no row [id] yet (not even a removed one): for rows made from
-  /// content that other devices have too (an import), with ids and versions derived from it, so that every device makes the same row and a
-  /// later edit or removal wins over it. True when it was written. Throws as [put] does.
-  Future<bool> insertIfAbsent(String grp, String kind, Map<String, Object?> data, {required String id, required int hlc}) async {
-    if (!kindsOf(grp).contains(kind)) throw ArgumentError('$kind does not belong to $grp');
-    if (id.isEmpty || id.length > maxId) throw ArgumentError.value(id, 'id');
-    final text = encodeData(data);
-    if (text == null) throw ArgumentError('the content cannot be kept');
-    var written = false;
+  /// Writes several rows of [grp] in one transaction and one batch, so that a quiz is never there in part and costs the same few steps of the database however many questions it has.
+  /// Without [hlc] the ids must be new ones. With it the rows have the version the caller chose and one that is there already, also removed, is left as it is: for rows made from content that
+  /// other devices have too (an import), with ids and versions derived from it, so that every device makes the same row and a later edit or removal wins over it. Throws as [put] does.
+  Future<void> insertAll(String grp, List<({String id, String kind, Map<String, Object?> data})> rows, {int? hlc}) async {
+    final texts = <String>[];
+    for (final r in rows) {
+      if (!kindsOf(grp).contains(r.kind)) throw ArgumentError('${r.kind} does not belong to $grp');
+      if (r.id.isEmpty || r.id.length > maxId) throw ArgumentError.value(r.id, 'id');
+      texts.add(encodeData(r.data) ?? (throw ArgumentError('the content cannot be kept')));
+    }
+    if (rows.isEmpty) return;
+    var written = false, cited = false;
     await _db.transaction((txn) async {
-      if ((await txn.query('learning_items', columns: ['id'], where: 'id = ?', whereArgs: [id])).isNotEmpty) return;
-      await txn.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 0});
-      written = true;
+      final there = hlc == null
+          ? const <Object?>{}
+          : {for (final r in await txn.query('learning_items', columns: ['id'], where: 'id IN (${List.filled(rows.length, '?').join(', ')})', whereArgs: [for (final r in rows) r.id])) r['id']};
+      final batch = txn.batch();
+      for (final (i, r) in rows.indexed) {
+        if (there.contains(r.id)) continue;
+        final version = hlc ?? Hlc.tick(null);
+        batch.insert('learning_items', {'id': r.id, 'grp': grp, 'kind': r.kind, 'data': texts[i], 'hlc': version, 'updated_at': Hlc.ms(version), 'removed': 0});
+        written = true;
+        final madeKind = _madeKind(grp, r.kind);
+        if (madeKind == null) continue;
+        for (final p in _placesOf(r.kind, r.data)) {
+          CitedPlacesRepository.add(batch, madeKind, r.id, p);
+          cited = true;
+        }
+      }
+      await batch.commit(noResult: true);
     });
     if (written) announce(_db, {grp});
-    return written;
+    if (cited) CitedPlacesRepository.announce(_db);
   }
 
   /// Changes some keys of the content of the row [id] (a null value removes the key); the keys that are not named stay, also the ones this
@@ -237,19 +290,32 @@ class LearningRepository {
 
   Future<void> _remove(String where, List<Object?> args) async {
     final groups = <String>{};
+    var cited = false;
     await _db.transaction((txn) async {
+      final batch = txn.batch();
       for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: '$where AND removed = 0', whereArgs: args)) {
-        await _write(txn, r['id'] as String, r['grp'] as String, r['kind'] as String, '{}', wholeNumber(r['hlc']), true);
-        groups.add(r['grp'] as String);
+        final id = r['id'] as String, grp = r['grp'] as String, kind = r['kind'] as String;
+        final hlc = Hlc.tick(wholeNumber(r['hlc']));
+        batch.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
+        // (a row written over another is not a delete for the triggers: what it cited is taken away here)
+        final madeKind = _madeKind(grp, kind);
+        if (madeKind != null) {
+          batch.delete('cited_places', where: 'made_kind = ? AND made_id = ?', whereArgs: [madeKind, id]);
+          cited = true;
+        }
+        groups.add(grp);
       }
+      await batch.commit(noResult: true);
     });
     announce(_db, groups);
+    if (cited) CitedPlacesRepository.announce(_db);
   }
 
   Future<LearningItem> _write(Transaction txn, String id, String grp, String kind, String text, int? previous, bool removed) async {
     final hlc = Hlc.tick(previous);
     final row = <String, Object?>{'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': removed ? 1 : 0};
     await txn.insert('learning_items', row, conflictAlgorithm: ConflictAlgorithm.replace);
+    await cite(_db, txn, id, grp, kind, decodeData(text), removed: removed);
     return LearningItem.fromRow(row);
   }
 

@@ -1,3 +1,4 @@
+import '../ink/ink_looks.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
@@ -950,7 +951,7 @@ class _VersionViewState extends State<_VersionView> {
           ElementKind.box => trCount(n, '1 text box', '{n} text boxes'),
           ElementKind.image => trCount(n, '1 picture', '{n} pictures'),
           ElementKind.mark => trCount(n, '1 highlight', '{n} highlights'),
-          ElementKind.note || ElementKind.field => '',
+          ElementKind.note || ElementKind.field || ElementKind.look => '',
         };
     return ' [${[for (final e in counts.entries) name(e.key, e.value)].where((t) => t.isNotEmpty).join(', ')}]';
   }

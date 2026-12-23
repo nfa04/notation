@@ -4,12 +4,16 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../data/card_repository.dart';
 import '../graph/study.dart' as study;
+import '../data/settings_repository.dart';
+import '../ink/pad_reading.dart';
+import '../ink/pad_strokes.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/mastery_repository.dart';
 import '../review/quiz.dart';
 import 'graph_study.dart' show recordQuizAnswer;
 import 'quiz_editor.dart';
+import 'written_answer.dart';
 
 /// Marks a written answer with a model: the score, whether it is right and what was missing; null: the model said no score.
 typedef QuizMarker = Future<study.Grade?> Function(String question, String expected, String answer);
@@ -41,8 +45,15 @@ class QuizRunnerScreen extends StatefulWidget {
   final bool startAtOnce;
   final VoidCallback? onFinished;
 
+  /// What reads answers written on the pad; null: the readers of the app.
+  final PadReader? reader;
+
+  /// The ids of the questions whose wrong answers make no card although [Quiz.wrongToCards] of the quiz shown says so (questions taken
+  /// together from several quizzes).
+  final Set<String> noCards;
+
   const QuizRunnerScreen(
-      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished});
+      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished, this.reader, this.noCards = const {}});
 
   @override
   State<QuizRunnerScreen> createState() => _QuizRunnerScreenState();
@@ -72,6 +83,45 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
   study.Grade? _grade;
   String? _error;
 
+  // ---- answers written by hand
+  /// Whether answers are written on a pad rather than typed.
+  var _write = false;
+
+  /// The pads by question id (one for a written answer, one for each gap), the questions whose answer was given on them and waits to be
+  /// marked, and the pictures of the marked ones.
+  final _pads = <String, List<PadAnswer>>{};
+  final _wrote = <String>{};
+  final _shots = <String, PadPicture>{};
+  late final PadReader _reader = widget.reader ?? padReaderOf(context);
+  late final SettingsRepository _settings = SettingsRepository(widget.quizzes.store.database);
+
+  /// Whether [q] is (or was) answered on a pad.
+  bool _writing(QuizItem q) => (q.type == QuizType.free || q.type == QuizType.cloze) && (_phase == _Phase.marking ? _wrote.contains(q.id) : _write);
+
+  List<PadAnswer> _padsOf(QuizItem q) => _pads.putIfAbsent(q.id, () => [for (var i = 0; i < (q.type == QuizType.cloze ? clozeBlanks(q.prompt).length : 1); i++) PadAnswer(_reader)]);
+
+  void _dropPads() {
+    final old = [for (final list in _pads.values) ...list];
+    _pads.clear();
+    _wrote.clear();
+    _shots.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final p in old) {
+        p.dispose();
+      }
+    });
+  }
+
+  /// The answer of [q] as the person sees it: typed, or read of the writing.
+  String _given(QuizItem q) => _writing(q) ? textOfAnswers(_padsOf(q)) : _fields.first.text.trim();
+
+  /// [build] with whether the writing of [q] is still being read, again whenever that changes.
+  Widget _whenRead(QuizItem q, Widget Function(List<PadAnswer> pads, bool reading) build) {
+    if (!_writing(q)) return build(const [], false);
+    final pads = _padsOf(q);
+    return ListenableBuilder(listenable: Listenable.merge(pads), builder: (context, _) => build(pads, pads.any((p) => p.busy)));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -82,6 +132,9 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
   void dispose() {
     for (final f in _fields) {
       f.dispose();
+    }
+    for (final p in _pads.values.expand((l) => l)) {
+      p.dispose();
     }
     super.dispose();
   }
@@ -114,6 +167,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
     _answers.clear();
     _pending.clear();
     _typed.clear();
+    _dropPads();
     _phase = _Phase.asking;
     _open(_run.first);
   }
@@ -143,7 +197,9 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
 
   /// Takes the mark of a question: kept for the attempt, and as evidence and a card where it names a note.
   Future<void> _mark(QuizItem q, bool right, {int? score, String answer = ''}) async {
-    final a = QuizAnswer(questionId: q.id, correct: right, score: score, answer: answer);
+    final shot = _writing(q) ? await pictureOfAnswers(context, _padsOf(q)) : null;
+    if (shot != null) _shots[q.id] = shot;
+    final a = QuizAnswer(questionId: q.id, correct: right, score: score, answer: answer, picture: shot == null || widget.unsaved != null ? null : CardRepository.pictureId(shot.png));
     _answers[q.id] = a;
     final noteId = q.noteId;
     if (noteId == null || !widget.noteTitles.containsKey(noteId)) return;
@@ -158,9 +214,10 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
       await recordQuizAnswer(
         study.QuizQuestion(question, expected, fact: study.StudyFact('', expected, noteId: noteId, page: q.page)),
         study.Grade(a.score, right, ''),
-        cards: _quiz!.quiz.wrongToCards ? widget.cards : null,
+        cards: _quiz!.quiz.wrongToCards && !widget.noCards.contains(q.id) ? widget.cards : null,
         mastery: widget.mastery,
         now: widget.clock?.call(),
+        ink: shot,
       );
     } catch (e) {
       debugPrint('keeping what a quiz answer showed failed: $e'); // (the quiz goes on without it)
@@ -194,16 +251,17 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
   Future<void> _marked(QuizItem q, bool right, {int? score}) async {
     if (_busy) return;
     setState(() => _busy = true);
-    await _mark(q, right, score: score, answer: _fields.first.text.trim());
+    await _mark(q, right, score: score, answer: _given(q));
     if (!mounted) return;
     setState(() => _busy = false);
     if (_phase == _Phase.marking) await _advance();
   }
 
   Future<void> _askModel(QuizItem q) async {
-    final answer = _fields.first.text.trim();
+    final answer = _given(q);
     if (answer.isEmpty) {
-      setState(() => _error = tr('Write your answer first.'));
+      final unread = _writing(q) && _padsOf(q).any((p) => p.ink.isNotEmpty);
+      setState(() => _error = unread ? tr('Your writing could not be read. Type what it says, or mark yourself.') : tr('Write your answer first.'));
       return;
     }
     setState(() {
@@ -252,6 +310,11 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
       _phase = _Phase.done;
       _busy = false;
     });
+    if (widget.unsaved == null) {
+      for (final shot in _shots.values) {
+        await CardRepository.putPictureIn(widget.quizzes.store.database, shot.png, width: shot.width, height: shot.height);
+      }
+    }
     if (widget.unsaved == null) await widget.quizzes.addAttempt(widget.quizId, QuizAttempt(at: widget.clock?.call() ?? DateTime.now(), answers: [for (final q in _run) ?_answers[q.id]]));
     await _load();
     if (mounted) widget.onFinished?.call();
@@ -310,8 +373,19 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
     final scheme = Theme.of(context).colorScheme;
     final marking = _phase == _Phase.marking;
     final answer = _answers[q.id];
+    final position = _quiet(context, marking ? tr('Mark your written answers ({n} left)', {'n': _pending.length}) : tr('Question {n} of {total}', {'n': _at + 1, 'total': _run.length}), key: const ValueKey('quiz-position'));
     return QuizPage(children: [
-      _quiet(context, marking ? tr('Mark your written answers ({n} left)', {'n': _pending.length}) : tr('Question {n} of {total}', {'n': _at + 1, 'total': _run.length}), key: const ValueKey('quiz-position')),
+      if (!marking && (q.type == QuizType.free || q.type == QuizType.cloze))
+        // (a Wrap: on a phone, and with large text, the switch goes under the line instead of squeezing it)
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+          position,
+          TypeWriteSwitch(write: _write, onChanged: _revealed || _busy ? null : (v) => setState(() {
+                    _write = v;
+                    _error = null;
+                  })),
+        ])
+      else
+        position,
       const SizedBox(height: 8),
       KeyedSubtree(key: ValueKey('quiz-prompt-${q.id}'), child: QuizText(q.type == QuizType.cloze ? clozeQuestion(q.prompt) : q.prompt)),
       const SizedBox(height: 16),
@@ -434,28 +508,99 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
         child: Align(alignment: AlignmentDirectional.centerStart, child: FilledButton(key: const ValueKey('quiz-check'), onPressed: onPressed, child: const Text('Check'))),
       );
 
+  /// On to the next question with this one still to be marked (answers shown at the end).
+  void _later(QuizItem q) {
+    if (_writing(q)) {
+      _wrote.add(q.id);
+    } else {
+      _typed[q.id] = _fields.first.text.trim();
+    }
+    _pending.add(q);
+    _advance();
+  }
+
+  Widget _next(QuizItem q) => Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: _whenRead(q, (pads, reading) => FilledButton(key: const ValueKey('quiz-next'), onPressed: reading ? null : () => _later(q), child: Text(reading ? 'Reading...' : (_at + 1 >= _run.length ? 'Finish' : 'Next')))),
+      );
+
+  Widget _show(QuizItem q) => _whenRead(q, (pads, reading) => FilledButton(key: const ValueKey('quiz-show'), onPressed: _busy || reading ? null : () => setState(() => _revealed = true), child: Text(reading ? 'Reading...' : 'Show answer')));
+
+  Widget _selfMark(QuizItem q, {Widget? also}) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.icon(key: const ValueKey('quiz-self-right'), onPressed: _busy ? null : () => _marked(q, true), icon: const Icon(Symbols.check, size: 18), label: const Text('I was right')),
+          OutlinedButton.icon(key: const ValueKey('quiz-self-wrong'), onPressed: _busy ? null : () => _marked(q, false), icon: const Icon(Symbols.close, size: 18), label: const Text('I was wrong')),
+          ?also,
+        ]),
+      );
+
+  /// (after a model marked it in the marking at the end, the verdict is read first)
+  Widget _nextMarking() => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Align(alignment: AlignmentDirectional.centerEnd, child: FilledButton(key: const ValueKey('quiz-next'), onPressed: _advance, child: Text(_pending.length <= 1 ? 'Finish' : 'Next'))),
+      );
+
+  Widget _pad(QuizItem q, PadAnswer pad, int i, {required bool small, required String label}) => WrittenAnswer(
+        key: ValueKey('written-${q.id}-$i'),
+        answer: pad,
+        writable: !_revealed && !_busy,
+        editable: !_revealed && !_busy,
+        small: small,
+        settings: _settings,
+        label: label,
+      );
+
   List<Widget> _cloze(BuildContext context, QuizItem q) {
+    final writing = _writing(q), marking = _phase == _Phase.marking;
     void check() {
+      if (writing) {
+        final pads = _padsOf(q);
+        if (pads.any((p) => p.unread)) return; // (nothing that was not read is marked)
+        final said = [for (final p in pads) p.text.trim()];
+        _answered(q, clozeRight(q.prompt, said), said.join(', '));
+        return;
+      }
       final typed = [for (final f in _fields) f.text];
       _answered(q, clozeRight(q.prompt, typed), typed.join(', '));
     }
 
+    final gaps = _fields.length;
     return [
-      for (final (i, f) in _fields.indexed)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: TextField(
-            key: ValueKey('quiz-blank-$i'),
-            controller: f,
-            enabled: !_revealed && !_busy,
-            decoration: InputDecoration(labelText: _fields.length > 1 ? tr('Blank {n}', {'n': i + 1}) : tr('Your answer'), border: const OutlineInputBorder()),
-            onSubmitted: (_) {
-              if (i == _fields.length - 1) check();
-            },
+      if (writing)
+        for (final (i, pad) in _padsOf(q).indexed) ...[
+          if (gaps > 1) Padding(padding: const EdgeInsets.only(bottom: 4), child: _quiet(context, tr('Blank {n}', {'n': i + 1}))),
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: _pad(q, pad, i, small: true, label: tr('Writing pad for blank {n}', {'n': i + 1}))),
+        ]
+      else
+        for (final (i, f) in _fields.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: TextField(
+              key: ValueKey('quiz-blank-$i'),
+              controller: f,
+              enabled: !_revealed && !_busy,
+              decoration: InputDecoration(labelText: gaps > 1 ? tr('Blank {n}', {'n': i + 1}) : tr('Your answer'), border: const OutlineInputBorder()),
+              onSubmitted: (_) {
+                if (i == gaps - 1) check();
+              },
+            ),
           ),
-        ),
-      if (!_revealed) _check(_busy ? null : check),
+      if (!_revealed && !writing) _check(_busy ? null : check),
+      if (!_revealed && writing)
+        _whenRead(q, (pads, reading) {
+          final unread = pads.any((p) => p.unread);
+          // (without a reader, or where it could not read, the person compares and marks)
+          final self = !_reader.canRead || pads.any((p) => p.failed);
+          if (!_reader.canRead) return _atEnd ? _next(q) : Align(alignment: AlignmentDirectional.centerStart, child: _show(q));
+          return Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton(key: const ValueKey('quiz-check'), onPressed: _busy || unread ? null : check, child: Text(reading ? 'Reading...' : 'Check')),
+            if (self) _atEnd ? _next(q) : _show(q),
+          ]);
+        }),
       if (_revealed) Padding(padding: const EdgeInsets.only(top: 8), child: KeyedSubtree(key: const ValueKey('quiz-solution'), child: QuizText(clozeSolution(q.prompt)))),
+      if (_revealed && writing && _answers[q.id] == null) _selfMark(q),
+      if (marking && _answers[q.id] != null) _nextMarking(),
     ];
   }
 
@@ -463,42 +608,35 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
     final marking = _phase == _Phase.marking;
     final answer = _answers[q.id];
     final scheme = Theme.of(context).colorScheme;
-    final model = widget.marker == null
+    final writing = _writing(q);
+    final model = widget.marker == null || (writing && !_reader.canRead)
         ? null
-        : OutlinedButton.icon(
-            key: const ValueKey('quiz-ai'),
-            onPressed: _busy ? null : () => _askModel(q),
-            icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : const Icon(Symbols.auto_awesome, size: 18),
-            label: const Text('Check with AI'),
+        : _whenRead(
+            q,
+            (pads, reading) => OutlinedButton.icon(
+              key: const ValueKey('quiz-ai'),
+              onPressed: _busy || reading ? null : () => _askModel(q),
+              icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2)) : const Icon(Symbols.auto_awesome, size: 18),
+              label: const Text('Check with AI'),
+            ),
           );
     return [
-      TextField(
-        key: const ValueKey('quiz-answer'),
-        controller: _fields.first,
-        enabled: !_revealed && !_busy,
-        minLines: 2,
-        maxLines: 8,
-        decoration: InputDecoration(hintText: tr('Your answer'), border: const OutlineInputBorder()),
-      ),
+      if (writing)
+        _pad(q, _padsOf(q).first, 0, small: false, label: tr('Writing pad: write your answer with a pen or a finger'))
+      else
+        TextField(
+          key: const ValueKey('quiz-answer'),
+          controller: _fields.first,
+          enabled: !_revealed && !_busy,
+          minLines: 2,
+          maxLines: 8,
+          decoration: InputDecoration(hintText: tr('Your answer'), border: const OutlineInputBorder()),
+        ),
       const SizedBox(height: 8),
       if (!_revealed && _atEnd)
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: FilledButton(
-            key: const ValueKey('quiz-next'),
-            onPressed: () {
-              _typed[q.id] = _fields.first.text.trim();
-              _pending.add(q);
-              _advance();
-            },
-            child: Text(_at + 1 >= _run.length ? 'Finish' : 'Next'),
-          ),
-        )
+        _next(q)
       else if (!_revealed)
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton(key: const ValueKey('quiz-show'), onPressed: _busy ? null : () => setState(() => _revealed = true), child: const Text('Show answer')),
-          ?model,
-        ])
+        Wrap(spacing: 8, runSpacing: 8, children: [_show(q), ?model])
       else ...[
         Text('Expected answer', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
         KeyedSubtree(key: const ValueKey('quiz-expected'), child: QuizText(q.answer)),
@@ -507,23 +645,8 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
           Text.verbatim(tr('Score {n} of 10', {'n': _grade!.score}), key: const ValueKey('quiz-grade'), style: Theme.of(context).textTheme.titleSmall),
           if (_grade!.feedback.isNotEmpty) Text.verbatim(_grade!.feedback),
         ],
-        if (answer != null)
-          _verdict(context, answer.correct)
-        else
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              FilledButton.icon(key: const ValueKey('quiz-self-right'), onPressed: _busy ? null : () => _marked(q, true), icon: const Icon(Symbols.check, size: 18), label: const Text('I was right')),
-              OutlinedButton.icon(key: const ValueKey('quiz-self-wrong'), onPressed: _busy ? null : () => _marked(q, false), icon: const Icon(Symbols.close, size: 18), label: const Text('I was wrong')),
-              ?model,
-            ]),
-          ),
-        // (after a model marked it in the marking at the end, the verdict is read first)
-        if (marking && answer != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Align(alignment: AlignmentDirectional.centerEnd, child: FilledButton(key: const ValueKey('quiz-next'), onPressed: _advance, child: Text(_pending.length <= 1 ? 'Finish' : 'Next'))),
-          ),
+        if (answer != null) _verdict(context, answer.correct) else _selfMark(q, also: model),
+        if (marking && answer != null) _nextMarking(),
       ],
     ];
   }

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
-import '../search/search_query.dart' show SearchQuery;
+import '../search/search_query.dart' show InkText, SearchQuery;
+import '../transcript/spoken.dart' show spokenMark;
 import 'document_index.dart' show cosineOf, searchTerms;
 
 /// What starts a line that was read out of handwriting (or a formula in it) by the app, in the text the model is given: that reading
@@ -20,12 +21,16 @@ class KnownMark {
 
   /// The note it is in ('' for the open note).
   final String noteId;
-  const KnownMark(this.mark, {this.title = '', this.page, this.noteId = ''});
 
-  Map<String, Object?> toJson() => {'m': mark, if (title.isNotEmpty) 't': title, if (page != null) 'p': page, if (noteId.isNotEmpty) 'n': noteId};
+  /// For something that was said: the recording and the moment (in ms) it is played from.
+  final String audioId;
+  final int? at;
+  const KnownMark(this.mark, {this.title = '', this.page, this.noteId = '', this.audioId = '', this.at});
+
+  Map<String, Object?> toJson() => {'m': mark, if (title.isNotEmpty) 't': title, if (page != null) 'p': page, if (noteId.isNotEmpty) 'n': noteId, if (audioId.isNotEmpty) 'a': audioId, if (at != null) 's': at};
 
   static KnownMark fromJson(Map<Object?, Object?> j) =>
-      KnownMark('${j['m']}', title: '${j['t'] ?? ''}', page: (j['p'] as num?)?.toInt(), noteId: '${j['n'] ?? ''}');
+      KnownMark('${j['m']}', title: '${j['t'] ?? ''}', page: (j['p'] as num?)?.toInt(), noteId: '${j['n'] ?? ''}', audioId: '${j['a'] ?? ''}', at: (j['s'] as num?)?.toInt());
 }
 
 /// A source the answer names, and whether the passage it names says what the answer says there.
@@ -202,7 +207,7 @@ List<KnownMark> _resolve(String text, List<KnownMark> known) {
   if (titled.isNotEmpty) {
     final hit = titled.where((k) => k.page != null && pages.contains(k.page)).toList();
     if (hit.isNotEmpty) return hit;
-    final title = titled.where((k) => k.page == null).toList();
+    final title = titled.where((k) => k.page == null && k.at == null).toList();
     if (title.isNotEmpty && pages.isEmpty) return title;
     return const [];
   }
@@ -227,7 +232,7 @@ List<KnownMark> _resolve(String text, List<KnownMark> known) {
 /// Whether [text] looks like the name of a source, so that one that matches nothing given is told to the person ("[Page 40]").
 bool _looksLikeCitation(String text, List<KnownMark> known) {
   final t = text.trim();
-  if (_pageWord.hasMatch(t)) return true;
+  if (_pageWord.hasMatch(t) || t.startsWith(spokenMark.trim())) return true;
   final c = _norm(t);
   if (known.any((k) => k.title.isNotEmpty && c.contains(_norm(k.title)))) return true;
   return known.isNotEmpty && RegExp(r'^[^\d]{2,60}\s*[-,]\s*(?:page|p\.?|seite|s\.)\s*\d+$', caseSensitive: false).hasMatch(t);
@@ -428,6 +433,41 @@ AnswerCheck checkAnswer(String answer, String given, List<KnownMark> known, {Set
 
 /// The search that finds [quote] (a few words of a passage) where it is written, whatever lies between its words.
 SearchQuery quoteQuery(String quote) => SearchQuery(quote.trim().split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+'), regex: true);
+
+/// The block of handwriting that [quote] was read from, on [page] (null: any page); null when it is not in handwriting.
+InkText? citedInk(Iterable<InkText> rows, int? page, String quote) {
+  if (quote.trim().isEmpty) return null;
+  final query = quoteQuery(quote);
+  for (final r in rows) {
+    if ((page == null || r.page == page) && query.find(r.text, limit: 1).isNotEmpty) return r;
+  }
+  return null;
+}
+
+/// The block of handwriting in [rows] that says one of [statements] (sentences a model wrote from the note, so in other words than the
+/// note's), or null. It needs two words in common, and half of the words of the shorter of the two. Looked in are [page] to [through]
+/// (null: to the end; what a fact was taken from is known by the first page of the stretch that was read, which may run over several). The
+/// most words in common win, then the page nearest to [page].
+InkText? inkSaying(Iterable<InkText> rows, int? page, Iterable<String> statements, {int? through}) {
+  final claims = [for (final s in statements) searchTerms(s).toSet()];
+  InkText? best;
+  var bestAway = 0, bestShared = 0;
+  for (final r in rows) {
+    final away = page == null ? 0 : r.page - page;
+    if (away < 0 || (through != null && r.page > through)) continue;
+    final terms = searchTerms(r.text).toSet();
+    for (final claim in claims) {
+      final shared = terms.where(claim.contains).length;
+      if (shared < 2 || shared * 2 < (terms.length < claim.length ? terms.length : claim.length)) continue;
+      if (best == null || shared > bestShared || (shared == bestShared && away < bestAway)) {
+        best = r;
+        bestAway = away;
+        bestShared = shared;
+      }
+    }
+  }
+  return best;
+}
 
 const _words = {
   'en': {'the', 'and', 'of', 'to', 'in', 'is', 'are', 'was', 'were', 'that', 'with', 'for', 'as', 'by', 'on', 'which', 'from', 'this', 'their', 'they', 'had', 'has', 'be', 'or', 'it', 'its', 'not', 'at', 'an', 'while'},

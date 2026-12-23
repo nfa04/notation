@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'first_win_screen.dart';
 import '../util/user_message.dart';
 import '../app_services.dart';
@@ -10,12 +11,14 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_onnxruntime/flutter_onnxruntime.dart' show OrtProvider;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../speech/speech_to_text.dart';
+import '../transcript/recording_transcription.dart' show transcribeRecordingsSetting;
 import '../mcp/mcp_service.dart';
 import '../l10n/language.dart';
 import '../l10n/dates.dart';
 import '../l10n/text.dart';
 
 import '../data/note_repository.dart';
+import '../data/settings_repository.dart';
 import '../ink/glm_ocr_service.dart' show GlmQuality, GlmWeights;
 import '../ink/handwriting_service.dart';
 import '../export/pdf_ink_text.dart' show pdfInkTextSetting;
@@ -383,7 +386,7 @@ class SettingsScreen extends StatelessWidget {
                     'it is loaded only while it works. It needs a fair amount of memory while it does.',
               ),]),
             if (embeddings != null) _EmbeddingSettings(service: embeddings!),
-            if (speech != null && _tool(Feature.audio)) _SpeechSettings(service: speech!),
+            if (speech != null && _tool(Feature.audio)) _SpeechSettings(service: speech!, settings: repository?.settings),
             if (_otherModels().isNotEmpty)
               ExpansionTile(
                 key: const ValueKey('other-models'),
@@ -502,7 +505,7 @@ class SettingsScreen extends StatelessWidget {
         if (handwriting != null && !_tool(Feature.handwriting)) _HandwritingSettings(service: handwriting!, repository: repository, features: features),
         if (math != null && !_tool(Feature.checkMaths)) _MathSettings(service: math!),
         if (ocr != null && !(_tool(Feature.images) || _tool(Feature.handwriting))) _OcrSettings(service: ocr!),
-        if (speech != null && !_tool(Feature.audio)) _SpeechSettings(service: speech!),
+        if (speech != null && !_tool(Feature.audio)) _SpeechSettings(service: speech!, settings: repository?.settings),
       ];
 
   /// The models that are downloaded files (the sizes of the summary model count with the provider that has them).
@@ -719,7 +722,10 @@ class _EmbeddingSettings extends StatelessWidget {
 class _SpeechSettings extends StatelessWidget {
   final SpeechToText service;
 
-  const _SpeechSettings({required this.service});
+  /// Where "transcribe recordings by itself" is kept; null hides the switch.
+  final SettingsRepository? settings;
+
+  const _SpeechSettings({required this.service, this.settings});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -749,6 +755,7 @@ class _SpeechSettings extends StatelessWidget {
           const SizedBox(height: 6),
           Text(service.spec.description, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
           ]),
+          if (settings != null && !kIsWeb) _TranscribeRecordings(settings: settings!),
           const SizedBox(height: 12),
           Row(children: [
             const Text('Language spoken'),
@@ -767,6 +774,42 @@ class _SpeechSettings extends StatelessWidget {
             ),
           ]),
         ]),
+      );
+}
+
+/// Whether lecture recordings are written down by themselves (see `RecordingTranscription`).
+class _TranscribeRecordings extends StatefulWidget {
+  final SettingsRepository settings;
+  const _TranscribeRecordings({required this.settings});
+
+  @override
+  State<_TranscribeRecordings> createState() => _TranscribeRecordingsState();
+}
+
+class _TranscribeRecordingsState extends State<_TranscribeRecordings> {
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settings.get(transcribeRecordingsSetting).then((v) {
+      if (mounted) setState(() => _on = v != '0');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile.adaptive(
+        key: const ValueKey('transcribe-recordings'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Transcribe recordings by itself'),
+        subtitle: const Text('Recordings made while writing are written down when the app is left alone and no note is open; a phone or tablet only while charging.'),
+        value: _on ?? true,
+        onChanged: _on == null
+            ? null
+            : (v) {
+                setState(() => _on = v);
+                unawaited(widget.settings.set(transcribeRecordingsSetting, v ? '1' : '0'));
+              },
       );
 }
 

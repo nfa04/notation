@@ -119,7 +119,8 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
             child: Image.file(File(m.path), fit: BoxFit.fill, errorBuilder: (_, _, _) => const SizedBox.shrink()),
           ),
         Positioned.fill(child: CustomPaint(painter: HighlightsPainter(highlights: _highlightsPerPage[index] ?? const [], behindText: true))),
-        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: InkLayerPainter(strokes: _strokesPerPage[index] ?? const [], layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, pixelScale: _inkPixelScale), isComplex: true))),
+        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: InkLayerPainter(strokes: _strokesPerPage[index] ?? const [], layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6, pixelScale: _inkPixelScale, hidden: _inkHidden(index)), isComplex: true))),
+        for (final p in _looksOf(index).shown) placedLookText(p),
         for (final box in _textBoxesPerPage[index] ?? const <TextBoxWidgetModel>[])
           Positioned(
             left: box.position.dx,

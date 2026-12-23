@@ -8,11 +8,13 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/editor/origin_spans.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -77,6 +79,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added to the written document'), findsOneWidget);
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\nGreece had city-states.\n');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
+  });
+
+  testWidgets('what is added keeps a span and a record of where it came from, over the save', (tester) async {
+    await open(tester);
+    await openAssistant(tester);
+    await ask(tester);
+    await tester.tap(find.byKey(const ValueKey('assistant-add-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add-target-document')));
+    await tester.pumpAndSettle();
+    await savedDocument(tester);
+    await letRead(tester, 1000); // (the record is written after the save, in steps that each need real time and a pump)
+    await tester.runAsync(() async {
+      final n = (await repo.loadNote(id))!;
+      final run = originRuns(n.documentText, n.documentSpans).single;
+      expect(n.documentText.substring(run.start, run.end), 'Greece had city-states.');
+      expect((await repo.ai.of(id, kind: NoteAiRow.originKind)).single.key, run.id);
+    });
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('"a page of its own" is a page break and then the text; on an empty note there is no page to break from', (tester) async {
@@ -89,6 +111,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added on a page of its own'), findsOneWidget);
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\n\\pagebreak\n\nGreece had city-states.\n');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('on a note with no written text yet, the page target just writes the text', (tester) async {
@@ -101,6 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), 'Greece had city-states.\n');
     expect(find.text('Added to the written document'), findsOneWidget, reason: 'no page break was needed: it is the first page');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('adding to the document is one step of the note\'s undo', (tester) async {
@@ -115,6 +139,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('undo-any')));
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('the Summary sheet puts the text in the document under its name', (tester) async {
@@ -143,6 +168,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\n\\pagebreak\n\n## Summary\n\nGreece had city-states.\n');
     expect(find.byKey(const ValueKey('note-ai-text')), findsNothing, reason: 'the sheet closed');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('the Generated panel stays beside the page, shows what was made and puts it in the note', (tester) async {
@@ -175,6 +201,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('generated-panel')), findsOneWidget, reason: 'the panel stays open');
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\n## Study guide\n\n- Key term: polis\n');
+    await closeEditor(tester); // (the record of where the text came from reaches the database)
   });
 
   testWidgets('keeping an answer with the note leaves the pages and the written document alone, and the panel has it', (tester) async {
@@ -210,7 +237,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('add-target-document')));
     await tester.pumpAndSettle();
     expect(await savedDocument(tester), '# Greek history\n\nAncient Greece began in the Bronze Age.\n\nGreece had city-states.\n');
-    expect((await tester.runAsync(() => repo.ai.of(id)))!, hasLength(1), reason: 'and it stays kept');
+    await letRead(tester, 1000); // (the record of where the added text came from is written after the save)
+    expect((await tester.runAsync(() => repo.ai.of(id, kind: 'saved')))!, hasLength(1), reason: 'and it stays kept');
+    expect((await tester.runAsync(() => repo.ai.of(id, kind: NoteAiRow.originKind)))!, hasLength(1), reason: 'the text put in says where it came from');
     // and it can be thrown away
     await tester.tap(find.byKey(ValueKey('generated-delete-${rows.single.key}')));
     for (var i = 0; i < 20 && item.evaluate().isNotEmpty; i++) {
@@ -218,7 +247,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(item, findsNothing);
-    expect((await tester.runAsync(() => repo.ai.of(id)))!, isEmpty);
+    expect((await tester.runAsync(() => repo.ai.of(id, kind: 'saved')))!, isEmpty);
+    await closeEditor(tester); // (what the panel read reaches the database)
   });
 
   testWidgets('what the sheet made is not offered to be kept: it is kept already', (tester) async {
@@ -245,6 +275,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('add-target-document')), findsOneWidget);
     expect(find.byKey(const ValueKey('add-target-keep')), findsNothing);
+    await letRead(tester, 200); // (what the Made tab reads of what was made from sources is still on its way to the database)
+    await closeEditor(tester);
   });
 
   test('a kept text goes with the note in its file', () async {
@@ -281,5 +313,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('generated-panel')), findsNothing);
     expect(find.byKey(const ValueKey('assistant-input')), findsOneWidget);
+    await closeEditor(tester); // (what the Made tab began to read reaches the database)
   });
 }

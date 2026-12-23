@@ -71,10 +71,13 @@ class CourseHeader extends StatefulWidget {
   /// Studies the course's notes step by step without a plan ("Study now"); null: not offered.
   final VoidCallback? onStudyNow;
 
+  /// Asks the assistant with the course's notes as what it looks in ("Ask this course"); null: not offered.
+  final VoidCallback? onAsk;
+
   /// What to say when the folder of the course is shared with people (see [sharedCourseLabel]); null: it is not.
   final String? shared;
 
-  const CourseHeader({super.key, this.shared, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
+  const CourseHeader({super.key, this.shared, required this.course, required this.courses, required this.noteIds, this.onStudyNow, this.onAsk, this.cards, this.events, this.onAddTask, this.clock, this.name = '', this.exams, this.examTools = const ExamTools(), this.mastery});
 
   @override
   State<CourseHeader> createState() => _CourseHeaderState();
@@ -226,11 +229,11 @@ class _CourseHeaderState extends State<CourseHeader> {
                   key: const ValueKey('course-next-lecture'), style: quiet),
             ),
           if (AppScope.maybeOf(context) case final app? when app.timetable != null) _timetableRow(context, app),
-          if (widget.onStudyNow != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(key: const ValueKey('course-study-now'), onPressed: widget.onStudyNow, icon: const Icon(Symbols.play_arrow), label: const Text('Study now')),
-            ),
+          if (widget.onStudyNow != null || widget.onAsk != null)
+            Wrap(spacing: 8, children: [
+              if (widget.onStudyNow != null) TextButton.icon(key: const ValueKey('course-study-now'), onPressed: widget.onStudyNow, icon: const Icon(Symbols.play_arrow), label: const Text('Study now')),
+              if (widget.onAsk != null) TextButton.icon(key: const ValueKey('course-ask'), onPressed: widget.onAsk, icon: const Icon(Symbols.auto_awesome), label: const Text('Ask this course')),
+            ]),
           const SizedBox(height: 12),
           // (the columns are 260 and 200 wide where there is room, and as wide as the card where there is not: a narrow phone)
           LayoutBuilder(

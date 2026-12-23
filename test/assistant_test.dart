@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:notes/ai/origin.dart' show plainCitations;
 import 'package:notes/ai/ai_image_util.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
@@ -29,6 +30,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/native_libs.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 class _Provider extends ChangeNotifier implements TextModelProvider, ContextSized {
   _Provider({this.answer = 'It is about entropy (p. 1).', this.chars = 3000});
@@ -535,7 +537,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added to page 1'), findsOneWidget);
     final boxes = tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text);
-    expect(boxes.where((t) => t == 'Entropy never decreases (p. 1).'), hasLength(1)); // the new text box (the answer is drawn, not editable)
+    // the new text box (the answer is drawn, not editable): its citation is a number that leads to the source, kept with where the text came from
+    final added = boxes.where((t) => plainCitations(t) == 'Entropy never decreases [1].').toList();
+    expect(added, hasLength(1));
+    expect(added.single, matches(RegExp(r'\[¹\]\(ai:[^/)]+/1\)')));
 
     await tester.tap(find.byKey(const ValueKey('assistant-close')));
     await tester.pumpAndSettle();
@@ -551,6 +556,8 @@ void main() {
     }
     final kept = await tester.runAsync(() => repo.settings.get('assistant_chat:$id'));
     expect(kept, contains('What does entropy do?'));
+    await letRead(tester, 1000); // (the record of where the added text came from is written after the save)
+    await closeEditor(tester);
   });
 
   testWidgets('a source chip lights up the words of the passage in the note, and the assistant stays open', (tester) async {
@@ -589,6 +596,11 @@ void main() {
     expect(find.byKey(const ValueKey('assistant-cite-1-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('assistant-cite-ink-1-0')), findsNothing); // (one chip for the page: the first statement decides)
     await tester.tap(find.byKey(const ValueKey('assistant-cite-1-0')));
+    // (the database is asked first whether the passage is handwriting: that needs real time)
+    for (var k = 0; k < 6; k++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect((tester.widget<TextField>(find.byKey(const ValueKey('find-field')))).controller!.text, contains(r'Entropy\s+never'));
     expect(find.byKey(const ValueKey('assistant-panel')), findsOneWidget);

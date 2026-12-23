@@ -29,6 +29,7 @@ import 'lock_repository.dart';
 import 'note_ai_repository.dart';
 import 'property_repository.dart';
 import 'note_activity.dart';
+import 'cited_places_repository.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
 import 'note_sort.dart';
@@ -68,6 +69,9 @@ class NoteRepository {
   /// What the AI made of a note.
   final NoteAiRepository ai;
 
+  /// Where the made items cite (see [CitedPlacesRepository]).
+  final CitedPlacesRepository cited;
+
   /// The typed properties of notes (they travel inside the note's file).
   final PropertyRepository properties;
 
@@ -79,6 +83,7 @@ class NoteRepository {
         text = NoteTextRepository(db),
         knowledge = KnowledgeRepository(db),
         ai = NoteAiRepository(db),
+        cited = CitedPlacesRepository(db),
         properties = PropertyRepository(db) {
     knowledge.onChange = _changed;
   }
@@ -722,7 +727,7 @@ class NoteRepository {
       final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
       await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
-      await txn.delete('settings', where: 'key = ?', whereArgs: ['assistant_chat:$id']);
+      await txn.delete('settings', where: 'key IN (?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id']);
       await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [id]);
       final pendingBlobs = <String>[];
       final study = await _forgetStudy(id, txn, pendingBlobs);
@@ -737,9 +742,12 @@ class NoteRepository {
       );
     });
     _changed(id);
+    locks.hidden.announce(); // (a conversation may hold a placeholder for what drew on it)
     if (result.goneMastery) masteryChangedElsewhere();
     if (result.cardsRemoved) cardsChangedElsewhere();
     if (result.groups.isNotEmpty) LearningRepository.announce(_db, result.groups);
+    // (the pictures of answers that were written to quizzes that went with the note)
+    if (result.groups.isNotEmpty) await CardRepository.prunePicturesIn(_db);
     if (result.dataSha != null) await BlobColumn.release(_db, ContentStore.shared, result.dataSha);
     for (final sha in result.pendingBlobs) {
       await BlobColumn.release(_db, ContentStore.shared, sha);
@@ -769,6 +777,16 @@ class NoteRepository {
     }
     // quizzes whose every question is about this note (a quiz over several notes stays; its questions just point at nothing)
     final groups = <String>{};
+    // what was made from several notes: what is kept with this one, and what was made from it alone
+    for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc', 'data'], where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')")) {
+      final cites = CitedPlace.listFrom(LearningRepository.decodeData(r['data'])['cites']);
+      if (r['grp'] != '${LearningRepository.noteMadePrefix}$id' && !(cites.isNotEmpty && cites.every((c) => c.noteId == id))) continue;
+      final hlc = Hlc.tick(wholeNumber(r['hlc']));
+      await txn.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
+      // (a row replaced fires no trigger)
+      await txn.delete('cited_places', where: "made_kind = 'course' AND made_id = ?", whereArgs: [r['id']]);
+      announcedGroups.add(r['grp'] as String);
+    }
     for (final r in await txn.query('learning_items', columns: ['grp', 'data'], where: "kind = 'question' AND removed = 0 AND data LIKE ?", whereArgs: ['%${id.replaceAll('%', '').replaceAll('_', '')}%'])) {
       try {
         if ((jsonDecode(r['data'] as String) as Map)['noteId'] == id) groups.add(r['grp'] as String);
@@ -791,6 +809,7 @@ class NoteRepository {
             {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
+          await txn.delete('cited_places', where: "made_kind = 'quiz' AND made_id = ?", whereArgs: [r['id']]);
           announcedGroups.add(r['grp'] as String);
         }
       }
@@ -843,6 +862,7 @@ class NoteRepository {
       documentPage: r['document_page'] as int?,
       layers: LayerStack.fromJsonText(r['layers'] as String?),
       formValues: decodeFormValues(r['form_values'] as String?),
+      inkLooks: inkLooksFromJson(r['ink_looks'] as String?),
     );
 
     for (final s in results[2]) {
@@ -1036,6 +1056,7 @@ class NoteRepository {
           'native_pages': jsonEncode((n.nativePages.toList()..sort())),
           'document_page': n.documentPage,
           'form_values': encodeFormValues(n.formValues),
+          'ink_looks': encodeInkLooks(n.inkLooks),
           'updated_at': _now(),
         },
         where: expectedUpdatedAt == null ? 'id = ?' : 'id = ? AND updated_at = ?',

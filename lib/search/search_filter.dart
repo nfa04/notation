@@ -27,6 +27,7 @@ double placeWeight(SearchPlace place) => switch (place) {
       SearchPlace.document => 1.2,
       SearchPlace.textBox => 1.2,
       SearchPlace.handwriting => 1,
+      SearchPlace.spoken => 0.9,
       SearchPlace.pdfText => 0.7,
     };
 
@@ -56,6 +57,7 @@ const searchPlaceGroups = <List<SearchPlace>>[
   [SearchPlace.textBox],
   [SearchPlace.pdfText],
   [SearchPlace.handwriting],
+  [SearchPlace.spoken],
 ];
 
 /// Which notes and which parts of them a search looks in: the query says what to find, this says where.
@@ -142,6 +144,7 @@ class SearchFilter {
   }
 
   Map<String, Object?> toJson() => {
+        'v': 2,
         'places': [for (final p in places) p.name],
         'kind': kind.name,
         'age': age.name,
@@ -151,18 +154,23 @@ class SearchFilter {
       };
 
   /// The filter [toJson] made; what is missing or unknown counts as no limit.
-  static SearchFilter fromJson(Map<Object?, Object?> j) => SearchFilter(
-        places: {
-          for (final n in (j['places'] as List?) ?? const [])
-            for (final p in SearchPlace.values)
-              if (p.name == n) p,
-        },
-        kind: SearchKind.values.where((k) => k.name == j['kind']).firstOrNull ?? SearchKind.any,
-        age: SearchAge.values.where((a) => a.name == j['age']).firstOrNull ?? SearchAge.any,
-        folderId: j['folder'] as String?,
-        favoritesOnly: j['fav'] == true,
-        tags: {for (final t in (j['tags'] as List?) ?? const []) '$t'},
-      );
+  static SearchFilter fromJson(Map<Object?, Object?> j) {
+    final places = {
+      for (final n in (j['places'] as List?) ?? const [])
+        for (final p in SearchPlace.values)
+          if (p.name == n) p,
+    };
+    // (kept before what was said could be searched: with every place there was then, it still means everywhere)
+    if (j['v'] != 2 && places.length == SearchPlace.values.length - 1 && !places.contains(SearchPlace.spoken)) places.add(SearchPlace.spoken);
+    return SearchFilter(
+      places: places,
+      kind: SearchKind.values.where((k) => k.name == j['kind']).firstOrNull ?? SearchKind.any,
+      age: SearchAge.values.where((a) => a.name == j['age']).firstOrNull ?? SearchAge.any,
+      folderId: j['folder'] as String?,
+      favoritesOnly: j['fav'] == true,
+      tags: {for (final t in (j['tags'] as List?) ?? const []) '$t'},
+    );
+  }
 }
 
 /// The notes of [r] best match first: notes with more of the typed words come before any with fewer, then by [relevanceOf]

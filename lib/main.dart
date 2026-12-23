@@ -126,6 +126,10 @@ import 'devicesync/profile_sync.dart';
 import 'devicesync/sync_devices.dart';
 import 'devicesync/sync_library.dart';
 import 'speech/speech_to_text.dart';
+import 'audio/lecture_recorder.dart';
+import 'ink/note_ink_reader.dart';
+import 'transcript/recording_transcriber.dart';
+import 'transcript/recording_transcription.dart';
 import 'sync/device_calendar_service.dart';
 import 'sync/ics_service.dart';
 import 'app_services.dart';
@@ -761,8 +765,18 @@ Future<void> _start() async {
     userActivity.touch();
     return false;
   });
-  BackgroundInkReading(
+  // (and after them the lecture recordings are written down, under the same rule; neither runs beside the other)
+  late final BackgroundInkReading inkReading;
+  final transcription = RecordingTranscription(
+    audio: audio,
+    transcriber: WhisperRecordingTranscriber(speech),
+    wanted: () async => aiSwitch.enabled && features.on(Feature.audio) && await repository.settings.get(transcribeRecordingsSetting) != '0',
+    busy: () => NoteInkReader.anyOpen || LectureRecorder.anyRecording || inkReading.running,
+    activity: userActivity,
+  );
+  inkReading = BackgroundInkReading(
     repository: repository,
+    editorOpen: () => NoteInkReader.anyOpen || transcription.running,
     read: handwriting.recognize,
     readMath: math.recognize,
     mathReady: () => math.status == HandwritingStatus.installed,
@@ -770,7 +784,8 @@ Future<void> _start() async {
     canRead: () => aiSwitch.enabled && features.on(Feature.handwriting) && handwriting.status == HandwritingStatus.installed,
     wanted: () async => await repository.settings.get(inkIndexSetting) != '0',
     activity: userActivity,
-  ).start();
+  )..start();
+  transcription.start();
   ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start();
   MinuteSource(automations.bus).start();
   TickSource(automations.bus).start();
@@ -861,6 +876,7 @@ Future<void> _start() async {
       ai: ai,
       mirror: mirror,
       speech: speech,
+      transcription: transcription,
       sync: sync,
       cards: cards,
       mastery: mastery,

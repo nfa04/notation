@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import '../core/content_text.dart';
+import 'ink_look.dart';
 import 'note_pdfs.dart';
 import '../models/canvas_models.dart';
 import '../models/image_item.dart';
@@ -9,6 +10,8 @@ import '../models/page_background.dart';
 import '../models/page_format.dart';
 import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
+
+export 'ink_look.dart';
 
 /// Whether a title says nothing: empty, or the English "Untitled Note" that notes were given before (stored, so it is not
 /// translated: it is shown as "Untitled" in the language of the app).
@@ -66,6 +69,48 @@ class StoredChunk {
   const StoredChunk(this.page, this.label, this.text, this.vector);
 }
 
+/// A place that something made (a kept answer, a summary, a card, a quiz question) rests on: a note, the page in it (from 0; null: the note
+/// as a whole) and what on the page: the ids of the strokes, comma-separated, or the id of a block (empty: the page). Stroke ids only, never
+/// a hash of the strokes: a hash of this kind differs from run to run.
+class CitedPlace {
+  final String noteId;
+  final int? page;
+  final String anchor;
+  const CitedPlace(this.noteId, {this.page, this.anchor = ''});
+
+  List<String> get strokeIds => anchor.isEmpty || anchor.startsWith(_moment) ? const [] : anchor.split(',');
+
+  static const _moment = 't:';
+
+  /// The anchor of a moment of a recording of the note: what rests on something that was said cites the moment, not strokes.
+  static String momentAnchor(String audioId, int ms) => '$_moment$audioId:$ms';
+
+  /// The recording and the moment (in ms from its start) this place is, or null when it is no moment.
+  ({String audioId, int ms})? get moment {
+    if (!anchor.startsWith(_moment)) return null;
+    final colon = anchor.lastIndexOf(':');
+    if (colon <= _moment.length) return null;
+    final ms = int.tryParse(anchor.substring(colon + 1));
+    return ms == null || ms < 0 ? null : (audioId: anchor.substring(_moment.length, colon), ms: ms);
+  }
+
+  Map<String, Object?> toJson() => {'n': noteId, if (page != null) 'p': page, if (anchor.isNotEmpty) 'a': anchor};
+
+  /// The places in [json], a list of [toJson]; anything else in it is left out.
+  static List<CitedPlace> listFrom(Object? json) => [
+        if (json is List)
+          for (final j in json)
+            if (j is Map && j['n'] is String && (j['n'] as String).isNotEmpty)
+              CitedPlace(j['n'] as String, page: j['p'] is int && (j['p'] as int) >= 0 ? j['p'] as int : null, anchor: j['a'] is String ? j['a'] as String : ''),
+      ];
+
+  @override
+  bool operator ==(Object other) => other is CitedPlace && other.noteId == noteId && other.page == page && other.anchor == anchor;
+
+  @override
+  int get hashCode => Object.hash(noteId, page, anchor);
+}
+
 /// Something the AI made of a note, kept with it: [kind] says what ('summary', 'presentation', ...), [key] tells apart several of a kind.
 class NoteAiRow {
   final String noteId;
@@ -78,7 +123,10 @@ class NoteAiRow {
   final String model;
   final DateTime createdAt;
 
-  const NoteAiRow({required this.noteId, required this.kind, this.key = '', required this.content, this.sourceHash = 0, this.model = '', required this.createdAt});
+  /// The places it rests on (see [CitedPlace]); they travel with it.
+  final List<CitedPlace> cites;
+
+  const NoteAiRow({required this.noteId, required this.kind, this.key = '', required this.content, this.sourceHash = 0, this.model = '', required this.createdAt, this.cites = const []});
 
   /// The [model] of a text the person wrote from nothing, and the start of the [model] of one made by the AI and changed by hand.
   static const handModel = 'hand', editedPrefix = 'edited:';
@@ -86,8 +134,13 @@ class NoteAiRow {
   /// Written or changed by the person: making it again asks first.
   bool get byHand => model == handModel || model.startsWith(editedPrefix);
 
-  /// What only the person can bring back if it is lost: written or changed by hand, or an answer they kept ('saved').
-  bool get userMade => byHand || kind == 'saved';
+  /// The [kind] of the record of a text the assistant put into the note (where it came from, see `lib/ai/origin.dart`); it is no item
+  /// of its own and is shown nowhere but at its text.
+  static const originKind = 'origin';
+
+  /// What only the person can bring back if it is lost: written or changed by hand, an answer they kept ('saved'), or the record of
+  /// where a text of the note came from.
+  bool get userMade => byHand || kind == 'saved' || kind == originKind;
 }
 
 /// A fact taken from a note, for the graph view.
@@ -179,6 +232,9 @@ class NoteData {
   /// the "on" state (or `Off`) of a checkbox or radio group, the chosen values of a choice. A field that is not here has what its PDF gave it.
   Map<String, List<String>> formValues;
 
+  /// The handwriting that is shown as text (or was, and was switched back), by the id of the look (see [InkLook]).
+  Map<String, InkLook> inkLooks;
+
   /// The layers lines are drawn on (see `layers.dart`).
   LayerStack layers;
 
@@ -210,6 +266,7 @@ class NoteData {
     this.documentPage,
     this.layers = LayerStack.plain,
     Map<String, List<String>>? formValues,
+    Map<String, InkLook>? inkLooks,
     Map<int, List<DrawingStroke>>? strokes,
     Map<int, List<TextBoxWidgetModel>>? textBoxes,
     Map<int, List<PdfHighlight>>? highlights,
@@ -217,6 +274,7 @@ class NoteData {
   })  : documentSpans = documentSpans ?? [],
         nativePages = nativePages ?? {},
         formValues = formValues ?? {},
+        inkLooks = inkLooks ?? {},
         strokes = strokes ?? {},
         textBoxes = textBoxes ?? {},
         highlights = highlights ?? {},

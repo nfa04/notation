@@ -6,9 +6,13 @@ import '../data/note_repository.dart';
 import '../automations/note_sorter.dart';
 import '../l10n/language.dart';
 import 'ai_prompt.dart';
+import 'cite_places.dart';
+import '../data/learning_repository.dart';
+import '../data/locked_study.dart';
 import 'ai_service.dart';
 import 'document_index.dart';
 import 'note_knowledge.dart';
+import 'origin.dart';
 import 'text_provider.dart';
 
 /// What the AI can make of a whole note. The result is kept with the note (in the database and in the note file), so it is
@@ -28,6 +32,31 @@ enum NoteAiKind {
   static NoteAiKind? byId(String id) => values.where((k) => k.id == id).firstOrNull;
 }
 
+/// Something made from several notes: its [kind] (the id of a [NoteAiKind], or of a kept answer), its text, when, and the notes it drew
+/// on by id with their titles. [id] is its row in `learning_items`, in the group of a course or of a note (see [LearningRepository]).
+class SourcesMade {
+  /// The places it rests on.
+  final List<CitedPlace> cites;
+  final String id;
+  final String kind;
+  final String content;
+  final DateTime at;
+  final Map<String, String> sources;
+  const SourcesMade(this.id, this.kind, this.content, this.at, this.sources, {this.cites = const []});
+
+  String get label => NoteAiKind.byId(kind)?.label ?? 'Kept answer';
+}
+
+/// Keeps [content], made from the notes [cites] names, with the course of folder [course], else with note [noteId].
+Future<void> keepMade(NoteRepository notes, String kind, String content, List<CitedPlace> cites, {String? course, String? noteId, String model = ''}) =>
+    LearningRepository(notes.database).put(course != null ? '${LearningRepository.courseMadePrefix}$course' : '${LearningRepository.noteMadePrefix}${noteId!}', 'made', {
+      'kind': kind,
+      'content': content,
+      'model': model,
+      'at': DateTime.now().millisecondsSinceEpoch,
+      'cites': [for (final c in cites) c.toJson()],
+    });
+
 /// Now, and in any case later than [before]: a newer text must win over the one it was made from, also when another device's clock was ahead.
 DateTime laterThan(DateTime? before) {
   final now = DateTime.now();
@@ -44,6 +73,7 @@ Future<void> editNoteAi(NoteRepository notes, NoteAiRow row, String text) => not
       sourceHash: row.sourceHash,
       model: row.byHand || row.kind == 'saved' ? row.model : '${NoteAiRow.editedPrefix}${row.model}',
       createdAt: laterThan(row.createdAt),
+      cites: row.cites,
     ));
 
 /// Makes and keeps what the AI makes of a note.
@@ -60,8 +90,13 @@ class NoteAi {
 
   Future<NoteAiRow?> saved(String noteId, NoteAiKind kind) => _notes.ai.get(noteId, kind.id);
 
-  /// Whether the note has changed since [row] was made.
-  Future<bool> isStale(NoteAiRow row) async => row.sourceHash != 0 && row.sourceHash != await currentHash(row.noteId);
+  /// Whether the note has changed since [row] was made; for the record of a text put into the note, whether a passage it was made from
+  /// has ([originStale]).
+  Future<bool> isStale(NoteAiRow row) async {
+    final origin = OriginRecord.fromRow(row);
+    if (origin != null) return originStale(_notes, row.noteId, origin);
+    return row.sourceHash != 0 && row.sourceHash != await currentHash(row.noteId);
+  }
 
   Future<void> delete(String noteId, NoteAiKind kind) => _notes.ai.delete(noteId, kind.id);
 
@@ -119,6 +154,7 @@ class NoteAi {
       sourceHash: hash,
       model: provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id,
       createdAt: laterThan(before?.createdAt),
+      cites: await citedPlacesOf(_notes, noteId, text),
     );
     // (over a text of the person's the new one is an edit too, or the other devices would keep theirs)
     if (before != null && before.byHand) {
@@ -127,6 +163,72 @@ class NoteAi {
       await _notes.ai.put(row);
     }
     return row;
+  }
+
+  /// The kinds that can be made from several notes.
+  static const fromSourcesKinds = [NoteAiKind.summary, NoteAiKind.studyGuide];
+
+  /// Makes a [kind] from the notes [sources] (the locked ones say nothing) and keeps it, with the notes it was made from: with the course
+  /// of folder [course], else with note [noteId].
+  Future<void> makeFromSources(NoteAiKind kind, Set<String> sources, {String? course, String? noteId, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    assert(course != null || noteId != null);
+    final chunks = <DocChunk>[];
+    final used = <String>[];
+    for (final n in await _notes.listNotes()) {
+      if (!sources.contains(n.id)) continue;
+      final own = await chunksOfNote(_notes, n.id);
+      if (own.every((c) => c.text.trim().isEmpty)) continue;
+      used.add(n.id);
+      final title = n.title.trim().isEmpty ? 'Untitled' : n.title.trim();
+      chunks.addAll([for (final c in own) DocChunk('$title - ${c.where}', c.page, c.text)]);
+    }
+    if (chunks.isEmpty) throw StateError(tr('The chosen sources have no text to work from.'));
+    final provider = ai.provider;
+    if (provider == null) throw StateError(tr('No AI provider is set up.'));
+    final index = DocumentIndex(chunks);
+    final passages = index.totalChars <= ai.contextChars
+        ? index.select('', ai.contextChars).text
+        : await ai.condense(AiService.evenly(index.parts(ai.contextChars)), budget: ai.contextChars, onProgress: onPartial, cancel: cancel);
+    final prompt = _prompt(kind, passages);
+    final stop = cancel ?? AiCancel();
+    final text = (await provider.complete(prompt.$1, maxTokens: prompt.$2 * 2, onPartial: onPartial, cancel: stop)).trim();
+    if (stop.cancelled) throw StateError(tr('(stopped)'));
+    if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
+    final model = provider is SelectableModels ? (provider as SelectableModels).selectedModelId : provider.id;
+    final cites = <CitedPlace>[];
+    for (final id in used) {
+      cites.addAll(await citedPlacesOf(_notes, id, text));
+    }
+    await keepMade(_notes, kind.id, text, cites, course: course, noteId: noteId, model: model);
+  }
+
+  /// What was made from several notes and is kept with the course of folder [course] and with note [noteId], the newest first. One that
+  /// drew on a note that is put away is not shown: it may say what is in it. (On the device the note was locked on it is not in the
+  /// database at all then, see `LockedStudy`.)
+  Future<List<SourcesMade>> madeFromSources({String? course, String? noteId}) async {
+    final learning = LearningRepository(_notes.database);
+    final rows = [for (final grp in [if (course != null) '${LearningRepository.courseMadePrefix}$course', if (noteId != null) '${LearningRepository.noteMadePrefix}$noteId']) ...await learning.list(grp, kind: 'made')];
+    if (rows.isEmpty) return const []; // (the notes are only read where there is something to name them for)
+    final closed = await LockedStudy.closedNotes(_notes.database);
+    final titles = {for (final n in await _notes.listNotes()) n.id: n.title.trim().isEmpty ? 'Untitled' : n.title.trim()};
+    final out = <SourcesMade>[];
+    for (final i in rows) {
+      final d = i.data;
+      final kind = d['kind'], cites = CitedPlace.listFrom(d['cites']);
+      if (kind is! String || LockedStudy.citesNote(d, closed)) continue;
+      out.add(SourcesMade(i.id, kind, '${d['content'] ?? ''}', DateTime.fromMillisecondsSinceEpoch(d['at'] is num ? (d['at'] as num).toInt() : i.updatedAt), {for (final c in cites) c.noteId: ?titles[c.noteId]}, cites: cites));
+    }
+    return out..sort((a, b) => b.at.compareTo(a.at));
+  }
+
+  /// Takes away what [madeFromSources] gave; the answer puts it back.
+  Future<Future<void> Function()> removeMade(SourcesMade made) async {
+    final learning = LearningRepository(_notes.database);
+    final was = await learning.get(made.id);
+    await learning.remove(made.id);
+    return () async {
+      if (was != null) await learning.put(was.grp, was.kind, was.data, id: was.id);
+    };
   }
 
   /// Keeps [row] with its text changed by hand (an answer that was kept, which has no kind of its own).

@@ -35,6 +35,22 @@ class NoteHolder {
 
   final List<CollabOp> _buffered = [];
 
+  /// Readings of handwriting that came while no screen showed the note (a guest that was just let in has not opened it yet): the next
+  /// screen is given them, they are not sent again. By what they are (`texts`, `corrected`, ...), then by the key of the strokes.
+  final Map<String, Map<Object?, Object?>> _readings = {};
+
+  /// What the others read or corrected: given to the screen, or kept for the one that comes.
+  void takeReadings(Map<String, Object?> readings) {
+    final take = binding?.onReadings;
+    if (take != null) return take(readings);
+    for (final e in readings.entries) {
+      final of = e.value;
+      if (of is! Map) continue;
+      final kept = _readings.putIfAbsent(e.key, () => {});
+      if (kept.length < 5000) kept.addAll(of);
+    }
+  }
+
   /// Sends the whole note to the host, deleted things included.
   void sendAll() {
     final note = binding?.note() ?? headless;
@@ -84,6 +100,15 @@ class NoteHolder {
     replica.localChanges(binding.note());
     if (_sendAllLater) sendAll();
     hub.changed();
+    if (_readings.isNotEmpty) {
+      // (a moment later: the screen is still being set up)
+      scheduleMicrotask(() {
+        if (!identical(this.binding, binding) || _readings.isEmpty) return;
+        final kept = Map<String, Object?>.of(_readings);
+        _readings.clear();
+        binding.onReadings?.call(kept);
+      });
+    }
   }
 
   /// The screen that showed the note is gone (the person went elsewhere in the app); the session goes

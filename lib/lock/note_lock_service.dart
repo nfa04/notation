@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/lock_repository.dart' show LockRepository, LockRow;
 import '../data/note_repository.dart';
@@ -25,6 +26,15 @@ enum LockMode {
   encrypted;
 
   static LockMode of(int i) => i >= 0 && i < values.length ? values[i] : none;
+}
+
+/// Taking a lock off was refused: it would delete the items [ids], made from several notes, that only this note's block holds while
+/// another of their notes is locked.
+class HeldItemsException implements Exception {
+  final Set<String> ids;
+  const HeldItemsException(this.ids);
+  @override
+  String toString() => 'HeldItemsException: ${ids.length} items would be deleted';
 }
 
 /// The device's own way to unlock: fingerprint, face or the screen lock. [available] says whether there is one.
@@ -241,6 +251,11 @@ class NoteLockService extends ChangeNotifier {
       }
     }
     try {
+      await repository.locks.hidden.startup();
+    } catch (e) {
+      debugPrint('NoteLockService.startup failed putting away what was left of locked notes: $e');
+    }
+    try {
       final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
       for (final e in rows.entries) {
         final id = e.key.substring(_guessKey.length);
@@ -355,6 +370,7 @@ class NoteLockService extends ChangeNotifier {
   /// written); null: there is no such note.
   Future<({Uint8List bytes, Map<String, Object?> study})?> _pack(String noteId) async {
     final study = await repository.locks.study.collect(noteId);
+    await repository.locks.study.keepHeld(study, _held[noteId] ?? const {});
     final bytes = await files.exportBytes(noteId, locked: true, study: study);
     return bytes == null ? null : (bytes: bytes, study: study);
   }
@@ -486,6 +502,7 @@ class NoteLockService extends ChangeNotifier {
     await _forgetPassphraseInVault(noteId, dataKey);
     _keys[noteId] = dataKey;
     repository.locks.unlocked.add(noteId);
+    await _putBackHeld();
     notifyListeners();
     return true;
   }
@@ -499,7 +516,33 @@ class NoteLockService extends ChangeNotifier {
       await repository.locks.putLock(noteId, lock.copyWith(open: true));
       await files.restoreInto(noteId, clear);
     }
+    await _noteHeld(noteId, clear);
     return true;
+  }
+
+  /// What the block of an open note holds of items made from several notes and may not be in the database yet, because another of their
+  /// notes is put away (note -> group -> rows). It is read from the block each time the note is opened, and written into the block again
+  /// with every new one.
+  final _held = <String, Map<String, List<Object?>>>{};
+
+  Future<void> _noteHeld(String noteId, Uint8List clear) async {
+    final held = await repository.locks.study.heldBack(decodeNoteFile(clear).study);
+    if (held.isEmpty) {
+      _held.remove(noteId);
+    } else {
+      _held[noteId] = held;
+    }
+  }
+
+  /// A note was just opened: what the other open notes hold back may be able to come back now.
+  Future<void> _putBackHeld() async {
+    for (final MapEntry(key: id, value: held) in Map.of(_held).entries) {
+      if (repository.locks.unlocked.contains(id)) await repository.locks.study.putBack(held);
+    }
+    await repository.locks.hidden.restoreStudy();
+    // (now, not when a conversation is next looked at: by then a note may be gone, and what it hid would stay hidden)
+    await repository.locks.hidden.sweepChats();
+    repository.locks.hidden.announce();
   }
 
   /// A lock made with a weaker KDF keeps its data key and wraps it again under [_kdf]
@@ -557,6 +600,7 @@ class NoteLockService extends ChangeNotifier {
     if (dataKey.length != 32 || !await _open(noteId, lock, dataKey)) return false;
     _keys[noteId] = dataKey;
     repository.locks.unlocked.add(noteId);
+    await _putBackHeld();
     notifyListeners();
     return true;
   }
@@ -591,6 +635,7 @@ class NoteLockService extends ChangeNotifier {
         await LockRepository.wipeFile(path);
       }
       _keys.remove(noteId);
+      _held.remove(noteId); // (they are in the block)
     }
     repository.locks.unlocked.remove(noteId);
     notifyListeners();
@@ -605,19 +650,40 @@ class NoteLockService extends ChangeNotifier {
 
   // ---- changing
 
+  /// What the block of the open note [noteId] holds that cannot come out of it now: items made from several notes, another of which is
+  /// locked and put away (group -> rows).
+  Future<Map<String, List<Object?>>> _stillHeld(String noteId) async => repository.locks.study.heldBack({'learn': _held[noteId] ?? const <String, List<Object?>>{}});
+
+  static Set<String> _idsOf(Map<String, List<Object?>> held) => {for (final rows in held.values) for (final r in rows) (r as Map)['id'] as String};
+
+  /// The ids of the items that taking the lock off [noteId] would delete (see [removeLock]).
+  Future<Set<String>> heldBy(String noteId) async => _idsOf(await _stillHeld(noteId));
+
   /// Takes the lock off [noteId], which must be open. Returns false if it is not.
-  Future<bool> removeLock(String noteId) async {
-    if (!repository.locks.unlocked.contains(noteId)) return false;
-    await repository.locks.removeLock(noteId);
-    await repository.locks.touch(noteId); // (newer than the locked version: the other devices take the plain note and drop their lock)
-    await vault.delete(noteId);
-    await _cleared(noteId);
-    _keys.remove(noteId);
-    _forgetRefresh(noteId);
-    repository.locks.unlocked.remove(noteId);
-    notifyListeners();
-    return true;
-  }
+  ///
+  /// Where that would delete items (see [heldBy]), it throws a [HeldItemsException] and changes nothing, unless [delete] names every
+  /// one of them: the person has been asked.
+  Future<bool> removeLock(String noteId, {Set<String> delete = const {}}) => _serial(noteId, () async {
+        if (!repository.locks.unlocked.contains(noteId)) return false;
+        final gone = await _stillHeld(noteId);
+        final ids = _idsOf(gone);
+        if (!delete.containsAll(ids)) throw HeldItemsException(ids);
+        // (what can come back does, before its block goes)
+        await repository.locks.study.putBack({
+          for (final MapEntry(key: grp, value: rows) in (_held[noteId] ?? const <String, List<Object?>>{}).entries) grp: [for (final r in rows) if (!ids.contains((r as Map)['id'])) r],
+        });
+        await repository.locks.study.discard(gone);
+        _held.remove(noteId);
+        await repository.locks.removeLock(noteId);
+        await repository.locks.touch(noteId); // (newer than the locked version: the other devices take the plain note and drop their lock)
+        await vault.delete(noteId);
+        await _cleared(noteId);
+        _keys.remove(noteId);
+        _forgetRefresh(noteId);
+        repository.locks.unlocked.remove(noteId);
+        notifyListeners();
+        return true;
+      });
 
   /// A new passcode or passphrase for an open note. The note gets a new data key too, so that what the keystore held of the old one
   /// opens nothing.

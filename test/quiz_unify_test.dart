@@ -135,7 +135,8 @@ void main() {
   });
 
   Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 5; i++) {
+    // (what is made of a note now also reads and keeps the places it cites: more steps of the database, one after the other, than five rounds let through)
+    for (var i = 0; i < 20; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
       await tester.pump(const Duration(milliseconds: 100));
     }

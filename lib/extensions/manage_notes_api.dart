@@ -1,3 +1,5 @@
+import '../ai/origin.dart';
+import '../models/rich_text.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
@@ -7,6 +9,9 @@ import 'extension_host.dart';
 /// back). They are done on the notes as the database holds them, so the editor (for the assistant and the extensions) and the
 /// assistant of all notes answer them the same way.
 mixin ManageNotesApi on ExtensionApi {
+  /// Whether what is written through this is the assistant's (and keeps that, see `lib/ai/origin.dart`).
+  bool get writesAreAi => false;
+
   NoteRepository get managedNotes;
 
   /// Null where tags cannot be set.
@@ -37,7 +42,13 @@ mixin ManageNotesApi on ExtensionApi {
     final id = await repo.createNote(title: title.trim(), folderId: folderId);
     if (text.trim().isNotEmpty) {
       final note = await repo.loadNote(id);
-      if (note != null) await repo.saveNote(note..documentText = text);
+      if (note != null) {
+        note.documentText = text;
+        final origin = writesAreAi ? NoteRepository.newId() : null;
+        if (origin != null) note.documentSpans = [TextSpanAttribute(start: 0, end: text.length, type: AttributeType.origin, value: origin)];
+        await repo.saveNote(note);
+        if (origin != null) await keepAgentOrigin(repo, id, origin, text);
+      }
     }
     return id;
   }

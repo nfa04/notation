@@ -25,6 +25,13 @@ abstract class StoreRefreshable {
   Future<void> refreshFromStore();
 }
 
+/// An editor that may have something to offer when its note is left: cards for what was written in a lecture.
+abstract class CardOfferOnLeave {
+  /// The sentence to say once the note was left ("4 definitions look worth a card"), or null. It is null at once, with nothing read, for
+  /// a note that could offer nothing; leaving the note never waits for it.
+  Future<String?>? cardOfferOnLeave();
+}
+
 /// An editor that can be given a title from outside (the note it shows has no title yet). A note that is open must be named through its
 /// editor, which writes its own title back when it saves.
 abstract class TitleSetter {

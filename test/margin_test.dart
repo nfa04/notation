@@ -228,7 +228,24 @@ void main() {
       expect(find.text('What the machine read'), findsOneWidget);
     });
 
+    testWidgets('on a phone the rail has the lens button, 48 dp, and it draws the readings', (tester) async {
+      final s = await setup(tester);
+      await show(tester, s.model, area: const Size(400, 800), page: const Rect.fromLTWH(0, 0, 400, 1000));
+      final lens = find.byKey(const ValueKey('margin-lens'));
+      expect(tester.getSize(lens), const Size(48, 48));
+      expect(tester.getTopRight(lens).dx, lessThanOrEqualTo(360), reason: 'left of the page scrollbar');
+      expect(find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == 'fine'), findsNothing);
+      await tester.tap(lens);
+      await tester.pump();
+      expect(s.model.prefs.lens, isTrue);
+      expect(find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == 'fine'), findsOneWidget);
+      // a row of the rail takes a finger too
+      final key = s.p.readings().firstWhere((r) => r.text!.startsWith('λ')).block.key;
+      expect(tester.getSize(find.byKey(ValueKey('margin-rail-row-0-$key'))), const Size(48, 48));
+    });
+
     test('the choice is kept as one setting, and an unreadable one is the standard', () {
+      expect([for (final k in marginKinds) k.id], containsAll(['ai', 'cards']));
       const p = MarginPrefs(hidden: true, lens: true, quiet: true, off: {'echo', 'recall'});
       expect(MarginPrefs.parse(p.encode()), p);
       expect(MarginPrefs.parse(null), MarginPrefs.standard);

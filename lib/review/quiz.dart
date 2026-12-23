@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import '../ai/cloze.dart';
+import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
+import '../data/picture_refs.dart';
 
 /// The kinds of questions of a saved quiz.
 enum QuizType {
@@ -79,10 +81,13 @@ class QuizItem {
   final String? noteId;
   final int? page;
 
+  /// Where on that page, or in that note, it rests (see `CitedPlace.anchor`): for a question made from speech, the moment of the recording.
+  final String anchor;
+
   /// Where it stands among the questions of its quiz (smaller first).
   final double order;
 
-  const QuizItem({this.id = '', required this.type, required this.prompt, this.options = const [], this.correct = const [], this.answer = '', this.explanation = '', this.noteId, this.page, this.order = 0});
+  const QuizItem({this.id = '', required this.type, required this.prompt, this.options = const [], this.correct = const [], this.answer = '', this.explanation = '', this.noteId, this.page, this.anchor = '', this.order = 0});
 
   bool get isTrue => correct.firstOrNull == 0;
 
@@ -96,6 +101,8 @@ class QuizItem {
         'explanation': explanation.isEmpty ? null : explanation,
         'noteId': noteId,
         'page': noteId == null ? null : page,
+        // (only when there is one: a question changed by hand keeps what it had)
+        if (anchor.isNotEmpty) 'anchor': anchor,
         'order': order,
       };
 
@@ -112,12 +119,13 @@ class QuizItem {
       explanation: _text(d['explanation']),
       noteId: d['noteId'] is String ? d['noteId'] as String : null,
       page: page is num ? page.toInt() : null,
+      anchor: d['anchor'] is String ? d['anchor'] as String : '',
       order: order is num ? order.toDouble() : 0,
     );
   }
 
   QuizItem copyWith({String? id, double? order}) =>
-      QuizItem(id: id ?? this.id, type: type, prompt: prompt, options: options, correct: correct, answer: answer, explanation: explanation, noteId: noteId, page: page, order: order ?? this.order);
+      QuizItem(id: id ?? this.id, type: type, prompt: prompt, options: options, correct: correct, answer: answer, explanation: explanation, noteId: noteId, page: page, anchor: anchor, order: order ?? this.order);
 }
 
 /// How one question went in an attempt.
@@ -128,12 +136,15 @@ class QuizAnswer {
   /// 0 (not at all) to 10 (fully).
   final int score;
 
-  /// What was typed (or chosen, as text).
+  /// What was typed (or chosen, or read of the writing, as text).
   final String answer;
 
-  const QuizAnswer({required this.questionId, required this.correct, int? score, this.answer = ''}) : score = score ?? (correct ? 10 : 0);
+  /// For an answer written by hand: the picture of the writing (see `CardRepository.putPicture`). Older versions do not read it.
+  final String? picture;
 
-  Map<String, Object?> toData() => {'q': questionId, 'correct': correct, 'score': score, if (answer.isNotEmpty) 'answer': answer};
+  const QuizAnswer({required this.questionId, required this.correct, int? score, this.answer = '', this.picture}) : score = score ?? (correct ? 10 : 0);
+
+  Map<String, Object?> toData() => {'q': questionId, 'correct': correct, 'score': score, if (answer.isNotEmpty) 'answer': answer, 'pic': ?picture};
 }
 
 /// One time a quiz was taken to its end. Never changed.
@@ -157,7 +168,8 @@ class QuizAttempt {
         if (answers is List)
           for (final a in answers)
             if (a is Map && a['q'] is String)
-              QuizAnswer(questionId: a['q'] as String, correct: a['correct'] == true, score: a['score'] is num ? (a['score'] as num).toInt() : null, answer: _text(a['answer'])),
+              QuizAnswer(
+                  questionId: a['q'] as String, correct: a['correct'] == true, score: a['score'] is num ? (a['score'] as num).toInt() : null, answer: _text(a['answer']), picture: a['pic'] is String ? a['pic'] as String : null),
       ],
     );
   }
@@ -222,10 +234,10 @@ class QuizRepository {
   Future<String> create({required String name, String? courseId, String origin = Quiz.hand, String? key, bool wrongToCards = true, List<QuizItem> questions = const []}) async {
     final id = LearningRepository.newId();
     final grp = LearningRepository.quizGroup(id);
-    await store.put(grp, 'quiz', Quiz(id: id, name: name, courseId: courseId, origin: origin, key: key, wrongToCards: wrongToCards).toData(), id: id);
-    for (final (i, q) in questions.indexed) {
-      await store.put(grp, 'question', _clean(q.copyWith(order: i + 1.0).toData()));
-    }
+    await store.insertAll(grp, [
+      (id: id, kind: 'quiz', data: Quiz(id: id, name: name, courseId: courseId, origin: origin, key: key, wrongToCards: wrongToCards).toData()),
+      for (final (i, q) in questions.indexed) (id: LearningRepository.newId(), kind: 'question', data: _clean(q.copyWith(order: i + 1.0).toData())),
+    ]);
     return id;
   }
 
@@ -233,10 +245,10 @@ class QuizRepository {
   /// so edits and removals stay. [questions] need ids of their own; their order is the order given.
   Future<void> importIfAbsent(Quiz quiz, List<QuizItem> questions, {required int hlc}) async {
     final grp = LearningRepository.quizGroup(quiz.id);
-    await store.insertIfAbsent(grp, 'quiz', quiz.toData(), id: quiz.id, hlc: hlc);
-    for (final (i, q) in questions.indexed) {
-      await store.insertIfAbsent(grp, 'question', _clean(q.copyWith(order: i + 1.0).toData()), id: q.id, hlc: hlc);
-    }
+    await store.insertAll(grp, [
+      (id: quiz.id, kind: 'quiz', data: quiz.toData()),
+      for (final (i, q) in questions.indexed) (id: q.id, kind: 'question', data: _clean(q.copyWith(order: i + 1.0).toData())),
+    ], hlc: hlc);
   }
 
   static Map<String, Object?> _clean(Map<String, Object?> data) => data..removeWhere((_, v) => v == null);
@@ -244,7 +256,13 @@ class QuizRepository {
   Future<void> rename(String quizId, String name) => store.update(quizId, {'name': name});
   Future<void> setCourse(String quizId, String? courseId) => store.update(quizId, {'course': courseId});
   Future<void> setWrongToCards(String quizId, bool on) => store.update(quizId, {'wrongToCards': on});
-  Future<void> delete(String quizId) => store.removeGroup(LearningRepository.quizGroup(quizId));
+  Future<void> delete(String quizId) async {
+    final grp = LearningRepository.quizGroup(quizId);
+    final pictured = (await store.list(grp, kind: 'attempt')).any((a) => answerPictures(a.data).isNotEmpty);
+    await store.removeGroup(grp);
+    // (the pictures of the written answers of its attempts; without any there is nothing to look through)
+    if (pictured) await CardRepository.prunePicturesIn(store.database);
+  }
 
   /// Adds [q] as the last question. Throws [ArgumentError] when it is too large to keep.
   Future<QuizItem> addQuestion(String quizId, QuizItem q) async {
@@ -301,7 +319,7 @@ class QuizRepository {
     Map<String, Object?> data(int length) => {
           'at': attempt.at.millisecondsSinceEpoch,
           'answers': [
-            for (final a in attempt.answers) QuizAnswer(questionId: a.questionId, correct: a.correct, score: a.score, answer: a.answer.substring(0, math.min(a.answer.length, length))).toData(),
+            for (final a in attempt.answers) QuizAnswer(questionId: a.questionId, correct: a.correct, score: a.score, answer: a.answer.substring(0, math.min(a.answer.length, length)), picture: a.picture).toData(),
           ],
         };
     var kept = data(500);

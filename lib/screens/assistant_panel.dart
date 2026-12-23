@@ -1,8 +1,13 @@
 import 'unread_ink_line.dart';
+import 'scope_row.dart';
+import 'selection_actions.dart';
+import '../transcript/spoken.dart' show spokenMark;
+import '../transcript/transcript.dart' show clockText;
 import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
@@ -43,6 +48,9 @@ class AssistantPanel extends StatefulWidget {
   /// Goes to a page and lights up [quote] (a few words of it) there: where an answer's source is.
   final void Function(int page, String quote)? onShowPassage;
 
+  /// Shows what was read of the handwriting a citation rests on, beside the writing ([noteId] null: the open note); null: not offered.
+  final void Function(String? noteId, int? page, String quote)? onShowReading;
+
   /// Puts an answer on the note.
   final AddToNote? onAddToNote;
 
@@ -54,6 +62,9 @@ class AssistantPanel extends StatefulWidget {
 
   /// For a conversation about all notes: takes the reader to the note (and page, zero-based) an answer drew on.
   final void Function(String noteId, int? page, {String? quote})? onOpenSource;
+
+  /// Plays a cited moment of a recording ([noteId] is null for the open note).
+  final void Function(String? noteId, String audioId, int ms)? onPlayMoment;
 
   /// The "Made" tab: what the AI made of the note and what it can make (a summary, slides, a study guide, a quiz, action items,
   /// flashcards). Null: the panel is only the conversation.
@@ -80,6 +91,9 @@ class AssistantPanel extends StatefulWidget {
   /// What the person selected and wants to ask about ("Ask about this"): shown above the field and sent with the next question, with its
   /// place. It is cleared when the question is sent or the person takes it off.
   final ValueNotifier<SelectionReading?>? quote;
+
+  /// "Make cards" and "Link to..." on words selected in an answer (Ask, Explain and Copy are the panel's own); null: not offered.
+  final void Function(SelectionReading reading)? onAnswerCards, onAnswerLink;
   /// Says how much of the note's handwriting was not read yet (null: no line).
   final UnreadInk? unread;
 
@@ -90,10 +104,12 @@ class AssistantPanel extends StatefulWidget {
     this.onClose,
     this.onJumpToPage,
     this.onShowPassage,
+    this.onShowReading,
     this.onAddToNote,
     this.flashcards = true,
     this.onKeepCards,
     this.onOpenSource,
+    this.onPlayMoment,
     this.made,
     this.showMade,
     this.title,
@@ -102,6 +118,8 @@ class AssistantPanel extends StatefulWidget {
     this.draft,
     this.onPickImages,
     this.quote,
+    this.onAnswerCards,
+    this.onAnswerLink,
     this.unread,
   });
 
@@ -127,6 +145,29 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// Whether the panel is about all notes, not one.
   bool get _allNotes => widget.title != null;
 
+  final _ownQuote = ValueNotifier<SelectionReading?>(null);
+
+  /// What is quoted above the field.
+  ValueNotifier<SelectionReading?> get _quote => widget.quote ?? _ownQuote;
+
+  /// The menu of words selected in an answer: the actions every selection has.
+  List<ContextMenuButtonItem> _answerMenu(String selected, VoidCallback hide) {
+    final reading = SelectionReading(kind: SelectionKind.answer, text: selected.trim(), noteId: widget.chat.scoping?.here ?? '');
+    VoidCallback run(VoidCallback f) => () {
+          hide();
+          f();
+        };
+    final asks = widget.ai.canSummarize;
+    final handlers = SharedHandlers(
+      ask: asks ? run(() => _quote.value = reading) : null,
+      explain: asks ? run(() => unawaited(widget.chat.ask(tr('Explain this'), quote: reading))) : null,
+      makeCards: widget.onAnswerCards == null ? null : run(() => widget.onAnswerCards!(reading)),
+      link: widget.onAnswerLink == null ? null : run(() => widget.onAnswerLink!(reading)),
+      copy: run(() => Clipboard.setData(ClipboardData(text: reading.quote))),
+    );
+    return [for (final (_, i) in sharedItems(reading, handlers)) ContextMenuButtonItem(label: i.label, onPressed: i.onPressed)];
+  }
+
   static const _agentSuggestions = ['Give this note a clear structure with headings', 'Fix the spelling mistakes', 'Turn the to-dos in this note into tasks'];
 
   @override
@@ -135,7 +176,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     widget.chat.addListener(_followAnswer);
     _input.addListener(_typed);
     widget.draft?.addListener(_takeDraft);
-    widget.quote?.addListener(_quoteChanged);
+    _quote.addListener(_quoteChanged);
     _takeDraft();
   }
 
@@ -154,8 +195,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
   void dispose() {
     widget.chat.removeListener(_followAnswer);
     widget.draft?.removeListener(_takeDraft);
-    widget.quote?.removeListener(_quoteChanged);
+    _quote.removeListener(_quoteChanged);
     _ownMade.dispose();
+    _ownQuote.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -248,8 +290,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _refs.clear();
     if (text == null) _attached.clear();
     setState(() => _offered = const []);
-    final quoted = widget.quote?.value;
-    widget.quote?.value = null;
+    final quoted = _quote.value;
+    _quote.value = null;
     widget.chat.ask(q, refs: refs, images: images, quote: quoted);
   }
 
@@ -268,7 +310,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           tooltip: tr('Remove'),
           visualDensity: VisualDensity.compact,
           icon: const Icon(Symbols.close, size: 16),
-          onPressed: () => widget.quote?.value = null,
+          onPressed: () => _quote.value = null,
         ),
       ]),
     );
@@ -288,6 +330,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           return Column(children: [
             _header(context, provider),
             if (widget.made != null && !chat.cardMode) _tabs(context, made),
+            if (chat.scoping != null && !chat.cardMode) ScopeRow(chat: chat),
             if (!made && chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
             const Divider(height: 1),
             if (widget.unread != null) UnreadInkLine(source: widget.unread!),
@@ -494,6 +537,16 @@ class _AssistantPanelState extends State<AssistantPanel> {
   }
 
   Widget _bubble(BuildContext context, ChatMessage m, int i) {
+    // (in place of a question and its answer that drew on a locked note; the note is not named)
+    if (m.hidden != null) {
+      return m.fromUser
+          ? const SizedBox.shrink()
+          : Padding(
+              key: ValueKey('assistant-hidden-$i'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(m.gone ? tr('Hidden: this drew on a locked note that has been deleted. It cannot be shown.') : tr('Hidden: this draws on a locked note. It comes back when that note is open.'), style: TextStyle(fontStyle: FontStyle.italic, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            );
+    }
     final scheme = Theme.of(context).colorScheme;
     if (m.fromUser) {
       return Align(
@@ -556,6 +609,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 : ChatText(
                     done && (m.check?.cited ?? false) ? m.check!.linked : m.text,
                     key: ValueKey('assistant-text-$i'),
+                    menu: _answerMenu,
                     color: scheme.onSurface,
                     onLink: (link) {
                       final n = link.startsWith('cite:') ? int.tryParse(link.substring(5)) : null;
@@ -657,6 +711,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// as the note has it, and a warning, with why, when it does not seem to say what the answer says.
   Widget _sourceRow(CitedSource src, int i, int n, ColorScheme scheme, TextStyle small, String Function(KnownMark) label, void Function(KnownMark, String) open) {
     final reason = src.reason;
+    // (long-press on a citation of handwriting, or the button beside it: what was read there)
+    final read = !src.handwriting || src.quote.isEmpty || widget.onShowReading == null ? null : () => widget.onShowReading!(src.mark.noteId.isEmpty ? null : src.mark.noteId, src.mark.page, src.quote);
     final why = reason == null
         ? null
         : reason.startsWith('numbers:')
@@ -670,19 +726,24 @@ class _AssistantPanelState extends State<AssistantPanel> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              ActionChip(
+              GestureDetector(
+                onLongPress: read,
+                child: ActionChip(
                 key: ValueKey('assistant-cite-$i-$n'),
                 avatar: why != null
                     ? Icon(Symbols.warning_amber_rounded, size: 16, color: scheme.error, key: ValueKey('assistant-cite-doubt-$i-$n'))
                     : src.handwriting
                         ? Icon(Symbols.draw, size: 16, key: ValueKey('assistant-cite-ink-$i-$n'))
                         : null,
-                label: Text.verbatim(label(src.mark)),
-                tooltip: src.handwriting ? tr('Read from handwriting by the app: it can be misread.') : null,
+                // (a screen reader is told what the sign of a moment means, not its shape)
+                label: src.mark.at == null ? Text.verbatim(label(src.mark)) : Text.verbatim(label(src.mark), semanticsLabel: '${tr('Play from here')}, ${label(src.mark).replaceAll(spokenMark, '')}'),
+                // (a tooltip would take the long press)
+                tooltip: src.handwriting && read == null ? tr('Read from handwriting by the app: it can be misread.') : null,
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 onPressed: () => open(src.mark, src.quote),
-              ),
+              )),
+              if (read != null) IconButton(key: ValueKey('assistant-read-$i-$n'), icon: const Icon(Symbols.text_snippet, size: 16), tooltip: tr('What the AI read'), onPressed: read),
             ]),
             for (final e in src.evidence)
               Padding(
@@ -703,7 +764,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   /// Goes to a source an answer names: the note and page, with [quote] (a few words of it) lit up.
   void _openSource(KnownMark k, String quote) {
-    if (k.noteId.isNotEmpty && widget.onOpenSource != null) {
+    final at = k.at;
+    if (at != null && widget.onPlayMoment != null) {
+      widget.onPlayMoment!(k.noteId.isEmpty ? null : k.noteId, k.audioId, at);
+    } else if (k.noteId.isNotEmpty && widget.onOpenSource != null) {
       widget.onOpenSource!(k.noteId, k.page, quote: quote.isEmpty ? null : quote);
     } else if (k.page != null && quote.isNotEmpty && widget.onShowPassage != null) {
       widget.onShowPassage!(k.page!, quote);
@@ -722,7 +786,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
     final small = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
     final open = _openSource;
 
-    String label(KnownMark k) => k.title.isEmpty
+    String label(KnownMark k) => k.at != null && k.title.isNotEmpty
+        ? '${k.title}, $spokenMark${clockText(k.at! / 1000)}'
+        : k.title.isEmpty
         ? (k.page == null ? k.mark : '${tr('p.')} ${k.page! + 1}')
         : (k.page == null ? k.title : '${k.title}, ${tr('p.')} ${k.page! + 1}');
 
@@ -998,7 +1064,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               ),
             ),
           ),
-        if (widget.quote?.value case final q? when !q.isEmpty) _quoteChip(context, q),
+        if (_quote.value case final q? when !q.isEmpty) _quoteChip(context, q),
         Row(children: [
         Expanded(
           child: TextField(
@@ -1048,7 +1114,9 @@ class ChatText extends StatefulWidget {
 
   /// Called with the target of a link in the text (`cite:2`).
   final ValueChanged<String>? onLink;
-  const ChatText(this.text, {super.key, required this.color, this.fontSize = 14, this.onLink});
+  /// What the menu of selected words offers; null: the usual one.
+  final List<ContextMenuButtonItem> Function(String selected, VoidCallback hide)? menu;
+  const ChatText(this.text, {super.key, required this.color, this.fontSize = 14, this.onLink, this.menu});
 
   @override
   State<ChatText> createState() => _ChatTextState();
@@ -1076,7 +1144,15 @@ class _ChatTextState extends State<ChatText> {
     super.dispose();
   }
 
+  String _selected = '';
+
   @override
-  Widget build(BuildContext context) => SelectionArea(child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink));
+  Widget build(BuildContext context) => SelectionArea(
+        onSelectionChanged: (content) => _selected = content?.plainText ?? '',
+        contextMenuBuilder: (context, region) => widget.menu == null || _selected.trim().isEmpty
+            ? AdaptiveTextSelectionToolbar.selectableRegion(selectableRegionState: region)
+            : AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: widget.menu!(_selected, region.hideToolbar)),
+        child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink),
+      );
 }
 

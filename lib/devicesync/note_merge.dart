@@ -130,6 +130,12 @@ class NoteMerge {
     for (final key in {...db.keys, ...dl.keys, ...dt.keys}) {
       final bd = db[key], ld = dl[key], td = dt[key];
       if (ld == td) continue;
+      // (a look is never deleted, only switched off: one that is missing on a side was left out by a version of the app that does not
+      // know looks, and is kept)
+      if (key.startsWith(Replica.keyOf(ElementKind.look, '')) && (ld == null || td == null)) {
+        if ((ld == null ? t : l) == other) fromOther.add(key);
+        continue;
+      }
       final localChanged = ld != bd, theirsChanged = td != bd;
       if (!localChanged || !theirsChanged) {
         // changed on one side only: that one's change is the result
@@ -229,6 +235,11 @@ class NoteMerge {
   /// done. (The written document is not put together here: it holds the whole of a person's writing in one piece, and two devices that
   /// changed it separately keep both versions; it merges by characters in a live session only.)
   static CollabOp? _putTogether(String key, Map<String, Object?>? base, Map<String, Object?>? local, Map<String, Object?>? theirs, ElementKind? kind, String? id) {
+    // (how handwriting is shown: of two choices the later one wins, and there is nothing to keep a copy for: the strokes are not of it)
+    if (kind == ElementKind.look && local != null && theirs != null && id != null) {
+      final at = (local['at'] as num? ?? 0).compareTo(theirs['at'] as num? ?? 0);
+      return CollabOp(ElementKind.look, id, const Version(1, 'merge'), data: at > 0 ? local : theirs);
+    }
     if (kind != ElementKind.box || id == null) return null;
     final out = mergeBoxData(base, local, theirs);
     return out == null ? null : CollabOp(ElementKind.box, id, const Version(1, 'merge'), data: out);

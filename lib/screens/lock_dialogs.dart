@@ -133,6 +133,42 @@ class _UnlockDialogState extends State<_UnlockDialog> {
   }
 }
 
+/// Asks before taking a lock off deletes [n] items (see [NoteLockService.removeLock]); cancelling is the default. It names no note and
+/// shows nothing of them: that is what the lock is for.
+Future<bool> confirmDeleteHeld(BuildContext context, int n) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: const Text('Take the lock off?'),
+        content: Text.verbatim(n == 1
+            ? tr('This would delete 1 item made by the AI: it was also made from another note that is still locked. To keep it, cancel and open that note first.')
+            : tr('This would delete {n} items made by the AI: they were also made from another note that is still locked. To keep them, cancel and open that note first.', {'n': n})),
+        actions: [
+          TextButton(key: const ValueKey('held-cancel'), autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            key: const ValueKey('held-delete'),
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text.verbatim(n == 1 ? tr('Delete it and take the lock off') : tr('Delete them and take the lock off')),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// Takes the lock off the open note [noteId], asking first where that deletes something. Returns whether it was taken off.
+Future<bool> removeLockAsking(BuildContext context, NoteLockService locks, String noteId) async {
+  while (true) {
+    final held = await locks.heldBy(noteId);
+    if (held.isNotEmpty && (!context.mounted || !await confirmDeleteHeld(context, held.length))) return false;
+    try {
+      return await locks.removeLock(noteId, delete: held);
+    } on HeldItemsException {
+      // (more is held than a moment ago: asked again)
+    }
+  }
+}
+
 /// Asks how to lock the note, with what secret, and does it. Returns the way it was locked, or null if cancelled.
 /// [beforeEncrypting] is called first (the editor saves the note); [afterEncrypting] once the note is encrypted and its content
 /// gone (the editor has to be left).

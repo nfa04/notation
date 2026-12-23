@@ -8,12 +8,15 @@ import '../ai/flashcards.dart';
 import '../ai/spaced_repetition.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
+import '../data/picture_refs.dart';
+import '../ink/pad_reading.dart';
 import '../review/study_planner.dart';
 import '../review/vocabulary.dart';
 import 'card_editor.dart';
 import 'card_picture.dart';
 import 'occlusion_editor.dart';
 import 'review_export.dart';
+import 'written_answer.dart';
 import '../style/platform_dialog.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -49,7 +52,10 @@ class ReviewScreen extends StatefulWidget {
   /// setting ([CardRepository.newPerDay]).
   final int? newLimit;
 
-  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.decks, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt, this.newLimit});
+  /// What reads answers written on the pad; null: the readers of the app.
+  final PadReader? reader;
+
+  const ReviewScreen({super.key, required this.cards, this.source, this.sources, this.decks, this.cardIds, this.clock, this.planner, this.repository, this.onOpenNoteAt, this.newLimit, this.reader});
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -69,10 +75,60 @@ class _ReviewScreenState extends State<ReviewScreen> {
   int _turn = 0;
   final _answers = <Recall, int>{for (final r in Recall.values) r: 0};
 
+  // ---- answers written by hand, remembered per deck on this device
+  static const _writeKey = 'card_write:';
+
+  /// The deck of each card of the round (by card id), and the decks answered by hand.
+  final _groups = <String, String>{};
+  final _handDecks = <String>{};
+
+  /// The pad of the card in front, and the [_turn] it was made for.
+  PadAnswer? _pad;
+  int _padTurn = -1;
+  late final PadReader _reader = widget.reader ?? padReaderOf(context);
+
+  PadAnswer _padNow() {
+    if (_padTurn != _turn || _pad == null) {
+      final old = _pad;
+      if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      _pad = PadAnswer(_reader);
+      _padTurn = _turn;
+    }
+    return _pad!;
+  }
+
+  /// The [_turn] whose kept writing was read ahead.
+  int _readAhead = -1;
+
+  String _groupOf(ReviewCard c) => _groups[c.id] ?? c.source;
+
+  Future<void> _loadDecks(List<ReviewCard> due) async {
+    final meta = await widget.cards.learning.allCardMeta();
+    final hand = await widget.cards.handDecks();
+    for (final c in due) {
+      _groups[c.id] = CardRepository.groupOf(c, meta, hand);
+    }
+    for (final group in {..._groups.values}) {
+      if (await widget.cards.settings?.get('$_writeKey$group') == '1') _handDecks.add(group);
+    }
+  }
+
+  void _setWrite(ReviewCard card, bool write) {
+    final group = _groupOf(card);
+    setState(() => write ? _handDecks.add(group) : _handDecks.remove(group));
+    unawaited(widget.cards.settings?.set('$_writeKey$group', write ? '1' : '0'));
+  }
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _pad?.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -89,6 +145,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
         : await widget.cards.due(now: _now(), source: widget.source, sources: widget.sources, decks: widget.decks, newLimit: widget.newLimit);
     // (the new cards that wait for the next days, said when the round is over)
     final waiting = ids != null ? 0 : await widget.cards.newWaiting(now: _now(), source: widget.source, sources: widget.sources, decks: widget.decks, newLimit: widget.newLimit);
+    // (only where the choice to write is remembered: without it every card goes by its source)
+    if (settings != null) await _loadDecks(due);
     if (!mounted) return;
     setState(() {
       _queue = [...due];
@@ -261,6 +319,15 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final scheme = Theme.of(context).colorScheme;
     final now = _now();
     final region = RegionCard.of(review.card);
+    final write = _handDecks.contains(_groupOf(review));
+    final pad = write ? _padNow() : null;
+    final flipped = _flipped;
+    final written = review.card.media?[inkMediaKey];
+    // (the picture is read while the question is up, so that it stands under the answer as soon as the card is turned)
+    if (written is String && _readAhead != _turn) {
+      _readAhead = _turn;
+      widget.cards.picture(written).ignore(); // (a picture that cannot be read is simply not shown)
+    }
     return StudyCard(
       cardKey: _turn,
       front: review.card.faces.$1,
@@ -268,6 +335,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
       // (a card of a part of a page: its picture on the question, unless the picture is the answer, and on the answer)
       picture: region == null ? null : (front) => front && region.reverse ? null : CardPicture(cards: widget.cards, region: region, front: front),
       flipped: _flipped,
+      writing: pad == null
+          ? null
+          : StudyWriting(answer: pad, pad: WrittenAnswer(key: ValueKey('written-$_turn'), answer: pad, writable: !flipped, editable: !flipped, small: true, settings: widget.cards.settings)),
+      // (what was written when the card was got wrong in a quiz or a practice exam stands under its answer)
+      under: written is! String ? null : (front) => front ? null : KeptInkPicture(cards: widget.cards, id: written),
       onFlip: () => setState(() => _flipped = !_flipped),
       typedCheck: _typedVocabulary && isVocabularyCard(review.card) ? (typed) => answersMatch(typed, review.card.back, accents: _typedAccents) : null,
       onMove: _move,
@@ -278,10 +350,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
       onRate: (i) => _answer(Recall.values[i]),
       progress: _total == 0 ? 0 : _done / _total,
       autofocus: true,
-      header: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text.verbatim(tr('{n} left', {'n': _queue!.length}), key: const ValueKey('review-left'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-      ),
+      // (a Wrap: on a phone, and with large text, the switch goes under the line instead of squeezing it)
+      header: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+        Text.verbatim(tr('{n} left', {'n': _queue!.length}), key: const ValueKey('review-left'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+        TypeWriteSwitch(write: write, onChanged: flipped ? null : (v) => _setWrite(review, v)),
+      ]),
     );
   }
 

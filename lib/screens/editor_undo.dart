@@ -332,6 +332,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
 
   void _commitErase() {
     _eraseLast = null; // (the next stroke of the eraser starts where it touches)
+    _eraseKept.clear(); // (the writing it was held off is seen now)
     if (_erased.isEmpty) {
       _cutPieces.clear();
       return;
@@ -546,6 +547,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
     _highlightsPerPage
       ..clear()
       ..addAll({for (final e in m.highlights.entries) e.key: List.of(e.value.highlights)});
+    _originChanged(); // (a mark may have come back or gone)
     _boxes.layouts.clear();
     _boxes.reflowAll(); // (the frames of a chain show the parts of the text as it is now)
     final present = {for (final l in _textBoxesPerPage.values) for (final b in l) b};
@@ -609,6 +611,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       final stroke = strokes[i];
       if (onlyHighlighter && !stroke.isHighlighterLine) continue;
       if (!stroke.isNear(position, radius, from: from) || !_layers.editable(stroke)) continue;
+      if (_eraserKeeps(pageIndex, stroke)) continue; // (not drawn: its ink is shown first)
       // (the pixel eraser: what is left of the line on either side takes its place; one that is not a plain line goes whole)
       final pieces = partly && stroke.canBeCut ? stroke.cutBy(position, radius, from: from) : null;
       if (partly && pieces == null && stroke.canBeCut) continue; // (it is near, but no point of it is under the eraser: nothing to take)

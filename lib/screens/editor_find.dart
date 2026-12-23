@@ -130,7 +130,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
         texts.add(box.controller.text);
       }
     }
-    for (final t in await widget.repository.text.inkTexts(widget.noteId)) {
+    for (final t in [...await widget.repository.text.inkTexts(widget.noteId), ...await widget.repository.text.typedLookTexts(widget.noteId)]) {
       if (t.text.isEmpty || t.page >= _pageCount) continue;
       pieces.add(_FindMatch(t.page, SearchPlace.handwriting, 0, 0, area: t.bounds));
       texts.add(t.text);
@@ -318,6 +318,105 @@ extension _EditorFind on _FixedPageNoteEditorState {
       }
     }
     return any ? 1 : 0;
+  }
+
+  void _listenForCitations() {
+    final nav = widget.navigation;
+    if (nav == null) return;
+    _citationSub = nav.citationRequests.listen((id) {
+      if (id == widget.noteId) unawaited(_takeCitation());
+    });
+    if (nav.citationFor(widget.noteId) != null) unawaited(_takeCitation());
+    _momentSub = nav.momentRequests.listen((id) {
+      if (id == widget.noteId) unawaited(_takeMoment());
+    });
+    if (nav.momentFor(widget.noteId) != null) unawaited(_takeMoment());
+  }
+
+  Future<void> _takeMoment() async {
+    final nav = widget.navigation;
+    await _ready.future;
+    final asked = nav?.momentFor(widget.noteId);
+    if (!mounted || asked == null) return;
+    nav!.momentDone(widget.noteId);
+    await _playMoment(asked.audioId, asked.ms);
+  }
+
+  Future<void> _takeCitation() async {
+    final nav = widget.navigation;
+    await _ready.future;
+    final asked = nav?.citationFor(widget.noteId);
+    if (!mounted || asked == null) return;
+    nav!.citationDone(widget.noteId);
+    await _showCitation(asked.page, asked.quote, correct: asked.correct);
+  }
+
+  /// Takes the reader to what an answer cites: handwriting is outlined where it lies for a moment, other text is found and lit up.
+  Future<void> _showCitation(int? page, String quote, {bool correct = false}) async {
+    if (page != null && page < _pageCount) _jumpToPage(page);
+    final row = citedInk(await widget.repository.text.inkTexts(widget.noteId), page, quote);
+    if (!mounted) return;
+    if (row == null || row.page >= _pageCount) {
+      if (quote.isNotEmpty) _openFind(query: quoteQuery(quote), page: page ?? 0, keepPanels: true);
+      return;
+    }
+    _citedTimer?.cancel();
+    setState(() => _cited = (page: row.page, area: row.bounds));
+    _citedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _cited = null);
+    });
+    if (_infinite) {
+      _centerCanvasOn(row.bounds.center);
+    } else {
+      _scrollTo(row.page, row.bounds.top);
+    }
+    if (correct) await _correctCited(row);
+  }
+
+  /// Asks what the writing of [row] says: the same correction as in the margin. The reader may still be starting.
+  Future<void> _correctCited(InkText row) async {
+    for (var tries = 0; tries < 20 && mounted; tries++) {
+      final ink = _ink;
+      if (ink == null) return;
+      String? key;
+      var most = 0.0;
+      for (final r in ink.readings()) {
+        if (r.block.page != row.page) continue;
+        final shared = r.block.bounds.intersect(row.bounds);
+        final area = shared.width > 0 && shared.height > 0 ? shared.width * shared.height : 0.0;
+        if (area > most && ink.textOfBlock(r.block.key) != null) {
+          most = area;
+          key = r.block.key;
+        }
+      }
+      if (key != null) return _correctReading(key);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+  }
+
+  /// "What the AI read" for a citation: in this note from the panel beside it, in another from there.
+  Future<void> _showReading(String? noteId, int? page, String quote) async {
+    final id = noteId ?? widget.noteId, here = id == widget.noteId;
+    final edit = await showWhatAiRead(context, repository: widget.repository, noteId: id, page: page, quote: quote, strokes: here ? (p) => _strokesPerPage[p] : null, canEdit: here ? _ink != null : widget.onOpenCited != null);
+    if (!mounted || edit == null) return;
+    if (here) {
+      await _correctCited(edit);
+    } else {
+      widget.onOpenCited!(id, edit.page, quote: quote, correct: true);
+    }
+  }
+
+  /// The outline of the handwriting an answer cites.
+  Widget _citedOutline(int pageIndex) {
+    final cited = _cited;
+    if (cited == null || cited.page != pageIndex) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Positioned.fromRect(
+      rect: cited.area.inflate(6),
+      child: IgnorePointer(
+        child: Container(key: const ValueKey('cited-outline'), decoration: BoxDecoration(border: Border.all(color: scheme.primary, width: 2), borderRadius: BorderRadius.circular(8))),
+      ),
+    );
   }
 
   /// The handwriting that was found on a page, marked where it lies.

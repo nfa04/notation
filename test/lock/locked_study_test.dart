@@ -3,7 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/flashcards.dart';
+import 'package:notes/ai/note_ai.dart';
+import 'package:notes/export/library_backup.dart';
+import 'package:notes/models/canvas_models.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/learning_repository.dart';
@@ -25,6 +29,7 @@ import 'package:notes/ai/fsrs.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/review/quiz.dart';
 import '../fake_study_calendar.dart';
+import '../support/fake_model.dart';
 import '../support/temp_dir.dart';
 
 class _Vault implements PassphraseVault {
@@ -141,12 +146,201 @@ void main() {
     expect(await plain(), isNot(contains('SECRET')));
   });
 
+  /// Every row of every table, as text.
+  Future<String> everything() async {
+    final db = cards.database;
+    final out = StringBuffer();
+    for (final t in await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")) {
+      for (final r in await db.query(t['name'] as String)) {
+        out.writeln([for (final v in r.values) v is Uint8List ? latin1.decode(v) : '$v'].join('|'));
+      }
+    }
+    return out.toString();
+  }
+
+  /// A summary made from a note "A" and a note "Secret", kept with A.
+  Future<({String a, String secret, NoteAi ai})> madeFromTwo() async {
+    final a = await repo.createNote(title: 'A'), secret = await repo.createNote(title: 'Secret');
+    for (final id in [a, secret]) {
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: 't$id', position: const Offset(10, 10), initialText: 'Something about cells.')];
+      await repo.saveNote(n);
+    }
+    final ai = NoteAi(repo, AiService(providers: [FakeModel('HIDDENSUMMARY of both.')]));
+    await ai.makeFromSources(NoteAiKind.summary, {a, secret}, noteId: a);
+    return (a: a, secret: secret, ai: ai);
+  }
+
+  Future<Map<String, String>?> sourcesOf(NoteAi ai, String note) async => (await ai.madeFromSources(noteId: note)).singleOrNull?.sources;
+
+  test('what is kept with a note and drew on a locked one goes into its block, out of every table, and comes back', () async {
+    final m = await madeFromTwo();
+    await locks.lockWithPasscode(m.secret, '1234');
+    await locks.seal(m.secret);
+    expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+    expect(await m.ai.madeFromSources(noteId: m.a), isEmpty);
+
+    expect(await locks.unlock(m.secret, '1234'), isTrue);
+    expect(await sourcesOf(m.ai, m.a), {m.a: 'A', m.secret: 'Secret'});
+    expect((await repo.cited.citing(m.secret)).single.madeKind, 'course');
+  });
+
+  test('locking the note it is kept with takes it out too', () async {
+    final m = await madeFromTwo();
+    await locks.lockEncrypted(m.a, 'correct horse');
+    expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+    expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+    expect(await sourcesOf(m.ai, m.a), hasLength(2));
+  });
+
+  for (final (name, first, second) in [('the one locked first', true, false), ('the one locked last', false, true)]) {
+    test('with two locked sources, opening $name does not bring it back, opening both does', () async {
+      final m = await madeFromTwo();
+      await locks.lockEncrypted(m.a, 'correct horse');
+      await locks.lockEncrypted(m.secret, 'battery staple');
+      final a = (id: m.a, phrase: 'correct horse'), secret = (id: m.secret, phrase: 'battery staple');
+      final one = first ? a : secret, other = second ? a : secret;
+
+      expect(await locks.unlock(one.id, one.phrase), isTrue);
+      expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+      // (put away and opened again: the block still holds it)
+      await locks.seal(one.id);
+      expect(await locks.unlock(one.id, one.phrase), isTrue);
+      expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+
+      expect(await locks.unlock(other.id, other.phrase), isTrue);
+      expect(await sourcesOf(m.ai, m.a), {m.a: 'A', m.secret: 'Secret'});
+
+      // and once more round
+      await locks.sealAll();
+      expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+      expect(await locks.unlock(other.id, other.phrase), isTrue);
+      expect(await locks.unlock(one.id, one.phrase), isTrue);
+      expect(await sourcesOf(m.ai, m.a), hasLength(2));
+    });
+  }
+
+  test('two locks set while both notes are open lose nothing', () async {
+    final m = await madeFromTwo();
+    await locks.lockWithPasscode(m.a, '1111');
+    await locks.lockWithPasscode(m.secret, '2222');
+    await locks.seal(m.secret);
+    await locks.seal(m.a);
+    expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+    expect(await locks.unlock(m.a, '1111'), isTrue);
+    expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+    expect(await locks.unlock(m.secret, '2222'), isTrue);
+    expect(await sourcesOf(m.ai, m.a), hasLength(2));
+  });
+
+  test('what is kept with a note travels by sync and backup, and goes when the note is deleted for good', () async {
+    final m = await madeFromTwo();
+    final grp = 'mn:${m.a}';
+
+    final otherDb = await AppDatabase.open(path: '${dir.path}/other.db');
+    addTearDown(otherDb.close);
+    final rows = await LearningSync(cards.database).rows(grp);
+    expect(await LearningSync(otherDb).applyRows(grp, rows), 1);
+    expect((await LearningRepository(otherDb).list(grp)).single.data['content'], 'HIDDENSUMMARY of both.');
+
+    final path = '${dir.path}/b.notationbackup';
+    await LibraryBackup(repo, locks.files).write(path);
+    final restoredDb = await AppDatabase.open(path: '${dir.path}/restored.db');
+    addTearDown(restoredDb.close);
+    final restored = NoteRepository(restoredDb);
+    await LibraryBackup(restored, NoteFileService(restored, supportDirectory: () async => dir)).restore(path);
+    expect((await LearningRepository(restoredDb).list(grp)).single.data['content'], 'HIDDENSUMMARY of both.');
+
+    // in the trash it stays; deleted for good it goes, and does not come back from a device that still has it
+    await repo.deleteNote(m.a);
+    expect(await LearningRepository(cards.database).list(grp), isEmpty);
+    expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+    expect(await repo.cited.citing(m.secret), isEmpty);
+    expect(await LearningSync(cards.database).applyRows(grp, rows), 0);
+  });
+
   test('taking the lock off keeps the cards', () async {
     final m = await make();
     await locks.lockWithPasscode(m.note, '1234');
     expect(await locks.removeLock(m.note), isTrue);
     expect(await cards.database.query('locked_study'), isEmpty);
     expect(await cards.all(), hasLength(1));
+  });
+
+  group('taking the lock off a note that holds what another locked note also went into', () {
+    /// Both locked, "A" first, so that only its block has the summary; "A" opened again, "Secret" still put away.
+    Future<({String a, String secret, NoteAi ai})> held() async {
+      final m = await madeFromTwo();
+      await locks.lockEncrypted(m.a, 'correct horse');
+      await locks.lockEncrypted(m.secret, 'battery staple');
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      return m;
+    }
+
+    test('is refused unless what would go is named, and then changes nothing', () async {
+      final m = await held();
+      final before = await everything();
+      expect(await locks.heldBy(m.a), hasLength(1));
+      await expectLater(locks.removeLock(m.a), throwsA(isA<HeldItemsException>()));
+      await expectLater(locks.removeLock(m.a, delete: {'another'}), throwsA(isA<HeldItemsException>()));
+      expect(await everything(), before);
+      expect(locks.isOpen(m.a), isTrue);
+      expect(await repo.locks.lockModeOf(m.a), isNot(0));
+      // the block still has it
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      await locks.sealAll();
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      expect(await sourcesOf(m.ai, m.a), hasLength(2));
+    });
+
+    test('deletes those items and nothing else when that is said', () async {
+      final m = await held();
+      final card = (await cards.insertNew(m.a, [const Flashcard('front', 'back')], now: DateTime(2026))).single;
+      expect(await locks.removeLock(m.a, delete: await locks.heldBy(m.a)), isTrue);
+      expect(await repo.locks.lockModeOf(m.a), 0);
+      expect(await everything(), isNot(contains('HIDDENSUMMARY')));
+      expect([for (final c in await cards.all()) c.id], [card]);
+      expect((await repo.loadNote(m.a))!.textBoxes[0], hasLength(1));
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      expect(await m.ai.madeFromSources(noteId: m.a), isEmpty);
+    });
+
+    test('keeps them when the other note is opened first', () async {
+      final m = await held();
+      expect(await locks.unlock(m.secret, 'battery staple'), isTrue);
+      expect(await locks.heldBy(m.a), isEmpty);
+      expect(await locks.removeLock(m.a), isTrue);
+      expect(await sourcesOf(m.ai, m.a), {m.a: 'A', m.secret: 'Secret'});
+    });
+
+    test('keeps them through a new passphrase', () async {
+      final m = await held();
+      expect(await locks.changeSecret(m.a, 'new passphrase'), isTrue);
+      await locks.seal(m.a);
+      expect(await locks.unlock(m.a, 'new passphrase'), isTrue);
+      expect(await locks.heldBy(m.a), hasLength(1));
+    });
+
+    test('keeps them when a passcode note is turned into an encrypted one', () async {
+      final m = await madeFromTwo();
+      await locks.lockWithPasscode(m.a, '1234');
+      await locks.seal(m.a);
+      await locks.lockEncrypted(m.secret, 'battery staple');
+      expect(await locks.unlock(m.a, '1234'), isTrue);
+      await locks.upgradeToEncrypted(m.a, 'correct horse');
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      expect(await locks.heldBy(m.a), hasLength(1));
+    });
+
+    test('keeps them when another version of the note, or a file of it, is put over its content', () async {
+      final m = await held();
+      final files = NoteFileService(repo, supportDirectory: () async => dir);
+      await files.restoreInto(m.a, (await files.exportBytes(m.a))!);
+      await locks.seal(m.a);
+      expect(await locks.unlock(m.a, 'correct horse'), isTrue);
+      expect(await locks.heldBy(m.a), hasLength(1));
+    });
   });
 
   test('a normal export of an open locked note holds no study content', () async {

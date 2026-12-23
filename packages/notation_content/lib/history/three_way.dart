@@ -92,6 +92,16 @@ MergeResult threeWay(
     final picked = only == null || only.contains(key);
     var value = other;
     var conflict = print(mine) != print(was);
+    if (element.kind == ElementKind.look) {
+      // (how handwriting is shown is never removed, only switched off, and of two choices the later one wins: nothing to ask about)
+      if (other == null) {
+        value = mine == null ? null : {...mine, 'ink': true};
+      } else if (conflict && mine != null && (mine['at'] as num? ?? 0) > (other['at'] as num? ?? 0)) {
+        value = mine;
+      }
+      conflict = false;
+      if (print(value) == print(mine)) continue;
+    }
     if (conflict) {
       final take = choices[key] ?? MergeSide.ours;
       Map<String, Object?>? together;

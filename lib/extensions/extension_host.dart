@@ -191,7 +191,7 @@ abstract class ExtensionApi {
   void showProgress(String text, double? fraction) {}
 
   /// What the handwriting reader made of the ink of the note (what is kept; nothing is read now): `text` and `latex` of each line
-  /// or formula with its `page`, `top` and `left`. [page] picks one page (from 1).
+  /// or formula with its `page`, `top` and `left`, and `corrected` where the person said what it says. [page] picks one page (from 1).
   Future<List<Map<String, Object?>>> inkReadings({int? page}) async => throw ExtensionError('Handwriting cannot be looked at here.');
 
   /// The lines of ink on page [page] (from 1), as `points` with `color` and `width`; at most 300. [box] (`[left, top, right, bottom]`) keeps
@@ -207,6 +207,11 @@ abstract class ExtensionApi {
   /// The links of the note [id] (null: the open note) to other notes, and the notes that link to it.
   Future<List<Map<String, Object?>>> noteLinks(String? id) async => throw ExtensionError('Links cannot be looked at here.');
   Future<List<Map<String, Object?>>> noteBacklinks(String? id) async => throw ExtensionError('Links cannot be looked at here.');
+
+  /// Of the note [id] (null: the open note), read only: the stretches of text the assistant or a program made and where each came from, and
+  /// what was made from its places (see `noteOrigins` and `noteCitedPlaces`).
+  Future<List<Map<String, Object?>>> textOrigins(String? id) async => throw ExtensionError('Where text came from cannot be looked at here.');
+  Future<List<Map<String, Object?>>> citedPlaces(String? id) async => throw ExtensionError('Cited places cannot be looked at here.');
 
   /// The notes with the tag [tag] (or nested under it), and every tag with how many notes have it.
   Future<List<Map<String, Object?>>> notesWithTag(String tag) async => throw ExtensionError('Tags cannot be looked at here.');
@@ -287,6 +292,8 @@ const _prelude = r'''
       read: (id) => call('notes.read', { id: String(id) }),
       links: (id) => call('notes.links', { id: id == null ? null : String(id) }),
       backlinks: (id) => call('notes.backlinks', { id: id == null ? null : String(id) }),
+      origins: (id) => call('notes.origins', { id: id == null ? null : String(id) }),
+      citedPlaces: (id) => call('notes.citedPlaces', { id: id == null ? null : String(id) }),
       byTag: (tag) => call('notes.byTag', { tag: String(tag) }),
       create: (title, text, options) => call('notes.create', Object.assign({}, options, { title: String(title), text: text == null ? '' : String(text) })),
       list: (options) => call('notes.list', Object.assign({}, options)),
@@ -910,6 +917,12 @@ class ExtensionRuntime {
       case 'notes.backlinks':
         _need(ExtensionPermission.notesReadAll);
         return await api.noteBacklinks(p['id'] == null ? null : _string(p, 'id', max: 200));
+      case 'notes.origins':
+        _need(ExtensionPermission.notesReadAll);
+        return await api.textOrigins(p['id'] == null ? null : _string(p, 'id', max: 200));
+      case 'notes.citedPlaces':
+        _need(ExtensionPermission.notesReadAll);
+        return await api.citedPlaces(p['id'] == null ? null : _string(p, 'id', max: 200));
       case 'notes.byTag':
         _need(ExtensionPermission.notesReadAll);
         return await api.notesWithTag(_string(p, 'tag', max: 100));

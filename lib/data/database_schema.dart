@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 86;
+const int schemaVersion = 88;
 
 const List<String> createStatements = [
   _createFolders,
@@ -52,6 +52,7 @@ const List<String> createStatements = [
     native_pages    TEXT NOT NULL DEFAULT '[]',   -- JSON [page, ...]: pages of the PDF that are notebook pages (added ones: the paper shows, not the file)
     document_page   INTEGER,                      -- a note from a PDF: the notebook page its written document starts on (NULL: the first added after the PDF)
     form_values     TEXT,                         -- JSON {field key: [value, ...]}: what was filled into the form fields of the PDFs (NULL: nothing)
+    ink_looks       TEXT,                         -- JSON [look, ...]: the handwriting shown as text (see InkLook; NULL: none)
 
     page_width      REAL NOT NULL DEFAULT 800,
     created_at      INTEGER NOT NULL,
@@ -200,6 +201,8 @@ const List<String> createStatements = [
   _createNoteFts,
   _createNoteLinks,
   ..._noteLinkIndexes,
+  _createCitedPlaces,
+  ..._citedPlaceExtras,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -1124,10 +1127,34 @@ const List<String> _noteLinkIndexes = [
   'CREATE INDEX IF NOT EXISTS idx_note_links_source ON note_links(source_id)',
 ];
 
+/// What was cited: a place (note, page from 0 or -1 for the whole note, stroke ids or a block id) that a made item rests on. [made_kind] is
+/// 'ai' (a `note_ai` row, [made_id] is `<note>/<kind>/<key>`), 'card' (a `review_cards` id), 'quiz' or 'course' (a `learning_items` id). No
+/// foreign keys: the cited note or the item may arrive from another device after the row. The triggers take a row away with its item.
+const String _createCitedPlaces = '''
+  CREATE TABLE IF NOT EXISTS cited_places (
+    made_kind TEXT NOT NULL,
+    made_id   TEXT NOT NULL,
+    note_id   TEXT NOT NULL,
+    page      INTEGER NOT NULL DEFAULT -1,
+    anchor    TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (made_kind, made_id, note_id, page, anchor)
+  )
+''';
+const List<String> _citedPlaceExtras = [
+  'CREATE INDEX IF NOT EXISTS idx_cited_places_note ON cited_places(note_id)',
+  // (a row written over another, INSERT OR REPLACE, is not a delete: the writer replaces the places itself)
+  "CREATE TRIGGER IF NOT EXISTS cited_places_ai_gone AFTER DELETE ON note_ai BEGIN DELETE FROM cited_places WHERE made_kind = 'ai' AND made_id = OLD.note_id || '/' || OLD.kind || '/' || OLD.key; END",
+  "CREATE TRIGGER IF NOT EXISTS cited_places_card_gone AFTER DELETE ON review_cards BEGIN DELETE FROM cited_places WHERE made_kind = 'card' AND made_id = OLD.id; END",
+  "CREATE TRIGGER IF NOT EXISTS cited_places_item_gone AFTER DELETE ON learning_items BEGIN DELETE FROM cited_places WHERE made_kind IN ('quiz', 'course') AND made_id = OLD.id; END",
+  "CREATE TRIGGER IF NOT EXISTS cited_places_item_removed AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0 BEGIN DELETE FROM cited_places WHERE made_kind IN ('quiz', 'course') AND made_id = OLD.id; END",
+];
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // the versions of a note are a graph: each names what it was made from, and there are tags and stashes
-  85: [
+  87: [
+    // (87 was the last version without it. What 85 makes is made here too, for a database that a build of this work left at 86)
+    _createNoteAi, _createReviewCards, _createLearningItems, _createCitedPlaces, ..._citedPlaceExtras,
     // (the tables are made first if a database somehow lacks them: then they have the columns already and adding them is skipped)
     _createNoteVersions,
     _createNoteBranches,
@@ -1145,6 +1172,10 @@ const Map<int, List<String>> migrations = {
     _createNoteRefs,
     _backfillVersionParents,
   ],
+  // handwriting can be shown as text: which of it, and what it says, is kept with the note
+  86: ['ALTER TABLE notes ADD COLUMN ink_looks TEXT'],
+  // what the made items cite, for the mark "Used in" (the tables the triggers are on are made first if a database somehow lacks them)
+  85: [_createNoteAi, _createReviewCards, _createLearningItems, _createCitedPlaces, ..._citedPlaceExtras],
   // a correction of a reading knows when it was made: of two corrections (two devices) the later one wins, and any correction beats a machine reading
   84: [_createInkText, 'ALTER TABLE ink_text ADD COLUMN corrected_at INTEGER'],
   // a reading knows which reader made it (base model + the person's adapter): after a new adapter the old readings are read again, corrections stay
