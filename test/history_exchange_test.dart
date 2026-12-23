@@ -196,7 +196,7 @@ void main() {
     await commit(a, [line('s1', 10), line('a', 70)]);
     await send(a, b);
     expect((await b.history.head(id, 'main (A)'))!.commit, work.commit);
-    expect((await b.history.branches(id)).map((x) => x.name), ['main', 'main (A)', 'main (A) 2']);
+    expect((await b.history.branches(id)).map((x) => x.name), unorderedEquals(['main', 'main (A)', 'main (A) 2']));
   });
 
   test('a branch deleted on one device stays on the other if work was added there that the first never saw', () async {

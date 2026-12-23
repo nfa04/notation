@@ -433,7 +433,7 @@ extension HistoryExchange on NoteHistory {
         final there = await row(name);
         final old = there == null || there['deleted'] == 1 ? null : there['head'] as String?;
         if (there == null || there['deleted'] == 1 || (there['active'] != 1 && old != null && isAncestor(g.parents, old, of: at))) {
-          await put(name, at, null, b.at, b.hlc);
+          await put(name, at, null, there == null ? _now().millisecondsSinceEpoch : there['created_at'] as int, b.hlc);
           break;
         }
       }
