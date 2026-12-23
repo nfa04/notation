@@ -69,6 +69,7 @@ enum Feature {
 
   handwriting(FeatureGroup.ai, 'Handwriting to text', 'Turn handwriting into text (needs the model from the settings).', Symbols.text_snippet),
   assistant(FeatureGroup.ai, 'Assistant', 'Ask questions about a document and have it summarised.', Symbols.auto_awesome),
+  coach(FeatureGroup.ai, 'Coach mode', 'A teacher beside your pages: it lights up what matters, explains it, answers your questions, checks that you understood and quizzes you at the end.', Symbols.co_present),
   flashcards(FeatureGroup.ai, 'Flashcards', 'Learn flashcards in the learning hub: your maths mistakes, decks from Anki, and cards the assistant makes from a document (that part needs the assistant).', Symbols.style),
 
   calendar(FeatureGroup.organising, 'Calendar and tasks', 'The calendar, the week view, tasks and syncing them.', Symbols.calendar_month),

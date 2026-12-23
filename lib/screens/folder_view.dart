@@ -10,6 +10,8 @@ import 'dart:async';
 import 'dart:io';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
+import '../app_services.dart';
+import '../features/feature.dart';
 import '../l10n/language.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -913,6 +915,7 @@ class _FolderViewState extends State<FolderView> {
     planner: widget.planner,
     cards: widget.cards,
     onOpenNoteAt: widget.onOpenNoteAt,
+    coach: () => AppScope.maybeOf(context)?.features?.on(Feature.coach) ?? false,
     folders: () => _folders,
   );
 

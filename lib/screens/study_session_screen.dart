@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_math_fork/flutter_math.dart' show Math;
 
 import '../algebra/mistake_card.dart';
+import '../features/feature.dart';
 import '../data/card_repository.dart';
 import '../graph/study.dart' show StudyFact;
 import '../l10n/language.dart';
@@ -126,6 +127,14 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   Future<void> _check(int i, bool on) async {
     if (_mine == null) await _begin();
     await _planner.check(i, on);
+  }
+
+  void _walkThrough(String noteId, (int, int)? range) {
+    // (the session is left for the note; this is how the coach comes back to it, where it was)
+    final planner = _planner, planId = widget.planId, key = widget.sessionKey, cards = widget.cards, open = widget.onOpenNoteAt, clock = widget.clock;
+    AppScope.of(context).navigation.requestCoach(noteId,
+        range: range, back: (context) => openStudySession(context, planner, planId, key, cards: cards, onOpenNoteAt: open, clock: clock));
+    _openNote(noteId, range?.$1);
   }
 
   void _openNote(String noteId, int? page) {
@@ -255,6 +264,7 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
         onEditSummary: (unitId) => editStudySummary(context, _planner, plan.id, unitId),
         quizKey: (unit, from, to) => quizKeyOf(plan.id, unit.id, from, to),
         onOpenNote: widget.onOpenNoteAt == null ? null : _openNote,
+        onWalkThrough: widget.onOpenNoteAt == null || !(AppScope.maybeOf(context)?.features?.on(Feature.coach) ?? false) ? null : _walkThrough,
         onDone: (done) async {
           for (final i in done) {
             if (!(_mine?.checked.contains(i) ?? true)) await _planner.check(i, true);

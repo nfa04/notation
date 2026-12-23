@@ -4,6 +4,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../data/card_repository.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
+import '../app_services.dart';
+import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/session_flow.dart';
@@ -204,6 +206,17 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text.verbatim(n.shownTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+              if (widget.onOpenNoteAt != null && (AppScope.maybeOf(context)?.features?.on(Feature.coach) ?? false))
+                IconButton(
+                  key: ValueKey('study-now-coach-${n.id}'),
+                  tooltip: tr('Coach me through it'),
+                  icon: const Icon(Symbols.co_present),
+                  onPressed: () {
+                    AppScope.of(context).navigation.requestCoach(n.id);
+                    Navigator.popUntil(context, (r) => r.isFirst);
+                    widget.onOpenNoteAt!(n.id, null);
+                  },
+                ),
               IconButton(
                 key: ValueKey('study-now-remove-${n.id}'),
                 tooltip: tr('Remove'),

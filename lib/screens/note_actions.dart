@@ -22,6 +22,7 @@ import 'folder_picker.dart';
 import 'note_file_actions.dart';
 import 'publish_dialog.dart';
 import 'reminders_screen.dart';
+import '../app_services.dart';
 import 'study_now.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
 import 'tag_dialogs.dart';
@@ -29,7 +30,7 @@ import 'template_picker.dart';
 import 'transcript_import.dart';
 
 /// What can be done with a note from a list of notes.
-enum NoteAction { open, star, select, rename, move, tags, property, remind, study, template, file, publish, transcript, trash }
+enum NoteAction { open, star, select, rename, move, tags, property, remind, study, template, file, publish, transcript, coach, trash }
 
 /// The one menu of a note, the same wherever notes are listed (the card of the dashboard, a row of a folder, a right click or a long press
 /// on either): the same entries, the same words, in the same order, each present when the service behind it is. A screen builds one of
@@ -52,6 +53,9 @@ class NoteActions {
   final StudyPlanner? planner;
   final CardRepository? cards;
   final OpenNoteAt? onOpenNoteAt;
+
+  /// Whether "Coach me through it" is offered (the tool is on).
+  final bool Function()? coach;
   final ExtensionService? extensions;
   final SpeechToText? speech;
 
@@ -71,6 +75,7 @@ class NoteActions {
     this.planner,
     this.cards,
     this.onOpenNoteAt,
+    this.coach,
     this.extensions,
     this.speech,
     this.folders,
@@ -87,6 +92,7 @@ class NoteActions {
         if (!n.locked) NoteAction.property,
         if (reminders != null) NoteAction.remind,
         if (planner != null && !n.locked) NoteAction.study,
+        if ((coach?.call() ?? false) && onOpenNoteAt != null && !n.locked) NoteAction.coach,
         if (templates != null && !n.locked) NoteAction.template,
         if (noteFiles != null && !n.locked) NoteAction.file,
         if (publisher != null && !n.locked) NoteAction.publish,
@@ -108,6 +114,7 @@ class NoteActions {
         NoteAction.property => 'Add property...',
         NoteAction.remind => 'Remind me...',
         NoteAction.study => 'Study now',
+        NoteAction.coach => 'Coach me through it',
         NoteAction.template => 'Save as a template...',
         NoteAction.file => 'Save as a file...',
         NoteAction.publish => 'Publish...',
@@ -182,6 +189,9 @@ class NoteActions {
         await showRemindDialog(context, reminders!, kind: ReminderKind.note, refId: n.id, title: n.shownTitle);
       case NoteAction.study:
         await openStudyNow(context, planner: planner!, repository: repository, cards: cards, onOpenNoteAt: onOpenNoteAt, noteIds: [n.id]);
+      case NoteAction.coach:
+        AppScope.of(context).navigation.requestCoach(n.id);
+        onOpenNoteAt!(n.id, null);
       case NoteAction.template:
         await saveNoteAsTemplate(context, templates!, n.id, n.title);
       case NoteAction.file:

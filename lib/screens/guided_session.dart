@@ -224,6 +224,9 @@ class GuidedSession extends StatefulWidget {
   /// Opens a note at a page (null: no button for it).
   final void Function(String noteId, int? page)? onOpenNote;
 
+  /// Goes through the pages [range] of a note with the coach (null: not offered).
+  final void Function(String noteId, (int, int)? range)? onWalkThrough;
+
   /// The items of the session that count as done after a step.
   final Future<void> Function(Set<int> items)? onDone;
   final VoidCallback onFinish;
@@ -262,6 +265,7 @@ class GuidedSession extends StatefulWidget {
     this.newLimit,
     this.onEditSummary,
     this.onOpenNote,
+    this.onWalkThrough,
     this.onDone,
     this.alsoItem,
     this.onShowList,
@@ -573,6 +577,17 @@ class _GuidedSessionState extends State<GuidedSession> {
             sliver: SliverToBoxAdapter(
               child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
                 Text.verbatim(_partTitle(p), style: theme.textTheme.titleMedium),
+                if (widget.onWalkThrough != null && !p.unit.hidden)
+                  TextButton.icon(
+                    key: ValueKey('guided-coach-${p.id}'),
+                    onPressed: () async {
+                      if (!widget.run.started) await widget.run.start();
+                      await _keep();
+                      widget.onWalkThrough!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to));
+                    },
+                    icon: const Icon(Symbols.co_present, size: 18),
+                    label: Text('Walk me through'),
+                  ),
                 if (widget.onOpenNote != null)
                   TextButton.icon(
                     key: ValueKey('guided-open-${p.id}'),

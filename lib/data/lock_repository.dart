@@ -6,6 +6,7 @@ import 'note_pdfs.dart';
 import 'content_store.dart';
 import 'link_repository.dart';
 import 'locked_graphs.dart';
+import 'learning_repository.dart';
 import 'locked_study.dart';
 import 'note_text_repository.dart';
 import 'repo_changes.dart';
@@ -322,6 +323,7 @@ class LockRepository {
       await txn.update('notes', cleared, where: 'id = ?', whereArgs: [id]);
       // (a chat about the note, kept before it was locked: a locked note keeps none)
       if (tables.contains('settings')) await txn.delete('settings', where: 'key = ?', whereArgs: ['assistant_chat:$id']);
+      if (tables.contains('learning_items')) await LearningRepository.forgetCoach(txn, id);
     });
   }
 }

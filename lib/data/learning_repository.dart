@@ -83,6 +83,10 @@ class LearningRepository {
   static String quizGroup(String quizId) => 'q:$quizId';
   static String graphGroup(String graphUid) => 'g:$graphUid';
 
+  /// The group of what the coach said and was asked about a note: `coach:<noteId>` (see `CoachStore`).
+  static const coachPrefix = 'coach:';
+  static String coachGroup(String noteId) => '$coachPrefix$noteId';
+
   /// The group the [CardMeta] of the card [cardId] travels in: `cm:` and the first hex digit of the id; `cm:_` for an id that does not
   /// start with one.
   static String cardGroup(String cardId) {
@@ -95,6 +99,7 @@ class LearningRepository {
     if (grp == decksGroup) return const {'deck'};
     if (grp == routinesGroup) return const {'routine', 'choice'};
     if (grp.length <= 2 || grp.length > 102) return const {};
+    if (grp.startsWith(coachPrefix)) return const {'page', 'place'};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
     if (isMade(grp)) return const {'made'};
@@ -151,6 +156,14 @@ class LearningRepository {
 
   /// The groups that changed, after every write to this database.
   Stream<Set<String>> get changes => _feedOf(_db).stream;
+
+  /// Lets go of what the coach kept of [noteId] (it is deleted or locked), as a removal that the other devices take too.
+  static Future<void> forgetCoach(DatabaseExecutor on, String noteId) async {
+    for (final r in await on.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: 'grp = ? AND removed = 0', whereArgs: [coachGroup(noteId)])) {
+      final hlc = Hlc.tick(wholeNumber(r['hlc']));
+      await on.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
 
   // ---- the text a row's content is kept as
 

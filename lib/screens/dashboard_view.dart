@@ -9,6 +9,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import '../data/pdf_note.dart';
+import '../app_services.dart';
+import '../features/feature.dart';
 import '../l10n/language.dart';
 
 import 'package:flutter/material.dart' hide Text;
@@ -377,6 +379,7 @@ class _DashboardViewState extends State<DashboardView> {
     planner: widget.planner,
     cards: widget.cards,
     onOpenNoteAt: widget.onOpenNoteAt,
+    coach: () => AppScope.maybeOf(context)?.features?.on(Feature.coach) ?? false,
     extensions: widget.extensions,
     speech: widget.speech,
   );

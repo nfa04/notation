@@ -1,0 +1,144 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/coach/coach_controller.dart';
+import 'package:notes/coach/coach_state.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/learning_repository.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/devicesync/learning_sync.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/temp_dir.dart';
+
+const _cells = 'The cell is the basic unit of all living things on earth';
+const _dna = 'The nucleus holds the DNA that tells the cell what it does';
+
+const _reply = 'EXPLAIN: About cells.\nREMEMBER: Cells are units.\nQUOTE: basic unit\nQUESTION: What?\nA: yes\nB: no\nANSWER: A';
+
+void main() {
+  setUpAll(AppDatabase.initFfi);
+
+  late Database db;
+  late NoteRepository notes;
+  late String note;
+  var asked = <String>[];
+
+  setUp(() async {
+    final dir = Directory.systemTemp.createTempSync('coach');
+    addTearDown(() => deleteTreeSync(dir));
+    db = await AppDatabase.open(path: '${dir.path}/notes.db');
+    notes = NoteRepository(db);
+    note = await notes.createNote();
+    asked = [];
+  });
+
+  tearDown(() => db.close());
+
+  CoachController coach(List<String> pages, {(int, int)? range, bool model = true, CoachStore? store}) => CoachController(
+        CoachSource(
+          pages: () async => pages,
+          model: () => model
+              ? (prompt, {cancel}) async {
+                  asked.add(prompt.user);
+                  return _reply;
+                }
+              : null,
+        ),
+        store ?? CoachStore(LearningRepository(db), note),
+        range: range,
+      );
+
+  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 200));
+
+  test('teaches the page in front and the next one, and goes on where it was', () async {
+    final first = coach([_cells, _dna, 'Questions?']);
+    await first.load();
+    await settle();
+    expect(asked, hasLength(2));
+    expect(first.lessonOf(0)!.explanation, 'About cells.');
+    first.next();
+    await settle();
+    // (a title page is not asked about)
+    expect(asked, hasLength(2));
+    await first.answerCheck(1, 1);
+    await first.addQuestion(1, 'Why DNA?', 'Because.');
+    first.dispose();
+
+    final again = coach([_cells, _dna, 'Questions?']);
+    await again.load();
+    await settle();
+    expect(again.page, 1);
+    expect(asked, hasLength(2), reason: 'what was made is kept');
+    expect(again.stateOf(1).questions.single.answer, 'Because.');
+    expect(again.stateOf(1).missed, isTrue);
+    again.dispose();
+  });
+
+  test('a changed page is taught again, a moved one is not', () async {
+    final first = coach([_cells]);
+    await first.load();
+    await settle();
+    first.dispose();
+
+    final moved = coach(['Questions?', _cells]);
+    await moved.load(at: 1);
+    await settle();
+    expect(asked, hasLength(1));
+    moved.dispose();
+
+    final changed = coach(['$_cells and beyond']);
+    await changed.load();
+    await settle();
+    expect(asked, hasLength(2));
+    changed.dispose();
+  });
+
+  test('walks the pages of its range and ends in a recap whose facts put misses first', () async {
+    final c = coach([_cells, _cells, _dna, _dna], range: (1, 2));
+    await c.load();
+    await settle();
+    expect((c.page, c.pageCount), (1, 2));
+    c.next();
+    await settle();
+    await c.answerCheck(2, 1);
+    c.next();
+    expect(c.finished, isTrue);
+    expect(c.taught, [1, 2]);
+    expect(c.facts(note).map((f) => f.page), [2, 1]);
+    c.dispose();
+  });
+
+  test('without a model nothing is explained but questions are kept', () async {
+    final c = coach([_cells], model: false);
+    await c.load();
+    await settle();
+    expect(c.gapOf(0).$1, CoachGap.noModel);
+    await c.addQuestion(0, 'Why?');
+    expect(c.stateOf(0).questions, hasLength(1));
+    c.dispose();
+  });
+
+  test('the store of a locked note writes nothing', () async {
+    final c = coach([_cells], store: CoachStore.memory(note));
+    await c.load();
+    await settle();
+    await c.addQuestion(0, 'Why?');
+    expect(await LearningRepository(db).list(LearningRepository.coachGroup(note)), isEmpty);
+    c.dispose();
+  });
+
+  test('goes with its note, and does not come back by sync', () async {
+    final c = coach([_cells]);
+    await c.load();
+    await settle();
+    c.dispose();
+    final group = LearningRepository.coachGroup(note);
+    final rows = await LearningSync(db).rows(group);
+    expect(rows, isNotEmpty);
+    await notes.deleteNote(note);
+    expect(await LearningRepository(db).list(group), isEmpty);
+    await LearningSync(db).applyRows(group, [for (final r in rows) {...r, 'hlc': (r['hlc'] as int) + (1 << 30)}]);
+    expect(await LearningRepository(db).list(group), isEmpty);
+  });
+}
