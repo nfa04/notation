@@ -199,6 +199,8 @@ void main() {
     await repo.deleteNote(a);
     await locks.startup();
     expect(await texts('assistant_chat:all'), ['', '']);
+    // (the placeholders no longer say that it comes back)
+    expect(await repo.locks.hidden.loadChat('assistant_chat:all'), contains('"g":true'));
     expect(await texts('assistant_chat:course:f1'), isEmpty);
     expect(await everything(), isNot(contains(phrase)));
     // (the one envelope that a conversation still has a place for is kept)

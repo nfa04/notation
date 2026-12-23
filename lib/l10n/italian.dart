@@ -1636,6 +1636,7 @@ const italianTexts = <String, String>{
   'Or did you write:': 'Oppure hai scritto:',
   'Looked again: it reads the same': 'Riletto: si legge allo stesso modo',
   'Hidden: this draws on a locked note. It comes back when that note is open.': 'Nascosto: si basa su una nota bloccata. Torna visibile quando la nota è aperta.',
+  'Hidden: this drew on a locked note that has been deleted. It cannot be shown.': 'Nascosto: si basava su una nota bloccata che è stata eliminata. Non può più essere mostrato.',
   'Looking again...': 'Rileggo...',
   'The units are:': 'Le unità sono:',
   'Its determinant:': 'Il suo determinante:',

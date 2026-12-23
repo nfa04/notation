@@ -92,6 +92,9 @@ class ChatMessage {
   /// Set on an empty message that stands for one that draws on a locked note (see [HiddenText]).
   String? hidden;
 
+  /// With [hidden]: the locked note was deleted for good, so what it stands for cannot come back.
+  bool gone = false;
+
   ChatMessage(this.fromUser, this.text, {this.pages = const [], this.sources = const [], this.failed = false});
 
   /// What of it is kept with the conversation.
@@ -104,13 +107,15 @@ class ChatMessage {
         if (check != null && check!.cited) 'c': check!.toJson(),
         if (drew != null) 'r': drew!.toList(),
         'h': ?hidden,
+        if (gone) 'g': true,
       };
 
   static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
     ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
     ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
     ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
-    ..hidden = m['h'] is String ? m['h'] as String : null;
+    ..hidden = m['h'] is String ? m['h'] as String : null
+    ..gone = m['g'] == true;
 }
 
 /// Where the person is in the note when they ask (the page they look at, what they selected): told to the model with the passages, so
@@ -263,12 +268,12 @@ class AssistantChat extends ChangeNotifier {
     final now = await seal.messages(was);
     var changed = false, hid = false;
     for (var i = 0; i < before.length && i < now.length; i++) {
-      if (now[i]['h'] == was[i]['h']) continue;
+      if (now[i]['h'] == was[i]['h'] && now[i]['g'] == was[i]['g']) continue;
       final at = messages.indexOf(before[i]);
       if (at < 0) continue;
       messages[at] = ChatMessage.fromJson(now[i]);
       changed = true;
-      hid = hid || now[i]['h'] != null;
+      hid = hid || (now[i]['h'] != null && was[i]['h'] == null);
     }
     if (changed) {
       // (a prompt kept to ask for the rest of an answer has the history it was written after)

@@ -742,6 +742,7 @@ class NoteRepository {
       );
     });
     _changed(id);
+    locks.hidden.announce(); // (a conversation may hold a placeholder for what drew on it)
     if (result.goneMastery) masteryChangedElsewhere();
     if (result.cardsRemoved) cardsChangedElsewhere();
     if (result.groups.isNotEmpty) LearningRepository.announce(_db, result.groups);

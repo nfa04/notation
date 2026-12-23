@@ -544,7 +544,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           : Padding(
               key: ValueKey('assistant-hidden-$i'),
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(tr('Hidden: this draws on a locked note. It comes back when that note is open.'), style: TextStyle(fontStyle: FontStyle.italic, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              child: Text(m.gone ? tr('Hidden: this drew on a locked note that has been deleted. It cannot be shown.') : tr('Hidden: this draws on a locked note. It comes back when that note is open.'), style: TextStyle(fontStyle: FontStyle.italic, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             );
     }
     final scheme = Theme.of(context).colorScheme;

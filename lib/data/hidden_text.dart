@@ -79,11 +79,23 @@ class HiddenText {
 
   Future<Set<String>> _closed() async => {...await LockedStudy.closedNotes(_db), ...?_sealing[_db]};
 
+  /// One at a time; when nothing is going on, [work] starts at once.
   Future<T> _serial<T>(Future<T> Function() work) {
-    final result = (_queues[_db] ?? Future<void>.value()).then((_) => work());
-    _queues[_db] = result.then((_) {}, onError: (_) {});
+    final before = _queues[_db];
+    final result = before == null ? work() : before.then((_) => work());
+    late final Future<void> mine;
+    mine = result.then((_) {}, onError: (_) {});
+    _queues[_db] = mine;
+    mine.whenComplete(() {
+      if (identical(_queues[_db], mine)) _queues[_db] = null;
+    });
     return result;
   }
+
+  /// The settings whose key starts with [prefix], by key. (Only those are read: the values of others may be large.)
+  Future<Map<String, String>> _under(String prefix) async => {
+        for (final r in await _db.query('settings', columns: ['key', 'value'], where: 'key >= ? AND key < ?', whereArgs: [prefix, '$prefix\uffff'])) r['key'] as String: r['value'] as String,
+      };
 
   SettingsRepository get _settings => SettingsRepository(_db);
 
@@ -106,7 +118,7 @@ class HiddenText {
 
   /// Takes what draws on locked notes out of every conversation that is kept.
   Future<void> sweepChats() => _serial(() async {
-        for (final key in (await _settings.allWhere((k) => k.startsWith(chatPrefix))).keys) {
+        for (final key in (await _under(chatPrefix)).keys) {
           await _sweep(key);
         }
       });
@@ -179,20 +191,23 @@ class HiddenText {
     return [for (final m in group) {'u': m['u'] == true, 't': '', 'h': id}];
   }
 
-  /// The messages a placeholder stands for, when every note they drew on may be read; null: they stay away. A note that was locked when
-  /// they were put away has to be there still: deleting it does not show what it said.
+  /// The messages a placeholder stands for, when every note they drew on may be read; null: nothing changes. A note that was locked when
+  /// they were put away has to be there still: deleting it does not show what it said (the placeholders then say so, `g`).
   Future<List<Map<String, Object?>>?> _reveal(List<Map<String, Object?>> group, Set<String> closed) async {
     final name = '$messagePrefix${group.first['h']}';
     final envelope = _decode(await _settings.get(name));
     if (envelope == null) return null;
     final cited = {for (final c in envelope['c'] as List) '$c'}, locked = {for (final c in envelope['l'] as List) '$c'};
+    for (final id in locked) {
+      if ((await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [id])).isEmpty) {
+        // (deleted for good: the placeholders are marked, so that they promise nothing)
+        return group.first['g'] == true ? null : [for (final m in group) {...m, 'g': true}];
+      }
+    }
     final shut = cited.intersection(closed);
     if (shut.isNotEmpty) {
       if (!locked.containsAll(shut)) await _settings.set(name, jsonEncode({...envelope, 'l': [...locked.union(shut)]}));
       return null;
-    }
-    for (final id in locked) {
-      if ((await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [id])).isEmpty) return null;
     }
     final clear = await _open(envelope);
     return clear is List ? [for (final m in clear) (m as Map).cast<String, Object?>()] : null;
@@ -280,13 +295,13 @@ class HiddenText {
   /// Puts back what [putAwayStudy] kept of the notes that are not closed. What cannot come back yet (it also drew on a note that is
   /// still closed) stays kept.
   Future<void> restoreStudy() => _serial(() async {
-        final rows = await _settings.allWhere((k) => k.startsWith(studyPrefix));
+        final rows = await _under(studyPrefix);
         if (rows.isEmpty) return;
         final closed = await _closed();
         for (final MapEntry(key: name, :value) in rows.entries) {
           final noteId = name.substring(studyPrefix.length);
           if (closed.contains(noteId) || (await _db.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [noteId])).isEmpty) continue;
-          final envelope = _decode(value.value), key = await deviceKey();
+          final envelope = _decode(value), key = await deviceKey();
           final study = envelope == null ? null : await _open(envelope);
           if (key == null || study is! Map) continue;
           final kept = study.cast<String, Object?>();
@@ -332,9 +347,9 @@ class HiddenText {
     }
     await restoreStudy();
     await _serial(() async {
-      final envelopes = (await _settings.allWhere((k) => k.startsWith(messagePrefix))).keys.toList();
+      final envelopes = (await _under(messagePrefix)).keys.toList();
       if (envelopes.isEmpty) return;
-      final chats = (await _settings.allWhere((k) => k.startsWith(chatPrefix))).values.map((v) => v.value).join();
+      final chats = (await _under(chatPrefix)).values.join();
       for (final name in envelopes) {
         if (!chats.contains('"${name.substring(messagePrefix.length)}"')) await _settings.remove(name);
       }

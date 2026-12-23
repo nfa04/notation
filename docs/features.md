@@ -1224,7 +1224,7 @@ put in the block: they are kept in the settings, encrypted with a key of this de
 The same is done with cards, quizzes and made items where there is no key of the note to write its block with: a lock that comes from another
 device, or what an earlier version left in the open (at the next start). This is protected by the keystore, not by the passphrase. Without a
 keystore nothing is moved. A backup restored on another device cannot bring hidden messages back. Deleting the locked note for good leaves them
-hidden. Not found: an answer that says something of the note without having been recorded as drawing on it (a follow-up such as "make that
+hidden, and the line then says they cannot be shown. Not found: an answer that says something of the note without having been recorded as drawing on it (a follow-up such as "make that
 shorter", a conversation kept by an early version without that record), and what a published or shared deck has already given to others.
 
 **From the note to what was made.** Kept answers, summaries, study guides, cards and quiz questions write down where they rest (`cited_places`: note,

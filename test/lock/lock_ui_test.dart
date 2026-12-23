@@ -87,6 +87,14 @@ void main() {
       }
     }
 
+    // (opening and putting away take many steps of real time, how many differs: waited for until the wanted thing is there)
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
     await tester.tap(find.text('Locked note'));
     await settle();
     expect(find.byKey(const ValueKey('unlock-secret')), findsOneWidget);
@@ -99,6 +107,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('unlock-secret')), 'open sesame');
     await tester.tap(find.byKey(const ValueKey('unlock-go')));
     await settle();
+    await until(() => find.widgetWithText(TextField, 'Diary of Anna').evaluate().isNotEmpty);
     expect(find.byType(FixedPageNoteEditor), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Diary of Anna'), findsOneWidget);
     expect(locks.isOpen(secret), isTrue);
@@ -112,6 +121,8 @@ void main() {
     }
     expect(find.text('Lock now'), findsOneWidget);
     await tester.tap(find.text('Lock now'));
+    await settle();
+    await until(() => !locks.isOpen(secret) && find.byType(FixedPageNoteEditor).evaluate().isEmpty);
     await settle();
     expect(find.byType(FixedPageNoteEditor), findsNothing);
     expect(locks.isOpen(secret), isFalse);
@@ -148,6 +159,14 @@ void main() {
     Future<void> settle() async {
       for (var i = 0; i < 8; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // (opening and putting away take many steps of real time, how many differs: waited for until the wanted thing is there)
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
@@ -193,7 +212,9 @@ void main() {
     // leaving puts it away; opening it again asks
     await tester.tap(find.byIcon(Symbols.home).first);
     await settle();
+    await until(() => !locks.isOpen(id));
     await settle(); // (the tab of the note then reads its title again, and says what the list says)
+    await until(() => find.text('Plain at first').evaluate().isEmpty);
     expect(locks.isOpen(id), isFalse);
     expect(find.text('Locked note'), findsWidgets);
     expect(find.text('Plain at first'), findsNothing);
@@ -202,6 +223,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('unlock-secret')), '4321');
     await tester.tap(find.byKey(const ValueKey('unlock-go')));
     await settle();
+    await until(() => find.byType(FixedPageNoteEditor).evaluate().isNotEmpty);
     expect(find.byType(FixedPageNoteEditor), findsOneWidget);
 
     // the app out of sight for a moment: the note stays open; for longer than 30 s it is put away
@@ -214,6 +236,7 @@ void main() {
     binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump(const Duration(seconds: 31));
     await settle();
+    await until(() => !locks.isOpen(id) && find.byType(FixedPageNoteEditor).evaluate().isEmpty);
     expect(locks.isOpen(id), isFalse);
     expect(find.byType(FixedPageNoteEditor), findsNothing);
     await tester.pumpWidget(const SizedBox());
