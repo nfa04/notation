@@ -243,7 +243,7 @@ void main() {
     await tester.tap(ask);
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 3: what was selected is quoted');
     expect(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.text(_paragraph)), findsOneWidget, reason: 'step 3: the whole paragraph');
-    await tester.tap(find.byKey(const ValueKey('assistant-close')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('assistant-close')), 'step 3: the assistant has slid in and can be closed');
     await tester.pumpAndSettle();
 
     await mode('draw', 'Draw');
@@ -264,13 +264,13 @@ void main() {
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('selection-sheet')), findsOneWidget);
-    for (final action in ['ask', 'explain', 'link', 'copy']) {
-      expect(tester.getSize(find.byKey(ValueKey('selection-$action'))).height, 44, reason: 'step 3: $action is a row a finger lands on');
+    for (final action in ['selection-ask', 'selection-explain', 'link-from-ink', 'selection-copy']) {
+      expect(tester.getSize(find.byKey(ValueKey(action))).height, 44, reason: 'step 3: $action is a row a finger lands on');
     }
     await tester.tap(find.byKey(const ValueKey('selection-ask')));
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 3: the handwriting is quoted');
-    expect(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.text(_meant)), findsOneWidget, reason: 'step 3: with the corrected reading');
-    await tester.tap(find.byKey(const ValueKey('assistant-close')));
+    expect(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.text(_meantAfter)), findsOneWidget, reason: 'step 3: with the corrected reading');
+    await tapWhenThere(tester, find.byKey(const ValueKey('assistant-close')), 'step 3: the assistant has slid in and can be closed');
     await tester.pumpAndSettle();
     await letRead(tester, 500);
     await closeEditor(tester);

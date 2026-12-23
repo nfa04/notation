@@ -81,7 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(lassoTooltip));
     await tester.pumpAndSettle();
-    await lassoAround(tester, const Rect.fromLTRB(280, 356, 410, 386));
+    await lassoAround(tester, const Rect.fromLTRB(280, 356, 410, 386), kind: PointerDeviceKind.stylus);
     final ask = find.byKey(const ValueKey('selection-ask'));
     await waitFor(tester, ask, 'step 2: the lasso has Ask');
     await tester.tap(ask);
@@ -92,13 +92,13 @@ void main() {
     await waitUntil(tester, () => model.prompts.isNotEmpty, 'step 2: the model was asked');
     expect(model.prompts.last.user, contains('Why does this follow?'));
     expect(model.prompts.last.user, matches(RegExp(r'asks about it:\n"""\n\$?2x = 8\$?\n"""')), reason: 'step 2: with the step that was selected, and only it');
-    await tester.tap(find.byKey(const ValueKey('assistant-close')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('assistant-close')), 'step 2: the assistant has slid in and can be closed');
     await tester.pumpAndSettle();
 
     // 3. Make a card from the solved problem: it is linked back to where it was written, and the page shows it there
-    await tester.tapAt(onPage(tester, const Offset(650, 600)), kind: PointerDeviceKind.touch); // (the step is let go of)
+    await tester.tapAt(onPage(tester, const Offset(650, 600)), kind: PointerDeviceKind.stylus); // (the step is let go of, and its buttons with it)
     await tester.pumpAndSettle();
-    await lassoAround(tester, const Rect.fromLTRB(270, 312, 430, 425));
+    await lassoAround(tester, const Rect.fromLTRB(270, 312, 430, 425), kind: PointerDeviceKind.stylus);
     final make = find.byKey(const ValueKey('make-cards-from-selection'));
     await waitFor(tester, make, 'step 3: the lasso offers cards');
     await tester.tap(make);

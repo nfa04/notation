@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,11 +19,38 @@ Future<void> waitUntil(WidgetTester tester, bool Function() done, String step, {
 /// Waits until [finder] finds something.
 Future<void> waitFor(WidgetTester tester, Finder finder, String step, {int tries = 200}) => waitUntil(tester, () => finder.evaluate().isNotEmpty, step, tries: tries);
 
+/// Runs [work] (the database, a service) and gives what it gives. Its real IO goes on in [WidgetTester.runAsync], but it may have to wait
+/// for something an editor began in the test's fake time (a write that holds the database), which only goes on with a frame: waiting
+/// for it inside runAsync would wait for ever. So it is begun there, and waited for with real time and frames in turn.
+Future<T> real<T>(WidgetTester tester, Future<T> Function() work, String step, {int tries = 600}) async {
+  T? value;
+  Object? error;
+  var done = false;
+  await tester.runAsync(() async {
+    unawaited(work().then((v) {
+      value = v;
+      done = true;
+    }, onError: (Object e, StackTrace s) {
+      error = '$e\n$s';
+      done = true;
+    }));
+  });
+  await waitUntil(tester, () => done, step, tries: tries);
+  if (error != null) fail('$step: $error');
+  return value as T;
+}
+
+/// Taps [finder] once it can be hit: a panel or a bar slides in from the side and is found a while before it is there.
+Future<void> tapWhenThere(WidgetTester tester, Finder finder, String step) async {
+  await waitFor(tester, finder.hitTestable(), step);
+  await tester.tap(finder);
+}
+
 /// Waits until what [read] reads (from the database) is [ok], and gives it back.
 Future<T> waitStored<T>(WidgetTester tester, Future<T> Function() read, bool Function(T value) ok, String step, {int tries = 150}) async {
   late T value;
   for (var i = 0; i < tries; i++) {
-    value = (await tester.runAsync(() async => await read())) as T;
+    value = await real(tester, read, step);
     if (ok(value)) return value;
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
     await tester.pump(const Duration(milliseconds: 100));
@@ -67,8 +96,9 @@ Future<void> penWord(WidgetTester tester, Offset from, {int n = 4}) async {
 const lassoTooltip = 'Lasso: draw around drawings, text boxes and pictures to select them';
 
 /// Draws the lasso around [area] of the first page (the editor is in draw mode and the lasso is picked).
-Future<void> lassoAround(WidgetTester tester, Rect area) async {
-  final g = await tester.startGesture(onPage(tester, area.topLeft), kind: PointerDeviceKind.touch);
+/// Where a pen has written, fingers scroll the page: the lasso is then drawn with the pen ([kind]).
+Future<void> lassoAround(WidgetTester tester, Rect area, {PointerDeviceKind kind = PointerDeviceKind.touch}) async {
+  final g = await tester.startGesture(onPage(tester, area.topLeft), kind: kind);
   for (final p in [area.topRight, area.bottomRight, area.bottomLeft, area.topLeft + const Offset(0, 5)]) {
     await g.moveTo(onPage(tester, p));
     await tester.pump();

@@ -137,24 +137,25 @@ void main() {
     await tester.tap(mark);
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 2: the mark opens the assistant');
     expect(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.text(_first)), findsOneWidget, reason: 'step 2: about the writing beside the "?"');
-    await tester.tap(find.byKey(const ValueKey('assistant-close')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('assistant-close')), 'step 2: the assistant has slid in and can be closed');
     await _frames(tester);
 
     mic.heard = const Duration(seconds: 12);
     await tester.tap(find.byKey(const ValueKey('sound-button')));
     await waitFor(tester, find.textContaining('Kept the sound with'), 'step 1: the recording is kept with what was written during it');
-    expect((await tester.runAsync(() => audio.marksOf(id)))!, isNotEmpty);
+    expect(await real(tester, () => audio.marksOf(id), 'step 1: the marks are read'), isNotEmpty);
 
     // 4. (first half) A last line is written and the note is closed at once: it is not read yet
     for (final s in writtenWord(const Offset(150, 450))) {
       await penLine(tester, s.points);
     }
     await closeEditor(tester);
+    await letRead(tester, 500); // (what the editor keeps as it closes goes to the database)
     await waitStored<int>(tester, () async => (await repo.loadNote(id))!.strokes[0]?.length ?? 0, (n) => n == 10, 'step 4: the writing is saved');
-    expect((await tester.runAsync(() => repo.text.inkTexts(id)))!.map((t) => t.text), isNot(contains(_last)), reason: 'step 4: the last line was not read while the note was open');
+    expect((await real(tester, () => repo.text.inkTexts(id), 'step 4: the readings are read')).map((t) => t.text), isNot(contains(_last)), reason: 'step 4: the last line was not read while the note was open');
 
     // 4. The rules make a summary and flashcards of the closed note, with the line written in the last seconds
-    await tester.runAsync(() async {
+    await real(tester, () async {
       final automations = AutomationService(repo, TaskRepository(repo.database), ai: ai, cards: cards, readInk: reader.recognize, inkReady: () => true);
       await automations.load();
       await automations.add(const Automation(id: 'summary', event: AutomationEvent.noteClosed, action: AutomationAction.summarizeToBox));
@@ -162,17 +163,17 @@ void main() {
       await automations.run(AutomationEvent.noteClosed, noteId: id, title: 'slides');
       await automations.assistantDone;
       automations.dispose();
-    });
+    }, 'step 4: the rules of closing the note run to their end');
     final asked = [for (final p in model.prompts) '${p.system}\n${p.user}'];
     expect(asked.where((p) => p.contains(_last) && p.toLowerCase().contains('flashcard')), isNotEmpty, reason: 'step 4: the flashcards are made with the last line');
     expect(asked.where((p) => p.contains(_last) && !p.toLowerCase().contains('flashcard')), isNotEmpty, reason: 'step 4: and so is the summary');
-    expect((await tester.runAsync(() => cards.all(source: id)))!, hasLength(1), reason: 'step 4: the flashcard is kept');
-    expect((await tester.runAsync(() async => (await repo.loadNote(id))!.textBoxes.values.expand((b) => b).map((b) => b.controller.text).join('\n')))!, contains('A summary of the lecture'), reason: 'step 4: the summary is in the note');
+    expect(await real(tester, () => cards.all(source: id), 'step 4: the cards are read'), hasLength(1), reason: 'step 4: the flashcard is kept');
+    expect(await real(tester, () async => (await repo.loadNote(id))!.textBoxes.values.expand((b) => b).map((b) => b.controller.text).join('\n'), 'step 4: the note is read'), contains('A summary of the lecture'), reason: 'step 4: the summary is in the note');
 
     // 3. What the lecturer said is written down once the note is closed, found by the search, and shown beside the writing
     final transcription = RecordingTranscription(audio: audio, transcriber: _Transcriber(), wanted: () async => true, onPower: () async => true, busy: () => false, quiet: Duration.zero, background: true);
     addTearDown(transcription.dispose);
-    expect(await tester.runAsync(transcription.tick), 1, reason: 'step 3: the recording is written down by itself');
+    expect(await real(tester, transcription.tick, 'step 3: the transcription runs to its end'), 1, reason: 'step 3: the recording is written down by itself');
     String? opened;
     await tester.pumpWidget(MaterialApp(home: SearchView(repository: repo, onOpen: (note, SearchQuery q, page) => opened = note, onOpenMoment: (note, audioId, ms) => opened = note)));
     await tester.enterText(find.byKey(const ValueKey('search-field')), 'sum of its eigenvalues');
