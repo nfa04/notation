@@ -633,7 +633,7 @@ class SyncSession {
       if (history != null && !lazyNotes && devices['hist'] == 1) {
         try {
           onProgress?.call(tr('Bringing the histories together...'), null);
-          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}, merged: {for (final e in library.cleanMerges.entries) if (e.value.peer == peerId) e.key: e.value.at}).run();
+          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}).run();
         } catch (e, stack) {
           debugPrint('The histories were not brought together: $e\n$stack');
         }

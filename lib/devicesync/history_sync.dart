@@ -26,13 +26,10 @@ class HistorySync {
   /// The name of the other device, for branches of its own that are added here.
   final String peerName;
 
-  /// Notes the sync of the notes just put together with this peer's without a conflict, and when the peer's was saved.
-  final Map<String, int> merged;
-
   /// Notes that are left alone now (open in an editor, or not taken in yet).
   final Set<String> skip;
 
-  HistorySync(this.history, {required this.send, required this.next, required this.peerName, this.skip = const {}, this.merged = const {}});
+  HistorySync(this.history, {required this.send, required this.next, required this.peerName, this.skip = const {}});
 
   Never _broken() => throw StateError('the other device did not follow the protocol of the histories');
 
@@ -70,7 +67,7 @@ class HistorySync {
 
     // 2. what each holds of the notes that differ
     for (final id in differing) {
-      final state = await history.stateToSend(id);
+      final state = await history.historyState(id);
       if (state != null) await send({'t': 'hstate', 'note': id, 's': state.toJson(), 'have': await history.blobsOf(id)});
     }
     await _end();
@@ -90,8 +87,7 @@ class HistorySync {
     final asked = <String, List<String>>{};
     final cut = <String>{}; // notes of which not everything is asked for this time
     var room = maxVersions;
-    // (the notes that just arrived come first: what is left for another time should not be them)
-    for (final e in theirs.entries.toList()..sort((a, b) => (merged.containsKey(b.key) ? 1 : 0) - (merged.containsKey(a.key) ? 1 : 0))) {
+    for (final e in theirs.entries) {
       final wanted = await history.wantedCommits(e.key, e.value.state);
       if (wanted.length > room) cut.add(e.key);
       asked[e.key] = wanted.take(room).toList();
@@ -181,7 +177,7 @@ class HistorySync {
     for (final e in theirs.entries) {
       if (cut.contains(e.key) || !(arrived[e.key] ?? const <String>{}).containsAll(asked[e.key] ?? const [])) continue;
       try {
-        await history.takeRefs(e.key, e.value.state, from: peerName, mergedAt: merged[e.key]);
+        await history.takeRefs(e.key, e.value.state, from: peerName);
       } catch (err) {
         debugPrint('[history] the branches of a note were not taken over: $err');
       }

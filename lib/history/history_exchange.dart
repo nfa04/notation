@@ -26,12 +26,9 @@ class HistoryState {
   /// The branch the note is on.
   final String active;
 
-  /// When the note was saved, if the head of the active branch holds it exactly as it was then (null: it has moved on).
-  final int? headAt;
+  HistoryState({this.commits = const [], this.branches = const [], this.refs = const [], this.kept = const [], this.active = NoteHistory.mainBranch});
 
-  HistoryState({this.commits = const [], this.branches = const [], this.refs = const [], this.kept = const [], this.active = NoteHistory.mainBranch, this.headAt});
-
-  Map<String, Object?> toJson() => {'commits': commits, 'branches': branches, 'refs': refs, 'kept': kept, 'active': active, 'headAt': ?headAt};
+  Map<String, Object?> toJson() => {'commits': commits, 'branches': branches, 'refs': refs, 'kept': kept, 'active': active};
 
   static HistoryState fromJson(Map<Object?, Object?> json) {
     List<Object?> list(String key, int most) {
@@ -43,7 +40,6 @@ class HistoryState {
     Map<String, Object?> row(Object? v) => v is Map ? v.cast<String, Object?>() : throw HistoryRejected('not a row');
     return HistoryState(
       active: HistoryExchange._text(json['active'], 200) ?? NoteHistory.mainBranch,
-      headAt: json['headAt'] is int ? json['headAt'] as int : null,
       commits: [for (final c in list('commits', HistoryExchange.maxCommits)) HistoryExchange._hash(c)],
       branches: [for (final r in list('branches', 1000)) row(r)],
       refs: [for (final r in list('refs', HistoryExchange.maxCommits)) row(r)],
@@ -149,20 +145,6 @@ extension HistoryExchange on NoteHistory {
         for (final r in await _db.query('note_versions', columns: ['commit_hash', 'blobs'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId]))
           r['commit_hash'] as String: [for (final sum in (r['blobs'] as String? ?? '').split(',')) if (sum.isNotEmpty) sum],
       };
-
-  /// [historyState] as it goes to another device that syncs the note: it also says whether the head is the note as it is.
-  Future<HistoryState?> stateToSend(String noteId) async {
-    final state = await historyState(noteId);
-    if (state == null) return null;
-    final at = await _oneAtATime(() async {
-      final head = await this.head(noteId, state.active);
-      final note = await _notes.loadNote(noteId);
-      if (head == null || note == null || head._content != NoteHistory.fingerprint(note)) return null;
-      final row = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
-      return row.isEmpty ? null : wholeNumber(row.single['updated_at']);
-    });
-    return HistoryState(commits: state.commits, branches: state.branches, refs: state.refs, kept: state.kept, active: state.active, headAt: at);
-  }
 
   /// The checksums of the pictures and PDFs held for the versions of [noteId], so that they are not sent again.
   Future<List<String>> blobsOf(String noteId) async => {
@@ -357,6 +339,26 @@ extension HistoryExchange on NoteHistory {
     });
   }
 
+  /// Whether the note as it is has all that was done on the line of [other] since it parted from the one [here] is on: merging
+  /// that line would change nothing and nothing would be in conflict.
+  Future<bool> _holds(String noteId, NoteVersion here, NoteVersion other) async {
+    if (!other.complete) return false;
+    try {
+      final g = await graph(noteId);
+      final shared = mergeBase(g.parents, g.times, here.id, other.id);
+      final base = shared == null ? NoteData(id: noteId) : (await read((await _byId(shared))!)).note;
+      final theirs = await read(other);
+      final current = await _notes.loadNote(noteId);
+      if (current == null || !NoteHistory.samePdfPages(theirs.note, current)) return false;
+      final pictures = NoteHistory.picturesByPath(theirs);
+      final result = threeWay(base, current, theirs.note, readImage: (path) => pictures[path]);
+      return result.ops.isEmpty && result.conflicts.isEmpty;
+    } catch (e) {
+      debugPrint('[history] could not tell whether a line is in the note: $e');
+      return false; // (an extra branch is the safe answer)
+    }
+  }
+
   /// Whether [there] is where a rebase put a branch that was at [here] (or had gone no further): [moved] says from which commit to
   /// which.
   Future<bool> _movedOn(String noteId, NoteVersion here, NoteVersion there, List<({String from, String? to})> moved) async {
@@ -437,10 +439,7 @@ extension HistoryExchange on NoteHistory {
   /// before any of it is done. The newer change of a tag or name wins. Nothing with work the other side had not seen is deleted. A
   /// branch moves forward when the other side is further on; where both went on, theirs is added beside as "name ([from])" and this
   /// one stays. The branch the note is on moves only with the content of the note: whoever brings the content calls this again.
-  ///
-  /// [mergedAt]: the note here was just put together, without a conflict, from this one and their note as it was saved at that
-  /// time. Whether their branch head was part of that note decides whether the version made here says it came from both.
-  Future<void> takeRefs(String noteId, HistoryState theirs, {required String from, int? mergedAt}) async {
+  Future<void> takeRefs(String noteId, HistoryState theirs, {required String from}) async {
     if (!await mayLeaveDevice(noteId)) return;
     final refs = [
       for (final r in theirs.refs)
@@ -497,9 +496,9 @@ extension HistoryExchange on NoteHistory {
         if (here != null) {
           final other = await named(branches.where((b) => b.name == active && !b.deleted).firstOrNull?.head);
           final parents = (await graph(noteId)).parents;
-          final included = mergedAt != null && other != null && theirs.active == active && (theirs.headAt == mergedAt || other.at.millisecondsSinceEpoch <= mergedAt);
-          if (included && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id)) {
-            // both lines are in the note: the version says so, and the next merge begins from here
+          if (other != null && other._content != content && !isAncestor(parents, other.id, of: here.id) && await _holds(noteId, here, other)) {
+            // the note has everything of their line too (the sync of the notes put them together): the version says so, and the
+            // next merge begins from here
             await _snapshot(noteId, reason: VersionReason.merged, mergeOf: other);
           } else if (here._content != content) {
             final moved = [for (final r in refs) if (r.kind == 'moved' && !r.deleted) (from: r.name, to: r.target)];

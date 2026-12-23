@@ -89,7 +89,6 @@ void main() {
     ).run();
     expect(r.problems, isEmpty);
     await historyOf(d).run();
-    d.library.cleanMerges.clear();
   }
 
   DrawingStroke line(String id, double y) =>

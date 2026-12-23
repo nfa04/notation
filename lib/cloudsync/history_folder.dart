@@ -262,9 +262,7 @@ class CloudHistory {
       await history.takeCommit(noteId, PackedCommit(meta, zip, blobs));
       held.addAll(blobs.keys);
     }
-    final merge = library.cleanMerges[noteId];
-    await history.takeRefs(noteId, state, from: peer.name, mergedAt: merge != null && merge.peer == peer.id ? merge.at : null);
-    if (merge != null && merge.peer == peer.id) library.cleanMerges.remove(noteId);
+    await history.takeRefs(noteId, state, from: peer.name);
     taken[noteId] = digest;
     return fetched;
   }
@@ -336,7 +334,7 @@ class CloudHistory {
       final noteId = e.key;
       if (e.value.isEmpty || next[noteId]?.digest == e.value) continue;
       if (_enough(sent)) break;
-      final state = await history.stateToSend(noteId);
+      final state = await history.historyState(noteId);
       if (state == null) continue;
       final blobsOf = await history.blobsByCommit(noteId);
       final commits = <String>[];
@@ -381,7 +379,7 @@ class CloudHistory {
         changed = true;
         break;
       }
-      final refs = HistoryState(commits: commits, branches: state.branches, refs: state.refs, kept: state.kept, active: state.active, headAt: state.headAt);
+      final refs = HistoryState(commits: commits, branches: state.branches, refs: state.refs, kept: state.kept, active: state.active);
       await _write(_noteFileOf(deviceId, noteId), Uint8List.fromList(utf8.encode(jsonEncode(refs.toJson()))));
       next[noteId] = (digest: e.value, files: files);
       changed = true;

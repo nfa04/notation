@@ -444,9 +444,6 @@ class SyncLibrary {
   set beforeContent(Future<void> Function(String noteId)? hook) => _st.beforeContent = hook;
   Future<void> Function(String noteId)? afterContent;
 
-  /// The notes put together from both sides without a conflict: with whose note, and when that was saved (see
-  /// `HistoryExchange.takeRefs`).
-  final Map<String, ({String peer, int at})> cleanMerges = {};
 
   /// Whether this library carries locked notes. A share's library does not (shares are plain files): see `ScopedSyncLibrary`.
   bool get carriesLocks => true;
@@ -1260,12 +1257,6 @@ class SyncLibrary {
           final merge = info.legacy ? null : await _mergeWithBase(peer, info.id, bytes);
           if (merge == null || merge.conflicts > 0) {
             await _keepCopy(info.id, here, existing.single['title'] as String, existing.single['folder_id'] as String?, line?.anc ?? const []);
-          }
-          final theirsAt = merge != null && merge.conflicts == 0 && !merge.isTheirs ? decodeNoteFile(bytes).updatedAt : null;
-          if (theirsAt != null) {
-            cleanMerges[info.id] = (peer: peer, at: theirsAt.millisecondsSinceEpoch);
-          } else {
-            cleanMerges.remove(info.id);
           }
           if (merge != null && !merge.isTheirs) {
             // the result is a version of its own, later than both, that grew from both
