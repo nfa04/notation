@@ -77,6 +77,10 @@ void main() {
     )));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 200 && find.text('Locked note').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Diary of Anna'), findsNothing);
     expect(find.text('Locked note'), findsOneWidget);
 
@@ -97,10 +101,12 @@ void main() {
 
     await tester.tap(find.text('Locked note'));
     await settle();
+    await until(() => find.byKey(const ValueKey('unlock-secret')).evaluate().isNotEmpty);
     expect(find.byKey(const ValueKey('unlock-secret')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('unlock-secret')), 'wrong');
     await tester.tap(find.byKey(const ValueKey('unlock-go')));
     await settle();
+    await until(() => find.text('That is not the passphrase.').evaluate().isNotEmpty);
     expect(find.text('That is not the passphrase.'), findsOneWidget);
     expect(find.byType(FixedPageNoteEditor), findsNothing);
 
@@ -119,6 +125,8 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    await until(() => find.text('Lock now').evaluate().isNotEmpty); // (the menu asks the database how the note is locked first)
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Lock now'), findsOneWidget);
     await tester.tap(find.text('Lock now'));
     await settle();
@@ -183,6 +191,7 @@ void main() {
     await settle();
     await tester.tap(find.text('Plain at first'));
     await settle();
+    await until(() => find.byKey(const ValueKey('lock-note')).evaluate().isNotEmpty);
     expect(find.byType(FixedPageNoteEditor), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const ValueKey('lock-note')));
@@ -191,6 +200,8 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    await until(() => find.text('Lock this note...').evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Lock this note...'));
     await settle();
     await tester.enterText(find.byKey(const ValueKey('lock-secret')), '12');
