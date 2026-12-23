@@ -132,6 +132,11 @@ class NoteVersion {
   /// Whether every picture and PDF of the note was there when the version was made.
   bool get complete => !_fingerprint.contains('!');
 
+  /// The fingerprint of the note's content, without the mark of what was missing.
+  String get _content => _fingerprint.split('!').first;
+
+  static String _missingMark(List<int> list) => '!${sha1.convert(list)}';
+
   const NoteVersion._(this.id, this.noteId, this.at, this.manual, this.label, this.reason, this.who, this.branch, this.size, this._file, this._fingerprint,
       {this.parent, this.mergeParent, this.commit, this.author});
 
@@ -228,7 +233,6 @@ class PdfPagesDiffer extends StateError {
 /// Versions the app makes are thinned out as they get older ([keep]); the ones the person saved are kept until they
 /// delete them.
 class NoteHistory extends ChangeNotifier {
-  final Database _db;
   final NoteRepository _notes;
   final Future<Directory> Function() _support;
   final DateTime Function() _now;
@@ -239,10 +243,31 @@ class NoteHistory extends ChangeNotifier {
   /// How long after a save the version is made (so that it is not made in the middle of a stroke of changes).
   final Duration settle;
 
-  NoteHistory(this._db, this._notes,
+  NoteHistory(this._database, this._notes,
       {Future<Directory> Function()? supportDirectory, DateTime Function()? now, this.every = const Duration(minutes: 10), this.settle = const Duration(seconds: 10)})
       : _support = supportDirectory ?? getApplicationSupportDirectory,
         _now = now ?? DateTime.now;
+
+  final Database _database;
+
+  /// What reads and writes go to: inside [_atomically], its transaction.
+  DatabaseExecutor get _db => (Zone.current[#historyTransaction] as DatabaseExecutor?) ?? _database;
+
+  /// [job] as one transaction, or as part of the one it is already in.
+  Future<T> _transaction<T>(Future<T> Function(DatabaseExecutor txn) job) {
+    final held = Zone.current[#historyTransaction] as DatabaseExecutor?;
+    return held != null ? job(held) : _database.transaction(job);
+  }
+
+  /// Runs [job] so that all it writes is written, or none of it. Version files it takes out are deleted only afterwards. The job may
+  /// only use the history's own tables: anything else would wait for the transaction, and the transaction for it.
+  Future<void> _atomically(Future<void> Function() job) async {
+    final files = <String>[];
+    await _database.transaction((txn) => runZoned(job, zoneValues: {#historyTransaction: txn, #historyFiles: files}));
+    for (final f in files) {
+      await _deleteFile(f);
+    }
+  }
 
   /// The name of the line of versions every note begins with.
   static const mainBranch = 'main';
@@ -353,7 +378,7 @@ class NoteHistory extends ChangeNotifier {
     _pending.remove(noteId)?.cancel();
     // (in turn: a version that is being made now would otherwise come to be after its note's were forgotten)
     await _oneAtATime(() async {
-      final versions = await _db.transaction((txn) async {
+      final versions = await _transaction((txn) async {
         final rows = await txn.query('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
         await txn.delete('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
         await txn.delete('note_branches', where: 'note_id = ?', whereArgs: [noteId]);
@@ -435,10 +460,19 @@ class NoteHistory extends ChangeNotifier {
     return rows.isEmpty ? mainBranch : rows.single['name'] as String;
   }
 
-  Future<void> _activate(String noteId, String name) => _db.transaction((txn) async {
-        await txn.update('note_branches', {'active': 0}, where: 'note_id = ?', whereArgs: [noteId]);
-        if (name != mainBranch) await txn.update('note_branches', {'active': 1}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
-      });
+  /// [at]: when the person chose it (null: now), so that another device can tell which choice is the later one.
+  Future<void> _activate(String noteId, String name, {int? at}) async {
+    final last = (await _db.rawQuery('SELECT MAX(activated) AS n FROM note_branches WHERE note_id = ?', [noteId])).single['n'];
+    final when = at ?? Hlc.tick(last == null ? null : wholeNumber(last));
+    final head = name == mainBranch ? await this.head(noteId, name) : null;
+    await _transaction((txn) async {
+      await txn.update('note_branches', {'active': 0}, where: 'note_id = ?', whereArgs: [noteId]);
+      final changed = await txn.update('note_branches', {'active': name == mainBranch ? 0 : 1, 'activated': when}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+      if (changed == 0 && name == mainBranch) {
+        await txn.insert('note_branches', {'note_id': noteId, 'name': name, 'created_at': 0, 'active': 0, 'activated': when, 'head': head?.id});
+      }
+    });
+  }
 
   /// The version [branch] is at; a branch with no version of its own yet is at the version it began from.
   Future<NoteVersion?> head(String noteId, String branch) async {
@@ -612,7 +646,7 @@ class NoteHistory extends ChangeNotifier {
   /// does not send it back; [thinned]: it was only thinned out here, which the others need not do too.
   Future<void> _remove(List<NoteVersion> gone, {bool thinned = false}) async {
     if (gone.isEmpty) return;
-    await _db.transaction((txn) async {
+    await _transaction((txn) async {
       for (final v in gone) {
         final rows = await txn.query('note_versions', columns: ['parent', 'merge_parent', 'hlc'], where: 'id = ?', whereArgs: [v.id]);
         if (rows.isEmpty) continue;
@@ -642,7 +676,12 @@ class NoteHistory extends ChangeNotifier {
       }
     });
     for (final v in gone) {
-      await _deleteFile(v._file);
+      final later = Zone.current[#historyFiles] as List<String>?;
+      if (later != null) {
+        later.add(v._file);
+      } else {
+        await _deleteFile(v._file);
+      }
       _digested.remove(v.id);
     }
   }
@@ -827,7 +866,8 @@ class NoteHistory extends ChangeNotifier {
         if (!held && (path == null || !await File(path).exists())) missing.add('pdf$n');
       }
     }
-    final print = missing.isEmpty ? fingerprint(note) : '${fingerprint(note)}!${(missing..sort()).join(',')}';
+    final missingList = missing.isEmpty ? null : Uint8List.fromList(utf8.encode(jsonEncode(missing..sort())));
+    final print = missingList == null ? fingerprint(note) : '${fingerprint(note)}${NoteVersion._missingMark(missingList)}';
     final branch = await activeBranch(noteId);
     // (what is set aside is made from the version it was set aside from, and no branch moves to it)
     final from = aside ?? await head(noteId, branch);
@@ -900,7 +940,7 @@ class NoteHistory extends ChangeNotifier {
         }
       }
       kept.add(('blobs.json', Uint8List.fromList(utf8.encode(jsonEncode(refs))), true));
-      if (missing.isNotEmpty) kept.add(('missing.json', Uint8List.fromList(utf8.encode(jsonEncode(missing))), true));
+      if (missingList != null) kept.add(('missing.json', missingList, true));
       final zipped = await _zipApart(kept);
 
       final id = '${_now().microsecondsSinceEpoch.toRadixString(36)}${Random.secure().nextInt(1 << 30).toRadixString(36)}';

@@ -847,6 +847,7 @@ const String _createNoteBranches = '''
     head        TEXT,                              -- the version it is at (NULL: its newest)
     hlc         INTEGER,
     deleted     INTEGER NOT NULL DEFAULT 0,
+    activated   INTEGER,                           -- when the person last put the note on it
     PRIMARY KEY (note_id, name)
   )
   ''';
@@ -1140,6 +1141,7 @@ const Map<int, List<String>> migrations = {
     'ALTER TABLE note_branches ADD COLUMN head TEXT',
     'ALTER TABLE note_branches ADD COLUMN hlc INTEGER',
     'ALTER TABLE note_branches ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE note_branches ADD COLUMN activated INTEGER',
     _createNoteRefs,
     _backfillVersionParents,
   ],
