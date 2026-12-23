@@ -24,6 +24,8 @@ import 'graph_edits.dart';
 import 'graph_layout.dart';
 import 'graph_model.dart';
 import 'topic_namer.dart';
+import '../ai/citations.dart' show inkSaying;
+import '../search/search_query.dart' show InkText;
 
 /// Makes the graphs (see docs/graph-architecture.md) and keeps them. Nothing here runs on its own: [generate] is called by the
 /// person.
@@ -127,6 +129,9 @@ class GraphService extends ChangeNotifier {
 
   /// The titles of the notes by id (for the filter by note).
   Future<Map<String, String>> noteTitles() async => {for (final n in await _notes.listNotes()) n.id: n.title.isEmpty ? tr('Untitled') : n.title};
+
+  /// The handwriting of note [noteId] that says one of [statements] (see [inkSaying]), or null.
+  Future<InkText?> inkFor(String noteId, int? page, Iterable<String> statements, {int? through}) async => inkSaying(await _notes.text.inkTexts(noteId), page, statements, through: through);
 
   /// Whether a model writes the names of the topics (else a topic is named by its most telling words). Only when one is ready.
   bool nameTopics = false;

@@ -444,6 +444,31 @@ InkText? citedInk(Iterable<InkText> rows, int? page, String quote) {
   return null;
 }
 
+/// The block of handwriting in [rows] that says one of [statements] (sentences a model wrote from the note, so in other words than the
+/// note's), or null. It needs two words in common, and half of the words of the shorter of the two. Looked in are [page] to [through]
+/// (null: to the end; what a fact was taken from is known by the first page of the stretch that was read, which may run over several). The
+/// most words in common win, then the page nearest to [page].
+InkText? inkSaying(Iterable<InkText> rows, int? page, Iterable<String> statements, {int? through}) {
+  final claims = [for (final s in statements) searchTerms(s).toSet()];
+  InkText? best;
+  var bestAway = 0, bestShared = 0;
+  for (final r in rows) {
+    final away = page == null ? 0 : r.page - page;
+    if (away < 0 || (through != null && r.page > through)) continue;
+    final terms = searchTerms(r.text).toSet();
+    for (final claim in claims) {
+      final shared = terms.where(claim.contains).length;
+      if (shared < 2 || shared * 2 < (terms.length < claim.length ? terms.length : claim.length)) continue;
+      if (best == null || shared > bestShared || (shared == bestShared && away < bestAway)) {
+        best = r;
+        bestAway = away;
+        bestShared = shared;
+      }
+    }
+  }
+  return best;
+}
+
 const _words = {
   'en': {'the', 'and', 'of', 'to', 'in', 'is', 'are', 'was', 'were', 'that', 'with', 'for', 'as', 'by', 'on', 'which', 'from', 'this', 'their', 'they', 'had', 'has', 'be', 'or', 'it', 'its', 'not', 'at', 'an', 'while'},
   'de': {'der', 'die', 'das', 'und', 'ist', 'sind', 'war', 'waren', 'nicht', 'mit', 'von', 'zu', 'den', 'dem', 'des', 'ein', 'eine', 'einer', 'im', 'auf', 'für', 'als', 'auch', 'sich', 'bei', 'oder', 'wird', 'werden', 'dass', 'aus', 'nach', 'zum', 'zur', 'sie', 'es', 'wurde'},

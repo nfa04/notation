@@ -2363,6 +2363,8 @@ const germanTexts = <String, String>{
   'Joined to {n} node': 'Mit {n} Knoten verbunden',
   'Joined to {n} nodes': 'Mit {n} Knoten verbunden',
   'Open the note': 'Notiz öffnen',
+  'Show in note': 'In der Notiz zeigen',
+  'Cited places': 'Zitierte Stellen',
   'Open the note at the page': 'Notiz auf der Seite öffnen',
   'The graph of facts shows what your notes say, grouped by topic. Making it reads all notes, so it is not made on its own.': 'Der Graph der Fakten zeigt, was deine Notizen sagen, nach Themen gruppiert. Dafür werden alle Notizen gelesen, deshalb wird er nicht von selbst erzeugt.',
   'The graph of notes shows which notes belong together and which link to each other. It is not made on its own.': 'Der Graph der Notizen zeigt, welche Notizen zusammengehören und welche aufeinander verweisen. Er wird nicht von selbst erzeugt.',

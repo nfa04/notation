@@ -2221,6 +2221,8 @@ const frenchTexts = <String, String>{
   'Joined to {n} node': 'Relié à {n} nœud',
   'Joined to {n} nodes': 'Relié à {n} nœuds',
   'Open the note': 'Ouvrir la note',
+  'Show in note': 'Afficher dans la note',
+  'Cited places': 'Passages cités',
   'Open the note at the page': 'Ouvrir la note à la page',
   'The graph of facts shows what your notes say, grouped by topic. Making it reads all notes, so it is not made on its own.': 'Le graphe de faits montre ce que disent vos notes, regroupé par thème. Le construire lit toutes les notes, donc il ne se fait pas seul.',
   'The graph of notes shows which notes belong together and which link to each other. It is not made on its own.': 'Le graphe de notes montre quelles notes vont ensemble et lesquelles se renvoient l’une à l’autre. Il ne se fait pas seul.',

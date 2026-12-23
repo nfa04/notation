@@ -61,6 +61,9 @@ class GraphView extends StatefulWidget {
   /// Opens a note at a page (zero-based; null: where it was left).
   final void Function(String noteId, int? page) onOpen;
 
+  /// Like [onOpen], and with [quote] (the text of a block of handwriting on [page]) that writing is outlined; null: [onOpen] is used.
+  final void Function(String noteId, int? page, {String? quote})? onOpenCited;
+
   /// Keeps study cards for spaced repetition; null: not offered.
   final CardRepository? cards;
 
@@ -89,7 +92,7 @@ class GraphView extends StatefulWidget {
   /// Tells what time it is (tests move it); null: the clock.
   final DateTime Function()? clock;
 
-  const GraphView({super.key, required this.service, required this.onOpen, this.cards, this.mastery, this.pinned = false, this.graphId, this.onOpenGraph, this.onAsk, this.masteryService, this.planner, this.focus, this.clock});
+  const GraphView({super.key, required this.service, required this.onOpen, this.onOpenCited, this.cards, this.mastery, this.pinned = false, this.graphId, this.onOpenGraph, this.onAsk, this.masteryService, this.planner, this.focus, this.clock});
 
   @override
   State<GraphView> createState() => _GraphViewState();
@@ -367,6 +370,51 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
       _fittedFor = null;
     });
     await _open(id);
+  }
+
+  /// Opens a note where [statements] were taken from: the handwriting that says one of them is outlined, else it opens at the page.
+  Future<void> _showInNote(String noteId, int? page, Iterable<String> statements) async {
+    final show = widget.onOpenCited;
+    if (show == null) return widget.onOpen(noteId, page);
+    final g = _graph;
+    final ink = await widget.service.inkFor(noteId, page, statements, through: g == null || page == null ? null : nextFactPage(g, noteId, page));
+    if (mounted) show(noteId, ink?.page ?? page, quote: ink?.text);
+  }
+
+  /// The most places a topic lists before "Show all".
+  static const _fewPlaces = 5;
+
+  /// The topic whose places are all listed.
+  int? _allPlacesOf;
+
+  /// The places in the notes that topic [cluster] rests on, each with a way there.
+  List<Widget> _citedPlaces(BuildContext context, KnowledgeGraph g, int cluster) {
+    final spots = citedSpotsOf(g, cluster, _noteTitles);
+    if (spots.isEmpty) return const [];
+    final faint = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return [
+      Padding(padding: const EdgeInsets.only(top: 8), child: Text('Cited places', style: faint)),
+      for (final s in _allPlacesOf == cluster ? spots : spots.take(_fewPlaces))
+        Padding(
+          key: ValueKey('graph-place-${s.noteId}-${s.page}'),
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.verbatim([_noteTitles[s.noteId] ?? tr('another note'), if (s.page != null) tr('Page {n}', {'n': s.page! + 1})].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (g.mode == 'facts') Text.verbatim(s.nodes.map((n) => n.label).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
+              TextButton.icon(
+                key: ValueKey('graph-show-${s.noteId}-${s.page}'),
+                onPressed: () => _showInNote(s.noteId, s.page, [if (g.mode == 'facts') for (final n in s.nodes) n.detail]),
+                icon: const Icon(Symbols.open_in_new, size: 16),
+                label: const Text('Show in note'),
+              ),
+            ],
+          ),
+        ),
+      if (_allPlacesOf != cluster && spots.length > _fewPlaces)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: const ValueKey('graph-places-all'), onPressed: () => setState(() => _allPlacesOf = cluster), child: const Text('Show all'))),
+    ];
   }
 
   static final _topicPlaces = Expando<TopicPlaces>();
@@ -1885,13 +1933,14 @@ _graphMenu(g),
           if (n.noteId != null)
             FilledButton.tonalIcon(
               key: const ValueKey('graph-open-note'),
-              onPressed: () => widget.onOpen(n.noteId!, n.page),
+              onPressed: () => _showInNote(n.noteId!, n.page, [if (n.kind == GraphNodeKind.fact) n.detail]),
               icon: const Icon(Symbols.open_in_new, size: 16),
-              label: Text(n.page == null ? 'Open the note' : 'Open the note at the page'),
+              label: Text(n.page == null ? 'Open the note' : n.kind == GraphNodeKind.fact ? 'Show in note' : 'Open the note at the page'),
             ),
           if (n.kind == GraphNodeKind.topic) FilledButton.tonal(onPressed: () => setState(() => _topic = n.cluster), child: const Text('Show only this topic')),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _knowledge(context, g, n.cluster)),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _studyButtons(g, n.cluster, n.label)),
+          if (n.kind == GraphNodeKind.topic) ..._citedPlaces(context, g, n.cluster),
           if (neighbours.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(trCount(neighbours.length, 'Joined to {n} node', 'Joined to {n} nodes'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
@@ -1926,7 +1975,7 @@ _graphMenu(g),
           padding: const EdgeInsets.only(bottom: 8),
           child: _studyButtons(g, _topic, _topic != null && _topic! < g.clusters.length ? g.clusters[_topic!].label : tr('All facts')),
         ),
-        for (final c in g.clusters.take(60))
+        for (final c in g.clusters.take(60)) ...[
           ListTile(
             key: ValueKey('graph-topic-${c.id}'),
             dense: true,
@@ -1940,6 +1989,8 @@ _graphMenu(g),
             ]),
             onTap: () => setState(() => _topic = _topic == c.id ? null : c.id),
           ),
+          if (_topic == c.id) ..._citedPlaces(context, g, c.id),
+        ],
       ],
     );
   }

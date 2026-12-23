@@ -2106,6 +2106,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         key: _graphWidgetKeys.putIfAbsent(key, () => GlobalKey()),
         service: _graphs,
         onOpen: _openAtPage,
+        onOpenCited: _openAtPage,
         cards: _cardsOn ? _app.cards : null,
         mastery: _cardsOn ? _app.mastery : null,
         masteryService: _learnOn ? _mastery : null,

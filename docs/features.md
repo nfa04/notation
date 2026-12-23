@@ -1307,6 +1307,12 @@ with the AI switched off. The edits are kept apart from the graph that was made 
 no longer there (a rewritten note, another model) is not lost but listed as *N edits no longer fit*, to attach elsewhere, keep as a node
 of your own or discard. The notes and their facts are never changed.
 
+**Back to the notes.** A chosen topic (in the list of topics, or its node) lists the places it cites: the note, the page and the facts from
+there. *Show in note* (there and on a single fact) opens the note and outlines the handwriting that says it for two seconds. The facts are
+in the model's own words, so the writing is picked by the words they share with what was read from it (from that page to the next one that has facts of the note);
+where no handwriting shares enough, as with typed text and PDFs, the note just opens at the page. In a graph of notes the places are the
+notes themselves. (`citedSpotsOf`, `inkSaying`)
+
 ## Selecting several notes
 
 On the dashboard and in the folders, the checklist button (or *Select* in the menu of a note, a long press in the folders, a
