@@ -1390,7 +1390,7 @@ class NoteHistory extends ChangeNotifier {
   /// Gives the versions that have no commit hash yet (made before there were any) theirs, those they were made from first.
   Future<void> _fillCommits() async {
     final rows = await _db.query('note_versions',
-        columns: ['id', 'file', 'parent', 'merge_parent', 'author', 'created_at', 'reason'], where: 'commit_hash IS NULL', orderBy: 'created_at, rowid');
+        columns: ['id', 'note_id', 'file', 'parent', 'merge_parent', 'author', 'created_at', 'reason'], where: 'commit_hash IS NULL', orderBy: 'created_at, rowid');
     var left = [...rows];
     while (left.isNotEmpty) {
       final later = <Map<String, Object?>>[];
@@ -1419,6 +1419,16 @@ class NoteHistory extends ChangeNotifier {
       }
       if (later.length == left.length) break; // (a file that is gone, or what was made from it)
       left = later;
+    }
+    // versions without a name are ones made here before there were names: where the branches of their notes have no head written
+    // down, the newest version passes for it, which must not become one that arrives from elsewhere later
+    for (final noteId in {for (final r in rows) r['note_id'] as String}) {
+      final branches = await _db.query('note_branches', columns: ['name', 'head'], where: 'note_id = ? AND deleted = 0', whereArgs: [noteId]);
+      final written = {for (final b in branches) if (b['head'] != null) b['name'] as String};
+      for (final name in {mainBranch, for (final b in branches) b['name'] as String}.difference(written)) {
+        final here = await head(noteId, name);
+        if (here != null) await _setHead(noteId, name, here.id);
+      }
     }
   }
 
