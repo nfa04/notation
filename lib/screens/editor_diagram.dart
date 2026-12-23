@@ -4,8 +4,7 @@ part of 'fixed_page_note_editor.dart';
 extension _EditorDiagram on _FixedPageNoteEditorState {
   /// The prompt that asks the assistant for an outline of [text], which [parseOutline] reads.
   static AiPrompt _outlinePrompt(String text) => AiTask.mindMap.template.fill({'text': text},
-      format: 'Answer with a nested bullet list only: "- " for each entry, two spaces of indentation for each level, at most three '
-          'levels, at most seven entries at the top level and a few words for each entry. No introduction.');
+      format: AiTexts.mindMapFormat.fill());
 
   Future<void> _insertDiagram() async {
     final ai = widget.ai;

@@ -563,6 +563,16 @@ in the last three days, a short look at them on the day of the exam. Each day is
 The plan is made again every day and whenever cards were answered, so it follows what was got right; it says when the minutes do not fit the cards.
 (`lib/review/study_plan.dart`, `study_planner.dart`, `lib/screens/study_plan_screen.dart`.)
 
+## Changing what the AI is told
+
+*Settings > AI assistant* (with *Advanced* on) > **Prompts** holds everything the app itself tells a model: the prompt of each task (standing
+instructions and request), the form each answer has to have, the coach's way of teaching, what the assistant is told about tools and about the
+passages it is given, the descriptions of its tools, and the instructions for agents connected from outside. Each one can be changed and taken
+back to the standard wording. Changing the form of an answer can stop the app from understanding it (a quiz that does not parse, say); taking
+it back undoes that. Not listed, because they are not instructions: your own text and notes, the date and page numbers, what a tool answers, the
+markers the handwriting and formula models were trained on, and the connection test. Kept in `lib/ai/ai_texts.dart` and `lib/ai/ai_prompt.dart`
+(a test fails when an instruction is written anywhere else). These wordings stay on the device they were changed on.
+
 ## Extensions
 
 Scripts the person installs add tools to the menu of selected text (text boxes and the written document) and actions to the automations

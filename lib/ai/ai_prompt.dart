@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -673,7 +674,7 @@ class PromptTemplate {
     user = user.contains('{text}') ? user.replaceAll('{text}', clipped) : '$user\n\n$clipped';
     final ctx = context.trim();
     if (ctx.isNotEmpty) {
-      user = '$user\n\nBackground, only to help you understand the passage (it is not what was asked about):\n$ctx';
+      user = '$user\n\n${AiTexts.aboutBackground.fill()}\n$ctx';
     }
     return AiPrompt(system: system, user: user, history: history);
   }

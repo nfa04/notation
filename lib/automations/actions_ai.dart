@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart' show AiTask;
 import '../ai/flashcards.dart';
 import '../ai/translation.dart';
@@ -42,7 +43,7 @@ class AiActions {
     if (text == null) return tr('Too little text to outline');
     final outline = (await ai.generate(
       AiTask.outline.template.fill({'text': text},
-          format: 'Answer with the outline only: lines that start with "- " for topics and "  - " for points. No introduction, no closing remarks.'),
+          format: AiTexts.outlineFormat.fill()),
       maxTokens: 500,
     ))
         .trim();

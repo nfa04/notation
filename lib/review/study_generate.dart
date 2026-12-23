@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:math' as math;
 
 import '../ai/ai_prompt.dart';
@@ -93,7 +94,7 @@ Map<String, int> shareMinutes({required DateTime today, required DateTime exam, 
 
 /// The request for a summary of [passages] as [points] points.
 AiPrompt summaryPrompt(String passages, int points) => AiTask.studySummary.template.fill({'passages': passages, 'points': '$points'},
-    format: 'Write exactly $points points. Write each point on its own line, starting with "- ", and nothing else: no introduction, no heading.');
+    format: AiTexts.pointsFormat.fill({'points': '$points'}));
 
 /// The points in a model's [reply]: lines that start with a dash, a bullet or a number (a line that goes on is joined to its point),
 /// at most [max] of them. A reply with no such line gives its sentences, one point each.
@@ -121,11 +122,7 @@ List<String> parseSummaryPoints(String reply, {int max = 16}) {
 /// The request for [count] exam questions with model answers from the [passages] of notes. They come back as plain lines like the cards
 /// of [flashcardPrompt], which small models keep to better than JSON.
 AiPrompt examQuestionsPrompt(String passages, int count) => AiTask.examQuestions.template.fill({'passages': passages, 'count': '$count'},
-    format: 'Write each question exactly like this:\n'
-        'Q: the question\n'
-        'A: the model answer\n'
-        'Page: the number of the page it is from, taken from the [Page N] marks (leave the line out if there is none)\n'
-        'Put a blank line between questions. Write nothing else: no numbering, no introduction.');
+    format: AiTexts.examFormat.fill());
 
 /// How many characters of a part's text one request shows the model (a small model on the device loses the thread with more).
 const _charsPerRequest = 6000;

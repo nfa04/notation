@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -55,6 +56,10 @@ class AiService extends ChangeNotifier {
       _templates[t] = PromptTemplate.decode(t, await _settings?.get(t.settingsKey));
       PromptTemplate.use(_templates[t]!); // (for the prompts made where no service is at hand: AiTask.template)
     }
+    AiText.reset();
+    for (final e in (await _settings?.withPrefix(_textPrefix) ?? const <String, String>{}).entries) {
+      AiText.change(e.key.substring(_textPrefix.length), e.value);
+    }
     notifyListeners();
   }
 
@@ -106,6 +111,20 @@ class AiService extends ChangeNotifier {
     PromptTemplate.use(template);
     notifyListeners();
     await _settings?.set(template.task.settingsKey, template.encode());
+  }
+
+  static const _textPrefix = 'ai_text:';
+
+  /// Changes the instruction [id] (see [AiText]); null or empty goes back to the standard wording.
+  Future<void> setText(String id, String? text) async {
+    AiText.change(id, text);
+    notifyListeners();
+    final changed = AiText.changed(id);
+    if (changed == null) {
+      await _settings?.remove('$_textPrefix$id');
+    } else {
+      await _settings?.set('$_textPrefix$id', changed);
+    }
   }
 
   /// Whether summaries can be offered at all (a provider that can work here).
@@ -180,9 +199,8 @@ class AiService extends ChangeNotifier {
         if (stop.cancelled) throw StateError(tr('(stopped)'));
         onProgress?.call(tr('Reading part {i} of {n}...', {'i': '${i + 1}', 'n': '${current.length}'}));
         final prompt = AiPrompt(
-          system: 'You condense a long text that is read in parts. Write notes on the part you are given, for someone who will make a summary or study material from the notes of all parts and never sees the text itself.',
-          user: 'Write notes on this part (part ${i + 1} of ${current.length}) in at most $words words. Keep every important fact, definition, formula, name and number, and the order of the ideas. '
-              'Write the notes only: no introduction, no remarks. Write in the language of the text.\n\nPart ${i + 1}:\n${current[i]}',
+          system: AiTexts.condense.fill(),
+          user: '${AiTexts.condensePart.fill({'i': '${i + 1}', 'n': '${current.length}', 'words': '$words'})}\n\nPart ${i + 1}:\n${current[i]}',
         );
         final note = (await _whole(p, prompt, words * 2 + 100, null, stop)).trim();
         if (stop.cancelled) throw StateError(tr('(stopped)'));

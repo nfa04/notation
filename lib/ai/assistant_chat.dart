@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -761,7 +762,7 @@ class AssistantChat extends ChangeNotifier {
   /// The tool that opens a group of [agentToolGroups]: what it answers is how to use the tools in it.
   AgentTool _moreTool(List<AgentTool> all, Set<String> open) => AgentTool(
         name: 'tools.more',
-        usage: 'tools.more {"group"} : makes the tools of a group usable and says how to use them. Groups: ${agentToolGroups.keys.join(', ')}.',
+        usage: 'tools.more {"group"} : ${AiText.changed('tool.tools.more') ?? 'makes the tools of a group usable and says how to use them.'} Groups: ${agentToolGroups.keys.join(', ')}.',
         parameters: {
           'type': 'object',
           'properties': {'group': {'type': 'string', 'enum': agentToolGroups.keys.toList()}},
@@ -934,7 +935,7 @@ class AssistantChat extends ChangeNotifier {
           }
         }
         if (user == 'Here are the requested image(s):') {
-          user = 'This model does not support viewing images; answer from the text instead.';
+          user = AiTexts.noPictures.fill();
         }
         round--;
         continue;
@@ -1011,7 +1012,7 @@ class AssistantChat extends ChangeNotifier {
     }
     final permission = tool.permissionFor(call.args);
     if (readOnly && (tool.changesNote || (permission != null && permission != ExtensionPermission.noteRead && !granted.contains(permission)))) {
-      return failed(action.summary, '${call.name}: only reading is possible when answering a question. Answer from what you read.');
+      return failed(action.summary, '${call.name}: ${AiTexts.readOnlyTool.fill()}');
     }
     final ask = permission != null && !_covered(permission) && !(readOnly && permission == ExtensionPermission.noteRead);
     // what it would change is tried on copies first: the person looks at that when asked, and a change that cannot be done is not asked about
@@ -1053,10 +1054,10 @@ class AssistantChat extends ChangeNotifier {
       step.state = AgentStepState.done;
       done.add(key);
       // (what is read may be longer than the model can take in: a share of its room for one result, and a budget for the turn)
-      if (_toolLeft <= 0) return '${call.name}: not shown. This turn has given back as much as you can take in: answer with what you have.';
+      if (_toolLeft <= 0) return '${call.name}: ${AiTexts.turnFull.fill()}';
       final cap = math.min(math.max(1500, ai.contextChars ~/ 4), _toolLeft);
       final shown = result.length > cap
-          ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. Read the rest in smaller parts: notes.read with "page" N, pdf.read with "from" and "to", note.pages.]'
+          ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. ${AiTexts.readInParts.fill()}]'
           : result;
       _toolLeft -= shown.length;
       return '${call.name}: $shown';
@@ -1208,7 +1209,7 @@ class AssistantChat extends ChangeNotifier {
       final prompt = AiPrompt(
         system: sent.system,
         history: [...sent.history, AiTurn(true, sent.user, images: sent.images), AiTurn(false, before)],
-        user: 'Your answer was cut off. Go on exactly where it stopped, without repeating anything.',
+        user: AiTexts.continueAnswer.fill(),
       );
       String more;
       try {
@@ -1285,14 +1286,14 @@ class AssistantChat extends ChangeNotifier {
           body = text;
         } else {
           final picked = DocumentIndex(chunkText(r.title, null, text)).select(question, each).text.trim();
-          body = '${picked.isEmpty ? text.substring(0, each) : picked}\n...\n(The note goes on: read the rest with notes.read.)';
+          body = '${picked.isEmpty ? text.substring(0, each) : picked}\n...\n${AiTexts.aboutGoesOn.fill()}';
         }
         parts.add('[${r.title} (id ${r.id})]\n$body');
       } catch (e) {
         debugPrint('a mentioned note could not be read: $e');
       }
     }
-    return parts.isEmpty ? '' : 'Notes the user refers to by name (read these first):\n\n${parts.join('\n\n')}';
+    return parts.isEmpty ? '' : '${AiTexts.aboutMentions.fill()}\n\n${parts.join('\n\n')}';
   }
 
   static final _visualWord = RegExp(
@@ -1377,18 +1378,18 @@ class AssistantChat extends ChangeNotifier {
       if (where?.page != null && pageCount > 1) 'The user is looking at page ${where!.page! + 1}.',
       _today(),
       if (!said.isEmpty)
-        'Passages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its mark, like [${said.chunks.first.where}]. '
+        '${AiTexts.aboutSpoken.fill({'mark': spokenMark, 'example': said.chunks.first.where})} '
             '${'[$spokenMark'.allMatches(excerpts.text).length} of ${said.chunks.length} stretches of what was said are given.',
       if (excerpts.complete)
-        'You are given all of its text.'
+        AiTexts.aboutComplete.fill()
       else if (focus.scope == QuestionScope.whole)
-        'It is too long to give whole: you are given the telling sentences of every page, not every detail.'
+        AiTexts.aboutTooLong.fill()
       else if (focus.scope == QuestionScope.pages)
-        'You are given ${focus.pages.length == 1 ? 'page ${focus.pages.first + 1}' : 'pages ${focus.pages.map((p) => p + 1).join(', ')}'} and passages chosen for the question; the other pages may say more.'
+        AiTexts.aboutPages.fill({'pages': focus.pages.length == 1 ? 'page ${focus.pages.first + 1}' : 'pages ${focus.pages.map((p) => p + 1).join(', ')}'})
       else
-        'You are given only the passages that fit the question best; the rest of the note may say more.',
+        AiTexts.aboutPartial.fill(),
       if (attached.isNotEmpty)
-        'You are also given image(s) of ${attachedLabels.join(', ')}: inspect them directly to answer questions about diagrams, figures, charts, pictures, or handwriting.',
+        AiTexts.aboutImages.fill({'pages': attachedLabels.join(', ')}),
     ];
     final selected = where?.selected?.trim() ?? '';
     final text = [

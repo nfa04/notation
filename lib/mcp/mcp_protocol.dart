@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Random;
@@ -71,8 +72,8 @@ class McpTool {
   Map<String, Object?> toJson() => {
         'name': name,
         'title': name.replaceAll('_', ' '),
-        'description': description,
-        'inputSchema': inputSchema,
+        'description': AiText.changed('mcp.$name') ?? description,
+        'inputSchema': AiText.describe('mcp.$name', inputSchema),
         'annotations': {
           'readOnlyHint': !changes,
           if (changes) 'destructiveHint': destructive,

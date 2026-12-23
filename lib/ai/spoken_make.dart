@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import '../data/audio_repository.dart';
 import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
@@ -63,7 +64,7 @@ class SpokenMaker {
     final index = DocumentIndex([for (final p in passages) DocChunk(p.label, null, p.text)]);
     // (a long recording is read part by part: the model is never given more than it can take in)
     final read = index.totalChars <= ai.contextChars ? index.select('', ai.contextChars).text : await ai.condense(AiService.evenly(index.parts(ai.contextChars)), budget: ai.contextChars, cancel: cancel);
-    final prompt = AiTask.noteSummary.template.fill({'passages': 'What was said in a recording, written down by a model (a word can be wrong):\n$read', 'length': NoteAi.summaryLengthPhrase(200)});
+    final prompt = AiTask.noteSummary.template.fill({'passages': '${AiTexts.aboutRecording.fill()}\n$read', 'length': NoteAi.summaryLengthPhrase(200)});
     final text = (await _ask(prompt, maxTokens: 700, cancel: cancel)).trim();
     await _stillOpen(noteId, cancel);
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));

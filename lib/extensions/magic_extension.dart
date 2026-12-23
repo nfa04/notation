@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:convert';
 
 import '../ai/ai_prompt.dart';
@@ -77,7 +78,7 @@ class MagicExtension {
     var ask = previous == null ? 'Make this: ${request.trim()}' : 'Change it like this and answer again in full, in the same format: ${change?.trim() ?? ''}';
     MagicProblem? last;
     for (var i = 0; i < attempts; i++) {
-      final raw = await ai.generate(AiPrompt(system: magicSystem, user: ask, history: List.of(history), exact: true), onPartial: onPartial, cancel: cancel, whole: false);
+      final raw = await ai.generate(AiPrompt(system: AiTexts.createExtension.text, user: ask, history: List.of(history), exact: true), onPartial: onPartial, cancel: cancel, whole: false);
       try {
         return check(raw);
       } on MagicProblem catch (e) {
@@ -86,7 +87,7 @@ class MagicExtension {
         history
           ..add(AiTurn(true, ask))
           ..add(AiTurn(false, raw));
-        ask = 'That did not work: ${e.message}\nAnswer again in full, fixed, in the same format.';
+        ask = AiTexts.createExtensionRetry.fill({'error': e.message});
       }
     }
     throw MagicProblem('The AI did not make a working extension (${last?.message}). Try again, or ask for something simpler.');

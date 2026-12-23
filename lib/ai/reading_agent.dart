@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:convert';
 
 import '../extensions/extension_host.dart';
@@ -28,8 +29,7 @@ Future<String> runReadingAgent(
   void Function(String step)? onStep,
 }) async {
   final usable = [for (final t in tools ?? readingTools) if (readingToolNames.contains(t.name)) t];
-  final textSystem = '$system\n\nTo use a tool, write only this, nothing around it:\n<tool>{"name":"notes.read","args":{"id":"..."}}</tool>\n'
-      'You are then told what came of it and can use another tool. When you have what you need, write the answer, with no tool in it.\n\n'
+  final textSystem = '$system\n\n${AiTexts.readingCall.fill()}\n\n'
       'Tools:\n${usable.map((t) => '- ${t.usage}').join('\n')}';
   final done = <String>{};
   // (what the tools give back is cut to what the model can take in, with room for the rest of the conversation)
@@ -96,12 +96,12 @@ Future<String> runReadingAgent(
       for (final (i, c) in sent.indexed) {
         turns.add(AiTurn(false, results[i], resultOf: c.id));
       }
-      user = round == rounds - 2 ? 'This is the last round: write the answer now, without tools.' : '';
+      user = round == rounds - 2 ? AiTexts.lastRound.fill() : '';
     } else {
       turns
         ..add(AiTurn(true, user))
         ..add(AiTurn(false, reply));
-      user = 'Results:\n${results.join('\n')}\n\n${round == rounds - 2 ? 'This is the last round: write the answer now, without tools.' : 'Use another tool if more is needed, otherwise write the answer.'}';
+      user = 'Results:\n${results.join('\n')}\n\n${(round == rounds - 2 ? AiTexts.lastRound : AiTexts.readingNext).fill()}';
     }
   }
   throw StateError('The assistant did not finish.');

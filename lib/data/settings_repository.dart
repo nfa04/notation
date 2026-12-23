@@ -28,6 +28,12 @@ class SettingsRepository {
     return rows.isEmpty ? null : rows.single['value'] as String;
   }
 
+  /// Every setting whose key starts with [prefix].
+  Future<Map<String, String>> withPrefix(String prefix) async {
+    final rows = await _db.query('settings', where: 'substr(key, 1, ?) = ?', whereArgs: [prefix.length, prefix]);
+    return {for (final r in rows) r['key'] as String: r['value'] as String};
+  }
+
   Future<void> set(String key, String value) {
     // One statement, so the write is queued at once (a read asked for right after a set, without waiting for it, sees the new value).
     // The sync's version of the value moves on from the one it had, as Hlc.tick does: the later of "the old one plus one" (the old one
