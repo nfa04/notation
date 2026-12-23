@@ -392,6 +392,11 @@ class NoteInkReader {
   /// [readings] comes from another device: only what is a text by a key is taken.
   void takeShared(Map<String, Object?> readings) {
     if (!isOpen() || isLocked() || (handwriting == null && math == null)) return;
+    // (after what was kept of the note has been loaded, which would otherwise put older texts over these)
+    if (_loadingKept) {
+      unawaited(_restoring?.then((_) => takeShared(readings)));
+      return;
+    }
     Map<String, String> strings(Object? m) {
       if (m is! Map || m.length > _sharePiece * 2) return const {};
       return {

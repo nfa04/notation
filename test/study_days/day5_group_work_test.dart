@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/collab/collab_service.dart';
 import 'package:notes/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
@@ -16,19 +17,20 @@ import '../support/fake_model.dart';
 import '../support/temp_dir.dart';
 import 'study_day.dart';
 
-/// Day 5 of Part A, group work: the host reads the writing and the guest gets the readings, the guest corrects a misreading, and on a
-/// phone a paragraph and handwriting are asked about from the same actions.
+/// Day 5 of Part A, group work: the host reads the writing and the guest gets the readings, the guest corrects a misreading (every
+/// other device takes it), and on a phone a paragraph and handwriting are asked about from the same actions.
 const _misread = 'the eigen rector keeps its direction';
 const _meant = 'the eigenvector keeps its direction';
+const _meantAfter = 'the eigenvector keeps its own direction';
 const _paragraph = 'The determinant is zero exactly when the matrix is singular.';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
 
   testWidgets('Day 5: the guest reads what the host read, corrects it, and asks on a phone', (tester) async {
-    screen(tester, const Size(1800, 1800));
-    late NoteRepository repo, guestRepo;
-    late CollabService host, guest;
+    screen(tester, const Size(1000, 1800));
+    late NoteRepository repo, guestRepo, otherRepo;
+    late CollabService host, guest, other;
     late String id;
     final hub = LoopbackHub();
     late Directory dir;
@@ -38,8 +40,12 @@ void main() {
       guestRepo = NoteRepository(await AppDatabase.open(path: '${dir.path}/b.db'));
       host = CollabService(repo, builtInServer: '', hostTransport: (_) async => hub.host, joinTransport: (_) => hub.guest, supportDirectory: () async => Directory('${dir.path}/a')..createSync());
       guest = CollabService(guestRepo, builtInServer: '', hostTransport: (_) async => hub.host, joinTransport: (_) => hub.guest, supportDirectory: () async => Directory('${dir.path}/b')..createSync());
+      otherRepo = NoteRepository(await AppDatabase.open(path: '${dir.path}/c.db'));
+      other = CollabService(otherRepo, builtInServer: '', hostTransport: (_) async => hub.host, joinTransport: (_) => hub.guest, supportDirectory: () async => Directory('${dir.path}/c')..createSync());
       await host.load();
       await guest.load();
+      await other.load();
+      await other.setName('Cara');
       await host.setName('Anna');
       await guest.setName('Ben');
       id = await repo.createNote(title: 'Group work');
@@ -95,8 +101,17 @@ void main() {
     });
     await tapReal(find.text('Let in'), 'the guest asks to join');
     await waitUntil(tester, () => attempt.noteId != null, 'the guest is in and has the note');
-    await tapReal(find.text('Close'), 'the panel closes');
     final guestId = attempt.noteId!;
+    // (a second guest, who does not open the note yet)
+    late JoinAttempt second;
+    await tester.runAsync(() async {
+      second = other.join(host.inviteFor(id)!);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tapReal(find.text('Let in'), 'the second guest asks to join');
+    await waitUntil(tester, () => second.noteId != null, 'the second guest is in');
+    await tapReal(find.text('Close'), 'the panel closes');
+    final otherId = second.noteId!;
 
     // 1. The host reads the ink, and the guest gets the readings without reading
     await tester.pumpWidget(editors(MaterialApp(key: const ValueKey('guest-app'), home: FixedPageNoteEditor(key: const ValueKey('guest-editor'), noteId: guestId, repository: guestRepo, collab: guest, handwriting: guestReader, inkIdle: const Duration(milliseconds: 40)))));
@@ -121,19 +136,74 @@ void main() {
       await settle(100);
     }
     expect((await tester.runAsync(hostReadings))!, [(_meant, true)], reason: 'step 2: the correction reached the host');
-    await settle(600);
-    await settle(600);
-    expect((await tester.runAsync(hostReadings))!, [(_meant, true)], reason: 'step 2: and the host reading again does not undo it');
     await waitStored(tester, () async => [for (final t in await guestRepo.text.inkTexts(guestId)) (t.text, t.corrected)], corrected, 'step 2: the guest keeps it too');
 
+    // and a second time, from the lasso: the later correction takes the place of the earlier one, on the host as well
+    Finder ofGuest(Finder f) => find.descendant(of: find.byKey(const ValueKey('guest-editor')), matching: f);
+    Future<void> guestDraws() async {
+      final menu = ofGuest(find.byKey(const ValueKey('mode-menu')));
+      if (menu.evaluate().isNotEmpty) {
+        await tester.tap(menu);
+        await settle(100);
+        await tester.tap(find.byKey(const ValueKey('mode-item-draw')));
+      } else {
+        await tester.tap(ofGuest(find.text('Draw')));
+      }
+      await settle(100);
+    }
+
+    await guestDraws();
+    await tester.tap(ofGuest(find.byTooltip(lassoTooltip)));
+    await settle(100);
+    final sheet = ofGuest(find.byKey(const ValueKey('page-0')));
+    Offset at(double x, double y) => tester.getTopLeft(sheet) + Offset(x, y) * (tester.getSize(sheet).width / 800);
+    final round = await tester.startGesture(at(110, 260), kind: PointerDeviceKind.touch);
+    for (final p in [at(320, 260), at(320, 370), at(110, 370), at(110, 265)]) {
+      await round.moveTo(p);
+      await tester.pump();
+    }
+    await round.up();
+    await settle(100);
+    await tapReal(ofGuest(find.byKey(const ValueKey('correct-reading'))), 'step 2: a lassoed block can be corrected again');
+    await waitFor(tester, field, 'step 2: the field comes again');
+    await tester.enterText(field, _meantAfter);
+    await tester.tap(find.byKey(const ValueKey('ink-correct-save')));
+    bool again(List<(String, bool)> rows) => rows.length == 1 && rows.single == (_meantAfter, true);
+    for (var i = 0; i < 40 && !again((await tester.runAsync(hostReadings))!); i++) {
+      await settle(100);
+    }
+    expect((await tester.runAsync(hostReadings))!, [(_meantAfter, true)], reason: 'step 2: the second correction reached the host');
+
+    // every other guest has it too, also one who opens the note only now
+    await tester.pumpWidget(editors(MaterialApp(key: const ValueKey('other-app'), home: FixedPageNoteEditor(key: const ValueKey('other-editor'), noteId: otherId, repository: otherRepo, collab: other, handwriting: guestReader, inkIdle: const Duration(milliseconds: 40)))));
+    Future<List<(String, bool)>> otherReadings() async => [for (final t in await otherRepo.text.inkTexts(otherId)) (t.text, t.corrected)];
+    for (var i = 0; i < 60 && !again((await tester.runAsync(otherReadings))!); i++) {
+      await settle(100);
+    }
+    expect((await tester.runAsync(otherReadings))!, [(_meantAfter, true)], reason: 'step 2: the other guest was given the correction');
+    expect(guestReader.calls, isEmpty, reason: 'step 2: without reading the writing');
+
     var ended = false;
-    Future.wait([guest.end(guestId), host.end(id)]).then((_) => ended = true);
+    Future.wait([guest.end(guestId), other.end(otherId), host.end(id)]).then((_) => ended = true);
     for (var i = 0; i < 30 && !ended; i++) {
       await settle(100);
     }
     expect(ended, isTrue);
     await tester.pumpWidget(const SizedBox());
     await settle();
+
+    // the host reads the note again, with a changed reader that still misreads: new writing is read, the correction stays
+    await tester.runAsync(() async {
+      final note = (await repo.loadNote(id))!;
+      note.strokes = {0: [...note.strokes[0]!, ...word('x', 150, 700)]};
+      await repo.saveNote(note);
+    });
+    final changed = FakeReader((s) => _misread)..tag = 'v2';
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: const ValueKey('host-again'), noteId: id, repository: repo, handwriting: changed, inkIdle: const Duration(milliseconds: 40))));
+    await waitStored(tester, hostReadings, (rows) => rows.length == 2, 'step 2: the new writing is read');
+    expect(changed.calls, isNotEmpty);
+    expect([for (final r in (await tester.runAsync(hostReadings))!) if (r.$2) r], [(_meantAfter, true)], reason: 'step 2: the host reading again does not undo the correction');
+    await closeEditor(tester);
 
     // 3. On a phone, a paragraph is selected to ask about it, and handwriting has the same actions in a sheet
     screen(tester, const Size(400, 900));
@@ -155,17 +225,21 @@ void main() {
     }
 
     await mode('document', 'Document');
-    final line = find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().startsWith('The determinant'));
-    await waitFor(tester, line, 'step 3: the paragraph is there');
-    await tester.longPressAt(tester.getRect(line).centerLeft + const Offset(30, 0));
+    await waitFor(tester, find.byType(BlockEditor), 'step 3: the paragraph is there');
+    final written = tester.state<BlockEditorState>(find.byType(BlockEditor).first);
+    Offset letter(int i) => written.screenRectOf(TextRange(start: i, end: i + 1))!.center;
+    // a finger held on the first word and drawn to the last selects the paragraph
+    final held = await tester.startGesture(letter(0));
+    await tester.pump(const Duration(milliseconds: 700));
+    await held.moveTo(letter(_paragraph.length - 1));
+    await tester.pump();
+    await held.up();
     await tester.pumpAndSettle();
     final ask = find.text('Ask about this');
-    expect(ask, findsOneWidget, reason: 'step 3: a selection in the written document offers to ask about it');
+    expect(ask, findsOneWidget, reason: 'step 3: a selection in the written document offers to ask about it, first in its menu');
     await tester.tap(ask);
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 3: what was selected is quoted');
-    final quoted = tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.byType(Text)).first).data!;
-    expect(quoted.trim(), isNotEmpty);
-    expect(_paragraph, contains(quoted.trim()), reason: 'step 3: from the paragraph');
+    expect(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.text(_paragraph)), findsOneWidget, reason: 'step 3: the whole paragraph');
     await tester.tap(find.byKey(const ValueKey('assistant-close')));
     await tester.pumpAndSettle();
 
