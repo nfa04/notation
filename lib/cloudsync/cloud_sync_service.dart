@@ -14,6 +14,7 @@ import 'caching_folder.dart';
 import 'cloud_folder.dart';
 import 'cloud_sign_in.dart';
 import 'folder_sync.dart';
+import 'history_folder.dart';
 import 'server_path.dart';
 
 /// A service the library can be synced through: whether an account is connected on this device, and its folder.
@@ -439,6 +440,31 @@ class CloudSyncService extends ChangeNotifier {
         layout: FolderLayout.shared,
       );
 
+  /// The histories of the notes, after the notes. Never fails the run of the notes; false if something was left for later.
+  Future<bool> _syncHistory(CloudProvider p, String folderName, SyncSecret secret, String deviceId, {required Set<String> unchanged}) async {
+    final history = _devices.history;
+    if (history == null || _devices.lazyNotes) return true;
+    final sync = CloudHistory(
+      folder: _cacheFor(p, folderName),
+      history: history,
+      library: _devices.library,
+      book: _devices.book,
+      settings: _settings,
+      deviceId: deviceId,
+      key: secret.cloudKey,
+      place: '${p.id}/$folderName',
+    );
+    try {
+      await sync.run(unchanged: unchanged);
+      return sync.complete;
+    } catch (e) {
+      debugPrint('[cloud] the histories were not synced: $e');
+      return false;
+    } finally {
+      _devices.library.cleanMerges.clear();
+    }
+  }
+
   /// Completes when the run that follows the one under way has ended (null when no call asked for one).
   Completer<void>? _followUp;
 
@@ -485,9 +511,10 @@ class CloudSyncService extends ChangeNotifier {
       final unchanged = {for (final peer in peers) if (seen != null && seen.dirs[peer] == now![peer]) peer};
       final busyBefore = _devices.library.busy().isNotEmpty;
       final result = await sync.run(unchanged: unchanged);
+      final historyDone = await _syncHistory(p, folderName, secret, id, unchanged: unchanged);
       // kept only after a run that left nothing for later: with a note open (the run leaves it alone and takes it when it is closed),
       // a problem or a file that was not up there yet, the next run looks at everything
-      if (now != null && result.ok && sync.complete && !busyBefore && _devices.library.busy().isEmpty) {
+      if (now != null && result.ok && sync.complete && historyDone && !busyBefore && _devices.library.busy().isEmpty) {
         await _settings.set(_kSeen, jsonEncode({'w': where, 'at': unchanged.isEmpty || seen == null ? DateTime.now().millisecondsSinceEpoch : seen.at, 'dirs': now}));
       } else if (await _settings.get(_kSeen) != null) {
         await _settings.set(_kSeen, '');

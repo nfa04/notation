@@ -81,6 +81,26 @@ extension HistoryExchange on NoteHistory {
     return rows.isNotEmpty && rows.single['lock_mode'] == 0;
   }
 
+  /// Whether [noteId] is here and locked (with a passcode or encrypted).
+  Future<bool> isLocked(String noteId) async {
+    final rows = await _db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
+    return rows.isNotEmpty && rows.single['lock_mode'] != 0;
+  }
+
+  /// Changes when anything about any history does: cheap to ask, so that a sync with nothing to do reads no histories.
+  Future<String> historySignature() async {
+    final parts = [
+      for (final query in const [
+        "SELECT COUNT(*), TOTAL(hlc), TOTAL(manual), GROUP_CONCAT(COALESCE(label, '')) FROM note_versions",
+        "SELECT GROUP_CONCAT(note_id || name || COALESCE(head, '') || COALESCE(active, 0) || COALESCE(deleted, 0) || COALESCE(activated, 0)) FROM note_branches",
+        'SELECT COUNT(*), TOTAL(hlc), TOTAL(deleted) FROM note_refs',
+        'SELECT GROUP_CONCAT(id) FROM notes WHERE lock_mode <> 0',
+      ])
+        (await _db.rawQuery(query)).single.values.join(','),
+    ];
+    return sha256.convert(utf8.encode(parts.join(';'))).toString();
+  }
+
   /// For every note whose history may leave this device, a checksum of what is held of it ('' for none): two devices with the same
   /// one have nothing to say to each other about that note.
   Future<Map<String, String>> historyDigests() async {
