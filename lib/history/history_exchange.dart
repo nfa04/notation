@@ -339,15 +339,15 @@ extension HistoryExchange on NoteHistory {
     });
   }
 
-  /// Whether the note as it is has all that was done on the line of [other] since it parted from the one [here] is on: merging
-  /// that line would change nothing and nothing would be in conflict.
-  Future<bool> _holds(String noteId, NoteVersion here, NoteVersion other) async {
-    if (!other.complete) return false;
+  /// Whether the note as it is has all that was done on the way to [line] ([here] or [other]) since those two parted: putting it
+  /// in would change nothing and nothing would be in conflict.
+  Future<bool> _has(String noteId, NoteVersion here, NoteVersion other, NoteVersion line) async {
+    if (!line.complete) return false;
     try {
       final g = await graph(noteId);
       final shared = mergeBase(g.parents, g.times, here.id, other.id);
       final base = shared == null ? NoteData(id: noteId) : (await read((await _byId(shared))!)).note;
-      final theirs = await read(other);
+      final theirs = await read(line);
       final current = await _notes.loadNote(noteId);
       if (current == null || !NoteHistory.samePdfPages(theirs.note, current)) return false;
       final pictures = NoteHistory.picturesByPath(theirs);
@@ -355,7 +355,39 @@ extension HistoryExchange on NoteHistory {
       return result.ops.isEmpty && result.conflicts.isEmpty;
     } catch (e) {
       debugPrint('[history] could not tell whether a line is in the note: $e');
-      return false; // (an extra branch is the safe answer)
+      return false;
+    }
+  }
+
+  /// Keeps [version], which the line [active] no longer leads to, on a branch of its own.
+  Future<void> _putAside(String noteId, String active, NoteVersion version, String from) async {
+    for (var n = 1; n <= 100; n++) {
+      final name = n == 1 ? '$active (before $from)' : '$active (before $from) $n';
+      final there = await _db.query('note_branches', columns: ['head', 'deleted'], where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+      if (there.isNotEmpty && there.single['deleted'] != 1 && there.single['head'] != version.id) continue;
+      final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, name]));
+      await _db.insert('note_branches', {'note_id': noteId, 'name': name, 'head': version.id, 'created_at': _now().millisecondsSinceEpoch, 'active': 0, 'hlc': hlc, 'deleted': 0},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      return;
+    }
+  }
+
+  /// Takes away the branches a sync put beside the one the note is on whose work that one has since taken in (the history of a
+  /// note can arrive before the note that holds both does). Nothing goes with them: every version of theirs is on the line.
+  Future<void> _dropTakenIn(String noteId) async {
+    final active = await activeBranch(noteId);
+    final top = await head(noteId, active);
+    if (top == null) return;
+    final parents = (await graph(noteId)).parents;
+    // (a branch a person made began from a version; these did not)
+    final beside = await _db.query('note_branches', where: "note_id = ? AND deleted = 0 AND base IS NULL AND COALESCE(active, 0) = 0 AND name <> ?", whereArgs: [noteId, NoteHistory.mainBranch]);
+    for (final b in beside) {
+      final name = b['name'] as String, at = b['head'] as String?;
+      if (!name.startsWith('$active (') || at == null || !isAncestor(parents, at, of: top.id)) continue;
+      final commit = (await _byId(at))?.commit;
+      if (commit == null) continue;
+      final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, name]));
+      await _db.update('note_branches', {'deleted': 1, 'head': commit, 'base': null, 'hlc': hlc}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
     }
   }
 
@@ -496,18 +528,33 @@ extension HistoryExchange on NoteHistory {
         if (here != null) {
           final other = await named(branches.where((b) => b.name == active && !b.deleted).firstOrNull?.head);
           final parents = (await graph(noteId)).parents;
-          if (other != null && other._content != content && !isAncestor(parents, other.id, of: here.id) && await _holds(noteId, here, other)) {
-            // the note has everything of their line too (the sync of the notes put them together): the version says so, and the
-            // next merge begins from here
-            await _snapshot(noteId, reason: VersionReason.merged, mergeOf: other);
-          } else if (here._content != content) {
+          final apart = other != null && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id);
+          var settled = false;
+          // the two went on apart and the note has since taken theirs in: put together with what was here, or in its place
+          if (apart && !(other._content == content && here._content == content) && (other._content == content || await _has(noteId, here, other, other))) {
+            if (here._content != content && !await _has(noteId, here, other, here)) {
+              // (what was here is not all in the note any more: it keeps a branch of its own, and the line goes on from theirs)
+              await _putAside(noteId, active, here, from);
+              await _setHead(noteId, active, other.id);
+              if (other._content != content) await _snapshot(noteId, reason: VersionReason.merged);
+              settled = true;
+            } else if (other._content != content) {
+              // (both are in it: the version says so, and the next merge begins from here)
+              await _snapshot(noteId, reason: VersionReason.merged, mergeOf: other);
+              settled = true;
+            }
+          }
+          if (!settled && here._content != content) {
             final moved = [for (final r in refs) if (r.kind == 'moved' && !r.deleted) (from: r.name, to: r.target)];
             final forward = other != null && other._content == content && (isAncestor(parents, here.id, of: other.id) || await _movedOn(noteId, here, other, moved));
             if (!forward) await _snapshot(noteId);
           }
         }
       }
-      await _atomically(() => _takeRefs(noteId, refs, branches, kept, from, content, follow));
+      await _atomically(() async {
+        await _takeRefs(noteId, refs, branches, kept, from, content, follow);
+        await _dropTakenIn(noteId);
+      });
       _arrived.remove(noteId); // (the history now says what arrived)
       await _collect();
     });
