@@ -47,8 +47,10 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final pdf = await _readPdfPageTexts();
     final ink = await widget.repository.text.inkTexts(widget.noteId);
     var documentTaken = false;
+    // (a blank note always has an empty page to write on after the last used one: there is nothing to teach there)
+    final count = _isBlank ? math.max(1, _pageCount - 1) : _pageCount;
     return [
-      for (var page = 0; page < _pageCount; page++)
+      for (var page = 0; page < count; page++)
         [
           if (pdf != null && page < pdf.length) pdf[page],
           for (final t in ink) if (t.page == page) t.text,

@@ -85,13 +85,10 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('coach-question')), 'Why the mat?');
     await tester.tap(find.byKey(const ValueKey('coach-ask')));
     await letRead(tester, 1500);
-    // (on to the end, over whatever empty pages follow the written one)
-    for (var i = 0; i < 4 && find.byKey(const ValueKey('coach-next')).evaluate().isNotEmpty; i++) {
-      await tester.tap(find.byKey(const ValueKey('coach-next')));
-      await letRead(tester, 300);
-    }
-    final title = tester.widget<Text>(find.byKey(const ValueKey('coach-title'))).data;
-    expect(find.byKey(const ValueKey('coach-recap-0')), findsOneWidget, reason: 'the panel says "$title"');
+    // (the one written page is the walk: the empty one to write on after it is not part of it)
+    await tester.tap(find.byKey(const ValueKey('coach-next')));
+    await letRead(tester, 300);
+    expect(find.byKey(const ValueKey('coach-recap-0')), findsOneWidget);
   }
 
   testWidgets('the quiz at the end asks the person\'s question and the missed check again', (tester) async {
