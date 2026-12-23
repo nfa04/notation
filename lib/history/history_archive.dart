@@ -11,14 +11,21 @@ import 'note_history.dart';
 /// Where the pictures and PDFs of all histories of a backup are, each once.
 const _blobs = 'history/blobs';
 
+/// The folder of the history inside a note file (which holds one note).
+const historyInFile = 'note';
+
+/// Versions a note file may carry: more would not open within the limits of a note file.
+const maxVersionsInFile = 2500;
+
 String _folderOf(String noteId) => 'history/${Uri.encodeComponent(noteId).replaceAll('%', '~')}';
 
 extension HistoryFiles on NoteHistory {
   /// Writes what is held of [noteId] (nothing for a locked note). [written] collects the pictures and PDFs written so far.
-  Future<void> writeHistory(String noteId, Future<void> Function(String name, Uint8List bytes) put, Set<String> written) async {
+  /// [as]: the folder to write it under, where the reader will not know the note's id.
+  Future<void> writeHistory(String noteId, Future<void> Function(String name, Uint8List bytes) put, Set<String> written, {String? as}) async {
     final state = await historyState(noteId);
     if (state == null || state.commits.isEmpty) return;
-    final folder = _folderOf(noteId);
+    final folder = _folderOf(as ?? noteId);
     final commits = <String>[];
     for (final commit in state.commits) {
       final packed = await packCommit(noteId, commit, skip: written);
@@ -36,8 +43,8 @@ extension HistoryFiles on NoteHistory {
   }
 
   /// Takes in what [get] has of [noteId], beside what is here already. Returns false if some of it could not be read.
-  Future<bool> readHistory(String noteId, Uint8List? Function(String name) get, {required String from}) async {
-    final folder = _folderOf(noteId);
+  Future<bool> readHistory(String noteId, Uint8List? Function(String name) get, {required String from, String? as}) async {
+    final folder = _folderOf(as ?? noteId);
     final file = get('$folder/state.json');
     if (file == null || !await mayLeaveDevice(noteId)) return true;
     var whole = true;

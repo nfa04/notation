@@ -1,3 +1,6 @@
+import 'safe_zip.dart';
+import '../history/history_archive.dart';
+import '../history/note_history.dart';
 import '../util/apart.dart';
 import 'dart:async';
 import 'dart:io';
@@ -87,9 +90,14 @@ class NoteFileService {
   /// The note file of [noteId] as bytes; null if there is no such note. With [recordings] false the lecture recordings (not the sound of a
   /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),
   /// which are then not sent twice. Every other note file (a share, an export, a backup) carries them.
-  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}}) async {
+  ///
+  /// The history of the note is only in the file with [withHistory], which a person chose: it holds what was erased.
+  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}, bool withHistory = false}) async {
     final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study);
     if (entries == null) return null;
+    if (withHistory) {
+      await history!.writeHistory(noteId, (name, bytes) async => entries.add((name, bytes, name.endsWith('.json'))), <String>{}, as: historyInFile);
+    }
     // packing is the slow part: away from the screen
     return runApart(() => zipNoteFile(entries));
   }
@@ -242,7 +250,22 @@ class NoteFileService {
     final parsed = decodeNoteFile(bytes);
     id = await _notes.createNote(title: parsed.note.title, folderId: folderId, id: id);
     final warnings = await _materialise(id, parsed, deliberate: deliberate);
+    await _takeHistory(id, bytes, warnings);
     return ImportResult(id, parsed.note.title, warnings);
+  }
+
+  /// The app's history of notes, for note files that carry one (null: a history in a file is left out).
+  NoteHistory? history;
+
+  /// Takes in the history a note file carries, checked like any that comes from elsewhere.
+  Future<void> _takeHistory(String noteId, Uint8List bytes, List<String> warnings) async {
+    final kept = history;
+    if (kept == null) return;
+    final archive = decodeZipLimited(bytes);
+    if (archive.find('history/$historyInFile/state.json') == null) return;
+    if (!await kept.readHistory(noteId, (name) => archive.find(name)?.content, from: tr('Shared file'), as: historyInFile)) {
+      warnings.add(tr('not all of its earlier versions could be read'));
+    }
   }
 
   /// Puts the content of a note file into the note [noteId], which is there but empty (a locked note being opened again).
