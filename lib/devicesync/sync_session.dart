@@ -437,7 +437,6 @@ class SyncSession {
       _peerAudio = theirs.audio != null;
       await library.rememberPeerSound(peerId, _peerAudio);
       library.deferredIds.clear();
-      library.cleanMerges.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);
       // (more than [bulkDeleteLimit] deletions at once: applied only after the person said yes, which is asked at the end)
@@ -634,7 +633,7 @@ class SyncSession {
       if (history != null && !lazyNotes && devices['hist'] == 1) {
         try {
           onProgress?.call(tr('Bringing the histories together...'), null);
-          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}, merged: library.cleanMerges).run();
+          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}, merged: {for (final e in library.cleanMerges.entries) if (e.value.peer == peerId) e.key: e.value.at}).run();
         } catch (e, stack) {
           debugPrint('The histories were not brought together: $e\n$stack');
         }

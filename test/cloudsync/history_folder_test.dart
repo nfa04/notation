@@ -5,16 +5,35 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notation_content/models/image_item.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/cloudsync/history_folder.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
+import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import '../devicesync/harness.dart';
 import '../support/temp_dir.dart';
 import 'memory_cloud_folder.dart';
+
+class _Vault implements PassphraseVault {
+  final Map<String, String> kept = {};
+  @override
+  Future<String?> read(String id) async => kept[id];
+  @override
+  Future<void> write(String id, String s) async => kept[id] = s;
+  @override
+  Future<void> delete(String id) async => kept.remove(id);
+}
+
+class _Device implements DeviceAuth {
+  @override
+  Future<bool> available() async => true;
+  @override
+  Future<bool> authenticate(String reason) async => true;
+}
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -44,7 +63,8 @@ void main() {
     await deleteTree(root);
   });
 
-  CloudHistory historyOf(Device d) => CloudHistory(
+  CloudHistory historyOf(Device d, {int mostBytes = 200 << 20}) => CloudHistory(
+      mostBytes: mostBytes,
       folder: cloud,
       history: d.history!,
       library: d.library,
@@ -155,27 +175,132 @@ void main() {
     await run(a);
     cloud.files.removeWhere((p, _) => p.contains('/_history/p/'));
     await run(b);
-    await draw(a, id, {'two': 40});
+    expect(await commits(b, id), isEmpty);
+    now = now.add(const Duration(days: 2)); // (the device that has them looks what is there once a day)
     await run(a);
     await run(b);
     expect(await commits(b, id), await commits(a, id));
   });
 
-  test('locking a note takes its history out of the folder at once', () async {
-    final id = await a.note('Secret', '');
+  test('a new version with a picture uploads its own files only', () async {
+    final id = await a.note('Grow', '');
+    for (var i = 0; i < 5; i++) {
+      await draw(a, id, {'s$i': 10.0 + i * 30});
+    }
+    await run(a);
+    final before = cloud.writeLog.length;
+    final picture = File('${a.dir.path}/p.png')..writeAsBytesSync(List.generate(500, (i) => i % 251));
+    final n = (await a.repo.loadNote(id))!;
+    n.images = {0: [ImageItem(id: 'pic', path: picture.path, position: Offset.zero, size: const Size(20, 20))]};
+    await a.repo.saveNote(n);
+    await a.history!.snapshot(id);
+    await historyOf(a).run();
+    final sent = cloud.writeLog.skip(before).map((w) => w.path);
+    expect(sent.where((p) => p.contains('/_history/p/')), hasLength(1));
+    expect(sent.where((p) => p.contains('/_history/b/')), hasLength(1));
+  });
+
+  test('an upload far bigger than one run may send gets there over several', () async {
+    final id = await a.note('Big', '');
+    for (var i = 0; i < 6; i++) {
+      await draw(a, id, {'s$i': 10.0 + i * 30});
+    }
+    await run(a);
+    cloud.files.removeWhere((p, _) => p.contains('history') || p.contains('/h/'));
+    await a.settings.set('cloud_history', '');
+    var runs = 0;
+    while (runs < 20) {
+      final sync = historyOf(a, mostBytes: 1);
+      await sync.run();
+      runs++;
+      if (sync.complete) break;
+    }
+    expect(runs, inInclusiveRange(2, 19));
+    await run(b);
+    expect(await commits(b, id), await commits(a, id));
+  });
+
+  test('a note pulled when it is opened brings its history, and writing in it goes on from there', () async {
+    final id = await a.note('Open', '');
     await draw(a, id, {'one': 10});
-    final other = await a.note('Other', '');
-    await draw(a, other, {'x': 10});
     await run(a);
     await run(b);
-    final before = get0().length;
-    await a.db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [id]);
-    await historyOf(a).run();
-    expect(get0().length, lessThan(before));
-    expect(get0(), isNotEmpty); // the other note's stays
-    // the other device still lists it until it learns of the lock: nothing comes back from here
-    await historyOf(a).run();
-    expect((await commits(b, id)), isNotEmpty);
+    await draw(a, id, {'one': 10, 'two': 40});
+    await run(a);
+    final pulled = await FolderSync(folder: cloud, library: b.library, book: b.book, settings: b.settings, deviceId: b.identity.id, deviceName: b.name, key: secret.cloudKey, encrypted: true).pullNote(id);
+    expect(pulled, isTrue);
+    await historyOf(b).takeNote(id);
+    await draw(b, id, {'one': 10, 'two': 40, 'three': 70});
+    await run(b);
+    await run(a);
+    for (final d in [a, b]) {
+      expect((await d.history!.branches(id)).map((x) => x.name), ['main'], reason: d.name);
+    }
+    expect(await commits(a, id), await commits(b, id));
+  });
+
+  for (final encrypt in [false, true]) {
+    test('locking a note (${encrypt ? 'encrypted' : 'passcode'}) takes its history out of the folder and off the other device', () async {
+      final id = await a.note('Secret', '');
+      await draw(a, id, {'one': 10});
+      final other = await a.note('Other', '');
+      await draw(a, other, {'x': 10});
+      await run(a);
+      await run(b);
+      expect(await commits(b, id), isNotEmpty);
+      final before = get0().length;
+      final locks = NoteLockService(a.repo, a.files, deviceAuth: _Device(), vault: _Vault(), iterations: 1000);
+      if (encrypt) {
+        await locks.lockEncrypted(id, 'open sesame');
+        await locks.seal(id);
+      } else {
+        await locks.lockWithPasscode(id, '1234');
+      }
+      await run(a);
+      expect(get0().length, lessThan(before));
+      expect(get0(), isNotEmpty); // the other note's stays
+      await run(b);
+      await run(a);
+      expect(await b.history!.list(id), isEmpty);
+      final written = cloud.writeLog.length;
+      await run(b);
+      await run(a);
+      expect(cloud.writeLog.skip(written).where((w) => w.path.contains('/_history/')), isEmpty);
+      expect(await commits(b, other), await commits(a, other));
+    });
+  }
+
+  test('one device merges another cleanly and clashes with a third: nothing of either is left out', () async {
+    final c = (await Device.create('Phone', root, profileId: 'aaaaaaaaaaaaaaaa')).withHistory();
+    addTearDown(() => c.db.close());
+    for (final d in [a, b, c]) {
+      for (final other in [a, b, c]) {
+        await d.book.add(PairedDevice(id: other.identity.id, name: other.name, publicKey: other.identity.publicKey, addedAt: 1));
+      }
+    }
+    final id = await a.note('Three', '');
+    await draw(a, id, {'first': 10});
+    for (final d in [a, b, c, a, b, c]) {
+      await run(d);
+    }
+    await draw(a, id, {'first': 300});
+    await draw(b, id, {'first': 10, 'bee': 100});
+    await draw(c, id, {'first': 500});
+    await run(b);
+    await run(c);
+    for (final d in [a, a, b, c, a]) {
+      await run(d);
+    }
+    final starts = <double>{}, strokes = <String>{};
+    for (final branch in await a.history!.branches(id)) {
+      final head = (await a.history!.head(id, branch.name))!;
+      for (final s in (await a.history!.read(head)).note.strokes[0]!) {
+        strokes.add(s.id);
+        if (s.id == 'first') starts.add(s.points.first.dy);
+      }
+    }
+    expect(strokes, contains('bee'));
+    expect(starts, containsAll([300.0, 500.0]));
   });
 
   test('a deleted note leaves after the grace time, not before', () async {

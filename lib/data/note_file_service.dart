@@ -250,6 +250,7 @@ class NoteFileService {
     final parsed = decodeNoteFile(bytes);
     id = await _notes.createNote(title: parsed.note.title, folderId: folderId, id: id);
     final warnings = await _materialise(id, parsed, deliberate: deliberate);
+    await history?.markArrived(id); // (a long history takes a while: no version is made of the note meanwhile)
     await _takeHistory(id, bytes, warnings);
     return ImportResult(id, parsed.note.title, warnings);
   }

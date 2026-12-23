@@ -68,7 +68,10 @@ class Device {
       ..beforeContent = (id) async {
         if ((await kept.list(id)).isNotEmpty) await kept.snapshot(id);
       }
-      ..afterContent = kept.markArrived;
+      ..afterContent = kept.markArrived
+      ..onLockChanged = (id, {required locked}) async {
+        if (locked) await kept.forgetNote(id);
+      };
     return this;
   }
   late final TestProfile profile;

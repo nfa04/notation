@@ -367,7 +367,9 @@ class CloudSyncService extends ChangeNotifier {
       }
       final secret = _devices.profileSecret, id = _devices.deviceId, p = provider;
       if (!_on || _disposed || secret == null || id == null || p == null || !p.available()) return false;
-      return await _folderSync(p, _folder, secret, id).pullNote(noteId, allow: allow);
+      final pulled = await _folderSync(p, _folder, secret, id).pullNote(noteId, allow: allow);
+      if (pulled) await _historySync(p, _folder, secret, id)?.takeNote(noteId);
+      return pulled;
     } catch (e) {
       debugPrint('[cloud] could not look for a newer copy of $noteId: $e');
       return false;
@@ -440,11 +442,10 @@ class CloudSyncService extends ChangeNotifier {
         layout: FolderLayout.shared,
       );
 
-  /// The histories of the notes, after the notes. Never fails the run of the notes; false if something was left for later.
-  Future<bool> _syncHistory(CloudProvider p, String folderName, SyncSecret secret, String deviceId, {required Set<String> unchanged}) async {
+  CloudHistory? _historySync(CloudProvider p, String folderName, SyncSecret secret, String deviceId, {bool Function()? stop}) {
     final history = _devices.history;
-    if (history == null || _devices.lazyNotes) return true;
-    final sync = CloudHistory(
+    if (history == null || _devices.lazyNotes) return null;
+    return CloudHistory(
       folder: _cacheFor(p, folderName),
       history: history,
       library: _devices.library,
@@ -453,15 +454,22 @@ class CloudSyncService extends ChangeNotifier {
       deviceId: deviceId,
       key: secret.cloudKey,
       place: '${p.id}/$folderName',
+      stop: stop,
     );
+  }
+
+  /// The histories of the notes, after the notes. Never fails the run of the notes. A first upload can be thousands of files: it
+  /// is cut off after a while, or as soon as somebody waits, and goes on in a run that follows.
+  Future<void> _syncHistory(CloudProvider p, String folderName, SyncSecret secret, String deviceId, {required Set<String> unchanged}) async {
+    final since = Stopwatch()..start();
+    final sync = _historySync(p, folderName, secret, deviceId,
+        stop: () => _disposed || _dirty || _followUp != null || _refreshing.isNotEmpty || since.elapsed > const Duration(seconds: 30));
+    if (sync == null) return;
     try {
       await sync.run(unchanged: unchanged);
-      return sync.complete;
+      if (sync.stopped) _dirty = true;
     } catch (e) {
       debugPrint('[cloud] the histories were not synced: $e');
-      return false;
-    } finally {
-      _devices.library.cleanMerges.clear();
     }
   }
 
@@ -511,10 +519,10 @@ class CloudSyncService extends ChangeNotifier {
       final unchanged = {for (final peer in peers) if (seen != null && seen.dirs[peer] == now![peer]) peer};
       final busyBefore = _devices.library.busy().isNotEmpty;
       final result = await sync.run(unchanged: unchanged);
-      final historyDone = await _syncHistory(p, folderName, secret, id, unchanged: unchanged);
+      await _syncHistory(p, folderName, secret, id, unchanged: unchanged);
       // kept only after a run that left nothing for later: with a note open (the run leaves it alone and takes it when it is closed),
       // a problem or a file that was not up there yet, the next run looks at everything
-      if (now != null && result.ok && sync.complete && historyDone && !busyBefore && _devices.library.busy().isEmpty) {
+      if (now != null && result.ok && sync.complete && !busyBefore && _devices.library.busy().isEmpty) {
         await _settings.set(_kSeen, jsonEncode({'w': where, 'at': unchanged.isEmpty || seen == null ? DateTime.now().millisecondsSinceEpoch : seen.at, 'dirs': now}));
       } else if (await _settings.get(_kSeen) != null) {
         await _settings.set(_kSeen, '');

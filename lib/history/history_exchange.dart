@@ -26,9 +26,12 @@ class HistoryState {
   /// The branch the note is on.
   final String active;
 
-  HistoryState({this.commits = const [], this.branches = const [], this.refs = const [], this.kept = const [], this.active = NoteHistory.mainBranch});
+  /// When the note was saved, if the head of the active branch holds it exactly as it was then (null: it has moved on).
+  final int? headAt;
 
-  Map<String, Object?> toJson() => {'commits': commits, 'branches': branches, 'refs': refs, 'kept': kept, 'active': active};
+  HistoryState({this.commits = const [], this.branches = const [], this.refs = const [], this.kept = const [], this.active = NoteHistory.mainBranch, this.headAt});
+
+  Map<String, Object?> toJson() => {'commits': commits, 'branches': branches, 'refs': refs, 'kept': kept, 'active': active, 'headAt': ?headAt};
 
   static HistoryState fromJson(Map<Object?, Object?> json) {
     List<Object?> list(String key, int most) {
@@ -40,6 +43,7 @@ class HistoryState {
     Map<String, Object?> row(Object? v) => v is Map ? v.cast<String, Object?>() : throw HistoryRejected('not a row');
     return HistoryState(
       active: HistoryExchange._text(json['active'], 200) ?? NoteHistory.mainBranch,
+      headAt: json['headAt'] is int ? json['headAt'] as int : null,
       commits: [for (final c in list('commits', HistoryExchange.maxCommits)) HistoryExchange._hash(c)],
       branches: [for (final r in list('branches', 1000)) row(r)],
       refs: [for (final r in list('refs', HistoryExchange.maxCommits)) row(r)],
@@ -106,25 +110,42 @@ extension HistoryExchange on NoteHistory {
   Future<Map<String, String>> historyDigests() async {
     final notes = await _db.query('notes', columns: ['id'], where: 'lock_mode = 0');
     final kept = {for (final r in await _db.rawQuery('SELECT DISTINCT note_id FROM note_versions')) r['note_id']};
-    final out = <String, String>{};
-    for (final n in notes) {
-      final id = n['id'] as String;
-      final state = kept.contains(id) ? await historyState(id) : null;
-      if (state == null) {
-        out[id] = '';
-        continue;
-      }
-      // (what is the same on two devices that agree: not the order things came in, nor the clocks of the branches)
-      List<String> sorted(Iterable<List<Object?>> rows) => [for (final r in rows) jsonEncode(r)]..sort();
-      out[id] = sha256.convert(utf8.encode(jsonEncode([
-        [...state.commits]..sort(),
-        sorted([for (final b in state.branches) [b['name'], b['head'], b['deleted'] ?? 0]]),
-        sorted([for (final r in state.refs) [r['kind'], r['name'], r['kind'] == 'gone' ? null : r['target'], r['deleted'] ?? 0]]),
-        sorted([for (final k in state.kept) [k['commit'], k['label']]]),
-        state.active,
-      ]))).toString();
-    }
-    return out;
+    return {for (final n in notes) n['id'] as String: kept.contains(n['id']) ? await historyDigest(n['id'] as String) : ''};
+  }
+
+  /// The checksum of one note (see [historyDigests]); '' when nothing of it is held or it does not leave this device.
+  Future<String> historyDigest(String noteId) async {
+    final state = await historyState(noteId);
+    if (state == null || state.commits.isEmpty) return '';
+    // (what is the same on two devices that agree: not the order things came in, nor the clocks of the branches)
+    List<String> sorted(Iterable<List<Object?>> rows) => [for (final r in rows) jsonEncode(r)]..sort();
+    return sha256.convert(utf8.encode(jsonEncode([
+      [...state.commits]..sort(),
+      sorted([for (final b in state.branches) [b['name'], b['head'], b['deleted'] ?? 0]]),
+      sorted([for (final r in state.refs) [r['kind'], r['name'], r['kind'] == 'gone' ? null : r['target'], r['deleted'] ?? 0]]),
+      sorted([for (final k in state.kept) [k['commit'], k['label']]]),
+      state.active,
+    ]))).toString();
+  }
+
+  /// The pictures and PDFs each version of [noteId] shows, by the version's name.
+  Future<Map<String, List<String>>> blobsByCommit(String noteId) async => {
+        for (final r in await _db.query('note_versions', columns: ['commit_hash', 'blobs'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId]))
+          r['commit_hash'] as String: [for (final sum in (r['blobs'] as String? ?? '').split(',')) if (sum.isNotEmpty) sum],
+      };
+
+  /// [historyState] as it goes to another device that syncs the note: it also says whether the head is the note as it is.
+  Future<HistoryState?> stateToSend(String noteId) async {
+    final state = await historyState(noteId);
+    if (state == null) return null;
+    final at = await _oneAtATime(() async {
+      final head = await this.head(noteId, state.active);
+      final note = await _notes.loadNote(noteId);
+      if (head == null || note == null || head._content != NoteHistory.fingerprint(note)) return null;
+      final row = await _db.query('notes', columns: ['updated_at'], where: 'id = ?', whereArgs: [noteId]);
+      return row.isEmpty ? null : wholeNumber(row.single['updated_at']);
+    });
+    return HistoryState(commits: state.commits, branches: state.branches, refs: state.refs, kept: state.kept, active: state.active, headAt: at);
   }
 
   /// The checksums of the pictures and PDFs held for the versions of [noteId], so that they are not sent again.
@@ -387,8 +408,9 @@ extension HistoryExchange on NoteHistory {
   /// branch moves forward when the other side is further on; where both went on, theirs is added beside as "name ([from])" and this
   /// one stays. The branch the note is on moves only with the content of the note: whoever brings the content calls this again.
   ///
-  /// [merged]: the note here was just put together from both sides without a conflict, so it has what their branch holds.
-  Future<void> takeRefs(String noteId, HistoryState theirs, {required String from, bool merged = false}) async {
+  /// [mergedAt]: the note here was just put together, without a conflict, from this one and their note as it was saved at that
+  /// time. Whether their branch head was part of that note decides whether the version made here says it came from both.
+  Future<void> takeRefs(String noteId, HistoryState theirs, {required String from, int? mergedAt}) async {
     if (!await mayLeaveDevice(noteId)) return;
     final refs = [
       for (final r in theirs.refs)
@@ -445,7 +467,8 @@ extension HistoryExchange on NoteHistory {
         if (here != null) {
           final other = await named(branches.where((b) => b.name == active && !b.deleted).firstOrNull?.head);
           final parents = (await graph(noteId)).parents;
-          if (merged && other != null && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id)) {
+          final included = mergedAt != null && other != null && theirs.active == active && (theirs.headAt == mergedAt || other.at.millisecondsSinceEpoch <= mergedAt);
+          if (included && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id)) {
             // both lines are in the note: the version says so, and the next merge begins from here
             await _snapshot(noteId, reason: VersionReason.merged, mergeOf: other);
           } else if (here._content != content) {
