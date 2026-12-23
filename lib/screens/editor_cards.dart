@@ -10,6 +10,8 @@ extension _EditorCards on _FixedPageNoteEditorState {
     final page = _selectedStrokePage;
     var area = _selectionBounds();
     if (cards == null || page < 0 || area == null) return;
+    // (the cards cite the strokes they were made from, so that the page shows them where they were written)
+    final anchor = ([for (final s in _selection) s.id]..sort()).join(',');
     if (!_infinite) area = area.intersect(Offset.zero & Size(_paperWidth, _heightOf(page)));
     if (area.width < 4 || area.height < 4) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -35,7 +37,7 @@ extension _EditorCards on _FixedPageNoteEditorState {
     final picture = await cards.putPicture(png, width: width, height: height);
     final base = RegionCard(picture: picture, width: width, height: height, note: widget.noteId, page: page, area: [area.left, area.top, area.width, area.height]);
     final made = draft.cards(base);
-    final added = await cards.addAll(widget.noteId, made);
+    final added = await cards.addAll(widget.noteId, made, anchor: anchor);
     if (!mounted) return;
     _offerMoreCards(); // (the margin offers what else looks worth a card)
     messenger.showSnackBar(SnackBar(
