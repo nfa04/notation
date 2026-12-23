@@ -1635,6 +1635,7 @@ const italianTexts = <String, String>{
   'As I read it, this is a mistake, but the writing can be read another way (below). Pick what you wrote:': 'Come lo leggo, è un errore, ma la scrittura si può leggere in un altro modo (sotto). Scegli cosa hai scritto:',
   'Or did you write:': 'Oppure hai scritto:',
   'Looked again: it reads the same': 'Riletto: si legge allo stesso modo',
+  'Hidden: this draws on a locked note. It comes back when that note is open.': 'Nascosto: si basa su una nota bloccata. Torna visibile quando la nota è aperta.',
   'Looking again...': 'Rileggo...',
   'The units are:': 'Le unità sono:',
   'Its determinant:': 'Il suo determinante:',

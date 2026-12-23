@@ -23,6 +23,7 @@ import 'citations.dart';
 import '../extensions/extension_manifest.dart';
 import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
+import '../data/hidden_text.dart';
 
 /// One message of the conversation with the assistant.
 class ChatMessage {
@@ -88,7 +89,28 @@ class ChatMessage {
   /// For an answer: the notes it drew on. It is not given along again when the sources no longer have one of them.
   Set<String>? drew;
 
+  /// Set on an empty message that stands for one that draws on a locked note (see [HiddenText]).
+  String? hidden;
+
   ChatMessage(this.fromUser, this.text, {this.pages = const [], this.sources = const [], this.failed = false});
+
+  /// What of it is kept with the conversation.
+  Map<String, Object?> toJson() => {
+        'u': fromUser,
+        't': text,
+        if (pages.isNotEmpty) 'p': pages,
+        if (failed) 'f': true,
+        if (notesLooked != null) 'n': notesLooked,
+        if (check != null && check!.cited) 'c': check!.toJson(),
+        if (drew != null) 'r': drew!.toList(),
+        'h': ?hidden,
+      };
+
+  static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
+    ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
+    ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
+    ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
+    ..hidden = m['h'] is String ? m['h'] as String : null;
 }
 
 /// Where the person is in the note when they ask (the page they look at, what they selected): told to the model with the passages, so
@@ -195,10 +217,71 @@ class AssistantChat extends ChangeNotifier {
   /// Told after a tool changed something (a note was made or filed, a task added), so that what is on screen shows it.
   final void Function()? onChanged;
 
-  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping})
+  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping, this.seal})
       : _acting = acting,
         _scope = scoping?.initial,
-        assert(index != null || knowledge != null);
+        assert(index != null || knowledge != null) {
+    _locks = seal?.changes.listen((_) {
+      _lockEvents++;
+      _sifting = _locksChanged();
+    });
+  }
+
+  /// What keeps the text of locked notes out of the conversation; null: nothing does.
+  final ChatSeal? seal;
+  StreamSubscription<void>? _locks;
+  int _lockEvents = 0;
+
+  /// The last look at the messages for locked notes, waited for before the history of a question is taken.
+  Future<void>? _sifting;
+
+  /// A note was put away or opened: the messages that draw on it leave the conversation, or come back.
+  Future<void> _locksChanged() async {
+    try {
+      // (while an answer is being written, only what it was given as history is looked at; it stops if some of that is to go. The answer
+      // itself is looked at when it is kept)
+      final hid = await _sift(_busy ? messages.length - 2 : messages.length);
+      if (_busy && hid) stop();
+      final chosen = _scope;
+      if (scoping != null && chosen != null) {
+        final next = ChatScope.fromJson(await seal!.scope(chosen.toJson()));
+        if (identical(_scope, chosen)) _scope = next;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('the conversation could not be checked for locked notes: $e');
+    }
+  }
+
+  /// Puts placeholders for the messages among the first [upTo] that draw on a locked note, and back what may be read again. True when
+  /// some went.
+  Future<bool> _sift(int upTo) async {
+    final seal = this.seal;
+    if (seal == null || _disposed || upTo <= 0) return false;
+    final before = messages.take(upTo).toList();
+    final was = [for (final m in before) m.toJson()];
+    final now = await seal.messages(was);
+    var changed = false, hid = false;
+    for (var i = 0; i < before.length && i < now.length; i++) {
+      if (now[i]['h'] == was[i]['h']) continue;
+      final at = messages.indexOf(before[i]);
+      if (at < 0) continue;
+      messages[at] = ChatMessage.fromJson(now[i]);
+      changed = true;
+      hid = hid || now[i]['h'] != null;
+    }
+    if (changed) {
+      // (a prompt kept to ask for the rest of an answer has the history it was written after)
+      for (final m in messages) {
+        m
+          ..prompt = null
+          ..cutOff = false;
+      }
+      if (!_busy) _keepChat();
+      notifyListeners();
+    }
+    return hid;
+  }
 
   /// What makes the sources of the conversation the person's choice; null: they are not.
   final ScopeSource? scoping;
@@ -266,12 +349,7 @@ class AssistantChat extends ChangeNotifier {
         if (scoping != null) _scope = ChatScope.fromJson(kept['s']);
         kept = kept['m'];
       }
-      for (final m in (kept as List).whereType<Map>()) {
-        messages.add(ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
-          ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
-          ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
-          ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null);
-      }
+      messages.addAll((kept as List).whereType<Map>().map(ChatMessage.fromJson));
       // (a question without its answer cannot be gone on from)
       if (messages.isNotEmpty && messages.last.fromUser) messages.removeLast();
       notifyListeners();
@@ -288,8 +366,7 @@ class AssistantChat extends ChangeNotifier {
     final from = kept.isNotEmpty && !kept.first.fromUser ? 1 : 0;
     save(ScopeSource.encode(_scope, scoping?.initial, [
       if (kept.length > from)
-        for (final m in kept.skip(from))
-          {'u': m.fromUser, 't': m.text, if (m.pages.isNotEmpty) 'p': m.pages, if (m.failed) 'f': true, if (m.notesLooked != null) 'n': m.notesLooked, if (m.check != null && m.check!.cited) 'c': m.check!.toJson(), if (m.drew != null) 'r': m.drew!.toList()},
+        for (final m in kept.skip(from)) m.toJson(),
     ]));
   }
 
@@ -366,6 +443,7 @@ class AssistantChat extends ChangeNotifier {
     messages.addAll(before);
     _keepChat();
     notifyListeners();
+    if (seal != null) _sifting = _locksChanged();
   }
 
   /// Whether the flashcards show instead of the conversation.
@@ -447,7 +525,6 @@ class AssistantChat extends ChangeNotifier {
     // (the passage the question is about goes to the model with it; the conversation shows the question and the quote beside it)
     final q = quote == null || quote.isEmpty ? shown : '${quote.asContext}\n\n$shown';
     final earlier = messages.length;
-    final previous = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     messages.add(ChatMessage(true, shown)
       ..refs = refs
       ..quote = quote
@@ -459,11 +536,16 @@ class AssistantChat extends ChangeNotifier {
     status = tr('Reading the document...');
     final cancel = _cancel = AiCancel();
     notifyListeners();
+    var previous = '';
+    final locksBefore = _lockEvents;
     try {
       // (before the history is taken: an earlier answer from a source that is switched off now is not given along. After [_busy] is set: a
       // second question must not get in while this waits.)
       _within = null;
       _gave.clear();
+      // (a note locked since the last question)
+      await _sifting;
+      previous = messages.take(earlier).where((m) => m.fromUser && m.hidden == null).lastOrNull?.text ?? '';
       final scoping = this.scoping;
       if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
         if (!_scope!.onlyHere) await scoping.save?.call();
@@ -534,13 +616,19 @@ class AssistantChat extends ChangeNotifier {
           for (final r in refs) r.id,
           ..._gave,
         };
+      } else if (refs.isNotEmpty || _gave.isNotEmpty) {
+        answer.drew = {for (final r in refs) r.id, ..._gave};
       }
       if (_reading != null && !answer.failed) {
         answer.notesLooked = {for (final s in answer.sources) s.noteId, for (final r in refs) r.id}.length;
       }
       _busy = false;
       status = '';
-      if (!_disposed) _keepChat();
+      if (!_disposed) {
+        _keepChat();
+        // (a note it drew on may have been locked while it was written)
+        if (_lockEvents != locksBefore) _sifting = _locksChanged();
+      }
       notifyListeners();
     }
   }
@@ -1069,7 +1157,7 @@ class AssistantChat extends ChangeNotifier {
     final pairs = <(String, String, List<AiImage>)>[];
     for (var i = 0; i + 1 < end; i += 2) {
       final q = messages[i], a = messages[i + 1];
-      if (a.failed || a.text.trim().isEmpty || a.text == '(stopped)') continue;
+      if (a.hidden != null || a.failed || a.text.trim().isEmpty || a.text == '(stopped)') continue;
       // (from a source that is switched off now, or a note locked since. An answer kept from before the sources were kept drew on the
       // open note, or on any note in the conversation about all of them.)
       final within = _within;
@@ -1155,7 +1243,7 @@ class AssistantChat extends ChangeNotifier {
   Future<void> retry() async {
     if (_busy || messages.length < 2 || messages.last.fromUser) return;
     final question = messages[messages.length - 2];
-    if (!question.fromUser) return;
+    if (!question.fromUser || question.hidden != null) return;
     messages.removeRange(messages.length - 2, messages.length);
     await ask(question.text, refs: question.refs, images: question.images);
   }
@@ -1338,6 +1426,7 @@ class AssistantChat extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _locks?.cancel();
     stop();
     deck?.dispose();
     super.dispose();

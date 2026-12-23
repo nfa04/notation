@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'note_ai_repository.dart';
 import 'note_pdfs.dart';
 import 'content_store.dart';
+import 'hidden_text.dart';
 import 'link_repository.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
@@ -28,6 +29,9 @@ class LockRepository {
 
   /// The flashcards and quizzes of locked notes.
   late final LockedStudy study = LockedStudy(_db, _blobs);
+
+  /// What says something of locked notes elsewhere and is not in their blocks: messages of conversations, mainly.
+  late final HiddenText hidden = HiddenText(_db, study);
 
   /// The notes whose content may be read now: unlocked in this run of the app. (Exporting and sharing check it.)
   final Set<String> unlocked = {};
@@ -99,7 +103,11 @@ class LockRepository {
   }
 
   /// Marks the note closed (its content is out of the database).
-  Future<void> markClosed(String id) => _db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [id]);
+  Future<void> markClosed(String id) async {
+    await _db.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [id]);
+    hidden.done(id);
+    hidden.announce();
+  }
 
   /// Takes the content out of every note that is marked open and has a current encrypted copy, and marks it closed (the app stopped
   /// while they were open). Gives back each one with the files that held its pictures and PDFs, for the caller to wipe.
@@ -145,15 +153,20 @@ class LockRepository {
 
   /// Keeps the lock of a note (and its mode, which the lists look at).
   Future<void> putLock(String id, LockRow lock) {
-    if (_blobs == null) return _writeLock(id, lock, {'data': lock.data, 'data_sha': null}).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
+    if (_blobs == null) return _writeLock(id, lock, {'data': lock.data, 'data_sha': null}).then((_) => _lockChanged(id));
     return _putLockInStore(id, lock);
+  }
+
+  void _lockChanged(String id) {
+    RepoChanges.shared.announce(RepoKind.note, [id]);
+    hidden.announce();
   }
 
   Future<void> _putLockInStore(String id, LockRow lock) async {
     final was = await BlobColumn.lockData.shaOf(_db, id);
     await _writeLock(id, lock, await BlobColumn.lockData.pack(_blobs, lock.data));
     await BlobColumn.release(_db, _blobs, was);
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+    _lockChanged(id);
   }
 
   Future<void> _writeLock(String id, LockRow lock, Map<String, Object?> blob) async {
@@ -195,16 +208,17 @@ class LockRepository {
     }
   }
 
-  Future<void> removeLock(String id) {
-    if (_blobs == null) return _dropLock(id).then((_) => RepoChanges.shared.announce(RepoKind.note, [id]));
-    return _removeLockInStore(id);
-  }
-
-  Future<void> _removeLockInStore(String id) async {
-    final was = await BlobColumn.lockData.shaOf(_db, id);
-    await _dropLock(id);
-    await BlobColumn.release(_db, _blobs, was);
-    RepoChanges.shared.announce(RepoKind.note, [id]);
+  Future<void> removeLock(String id) async {
+    if (_blobs == null) {
+      await _dropLock(id);
+    } else {
+      final was = await BlobColumn.lockData.shaOf(_db, id);
+      await _dropLock(id);
+      await BlobColumn.release(_db, _blobs, was);
+    }
+    hidden.done(id);
+    await hidden.restoreStudy();
+    _lockChanged(id);
   }
 
   Future<void> _dropLock(String id) => _db.transaction((txn) async {
@@ -242,11 +256,14 @@ class LockRepository {
     }
     // (the rows are overwritten with zeros as they are deleted, for this purge only: the setting costs every other delete, and
     // is per connection)
+    // (what other conversations say of it goes too; from here on nothing of it is written back)
+    hidden.closing(id);
     await _db.rawQuery('PRAGMA secure_delete = ON');
     try {
       await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
       await study.purge(id);
       await scrubGraphs(_db, {id});
+      if (tables.contains('settings') && tables.contains('note_locks')) await hidden.sweepChats();
       if (extraPurge != null) await extraPurge();
     } finally {
       try {
@@ -285,6 +302,8 @@ class LockRepository {
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }
+      // (the start of a question it was asked about, kept with what was shown to be known of it)
+      if (tables.contains('mastery_log')) await txn.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
       // (what cites this note says where in it: nothing of that is kept in the open)
       if (tables.contains('cited_places')) await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
       if (tables.contains('note_ai')) await NoteAiRepository.forgetPlacesIn(txn, id);

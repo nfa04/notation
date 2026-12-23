@@ -1393,6 +1393,8 @@ class SyncLibrary {
     await notes.locks.study.forget(info.id);
     await notes.locks.putLock(info.id, lock.copyWith(open: !lockedHere));
     if (!lockedHere) {
+      // (there is no key here to write the note's block with: what was made from it is kept apart until it is opened)
+      await notes.locks.hidden.putAwayStudy(info.id);
       for (final path in await notes.locks.purgeContent(info.id)) {
         await NoteLockService.wipeFile(path);
       }

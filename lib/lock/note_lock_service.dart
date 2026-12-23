@@ -251,6 +251,11 @@ class NoteLockService extends ChangeNotifier {
       }
     }
     try {
+      await repository.locks.hidden.startup();
+    } catch (e) {
+      debugPrint('NoteLockService.startup failed putting away what was left of locked notes: $e');
+    }
+    try {
       final rows = await repository.settings.allWhere((k) => k.startsWith(_guessKey));
       for (final e in rows.entries) {
         final id = e.key.substring(_guessKey.length);
@@ -534,6 +539,8 @@ class NoteLockService extends ChangeNotifier {
     for (final MapEntry(key: id, value: held) in Map.of(_held).entries) {
       if (repository.locks.unlocked.contains(id)) await repository.locks.study.putBack(held);
     }
+    await repository.locks.hidden.restoreStudy();
+    repository.locks.hidden.announce();
   }
 
   /// A lock made with a weaker KDF keeps its data key and wraps it again under [_kdf]

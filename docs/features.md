@@ -1211,9 +1211,21 @@ be opened. Taking the lock off the note that holds it while another of its notes
 cancels unless told otherwise; opening the other note first keeps it. A lock taken off on another device asks nobody: where only the block
 here has such an item, the block is kept as a locked note of its own, and opening it brings the item back. Deleting the note that holds it
 for good deletes it. It travels by device
-sync and backup (not in a single note's file), and is deleted when the note it is kept with is deleted for good. A device that already had it
-before a lock reached it by sync keeps its copy, hidden, as it does with cards and quizzes. (`learning_items` groups `mc:<folder>` and
+sync and backup (not in a single note's file), and is deleted when the note it is kept with is deleted for good. A device that had it
+before a lock reached it by sync puts it away, with the note's cards and quizzes, as described below. (`learning_items` groups `mc:<folder>` and
 `mn:<note>`, `lib/data/locked_study.dart`)
+
+**What other places say of a locked note.** A question and answer of the assistant that drew on a note (in another note's conversation, a course's
+or the one about all notes) are taken out of the conversation when that note is put away: a line says that something is hidden, without naming
+the note, and they are not given to the AI as history. They come back in their place when the note is open, also when the conversation has grown
+since; an answer that drew on several locked notes needs all of them open. Text the person added to another note stays (the record of where it
+came from loses the page, strokes and words of the locked one). Conversations stay on their device and the note's block travels, so these are not
+put in the block: they are kept in the settings, encrypted with a key of this device that is in the system's keystore (`lib/data/hidden_text.dart`).
+The same is done with cards, quizzes and made items where there is no key of the note to write its block with: a lock that comes from another
+device, or what an earlier version left in the open (at the next start). This is protected by the keystore, not by the passphrase. Without a
+keystore nothing is moved. A backup restored on another device cannot bring hidden messages back. Deleting the locked note for good leaves them
+hidden. Not found: an answer that says something of the note without having been recorded as drawing on it (a follow-up such as "make that
+shorter", a conversation kept by an early version without that record), and what a published or shared deck has already given to others.
 
 **From the note to what was made.** Kept answers, summaries, study guides, cards and quiz questions write down where they rest (`cited_places`: note,
 page, stroke ids). The margin's **Used in** mark beside that place lists them and opens one. These rows are part of the made item: they are in note

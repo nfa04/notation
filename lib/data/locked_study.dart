@@ -246,8 +246,8 @@ class LockedStudy {
     }
   }
 
-  /// Writes down what the block of [noteId] now holds ([study], from [collect]); true when that is not what it held before.
-  Future<bool> record(String noteId, Map<String, Object?> study) async {
+  /// What says which rows [study] (from [collect]) of [noteId] holds: (kind, id) -> digest.
+  static Map<(String, String), String> _rowsOf(String noteId, Map<String, Object?> study) {
     final rows = <(String, String), String>{};
     for (final c in (study['cards'] as List?) ?? const []) {
       rows[('card', (c as Map)['id'] as String)] = _cardHash(c);
@@ -270,6 +270,12 @@ class LockedStudy {
         rows[('plan', '$plan/$unit')] = _hash(v);
       }
     }
+    return rows;
+  }
+
+  /// Writes down what the block of [noteId] now holds ([study], from [collect]); true when that is not what it held before.
+  Future<bool> record(String noteId, Map<String, Object?> study) async {
+    final rows = _rowsOf(noteId, study);
     var changed = false;
     await _db.transaction((txn) async {
       final old = {for (final r in await txn.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
@@ -290,7 +296,13 @@ class LockedStudy {
   Future<void> purge(String noteId) async {
     // (the copy made before an upgrade is purged too, and may be of a schema without the table)
     if ((await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'locked_study'")).isEmpty) return;
-    final listed = {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String};
+    await _takeOut(noteId, {for (final r in await _db.query('locked_study', where: 'note_id = ?', whereArgs: [noteId])) (r['kind'] as String, r['id'] as String): r['hash'] as String});
+  }
+
+  /// Takes [study] (from [collect]) out of the database, leaving what [record] wrote down as it is (see `HiddenText.putAwayStudy`).
+  Future<void> takeOut(String noteId, Map<String, Object?> study) => _takeOut(noteId, _rowsOf(noteId, study));
+
+  Future<void> _takeOut(String noteId, Map<(String, String), String> listed) async {
     if (listed.isEmpty) return;
     final deck = await _cards.deck(noteId);
     final cards = [for (final c in deck) if (listed[('card', c['id'] as String)] == _cardHash(c)) c];
