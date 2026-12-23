@@ -62,7 +62,13 @@ class Device {
   NoteHistory? history;
 
   Device withHistory() {
-    history = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/history'));
+    final kept = history = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/history'));
+    // (as the app wires it, see main.dart)
+    library
+      ..beforeContent = (id) async {
+        if ((await kept.list(id)).isNotEmpty) await kept.snapshot(id);
+      }
+      ..afterContent = kept.markArrived;
     return this;
   }
   late final TestProfile profile;

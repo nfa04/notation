@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/models/canvas_models.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:crypto/crypto.dart';
 import 'package:notes/collab/compression.dart';
@@ -559,6 +561,38 @@ void main() {
       expect(await head(a, id), await head(b, id));
       expect(await commits(a, id), await commits(b, id));
       expect((await a.history!.branches(id)).map((x) => x.name), ['main']);
+    });
+
+    test('edits on both sides that go together become one version made from both, and no extra branch', () async {
+      a.withHistory();
+      b.withHistory();
+      await know();
+      DrawingStroke line(String stroke, double y) =>
+          DrawingStroke(id: stroke, color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i < 6; i++) Offset(100.0 + i * 5, y + i)]);
+      Future<void> draw(Device d, String id, String stroke, double y) async {
+        final n = (await d.repo.loadNote(id))!;
+        n.strokes = {0: [...?n.strokes[0], line(stroke, y)]};
+        await d.repo.saveNote(n);
+      }
+
+      Future<Set<String>> strokes(Device d, String id) async => {for (final s in (await d.repo.loadNote(id))!.strokes[0]!) s.id};
+      final id = await a.note('Both', '');
+      await draw(a, id, 'first', 10);
+      await a.history!.snapshot(id);
+      await sync();
+      await sync();
+      await draw(a, id, 'laptop', 100);
+      await draw(b, id, 'tablet', 200);
+      for (var i = 0; i < 3; i++) {
+        await sync();
+      }
+      expect(await strokes(a, id), {'first', 'laptop', 'tablet'});
+      expect(await strokes(b, id), {'first', 'laptop', 'tablet'});
+      for (final d in [a, b]) {
+        expect((await d.history!.branches(id)).map((x) => x.name), ['main'], reason: d.name);
+        expect((await d.history!.head(id, 'main'))!.parents, hasLength(2), reason: d.name);
+      }
+      expect(await head(a, id), await head(b, id));
     });
 
     test('a branch and the switch to it travel; a locked note takes no history with it', () async {

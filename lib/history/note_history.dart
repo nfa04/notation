@@ -346,24 +346,33 @@ class NoteHistory extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Notes a sync is writing: no version is made of them by itself until [release], as the sync knows better which branch what
-  /// arrives belongs to.
-  final Set<String> _onHold = {};
+  /// Notes whose content just came from elsewhere, with what it was: no version is made of that by itself, as what brings the
+  /// history along knows better which branch it belongs to. Once the person changes the note, it is versioned as ever.
+  final Map<String, String> _arrived = {};
 
-  void hold(String noteId) {
-    _onHold.add(noteId);
-    _pending.remove(noteId)?.cancel();
+  /// Says that the note [noteId] is now what came from elsewhere.
+  Future<void> markArrived(String noteId) async {
+    final note = await _notes.loadNote(noteId);
+    if (note != null) _arrived[noteId] = fingerprint(note);
   }
 
-  void release(Iterable<String> noteIds) => _onHold.removeAll(noteIds);
+  /// A version made without anyone asking for it, at its moment.
+  Future<void> _snapshotByItself(String noteId) async {
+    final arrived = _arrived[noteId];
+    if (arrived != null) {
+      final note = await _notes.loadNote(noteId);
+      if (note == null || fingerprint(note) == arrived) return;
+      _arrived.remove(noteId);
+    }
+    await snapshot(noteId);
+  }
 
   /// Makes now the versions that are waiting for their moment.
   Future<void> flush() async {
     for (final noteId in [..._pending.keys]) {
       _pending.remove(noteId)?.cancel();
-      if (_onHold.contains(noteId)) continue;
       try {
-        await snapshot(noteId);
+        await _snapshotByItself(noteId);
       } catch (e) {
         debugPrint('[history] could not make a version: $e');
       }
@@ -448,10 +457,8 @@ class NoteHistory extends ChangeNotifier {
         final wait = due.difference(_now());
         _pending[noteId] = Timer(wait > settle ? wait : settle, () {
           _pending.remove(noteId);
-          if (_onHold.contains(noteId)) return;
-          unawaited(snapshot(noteId).catchError((Object e) {
+          unawaited(_snapshotByItself(noteId).catchError((Object e) {
             debugPrint('[history] could not make a version: $e');
-            return null;
           }));
         });
       } finally {
@@ -1391,13 +1398,14 @@ class NoteHistory extends ChangeNotifier {
   Future<void> _fillCommits() async {
     final rows = await _db.query('note_versions',
         columns: ['id', 'note_id', 'file', 'parent', 'merge_parent', 'author', 'created_at', 'reason'], where: 'commit_hash IS NULL', orderBy: 'created_at, rowid');
-    var left = [...rows];
+    final lost = {for (final r in rows) if (!await File(r['file'] as String).exists()) r['id'] as String};
+    var left = [for (final r in rows) if (!lost.contains(r['id'])) r];
     while (left.isNotEmpty) {
       final later = <Map<String, Object?>>[];
       for (final r in left) {
         final hashes = <String>[];
         var waiting = false;
-        for (final id in [r['parent'], r['merge_parent']].whereType<String>()) {
+        for (final id in [r['parent'], r['merge_parent']].whereType<String>().where((id) => !lost.contains(id))) {
           final parent = await _db.query('note_versions', columns: ['commit_hash'], where: 'id = ?', whereArgs: [id]);
           if (parent.isEmpty) continue;
           final hash = parent.single['commit_hash'] as String?;

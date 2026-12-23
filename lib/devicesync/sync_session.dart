@@ -437,6 +437,7 @@ class SyncSession {
       _peerAudio = theirs.audio != null;
       await library.rememberPeerSound(peerId, _peerAudio);
       library.deferredIds.clear();
+      library.cleanMerges.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);
       // (more than [bulkDeleteLimit] deletions at once: applied only after the person said yes, which is asked at the end)
@@ -570,15 +571,6 @@ class SyncSession {
             if (bytes == null) continue; // a file it needed was gone on the other side: the note comes next time
           }
           final info = SyncNote.fromJson(m['n'] as Map);
-          // (the note as it was here is kept before the other's takes its place)
-          if (m['data'] == true) {
-            await _keepVersion(info.id);
-            // (where the histories follow, they say what the arrived note is a version of: it may be of another branch)
-            if (history != null && !lazyNotes && devices['hist'] == 1) {
-              history!.hold(info.id);
-              _held.add(info.id);
-            }
-          }
           await library.applyNote(peerId, info, bytes, data: m['data'] == true, meta: m['meta'] == true, title: m['title'] is String ? m['title'] as String : null, lazy: lazyNotes);
         } else if (t == 'graph') {
           if (m['payload'] is String) {
@@ -642,7 +634,7 @@ class SyncSession {
       if (history != null && !lazyNotes && devices['hist'] == 1) {
         try {
           onProgress?.call(tr('Bringing the histories together...'), null);
-          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}).run();
+          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}, merged: library.cleanMerges).run();
         } catch (e, stack) {
           debugPrint('The histories were not brought together: $e\n$stack');
         }
@@ -665,7 +657,6 @@ class SyncSession {
       debugPrint('A sync meeting failed: $e\n$stack');
       return SyncOutcome(SyncEnd.failed, problem: userMessage(e), peerId: peerId, peerName: peerName, paired: paired, changes: changes);
     } finally {
-      history?.release(_held);
       await _blobStore.abandonParts();
       await _audioIn.close();
       if (!_handedOver) {
@@ -676,18 +667,6 @@ class SyncSession {
   }
 
   bool _handedOver = false;
-
-  /// The notes whose history was asked to wait (see [NoteHistory.hold]).
-  final Set<String> _held = {};
-
-  Future<void> _keepVersion(String id) async {
-    // (only where there is a history already: a note that never had one gets its first version when it is changed here)
-    try {
-      if (history != null && (await history!.list(id)).isNotEmpty) await history!.snapshot(id);
-    } catch (e) {
-      debugPrint('No version was made of a note before or after it was synced: $e');
-    }
-  }
 
   // ---- big files (see [BlobExchange])
 

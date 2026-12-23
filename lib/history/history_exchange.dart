@@ -202,9 +202,16 @@ extension HistoryExchange on NoteHistory {
     }
     // where it hangs here: the versions it was made from, or where those were thinned out, the nearest kept
     final links = <String>[];
-    for (final id in [r['parent'], r['merge_parent']].whereType<String>()) {
-      final parent = await _db.query('note_versions', columns: ['commit_hash'], where: 'id = ?', whereArgs: [id]);
-      if (parent.isNotEmpty && parent.single['commit_hash'] != null) links.add(parent.single['commit_hash'] as String);
+    final above = [r['parent'], r['merge_parent']].whereType<String>().toList();
+    for (var i = 0; i < above.length && i < 1000 && links.length < 2; i++) {
+      final found = await _db.query('note_versions', columns: ['commit_hash', 'file', 'parent', 'merge_parent'], where: 'id = ?', whereArgs: [above[i]]);
+      if (found.isEmpty) continue;
+      final parent = found.single;
+      if (parent['commit_hash'] != null && await File(parent['file'] as String).exists()) {
+        links.add(parent['commit_hash'] as String);
+      } else {
+        above.addAll([parent['parent'], parent['merge_parent']].whereType<String>());
+      }
     }
     return PackedCommit({
       'commit': commit,
@@ -359,7 +366,9 @@ extension HistoryExchange on NoteHistory {
   /// before any of it is done. The newer change of a tag or name wins. Nothing with work the other side had not seen is deleted. A
   /// branch moves forward when the other side is further on; where both went on, theirs is added beside as "name ([from])" and this
   /// one stays. The branch the note is on moves only with the content of the note: whoever brings the content calls this again.
-  Future<void> takeRefs(String noteId, HistoryState theirs, {required String from}) async {
+  ///
+  /// [merged]: the note here was just put together from both sides without a conflict, so it has what their branch holds.
+  Future<void> takeRefs(String noteId, HistoryState theirs, {required String from, bool merged = false}) async {
     if (!await mayLeaveDevice(noteId)) return;
     final refs = [
       for (final r in theirs.refs)
@@ -413,13 +422,20 @@ extension HistoryExchange on NoteHistory {
       if (follow == null) {
         final pinned = await _db.query('note_branches', where: 'note_id = ? AND name = ? AND head IS NOT NULL', whereArgs: [noteId, active]);
         final here = pinned.isEmpty ? null : await head(noteId, active);
-        if (here != null && here._content != content) {
+        if (here != null) {
           final other = await named(branches.where((b) => b.name == active && !b.deleted).firstOrNull?.head);
-          final forward = other != null && other._content == content && isAncestor((await graph(noteId)).parents, here.id, of: other.id);
-          if (!forward) await _snapshot(noteId);
+          final parents = (await graph(noteId)).parents;
+          if (merged && other != null && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id)) {
+            // both lines are in the note: the version says so, and the next merge begins from here
+            await _snapshot(noteId, reason: VersionReason.merged, mergeOf: other);
+          } else if (here._content != content) {
+            final forward = other != null && other._content == content && isAncestor(parents, here.id, of: other.id);
+            if (!forward) await _snapshot(noteId);
+          }
         }
       }
       await _atomically(() => _takeRefs(noteId, refs, branches, kept, from, content, follow));
+      _arrived.remove(noteId); // (the history now says what arrived)
       await _collect();
     });
     _changed();

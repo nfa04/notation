@@ -26,10 +26,13 @@ class HistorySync {
   /// The name of the other device, for branches of its own that are added here.
   final String peerName;
 
+  /// Notes the sync of the notes put together from both sides without a conflict.
+  final Set<String> merged;
+
   /// Notes that are left alone now (open in an editor, or not taken in yet).
   final Set<String> skip;
 
-  HistorySync(this.history, {required this.send, required this.next, required this.peerName, this.skip = const {}});
+  HistorySync(this.history, {required this.send, required this.next, required this.peerName, this.skip = const {}, this.merged = const {}});
 
   Never _broken() => throw StateError('the other device did not follow the protocol of the histories');
 
@@ -87,7 +90,8 @@ class HistorySync {
     final asked = <String, List<String>>{};
     final cut = <String>{}; // notes of which not everything is asked for this time
     var room = maxVersions;
-    for (final e in theirs.entries) {
+    // (the notes that just arrived come first: what is left for another time should not be them)
+    for (final e in theirs.entries.toList()..sort((a, b) => (merged.contains(b.key) ? 1 : 0) - (merged.contains(a.key) ? 1 : 0))) {
       final wanted = await history.wantedCommits(e.key, e.value.state);
       if (wanted.length > room) cut.add(e.key);
       asked[e.key] = wanted.take(room).toList();
@@ -109,7 +113,10 @@ class HistorySync {
       for (final commit in e.value) {
         if (bytes >= maxBytes) break;
         final packed = await history.packCommit(e.key, commit, skip: {...?theirs[e.key]?.have, ...sent});
-        if (packed == null) continue;
+        if (packed == null) {
+          await send({'t': 'hgone', 'note': e.key, 'c': commit}); // (a file of it is lost here: it is not waited for)
+          continue;
+        }
         final files = {'zip': packed.zip, ...packed.blobs};
         await send({'t': 'hcommit', 'note': e.key, 'm': packed.meta, 'f': {for (final f in files.entries) f.key: f.value.length}});
         for (final f in files.entries) {
@@ -155,6 +162,10 @@ class HistorySync {
         if (lengths.length > 1000 || received > maxBytes + 2 * BlobExchange.maxBlobLength) _broken();
         coming = (note: id, meta: meta.cast<String, Object?>(), sizes: lengths, files: {for (final k in lengths.keys) k: BytesBuilder(copy: false)});
         await complete(); // (nothing but empty files)
+      } else if (m['t'] == 'hgone') {
+        final id = m['note'], commit = m['c'];
+        if (id is! String || commit is! String || !(asked[id]?.contains(commit) ?? false)) _broken();
+        (arrived[id] ??= {}).add(commit);
       } else if (m['t'] == 'hpiece') {
         final c = coming, name = m['h'], data = m['d'];
         if (c == null || name is! String || data is! String || c.files[name] == null) _broken();
@@ -170,7 +181,7 @@ class HistorySync {
     for (final e in theirs.entries) {
       if (cut.contains(e.key) || !(arrived[e.key] ?? const <String>{}).containsAll(asked[e.key] ?? const [])) continue;
       try {
-        await history.takeRefs(e.key, e.value.state, from: peerName);
+        await history.takeRefs(e.key, e.value.state, from: peerName, merged: merged.contains(e.key));
       } catch (err) {
         debugPrint('[history] the branches of a note were not taken over: $err');
       }

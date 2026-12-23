@@ -436,10 +436,21 @@ Future<void> _start() async {
   collab.useProfile(profile);
   CloudSyncService? cloudSync;
   NativeShareService? nativeSharesRef;
+  // what arrives from another device takes a note's place only after what was here is kept in its history
+  Future<void> keepBeforeSync(String id) async {
+    try {
+      if ((await history.list(id)).isNotEmpty) await history.snapshot(id);
+    } catch (e) {
+      debugPrint('[history] no version was made before a note was synced: $e');
+    }
+  }
+
   final sync = DeviceSyncService(
     settings: settings,
     keys: const KeystoreSyncKeys(),
     library: SyncLibrary(db, repository, noteFiles, settings)
+      ..beforeContent = keepBeforeSync
+      ..afterContent = history.markArrived
       ..onLockChanged = (id, {required locked}) async {
         // a note that was locked on another device is out of this one's database now: what is kept beside it goes too
         if (locked) {

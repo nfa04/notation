@@ -22,9 +22,12 @@ String _folderOf(String noteId) => 'history/${Uri.encodeComponent(noteId).replac
 extension HistoryFiles on NoteHistory {
   /// Writes what is held of [noteId] (nothing for a locked note). [written] collects the pictures and PDFs written so far.
   /// [as]: the folder to write it under, where the reader will not know the note's id.
-  Future<void> writeHistory(String noteId, Future<void> Function(String name, Uint8List bytes) put, Set<String> written, {String? as}) async {
+  ///
+  /// False if some version could not be written (a file of it is gone).
+  Future<bool> writeHistory(String noteId, Future<void> Function(String name, Uint8List bytes) put, Set<String> written, {String? as}) async {
     final state = await historyState(noteId);
-    if (state == null || state.commits.isEmpty) return;
+    if (state == null || state.commits.isEmpty) return true;
+    final held = (await list(noteId)).length;
     final folder = _folderOf(as ?? noteId);
     final commits = <String>[];
     for (final commit in state.commits) {
@@ -40,6 +43,7 @@ extension HistoryFiles on NoteHistory {
     }
     final refs = HistoryState(commits: commits, branches: state.branches, refs: state.refs, kept: state.kept, active: state.active);
     await put('$folder/state.json', Uint8List.fromList(utf8.encode(jsonEncode(refs.toJson()))));
+    return commits.length >= held;
   }
 
   /// Takes in what [get] has of [noteId], beside what is here already. Returns false if some of it could not be read.

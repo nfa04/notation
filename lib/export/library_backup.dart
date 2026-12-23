@@ -348,7 +348,9 @@ class LibraryBackup {
       // the earlier versions of the note (a locked note has none here)
       if (written && !isLocked) {
         try {
-          await _history.writeHistory(id, (name, bytes) => put(name, bytes, deflate: name.endsWith('.json')), historyBlobs);
+          if (!await _history.writeHistory(id, (name, bytes) => put(name, bytes, deflate: name.endsWith('.json')), historyBlobs)) {
+            warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')}');
+          }
         } catch (e) {
           warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')} ($e)');
         }
@@ -696,6 +698,7 @@ class LibraryBackup {
     if (!replace) await db.insert('notes', _noteRow(m, id, folder, title: ''), conflictAlgorithm: ConflictAlgorithm.abort);
     try {
       await _files.restoreDeliberately(id, bytes);
+      await _history.markArrived(id);
     } catch (_) {
       if (!replace) await db.delete('notes', where: 'id = ?', whereArgs: [id]);
       rethrow;
