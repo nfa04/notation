@@ -571,9 +571,15 @@ class SyncSession {
           }
           final info = SyncNote.fromJson(m['n'] as Map);
           // (the note as it was here is kept before the other's takes its place)
-          if (m['data'] == true) await _keepVersion(info.id);
+          if (m['data'] == true) {
+            await _keepVersion(info.id);
+            // (where the histories follow, they say what the arrived note is a version of: it may be of another branch)
+            if (history != null && !lazyNotes && devices['hist'] == 1) {
+              history!.hold(info.id);
+              _held.add(info.id);
+            }
+          }
           await library.applyNote(peerId, info, bytes, data: m['data'] == true, meta: m['meta'] == true, title: m['title'] is String ? m['title'] as String : null, lazy: lazyNotes);
-          if (m['data'] == true) await _keepVersion(info.id);
         } else if (t == 'graph') {
           if (m['payload'] is String) {
             await library.applyGraph(
@@ -659,6 +665,7 @@ class SyncSession {
       debugPrint('A sync meeting failed: $e\n$stack');
       return SyncOutcome(SyncEnd.failed, problem: userMessage(e), peerId: peerId, peerName: peerName, paired: paired, changes: changes);
     } finally {
+      history?.release(_held);
       await _blobStore.abandonParts();
       await _audioIn.close();
       if (!_handedOver) {
@@ -669,6 +676,9 @@ class SyncSession {
   }
 
   bool _handedOver = false;
+
+  /// The notes whose history was asked to wait (see [NoteHistory.hold]).
+  final Set<String> _held = {};
 
   Future<void> _keepVersion(String id) async {
     // (only where there is a history already: a note that never had one gets its first version when it is changed here)

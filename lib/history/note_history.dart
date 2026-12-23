@@ -346,10 +346,22 @@ class NoteHistory extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Notes a sync is writing: no version is made of them by itself until [release], as the sync knows better which branch what
+  /// arrives belongs to.
+  final Set<String> _onHold = {};
+
+  void hold(String noteId) {
+    _onHold.add(noteId);
+    _pending.remove(noteId)?.cancel();
+  }
+
+  void release(Iterable<String> noteIds) => _onHold.removeAll(noteIds);
+
   /// Makes now the versions that are waiting for their moment.
   Future<void> flush() async {
     for (final noteId in [..._pending.keys]) {
       _pending.remove(noteId)?.cancel();
+      if (_onHold.contains(noteId)) continue;
       try {
         await snapshot(noteId);
       } catch (e) {
@@ -436,6 +448,7 @@ class NoteHistory extends ChangeNotifier {
         final wait = due.difference(_now());
         _pending[noteId] = Timer(wait > settle ? wait : settle, () {
           _pending.remove(noteId);
+          if (_onHold.contains(noteId)) return;
           unawaited(snapshot(noteId).catchError((Object e) {
             debugPrint('[history] could not make a version: $e');
             return null;

@@ -178,7 +178,17 @@ extension HistoryExchange on NoteHistory {
   /// The commits of [theirs] that are wanted here, oldest first: not held, not deleted here, not thinned out here.
   Future<List<String>> wantedCommits(String noteId, HistoryState theirs) async {
     if (!await mayLeaveDevice(noteId)) return const [];
-    await _oneAtATime(_fillCommits);
+    await _oneAtATime(() async {
+      await _fillCommits();
+      // before anything comes in, the heads here are written down: where there is no row for one, the newest version passes for it,
+      // and that would be one that just arrived
+      final unpinned = await _db.query('note_branches', columns: ['name'], where: 'note_id = ? AND deleted = 0 AND head IS NULL', whereArgs: [noteId]);
+      for (final name in {NoteHistory.mainBranch, for (final b in unpinned) b['name'] as String}) {
+        final pinned = await _db.query('note_branches', where: 'note_id = ? AND name = ? AND head IS NOT NULL', whereArgs: [noteId, name]);
+        final here = pinned.isEmpty ? await head(noteId, name) : null;
+        if (here != null) await _setHead(noteId, name, here.id);
+      }
+    });
     final held = {for (final r in await _db.query('note_versions', columns: ['commit_hash'], where: 'note_id = ?', whereArgs: [noteId])) r['commit_hash']};
     final gone = {for (final r in await _db.query('note_refs', columns: ['name'], where: "note_id = ? AND kind IN ('gone', 'pruned')", whereArgs: [noteId])) r['name']};
     return [for (final c in theirs.commits) if (!held.contains(c) && !gone.contains(c)) c];
@@ -258,13 +268,6 @@ extension HistoryExchange on NoteHistory {
         if (bytes == null || bytes.length > _maxBlob) throw HistoryRejected('a file of the version is missing');
         if (await sha256Of(bytes) != sum) throw HistoryRejected('a file does not match its checksum');
         await _putBlob(folder, sum, bytes);
-      }
-      // (the heads here stay where they are: without a row for one, the newest version would pass for it)
-      for (final name in {NoteHistory.mainBranch, for (final b in await _db.query('note_branches', columns: ['name'], where: 'note_id = ? AND deleted = 0 AND head IS NULL', whereArgs: [noteId])) b['name'] as String}) {
-        final here = await head(noteId, name);
-        if (here != null && (await _db.query('note_branches', where: 'note_id = ? AND name = ? AND head IS NOT NULL', whereArgs: [noteId, name])).isEmpty) {
-          await _setHead(noteId, name, here.id);
-        }
       }
       var local = [for (final hash in parents) ?await _heldFor(noteId, hash)];
       // (none of what it was made from is here or ever was: it hangs where it hung on the sender)

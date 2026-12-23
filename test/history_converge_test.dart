@@ -48,9 +48,8 @@ void main() {
   Future<int> meet(Bench x, Bench y, {Bench? from}) async {
     await keepAsItIs(x);
     await keepAsItIs(y);
+    // (as a sync does: kept as it was, then replaced, and no version of the arrived note by itself)
     if (from != null) await (from == x ? y : x).notes.saveNote(await from.load(id));
-    await keepAsItIs(x);
-    await keepAsItIs(y);
     return await send(x, y) + await send(y, x);
   }
 
