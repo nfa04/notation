@@ -90,7 +90,9 @@ void main() {
       's': [{'k': 'note', 'i': a, 't': title}],
       'm': [{'u': true, 't': 'q'}, {'u': false, 't': phrase, 'c': {'s': [{'k': {'m': '$title - p. 1', 't': title, 'n': a}}], 'd': phrase}}],
     }));
-    await keepMade(repo, 'kept', '$phrase kept', [CitedPlace(a), CitedPlace(b)], noteId: b);
+    await keepMade(repo, 'saved', '$phrase kept', [CitedPlace(a), CitedPlace(b)], noteId: b);
+    // (as an earlier version kept an answer that cited another note)
+    await repo.ai.put(NoteAiRow(noteId: b, kind: 'saved', key: '1', content: '$phrase from before', createdAt: DateTime(2026), cites: [CitedPlace(a)]));
 
     await locks.lockWithPasscode(a, '1234');
     await locks.seal(a);
@@ -113,6 +115,17 @@ void main() {
     expect((await cards.all()).single.schedule.reps, 1);
     expect(await repo.database.query('review_log'), hasLength(1));
     expect(await everything(), contains('$phrase kept'));
+    expect(await everything(), contains('$phrase from before'));
+  });
+
+  test('what was hidden is back once the note was opened, also when the note is gone before the conversation is looked at', () async {
+    final a = await note('A', 'a');
+    await repo.locks.hidden.saveChat('assistant_chat:all', jsonEncode(pair('q', phrase, [a])));
+    await locks.lockEncrypted(a, 'correct horse');
+    expect(await locks.unlock(a, 'correct horse'), isTrue);
+    expect(await locks.removeLock(a), isTrue);
+    await repo.deleteNote(a);
+    expect(await texts('assistant_chat:all'), ['q', phrase]);
   });
 
   test('a conversation that is open when the note is locked neither sends nor keeps what it said of it', () async {

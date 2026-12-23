@@ -1194,6 +1194,7 @@ class AssistantChat extends ChangeNotifier {
     status = tr('Writing...');
     final cancel = _cancel = AiCancel();
     final before = answer.text;
+    final locksBefore = _lockEvents;
     answer.cutOff = false;
     notifyListeners();
     try {
@@ -1225,7 +1226,10 @@ class AssistantChat extends ChangeNotifier {
     } finally {
       _busy = false;
       status = '';
-      if (!_disposed) _keepChat();
+      if (!_disposed) {
+        _keepChat();
+        if (_lockEvents != locksBefore) _sifting = _locksChanged();
+      }
       notifyListeners();
     }
   }

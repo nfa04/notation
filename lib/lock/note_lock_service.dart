@@ -540,6 +540,8 @@ class NoteLockService extends ChangeNotifier {
       if (repository.locks.unlocked.contains(id)) await repository.locks.study.putBack(held);
     }
     await repository.locks.hidden.restoreStudy();
+    // (now, not when a conversation is next looked at: by then a note may be gone, and what it hid would stay hidden)
+    await repository.locks.hidden.sweepChats();
     repository.locks.hidden.announce();
   }
 

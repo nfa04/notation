@@ -10,8 +10,10 @@ import '../devicesync/hlc.dart';
 import '../devicesync/learning_sync.dart';
 import '../util/whole_number.dart';
 import 'card_repository.dart';
+import 'cited_places_repository.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';
+import 'note_ai_repository.dart';
 import 'picture_refs.dart';
 import 'settings_repository.dart';
 
@@ -184,8 +186,34 @@ class LockedStudy {
         for (final r in items) ...answerPictures(r['data']),
       };
 
+  /// An answer kept with another note that cites [noteId], as an earlier version wrote it there (a row of what the AI made of that note),
+  /// becomes an item made from several notes, which goes into the block of any of them. (One whose places were purged by a lock of an
+  /// earlier version cannot be told apart any more.)
+  Future<void> _moveKept(String noteId) async {
+    // (`saved` is the kind of a kept answer, `keptKind` of the screens)
+    final rows = await _db.rawQuery(
+        "SELECT DISTINCT a.note_id, a.key, a.content, a.created_at, a.model FROM cited_places p JOIN note_ai a ON p.made_id = a.note_id || '/' || a.kind || '/' || a.key "
+        "WHERE p.made_kind = ? AND p.note_id = ? AND a.note_id != ? AND a.kind = 'saved'",
+        [CitedPlacesRepository.ai, noteId, noteId]);
+    for (final r in rows) {
+      final kept = r['note_id'] as String, key = r['key'] as String;
+      final cites = await CitedPlacesRepository(_db).of(CitedPlacesRepository.ai, CitedPlacesRepository.aiId(kept, 'saved', key));
+      await LearningRepository(_db).put('${LearningRepository.noteMadePrefix}$kept', 'made', {
+        'kind': 'saved',
+        'content': r['content'],
+        'model': r['model'],
+        'at': r['created_at'],
+        'cites': [for (final c in cites) c.toJson(), if (!cites.any((c) => c.noteId == kept)) CitedPlace(kept).toJson()],
+      }, id: 'kept-$kept-$key');
+      await NoteAiRepository(_db).delete(kept, 'saved', key);
+      // (a change of that note, for the other devices)
+      await _db.rawUpdate('UPDATE notes SET updated_at = max(?, updated_at + 1) WHERE id = ?', [DateTime.now().millisecondsSinceEpoch, kept]);
+    }
+  }
+
   /// Everything made from [noteId] that is in the database now; empty when there is nothing.
   Future<Map<String, Object?>> collect(String noteId) async {
+    await _moveKept(noteId);
     final cards = await _cards.deck(noteId);
     final items = await _items(noteId);
     final exams = await _exams(noteId, {for (final c in cards) c['id'] as String});

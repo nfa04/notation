@@ -218,6 +218,7 @@ class LockRepository {
     }
     hidden.done(id);
     await hidden.restoreStudy();
+    await hidden.sweepChats();
     _lockChanged(id);
   }
 
@@ -263,7 +264,8 @@ class LockRepository {
       await _purge(id, tables, columns, hasMarksBase: hasMarksBase, hasDigestBase: hasDigestBase);
       await study.purge(id);
       await scrubGraphs(_db, {id});
-      if (tables.contains('settings') && tables.contains('note_locks')) await hidden.sweepChats();
+      // (not in a copy from before an upgrade whose settings have no place for what is written)
+      if (tables.contains('settings') && tables.contains('note_locks') && (await columnsOf('settings')).containsAll(const ['changed_at', 'hlc'])) await hidden.sweepChats();
       if (extraPurge != null) await extraPurge();
     } finally {
       try {
