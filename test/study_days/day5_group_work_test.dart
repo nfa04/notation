@@ -153,10 +153,10 @@ void main() {
     }
 
     await guestDraws();
-    // (half a screen's bar scrolls sideways: the lasso is brought into view)
-    await tester.ensureVisible(ofGuest(find.byTooltip(lassoTooltip)));
-    await settle(100);
-    await tester.tap(ofGuest(find.byTooltip(lassoTooltip)));
+    // (the bar with the drawing tools slides in from the side of the page: it is waited for where it can be tapped)
+    final picker = ofGuest(find.byTooltip(lassoTooltip)).hitTestable();
+    await waitFor(tester, picker, 'step 2: the drawing tools have slid in');
+    await tester.tap(picker);
     await settle(100);
     final sheet = ofGuest(find.byKey(const ValueKey('page-0')));
     Offset at(double x, double y) => tester.getTopLeft(sheet) + Offset(x, y) * (tester.getSize(sheet).width / 800);

@@ -62,8 +62,8 @@ class _Transcriber implements RecordingTranscriber {
 
 /// Lets what was tapped open and what it loads arrive. Not [WidgetTester.pumpAndSettle]: a page of the PDF shows a spinner until it has
 /// been drawn, which takes real time, and a spinner never settles.
-Future<void> _frames(WidgetTester tester) async {
-  for (var i = 0; i < 12; i++) {
+Future<void> _frames(WidgetTester tester, {int rounds = 12}) async {
+  for (var i = 0; i < rounds; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -111,7 +111,7 @@ void main() {
       ),
     ));
     await waitFor(tester, find.byKey(const ValueKey('page-0')), 'step 1: the slides open');
-    await _frames(tester);
+    await _frames(tester, rounds: 40);
 
     // 1. Press "Record while writing" and write next to the slide
     await tester.tap(find.byKey(const ValueKey('sound-button')));
