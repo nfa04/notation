@@ -69,7 +69,8 @@ void screen(WidgetTester tester, Size size) {
 /// Where the point [p] of the first page (800 wide) is on the screen.
 Offset onPage(WidgetTester tester, Offset p, {int page = 0}) {
   final found = find.byKey(ValueKey('page-$page'));
-  return tester.getTopLeft(found) + p * (tester.getSize(found).width / 800);
+  // (the width as it is on the screen: a page may be drawn smaller or larger than it is laid out)
+  return tester.getTopLeft(found) + p * ((tester.getTopRight(found).dx - tester.getTopLeft(found).dx) / 800);
 }
 
 var _pointer = 100;

@@ -84,10 +84,10 @@ void main() {
     await lassoAround(tester, const Rect.fromLTRB(280, 356, 410, 386), kind: PointerDeviceKind.stylus);
     final ask = find.byKey(const ValueKey('selection-ask'));
     await waitFor(tester, ask, 'step 2: the lasso has Ask');
-    await tester.tap(ask);
+    await tapWhenThere(tester, ask, 'step 2: Ask can be tapped');
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 2: the step is quoted in the assistant');
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Why does this follow?');
-    await tester.tap(find.byKey(const ValueKey('assistant-send')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('assistant-send')), 'step 2: the assistant has slid in and the question can be sent');
     await waitFor(tester, find.byKey(const ValueKey('assistant-answer-1')), 'step 2: the question is answered');
     await waitUntil(tester, () => model.prompts.isNotEmpty, 'step 2: the model was asked');
     expect(model.prompts.last.user, contains('Why does this follow?'));
@@ -101,12 +101,12 @@ void main() {
     await lassoAround(tester, const Rect.fromLTRB(270, 312, 430, 425), kind: PointerDeviceKind.stylus);
     final make = find.byKey(const ValueKey('make-cards-from-selection'));
     await waitFor(tester, make, 'step 3: the lasso offers cards');
-    await tester.tap(make);
+    await tapWhenThere(tester, make, 'step 3: cards can be tapped');
     final answer = find.byKey(const ValueKey('make-card-answer'));
     await waitFor(tester, answer, 'step 3: the card is shown as the picture of the writing');
     await tester.enterText(answer, 'x = 4');
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('make-card-save')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('make-card-save')), 'step 3: the card can be saved');
     final kept = await waitStored(tester, () => cards.all(source: id), (c) => c.length == 1, 'step 3: the card is kept');
     expect(kept.single.card.page, 0);
     final cited = await waitStored(tester, () => repo.cited.citing(id), (rows) => rows.isNotEmpty, 'step 3: the card says what it was made from');

@@ -187,7 +187,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: UniqueKey(), noteId: id, repository: repo, cards: cards, audio: audio, soundPlayer: FakePlayer.new)));
     final said = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('margin-mark-said:'));
     await waitFor(tester, said, 'step 3: the writing made during the lecture shows that something was said');
-    await tester.tap(said.first);
+    await tapWhenThere(tester, said.first, 'step 3: the mark can be tapped');
     await _frames(tester);
     expect(find.textContaining(_said), findsOneWidget, reason: 'step 3: and what');
     expect(find.byKey(const ValueKey('margin-said-play-0')), findsOneWidget);

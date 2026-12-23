@@ -129,7 +129,7 @@ void main() {
     final field = find.byKey(const ValueKey('ink-correct-field'));
     await waitFor(tester, field, 'step 2: the guest can say what is written');
     await tester.enterText(field, _meant);
-    await tester.tap(find.byKey(const ValueKey('ink-correct-save')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('ink-correct-save')), 'step 2: the correction can be saved');
     Future<List<(String, bool)>> hostReadings() async => [for (final t in await repo.text.inkTexts(id)) (t.text, t.corrected)];
     bool corrected(List<(String, bool)> rows) => rows.length == 1 && rows.single == (_meant, true);
     for (var i = 0; i < 40 && !corrected((await tester.runAsync(hostReadings))!); i++) {
@@ -159,7 +159,7 @@ void main() {
     await tester.tap(picker);
     await settle(100);
     final sheet = ofGuest(find.byKey(const ValueKey('page-0')));
-    Offset at(double x, double y) => tester.getTopLeft(sheet) + Offset(x, y) * (tester.getSize(sheet).width / 800);
+    Offset at(double x, double y) => tester.getTopLeft(sheet) + Offset(x, y) * ((tester.getTopRight(sheet).dx - tester.getTopLeft(sheet).dx) / 800);
     final round = await tester.startGesture(at(110, 260), kind: PointerDeviceKind.touch);
     for (final p in [at(320, 260), at(320, 370), at(110, 370), at(110, 265)]) {
       await round.moveTo(p);
@@ -170,7 +170,7 @@ void main() {
     await tapReal(ofGuest(find.byKey(const ValueKey('correct-reading'))), 'step 2: a lassoed block can be corrected again');
     await waitFor(tester, field, 'step 2: the field comes again');
     await tester.enterText(field, _meantAfter);
-    await tester.tap(find.byKey(const ValueKey('ink-correct-save')));
+    await tapWhenThere(tester, find.byKey(const ValueKey('ink-correct-save')), 'step 2: the correction can be saved');
     bool again(List<(String, bool)> rows) => rows.length == 1 && rows.single == (_meantAfter, true);
     for (var i = 0; i < 40 && !again((await tester.runAsync(hostReadings))!); i++) {
       await settle(100);
