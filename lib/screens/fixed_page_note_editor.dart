@@ -1,4 +1,5 @@
 import '../coach/coach_controller.dart';
+import '../coach/coach_lesson.dart';
 import '../coach/coach_quotes.dart';
 import '../coach/coach_state.dart';
 import 'coach_panel.dart';

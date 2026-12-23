@@ -20,7 +20,15 @@ class CoachPageState {
 
   /// The option picked for the check; null: not answered.
   int? picked;
-  CoachPageState({this.lesson, List<CoachQuestion>? questions, this.picked}) : questions = questions ?? [];
+
+  /// Whether the page was in front (a page taught ahead was not).
+  bool visited;
+
+  /// What was said in other words or by example, after the explanation.
+  final List<String> more;
+  CoachPageState({this.lesson, List<CoachQuestion>? questions, this.picked, this.visited = false, List<String>? more})
+      : questions = questions ?? [],
+        more = more ?? [];
 
   /// Whether the check was answered wrongly.
   bool get missed => picked != null && lesson?.check != null && picked != lesson!.check!.answer;
@@ -29,6 +37,8 @@ class CoachPageState {
         'l': ?lesson?.toJson(),
         if (questions.isNotEmpty) 'q': [for (final q in questions) [q.question, q.answer]],
         'p': ?picked,
+        if (visited) 'v': true,
+        if (more.isNotEmpty) 'm': more,
       };
 
   static CoachPageState fromJson(Map<String, Object?> j) => CoachPageState(
@@ -39,6 +49,8 @@ class CoachPageState {
               if (q is List && q.length == 2) CoachQuestion('${q[0]}', '${q[1]}'),
         ],
         picked: j['p'] is int ? j['p'] as int : null,
+        visited: j['v'] == true,
+        more: [if (j['m'] case final List list) for (final m in list) '$m'],
       );
 }
 

@@ -5823,6 +5823,8 @@ const spanishTexts = <String, String>{
   '{a} looks worth a card': '{a} merece una tarjeta',
   '{a} look worth a card': '{a} merecen una tarjeta',
   // coach mode
+  'The assistant is still answering.': 'El asistente todavía está respondiendo.',
+  'The coach goes through pages, so it is not there on an infinite canvas.': 'El tutor recorre páginas, así que no está en un lienzo infinito.',
   'Coach mode': 'Modo tutor',
   'A teacher beside your pages: it lights up what matters, explains it, answers your questions, checks that you understood and quizzes you at the end.': 'Un profesor junto a tus páginas: ilumina lo importante, lo explica, responde a tus preguntas, comprueba que lo has entendido y te examina al final.',
   'Coach me through it': 'Guíame paso a paso',

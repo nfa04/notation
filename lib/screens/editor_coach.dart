@@ -10,7 +10,11 @@ extension _EditorCoach on _FixedPageNoteEditorState {
   /// Opens the coach (the pages [range] only, when a study session asks for them; [back] then leads back to it).
   Future<void> _openCoach({(int, int)? range, void Function(BuildContext context)? back}) async {
     await ready;
-    if (!mounted || !_canCoach) return;
+    if (!mounted || !_on(Feature.coach)) return;
+    if (_infinite) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('The coach goes through pages, so it is not there on an infinite canvas.'))));
+      return;
+    }
     _endCoach();
     final locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
     if (!mounted) return;
@@ -110,19 +114,14 @@ extension _EditorCoach on _FixedPageNoteEditorState {
       }
     }
     if (!mounted || rects.isEmpty) return false;
-    final list = _highlightsPerPage.putIfAbsent(page, () => []);
     final made = [
       for (final r in rects)
-        if (!list.any((h) => h.rect == r)) PdfHighlight(rect: r, color: _highlightColor, author: _authorship.current),
+        if (!(_highlightsPerPage[page] ?? const <PdfHighlight>[]).any((h) => h.rect == r)) PdfHighlight(rect: r, color: _highlightColor, author: _authorship.current),
     ];
     if (made.isEmpty) return true;
-    setState(() {
-      list.addAll(made);
-      _undoStack.push(UndoStep(
-        () => _highlightsPerPage[page]?.removeWhere(made.contains),
-        () => _highlightsPerPage.putIfAbsent(page, () => []).addAll(made),
-      ));
-    });
+    _flushMeta();
+    setState(() => _highlightsPerPage.putIfAbsent(page, () => []).addAll(made));
+    _recordMeta();
     _scheduleSave();
     return true;
   }
@@ -132,9 +131,9 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final chat = _assistant, coach = _coach;
     if (chat == null || coach == null || _coachModel() == null) return null;
     return (question, page) async {
-      if (chat.busy) return '';
       final text = coach.textOf(page);
       await chat.ask(question,
+          plain: true,
           quote: text.trim().isEmpty ? null : SelectionReading(kind: SelectionKind.pdfText, text: text.length > 1500 ? text.substring(0, 1500) : text, noteId: widget.noteId, page: page));
       final last = chat.messages.lastOrNull;
       return last == null || last.fromUser || last.failed ? '' : last.text;
@@ -162,27 +161,45 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final title = _titleController.text.trim().isEmpty ? tr('Coach') : _titleController.text.trim();
     final ai = widget.ai;
     final QuizModel? model = _coachModel() == null ? null : (p, {maxTokens = 900, cancel}) => ai!.generate(p, maxTokens: maxTokens, cancel: cancel, whole: false);
-    final checks = [
-      for (final p in coach.taught)
-        if (coach.lessonOf(p)?.check case final c?)
-          QuizItem(id: 'coach$p', type: QuizType.choice, prompt: c.question, options: c.options, correct: [c.answer], explanation: c.why, noteId: widget.noteId, page: p),
-    ];
-    final source = QuestionSource(quizzes: quizzes, notes: widget.repository, model: () => model, noteTitles: () async => {widget.noteId: title}, parallel: parallelOf(ai?.provider));
     final locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
     if (!mounted) return;
+    // (a locked note leaves nothing behind: no card, no evidence, no kept quiz)
+    final about = locked ? null : widget.noteId;
+    QuizItem check(int p, CoachCheck c) => QuizItem(id: 'coach$p', type: QuizType.choice, prompt: c.question, options: c.options, correct: [c.answer], explanation: c.why, noteId: about, page: p);
+    final checks = [
+      for (final p in coach.taught)
+        if (coach.lessonOf(p)?.check case final c?) check(p, c),
+    ];
+    // (the person's own questions and the checks they missed are asked whatever the model writes)
+    final certain = [
+      for (final p in coach.taught) ...[
+        for (final q in coach.stateOf(p).questions)
+          if (q.answer.isNotEmpty) QuizItem(type: QuizType.free, prompt: q.question, answer: q.answer, noteId: about, page: p),
+        if (coach.stateOf(p).missed) check(p, coach.lessonOf(p)!.check!),
+      ],
+    ];
+    final source = QuestionSource(quizzes: quizzes, notes: widget.repository, model: () => model, noteTitles: () async => {widget.noteId: title}, parallel: parallelOf(ai?.provider));
     String? id;
     if (model != null && !locked && facts.isNotEmpty) {
       final key = 'coach:${widget.noteId}:${NoteSorter.hashOf(facts.map((f) => '${f.page} ${f.line}').join('\n'))}';
-      id = await runQuizWork<String?>(context, (cancel) => makeKeptQuiz(source,
-          key: key,
-          name: '${tr('Coach')}: $title',
-          count: facts.length.clamp(4, 12),
-          facts: () async => facts,
-          cards: () async => await widget.cards?.all(source: widget.noteId, suspended: false) ?? const [],
-          cancel: cancel));
-      if (!mounted) return;
+      // ('' when there was nothing to make it of; null when it was stopped or failed, which the dialog has said)
+      id = await runQuizWork<String>(
+          context,
+          (cancel) async =>
+              await makeKeptQuiz(source,
+                  key: key,
+                  name: '${tr('Coach')}: $title',
+                  count: (facts.length + certain.length).clamp(4, 12),
+                  facts: () async => facts,
+                  cards: () async => await widget.cards?.all(source: widget.noteId, suspended: false) ?? const [],
+                  extra: certain,
+                  cancel: cancel) ??
+              '');
+      if (!mounted || id == null) return;
+      if (id.isEmpty) id = null;
     }
-    if (id == null && checks.isEmpty) {
+    final unsaved = [...certain.where((q) => q.type == QuizType.free), ...checks];
+    if (id == null && unsaved.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('There are no questions to ask yet.'))));
       return;
     }
@@ -190,10 +207,12 @@ extension _EditorCoach on _FixedPageNoteEditorState {
         quizzes: quizzes,
         quizId: id ?? '',
         // (without a model, or for a locked note: the checks of the pages, asked again and not kept)
-        unsaved: id == null ? SavedQuiz(Quiz(id: '', name: title, origin: Quiz.fromNote), checks, const []) : null,
-        cards: widget.cards,
-        mastery: widget.cards == null ? null : MasteryRepository(db),
-        noteTitles: {widget.noteId: title},
+        unsaved: id == null
+            ? SavedQuiz(Quiz(id: '', name: title, origin: Quiz.fromNote), [for (final (i, q) in unsaved.indexed) q.copyWith(id: 'coach-$i')], const [])
+            : null,
+        cards: locked ? null : widget.cards,
+        mastery: locked || widget.cards == null ? null : MasteryRepository(db),
+        noteTitles: locked ? const {} : {widget.noteId: title},
         marker: quizMarker(model));
   }
 
@@ -203,6 +222,8 @@ extension _EditorCoach on _FixedPageNoteEditorState {
         onClose: () => _panels.close(SidePanel.coach),
         onShowPage: (p) => unawaited(_showCoachPage(p)),
         onKeep: _keepCoachHighlights,
+        canKeep: (p) => !_isDocumentPage(p),
+        busy: () => _assistant?.busy ?? false,
         ask: _coachAsk,
         answering: _assistant,
         answerSoFar: _coachAnswerSoFar,

@@ -32,8 +32,6 @@ class CoachLesson {
   final CoachCheck? check;
   const CoachLesson({required this.explanation, this.remember = '', this.quotes = const [], this.check});
 
-  CoachLesson withExplanation(String text) => CoachLesson(explanation: text, remember: remember, quotes: quotes, check: check);
-
   Map<String, Object?> toJson() => {'e': explanation, if (remember.isNotEmpty) 'r': remember, 'h': quotes, 'c': ?check?.toJson()};
 
   static CoachLesson? fromJson(Object? j) {

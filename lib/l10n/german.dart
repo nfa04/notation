@@ -6304,6 +6304,8 @@ const germanTexts = <String, String>{
   '{a} looks worth a card': '{a} scheint eine Karte wert',
   '{a} look worth a card': '{a} scheinen eine Karte wert',
   // coach mode
+  'The assistant is still answering.': 'Der Assistent antwortet noch.',
+  'The coach goes through pages, so it is not there on an infinite canvas.': 'Der Coach geht Seiten durch, daher gibt es ihn auf einer unendlichen Zeichenfläche nicht.',
   'Coach mode': 'Coach-Modus',
   'A teacher beside your pages: it lights up what matters, explains it, answers your questions, checks that you understood and quizzes you at the end.': 'Eine Lehrperson neben deinen Seiten: Sie hebt das Wichtige hervor, erklärt es, beantwortet deine Fragen, prüft, ob du es verstanden hast, und fragt dich am Ende ab.',
   'Coach me through it': 'Mit dem Coach durchgehen',

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/coach/coach_controller.dart';
+import 'package:notes/coach/coach_lesson.dart';
 import 'package:notes/coach/coach_state.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
@@ -106,6 +107,38 @@ void main() {
     expect(c.finished, isTrue);
     expect(c.taught, [1, 2]);
     expect(c.facts(note).map((f) => f.page), [2, 1]);
+    c.dispose();
+  });
+
+  test('after stopping and finishing, earlier pages are still in the recap and the next walk starts over', () async {
+    final first = coach([_cells, _dna]);
+    await first.load();
+    await settle();
+    first.next();
+    await settle();
+    first.dispose();
+    final again = coach([_cells, _dna]);
+    await again.load();
+    await settle();
+    expect(again.page, 1);
+    again.next();
+    expect(again.taught, [0, 1]);
+    await settle();
+    again.dispose();
+    final third = coach([_cells, _dna]);
+    await third.load();
+    expect(third.page, 0);
+    await settle();
+    third.dispose();
+  });
+
+  test('saying it again keeps the explanation', () async {
+    final c = coach([_cells]);
+    await c.load();
+    await settle();
+    await c.retell(CoachRetelling.example);
+    expect(c.lessonOf(0)!.explanation, 'About cells.');
+    expect(c.stateOf(0).more, hasLength(1));
     c.dispose();
   });
 

@@ -28,12 +28,18 @@ class CoachPanel extends StatefulWidget {
   /// Writes the lit lines of a page into the note; null: they cannot be.
   final Future<bool> Function(int page)? onKeep;
 
+  /// Whether lines of a page can be lit at all (not of the written document).
+  final bool Function(int page)? canKeep;
+
   /// The answer to a question about a page; null: there is nothing to ask (the question is kept without one).
   final Future<String> Function(String question, int page)? Function() ask;
 
   /// What of the answer is there while it is written.
   final Listenable? answering;
   final String Function()? answerSoFar;
+
+  /// Whether the assistant is at another answer, so that a question has to wait.
+  final bool Function()? busy;
 
   final ValueChanged<String>? onReadAloud;
 
@@ -54,8 +60,10 @@ class CoachPanel extends StatefulWidget {
     required this.onShowPage,
     required this.ask,
     this.onKeep,
+    this.canKeep,
     this.answering,
     this.answerSoFar,
+    this.busy,
     this.onReadAloud,
     this.onQuiz,
     this.onBackToSession,
@@ -127,6 +135,11 @@ class _CoachPanelState extends State<CoachPanel> {
     final page = coach.page;
     final question = (_write ? _pad?.text ?? '' : _field.text).trim();
     if (page == null || question.isEmpty || _asking) return;
+    if (widget.busy?.call() ?? false) {
+      // (the question stays in the field)
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('The assistant is still answering.')));
+      return;
+    }
     final ask = widget.ask();
     setState(() => _asking = true);
     var answer = '';
@@ -235,6 +248,7 @@ class _CoachPanelState extends State<CoachPanel> {
       ],
       if (lesson != null) ...[
         WrittenText(lesson.explanation),
+        for (final said in state.more) ...[const SizedBox(height: Paper.gapM), WrittenText(said)],
         if (lesson.remember.isNotEmpty) ...[
           const SizedBox(height: Paper.gapL),
           Text('Remember', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -247,7 +261,7 @@ class _CoachPanelState extends State<CoachPanel> {
           TextButton(key: const ValueKey('coach-example'), onPressed: coach.retelling ? null : () => coach.retell(CoachRetelling.example), child: Text('An example')),
           if (widget.onReadAloud != null)
             TextButton(key: const ValueKey('coach-read'), onPressed: () => widget.onReadAloud!([lesson.explanation, lesson.remember].join('\n')), child: Text('Read aloud')),
-          if (widget.onKeep != null && lesson.quotes.isNotEmpty)
+          if (widget.onKeep != null && lesson.quotes.isNotEmpty && (widget.canKeep?.call(page) ?? true))
             TextButton(
               key: const ValueKey('coach-keep'),
               onPressed: () async {

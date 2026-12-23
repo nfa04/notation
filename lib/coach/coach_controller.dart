@@ -51,9 +51,6 @@ class CoachController extends ChangeNotifier {
   final _making = <int, (Future<void>, AiCancel)>{};
   final _gaps = <int, (CoachGap, String)>{};
 
-  /// The pages that were in front.
-  final visited = <int>{};
-
   bool get loaded => _loaded;
 
   /// Past the last page: the recap is shown.
@@ -94,6 +91,8 @@ class CoachController extends ChangeNotifier {
     if (_finished || _pages.isEmpty) return;
     if (_at >= _pages.length - 1) {
       _finished = true;
+      // (a walk that was finished starts over)
+      unawaited(store.setPlace(_pages.first));
       _stop(const {});
       notifyListeners();
       return;
@@ -125,7 +124,11 @@ class CoachController extends ChangeNotifier {
   void _arrive() {
     final page = this.page;
     if (page != null) {
-      visited.add(page);
+      final state = stateOf(page);
+      if (!state.visited) {
+        state.visited = true;
+        unawaited(store.save(keyOf(page)));
+      }
       unawaited(store.setPlace(page));
       final ahead = _at + 1 < _pages.length ? _pages[_at + 1] : null;
       _stop({page, ?ahead});
@@ -222,7 +225,8 @@ class CoachController extends ChangeNotifier {
       final reply = await model(retellPrompt(how, pageText: textOf(page), explanation: lesson.explanation));
       final said = reply.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
       if (!_disposed && said.isNotEmpty) {
-        stateOf(page).lesson = lesson.withExplanation(said);
+        final more = stateOf(page).more..add(said);
+        if (more.length > 4) more.removeAt(0);
         await store.save(keyOf(page));
       }
     } catch (e) {
@@ -246,7 +250,7 @@ class CoachController extends ChangeNotifier {
   }
 
   /// The pages gone through that have something to say in the recap.
-  List<int> get taught => [for (final p in _pages) if (visited.contains(p) && (lessonOf(p) != null || stateOf(p).questions.isNotEmpty)) p];
+  List<int> get taught => [for (final p in _pages) if (stateOf(p).visited && (lessonOf(p) != null || stateOf(p).questions.isNotEmpty)) p];
 
   /// What a quiz at the end is asked about: the pages gone through, what was asked about or missed first.
   List<StudyFact> facts(String noteId) {
