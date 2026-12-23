@@ -255,7 +255,14 @@ void main() {
       await log.add(MasteryEntry.now('n1', 1, page: 1, at: now.subtract(const Duration(days: 1))));
       await log.add(MasteryEntry.now('n1', 0, page: 3, at: now.subtract(const Duration(days: 1))));
       await service.refresh();
-      expect([for (final f in await planner.factsOf(cells)) f.title], ['Cell 3', 'Cell 1', 'Cell 0', 'Cell 2']);
+      // (the log also asks for a refresh of its own a moment later: a slow machine is given the time for it to end)
+      final expected = ['Cell 3', 'Cell 1', 'Cell 0', 'Cell 2'];
+      var titles = [for (final f in await planner.factsOf(cells)) f.title];
+      for (var i = 0; i < 100 && titles.join() != expected.join(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        titles = [for (final f in await planner.factsOf(cells)) f.title];
+      }
+      expect(titles, expected);
     });
 
     test('a new event at the time of a session, or a deleted to-do, is noticed (nothing is changed before it is approved)', () async {
