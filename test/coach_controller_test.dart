@@ -107,6 +107,8 @@ void main() {
     expect(c.finished, isTrue);
     expect(c.taught, [1, 2]);
     expect(c.facts(note).map((f) => f.page), [2, 1]);
+    // (what is being kept reaches the database before the test closes it)
+    await settle();
     c.dispose();
   });
 
