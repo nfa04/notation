@@ -2221,6 +2221,8 @@ const italianTexts = <String, String>{
   'Joined to {n} node': 'Collegato a {n} nodo',
   'Joined to {n} nodes': 'Collegato a {n} nodi',
   'Open the note': 'Apri la nota',
+  'Show in note': 'Mostra nella nota',
+  'Cited places': 'Punti citati',
   'Open the note at the page': 'Apri la nota alla pagina',
   'The graph of facts shows what your notes say, grouped by topic. Making it reads all notes, so it is not made on its own.': 'Il grafo dei dati mostra ciò che dicono le tue note, raggruppato per tema. Crearlo legge tutte le note, quindi non si fa da solo.',
   'The graph of notes shows which notes belong together and which link to each other. It is not made on its own.': 'Il grafo delle note mostra quali note vanno insieme e quali si collegano tra loro. Non si fa da solo.',

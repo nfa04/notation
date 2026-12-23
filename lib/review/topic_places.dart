@@ -30,6 +30,39 @@ bool _beats(KeptGraph a, KeptGraph b, int? preferred) {
   return a.id > b.id;
 }
 
+/// A place a topic rests on: a note, the page in it (null: the note as a whole) and the topic's nodes from there.
+typedef CitedSpot = ({String noteId, int? page, List<GraphNode> nodes});
+
+/// The places topic [cluster] of [g] cites, each once, ordered by the title of the note ([titles]) and the page. They are its facts' places,
+/// or in a graph of notes its notes. What was added by hand has no note and is not listed.
+List<CitedSpot> citedSpotsOf(KnowledgeGraph g, int cluster, Map<String, String> titles) {
+  final kind = g.mode == 'facts' ? GraphNodeKind.fact : GraphNodeKind.note;
+  final found = <Place, List<GraphNode>>{};
+  for (final n in g.nodes) {
+    if (n.cluster == cluster && n.kind == kind && n.noteId != null) (found[Place(n.noteId!, kind == GraphNodeKind.fact ? n.page : null)] ??= []).add(n);
+  }
+  String title(Place p) => (titles[p.noteId] ?? '').toLowerCase();
+  final places = found.keys.toList()
+    ..sort((a, b) {
+      final byTitle = title(a).compareTo(title(b));
+      if (byTitle != 0) return byTitle;
+      final byNote = a.noteId.compareTo(b.noteId);
+      return byNote != 0 ? byNote : (a.page ?? -1).compareTo(b.page ?? -1);
+    });
+  return [for (final p in places) (noteId: p.noteId, page: p.page, nodes: found[p]!)];
+}
+
+/// The first page after [page] that facts of note [noteId] are filed under, or null. A fact is filed under the first page of the stretch
+/// of the note that was read for it, so it was taken from [page] up to this one.
+int? nextFactPage(KnowledgeGraph g, String noteId, int page) {
+  int? next;
+  for (final n in g.nodes) {
+    final p = n.page;
+    if (n.kind == GraphNodeKind.fact && n.noteId == noteId && p != null && p > page && (next == null || p < next)) next = p;
+  }
+  return next;
+}
+
 /// Which topics (graph clusters) of a graph have something inside the parts of a plan: one of their facts from the pages of the part, or,
 /// in a graph of notes, the part's note. Made once for a graph, then asked.
 class TopicPlaces {
