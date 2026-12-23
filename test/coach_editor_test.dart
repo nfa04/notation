@@ -211,7 +211,8 @@ void main() {
     expect(note.highlights[0]!.single.rect, _area);
 
     await tester.tap(find.byKey(const ValueKey('coach-close')));
-    await letRead(tester, 300);
+    // (the panel slides out)
+    await letRead(tester, 1000);
     expect(find.byKey(const ValueKey('coach')), findsNothing);
     expect(find.byKey(const ValueKey('coach-lit')), findsNothing);
     await closeEditor(tester);

@@ -147,11 +147,11 @@ enum UseArea {
   /// The tools this use adds to the ones everybody gets ([FeaturePresets.basics]).
   Set<Feature> get features => switch (this) {
         UseArea.maths => {Feature.solve, Feature.plots, Feature.checkMaths, Feature.handwriting, Feature.tables, Feature.shapes},
-        UseArea.sciences => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.shapes, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.plots, Feature.solve, Feature.echoes, Feature.present},
+        UseArea.sciences => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.shapes, Feature.flashcards, Feature.coach, Feature.assistant, Feature.handwriting, Feature.plots, Feature.solve, Feature.echoes, Feature.present},
         UseArea.computing => {Feature.diagrams, Feature.tables, Feature.shapes, Feature.automations, Feature.lookup, Feature.assistant, Feature.noteFiles},
-        UseArea.humanities => {Feature.studyTape, Feature.diagrams, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.audio, Feature.outline, Feature.echoes},
-        UseArea.languages => {Feature.vocabulary, Feature.studyTape, Feature.lookup, Feature.flashcards, Feature.assistant, Feature.handwriting, Feature.neaten, Feature.translate, Feature.audio},
-        UseArea.society => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.automations, Feature.present, Feature.outline},
+        UseArea.humanities => {Feature.studyTape, Feature.diagrams, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.coach, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.audio, Feature.outline, Feature.echoes},
+        UseArea.languages => {Feature.vocabulary, Feature.studyTape, Feature.lookup, Feature.flashcards, Feature.coach, Feature.assistant, Feature.handwriting, Feature.neaten, Feature.translate, Feature.audio},
+        UseArea.society => {Feature.studyTape, Feature.diagrams, Feature.tables, Feature.citations, Feature.lookup, Feature.assistant, Feature.flashcards, Feature.coach, Feature.automations, Feature.present, Feature.outline},
         UseArea.arts => {Feature.diagrams, Feature.shapes, Feature.themeImages, Feature.handwriting, Feature.neaten, Feature.brushes, Feature.symmetry, Feature.stabiliser, Feature.layers, Feature.pictureEdit, Feature.guides, Feature.arrange, Feature.stamps, Feature.ideas, Feature.exportImages, Feature.pathText, Feature.colorPicker, Feature.fillBucket, Feature.freeTransform, Feature.insertSpace, Feature.roller, Feature.present},
         UseArea.together => {Feature.live, Feature.history, Feature.noteFiles, Feature.present},
         UseArea.everyday => {Feature.shapes, Feature.tables, Feature.handwriting, Feature.audio, Feature.lock, Feature.outline, Feature.noteFiles},
