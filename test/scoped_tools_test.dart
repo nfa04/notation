@@ -88,7 +88,7 @@ void main() {
       }
     }
     // what extensions can call beyond the tools of the assistant is refused too
-    for (final call in [() => api.noteLinks(b), () => api.noteBacklinks(b), () => api.notesWithTag('biology'), () => api.listTags(), () => api.listCards(), () => api.inkReadings(), () => api.listStudyPlans()]) {
+    for (final call in [() => api.noteLinks(b), () => api.noteBacklinks(b), () => api.notesWithTag('biology'), () => api.listTags(), () => api.listCards(), () => api.inkReadings(), () => api.textOrigins(a), () => api.citedPlaces(a), () => api.listStudyPlans()]) {
       await expectLater(call(), throwsA(isA<ExtensionError>()));
     }
     // and what is a source is still found and read (with a limit of its own: the tools above made notes, which joined the first one's)

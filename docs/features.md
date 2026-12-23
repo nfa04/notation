@@ -1231,6 +1231,9 @@ as it comes (*Allow*, *Allow for this chat*, *Don't allow*); each change is a st
 On Linux, macOS and Windows, *Settings > Extensions > Connect an AI agent* lets a program such as Claude Code find, read and write your notes, folders, tags and tasks
 through the Model Context Protocol. It is off until you turn it on, listens on this computer only and needs a token you give the agent; locked notes are never available to it,
 it cannot delete anything for good, and every change to a note keeps a version before and after. A note that is open is changed through its editor. *Read only* keeps it from writing.
+Extensions (with *read all notes*) and agents over MCP can also look, read only, at your handwriting as it was read, with your corrections
+marked; at which text the assistant or a program wrote and from which notes; and at what was made from a note. Nothing comes from a locked
+note, and a locked note, or one somebody shared with you, is not named as a source. `lib/ai/provenance.dart`.
 `docs/mcp.md`, `lib/mcp/`.
 
 ## What the AI makes of a note is kept
