@@ -595,6 +595,38 @@ void main() {
       expect(p.limits, [600, 1200]);
       expect(text, 'First sentence.');
     });
+
+    test('AiCancel child inherits cancellation while keeping cutOff isolated', () {
+      final parent = AiCancel();
+      final a = AiCancel(parent);
+      final b = AiCancel(parent);
+      a.cutOff = true;
+      expect(b.cutOff, isFalse);
+      expect(parent.cutOff, isFalse);
+      expect(a.cancelled, isFalse);
+      parent.cancel();
+      expect(a.cancelled, isTrue);
+      expect(b.cancelled, isTrue);
+      final c = AiCancel(AiCancel());
+      c.cancel();
+      expect(c.cancelled, isTrue);
+    });
+
+    test('answerTokens uses provider context size independent of AiInputSize', () async {
+      final cloud = AiService(providers: [_SizedFakeProvider(48000)]);
+      await cloud.setInputSize(AiInputSize.compact);
+      expect(cloud.answerTokens, 4096);
+      final local = AiService(providers: [_SizedFakeProvider(6000)]);
+      expect(local.answerTokens, 1200);
+    });
+
+    test('flashcards retries with twice the room and drops an unfinished trailing card if still cut off', () async {
+      final p = _CutCardsProvider();
+      final ai = AiService(providers: [p]);
+      final text = await ai.flashcards('Some notes about cells.', 2);
+      expect(p.limits, [160 * 2 + 250, (160 * 2 + 250) * 2]);
+      expect(text, 'Q: What makes ATP?\nA: Mitochondria.');
+    });
   });
 
   group('the dialog', () {
@@ -952,4 +984,21 @@ class _Failing extends _FakeProvider {
   @override
   Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async =>
       throw StateError('network down');
+}
+
+class _SizedFakeProvider extends _FakeProvider implements ContextSized {
+  _SizedFakeProvider(this.contextChars) : super('sized');
+  @override
+  final int contextChars;
+}
+
+class _CutCardsProvider extends _FakeProvider {
+  _CutCardsProvider() : super('cut-cards');
+  final limits = <int>[];
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    limits.add(maxTokens);
+    cancel?.cutOff = true;
+    return 'Q: What makes ATP?\nA: Mitochondria.\n\nQ: Where is DNA?\nA: In the nuc';
+  }
 }

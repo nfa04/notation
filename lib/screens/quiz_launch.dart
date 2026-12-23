@@ -26,7 +26,7 @@ QuizMarker? quizMarker(QuizModel? model) {
   return (question, expected, answer) async {
     Grade? grade;
     for (var i = 0; i < 2 && grade == null; i++) {
-      grade = parseGrade(await model(gradePrompt(question, expected, answer), maxTokens: 300));
+      grade = parseGrade(await model(gradePrompt(question, expected, answer), maxTokens: 600));
     }
     return grade;
   };
@@ -60,7 +60,7 @@ Future<void> openNoteQuiz(BuildContext context, {required NoteRepository notes, 
   final id = await importNoteQuiz(quizzes, notes, row, revive: true);
   final titles = {for (final n in await notes.listNotes()) n.id: n.shownTitle};
   final provider = ai?.provider;
-  final QuizModel? model = provider == null || provider.state != ProviderState.ready ? null : (p, {maxTokens = 900, cancel}) => provider.complete(p, maxTokens: maxTokens, cancel: cancel);
+  final QuizModel? model = provider == null || provider.state != ProviderState.ready ? null : (p, {maxTokens = 900, cancel}) => AiService.completeWhole(provider, p, maxTokens: maxTokens, cancel: cancel);
   if (!context.mounted) return;
   if (id != null) {
     return pushQuizRunner(context, quizzes: quizzes, quizId: id, cards: cards, mastery: cards == null ? null : MasteryRepository(notes.database), noteTitles: titles, marker: quizMarker(model));

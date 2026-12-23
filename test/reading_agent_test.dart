@@ -11,7 +11,8 @@ import 'package:notes/extensions/extension_host.dart';
 class _Model extends ChangeNotifier implements TextModelProvider, ToolCalling, ContextSized {
   final List<Object> script;
   final bool nativeFails;
-  _Model(this.script, {this.nativeFails = false});
+  final Set<int> cutAt;
+  _Model(this.script, {this.nativeFails = false, this.cutAt = const {}});
 
   final prompts = <AiPrompt>[];
   final specs = <List<AiToolSpec>>[];
@@ -40,6 +41,7 @@ class _Model extends ChangeNotifier implements TextModelProvider, ToolCalling, C
   @override
   Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
     prompts.add(prompt);
+    if (cutAt.contains(asked)) cancel?.cutOff = true;
     return _next() as String;
   }
 
@@ -48,6 +50,7 @@ class _Model extends ChangeNotifier implements TextModelProvider, ToolCalling, C
     if (nativeFails) throw ToolsNotSupported('no tools here');
     prompts.add(prompt);
     specs.add(tools);
+    if (cutAt.contains(asked)) cancel?.cutOff = true;
     return _next() as AiToolReply;
   }
 }
@@ -71,7 +74,8 @@ class _TextOnly extends ChangeNotifier implements TextModelProvider, ContextSize
   @override
   Future<void> prepare() async {}
   @override
-  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) => inner.complete(prompt, maxTokens: maxTokens);
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) =>
+      inner.complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
 }
 
 AgentTool _tool(String name, Future<String> Function(Map<String, Object?> args) run, {List<String>? seen}) => AgentTool(
@@ -264,6 +268,42 @@ void main() {
       final out = await runReadingAgent(AiService(providers: [model]), api: api, system: 's', request: 'r', tools: [_tool('notes.read', (a) async => 'x', seen: seen)]);
       expect(out, 'Written.');
       expect(seen, hasLength(1));
+    });
+
+    test('automatically continues a cut-off final reply after native tool calls without orphaned tool turns', () async {
+      final model = _Model(
+        [
+          AiToolReply('', [const AiToolCall('c1', 'notes_read', {'id': 'n1'})]),
+          const AiToolReply('First half of'),
+          'the final answer.',
+        ],
+        cutAt: {1},
+      );
+      final out = await runReadingAgent(
+        AiService(providers: [model]),
+        api: api,
+        system: 's',
+        request: 'r',
+        tools: [_tool('notes.read', (a) async => 'body')],
+      );
+      expect(out, 'First half of the final answer.');
+      expect(model.prompts.last.history.every((t) => t.calls.isEmpty && t.resultOf == null), isTrue);
+      expect(model.prompts.last.user, contains('cut off'));
+    });
+
+    test('drops the trailing half-sentence if the continuation is also cut off', () async {
+      final model = _Model(
+        ['First sentence. Start of', 'second sent'],
+        cutAt: {0, 1},
+      );
+      final out = await runReadingAgent(
+        AiService(providers: [_TextOnly(model)]),
+        api: api,
+        system: 's',
+        request: 'r',
+        tools: [_tool('notes.read', (a) async => 'body')],
+      );
+      expect(out, 'First sentence.');
     });
   });
 }

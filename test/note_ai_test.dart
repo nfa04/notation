@@ -128,4 +128,54 @@ void main() {
     expect(parseSlides(carried!.content).title, 'Again');
     expect(carried.sourceHash, (await noteAi.saved(id, NoteAiKind.presentation))!.sourceHash);
   });
+
+  test('withoutLastPiece trims half-written endings cleanly across prose and structured formats', () {
+    expect(NoteAi.withoutLastPiece('She said "hello!" Then she lef'), 'She said "hello!"');
+    expect(NoteAi.withoutLastPiece('This is **done.** And this is ha'), 'This is **done.**');
+    expect(NoteAi.withoutLastPiece('これは完了です。これは途中'), 'これは完了です。');
+    expect(
+      NoteAi.withoutLastPiece('First paragraph.\n\nSecond paragraph first sentence. Half fin'),
+      'First paragraph.\n\nSecond paragraph first sentence.',
+    );
+    expect(NoteAi.withoutLastPiece('# Title\nComplete point.\n## Next Section'), '# Title\nComplete point.');
+    expect(
+      NoteAi.withoutLastPiece('Intro text.\n```dart\nvoid main() {'),
+      'Intro text.',
+    );
+    expect(
+      NoteAi.withoutLastPiece('Q: First?\nA: Yes.\n\nQ: Second?\nA: Partial'),
+      'Q: First?\nA: Yes.',
+    );
+    expect(
+      NoteAi.withoutLastPiece('Title A | Fact | Complete. | a\nTitle B | Method | Cut off'),
+      'Title A | Fact | Complete. | a',
+    );
+  });
+
+  test('makeFromSources retries when cut off and drops the unfinished end if still cut off', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    final id = await repo.createNote(title: 'Bio');
+    final note = (await repo.loadNote(id))!;
+    note.textBoxes[0] = [TextBoxWidgetModel(id: 'b', position: const Offset(10, 10), initialText: 'Cells are the basic unit of life.')];
+    await repo.saveNote(note);
+
+    final provider = _CutAnswering();
+    final noteAi = NoteAi(repo, AiService(providers: [provider]));
+    await noteAi.makeFromSources(NoteAiKind.summary, {id}, noteId: id);
+    expect(provider.limits, hasLength(2));
+    expect(provider.limits[1], provider.limits[0] * 2);
+    final made = await noteAi.madeFromSources(noteId: id);
+    expect(made.single.content, 'First sentence.');
+  });
+}
+
+class _CutAnswering extends _Answering {
+  _CutAnswering() : super('First sentence. Second sen');
+  final limits = <int>[];
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    limits.add(maxTokens);
+    cancel?.cutOff = true;
+    return answer;
+  }
 }

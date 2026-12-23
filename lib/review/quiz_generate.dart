@@ -50,7 +50,7 @@ Future<List<T>> _write<T>(QuizModel model, List<StudyFact> facts, int count, AiC
   if (batches.isEmpty) return out;
   final per = (count / batches.length).ceil().clamp(1, 12);
   // (the batches are asked for as many at a time as the person allowed for the service; their answers are put together in order)
-  final answers = await runParallel(batches, parallel, (b, _) => model(prompt(b, per), maxTokens: tokens * per + 150, cancel: cancel), cancel: cancel);
+  final answers = await runParallel(batches, parallel, (b, _) => model(prompt(b, per), maxTokens: tokens * per + 250, cancel: cancel), cancel: cancel);
   for (final (i, b) in batches.indexed) {
     final answer = answers[i];
     if (cancel.cancelled || out.length >= count) break;
@@ -64,7 +64,7 @@ Future<List<T>> _write<T>(QuizModel model, List<StudyFact> facts, int count, AiC
 
 /// Cards or written-answer questions the model made of [facts], each with the fact it cites.
 Future<List<CitedCard>> writeCited(QuizModel model, List<StudyFact> facts, int count, AiPrompt Function(List<StudyFact>, int) prompt, AiCancel cancel, {int budget = 6000, int parallel = 1}) =>
-    _write(model, facts, count, cancel, budget: budget, parallel: parallel, tokens: 140, prompt: prompt, read: parseCitedCards, same: (c) => c.card.front);
+    _write(model, facts, count, cancel, budget: budget, parallel: parallel, tokens: 180, prompt: prompt, read: parseCitedCards, same: (c) => c.card.front);
 
 Future<List<QuizItem>> _choices(QuizModel model, List<StudyFact> facts, int count, AiCancel cancel, int budget, int parallel) => _write(
       model,
@@ -73,7 +73,7 @@ Future<List<QuizItem>> _choices(QuizModel model, List<StudyFact> facts, int coun
       cancel,
       budget: budget,
       parallel: parallel,
-      tokens: 150,
+      tokens: 220,
       prompt: (b, per) => noteQuizPrompt(factList(b), per),
       read: (answer, b) => [
         for (final q in parseQuiz(answer))
