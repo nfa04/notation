@@ -676,15 +676,8 @@ class AssistantChat extends ChangeNotifier {
   List<AgentTool> _noteTools(List<AiImage> roundImages, ChatMessage answer) => [
         AgentTool(
           name: 'note.pages',
-          usage: 'note.pages {"from", "to"?} : the whole text of pages "from" to "to" (numbers from 1) of the note: written text, text boxes, handwriting and PDF text, each under its page.',
-          parameters: {
-            'type': 'object',
-            'properties': {
-              'from': {'type': 'integer', 'description': 'The first page, from 1.'},
-              'to': {'type': 'integer', 'description': 'The last page (the same as "from" by default).'},
-            },
-            'required': ['from'],
-          },
+          usage: 'note.pages {"from", "to"?} : $notePagesDoes',
+          parameters: notePagesArguments,
           describe: (args) => AgentAction(tr('Read pages of the note')),
           run: (api, args) async {
             int? number(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}'.trim());
@@ -701,12 +694,8 @@ class AssistantChat extends ChangeNotifier {
         ),
         AgentTool(
           name: 'note.find',
-          usage: 'note.find {"query"} : the passages of this note that fit "query" best (words or what they mean), each under its page.',
-          parameters: {
-            'type': 'object',
-            'properties': {'query': {'type': 'string', 'description': 'What to look for.'}},
-            'required': ['query'],
-          },
+          usage: 'note.find {"query"} : $noteFindDoes',
+          parameters: noteFindArguments,
           describe: (args) => AgentAction(tr('Look for "{text}" in the note', {'text': '${args['query'] ?? ''}'})),
           run: (api, args) async {
             final query = '${args['query'] ?? args.values.firstOrNull ?? ''}'.trim();
@@ -722,14 +711,8 @@ class AssistantChat extends ChangeNotifier {
         if (ai.canSeeImages && (pageImages != null || imageById != null))
           AgentTool(
             name: 'note.view',
-            usage: 'note.view {"page"?, "imageId"?} : visually inspect a page (1-based number) or a specific picture (by id from images.list) to see diagrams, figures, charts, or handwriting.',
-            parameters: {
-              'type': 'object',
-              'properties': {
-                'page': {'type': 'integer', 'description': '1-based page number to view.'},
-                'imageId': {'type': 'string', 'description': 'ID of a placed picture (from images.list) to view.'},
-              },
-            },
+            usage: 'note.view {"page"?, "imageId"?} : $noteViewDoes',
+            parameters: noteViewArguments,
             describe: (args) {
               final p = args['page'];
               return AgentAction(p != null ? tr('Look at page {n}', {'n': '$p'}) : tr('Look at picture'));
@@ -762,7 +745,7 @@ class AssistantChat extends ChangeNotifier {
   /// The tool that opens a group of [agentToolGroups]: what it answers is how to use the tools in it.
   AgentTool _moreTool(List<AgentTool> all, Set<String> open) => AgentTool(
         name: 'tools.more',
-        usage: 'tools.more {"group"} : ${AiText.changed('tool.tools.more') ?? 'makes the tools of a group usable and says how to use them.'} Groups: ${agentToolGroups.keys.join(', ')}.',
+        usage: 'tools.more {"group"} : ${AiTexts.moreToolsDoes.fill()} Groups: ${agentToolGroups.keys.join(', ')}.',
         parameters: {
           'type': 'object',
           'properties': {'group': {'type': 'string', 'enum': agentToolGroups.keys.toList()}},
@@ -1003,7 +986,7 @@ class AssistantChat extends ChangeNotifier {
     if (group != null) open?.add(group);
     // (asking the person the same thing twice is no use: the model is going round in circles)
     final key = jsonEncode([call.name, call.args]);
-    if (done.contains(key)) return '${call.name}: this was done already, do not do it again.';
+    if (done.contains(key)) return '${call.name}: ${AiTexts.repeatedTool.fill()}';
     final AgentAction action;
     try {
       action = tool.describe(call.args);

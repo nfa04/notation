@@ -164,7 +164,13 @@ abstract final class AiTexts {
   static const mcpQuiz = AiText('mcpQuiz', AiTextGroup.mcp, 'Ready-made request: quiz me', 'Quiz me on the note below. Ask one question at a time, wait for my answer, say whether it is right and what the note says, then ask the next. Start easy.');
   static const mcpRelated = AiText('mcpRelated', AiTextGroup.mcp, 'Ready-made request: related notes', 'Find other notes that are related to the note below. Use search_notes with its key terms and list_tags for its tags, then give the best matches with their ids and why they belong together. Do not change anything.');
 
-  static const all = <AiText>[coachLesson, coachLessonFormat, coachRetell, coachSimpler, coachExample, cardsFormat, factsFormat, factCardsFormat, factQuizFormat, gradeFormat, examFormat, pointsFormat, partsFormat, quizFormat, presentationFormat, tasksFormat, outlineFormat, mindMapFormat, translateFormat, translateLinesFormat, topicNamesFormat, reviewEndFormat, reviewMaterial, ideasFormat, paletteFormat, agentRole, agentRoleNative, agentCall, agentAnswer, documentSyntaxText, agentHowTo, agentView, agentRules, moreTools, askAllSearch, askAll, askNote, askCall, searchAdvice, notesRole, notesGiven, notesNotGiven, notesCall, notesRules, readingCall, readingNext, agentNext, lastRound, readOnlyTool, repeatedTool, turnFull, readInParts, continueAnswer, noPictures, aboutSpoken, aboutComplete, aboutTooLong, aboutPages, aboutPartial, aboutImages, aboutMentions, aboutGoesOn, aboutBackground, aboutRecording, condense, condensePart, rewrite, ruleWriter, createExtension, createExtensionRetry, extensionHelper, taskTitle, taskTitleExamples, mcpIntro, mcpSummarise, mcpQuiz, mcpRelated];
+  static const askNotePdf = AiText('askNotePdf', AiTextGroup.agent, 'Answering from one note: the PDF tools', 'pdf.read and pdf.search for the PDF');
+  static const askNoteView = AiText('askNoteView', AiTextGroup.agent, 'Answering from one note: looking at pictures', 'and note.view to visually inspect any page or picture (diagrams, figures, charts, or handwriting)');
+  static const moreToolsDoes = AiText('moreToolsDoes', AiTextGroup.agent, 'Assistant: the tool that opens more tools', 'makes the tools of a group usable and says how to use them.');
+  static const createExtensionAsk = AiText('createExtensionAsk', AiTextGroup.other, 'Create with AI: the request', 'Make this: {request}', helper: '{request} is what you asked for', needed: ['request']);
+  static const createExtensionChange = AiText('createExtensionChange', AiTextGroup.other, 'Create with AI: asking for a change', 'Change it like this and answer again in full, in the same format: {change}', helper: '{change} is the change you asked for', needed: ['change']);
+
+  static const all = <AiText>[askNotePdf, askNoteView, moreToolsDoes, createExtensionAsk, createExtensionChange, coachLesson, coachLessonFormat, coachRetell, coachSimpler, coachExample, cardsFormat, factsFormat, factCardsFormat, factQuizFormat, gradeFormat, examFormat, pointsFormat, partsFormat, quizFormat, presentationFormat, tasksFormat, outlineFormat, mindMapFormat, translateFormat, translateLinesFormat, topicNamesFormat, reviewEndFormat, reviewMaterial, ideasFormat, paletteFormat, agentRole, agentRoleNative, agentCall, agentAnswer, documentSyntaxText, agentHowTo, agentView, agentRules, moreTools, askAllSearch, askAll, askNote, askCall, searchAdvice, notesRole, notesGiven, notesNotGiven, notesCall, notesRules, readingCall, readingNext, agentNext, lastRound, readOnlyTool, repeatedTool, turnFull, readInParts, continueAnswer, noPictures, aboutSpoken, aboutComplete, aboutTooLong, aboutPages, aboutPartial, aboutImages, aboutMentions, aboutGoesOn, aboutBackground, aboutRecording, condense, condensePart, rewrite, ruleWriter, createExtension, createExtensionRetry, extensionHelper, taskTitle, taskTitleExamples, mcpIntro, mcpSummarise, mcpQuiz, mcpRelated];
 }
 
 /// An entry for a tool and one for each of its arguments that is described.
@@ -178,7 +184,9 @@ List<AiText> _ofTool(String id, AiTextGroup group, String name, String descripti
 /// The descriptions of the assistant's tools and of their groups, as entries of the settings.
 List<AiText> agentToolTexts() => [
       for (final g in agentToolGroups.entries) AiText('group.${g.key}', AiTextGroup.tools, g.key, g.value.$1),
-      const AiText('tool.tools.more', AiTextGroup.tools, 'tools.more', 'makes the tools of a group usable and says how to use them.'),
+      ..._ofTool('tool.note.pages', AiTextGroup.tools, 'note.pages', notePagesDoes, notePagesArguments),
+      ..._ofTool('tool.note.find', AiTextGroup.tools, 'note.find', noteFindDoes, noteFindArguments),
+      ..._ofTool('tool.note.view', AiTextGroup.tools, 'note.view', noteViewDoes, noteViewArguments),
       for (final t in agentTools)
         ..._ofTool('tool.${t.name}', AiTextGroup.tools, t.name, t.standardUsage.substring(t.standardUsage.indexOf(' : ') + 3), t.parameters),
     ];
@@ -187,3 +195,28 @@ List<AiText> agentToolTexts() => [
 List<AiText> mcpToolTexts = const [];
 
 void listMcpTools(List<McpTool> tools) => mcpToolTexts = [for (final t in tools) ..._ofTool('mcp.${t.name}', AiTextGroup.mcp, t.name, t.description, t.inputSchema)];
+
+/// What the model is told about the tools that read the open note (made by the assistant, see AssistantChat).
+const notePagesDoes = 'the whole text of pages "from" to "to" (numbers from 1) of the note: written text, text boxes, handwriting and PDF text, each under its page.';
+const notePagesArguments = <String, Object?>{
+  'type': 'object',
+  'properties': {
+    'from': {'type': 'integer', 'description': 'The first page, from 1.'},
+    'to': {'type': 'integer', 'description': 'The last page (the same as "from" by default).'},
+  },
+  'required': ['from'],
+};
+const noteFindDoes = 'the passages of this note that fit "query" best (words or what they mean), each under its page.';
+const noteFindArguments = <String, Object?>{
+  'type': 'object',
+  'properties': {'query': {'type': 'string', 'description': 'What to look for.'}},
+  'required': ['query'],
+};
+const noteViewDoes = 'visually inspect a page (1-based number) or a specific picture (by id from images.list) to see diagrams, figures, charts, or handwriting.';
+const noteViewArguments = <String, Object?>{
+  'type': 'object',
+  'properties': {
+    'page': {'type': 'integer', 'description': '1-based page number to view.'},
+    'imageId': {'type': 'string', 'description': 'ID of a placed picture (from images.list) to view.'},
+  },
+};

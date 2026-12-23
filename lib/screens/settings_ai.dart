@@ -159,7 +159,7 @@ class _AiSettingsState extends State<_AiSettings> {
                   if (group == AiTextGroup.mcp)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: Text('A connected agent sees a change the next time it connects, the instructions after a restart of the app.',
+                      child: Text('A connected agent sees a change the next time it connects.',
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                     ),
                   for (final text in texts) _InstructionEditor(key: ValueKey('ai-text-${text.id}'), ai: ai, instruction: text),
@@ -172,7 +172,7 @@ class _AiSettingsState extends State<_AiSettings> {
   }
 
   List<AiText> _textsOf(AiTextGroup group) => [
-        ...AiTexts.all.where((t) => t.group == group),
+        if (group != AiTextGroup.mcp || mcpSupported) ...AiTexts.all.where((t) => t.group == group),
         if (group == AiTextGroup.tools) ...agentToolTexts(),
         if (group == AiTextGroup.mcp) ...mcpToolTexts,
       ];

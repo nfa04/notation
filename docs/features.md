@@ -571,7 +571,7 @@ passages it is given, the descriptions of its tools, and the instructions for ag
 back to the standard wording. Changing the form of an answer can stop the app from understanding it (a quiz that does not parse, say); taking
 it back undoes that. Not listed, because they are not instructions: your own text and notes, the date and page numbers, what a tool answers, the
 markers the handwriting and formula models were trained on, and the connection test. Kept in `lib/ai/ai_texts.dart` and `lib/ai/ai_prompt.dart`
-(a test fails when an instruction is written anywhere else). These wordings stay on the device they were changed on.
+(a test fails when a system prompt or an answer form is written straight into the code). These wordings stay on the device they were changed on.
 
 ## Extensions
 

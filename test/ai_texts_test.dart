@@ -35,6 +35,17 @@ void main() {
     }
   });
 
+  test('every instruction of the list is one the app really reads', () {
+    final used = StringBuffer();
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart') && !f.path.endsWith('ai_texts.dart'))) {
+      used.write(file.readAsStringSync());
+    }
+    // (the names in the list are the ids)
+    for (final t in AiTexts.all) {
+      expect(used.toString(), matches(RegExp('AiTexts\\.${t.id}\\b')), reason: t.id);
+    }
+  });
+
   test('a wording of the person is used, with its places filled; an empty one goes back to the standard', () {
     AiText.change('rulesX', 'ignored');
     AiText.change(AiTexts.cardsFormat.id, 'Cards, my way.');
@@ -55,7 +66,7 @@ void main() {
     AiText.change(AiTexts.coachSimpler.id, 'Smaller words.');
     final lesson = lessonPrompt(pageText: 'Heaps', page: 0);
     expect(lesson.system, startsWith('Teach like a pirate.\n'));
-    expect(lesson.system, contains('one to 3 such lines'));
+    expect(lesson.system, contains('one to 4 such lines'));
     expect(retellPrompt(CoachRetelling.simpler, pageText: 'Heaps', explanation: 'x').user, endsWith('Smaller words.'));
 
     AiText.change(AiTexts.agentRules.id, 'Rules: be kind.');

@@ -310,7 +310,7 @@ class McpProtocol {
           'protocolVersion': chosen,
           'capabilities': _capabilities,
           'serverInfo': {'name': name, 'version': version},
-          if (instructions.isNotEmpty) 'instructions': instructions,
+          if (instructions.isNotEmpty) 'instructions': AiText.changed(AiTexts.mcpIntro.id) ?? instructions,
         }), 200, {if (_sessions.containsKey(session)) 'Mcp-Session-Id': session});
       case 'ping':
         return McpReply(result({}));
@@ -321,7 +321,7 @@ class McpProtocol {
           '_meta': {
             _serverInfoKey: {'name': name, 'version': version},
           },
-          if (instructions.isNotEmpty) 'instructions': instructions,
+          if (instructions.isNotEmpty) 'instructions': AiText.changed(AiTexts.mcpIntro.id) ?? instructions,
         }, cacheable: true));
       case 'tools/list':
         return McpReply(result({

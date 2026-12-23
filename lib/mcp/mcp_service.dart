@@ -42,7 +42,7 @@ class McpService extends ChangeNotifier {
     tools: () => notes.tools,
     canChange: () => _canChange,
     resources: notes,
-    instructions: AiTexts.mcpIntro.text,
+    instructions: AiTexts.mcpIntro.standard,
     onChanged: _changed,
     allowDeletions: () => _allowDeletions,
   );

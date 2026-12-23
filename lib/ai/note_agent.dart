@@ -1226,8 +1226,8 @@ String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = fal
         AiTexts.askAll.fill({'advice': AiTexts.searchAdvice.fill()})
       else
         AiTexts.askNote.fill({
-          'pdf': textTools == null || textTools.any((t) => t.name == 'pdf.read') ? ', pdf.read and pdf.search for the PDF' : '',
-          'view': canViewImages ? ', and note.view to visually inspect any page or picture (diagrams, figures, charts, or handwriting)' : '',
+          'pdf': textTools == null || textTools.any((t) => t.name == 'pdf.read') ? ', ${AiTexts.askNotePdf.fill()}' : '',
+          'view': canViewImages ? ', ${AiTexts.askNoteView.fill()}' : '',
         }),
       if (textTools != null)
         '${AiTexts.askCall.fill({'example': allNotes ? '{"name":"notes.search","args":{"query":"exam"}}' : '{"name":"note.pages","args":{"from":3}}'})}'

@@ -40,7 +40,7 @@ Future<String> runReadingAgent(
     final tool = usable.where((t) => t.name == c.name).firstOrNull;
     if (tool == null) return 'Error: there is no tool "${c.name}". There are: ${usable.map((t) => t.name).join(', ')}.';
     final key = jsonEncode([c.name, c.args]);
-    if (!done.add(key)) return '${c.name}: this was done already, do not do it again.';
+    if (!done.add(key)) return '${c.name}: ${AiTexts.repeatedTool.fill()}';
     try {
       onStep?.call(tool.describe(c.args).summary);
       final result = await tool.run(api, c.args);
