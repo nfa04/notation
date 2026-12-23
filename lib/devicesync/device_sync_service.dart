@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../history/note_history.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -145,6 +146,7 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     required SyncProfile profile,
     required this.serverOf,
     Stream<String>? changes,
+    this.history,
     RoomOpener? openRoom,
     LinkerFactory? makeLinker,
     List<Map<String, Object>> Function()? iceServers,
@@ -179,8 +181,13 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     _changesSub = changes?.listen((id) {
       if (!_library.isApplying(id)) run.localChanged();
     });
+    _historySub = history?.edits.listen((_) => run.localChanged());
   }
-  StreamSubscription<String>? _changesSub;
+  StreamSubscription<String>? _changesSub, _historySub;
+
+  /// The histories of the notes, which go to the person's own devices with them.
+  @override
+  final NoteHistory? history;
 
   // ---- what is known
 
@@ -741,6 +748,7 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     }
     _hosts.clear();
     _changesSub?.cancel();
+    _historySub?.cancel();
     unawaited(rooms.close());
     super.dispose();
   }

@@ -1078,7 +1078,7 @@ A version with other PDF pages than the note cannot be put into it.
 - **Set changes aside** (a stash) keeps what changed since the last version you saved, puts the note back to that version, and offers
   the changes again when you want them.
 
-History stays on this device: it does not sync, is not in backups, and is not sent when a note is shared.
+History goes with your notes when your own devices sync directly with each other: versions, branches, tags and set-aside changes, and which branch a note is on. Where two devices went on separately, the other's line is added as a branch named after it; nothing is replaced. It does not yet go through a cloud folder, is not in backups, and is never sent when a note is shared with someone else. The history of a locked note never leaves the device.
 
 ## The trash, previews and PDF notes
 

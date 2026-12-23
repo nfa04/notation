@@ -81,19 +81,74 @@ extension HistoryExchange on NoteHistory {
     return rows.isNotEmpty && rows.single['lock_mode'] == 0;
   }
 
+  /// For every note whose history may leave this device, a checksum of what is held of it ('' for none): two devices with the same
+  /// one have nothing to say to each other about that note.
+  Future<Map<String, String>> historyDigests() async {
+    final notes = await _db.query('notes', columns: ['id'], where: 'lock_mode = 0');
+    final kept = {for (final r in await _db.rawQuery('SELECT DISTINCT note_id FROM note_versions')) r['note_id']};
+    final out = <String, String>{};
+    for (final n in notes) {
+      final id = n['id'] as String;
+      final state = kept.contains(id) ? await historyState(id) : null;
+      if (state == null) {
+        out[id] = '';
+        continue;
+      }
+      // (what is the same on two devices that agree: not the order things came in, nor the clocks of the branches)
+      List<String> sorted(Iterable<List<Object?>> rows) => [for (final r in rows) jsonEncode(r)]..sort();
+      out[id] = sha256.convert(utf8.encode(jsonEncode([
+        [...state.commits]..sort(),
+        sorted([for (final b in state.branches) [b['name'], b['head'], b['deleted'] ?? 0]]),
+        sorted([for (final r in state.refs) [r['kind'], r['name'], r['kind'] == 'gone' ? null : r['target'], r['deleted'] ?? 0]]),
+        sorted([for (final k in state.kept) [k['commit'], k['label']]]),
+        state.active,
+      ]))).toString();
+    }
+    return out;
+  }
+
+  /// The checksums of the pictures and PDFs held for the versions of [noteId], so that they are not sent again.
+  Future<List<String>> blobsOf(String noteId) async => {
+        for (final r in await _db.query('note_versions', columns: ['blobs'], where: 'note_id = ?', whereArgs: [noteId]))
+          for (final sum in (r['blobs'] as String? ?? '').split(','))
+            if (sum.isNotEmpty) sum,
+      }.toList();
+
+  /// [versions] (rows with `commit_hash` and `parents`) with every one after those it was made from, else in the order given: the
+  /// clocks of two devices need not agree.
+  static List<String> _parentsFirst(List<Map<String, Object?>> versions) {
+    final parents = {for (final r in versions) r['commit_hash'] as String: [for (final p in (r['parents'] as String? ?? '').split(',')) if (p.isNotEmpty) p]};
+    final out = <String>[];
+    final done = <String>{};
+    for (final first in parents.keys) {
+      final todo = [first];
+      while (todo.isNotEmpty) {
+        final c = todo.last;
+        final open = done.contains(c) ? const <String>[] : [for (final p in parents[c]!) if (parents.containsKey(p) && !done.contains(p)) p];
+        if (open.isNotEmpty) {
+          todo.addAll(open);
+          continue;
+        }
+        todo.removeLast();
+        if (done.add(c)) out.add(c);
+      }
+    }
+    return out;
+  }
+
   /// What is held of [noteId]; null when its history does not leave this device.
   Future<HistoryState?> historyState(String noteId) async {
     if (!await mayLeaveDevice(noteId)) return null;
     await _oneAtATime(_fillCommits);
     final versions = await _db.query('note_versions',
-        columns: ['id', 'commit_hash', 'manual', 'label', 'hlc'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId], orderBy: 'created_at, rowid');
+        columns: ['id', 'commit_hash', 'parents', 'manual', 'label', 'hlc'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId], orderBy: 'created_at, rowid');
     final names = {for (final r in versions) r['id'] as String: r['commit_hash'] as String};
     final branches = await _db.query('note_branches', where: 'note_id = ?', whereArgs: [noteId]);
     final refs = await _db.query('note_refs', where: "note_id = ? AND kind <> 'pruned'", whereArgs: [noteId]);
     final main = branches.any((b) => b['name'] == NoteHistory.mainBranch) ? null : await head(noteId, NoteHistory.mainBranch);
     return HistoryState(
       active: await activeBranch(noteId),
-      commits: [for (final r in versions) r['commit_hash'] as String],
+      commits: HistoryExchange._parentsFirst(versions),
       branches: [
         for (final b in branches)
           {

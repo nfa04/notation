@@ -1,4 +1,5 @@
 
+import '../history/note_history.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/settings_repository.dart';
@@ -36,6 +37,10 @@ abstract class SyncHub {
   SettingsRepository get settings;
   SyncKeyStore get keys;
   SyncLibrary get library;
+
+  /// The histories of the notes (null: none are kept or synced).
+  NoteHistory? get history;
+
   SyncProfile get profile;
   DeviceBook get book;
   String? Function() get serverOf;

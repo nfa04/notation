@@ -451,6 +451,7 @@ Future<void> _start() async {
     serverOf: () => collab.server,
     iceServers: () => ice.servers,
     changes: repository.changes,
+    history: history,
     accounts: AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive, googledrive: googledrive),
     onSettingsChanged: () {
       // what a sync changed is read again where it is held in memory

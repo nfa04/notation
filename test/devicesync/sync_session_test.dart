@@ -518,6 +518,81 @@ void main() {
     expect(outcome.end, SyncEnd.refused);
     expect(a.book.find(mallory.id), isNull);
   });
+
+  group('histories', () {
+    Future<void> know() async {
+      for (final d in [a, b]) {
+        for (final o in [a, b]) {
+          await d.book.add(PairedDevice(id: o.identity.id, name: o.name, publicKey: o.identity.publicKey, addedAt: 1));
+        }
+      }
+    }
+
+    Future<void> sync() async {
+      final (ra, rb) = await meet(a, b);
+      expect(ra.ok && rb.ok, isTrue, reason: '${ra.problem} ${rb.problem}');
+    }
+
+    Future<Set<String>> commits(Device d, String id) async => {for (final v in await d.history!.list(id)) v.commit!};
+    Future<String?> head(Device d, String id) async => (await d.history!.head(id, await d.history!.activeBranch(id)))?.commit;
+
+    test('the history of a note comes to the other device with it, and after changes on either side both hold the same', () async {
+      a.withHistory();
+      b.withHistory();
+      await know();
+      final id = await a.note('With a past', 'one');
+      await a.history!.snapshot(id);
+      await a.edit(id, 'two');
+      final second = (await a.history!.snapshot(id))!;
+      await a.history!.addTag(second, 'handed in');
+      await sync();
+      expect(await b.text(id), 'two');
+      expect(await commits(b, id), await commits(a, id));
+      expect(await head(b, id), await head(a, id));
+      expect((await b.history!.tags(id)).values.expand((t) => t), ['handed in']);
+
+      await b.edit(id, 'two, and more');
+      await b.history!.snapshot(id);
+      await sync();
+      await sync();
+      expect(await a.text(id), 'two, and more');
+      expect(await head(a, id), await head(b, id));
+      expect(await commits(a, id), await commits(b, id));
+      expect((await a.history!.branches(id)).map((x) => x.name), ['main']);
+    });
+
+    test('a branch and the switch to it travel; a locked note takes no history with it', () async {
+      a.withHistory();
+      b.withHistory();
+      await know();
+      final id = await a.note('Branching', 'main text');
+      await a.history!.snapshot(id);
+      await sync();
+      await a.history!.createBranch(id, 'idea');
+      await a.edit(id, 'an idea');
+      await a.history!.snapshot(id);
+      await sync();
+      expect(await b.history!.activeBranch(id), 'idea');
+      expect(await b.text(id), 'an idea');
+      expect(await head(b, id), await head(a, id));
+
+      final secret = await a.note('Secret', 'hidden');
+      await a.history!.snapshot(secret);
+      await a.db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [secret]);
+      await sync();
+      expect(await b.history!.list(secret), isEmpty);
+    });
+
+    test('a device that keeps no histories syncs as before, and is sent none', () async {
+      a.withHistory();
+      await know();
+      final id = await a.note('One sided', 'text');
+      await a.history!.snapshot(id);
+      await sync();
+      expect(await b.text(id), 'text');
+      expect(await b.db.query('note_versions'), isEmpty);
+    });
+  });
 }
 
 /// A link that counts the bytes sent over it.

@@ -1181,6 +1181,7 @@ const italianTexts = <String, String>{
   'the written document': 'il documento scritto',
   'filled-in form fields': 'i campi modulo compilati',
   'Merged changes': 'Modifiche unite',
+  'Bringing the histories together...': 'Unione delle cronologie…',
   'A picture or PDF of this note is missing on this device. Wait for it, or remove it from the note, first.': 'Un’immagine o un PDF di questa nota manca su questo dispositivo. Aspetta che arrivi o prima rimuovilo dalla nota.',
   'The note could not be saved. It is tried again; nothing was recorded in the history.': 'Impossibile salvare la nota. Si riprova; nella cronologia non è stato registrato nulla.',
   'A file of this version is missing, so it cannot be used. Nothing was changed.': 'Manca un file di questa versione, quindi non si può usare. Non è stato cambiato nulla.',

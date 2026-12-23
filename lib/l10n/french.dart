@@ -1181,6 +1181,7 @@ const frenchTexts = <String, String>{
   'the written document': 'le document écrit',
   'filled-in form fields': 'les champs de formulaire remplis',
   'Merged changes': 'Modifications fusionnées',
+  'Bringing the histories together...': 'Réunion des historiques…',
   'A picture or PDF of this note is missing on this device. Wait for it, or remove it from the note, first.': 'Une image ou un PDF de cette note manque sur cet appareil. Attendez qu\'il arrive, ou retirez-le d\'abord de la note.',
   'The note could not be saved. It is tried again; nothing was recorded in the history.': 'La note n\'a pas pu être enregistrée. Un nouvel essai aura lieu ; rien n\'a été inscrit dans l\'historique.',
   'A file of this version is missing, so it cannot be used. Nothing was changed.': 'Un fichier de cette version manque, elle ne peut donc pas être utilisée. Rien n\'a été modifié.',

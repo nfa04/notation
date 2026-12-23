@@ -65,7 +65,7 @@ Only when you use the feature in question. Each of these receives at least your 
 
 | Feature | What is sent, and to whom |
 | --- | --- |
-| Live collaboration and device sync (direct connection) | To find a route between devices, the app asks **Cloudflare's STUN server** (`stun.cloudflare.com`) for the address the internet sees. Cloudflare receives your IP address. The notes themselves travel end-to-end encrypted, directly from device to device. |
+| Live collaboration and device sync (direct connection) | To find a route between devices, the app asks **Cloudflare's STUN server** (`stun.cloudflare.com`) for the address the internet sees. Cloudflare receives your IP address. The notes themselves travel end-to-end encrypted, directly from device to device. Device sync between your own devices also carries the version history of your notes, which includes text and pictures you have since removed. It is never sent when you share a note with someone else, and locked notes have none sent. |
 | Models, dictionaries | A download from Hugging Face, GitHub or LibreOffice's dictionary repository, when you switch the feature on. Nothing is sent but what any download sends (your IP address). |
 | Example extensions | When you open the list of example extensions, it and the extensions you choose are downloaded from **GitHub** (`raw.githubusercontent.com`). GitHub receives your IP address. |
 | Extensions you install | An extension can only reach the websites you allow when you install it (the permission screen names them). Those websites receive what the extension sends them and your IP address. |

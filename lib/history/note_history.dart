@@ -336,6 +336,31 @@ class NoteHistory extends ChangeNotifier {
 
   void _changed() => notifyListeners();
 
+  final _edits = StreamController<String>.broadcast();
+
+  /// The notes whose history the person changed (a branch, a tag, a name, a removal): for the sync, which saves of notes do not tell.
+  Stream<String> get edits => _edits.stream;
+
+  void _edited(String noteId) {
+    if (!_edits.isClosed) _edits.add(noteId);
+    notifyListeners();
+  }
+
+  /// Makes now the versions that are waiting for their moment.
+  Future<void> flush() async {
+    for (final noteId in [..._pending.keys]) {
+      _pending.remove(noteId)?.cancel();
+      try {
+        await snapshot(noteId);
+      } catch (e) {
+        debugPrint('[history] could not make a version: $e');
+      }
+    }
+  }
+
+  /// Thins out what takes more room than is allowed.
+  Future<void> trim() => _oneAtATime(_enforceBudget);
+
   Future<T> _oneAtATime<T>(Future<T> Function() job) {
     final run = _turn.then((_) => job());
     _turn = run.then<void>((_) {}, onError: (Object _) {});
@@ -366,6 +391,7 @@ class NoteHistory extends ChangeNotifier {
   @override
   void dispose() {
     _saves?.cancel();
+    unawaited(_edits.close());
     for (final t in _pending.values) {
       t.cancel();
     }
@@ -528,7 +554,7 @@ class NoteHistory extends ChangeNotifier {
         if (from != null) _held.remove(from.id);
       }
     });
-    notifyListeners();
+    _edited(noteId);
     return NoteBranch(clean, base.id, created, true);
   }
 
@@ -546,7 +572,7 @@ class NoteHistory extends ChangeNotifier {
       if (there != null) await _checkPdfPages(noteId, there);
       await _activate(noteId, name);
     });
-    notifyListeners();
+    _edited(noteId);
     return head(noteId, name);
   }
 
@@ -594,7 +620,7 @@ class NoteHistory extends ChangeNotifier {
       await _remove([for (final v in versions) if (!reached.contains(v.id)) v]);
       await _collect();
     });
-    notifyListeners();
+    _edited(noteId);
   }
 
   Future<int?> _clockOf(String table, String where, List<Object?> args) async {
@@ -753,12 +779,12 @@ class NoteHistory extends ChangeNotifier {
   /// Names [version] [name]. A tag stays where it is put; the version it names is not thinned out.
   Future<void> addTag(NoteVersion version, String name) async {
     await _addRef(version.noteId, 'tag', name, version.id);
-    notifyListeners();
+    _edited(version.noteId);
   }
 
   Future<void> removeTag(String noteId, String name) async {
     await _markDeleted('note_refs', "note_id = ? AND kind = 'tag' AND name = ?", [noteId, name]);
-    notifyListeners();
+    _edited(noteId);
   }
 
   /// [name] as it is stored, if it can be given to a new [kind] of [noteId].
@@ -813,7 +839,7 @@ class NoteHistory extends ChangeNotifier {
     if (version != null) {
       await delete(version);
     } else {
-      notifyListeners();
+      _edited(noteId);
     }
   }
 
@@ -826,7 +852,7 @@ class NoteHistory extends ChangeNotifier {
       await _remove([for (final v in now) if (v != null && !v.manual && !needed.contains(v.id)) v]);
       await _collect();
     });
-    notifyListeners();
+    _edited(noteId);
   }
 
   /// What a note is, as one short text: two notes with the same content have the same one.
@@ -1180,7 +1206,7 @@ class NoteHistory extends ChangeNotifier {
   Future<void> keep(NoteVersion version, String label) async {
     final hlc = Hlc.tick(await _clockOf('note_versions', 'id = ?', [version.id]));
     await _db.update('note_versions', {'manual': 1, 'label': label, 'hlc': hlc}, where: 'id = ?', whereArgs: [version.id]);
-    notifyListeners();
+    _edited(version.noteId);
   }
 
   /// Gives a version the person kept another name.
@@ -1192,7 +1218,7 @@ class NoteHistory extends ChangeNotifier {
       await _remove([version]);
       await _collect();
     });
-    notifyListeners();
+    _edited(version.noteId);
   }
 
   /// The most versions the app keeps of a note.
