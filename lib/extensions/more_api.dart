@@ -1,5 +1,6 @@
 import '../ai/ai_prompt.dart';
 import '../ai/ai_service.dart';
+import '../ai/provenance.dart';
 import '../citations/citation_repository.dart';
 import '../citations/source.dart';
 import '../data/card_repository.dart';
@@ -122,18 +123,33 @@ mixin MoreApi on ExtensionApi {
     return ai.generate(AiPrompt(system: 'You answer for a small program that was written for the person. Answer briefly and only with what was asked.', user: prompt), maxTokens: maxTokens);
   }
 
+  /// Called before the text of the open note is looked at as it is kept, so that what was typed a moment ago is there.
+  Future<void> moreSave() async {}
+
+  /// The note [id] (null: the open one) of which readings, origins or cited places may be told; fails for a locked one.
+  Future<(NoteRepository, String)> _provenanceOf(String? id) async {
+    final repo = moreNotes ?? (throw ExtensionError('Notes cannot be looked at here.'));
+    final note = _idOrOpen(id);
+    if (!await provenanceReadable(repo, note)) throw ExtensionError('There is no such note, or it is locked.');
+    if (note == moreNoteId) await moreSave();
+    return (repo, note);
+  }
+
   @override
   Future<List<Map<String, Object?>>> inkReadings({int? page}) async {
-    final repo = moreNotes ?? (throw ExtensionError('Handwriting cannot be looked at here.'));
-    final id = _idOrOpen(null);
-    final text = repo.text;
-    final formulas = await text.inkFormulas(id);
-    final reads = await text.inkReads(id);
-    return [
-      for (final f in formulas)
-        if (page == null || f.page + 1 == page) {'page': f.page + 1, 'top': f.top, 'left': f.left, 'latex': f.latex},
-      for (final r in reads)
-        if (r.place != null && (r.text ?? '').isNotEmpty && (page == null || r.place!.page + 1 == page)) {'page': r.place!.page + 1, 'top': r.place!.top, 'left': r.place!.left, 'text': r.text},
-    ];
+    final (repo, id) = await _provenanceOf(null);
+    return noteReadings(repo, id, page: page);
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> textOrigins(String? id) async {
+    final (repo, note) = await _provenanceOf(id);
+    return noteOrigins(repo, note);
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> citedPlaces(String? id) async {
+    final (repo, note) = await _provenanceOf(id);
+    return noteCitedPlaces(repo, note);
   }
 }

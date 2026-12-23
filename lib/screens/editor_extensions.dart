@@ -231,6 +231,8 @@ class _EditorExtensionApi extends SharedExtensionApi with LibraryApi, NotesReadA
   AiService? get moreAi => _editor.widget.ai;
   @override
   String? get moreNoteId => _editor.widget.noteId;
+  @override
+  Future<void> moreSave() => _editor._saveNow();
 
   @override
   Future<Object?> askPerson(String kind, Map<String, Object?> args) async {
@@ -314,6 +316,8 @@ class _EditorCommandApi extends _EditorAgentApi with MoreApi {
   AiService? get moreAi => _editor.widget.ai;
   @override
   String? get moreNoteId => _editor.widget.noteId;
+  @override
+  Future<void> moreSave() => _editor._saveNow();
 
   @override
   Future<Object?> askPerson(String kind, Map<String, Object?> args) async => _editor.mounted ? askPersonDialog(_editor.context, _name, kind, args) : null;

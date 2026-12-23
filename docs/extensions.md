@@ -107,7 +107,7 @@ error the script can catch (`This extension did not ask for the permission "…"
 | *(none)* | work on the text it is given, show a message, keep a little data of its own | `ctx`, `notation.ui.message`, `notation.storage.*` |
 | `note.read` | read the text and the title of the note it is used on, how it is formatted, which pages it has and what is on them | `notation.note.get`, `notation.note.inspect`, `notation.pdf.read`, `notation.pdf.search`, `notation.pages.list`, `notation.textBoxes.list`, `notation.images.list`, `notation.ink.read`, `notation.ink.strokes` |
 | `note.write` | insert text into the note, replace the selection or other text, format text, set the title, and place, move and delete text boxes and pictures | `notation.note.insertText`, `notation.note.setTitle`, `notation.selection.replace`, `notation.note.replaceText`, `notation.note.format`, `notation.note.resolveChanges`, `notation.textBoxes.add`, `notation.textBoxes.move`, `notation.textBoxes.delete`, `notation.images.move`, `notation.images.delete` |
-| `notes.readAll` | search, list and read **all** of the person's notes, not only the one it is used on, and see the folders | `notation.notes.search`, `notation.notes.read`, `notation.notes.list`, `notation.folders.list` |
+| `notes.readAll` | search, list and read **all** of the person's notes, not only the one it is used on, and see the folders, and where the text of a note came from and what was made from it | `notation.notes.search`, `notation.notes.read`, `notation.notes.list`, `notation.folders.list`, `notation.notes.origins`, `notation.notes.citedPlaces` |
 | `notes.manage` | create notes and folders, rename folders, and file notes in folders and give them tags | `notation.notes.create`, `notation.note.addTags`, `notation.note.moveToFolder`, `notation.notes.move`, `notation.notes.tag`, `notation.notes.favorite`, `notation.folders.create`, `notation.folders.rename`, `notation.citations.add` |
 | `notes.delete` | put notes in the trash and bring them back (nothing is deleted for good) | `notation.notes.trash`, `notation.notes.restore` |
 | `pages.edit` | add, delete and move the pages of the note it is used on, and set up their paper | `notation.pages.add`, `notation.pages.delete`, `notation.pages.move`, `notation.pages.setup` |
@@ -549,7 +549,13 @@ shows as a one-line message in place of the drawing.
   `{ url, site, title, text }` and may add to the new note.
 - More to read: `notation.notes.links(id?)` and `notation.notes.backlinks(id?)`, `notation.notes.byTag(tag)`, `notation.tags.list()`,
   `notation.cards.list()` and `notation.cards.due()`, `notation.citations.search(query)` and `notation.citations.add(entry)`,
-  `notation.ink.read({ page })` (what the handwriting reader has already read, never runs it) and `notation.ink.strokes({ page, box })` (`box` is `{ left, top, right, bottom }`: only the lines that touch it).
+  `notation.ink.read({ page })` (what the handwriting reader has already read, never runs it; `corrected: true` marks what the person said it says) and `notation.ink.strokes({ page, box })` (`box` is `{ left, top, right, bottom }`: only the lines that touch it).
+- Read only, for the open note or the note with that `id` (`notes.readAll`); nothing comes from a locked note:
+  - `notation.notes.origins(id?)`: the stretches of the written document and text boxes that the assistant or a program wrote,
+    `{ in, page, id?, text, from, at, model?, sources }` (`from` is `answer`, `made`, `agent` or `mcp`). Each source is
+    `{ n, noteId, title, page?, recording?, ms?, handwriting? }`, or `{ n, named: false }` for a locked, shared or deleted note.
+  - `notation.notes.citedPlaces(id?)`: what was made from places of the note, `{ kind, keptWith?, page?, handwriting?, recording?, ms? }`
+    (`kind` is `ai`, `card`, `quiz` or `course`); no words of what was made.
 - `notation.ai.complete(prompt, { maxTokens })` (`ai.use`) asks the AI the person chose; at most 5 calls for each run.
 
 ## Tools for the assistant

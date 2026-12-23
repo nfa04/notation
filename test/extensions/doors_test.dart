@@ -40,6 +40,10 @@ class _Api extends InteractiveApi {
   @override
   Future<List<Map<String, Object?>>> noteBacklinks(String? id) async => [{'id': 'b', 'title': 'Back'}];
   @override
+  Future<List<Map<String, Object?>>> textOrigins(String? id) async => [{'text': 'made', 'id': id}];
+  @override
+  Future<List<Map<String, Object?>>> citedPlaces(String? id) async => [{'kind': 'card', 'id': id}];
+  @override
   Future<String> aiComplete(String prompt, {int maxTokens = 400}) async => 'ai:$prompt:$maxTokens';
   @override
   Future<List<Map<String, Object?>>> inkReadings({int? page}) async => [{'page': page, 'text': 'hi'}];
@@ -248,6 +252,11 @@ void main() {
           (await runtime("notation.command('c', async () => JSON.stringify(await notation.notes.backlinks()));", {ExtensionPermission.notesReadAll}, api).run('command', 'c', {})).value,
           '[{"id":"b","title":"Back"}]');
       expect((await runtime("notation.command('c', async () => { try { await notation.notes.backlinks(); } catch (e) { return e.message; } });", {}, api).run('command', 'c', {})).value, contains('notes.readAll'));
+      expect((await runtime("notation.command('c', async () => JSON.stringify([await notation.notes.origins(), await notation.notes.citedPlaces('n')]));", {ExtensionPermission.notesReadAll}, api).run('command', 'c', {})).value,
+          '[[{"text":"made","id":null}],[{"kind":"card","id":"n"}]]');
+      for (final read in ['origins', 'citedPlaces']) {
+        expect((await runtime("notation.command('c', async () => { try { await notation.notes.$read(); } catch (e) { return e.message; } });", {ExtensionPermission.noteRead}, api).run('command', 'c', {})).value, contains('notes.readAll'), reason: read);
+      }
       expect((await runtime("notation.command('c', async () => JSON.stringify(await notation.ink.read({ page: 2 })));", {ExtensionPermission.noteRead}, api).run('command', 'c', {})).value, '[{"page":2,"text":"hi"}]');
       expect((await runtime("notation.command('c', async () => JSON.stringify(await notation.ink.strokes({ page: 1, box: { left: 1, top: 2, right: 3, bottom: 4 } })));", {ExtensionPermission.noteRead}, api).run('command', 'c', {})).value, '[{"page":1,"box":[1,2,3,4]}]');
       expect((await runtime("notation.command('c', async () => { try { await notation.ink.strokes({ box: { left: 1 } }); } catch (e) { return e.message; } });", {ExtensionPermission.noteRead}, api).run('command', 'c', {})).value, contains('box'));

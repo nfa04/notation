@@ -27,6 +27,7 @@ The app has to be running. *New token* lets out every agent that has the old one
 | Tool | Kind | |
 |---|---|---|
 | `list_notes`, `search_notes`, `read_note`, `list_folders`, `list_tags`, `list_tasks`, `list_trash`, `inspect_note_formatting` | read | Look. Search covers titles, written documents, text boxes, the text of PDFs and handwriting the app has read. |
+| `read_handwriting`, `list_text_origins`, `list_cited_places` | read | The handwriting as read (`corrected` marks what you said it says); the text of a note that an assistant or a program wrote and what it came from (a locked or shared note is not named); what was made from places of a note. |
 | `read_pdf`, `search_pdf`, `list_pages`, `list_text_boxes`, `list_images`, `list_calendar_events`, `list_reminders` | read | The text of the PDF of a note, a few pages at a time, and which pages have some words; what is on the pages; the calendars the app shows; reminders. |
 | `create_note`, `append_to_note`, `replace_in_note`, `format_note_text`, `set_note_title` | write | Write. `append_to_note` can put text after or before a line, or at the start. Text is Markdown. |
 | `set_note_text` | **destructive** | Replaces the whole written document of a note. |
