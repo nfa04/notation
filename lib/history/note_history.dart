@@ -27,6 +27,8 @@ import '../l10n/language.dart';
 import '../util/whole_number.dart';
 import 'version_diff.dart' show matchLines;
 
+part 'history_exchange.dart';
+
 /// Why a version was made.
 enum VersionReason {
   /// Now and then while the note was being changed.
@@ -296,6 +298,8 @@ class NoteHistory extends ChangeNotifier {
     return n;
   }
 
+  void _changed() => notifyListeners();
+
   Future<T> _oneAtATime<T>(Future<T> Function() job) {
     final run = _turn.then((_) => job());
     _turn = run.then<void>((_) {}, onError: (Object _) {});
@@ -544,8 +548,15 @@ class NoteHistory extends ChangeNotifier {
 
   /// Takes [gone] out of the graph: what was made from one of them is then made from what that one was made from, and a branch that
   /// was at one of them moves there too. Their files are deleted; the shared ones are left to [_collect].
-  Future<void> _remove(List<NoteVersion> gone) async {
+  /// Takes [gone] out of the graph, joining what was made from each to what it was made from. A marker is left so that another device
+  /// does not send it back; [thinned]: it was only thinned out here, which the others need not do too.
+  Future<void> _remove(List<NoteVersion> gone, {bool thinned = false}) async {
     if (gone.isEmpty) return;
+    for (final v in gone) {
+      if (v.commit == null) continue;
+      await _db.insert('note_refs', {'note_id': v.noteId, 'kind': thinned ? 'pruned' : 'gone', 'name': v.commit, 'target': '', 'created_at': _now().millisecondsSinceEpoch, 'hlc': Hlc.tick(null)},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
     await _db.transaction((txn) async {
       for (final v in gone) {
         final rows = await txn.query('note_versions', columns: ['parent', 'merge_parent'], where: 'id = ?', whereArgs: [v.id]);
@@ -1015,7 +1026,8 @@ class NoteHistory extends ChangeNotifier {
 
   /// Makes [version] one the person keeps, with [label] as its name.
   Future<void> keep(NoteVersion version, String label) async {
-    await _db.update('note_versions', {'manual': 1, 'label': label}, where: 'id = ?', whereArgs: [version.id]);
+    final hlc = Hlc.tick(await _clockOf('note_versions', 'id = ?', [version.id]));
+    await _db.update('note_versions', {'manual': 1, 'label': label, 'hlc': hlc}, where: 'id = ?', whereArgs: [version.id]);
     notifyListeners();
   }
 
@@ -1071,7 +1083,7 @@ class NoteHistory extends ChangeNotifier {
       }
     }
     if (gone.isEmpty) return;
-    await _remove(gone);
+    await _remove(gone, thinned: true);
     await _collect();
   }
 
@@ -1141,7 +1153,7 @@ class NoteHistory extends ChangeNotifier {
           batch.add(v);
           estimate -= v.size;
         }
-        await _remove(batch);
+        await _remove(batch, thinned: true);
         await _collect();
         total = await _totalBytes();
       }

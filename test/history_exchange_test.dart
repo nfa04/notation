@@ -1,0 +1,153 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/history/note_history.dart';
+import 'package:notes/models/canvas_models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/temp_dir.dart';
+
+DrawingStroke line(String id, double y) =>
+    DrawingStroke(id: id, color: Colors.black, width: 3, points: [for (var i = 0; i < 6; i++) Offset(100.0 + i * 5, y + i)]);
+
+class Device {
+  final Database db;
+  final NoteRepository notes;
+  final NoteHistory history;
+  Device(this.db, this.notes, this.history);
+}
+
+void main() {
+  setUpAll(AppDatabase.initFfi);
+
+  late Directory dir;
+  late Device a, b;
+  late String id;
+  var clock = DateTime(2026, 5, 1, 10);
+
+  Future<Device> device(String name) async {
+    Directory('${dir.path}/$name').createSync();
+    final db = await AppDatabase.open(path: '${dir.path}/$name/n.db');
+    final notes = NoteRepository(db);
+    return Device(db, notes, NoteHistory(db, notes, supportDirectory: () async => Directory('${dir.path}/$name'), now: () => clock));
+  }
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('exchange_');
+    a = await device('a');
+    b = await device('b');
+    id = await a.notes.createNote(title: 'Plan');
+    await b.db.insert('notes', (await a.db.query('notes', where: 'id = ?', whereArgs: [id])).single);
+  });
+
+  tearDown(() async {
+    for (final d in [a, b]) {
+      d.history.dispose();
+      await d.db.close();
+    }
+    await deleteTree(dir);
+  });
+
+  Future<NoteVersion> commit(Device d, List<DrawingStroke> strokes) async {
+    clock = clock.add(const Duration(minutes: 1));
+    await d.notes.saveNote((await d.notes.loadNote(id))!..strokes = {0: strokes});
+    return (await d.history.snapshot(id))!;
+  }
+
+  /// What a sync does, one way: the commits [to] lacks, then where [from]'s branches and tags are.
+  Future<int> send(Device from, Device to) async {
+    final state = HistoryState.fromJson((await from.history.historyState(id))!.toJson());
+    final wanted = await to.history.wantedCommits(id, state);
+    for (final c in wanted) {
+      await to.history.takeCommit(id, (await from.history.packCommit(id, c))!);
+    }
+    await to.history.takeRefs(id, state, from: 'other');
+    return wanted.length;
+  }
+
+  Future<Set<String>> commits(Device d) async => {for (final v in await d.history.list(id)) v.commit!};
+
+  test('history arrives with the same names, and a second time brings nothing', () async {
+    await commit(a, [line('s1', 10)]);
+    final second = await commit(a, [line('s1', 10), line('s2', 40)]);
+    await a.history.addTag(second, 'handed in');
+
+    expect(await send(a, b), 2);
+    expect(await commits(b), await commits(a));
+    final there = (await b.history.head(id, 'main'))!;
+    expect(there.commit, second.commit);
+    expect((await b.history.read(there)).note.strokes[0]!.map((s) => s.id), ['s1', 's2']);
+    expect((await b.history.graph(id)).parents[there.id], hasLength(1));
+    expect(await b.history.tags(id), {there.id: ['handed in']});
+    expect(await send(a, b), 0);
+  });
+
+  test('what is not what it says is not taken', () async {
+    final v = await commit(a, [line('s1', 10)]);
+    final packed = (await a.history.packCommit(id, v.commit!))!;
+    final bytes = Uint8List.fromList(packed.zip);
+    bytes[bytes.length ~/ 2] ^= 1;
+    await expectLater(b.history.takeCommit(id, PackedCommit(packed.meta, bytes, packed.blobs)), throwsA(isA<HistoryRejected>()));
+    await expectLater(b.history.takeCommit(id, PackedCommit({...packed.meta, 'time': 5}, packed.zip, packed.blobs)), throwsA(isA<HistoryRejected>()));
+    expect(await b.history.list(id), isEmpty);
+    expect(() => HistoryState.fromJson({'commits': ['../x'], 'branches': [], 'refs': []}), throwsA(isA<HistoryRejected>()));
+  });
+
+  test('the history of a locked note stays on the device, and none is taken for it', () async {
+    final v = await commit(a, [line('s1', 10)]);
+    final packed = (await a.history.packCommit(id, v.commit!))!;
+    for (final mode in [1, 2]) {
+      await a.db.update('notes', {'lock_mode': mode}, where: 'id = ?', whereArgs: [id]);
+      a.notes.locks.unlocked.add(id); // (not even while it is open)
+      expect(await a.history.mayLeaveDevice(id), isFalse);
+      expect(await a.history.historyState(id), isNull);
+      expect(await a.history.packCommit(id, v.commit!), isNull);
+    }
+    await b.db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [id]);
+    await expectLater(b.history.takeCommit(id, packed), throwsA(isA<HistoryRejected>()));
+    expect(await b.history.list(id), isEmpty);
+  });
+
+  test('a deleted version and a deleted tag go on the other device too, and do not come back', () async {
+    final first = await commit(a, [line('s1', 10)]);
+    final middle = await commit(a, [line('s1', 10), line('s2', 40)]);
+    await commit(a, [line('s1', 10), line('s2', 40), line('s3', 70)]);
+    await a.history.addTag(first, 'start');
+    await send(a, b);
+
+    await a.history.removeTag(id, 'start');
+    await a.history.delete(middle);
+    expect(await send(b, a), 0, reason: 'what was deleted here is not asked for again');
+    expect(await a.history.tags(id), isEmpty);
+    await send(a, b);
+    expect(await commits(b), await commits(a));
+    expect(await b.history.tags(id), isEmpty);
+  });
+
+  test('where both went on, the other side is added as a branch of its own', () async {
+    await commit(a, [line('s1', 10)]);
+    await send(a, b);
+    final mine = await commit(b, [line('s1', 10), line('b', 40)]);
+    final theirs = await commit(a, [line('s1', 10), line('a', 70)]);
+
+    await send(a, b);
+    expect((await b.history.head(id, 'main'))!.commit, mine.commit);
+    expect((await b.history.branches(id)).map((x) => x.name), ['main', 'main (other)']);
+    expect((await b.history.head(id, 'main (other)'))!.commit, theirs.commit);
+
+    // the other way the same: each keeps its own, with the other's beside it, however often it goes back and forth
+    for (var i = 0; i < 2; i++) {
+      await send(b, a);
+      await send(a, b);
+    }
+    expect((await a.history.head(id, 'main'))!.commit, theirs.commit);
+    expect((await a.history.head(id, 'main (other)'))!.commit, mine.commit);
+    for (final d in [a, b]) {
+      expect((await d.history.branches(id)).map((x) => x.name), ['main', 'main (other)']);
+    }
+  });
+}
