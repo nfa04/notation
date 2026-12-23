@@ -1,4 +1,7 @@
 import 'safe_zip.dart';
+import '../automations/note_sorter.dart';
+import '../ai/note_knowledge.dart';
+import '../ink/ink_clusters.dart';
 import '../history/history_archive.dart';
 import '../history/note_history.dart';
 import '../util/apart.dart';
@@ -91,9 +94,10 @@ class NoteFileService {
   /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),
   /// which are then not sent twice. Every other note file (a share, an export, a backup) carries them.
   ///
-  /// The history of the note is only in the file with [withHistory], which a person chose: it holds what was erased.
-  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}, bool withHistory = false}) async {
-    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study);
+  /// The history of the note is only in the file with [withHistory], which a person chose: it holds what was erased. A copy that is
+  /// [shared] without it also leaves out what was read from strokes that are gone and what the AI made of an earlier text.
+  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}, bool withHistory = false, bool shared = false}) async {
+    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study, leaveOutOld: shared && !withHistory);
     if (entries == null) return null;
     if (withHistory) {
       await history!.writeHistory(noteId, (name, bytes) async => entries.add((name, bytes, name.endsWith('.json'))), <String>{}, as: historyInFile);
@@ -118,7 +122,7 @@ class NoteFileService {
     return true;
   }
 
-  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true, Map<String, Object?> study = const {}}) async {
+  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true, Map<String, Object?> study = const {}, bool leaveOutOld = false}) async {
     // a locked note is not written out (until it is unlocked): there is nothing in it to write, or it is not for others
     if (!locked && !await _notes.locks.isReadable(noteId)) return null;
     final note = await _notes.loadNote(noteId);
@@ -154,8 +158,8 @@ class NoteFileService {
       themeExtension: _extensionOf(note.themeImage ?? ''),
       images: images,
       imageExtensions: extensions,
-      ai: await _notes.ai.of(noteId),
-      ink: InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
+      ai: leaveOutOld ? await _currentAi(noteId) : await _notes.ai.of(noteId),
+      ink: leaveOutOld ? await _currentInk(note) : InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
       audio: await _audioParts(noteId, recordings),
       properties: await _notes.properties.forNote(noteId, includeRemoved: true),
       study: study,
@@ -253,6 +257,29 @@ class NoteFileService {
     await history?.markArrived(id); // (a long history takes a while: no version is made of the note meanwhile)
     await _takeHistory(id, bytes, warnings);
     return ImportResult(id, parsed.note.title, warnings);
+  }
+
+  /// What the AI made of the note as it is now, and what the person wrote or kept of it.
+  Future<List<NoteAiRow>> _currentAi(String noteId) async {
+    final hash = NoteSorter.hashOf((await chunksOfNote(_notes, noteId)).map((c) => c.text).join('\n'));
+    return [for (final row in await _notes.ai.of(noteId)) if (row.userMade || row.sourceHash == 0 || row.sourceHash == hash) row];
+  }
+
+  /// The readings of the handwriting that is still there.
+  Future<InkReadingParts> _currentInk(NoteData note) async {
+    final blocks = {for (final page in note.strokes.entries) for (final c in clusterStrokes(page.key, page.value)) c.key};
+    final strokes = {for (final page in note.strokes.values) for (final s in page) s.id};
+    return InkReadingParts(
+      texts: [for (final t in await _notes.text.inkTexts(note.id)) if (blocks.contains(t.key)) t],
+      reads: [for (final r in await _notes.text.inkReads(note.id)) if (r.ids.isEmpty ? blocks.contains(r.key) : r.ids.split(',').every(strokes.contains)) r],
+    );
+  }
+
+  /// Whether giving this note away raises the question of its history: it has one that may leave the device and fits in a file, and
+  /// the person works with histories.
+  Future<bool> hasHistoryToOffer(String noteId) async {
+    final kept = history;
+    return kept != null && await kept.showsAdvanced() && await kept.mayLeaveDevice(noteId) && await kept.fitsInFile(noteId);
   }
 
   /// The app's history of notes, for note files that carry one (null: a history in a file is left out).

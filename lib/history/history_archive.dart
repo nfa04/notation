@@ -14,9 +14,6 @@ const _blobs = 'history/blobs';
 /// The folder of the history inside a note file (which holds one note).
 const historyInFile = 'note';
 
-/// Versions a note file may carry: more would not open within the limits of a note file.
-const maxVersionsInFile = 2500;
-
 String _folderOf(String noteId) => 'history/${Uri.encodeComponent(noteId).replaceAll('%', '~')}';
 
 extension HistoryFiles on NoteHistory {

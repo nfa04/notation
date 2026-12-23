@@ -4,7 +4,10 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notation_content/search/search_query.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_file.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/screens/note_file_actions.dart';
 
@@ -43,6 +46,22 @@ void main() {
     expect((await to.history.tags(got.noteId)).values.single, ['draft']);
     expect((await to.load(got.noteId)).strokes[0]!.single.id, 'a');
     await to.checkGraph(got.noteId);
+  });
+
+  test('a shared copy without history leaves out what was read from erased writing and made from earlier text', () async {
+    final id = await from.notes.createNote(title: 'Notes');
+    await from.commit(id, (n) => n.strokes = {0: [line('kept', 10)]});
+    await from.notes.text.saveInkText(id, [InkText(key: 'gone', page: 0, text: 'erasedword', bounds: Rect.zero)], {'gone'});
+    for (final (key, model, hash) in [('old', 'qwen', 1), ('mine', NoteAiRow.handModel, 1)]) {
+      await from.notes.ai.put(NoteAiRow(noteId: id, kind: 'summary', key: key, content: key, sourceHash: hash, model: model, createdAt: DateTime(2026)));
+    }
+    final shared = decodeNoteFile((await files(from).exportBytes(id, shared: true))!);
+    expect(shared.ink.texts, isEmpty);
+    expect(shared.ai.map((r) => r.key), ['mine']);
+    // what goes to the person's own devices and backups is all of it
+    final own = decodeNoteFile((await files(from).exportBytes(id))!);
+    expect(own.ink.texts, hasLength(1));
+    expect(own.ai, hasLength(2));
   });
 
   test('a locked note has no history to put in a file', () async {

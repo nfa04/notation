@@ -430,7 +430,7 @@ Future<void> _start() async {
   // the copies up there are kept up to date with the note
   share.markers
     ..editedOf = ((id) async => (await repository.noteTimes(id))?.edited)
-    ..exportOf = noteFiles.exportBytes;
+    ..exportOf = ((id, withHistory) => noteFiles.exportBytes(id, shared: true, withHistory: withHistory));
   collab.attachShare(share);
   collab.history = history;
   collab.useProfile(profile);

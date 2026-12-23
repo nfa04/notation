@@ -1,5 +1,3 @@
-import '../history/history_archive.dart';
-import '../history/note_history.dart';
 import '../style/platform_dialog.dart';
 import '../util/user_message.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -35,13 +33,13 @@ Future<void> saveNoteAsFile(
     await beforeExport?.call();
     final name = NoteFileService.fileNameFor(title, noteId);
     var withHistory = false;
-    if (await _hasHistoryToOffer(files, noteId)) {
+    if (await files.hasHistoryToOffer(noteId)) {
       if (!context.mounted) return;
       final choice = await askAboutHistory(context);
       if (choice == null) return; // cancelled
       withHistory = choice;
     }
-    final bytes = await files.exportBytes(noteId, withHistory: withHistory);
+    final bytes = await files.exportBytes(noteId, withHistory: withHistory, shared: true);
     if (bytes == null) {
       messenger.showSnackBar(const SnackBar(content: Text('That note is gone')));
       return;
@@ -52,14 +50,6 @@ Future<void> saveNoteAsFile(
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not save the note as a file: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
   }
-}
-
-/// Whether there is something to ask about: a history that may leave the device, and a person who works with histories.
-Future<bool> _hasHistoryToOffer(NoteFileService files, String noteId) async {
-  final history = files.history;
-  if (history == null || !await history.showsAdvanced() || !await history.mayLeaveDevice(noteId)) return false;
-  final versions = await history.list(noteId);
-  return versions.isNotEmpty && versions.length <= maxVersionsInFile;
 }
 
 /// Asks whether a note's earlier versions go into the file that is about to be given away. False: without them (the choice that is

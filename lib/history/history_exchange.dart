@@ -85,6 +85,22 @@ extension HistoryExchange on NoteHistory {
     return rows.isNotEmpty && rows.single['lock_mode'] == 0;
   }
 
+  /// Whether what is held of [noteId] is something, and little enough that a note file with it still opens.
+  Future<bool> fitsInFile(String noteId) async {
+    final sum = (await _db.rawQuery('SELECT COUNT(*) AS n, TOTAL(size) AS bytes FROM note_versions WHERE note_id = ?', [noteId])).single;
+    final versions = wholeNumber(sum['n']);
+    if (versions == 0 || versions > 2500) return false;
+    var bytes = (sum['bytes'] as num).toInt();
+    final blobs = await blobsOf(noteId);
+    final folder = (await _dir('blobs')).path;
+    for (final blob in blobs) {
+      final file = File(p.join(folder, blob));
+      if (await file.exists()) bytes += await file.length();
+    }
+    // (a file is opened within limits, of which the note itself needs some)
+    return versions * 2 + blobs.length <= 8000 && bytes <= 700 << 20;
+  }
+
   /// Whether [noteId] is here and locked (with a passcode or encrypted).
   Future<bool> isLocked(String noteId) async {
     final rows = await _db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
