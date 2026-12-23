@@ -85,14 +85,9 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       saveCards: (json) => repo.ai.put(NoteAiRow(noteId: id, kind: 'flashcards', content: json, createdAt: DateTime.now())),
       dropCards: () => repo.ai.delete(id, 'flashcards'),
       // (kept on this device, apart from the note; a locked note keeps none, its text must not lie about in the open)
-      loadChat: () async => _lockMode == LockMode.none ? await repo.settings.get('$_chatSetting$id') : null,
-      saveChat: (json) async {
-        if (json == null || _lockMode != LockMode.none) {
-          await repo.settings.remove('$_chatSetting$id');
-        } else {
-          await repo.settings.set('$_chatSetting$id', json);
-        }
-      },
+      loadChat: () async => _lockMode == LockMode.none ? await repo.locks.hidden.loadChat('$_chatSetting$id') : null,
+      saveChat: (json) => repo.locks.hidden.saveChat('$_chatSetting$id', _lockMode != LockMode.none ? null : json),
+      seal: repo.locks.hidden.seal('$_chatSetting$id'),
       agent: NoteAgent(api: _EditorAgentApi(this), more: widget.extensions == null ? null : () => extensionAgentTools(widget.extensions!), selected: () => _currentSelectedText, copies: () => [for (final c in _agentTexts()) scratchCopy(c)],
         beforeChange: (what) => _keepVersion(VersionReason.assistantBefore, what),
         afterChange: (what) => _keepVersion(VersionReason.assistant, what),

@@ -542,6 +542,16 @@ class _AssistantPanelState extends State<AssistantPanel> {
   }
 
   Widget _bubble(BuildContext context, ChatMessage m, int i) {
+    // (in place of a question and its answer that drew on a locked note; the note is not named)
+    if (m.hidden != null) {
+      return m.fromUser
+          ? const SizedBox.shrink()
+          : Padding(
+              key: ValueKey('assistant-hidden-$i'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(m.gone ? tr('Hidden: this drew on a locked note that has been deleted. It cannot be shown.') : tr('Hidden: this draws on a locked note. It comes back when that note is open.'), style: TextStyle(fontStyle: FontStyle.italic, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            );
+    }
     final scheme = Theme.of(context).colorScheme;
     if (m.fromUser) {
       return Align(

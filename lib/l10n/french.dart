@@ -1635,6 +1635,8 @@ const frenchTexts = <String, String>{
   'As I read it, this is a mistake, but the writing can be read another way (below). Pick what you wrote:': 'Tel que je le lis, c’est une erreur, mais l’écriture peut se lire autrement (ci-dessous). Choisissez ce que vous avez écrit :',
   'Or did you write:': 'Ou bien avez-vous écrit :',
   'Looked again: it reads the same': 'Relu : cela se lit de la même façon',
+  'Hidden: this draws on a locked note. It comes back when that note is open.': 'Masqué : ceci s’appuie sur une note verrouillée. Cela réapparaît quand la note est ouverte.',
+  'Hidden: this drew on a locked note that has been deleted. It cannot be shown.': 'Masqué : ceci s’appuyait sur une note verrouillée qui a été supprimée. Cela ne peut plus être affiché.',
   'Looking again...': 'Nouvelle lecture...',
   'The units are:': 'Les unités sont :',
   'Its determinant:': 'Son déterminant :',

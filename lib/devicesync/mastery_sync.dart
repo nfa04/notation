@@ -58,6 +58,8 @@ class MasterySync {
   Future<int> applyRows(String noteId, List<Object?> theirs) async {
     if (noteId.isEmpty || theirs.length > _maxRows) return 0;
     if ((await _db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', noteId])).isNotEmpty) return 0;
+    // (of a note that is locked and put away, no words of its questions are kept)
+    final closed = (await _db.query('note_locks', columns: ['note_id'], where: 'note_id = ? AND open = 0', whereArgs: [noteId])).isNotEmpty;
     var added = 0;
     await _db.transaction((txn) async {
       for (final t in theirs) {
@@ -70,7 +72,7 @@ class MasterySync {
         if (ref != null && (ref is! String || ref.length > 200)) continue;
         final n = await txn.insert(
           'mastery_log',
-          {'id': id, 'note_id': noteId, 'page': page, 'at': at, 'score': score.toDouble().clamp(0.0, 1.0), 'kind': kind, 'ref': ref},
+          {'id': id, 'note_id': noteId, 'page': page, 'at': at, 'score': score.toDouble().clamp(0.0, 1.0), 'kind': kind, 'ref': closed && kind == MasteryEntry.quiz ? null : ref},
           conflictAlgorithm: ConflictAlgorithm.ignore,
         );
         if (n > 0) added++;

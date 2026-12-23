@@ -2161,6 +2161,8 @@ const germanTexts = <String, String>{
   'Show all {n} sources': 'Alle {n} Quellen zeigen',
   "Didn't need your notes": 'Deine Notizen waren nicht nötig',
   'Looked at 1 note': 'Eine Notiz angesehen',
+  'Hidden: this draws on a locked note. It comes back when that note is open.': 'Ausgeblendet: Das stützt sich auf eine gesperrte Notiz. Es erscheint wieder, wenn die Notiz geöffnet ist.',
+  'Hidden: this drew on a locked note that has been deleted. It cannot be shown.': 'Ausgeblendet: Das stützte sich auf eine gesperrte Notiz, die gelöscht wurde. Es kann nicht mehr angezeigt werden.',
   'Looked at {n} notes': '{n} Notizen angesehen',
   'Statements with no source named: {n}': 'Aussagen ohne genannte Quelle: {n}',
   'This answer names no passage of your notes: it may come from the model, not from them.': 'Diese Antwort nennt keine Stelle deiner Notizen: sie kann vom Modell stammen, nicht aus ihnen.',

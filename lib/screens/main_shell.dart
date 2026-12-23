@@ -509,8 +509,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         // (every question reads all the notes: reading one more by its id is not asked about)
         granted: const {ExtensionPermission.notesReadAll},
         onChanged: RepoChanges.shared.announceAll,
-        loadChat: () => _app.repository.settings.get(key),
-        saveChat: (json) => json == null ? _app.repository.settings.remove(key) : _app.repository.settings.set(key, json),
+        loadChat: () => _app.repository.locks.hidden.loadChat(key),
+        saveChat: (json) => _app.repository.locks.hidden.saveChat(key, json),
+        seal: _app.repository.locks.hidden.seal(key),
       )..restoreChat();
 
   /// "Ask this course": the assistant with the notes of the course of folder [folderId] as what it looks in.

@@ -91,7 +91,7 @@ class CoachStore {
   Future<void> setPlace(int page) async {
     if (_place == page) return;
     _place = page;
-    await _repo?.put(_group, 'place', {'page': page}, id: '$_group:place');
+    await _repo?.putCoach(noteId, 'place', {'page': page}, id: '$_group:place');
   }
 
   Future<void> save(String key) async {
@@ -101,6 +101,6 @@ class CoachStore {
     for (final (i, q) in state.questions.indexed) {
       if (q.answer.length > _maxAnswer) state.questions[i] = CoachQuestion(q.question, q.answer.substring(0, _maxAnswer));
     }
-    await _repo.put(_group, 'page', state.toJson(), id: '$_group:$key');
+    await _repo.putCoach(noteId, 'page', state.toJson(), id: '$_group:$key');
   }
 }

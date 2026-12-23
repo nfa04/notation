@@ -1635,6 +1635,8 @@ const spanishTexts = <String, String>{
   'As I read it, this is a mistake, but the writing can be read another way (below). Pick what you wrote:': 'Tal como lo leo, es un error, pero la escritura se puede leer de otra forma (abajo). Elige lo que escribiste:',
   'Or did you write:': '¿O escribiste:',
   'Looked again: it reads the same': 'Revisado: se lee igual',
+  'Hidden: this draws on a locked note. It comes back when that note is open.': 'Oculto: esto se basa en una nota bloqueada. Vuelve a aparecer cuando la nota está abierta.',
+  'Hidden: this drew on a locked note that has been deleted. It cannot be shown.': 'Oculto: esto se basaba en una nota bloqueada que se ha eliminado. Ya no se puede mostrar.',
   'Looking again...': 'Volviendo a mirar...',
   'The units are:': 'Las unidades son:',
   'Its determinant:': 'Su determinante:',
