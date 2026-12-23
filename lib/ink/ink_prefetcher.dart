@@ -732,8 +732,10 @@ class InkPrefetcher extends ChangeNotifier {
       final text = _kept[c.key], latex = _keptMath[c.key];
       if (text == null && latex == null) continue;
       final r = _cache.putIfAbsent(c.key, InkReading.new);
-      if (text != null && _fixed.containsKey(c.key) && !r.corrected) {
-        // (a correction, kept or from another device, is worth more than what was read here)
+      final fix = _fixed[c.key];
+      if (text != null && fix != null && (!r.corrected || r.text != fix.text)) {
+        // (a correction, kept or from another device, is worth more than what was read here; a later one takes the place of an earlier)
+        final text = fix.text;
         r.text = text;
         r.corrected = true;
         r.unsure = const [];

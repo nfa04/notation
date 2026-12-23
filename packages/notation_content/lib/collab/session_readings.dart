@@ -52,7 +52,7 @@ class ReadingsShare {
     final r = m['r'];
     if (!peer.admitted || role != SessionRole.host || hub.state != SessionState.live || r is! Map) return;
     try {
-      hub.holder.binding?.onReadings?.call({for (final e in r.entries) '${e.key}': e.value});
+      hub.holder.takeReadings({for (final e in r.entries) '${e.key}': e.value});
     } catch (e) {
       contentLog('[live] a correction of a reading could not be taken: $e');
     }
@@ -128,7 +128,7 @@ class ReadingsShare {
     final r = m['r'];
     if (hub.state == SessionState.live && r is Map) {
       try {
-        hub.holder.binding?.onReadings?.call({for (final e in r.entries) '${e.key}': e.value});
+        hub.holder.takeReadings({for (final e in r.entries) '${e.key}': e.value});
       } catch (e) {
         contentLog('[live] readings of the handwriting could not be taken: $e');
       }
