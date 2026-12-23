@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../history/history_archive.dart';
+import '../history/note_history.dart';
 import '../ai/text_provider.dart' show AiCancel;
 import '../app_version.dart';
 import '../data/content_store.dart';
@@ -174,9 +176,14 @@ class LibraryBackup {
   @visibleForTesting
   void Function(String entry, int bytes)? onEntryWritten;
 
-  LibraryBackup(this._notes, this._files, {Future<Directory> Function()? tempDirectory, DateTime Function()? now})
+  /// [history]: the app's own where there is one, so that what a restore brings in takes its turn with what the app does there.
+  LibraryBackup(this._notes, this._files, {Future<Directory> Function()? tempDirectory, DateTime Function()? now, NoteHistory? history})
       : _temp = tempDirectory,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now,
+        _appHistory = history;
+
+  final NoteHistory? _appHistory;
+  late final NoteHistory _history = _appHistory ?? NoteHistory(_db, _notes, supportDirectory: _files.supportDirectory);
 
   Database get _db => _notes.database;
 
@@ -295,6 +302,7 @@ class LibraryBackup {
     final warnings = <String>[];
     final usedNames = <String>{};
     final meta = <Map<String, Object?>>[];
+    final historyBlobs = <String>{};
     for (final r in noteRows) {
       _checkCancel(cancel);
       final id = r['id'] as String;
@@ -335,6 +343,14 @@ class LibraryBackup {
           }
         } catch (e) {
           warnings.add('${r['title']}: $e');
+        }
+      }
+      // the earlier versions of the note (a locked note has none here)
+      if (written && !isLocked) {
+        try {
+          await _history.writeHistory(id, (name, bytes) => put(name, bytes, deflate: name.endsWith('.json')), historyBlobs);
+        } catch (e) {
+          warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')} ($e)');
         }
       }
       meta.add({...r, if (isLocked) 'title': '', 'entry': written ? entry : null});
@@ -642,6 +658,14 @@ class LibraryBackup {
     }
 
     rowCount += await applyTables(true);
+
+    // the earlier versions, after the notes they are of
+    for (final m in meta) {
+      check();
+      final id = m['id'] as String;
+      final whole = await _history.readHistory(id, (name) => files[name] == null ? null : _bytesOf(files[name]!), from: tr('Backup'));
+      if (!whole) warnings.add(tr('{title}: not all of its earlier versions could be restored', {'title': (m['title'] as String?) ?? ''}));
+    }
     // (the study content was written into its tables directly: what shows it is told)
     LearningRepository.announce(db, {
       if (tables.any((t) => t.name == 'learning_items')) for (final r in await db.query('learning_items', distinct: true, columns: ['grp'])) r['grp'] as String,
