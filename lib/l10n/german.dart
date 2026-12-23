@@ -1259,6 +1259,7 @@ const germanTexts = <String, String>{
   'the written document': 'das geschriebene Dokument',
   'filled-in form fields': 'ausgefüllte Formularfelder',
   'Merged changes': 'Änderungen zusammengeführt',
+  'A picture or PDF of this note is missing on this device. Wait for it, or remove it from the note, first.': 'Ein Bild oder PDF dieser Notiz fehlt auf diesem Gerät. Warte darauf oder entferne es zuerst aus der Notiz.',
   'The note could not be saved. It is tried again; nothing was recorded in the history.': 'Die Notiz konnte nicht gespeichert werden. Es wird erneut versucht; im Verlauf wurde nichts festgehalten.',
   'A file of this version is missing, so it cannot be used. Nothing was changed.': 'Eine Datei dieser Version fehlt, daher kann sie nicht verwendet werden. Nichts wurde geändert.',
   'This note cannot have branches (it is encrypted, or gone)': 'Diese Notiz kann keine Zweige haben (sie ist verschlüsselt oder nicht mehr da)',

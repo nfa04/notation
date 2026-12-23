@@ -310,7 +310,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       // (a change made meanwhile can have brought a conflict nobody has seen)
       if (result.conflicts.any((c) => !choice.choices.containsKey(c.key))) throw StateError(tr('The note changed while you were looking: please look again.'));
       final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
-      if (await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source) == null) throw NotSaved();
+      await widget.history.safetySnapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
       await widget.applyChanges!(result.ops);
       // (a merge of which only a part was taken is not a merge: the rest is offered again the next time)
       if (operation == HistoryOperation.merge && choice.only == null) {
@@ -352,7 +352,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         if (mounted) _snack(merge.conflicts == 0 ? tr('Nothing to merge: the note has everything of "{name}" already', {'name': source}) : tr('Nothing could be merged: {n} things were changed on both sides, the note keeps its own', {'n': merge.conflicts}));
         return;
       }
-      if (await widget.history.snapshot(widget.noteId, reason: VersionReason.merge, who: source) == null) throw NotSaved();
+      await widget.history.safetySnapshot(widget.noteId, reason: VersionReason.merge, who: source);
       await widget.applyChanges!(merge.changes);
       await widget.history.completeMerge(widget.noteId, source, merge.head);
       if (!mounted) return;

@@ -33,7 +33,8 @@ extension _EditorHistory on _FixedPageNoteEditorState {
   /// the others get the change like any other.
   Future<void> _restoreVersion(NoteVersion version) async {
     await _saveNow();
-    if (_saveFailures > 0 || await widget.history!.snapshot(widget.noteId, reason: VersionReason.restore) == null) throw NotSaved();
+    if (_saveFailures > 0) throw NotSaved();
+    await widget.history!.safetySnapshot(widget.noteId, reason: VersionReason.restore);
     await _applyVersion(version);
   }
 

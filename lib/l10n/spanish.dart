@@ -1181,6 +1181,7 @@ const spanishTexts = <String, String>{
   'the written document': 'el documento escrito',
   'filled-in form fields': 'los campos de formulario rellenados',
   'Merged changes': 'Cambios fusionados',
+  'A picture or PDF of this note is missing on this device. Wait for it, or remove it from the note, first.': 'Falta una imagen o un PDF de esta nota en este dispositivo. Espera a que llegue o quítalo antes de la nota.',
   'The note could not be saved. It is tried again; nothing was recorded in the history.': 'No se ha podido guardar la nota. Se volverá a intentar; no se ha registrado nada en el historial.',
   'A file of this version is missing, so it cannot be used. Nothing was changed.': 'Falta un archivo de esta versión, así que no se puede usar. No se ha cambiado nada.',
   'This note cannot have branches (it is encrypted, or gone)': 'Esta nota no puede tener ramas (está cifrada o ya no existe)',

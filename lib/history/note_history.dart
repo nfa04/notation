@@ -129,6 +129,9 @@ class NoteVersion {
   final String _file;
   final String _fingerprint;
 
+  /// Whether every picture and PDF of the note was there when the version was made.
+  bool get complete => !_fingerprint.contains('!');
+
   const NoteVersion._(this.id, this.noteId, this.at, this.manual, this.label, this.reason, this.who, this.branch, this.size, this._file, this._fingerprint,
       {this.parent, this.mergeParent, this.commit, this.author});
 
@@ -479,6 +482,7 @@ class NoteHistory extends ChangeNotifier {
         final here = await _snapshot(noteId, reason: VersionReason.branch);
         final base = from == null ? here : await _byId(from.id);
         if (here == null || base == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
+        _requireWhole(here);
         if (from != null) await _checkPdfPages(noteId, base);
         // (the name of a branch that was deleted is free again: the marker that it was gives way)
         final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, clean]));
@@ -501,13 +505,28 @@ class NoteHistory extends ChangeNotifier {
     if (await activeBranch(noteId) == name) return null;
     await _oneAtATime(() async {
       // (without the note as it is kept first, switching would lose it)
-      if (await _snapshot(noteId, reason: VersionReason.branch) == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
+      final here = await _snapshot(noteId, reason: VersionReason.branch);
+      if (here == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
+      _requireWhole(here);
       final there = await head(noteId, name);
       if (there != null) await _checkPdfPages(noteId, there);
       await _activate(noteId, name);
     });
     notifyListeners();
     return head(noteId, name);
+  }
+
+  /// The note as it is, kept before something replaces what is in it. Throws, so that nothing is replaced, where that cannot be done
+  /// in full.
+  Future<NoteVersion> safetySnapshot(String noteId, {required VersionReason reason, String? who}) async {
+    final kept = await snapshot(noteId, reason: reason, who: who);
+    _requireWhole(kept);
+    return kept!;
+  }
+
+  void _requireWhole(NoteVersion? kept) {
+    if (kept == null) throw NotSaved();
+    if (!kept.complete) throw StateError(tr('A picture or PDF of this note is missing on this device. Wait for it, or remove it from the note, first.'));
   }
 
   /// Puts the note back on [name] without keeping a version: for when what [switchTo] or [createBranch] began could not be carried
@@ -789,7 +808,26 @@ class NoteHistory extends ChangeNotifier {
     if (await _notes.locks.lockModeOf(noteId) == 2) return null;
     final note = await _notes.loadNote(noteId);
     if (note == null) return null;
-    final print = fingerprint(note);
+    // files the note names that are not here (not yet synced, or lost). The version says so: it must not pass for the note without
+    // them, and once they are there a new version is made
+    final missing = <String>[];
+    final support = (await _support()).path;
+    for (final m in note.images.values.expand((l) => l)) {
+      if (!await File(m.path).exists()) missing.add(m.id);
+    }
+    for (final target in NoteFileService.documentImageTargets(note.documentText)) {
+      if (!await File(p.join(support, 'images', p.basename(target.substring(6)))).exists()) missing.add(target);
+    }
+    if (note.pdfName != null && note.pdfPath != null) {
+      final folder = (await _dir('blobs')).path;
+      final files = [(note.pdfPath, note.pdfSha256), for (final f in note.pdfs?.files.skip(1) ?? const <NotePdf>[]) (f.path, f.sha256)];
+      for (var n = 0; n < files.length; n++) {
+        final (path, sha) = files[n];
+        final held = sha != null && sha.isNotEmpty && await File(p.join(folder, sha)).exists();
+        if (!held && (path == null || !await File(path).exists())) missing.add('pdf$n');
+      }
+    }
+    final print = missing.isEmpty ? fingerprint(note) : '${fingerprint(note)}!${(missing..sort()).join(',')}';
     final branch = await activeBranch(noteId);
     // (what is set aside is made from the version it was set aside from, and no branch moves to it)
     final from = aside ?? await head(noteId, branch);
@@ -821,8 +859,13 @@ class NoteHistory extends ChangeNotifier {
       }
       final documentImages = <String, Uint8List>{};
       for (final target in NoteFileService.documentImageTargets(note.documentText)) {
-        final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))));
-        if (bytes != null) documentImages[target] = bytes;
+        final path = p.join(support, 'images', p.basename(target.substring(6)));
+        final bytes = await _read(path);
+        if (bytes != null) {
+          documentImages[target] = bytes;
+        } else if (await File(path).exists()) {
+          throw StateError('a picture of the note cannot be read: no version is made without it');
+        }
       }
       final hasPdf = note.pdfName != null && note.pdfPath != null;
       final times = await _notes.noteTimes(noteId);
@@ -841,8 +884,9 @@ class NoteHistory extends ChangeNotifier {
           if (file.sha != null && file.sha!.isNotEmpty) hold(file.sha!);
           final known = file.sha != null && file.sha!.isNotEmpty && File(p.join(blobs.path, file.sha!)).existsSync();
           final pdf = known ? null : await _read(file.path);
+          if (!known && pdf == null && file.path != null && await File(file.path!).exists()) throw StateError('the PDF of the note cannot be read: no version is made without it');
           final sum = (file.sha?.isNotEmpty ?? false) ? file.sha : (pdf == null ? null : await sha256Of(pdf));
-          if (sum == null) continue;
+          if (sum == null || (!known && pdf == null)) continue; // (not here: listed in the missing ones)
           if (sum != file.sha) hold(sum);
           await _putBlob(blobs, sum, pdf);
           refs[name] = sum;
@@ -856,6 +900,7 @@ class NoteHistory extends ChangeNotifier {
         }
       }
       kept.add(('blobs.json', Uint8List.fromList(utf8.encode(jsonEncode(refs))), true));
+      if (missing.isNotEmpty) kept.add(('missing.json', Uint8List.fromList(utf8.encode(jsonEncode(missing))), true));
       final zipped = await _zipApart(kept);
 
       final id = '${_now().microsecondsSinceEpoch.toRadixString(36)}${Random.secure().nextInt(1 << 30).toRadixString(36)}';
@@ -949,9 +994,12 @@ class NoteHistory extends ChangeNotifier {
     final refs = archive.find('blobs.json');
     final names = refs == null ? const <String, Object?>{} : (jsonDecode(utf8.decode(refs.content)) as Map).cast<String, Object?>();
     final blobs = await _dir('blobs');
+    if (!lenient && archive.find('missing.json') != null) {
+      throw StateError(tr('A file of this version is missing, so it cannot be used. Nothing was changed.'));
+    }
     final entries = <NoteFileEntry>[
       for (final f in archive.files)
-        if (f.isFile && f.name != 'blobs.json') (f.name, f.content, false),
+        if (f.isFile && f.name != 'blobs.json' && f.name != 'missing.json') (f.name, f.content, false),
     ];
     for (final e in names.entries) {
       if (!withPdf && (e.key == 'source.pdf' || e.key.startsWith('pdfs/'))) continue;

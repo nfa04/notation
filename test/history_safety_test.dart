@@ -106,4 +106,32 @@ void main() {
     expect((await bench.history.head(id, 'other'))?.id, on.id);
     await bench.checkGraph(id);
   });
+
+  test('a version made while a picture was not there does not pass for the note without it', () async {
+    final picture = bench.image('late', [1, 2, 3]);
+    final file = File(picture.path)..deleteSync(); // (named by the note, not arrived yet)
+    final early = await bench.commit(id, (n) => n.images = {0: [picture]});
+    expect(early.complete, isFalse);
+    await expectLater(bench.history.safetySnapshot(id, reason: early.reason), throwsA(anything));
+    await expectLater(bench.history.createBranch(id, 'idea'), throwsA(anything));
+    expect((await bench.history.snapshot(id))!.id, early.id, reason: 'still missing: not a new version every time');
+
+    file.writeAsBytesSync([1, 2, 3]);
+    final whole = (await bench.history.snapshot(id))!;
+    expect(whole.id, isNot(early.id));
+    expect(whole.complete, isTrue);
+    expect((await bench.history.read(whole)).note.images[0]!.single.id, 'late');
+    // going back to the early one is refused: it would take the picture out
+    await expectLater(bench.history.restoreChanges(early, await bench.load(id)), throwsA(anything));
+  });
+
+  test('a version made while the PDF was not there says so', () async {
+    final v = await bench.commit(id, (n) {
+      n.pdfName = 'a.pdf';
+      n.pdfPath = '${bench.support}/not-there.pdf';
+      n.pdfPageCount = 1;
+    });
+    expect(v.complete, isFalse);
+    await expectLater(bench.history.restoreChanges(v, await bench.load(id)), throwsA(anything));
+  });
 }

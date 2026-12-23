@@ -20,9 +20,12 @@ class _FailingRepository extends NoteRepository {
 
   bool failing = false;
 
+  /// Saves fail once this says so.
+  Future<bool> Function()? failAfterBranch;
+
   @override
   Future<void> saveNote(NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
-    if (failing) throw StateError('no room left on the device');
+    if (failing || (failAfterBranch != null && await failAfterBranch!())) throw StateError('no room left on the device');
     return super.saveNote(n, expectedUpdatedAt: expectedUpdatedAt, onConflict: onConflict);
   }
 }
@@ -96,6 +99,7 @@ void main() {
 
   Future<void> close(WidgetTester tester) async {
     repo.failing = false;
+    repo.failAfterBranch = null;
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(seconds: 31));
       await turn(tester);
@@ -136,6 +140,28 @@ void main() {
     await until(tester, find.text('The note is on the branch "idea" now'));
     expect(await stored(tester), ['s1', 's2']);
     await tester.runAsync(() async => expect(await history.activeBranch(id), 'idea'));
+    await close(tester);
+  });
+
+  testWidgets('switching where the note cannot be saved afterwards loses neither branch', (tester) async {
+    await open(tester);
+    // (the note is saved and kept first; from the change of branch on, nothing can be written)
+    repo.failAfterBranch = () async => await history.activeBranch(id) == 'idea';
+    await chooseFromBranchMenu(tester, 'Switch the note to "idea"');
+    for (var i = 0; i < 60; i++) {
+      await turn(tester);
+    }
+    await tester.runAsync(() async => expect(await history.activeBranch(id), 'idea'));
+    await tester.pumpWidget(const SizedBox());
+    await turn(tester);
+    expect(await stored(tester), ['s1']);
+    await tester.runAsync(() async {
+      List<String> strokes(NoteData n) => [for (final s in n.strokes[0] ?? const []) s.id as String];
+      final again = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/support'));
+      expect(strokes((await again.read((await again.head(id, 'main'))!)).note), ['s1']);
+      expect(strokes((await again.read((await again.head(id, 'idea'))!)).note), ['s1', 's2']);
+      again.dispose();
+    });
     await close(tester);
   });
 
