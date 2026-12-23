@@ -71,6 +71,11 @@ enum VersionReason {
   stash,
 }
 
+/// The note could not be written after a change from history was put into it: the screen has the change, the database does not yet.
+class NotSaved extends StateError {
+  NotSaved() : super(tr('The note could not be saved. It is tried again; nothing was recorded in the history.'));
+}
+
 /// What a [PreparedMerge] does.
 enum HistoryOperation { merge, cherryPick, revert }
 
@@ -248,6 +253,9 @@ class NoteHistory extends ChangeNotifier {
   /// sweeps that remove blobs nothing names must leave these alone (the number is how many snapshots hold the checksum).
   final Map<String, int> _inFlight = {};
 
+  /// Versions an operation that is under way is about to rely on: not thinned out meanwhile.
+  final Set<String> _held = {};
+
   /// The bytes the files of the shared folder take (each file once); null until they were counted (a clean-up or a sweep counts them, a snapshot adds to it).
   int? _blobBytes;
 
@@ -340,22 +348,25 @@ class NoteHistory extends ChangeNotifier {
   /// plain copies of itself behind.
   Future<void> forgetNote(String noteId, {bool wipe = false}) async {
     _pending.remove(noteId)?.cancel();
-    final versions = await _db.transaction((txn) async {
-      final rows = await txn.query('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
-      await txn.delete('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
-      await txn.delete('note_branches', where: 'note_id = ?', whereArgs: [noteId]);
-      await txn.delete('note_refs', where: 'note_id = ?', whereArgs: [noteId]);
-      return [for (final r in rows) NoteVersion._fromRow(r)];
-    });
-    for (final v in versions) {
-      _digested.remove(v.id);
-      if (wipe) {
-        await LockRepository.wipeFile(v._file);
-      } else {
-        await _deleteFile(v._file);
+    // (in turn: a version that is being made now would otherwise come to be after its note's were forgotten)
+    await _oneAtATime(() async {
+      final versions = await _db.transaction((txn) async {
+        final rows = await txn.query('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
+        await txn.delete('note_versions', where: 'note_id = ?', whereArgs: [noteId]);
+        await txn.delete('note_branches', where: 'note_id = ?', whereArgs: [noteId]);
+        await txn.delete('note_refs', where: 'note_id = ?', whereArgs: [noteId]);
+        return [for (final r in rows) NoteVersion._fromRow(r)];
+      });
+      for (final v in versions) {
+        _digested.remove(v.id);
+        if (wipe) {
+          await LockRepository.wipeFile(v._file);
+        } else {
+          await _deleteFile(v._file);
+        }
       }
-    }
-    await _oneAtATime(() => _collect(wipe: wipe));
+      await _collect(wipe: wipe);
+    });
     notifyListeners();
   }
 
@@ -460,16 +471,25 @@ class NoteHistory extends ChangeNotifier {
     final clean = name.trim();
     if (clean.isEmpty || clean.toLowerCase() == mainBranch) throw StateError('"$name" cannot be the name of a branch');
     if ((await branches(noteId)).any((b) => b.name.toLowerCase() == clean.toLowerCase())) throw StateError('There is a branch called "$clean" already');
-    final here = await snapshot(noteId, reason: VersionReason.branch);
-    final base = from ?? here;
-    if (base == null) throw StateError('This note cannot have branches (it is encrypted, or gone)');
-    if (from != null) await _checkPdfPages(noteId, from);
     final created = _now();
-    // (the name of a branch that was deleted is free again: the marker that it was gives way)
-    final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, clean]));
-    await _db.insert('note_branches', {'note_id': noteId, 'name': clean, 'base': base.id, 'head': base.id, 'created_at': created.millisecondsSinceEpoch, 'active': 0, 'hlc': hlc},
-        conflictAlgorithm: ConflictAlgorithm.replace);
-    await _activate(noteId, clean);
+    final base = await _oneAtATime(() async {
+      // (the version branched from must not be thinned out by the keeping of the note as it is, just before)
+      if (from != null) _held.add(from.id);
+      try {
+        final here = await _snapshot(noteId, reason: VersionReason.branch);
+        final base = from == null ? here : await _byId(from.id);
+        if (here == null || base == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
+        if (from != null) await _checkPdfPages(noteId, base);
+        // (the name of a branch that was deleted is free again: the marker that it was gives way)
+        final hlc = Hlc.tick(await _clockOf('note_branches', 'note_id = ? AND name = ?', [noteId, clean]));
+        await _db.insert('note_branches', {'note_id': noteId, 'name': clean, 'base': base.id, 'head': base.id, 'created_at': created.millisecondsSinceEpoch, 'active': 0, 'hlc': hlc},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        await _activate(noteId, clean);
+        return base;
+      } finally {
+        if (from != null) _held.remove(from.id);
+      }
+    });
     notifyListeners();
     return NoteBranch(clean, base.id, created, true);
   }
@@ -479,27 +499,48 @@ class NoteHistory extends ChangeNotifier {
   Future<NoteVersion?> switchTo(String noteId, String name) async {
     if (!(await branches(noteId)).any((b) => b.name == name)) throw StateError('There is no branch "$name"');
     if (await activeBranch(noteId) == name) return null;
-    await snapshot(noteId, reason: VersionReason.branch);
-    final there = await head(noteId, name);
-    if (there != null) await _checkPdfPages(noteId, there);
-    await _activate(noteId, name);
+    await _oneAtATime(() async {
+      // (without the note as it is kept first, switching would lose it)
+      if (await _snapshot(noteId, reason: VersionReason.branch) == null) throw StateError(tr('This note cannot have branches (it is encrypted, or gone)'));
+      final there = await head(noteId, name);
+      if (there != null) await _checkPdfPages(noteId, there);
+      await _activate(noteId, name);
+    });
     notifyListeners();
     return head(noteId, name);
+  }
+
+  /// Puts the note back on [name] without keeping a version: for when what [switchTo] or [createBranch] began could not be carried
+  /// out, and the note is still what it was.
+  Future<void> returnTo(String noteId, String name) async {
+    await _oneAtATime(() => _activate(noteId, name));
+    notifyListeners();
   }
 
   /// Removes [name] and its versions. Not the main branch, not the one the note is on, not one that another branch began from.
   Future<void> deleteBranch(String noteId, String name) async {
     if (name == mainBranch) throw StateError('The main branch cannot be deleted');
     if (await activeBranch(noteId) == name) throw StateError('The note is on this branch: switch to another one first');
-    final versions = await list(noteId, branch: name);
-    final ids = {for (final v in versions) v.id};
-    final dependent = await _db.query('note_branches', where: 'note_id = ? AND name <> ? AND deleted = 0', whereArgs: [noteId, name]);
-    if (dependent.any((r) => ids.contains(r['base']))) throw StateError('Another branch began from a version of this one');
-    // (what a tag or a stash names stays)
-    final named = await _namedVersions(noteId);
-    await _remove([for (final v in versions) if (!named.contains(v.id)) v]);
-    await _markDeleted('note_branches', 'note_id = ? AND name = ?', [noteId, name]);
-    await _oneAtATime(_collect);
+    await _oneAtATime(() async {
+      final versions = await list(noteId, branch: name);
+      final ids = {for (final v in versions) v.id};
+      final dependent = await _db.query('note_branches', where: 'note_id = ? AND name <> ? AND deleted = 0', whereArgs: [noteId, name]);
+      if (dependent.any((r) => ids.contains(r['base']))) throw StateError('Another branch began from a version of this one');
+      // what a tag or a stash names, or another branch is at (and all that was made from), stays
+      final g = await graph(noteId);
+      final kept = await _namedVersions(noteId);
+      for (final other in {NoteHistory.mainBranch, for (final r in dependent) r['name'] as String}) {
+        final at = await head(noteId, other);
+        if (at != null) kept.add(at.id);
+      }
+      final reached = {for (final id in kept) ...ancestorsOf(g.parents, id)};
+      // (the marker of the branch says which version it was at, so that another device can tell whether this one had seen all of it)
+      final at = await head(noteId, name);
+      await _markDeleted('note_branches', 'note_id = ? AND name = ?', [noteId, name]);
+      await _db.update('note_branches', {'head': at?.commit, 'base': null}, where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+      await _remove([for (final v in versions) if (!reached.contains(v.id)) v]);
+      await _collect();
+    });
     notifyListeners();
   }
 
@@ -526,7 +567,7 @@ class NoteHistory extends ChangeNotifier {
   /// The versions of [noteId] that are not thinned out: where each branch is and began, what a tag or a stash names, and what the
   /// branches last had in common (which merging them compares with).
   Future<Set<String>> _needed(String noteId) async {
-    final out = await _namedVersions(noteId);
+    final out = {...await _namedVersions(noteId), ..._held};
     final rows = await _db.query('note_branches', columns: ['name', 'base'], where: 'note_id = ? AND deleted = 0', whereArgs: [noteId]);
     final names = {mainBranch, for (final r in rows) r['name'] as String};
     final heads = <String>[];
@@ -552,15 +593,22 @@ class NoteHistory extends ChangeNotifier {
   /// does not send it back; [thinned]: it was only thinned out here, which the others need not do too.
   Future<void> _remove(List<NoteVersion> gone, {bool thinned = false}) async {
     if (gone.isEmpty) return;
-    for (final v in gone) {
-      if (v.commit == null) continue;
-      await _db.insert('note_refs', {'note_id': v.noteId, 'kind': thinned ? 'pruned' : 'gone', 'name': v.commit, 'target': '', 'created_at': _now().millisecondsSinceEpoch, 'hlc': Hlc.tick(null)},
-          conflictAlgorithm: ConflictAlgorithm.replace);
-    }
     await _db.transaction((txn) async {
       for (final v in gone) {
-        final rows = await txn.query('note_versions', columns: ['parent', 'merge_parent'], where: 'id = ?', whereArgs: [v.id]);
+        final rows = await txn.query('note_versions', columns: ['parent', 'merge_parent', 'hlc'], where: 'id = ?', whereArgs: [v.id]);
         if (rows.isEmpty) continue;
+        if (v.commit != null) {
+          // the marker says what it was made from, and (for one deleted) what the person here knew of it
+          final from = <String>[];
+          for (final id in [rows.single['parent'], rows.single['merge_parent']].whereType<String>()) {
+            final parent = await txn.query('note_versions', columns: ['commit_hash'], where: 'id = ?', whereArgs: [id]);
+            if (parent.isNotEmpty && parent.single['commit_hash'] != null) from.add(parent.single['commit_hash'] as String);
+          }
+          await txn.insert(
+              'note_refs',
+              {'note_id': v.noteId, 'kind': thinned ? 'pruned' : 'gone', 'name': v.commit, 'target': jsonEncode({'hlc': rows.single['hlc'], 'from': from}), 'created_at': _now().millisecondsSinceEpoch, 'hlc': Hlc.tick(null)},
+              conflictAlgorithm: ConflictAlgorithm.replace);
+        }
         final first = rows.single['parent'] as String?, second = rows.single['merge_parent'] as String?;
         final up = first ?? second;
         if (second != null && second != up) {
@@ -569,7 +617,7 @@ class NoteHistory extends ChangeNotifier {
         await txn.update('note_versions', {'parent': up}, where: 'parent = ?', whereArgs: [v.id]);
         await txn.update('note_versions', {'merge_parent': up}, where: 'merge_parent = ?', whereArgs: [v.id]);
         await txn.rawUpdate('UPDATE note_versions SET merge_parent = NULL WHERE note_id = ? AND merge_parent = parent', [v.noteId]);
-        await txn.update('note_branches', {'head': up}, where: 'note_id = ? AND head = ?', whereArgs: [v.noteId, v.id]);
+        await txn.update('note_branches', {'head': up}, where: 'note_id = ? AND head = ? AND deleted = 0', whereArgs: [v.noteId, v.id]);
         await txn.update('note_branches', {'base': up}, where: 'note_id = ? AND base = ?', whereArgs: [v.noteId, v.id]);
         await txn.delete('note_versions', where: 'id = ?', whereArgs: [v.id]);
       }
@@ -690,9 +738,12 @@ class NoteHistory extends ChangeNotifier {
     if (base == null) throw StateError(tr('Save a version first: what you set aside is what changed since then.'));
     await _checkPdfPages(noteId, base);
     await _freeName(noteId, 'stash', name);
-    final kept = await _oneAtATime(() => _snapshot(noteId, reason: VersionReason.stash, aside: base));
+    final kept = await _oneAtATime(() async {
+      final kept = await _snapshot(noteId, reason: VersionReason.stash, aside: base);
+      if (kept != null) await _addRef(noteId, 'stash', name, kept.id);
+      return kept;
+    });
     if (kept == null) return null;
-    await _addRef(noteId, 'stash', name, kept.id);
     notifyListeners();
     return base;
   }
@@ -710,9 +761,13 @@ class NoteHistory extends ChangeNotifier {
 
   /// Folds [versions] into what comes after them: they are taken out of the graph, but for those that are saved, tagged or needed.
   Future<void> squash(String noteId, List<NoteVersion> versions) async {
-    final needed = await _needed(noteId);
-    await _remove([for (final v in versions) if (!v.manual && !needed.contains(v.id)) v]);
-    await _oneAtATime(_collect);
+    await _oneAtATime(() async {
+      final needed = await _needed(noteId);
+      // (looked up again: what was saved or removed since the list was made counts)
+      final now = [for (final v in versions) await _byId(v.id)];
+      await _remove([for (final v in now) if (v != null && !v.manual && !needed.contains(v.id)) v]);
+      await _collect();
+    });
     notifyListeners();
   }
 
@@ -755,7 +810,10 @@ class NoteHistory extends ChangeNotifier {
       for (final list in note.images.values) {
         for (final m in list) {
           final bytes = await _read(m.path);
-          if (bytes == null) continue;
+          if (bytes == null) {
+            if (await File(m.path).exists()) throw StateError('a picture of the note cannot be read: no version is made without it');
+            continue; // (it is gone from the note already)
+          }
           images[m.id] = bytes;
           final dot = m.path.lastIndexOf('.');
           extensions[m.id] = dot < 0 ? 'png' : m.path.substring(dot + 1).toLowerCase();
@@ -883,8 +941,10 @@ class NoteHistory extends ChangeNotifier {
     if (counted != null) _blobBytes = counted + bytes.length;
   }
 
-  /// The note as it was in [version], with its pictures and PDF (nothing is saved).
-  Future<ParsedNoteFile> read(NoteVersion version, {bool withPdf = true}) async {
+  /// The note as it was in [version], with its pictures and PDF (nothing is saved). A file it names that is gone is an error: read
+  /// without it, the version would say the picture was never there, and restoring or merging would take it out of the note. Only for
+  /// showing what there is may it be [lenient].
+  Future<ParsedNoteFile> read(NoteVersion version, {bool withPdf = true, bool lenient = false}) async {
     final archive = decodeZipLimited(await File(version._file).readAsBytes());
     final refs = archive.find('blobs.json');
     final names = refs == null ? const <String, Object?>{} : (jsonDecode(utf8.decode(refs.content)) as Map).cast<String, Object?>();
@@ -896,7 +956,11 @@ class NoteHistory extends ChangeNotifier {
     for (final e in names.entries) {
       if (!withPdf && (e.key == 'source.pdf' || e.key.startsWith('pdfs/'))) continue;
       final bytes = await _read(p.join(blobs.path, e.value as String));
-      if (bytes != null) entries.add((e.key, bytes, false));
+      if (bytes != null) {
+        entries.add((e.key, bytes, false));
+      } else if (!lenient) {
+        throw StateError(tr('A file of this version is missing, so it cannot be used. Nothing was changed.'));
+      }
     }
     return decodeNoteFileEntries(entries);
   }
@@ -914,7 +978,7 @@ class NoteHistory extends ChangeNotifier {
       _digested[v.id] = known;
       return known;
     }
-    final note = (await read(v, withPdf: false)).note;
+    final note = (await read(v, withPdf: false, lenient: true)).note;
     final entry = (digests: NoteDelta.digests(note), text: note.documentText);
     _digested.remove(v.id);
     while (_digested.length >= _maxDigested) {
@@ -1035,9 +1099,11 @@ class NoteHistory extends ChangeNotifier {
   Future<void> rename(NoteVersion version, String label) => keep(version, label);
 
   Future<void> delete(NoteVersion version) async {
-    await _markDeleted('note_refs', 'note_id = ? AND target = ?', [version.noteId, version.id]);
-    await _remove([version]);
-    await _oneAtATime(_collect);
+    await _oneAtATime(() async {
+      await _markDeleted('note_refs', 'note_id = ? AND target = ?', [version.noteId, version.id]);
+      await _remove([version]);
+      await _collect();
+    });
     notifyListeners();
   }
 

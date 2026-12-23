@@ -59,6 +59,22 @@ class _GraphViewState extends State<_GraphView> {
     });
   }
 
+  /// Asks before something is done that takes versions away for good.
+  Future<void> _confirmed(String title, String what, String ok, Future<void> Function() job) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text.verbatim(title),
+        content: Text.verbatim(what),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(key: const ValueKey('graph-confirm'), onPressed: () => Navigator.pop(context, true), child: Text.verbatim(ok)),
+        ],
+      ),
+    );
+    if (yes == true && mounted) await widget.panel._guarded(job);
+  }
+
   Future<void> _tag(NoteVersion v) async {
     final name = await _askName(context, title: tr('Add a tag...'));
     if (name == null || name.isEmpty || !mounted) return;
@@ -123,7 +139,12 @@ class _GraphViewState extends State<_GraphView> {
               icon: const Icon(Symbols.unarchive, size: 18),
               onPressed: () => widget.panel._review(tr('Set aside: {name}', {'name': s.name}), HistoryOperation.cherryPick, () => _history.prepareCherryPick(s.version), what: s.name),
             ),
-            IconButton(tooltip: tr('Throw away'), icon: const Icon(Symbols.delete, size: 18), onPressed: () => widget.panel._guarded(() => _history.dropStash(_noteId, s.name))),
+            IconButton(
+              tooltip: tr('Throw away'),
+              icon: const Icon(Symbols.delete, size: 18),
+              onPressed: () => _confirmed(tr('Throw away "{name}"?', {'name': s.name}), tr('The changes that were set aside are deleted. This cannot be undone.'), tr('Throw away'),
+                  () => _history.dropStash(_noteId, s.name)),
+            ),
           ]),
         ),
       Expanded(
@@ -160,7 +181,8 @@ class _GraphViewState extends State<_GraphView> {
                     if (c == 'show') {
                       setState(() => _open.add(v.id));
                     } else if (c == 'squash') {
-                      widget.panel._guarded(() => _history.squash(_noteId, [for (final id in run!.skip(1)) byId[id]!]));
+                      _confirmed(tr('Combine into one?'), tr('Only the newest of these versions is kept; the others are deleted. This cannot be undone.'), tr('Combine into one'),
+                          () => _history.squash(_noteId, [for (final id in run!.skip(1)) byId[id]!]));
                     } else if (c == 'tag') {
                       _tag(v);
                     } else if (c.startsWith('untag:')) {

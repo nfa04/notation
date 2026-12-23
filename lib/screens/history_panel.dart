@@ -193,13 +193,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   Future<void> _saveNow() async {
     final name = await _askName(context, title: tr('Save this version'));
     if (name == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
+    await _guarded(() async {
       await widget.current(); // (the note on screen is saved first)
       await widget.history.snapshot(widget.noteId, manual: true, label: name.isEmpty ? null : name);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    });
   }
 
   Future<void> _restore(NoteVersion v) async {
@@ -250,9 +247,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final name = await _askName(context, title: from == null ? tr('New branch from the note now') : tr('New branch from this version'), hint: tr('e.g. Second approach'));
     if (name == null || name.isEmpty || !mounted) return;
     await _guarded(() async {
-      await widget.current(); // (the note on screen is saved first)
+      final now = await widget.current(); // (the note on screen is saved first)
+      // (all of the version is read before anything is done: one that cannot be read changes nothing)
+      if (from != null) await widget.history.restoreChanges(from, now);
+      final before = await widget.history.activeBranch(widget.noteId);
       await widget.history.createBranch(widget.noteId, name, from: from);
-      if (from != null) await widget.apply!(from);
+      if (from != null) await _applyOr(from, before);
       if (!mounted) return;
       setState(() {
         _viewBranch = null;
@@ -264,9 +264,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
 
   Future<void> _switchTo(String name) async {
     await _guarded(() async {
-      await widget.current();
+      final now = await widget.current();
+      final there = await widget.history.head(widget.noteId, name);
+      if (there != null) await widget.history.restoreChanges(there, now);
+      final before = await widget.history.activeBranch(widget.noteId);
       final head = await widget.history.switchTo(widget.noteId, name);
-      if (head != null) await widget.apply!(head);
+      if (head != null) await _applyOr(head, before);
       if (!mounted) return;
       setState(() {
         _viewBranch = null;
@@ -274,6 +277,18 @@ class _HistoryPanelState extends State<HistoryPanel> {
       });
       _snack(tr('The note is on the branch "{name}" now', {'name': name}));
     });
+  }
+
+  /// Makes the note what it was in [version]; if that fails before the note was changed, it goes back to the branch [before].
+  Future<void> _applyOr(NoteVersion version, String before) async {
+    try {
+      await widget.apply!(version);
+    } on NotSaved {
+      rethrow; // (the note has it: it is on the branch it says)
+    } catch (_) {
+      await widget.history.returnTo(widget.noteId, before);
+      rethrow;
+    }
   }
 
   /// Opens the review of a merge, cherry-pick or revert, and applies what was picked there.
@@ -295,7 +310,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
       // (a change made meanwhile can have brought a conflict nobody has seen)
       if (result.conflicts.any((c) => !choice.choices.containsKey(c.key))) throw StateError(tr('The note changed while you were looking: please look again.'));
       final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
-      await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
+      if (await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source) == null) throw NotSaved();
       await widget.applyChanges!(result.ops);
       // (a merge of which only a part was taken is not a merge: the rest is offered again the next time)
       if (operation == HistoryOperation.merge && choice.only == null) {
@@ -337,7 +352,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         if (mounted) _snack(merge.conflicts == 0 ? tr('Nothing to merge: the note has everything of "{name}" already', {'name': source}) : tr('Nothing could be merged: {n} things were changed on both sides, the note keeps its own', {'n': merge.conflicts}));
         return;
       }
-      await widget.history.snapshot(widget.noteId, reason: VersionReason.merge, who: source);
+      if (await widget.history.snapshot(widget.noteId, reason: VersionReason.merge, who: source) == null) throw NotSaved();
       await widget.applyChanges!(merge.changes);
       await widget.history.completeMerge(widget.noteId, source, merge.head);
       if (!mounted) return;
@@ -689,7 +704,7 @@ class _VersionViewState extends State<_VersionView> {
     );
     if (picked == null || !mounted) return;
     try {
-      final file = await widget.history.read(picked);
+      final file = await widget.history.read(picked, lenient: true);
       if (!mounted) return;
       setState(() {
         _other = picked;
@@ -710,7 +725,7 @@ class _VersionViewState extends State<_VersionView> {
       };
 
   Future<ParsedNoteFile> _otherSide() => switch (widget.compare) {
-        CompareWith.previous => widget.history.read(widget.previous!),
+        CompareWith.previous => widget.history.read(widget.previous!, lenient: true),
         CompareWith.other => Future.value(_otherFile!),
         _ => previewOf(_now!, const []),
       };
@@ -733,7 +748,7 @@ class _VersionViewState extends State<_VersionView> {
 
   Future<void> _load() async {
     try {
-      final file = await widget.history.read(widget.version);
+      final file = await widget.history.read(widget.version, lenient: true);
       // the designed brushes an old version was drawn with (it may be one this device never saw: a version from before a sync)
       for (final desc in file.brushes) {
         CustomBrushes.learn(desc);
@@ -742,7 +757,7 @@ class _VersionViewState extends State<_VersionView> {
       final fresh = {for (final e in file.extensionBrushes.entries) if (CustomBrushes.extensionDesc(e.key) == null) e.key: e.value};
       if (fresh.isNotEmpty) CustomBrushes.syncEmbeddedExtension({for (final d in CustomBrushes.allExtensionCopies.entries) d.key: d.value, ...fresh});
       final now = await widget.current();
-      final before = widget.previous == null ? null : (await widget.history.read(widget.previous!, withPdf: false)).note;
+      final before = widget.previous == null ? null : (await widget.history.read(widget.previous!, withPdf: false, lenient: true)).note;
       if (!mounted) return;
       setState(() {
         _file = file;

@@ -215,6 +215,9 @@ void main() {
     await send(a, b);
     expect((await b.history.head(id, 'idea'))?.commit, unseen.commit);
     expect((await b.history.branches(id)).map((x) => x.name), contains('idea'));
+    // and it comes back to the one that deleted it
+    await send(b, a);
+    expect((await a.history.head(id, 'idea'))?.commit, unseen.commit);
   });
 
   test('a branch deleted on one device goes on the other too when nothing was added', () async {

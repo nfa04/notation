@@ -19,6 +19,8 @@ extension _EditorHistory on _FixedPageNoteEditorState {
         noteId: widget.noteId,
         current: () async {
           await _saveNow();
+          // (nothing is done with a history that has not got the note as it is on screen)
+          if (_saveFailures > 0) throw NotSaved();
           return _snapshot();
         },
         restore: _restoreVersion,
@@ -31,7 +33,7 @@ extension _EditorHistory on _FixedPageNoteEditorState {
   /// the others get the change like any other.
   Future<void> _restoreVersion(NoteVersion version) async {
     await _saveNow();
-    await widget.history!.snapshot(widget.noteId, reason: VersionReason.restore);
+    if (_saveFailures > 0 || await widget.history!.snapshot(widget.noteId, reason: VersionReason.restore) == null) throw NotSaved();
     await _applyVersion(version);
   }
 
@@ -45,13 +47,14 @@ extension _EditorHistory on _FixedPageNoteEditorState {
   /// Puts changes into the note (a restored version, a merged branch). In a live session the others get them like any other change.
   Future<void> _applyChanges(List<CollabOp> changes) async {
     final history = widget.history!;
-    if (changes.isEmpty || !mounted) return;
+    if (changes.isEmpty) return;
+    if (!mounted) throw StateError('the note was closed');
     final live = _live;
     if (live != null && live.state != SessionState.ended && live.hasScreen) {
       live.applyExternal(changes);
     } else {
       final saver = await history.pictureSaver();
-      if (!mounted) return;
+      if (!mounted) throw StateError('the note was closed');
       final raw = Replica('restore');
       setState(() {
         final note = _liveNote();
@@ -70,5 +73,6 @@ extension _EditorHistory on _FixedPageNoteEditorState {
       _live?.localChanged();
     }
     await _saveNow();
+    if (_saveFailures > 0) throw NotSaved();
   }
 }

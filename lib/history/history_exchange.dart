@@ -20,9 +20,12 @@ class HistoryState {
   /// The branches (the deleted ones too, as markers) and the tags, stashes and deleted commits, as rows.
   final List<Map<String, Object?>> branches, refs;
 
-  HistoryState({this.commits = const [], this.branches = const [], this.refs = const []});
+  /// The versions the person kept, with the name given (names can change after a version was sent).
+  final List<Map<String, Object?>> kept;
 
-  Map<String, Object?> toJson() => {'commits': commits, 'branches': branches, 'refs': refs};
+  HistoryState({this.commits = const [], this.branches = const [], this.refs = const [], this.kept = const []});
+
+  Map<String, Object?> toJson() => {'commits': commits, 'branches': branches, 'refs': refs, 'kept': kept};
 
   static HistoryState fromJson(Map<Object?, Object?> json) {
     List<Object?> list(String key, int most) {
@@ -36,6 +39,7 @@ class HistoryState {
       commits: [for (final c in list('commits', HistoryExchange.maxCommits)) HistoryExchange._hash(c)],
       branches: [for (final r in list('branches', 1000)) row(r)],
       refs: [for (final r in list('refs', HistoryExchange.maxCommits)) row(r)],
+      kept: [for (final r in list('kept', HistoryExchange.maxCommits)) row(r)],
     );
   }
 }
@@ -77,7 +81,8 @@ extension HistoryExchange on NoteHistory {
   Future<HistoryState?> historyState(String noteId) async {
     if (!await mayLeaveDevice(noteId)) return null;
     await _oneAtATime(_fillCommits);
-    final versions = await _db.query('note_versions', columns: ['id', 'commit_hash'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId], orderBy: 'created_at, rowid');
+    final versions = await _db.query('note_versions',
+        columns: ['id', 'commit_hash', 'manual', 'label', 'hlc'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId], orderBy: 'created_at, rowid');
     final names = {for (final r in versions) r['id'] as String: r['commit_hash'] as String};
     final branches = await _db.query('note_branches', where: 'note_id = ?', whereArgs: [noteId]);
     final refs = await _db.query('note_refs', where: "note_id = ? AND kind <> 'pruned'", whereArgs: [noteId]);
@@ -89,7 +94,8 @@ extension HistoryExchange on NoteHistory {
           {
             'name': b['name'],
             'base': names[b['base']],
-            'head': names[b['head']],
+            // (a deleted one says by name where it was: the version itself may be gone)
+            'head': b['deleted'] == 1 ? b['head'] : names[b['head']],
             'created_at': b['created_at'],
             'hlc': b['hlc'],
             'deleted': b['deleted'],
@@ -99,7 +105,11 @@ extension HistoryExchange on NoteHistory {
       refs: [
         for (final r in refs)
           if (r['kind'] == 'gone' || r['deleted'] == 1 || names[r['target']] != null)
-            {'kind': r['kind'], 'name': r['name'], 'target': names[r['target']], 'created_at': r['created_at'], 'hlc': r['hlc'], 'deleted': r['deleted']},
+            {'kind': r['kind'], 'name': r['name'], 'target': r['kind'] == 'gone' ? r['target'] : names[r['target']], 'created_at': r['created_at'], 'hlc': r['hlc'], 'deleted': r['deleted']},
+      ],
+      kept: [
+        for (final r in versions)
+          if (r['manual'] == 1) {'commit': r['commit_hash'], 'label': r['label'], 'hlc': r['hlc']},
       ],
     );
   }
@@ -187,11 +197,9 @@ extension HistoryExchange on NoteHistory {
         if (await sha256Of(bytes) != sum) throw HistoryRejected('a file does not match its checksum');
         await _putBlob(folder, sum, bytes);
       }
-      final local = <String>[];
-      for (final hash in links.isEmpty ? parents : links) {
-        final found = await _db.query('note_versions', columns: ['id'], where: 'note_id = ? AND commit_hash = ?', whereArgs: [noteId, hash]);
-        if (found.isNotEmpty) local.add(found.single['id'] as String);
-      }
+      var local = [for (final hash in parents) ?await _heldFor(noteId, hash)];
+      // (none of what it was made from is here or ever was: it hangs where it hung on the sender)
+      if (local.length < parents.length) local = {...local, for (final hash in links) ?await _heldFor(noteId, hash)}.take(parents.length.clamp(1, 2)).toList();
       final id = '${_now().microsecondsSinceEpoch.toRadixString(36)}${Random.secure().nextInt(1 << 30).toRadixString(36)}';
       final dir = await _dir(noteId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_'));
       final file = p.join(dir.path, '$id.zip');
@@ -222,92 +230,213 @@ extension HistoryExchange on NoteHistory {
     });
   }
 
-  /// Takes over where the branches, tags and stashes of another of one's own devices are, after its commits. The newer change of a tag
-  /// wins. A branch moves forward when the other side is further on; where both went on, theirs is added beside as "name ([from])"
-  /// and this one stays.
+  /// The version here that [commit] is, or the nearest it was made from if it was taken out here.
+  Future<String?> _heldFor(String noteId, String commit) async {
+    final seen = <String>{};
+    final todo = [commit];
+    while (todo.isNotEmpty && seen.length < 1000) {
+      final hash = todo.removeAt(0);
+      if (!seen.add(hash)) continue;
+      final found = await _db.query('note_versions', columns: ['id'], where: 'note_id = ? AND commit_hash = ?', whereArgs: [noteId, hash]);
+      if (found.isNotEmpty) return found.single['id'] as String;
+      final marker = await _db.query('note_refs', columns: ['target'], where: "note_id = ? AND kind IN ('gone', 'pruned') AND name = ?", whereArgs: [noteId, hash]);
+      for (final m in marker) {
+        todo.addAll(_marker(m['target']).from);
+      }
+    }
+    return null;
+  }
+
+  /// What the marker of a commit that was taken out says: what was known of it then, and what it was made from.
+  static ({int? hlc, List<String> from}) _marker(Object? target) {
+    try {
+      final m = jsonDecode(target as String) as Map;
+      return (hlc: m['hlc'] is int ? m['hlc'] as int : null, from: [for (final h in (m['from'] as List? ?? const [])) if (h is String) h]);
+    } catch (_) {
+      return (hlc: null, from: const <String>[]);
+    }
+  }
+
+  /// Takes over where the branches, tags and stashes of another of one's own devices are, after its commits. All of it is checked
+  /// before any of it is done. The newer change of a tag or name wins. Nothing with work the other side had not seen is deleted. A
+  /// branch moves forward when the other side is further on; where both went on, theirs is added beside as "name ([from])" and this
+  /// one stays. The branch the note is on moves only with the content of the note: whoever brings the content calls this again.
   Future<void> takeRefs(String noteId, HistoryState theirs, {required String from}) async {
     if (!await mayLeaveDevice(noteId)) return;
+    final refs = [
+      for (final r in theirs.refs)
+        if (r['kind'] == 'gone')
+          (kind: 'gone', name: _hash(r['name']), target: _text(r['target'], 2000), at: 0, hlc: null as int?, deleted: false)
+        else if (r['kind'] == 'tag' || r['kind'] == 'stash')
+          (
+            kind: r['kind'] as String,
+            name: _text(r['name'], 200) ?? (throw HistoryRejected('a ref without a name')),
+            target: r['target'] == null ? null : _hash(r['target']),
+            at: _number(r['created_at']),
+            hlc: r['hlc'] == null ? null : _number(r['hlc']),
+            deleted: r['deleted'] == 1,
+          ),
+    ];
+    final branches = [
+      for (final r in theirs.branches)
+        (
+          name: _text(r['name'], 200) ?? (throw HistoryRejected('a branch without a name')),
+          head: r['head'] == null ? null : _hash(r['head']),
+          base: r['base'] == null ? null : _hash(r['base']),
+          at: _number(r['created_at']),
+          hlc: r['hlc'] == null ? null : _number(r['hlc']),
+          deleted: r['deleted'] == 1,
+        ),
+    ];
+    final kept = [for (final r in theirs.kept) (commit: _hash(r['commit']), label: _text(r['label'], 500), hlc: r['hlc'] == null ? null : _number(r['hlc']))];
+    await _oneAtATime(() => _takeRefs(noteId, refs, branches, kept, from));
+    _changed();
+  }
+
+  Future<void> _takeRefs(
+      String noteId,
+      List<({String kind, String name, String? target, int at, int? hlc, bool deleted})> refs,
+      List<({String name, String? head, String? base, int at, int? hlc, bool deleted})> branches,
+      List<({String commit, String? label, int? hlc})> kept,
+      String from) async {
     Future<Map<String, String>> ids() async => {
           for (final r in await _db.query('note_versions', columns: ['id', 'commit_hash'], where: 'note_id = ? AND commit_hash IS NOT NULL', whereArgs: [noteId]))
             r['commit_hash'] as String: r['id'] as String,
         };
     var held = await ids();
-    bool newer(Object? theirsAt, Object? mine) => theirsAt is int && (mine == null || theirsAt > wholeNumber(mine));
+    bool newer(int? theirsAt, Object? mine) => theirsAt != null && (mine == null || theirsAt > wholeNumber(mine));
+    Future<Map<String, Object?>?> row(String name) async {
+      final rows = await _db.query('note_branches', where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
+      return rows.isEmpty ? null : rows.single;
+    }
 
-    // deletions first: what they deleted goes here too, unless something here still stands on it
-    final deleted = <NoteVersion>[];
+    Future<void> put(String name, String? head, String? base, int at, int? hlc, {bool gone = false}) async {
+      final active = (await row(name))?['active'] == 1;
+      await _db.insert('note_branches', {'note_id': noteId, 'name': name, 'base': base, 'head': head, 'created_at': at, 'active': active && !gone ? 1 : 0, 'hlc': hlc, 'deleted': gone ? 1 : 0},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+
+    /// Whether some branch here has the version [id] in it already.
+    Future<bool> have(String id) async {
+      final g = await graph(noteId);
+      for (final b in await _db.query('note_branches', columns: ['name', 'head'], where: 'note_id = ? AND deleted = 0', whereArgs: [noteId])) {
+        final at = b['head'] as String?;
+        if (at != null && isAncestor(g.parents, id, of: at)) return true;
+      }
+      return false;
+    }
+
+    for (final k in kept) {
+      final id = held[k.commit];
+      if (id == null) continue;
+      final mine = (await _db.query('note_versions', columns: ['hlc'], where: 'id = ?', whereArgs: [id])).single['hlc'];
+      if (newer(k.hlc, mine)) await _db.update('note_versions', {'manual': 1, 'label': k.label, 'hlc': k.hlc}, where: 'id = ?', whereArgs: [id]);
+    }
+
+    // deleted branches first. One with work the other side never saw stays, and so does what that work was made from
+    final stays = <String>{};
+    for (final b in branches.where((b) => b.deleted && b.name != NoteHistory.mainBranch)) {
+      final mine = await row(b.name);
+      if (mine == null) {
+        await put(b.name, b.head, null, b.at, b.hlc, gone: true);
+        continue;
+      }
+      if (mine['deleted'] == 1) continue;
+      final here = await head(noteId, b.name);
+      final known = b.head == null ? null : held[b.head];
+      final seen = here == null || (known != null && isAncestor((await graph(noteId)).parents, here.id, of: known));
+      if (seen && mine['active'] != 1 && newer(b.hlc, mine['hlc'])) {
+        await put(b.name, b.head, null, b.at, b.hlc, gone: true);
+      } else if (here != null) {
+        stays.addAll(ancestorsOf((await graph(noteId)).parents, here.id));
+      }
+    }
+
+    // then deleted versions, unless something here still stands on one, or it was saved here without the other side knowing
     final needed = await _needed(noteId);
-    for (final r in theirs.refs) {
-      if (r['kind'] != 'gone') continue;
-      final id = held[_hash(r['name'])];
-      final version = id == null || needed.contains(id) ? null : await _byId(id);
-      if (version != null) deleted.add(version);
+    final deleted = <NoteVersion>[];
+    for (final r in refs.where((r) => r.kind == 'gone')) {
+      final id = held[r.name];
+      if (id == null || needed.contains(id) || stays.contains(id)) continue;
+      final v = (await _db.query('note_versions', where: 'id = ?', whereArgs: [id])).single;
+      final known = _marker(r.target).hlc;
+      if (v['manual'] == 1 && v['hlc'] != null && (known == null || wholeNumber(v['hlc']) > known)) continue;
+      deleted.add(NoteVersion._fromRow(v));
     }
     await _remove(deleted);
+    await _collect();
     held = await ids();
 
-    for (final r in theirs.refs) {
-      final kind = r['kind'];
-      if (kind != 'tag' && kind != 'stash') continue;
-      final name = _text(r['name'], 200);
-      if (name == null || name.isEmpty) continue;
-      final mine = await _db.query('note_refs', where: 'note_id = ? AND kind = ? AND name = ?', whereArgs: [noteId, kind, name]);
-      if (mine.isNotEmpty && !newer(r['hlc'], mine.single['hlc'])) continue;
-      final gone = r['deleted'] == 1;
-      final target = held[r['target']] ?? (mine.isEmpty ? null : mine.single['target'] as String);
+    for (final r in refs.where((r) => r.kind != 'gone')) {
+      final mine = await _db.query('note_refs', where: 'note_id = ? AND kind = ? AND name = ?', whereArgs: [noteId, r.kind, r.name]);
+      if (mine.isNotEmpty && !newer(r.hlc, mine.single['hlc'])) continue;
+      final target = held[r.target] ?? (mine.isEmpty ? null : mine.single['target'] as String);
       if (target == null) continue;
-      await _db.insert('note_refs', {'note_id': noteId, 'kind': kind, 'name': name, 'target': target, 'created_at': _number(r['created_at']), 'hlc': r['hlc'], 'deleted': gone ? 1 : 0},
+      await _db.insert('note_refs', {'note_id': noteId, 'kind': r.kind, 'name': r.name, 'target': target, 'created_at': r.at, 'hlc': r.hlc, 'deleted': r.deleted ? 1 : 0},
           conflictAlgorithm: ConflictAlgorithm.replace);
     }
 
-    for (final r in theirs.branches) {
-      final name = _text(r['name'], 200);
-      if (name == null || name.isEmpty) continue;
-      final rows = await _db.query('note_branches', where: 'note_id = ? AND name = ?', whereArgs: [noteId, name]);
-      final mine = rows.isEmpty ? null : rows.single;
-      final at = held[r['head']], base = held[r['base']];
-      Future<void> put(String as, {required bool gone}) => _db.insert(
-          'note_branches',
-          {'note_id': noteId, 'name': as, 'base': base, 'head': at, 'created_at': _number(r['created_at']), 'active': 0, 'hlc': r['hlc'] is int ? r['hlc'] : null, 'deleted': gone ? 1 : 0},
-          conflictAlgorithm: ConflictAlgorithm.replace);
-      if (r['deleted'] == 1) {
-        if (name != NoteHistory.mainBranch && (mine == null || (mine['active'] != 1 && newer(r['hlc'], mine['hlc'])))) await put(name, gone: true);
-        continue;
-      }
+    final note = await _notes.loadNote(noteId);
+    if (note == null) return;
+    final content = NoteHistory.fingerprint(note);
+    final active = await activeBranch(noteId);
+    for (final b in branches.where((b) => !b.deleted)) {
+      final at = held[b.head];
       if (at == null) continue;
-      if (mine == null && name != NoteHistory.mainBranch) {
-        await put(name, gone: false);
-        continue;
-      }
+      final other = (await _byId(at))!;
+      final base = held[b.base];
+      final mine = await row(b.name);
       if (mine != null && mine['deleted'] == 1) {
-        if (newer(r['hlc'], mine['hlc'])) await put(name, gone: false);
+        // (deleted here, and worked on there since: it comes back)
+        if (other.commit != mine['head'] && !await have(at)) await put(b.name, at, base, b.at, b.hlc);
         continue;
       }
-      final here = await head(noteId, name);
+      final isMain = b.name == NoteHistory.mainBranch;
+      // (a branch that began from nothing was added by a meeting like this one: not sent back to whoever has its line already)
+      if (mine == null && !isMain && b.name != active) {
+        if (b.base != null || !await have(at)) await put(b.name, at, base, b.at, b.hlc);
+        continue;
+      }
+      var here = mine?['head'] == null ? null : await _byId(mine!['head'] as String);
+      if (b.name != active) {
+        here ??= await head(noteId, b.name);
+      } else if (here == null) {
+        // (the note here has no place in its own history yet: it takes theirs only if it is that)
+        if (other._fingerprint == content) await _setHead(noteId, b.name, at);
+        continue;
+      } else if (content != here._fingerprint && content != other._fingerprint) {
+        // (changed since: kept first, so that where the two stand is known)
+        here = await _snapshot(noteId) ?? here;
+      }
       if (here == null) {
-        await _setHead(noteId, name, at);
+        await _setHead(noteId, b.name, at);
         continue;
       }
       if (here.id == at) continue;
       final g = await graph(noteId);
-      if (isAncestor(g.parents, here.id, of: at)) {
-        await _setHead(noteId, name, at);
-      } else if (!isAncestor(g.parents, at, of: here.id)) {
-        final other = (await _byId(at))!;
-        if (other._fingerprint.isNotEmpty && other._fingerprint == here._fingerprint) {
-          // (both kept the same content on their own: every device settles on the same one of the two)
-          if (other.commit!.compareTo(here.commit ?? '') < 0) await _setHead(noteId, name, at);
-        } else {
-          // (not when some branch here has it already, or what goes back and forth would add branches without end)
-          var there = false;
-          for (final b in await _db.query('note_branches', columns: ['name'], where: 'note_id = ? AND deleted = 0', whereArgs: [noteId])) {
-            final other = await head(noteId, b['name'] as String);
-            if (other != null && isAncestor(g.parents, at, of: other.id)) there = true;
-          }
-          if (!there) await put('$name ($from)', gone: false);
+      if (isAncestor(g.parents, at, of: here.id)) continue;
+      final forward = isAncestor(g.parents, here.id, of: at);
+      final follows = b.name != active || other._fingerprint == content;
+      if (forward) {
+        if (follows) await _setHead(noteId, b.name, at);
+        continue;
+      }
+      if (other._fingerprint.isNotEmpty && other._fingerprint == here._fingerprint) {
+        // (both kept the same content on their own: every device settles on the same one of the two)
+        if (other.commit!.compareTo(here.commit ?? '') < 0) await _setHead(noteId, b.name, at);
+        continue;
+      }
+      if (await have(at)) continue;
+      // beside it, under a name of its own: one that is free, or that this line has moved on from
+      for (var n = 1; n <= 100; n++) {
+        final name = n == 1 ? '${b.name} ($from)' : '${b.name} ($from) $n';
+        final there = await row(name);
+        final old = there == null || there['deleted'] == 1 ? null : there['head'] as String?;
+        if (there == null || there['deleted'] == 1 || (there['active'] != 1 && old != null && isAncestor(g.parents, old, of: at))) {
+          await put(name, at, null, b.at, b.hlc);
+          break;
         }
       }
     }
-    _changed();
   }
 }
