@@ -153,6 +153,9 @@ void main() {
     }
 
     await guestDraws();
+    // (half a screen's bar scrolls sideways: the lasso is brought into view)
+    await tester.ensureVisible(ofGuest(find.byTooltip(lassoTooltip)));
+    await settle(100);
     await tester.tap(ofGuest(find.byTooltip(lassoTooltip)));
     await settle(100);
     final sheet = ofGuest(find.byKey(const ValueKey('page-0')));

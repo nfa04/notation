@@ -60,6 +60,15 @@ class _Transcriber implements RecordingTranscriber {
   }
 }
 
+/// Lets what was tapped open and what it loads arrive. Not [WidgetTester.pumpAndSettle]: a page of the PDF shows a spinner until it has
+/// been drawn, which takes real time, and a spinner never settles.
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -67,7 +76,7 @@ void main() {
 
   testWidgets('Day 1: record beside the slides, ask with a "?", find what was said, and lose nothing on closing', skip: !pdfium.existsSync(), timeout: const Timeout(Duration(minutes: 5)), (tester) async {
     Pdfrx.pdfiumModulePath = pdfium.absolute.path;
-    screen(tester, const Size(1600, 1100));
+    screen(tester, const Size(1600, 1400)); // (the whole slide, to its last line)
     late NoteRepository repo;
     late CardRepository cards;
     late AudioRepository audio;
@@ -102,16 +111,16 @@ void main() {
       ),
     ));
     await waitFor(tester, find.byKey(const ValueKey('page-0')), 'step 1: the slides open');
-    await settleEditor(tester);
+    await _frames(tester);
 
     // 1. Press "Record while writing" and write next to the slide
     await tester.tap(find.byKey(const ValueKey('sound-button')));
-    await tester.pumpAndSettle();
+    await _frames(tester);
     await tester.tap(find.byKey(const ValueKey('sound-mode-record')));
-    await tester.pumpAndSettle();
+    await _frames(tester);
     expect(mic.recording, isTrue, reason: 'step 1: recording');
     await tester.tap(find.text('Draw'));
-    await tester.pumpAndSettle();
+    await _frames(tester);
     mic.heard = const Duration(seconds: 3);
     for (final s in writtenWord(const Offset(150, 300))) {
       await penLine(tester, s.points);
@@ -129,7 +138,7 @@ void main() {
     await waitFor(tester, find.byKey(const ValueKey('assistant-quote')), 'step 2: the mark opens the assistant');
     expect(find.descendant(of: find.byKey(const ValueKey('assistant-quote')), matching: find.text(_first)), findsOneWidget, reason: 'step 2: about the writing beside the "?"');
     await tester.tap(find.byKey(const ValueKey('assistant-close')));
-    await tester.pumpAndSettle();
+    await _frames(tester);
 
     mic.heard = const Duration(seconds: 12);
     await tester.tap(find.byKey(const ValueKey('sound-button')));
@@ -178,11 +187,11 @@ void main() {
     final said = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('margin-mark-said:'));
     await waitFor(tester, said, 'step 3: the writing made during the lecture shows that something was said');
     await tester.tap(said.first);
-    await tester.pumpAndSettle();
+    await _frames(tester);
     expect(find.textContaining(_said), findsOneWidget, reason: 'step 3: and what');
     expect(find.byKey(const ValueKey('margin-said-play-0')), findsOneWidget);
     await tester.tapAt(const Offset(10, 600));
-    await tester.pumpAndSettle();
+    await _frames(tester);
     await letRead(tester, 500);
     await closeEditor(tester);
   });

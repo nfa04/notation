@@ -58,6 +58,9 @@ void main() {
     final wrong = find.byKey(const ValueKey('math-mark-wrong'));
     await waitFor(tester, wrong, 'step 1: the wrong line is marked');
     expect(find.byKey(const ValueKey('math-mark-right')), findsOneWidget, reason: 'step 1: and the right one too');
+    // (while drawing the marks let the pen through: they are tapped in another mode)
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
     await tester.tap(wrong);
     await tester.pumpAndSettle();
     expect(find.text('This does not follow from the line above'), findsOneWidget);
@@ -72,6 +75,10 @@ void main() {
     expect(find.byKey(const ValueKey('math-check-card')), findsNothing);
 
     // 2. Select a step and ask why
+    await tester.tap(find.text('Draw'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip(lassoTooltip));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(lassoTooltip));
     await tester.pumpAndSettle();
     await lassoAround(tester, const Rect.fromLTRB(280, 356, 410, 386));
