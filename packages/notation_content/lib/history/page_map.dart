@@ -143,12 +143,22 @@ class PageMap {
     final mapBase = <int, int>{}, mapOurs = <int, int>{}, mapTheirs = <int, int>{};
     var at = 0;
     bool clear(List<Rect> a, List<Rect> b) => !a.any((x) => b.any(x.overlaps));
+    // new pages of the two sides that hold some of the same things are one page: both sides have that change already (a version
+    // was cherry-picked, or the same was merged before)
+    Set<String> idsOn(ElementPages side, int page) => {for (final e in side.entries) if (e.value == page && !base.containsKey(e.key)) e.key};
+    bool same(int mine, int other) => idsOn(ours, mine).intersection(idsOn(theirs, other)).isNotEmpty;
     void addNew(int anchor) {
       final mine = newOurs.remove(anchor) ?? const <int>[], other = newTheirs.remove(anchor) ?? const <int>[];
       var i = 0, j = 0;
       while (i < mine.length || j < other.length) {
-        if (i < mine.length && j < other.length && clear(oursRects[mine[i]] ?? const [], theirsRects[other[j]] ?? const [])) {
+        final both = i < mine.length && j < other.length;
+        final one = both && same(mine[i], other[j]);
+        final mineLater = !one && both && other.skip(j + 1).any((o) => same(mine[i], o));
+        final otherLater = !one && both && mine.skip(i + 1).any((m) => same(m, other[j]));
+        if (one || (both && !mineLater && !otherLater && clear(oursRects[mine[i]] ?? const [], theirsRects[other[j]] ?? const []))) {
           mapOurs[mine[i++]] = at;
+          mapTheirs[other[j++]] = at;
+        } else if (mineLater) {
           mapTheirs[other[j++]] = at;
         } else if (i < mine.length) {
           mapOurs[mine[i++]] = at;

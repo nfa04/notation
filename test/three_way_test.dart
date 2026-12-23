@@ -96,4 +96,15 @@ void main() {
     expect((clash.conflict, clash.data['text']), (true, 'title\nmine\nsecond'));
     expect(mergeDocumentData(base, doc('title\nmine\nsecond'), doc('title\nyours\nsecond'), take: 'both').data['text'], 'title\nmine\nyours\nsecond');
   });
+
+  test('a new page both sides have already is one page, not two', () {
+    final base = note({0: [line('a', 10)]});
+    NoteData with1() => note({0: [line('a', 10)], 1: [line('x', 10)]});
+    expect(threeWay(base, with1(), with1()).ops, isEmpty);
+    // picked here, and more written there since: only the more comes
+    final theirs = note({0: [line('a', 10)], 1: [line('x', 10), line('y', 100)]});
+    final result = threeWay(base, with1(), theirs);
+    expect([for (final op in result.ops) op.id], ['y']);
+    expect(pages(apply(with1(), result.ops)), {'a': 0, 'x': 1, 'y': 1});
+  });
 }
