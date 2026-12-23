@@ -163,7 +163,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final title = _titleController.text.trim().isEmpty ? tr('Coach') : _titleController.text.trim();
     final ai = widget.ai;
     final QuizModel? model = _coachModel() == null ? null : (p, {maxTokens = 900, cancel}) => ai!.generate(p, maxTokens: maxTokens, cancel: cancel, whole: false);
-    final locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
+    var locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
     if (!mounted) return;
     // (a locked note leaves nothing behind: no card, no evidence, no kept quiz)
     final about = locked ? null : widget.noteId;
@@ -199,6 +199,13 @@ extension _EditorCoach on _FixedPageNoteEditorState {
               '');
       if (!mounted || id == null) return;
       if (id.isEmpty) id = null;
+      // (it takes a while to write, and the note can be locked meanwhile: then nothing of it stays)
+      if (await widget.repository.locks.lockModeOf(widget.noteId) != 0) {
+        if (id != null) await quizzes.delete(id);
+        id = null;
+        locked = true;
+      }
+      if (!mounted) return;
     }
     final unsaved = [...certain.where((q) => q.type == QuizType.free), ...checks];
     if (id == null && unsaved.isEmpty) {

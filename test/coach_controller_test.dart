@@ -172,6 +172,14 @@ void main() {
     expect(await LearningRepository(db).list(LearningRepository.coachGroup(note)), isEmpty);
   });
 
+  test('a note deleted while the coach is open gets nothing written any more', () async {
+    final store = CoachStore(LearningRepository(db), note);
+    await notes.deleteNote(note);
+    store.page('t1').visited = true;
+    await store.save('t1');
+    expect(await LearningRepository(db).list(LearningRepository.coachGroup(note)), isEmpty);
+  });
+
   test('goes with its note, and does not come back by sync', () async {
     final c = coach([_cells]);
     await c.load();

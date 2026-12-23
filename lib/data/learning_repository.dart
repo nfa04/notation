@@ -225,9 +225,7 @@ class LearningRepository {
           r['grp'] as String,
       ];
 
-  /// Writes a row (a new one without [id]), replacing its content as a whole; a removed one is back. Throws [ArgumentError] for a kind that
-  /// does not belong to the group, or content over the caps.
-  /// [put] for what coach mode keeps of a note: nothing once the note is locked, which it can be while its coach is open and a
+  /// [put] for what coach mode keeps of a note: nothing once the note is locked or gone, which it can become while its coach is open and a
   /// lesson is still being written.
   Future<void> putCoach(String noteId, String kind, Map<String, Object?> data, {required String id}) async {
     final grp = coachGroup(noteId);
@@ -236,7 +234,7 @@ class LearningRepository {
     var wrote = false;
     await _db.transaction((txn) async {
       final note = await txn.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
-      if (note.isNotEmpty && note.single['lock_mode'] != 0) return;
+      if (note.isEmpty || note.single['lock_mode'] != 0) return;
       final old = await txn.query('learning_items', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
       await _write(txn, id, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
       wrote = true;
@@ -244,6 +242,8 @@ class LearningRepository {
     if (wrote) announce(_db, {grp});
   }
 
+  /// Writes a row (a new one without [id]), replacing its content as a whole; a removed one is back. Throws [ArgumentError] for a kind that
+  /// does not belong to the group, or content over the caps.
   Future<LearningItem> put(String grp, String kind, Map<String, Object?> data, {String? id}) async {
     final key = id ?? newId();
     if (!kindsOf(grp).contains(kind)) throw ArgumentError('$kind does not belong to $grp');

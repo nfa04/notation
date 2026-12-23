@@ -6,10 +6,13 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/chat_scope.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/ai/note_ai.dart';
+import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/ai/note_lookup.dart';
+import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/ai/spaced_repetition.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
@@ -23,6 +26,7 @@ import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 
 import '../devicesync/harness.dart';
+import '../note_sorting_test.dart' show FakeEmbedder;
 import '../support/fake_model.dart';
 import '../support/lock_fakes.dart';
 import '../support/temp_dir.dart';
@@ -126,6 +130,21 @@ void main() {
     expect(await locks.removeLock(a), isTrue);
     await repo.deleteNote(a);
     expect(await texts('assistant_chat:all'), ['q', phrase]);
+  });
+
+  test('a plain question in a chat of all notes still counts as drawing on the note in front', () async {
+    final a = await note(title, 'diary');
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => false), ready: () => false);
+    final chat = AssistantChat(
+      ai: AiService(providers: [FakeModel('answered')]),
+      index: () async => DocumentIndex(const [DocChunk('Page 1', 0, 'diary')]),
+      scoping: ScopeSource(repo, knowledge, ScopeItem(ScopeKind.here, id: a)),
+    );
+    addTearDown(chat.dispose);
+    chat.scope = ChatScope(const [ScopeItem(ScopeKind.all)]);
+    await chat.ask('what does it say?', plain: true);
+    expect(chat.messages.last.drew, {a});
   });
 
   test('a conversation that is open when the note is locked neither sends nor keeps what it said of it', () async {
