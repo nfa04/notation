@@ -65,7 +65,7 @@ void main() {
     for (final c in wanted) {
       await to.history.takeCommit(id, (await from.history.packCommit(id, c))!);
     }
-    await to.history.takeRefs(id, state, from: 'other');
+    await to.history.takeRefs(id, state, from: from == a ? 'A' : 'B');
     return wanted.length;
   }
 
@@ -136,8 +136,8 @@ void main() {
 
     await send(a, b);
     expect((await b.history.head(id, 'main'))!.commit, mine.commit);
-    expect((await b.history.branches(id)).map((x) => x.name), ['main', 'main (other)']);
-    expect((await b.history.head(id, 'main (other)'))!.commit, theirs.commit);
+    expect((await b.history.branches(id)).map((x) => x.name), ['main', 'main (A)']);
+    expect((await b.history.head(id, 'main (A)'))!.commit, theirs.commit);
 
     // the other way the same: each keeps its own, with the other's beside it, however often it goes back and forth
     for (var i = 0; i < 2; i++) {
@@ -145,9 +145,119 @@ void main() {
       await send(a, b);
     }
     expect((await a.history.head(id, 'main'))!.commit, theirs.commit);
-    expect((await a.history.head(id, 'main (other)'))!.commit, mine.commit);
-    for (final d in [a, b]) {
-      expect((await d.history.branches(id)).map((x) => x.name), ['main', 'main (other)']);
-    }
+    expect((await a.history.head(id, 'main (B)'))!.commit, mine.commit);
+    expect((await a.history.branches(id)).map((x) => x.name), ['main', 'main (B)']);
+    expect((await b.history.branches(id)).map((x) => x.name), ['main', 'main (A)']);
+  });
+
+  /// What the note sync does: the note on [to] becomes what it is on [from].
+  Future<void> content(Device from, Device to) async => to.notes.saveNote((await from.notes.loadNote(id))!);
+
+  test('a version thinned out on the sender does not split the receiver off', () async {
+    final first = await commit(a, [line('s1', 10)]);
+    await a.history.keep(first, 'kept');
+    final second = await commit(a, [line('s1', 10), line('s2', 40)]);
+    await send(a, b);
+    await content(a, b);
+    await a.history.delete(second);
+    final third = await commit(a, [line('s1', 10), line('s2', 40), line('s3', 70)]);
+    // (only thinned: the other device is not told to delete it)
+    await a.db.delete('note_refs', where: "kind = 'gone'");
+    await content(a, b);
+    await send(a, b);
+    expect((await b.history.branches(id)).map((x) => x.name), ['main']);
+    expect((await b.history.head(id, 'main'))!.commit, third.commit);
+  });
+
+  test('the branch the note is on moves only with the content of the note', () async {
+    final first = await commit(a, [line('s1', 10)]);
+    await send(a, b);
+    await content(a, b);
+    await send(a, b);
+    final further = await commit(a, [line('s1', 10), line('s2', 40)]);
+    await send(a, b);
+    expect((await b.history.head(id, 'main'))!.commit, first.commit, reason: 'the note here is not that yet');
+    final kept = await b.history.snapshot(id);
+    expect(kept!.commit, first.commit, reason: 'nothing changed here, so no version says the other one was undone');
+    await content(a, b);
+    await send(a, b);
+    expect((await b.history.head(id, 'main'))!.commit, further.commit);
+  });
+
+  test('a branch added for the other side never takes the place of one with work on it', () async {
+    await commit(a, [line('s1', 10)]);
+    await send(a, b);
+    await content(a, b);
+    await b.history.createBranch(id, 'main (A)');
+    final work = await commit(b, [line('s1', 10), line('work', 99)]);
+    await b.history.switchTo(id, 'main');
+    await b.notes.saveNote((await b.notes.loadNote(id))!..strokes = {0: [line('s1', 10), line('b', 40)]});
+    await b.history.snapshot(id);
+    await commit(a, [line('s1', 10), line('a', 70)]);
+    await send(a, b);
+    expect((await b.history.head(id, 'main (A)'))!.commit, work.commit);
+    expect((await b.history.branches(id)).map((x) => x.name), ['main', 'main (A)', 'main (A) 2']);
+  });
+
+  test('a branch deleted on one device stays on the other if work was added there that the first never saw', () async {
+    await commit(a, [line('s1', 10)]);
+    await a.history.createBranch(id, 'idea');
+    await commit(a, [line('s1', 10), line('i', 40)]);
+    await a.history.switchTo(id, 'main');
+    await a.notes.saveNote((await a.notes.loadNote(id))!..strokes = {0: [line('s1', 10)]});
+    await send(a, b);
+    await content(a, b);
+    await b.history.switchTo(id, 'idea');
+    final unseen = await commit(b, [line('s1', 10), line('i', 40), line('more', 80)]);
+    await b.history.switchTo(id, 'main');
+
+    await a.history.deleteBranch(id, 'idea');
+    await send(a, b);
+    expect((await b.history.head(id, 'idea'))?.commit, unseen.commit);
+    expect((await b.history.branches(id)).map((x) => x.name), contains('idea'));
+  });
+
+  test('a branch deleted on one device goes on the other too when nothing was added', () async {
+    await commit(a, [line('s1', 10)]);
+    await a.history.createBranch(id, 'idea');
+    await commit(a, [line('s1', 10), line('i', 40)]);
+    await a.history.switchTo(id, 'main');
+    await send(a, b);
+    await a.history.deleteBranch(id, 'idea');
+    await send(a, b);
+    expect((await b.history.branches(id)).map((x) => x.name), ['main']);
+    expect(await commits(b), await commits(a));
+  });
+
+  test('a version saved on this device is not deleted because the other one deleted it before knowing', () async {
+    await commit(a, [line('s1', 10)]);
+    final middle = await commit(a, [line('s1', 10), line('s2', 40)]);
+    await commit(a, [line('s1', 10), line('s2', 40), line('s3', 70)]);
+    await send(a, b);
+    final there = (await b.history.list(id)).firstWhere((v) => v.commit == middle.commit);
+    await b.history.keep(there, 'handed in');
+    await a.history.delete(middle);
+    await send(a, b);
+    expect((await b.history.list(id)).map((v) => v.commit), contains(middle.commit));
+  });
+
+  test('a name given to a version reaches the other device', () async {
+    final v = await commit(a, [line('s1', 10)]);
+    await send(a, b);
+    await a.history.keep(v, 'final');
+    await send(a, b);
+    final there = (await b.history.list(id)).single;
+    expect((there.manual, there.label), (true, 'final'));
+  });
+
+  test('refs that are not all right are not taken in part', () async {
+    final v = await commit(a, [line('s1', 10)]);
+    await a.history.addTag(v, 'good');
+    await send(a, b);
+    await a.history.addTag(v, 'second');
+    final state = (await a.history.historyState(id))!;
+    final bad = HistoryState(commits: state.commits, refs: state.refs, branches: [...state.branches, {'name': 'x' * 500, 'head': v.commit, 'created_at': 0}]);
+    await expectLater(b.history.takeRefs(id, bad, from: 'A'), throwsA(isA<HistoryRejected>()));
+    expect((await b.history.tags(id)).values.single, ['good']);
   });
 }

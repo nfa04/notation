@@ -1034,13 +1034,18 @@ class Replica {
 
   /// Takes in a change made on another device. Does nothing, and says false, if this device
   /// has the element at that version or a later one already.
+  bool _ownPictures = false;
+
   bool apply(
     NoteData note,
     CollabOp op, {
     required BoxMaker makeBox,
     required ImageSaver saveImage,
     required NoteFieldSink onNoteField,
+    /// The pictures are this person's own (a restored version, a merged branch): the limit on what a peer may send is not for them.
+    bool ownPictures = false,
   }) {
+    _ownPictures = ownPictures;
     final was = _applying;
     _applying = true;
     try {
@@ -1170,7 +1175,7 @@ class Replica {
         if (m == null) {
           final bytes = d['bytes'] as String?;
           if (bytes == null) return false; // a move of a picture that never came: nothing to move
-          if (bytes.length > maxPeerImageBase64) return false; // (a picture of a peer is not let to take all the memory)
+          if (!_ownPictures && bytes.length > maxPeerImageBase64) return false; // (a picture of a peer is not let to take all the memory)
           final path = saveImage(op.id, base64Decode(bytes), d['ext'] as String? ?? 'png');
           m = ImageItem(id: op.id, path: path, position: Offset.zero, size: Size.zero, author: d['a'] as String?);
           note.images.putIfAbsent(page, () => []).add(m);

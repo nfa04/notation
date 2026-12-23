@@ -126,6 +126,7 @@ Future<ParsedNoteFile> previewOf(NoteData note, List<CollabOp> ops) async {
   final raw = Replica('preview');
   for (final op in ops) {
     raw.apply(copy.note, op,
+        ownPictures: true,
         makeBox: (id) => TextBoxWidgetModel(id: id, position: Offset.zero),
         saveImage: (id, bytes, extension) {
           images[id] = (bytes: bytes, extension: extension);

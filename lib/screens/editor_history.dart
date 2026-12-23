@@ -57,6 +57,7 @@ extension _EditorHistory on _FixedPageNoteEditorState {
         final note = _liveNote();
         for (final op in changes) {
           raw.apply(note, op,
+              ownPictures: true,
               makeBox: (id) {
                 final b = TextBoxWidgetModel(id: id, position: Offset.zero);
                 _attachBox(b);
