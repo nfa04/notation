@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import '../ai/ai_prompt.dart';
 import '../ai/text_provider.dart';
 import '../graph/study.dart';
+import '../util/user_message.dart';
 import 'coach_lesson.dart';
 import 'coach_state.dart';
 import 'slide_classifier.dart';
@@ -434,7 +435,7 @@ class CoachController extends ChangeNotifier {
       stateOf(page).lesson = lesson;
       await store.save(keyOf(page));
     } catch (e) {
-      if (!cancel.cancelled) _gaps[page] = (CoachGap.failed, '$e');
+      if (!cancel.cancelled) _gaps[page] = (CoachGap.failed, userMessage(e));
     }
   }
 
@@ -450,24 +451,36 @@ class CoachController extends ChangeNotifier {
   bool _retelling = false;
   bool get retelling => _retelling;
 
+  /// What the last try to say a page again failed with, and what that page went by; it is told until the next try.
+  (String, String)? _retellFailed;
+
+  /// Why [page] could not be said again (empty: the model gave no answer); null: it could, or was not asked for.
+  String? retellFailed(int page) => _retellFailed?.$1 == keyOf(page) ? _retellFailed!.$2 : null;
+
   /// Says the page in front again, [how] asked.
   Future<void> retell(CoachRetelling how) async {
     final page = this.page, model = source.model();
     if (page == null || model == null || _retelling) return;
     final lesson = lessonOf(page);
     if (lesson == null) return;
+    // (the depth or the topic may be changed while the model answers: this belongs to the explanation it was asked about)
+    final key = keyOf(page), state = stateOf(page);
     _retelling = true;
+    _retellFailed = null;
     notifyListeners();
     try {
       final reply = await model(retellPrompt(how, pageText: textOf(page), explanation: lesson.explanation, focusTopic: _focusTopic ?? ''));
       final said = reply.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
-      if (!_disposed && said.isNotEmpty) {
-        final more = stateOf(page).more..add(said);
-        if (more.length > 4) more.removeAt(0);
-        await store.save(keyOf(page));
+      if (_disposed) return;
+      if (said.isEmpty) {
+        _retellFailed = (key, '');
+        return;
       }
+      final more = state.more..add(said);
+      if (more.length > 4) more.removeAt(0);
+      await store.save(key);
     } catch (e) {
-      debugPrint('the coach could not say it again: $e');
+      _retellFailed = (key, userMessage(e));
     } finally {
       _retelling = false;
       if (!_disposed) notifyListeners();

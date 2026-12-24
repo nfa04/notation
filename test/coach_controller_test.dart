@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -141,6 +142,43 @@ void main() {
     await c.retell(CoachRetelling.example);
     expect(c.lessonOf(0)!.explanation, 'About cells.');
     expect(c.stateOf(0).more, hasLength(1));
+    c.dispose();
+  });
+
+  test('saying it again goes to the explanation it was asked about, and a failure is told in plain words', () async {
+    Future<String> Function() again = () async => _reply;
+    var lessons = true;
+    final c = CoachController(
+      CoachSource(pages: () async => [_cells], model: () => (prompt, {cancel}) => lessons ? Future.value(_reply) : again()),
+      CoachStore(LearningRepository(db), note),
+    );
+    await c.load();
+    await settle();
+    lessons = false;
+    final answer = Completer<String>();
+    again = () => answer.future;
+    final asking = c.retell(CoachRetelling.simpler);
+    lessons = true;
+    c.setDepth(CoachDepth.deep);
+    await settle();
+    answer.complete('In short.');
+    await asking;
+    expect(c.stateOf(0).more, isEmpty, reason: 'the deep explanation was not asked about');
+    c.setDepth(CoachDepth.standard);
+    await settle();
+    expect(c.stateOf(0).more, ['In short.']);
+    expect(c.retellFailed(0), isNull);
+
+    lessons = false;
+    again = () async => throw const SocketException('Connection refused');
+    await c.retell(CoachRetelling.example);
+    expect(c.retelling, isFalse);
+    expect(c.retellFailed(0), isNotEmpty);
+    expect(c.retellFailed(0), isNot(contains('SocketException')));
+    again = () async => 'Like a brick.';
+    await c.retell(CoachRetelling.example);
+    expect(c.retellFailed(0), isNull);
+    expect(c.stateOf(0).more, ['In short.', 'Like a brick.']);
     c.dispose();
   });
 

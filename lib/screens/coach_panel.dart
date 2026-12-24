@@ -536,6 +536,10 @@ class _CoachPanelState extends State<CoachPanel> {
       if (lesson != null) ...[
         WrittenText(lesson.explanation),
         for (final said in state.more) ...[const SizedBox(height: Paper.gapM), WrittenText(said)],
+        if (coach.retellFailed(page) case final why?) ...[
+          _quiet('The coach could not explain this page.', key: const ValueKey('coach-retell-failed')),
+          if (why.isNotEmpty) Text.verbatim(why, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+        ],
         if (lesson.remember.isNotEmpty) ...[
           const SizedBox(height: Paper.gapL),
           Text('Remember', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
