@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import '../coach/coach_controller.dart';
 import '../coach/coach_lesson.dart';
 import '../coach/coach_quotes.dart';

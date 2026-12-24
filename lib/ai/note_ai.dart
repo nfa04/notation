@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:math' as math;
 
 
@@ -321,13 +322,7 @@ class NoteAi {
       case NoteAiKind.presentation:
         return (
           AiTask.presentation.template.fill(values,
-              format: 'Write exactly in this form and nothing else:\n'
-                  '# Title of the presentation\n'
-                  '## Title of a slide\n'
-                  '- a short bullet\n'
-                  '- another bullet\n'
-                  '> what the speaker says (one or two sentences)\n'
-                  'Make 6 to 10 slides with 2 to 5 short bullets each.'),
+              format: AiTexts.presentationFormat.fill()),
           2200,
         );
       case NoteAiKind.studyGuide:
@@ -337,8 +332,7 @@ class NoteAi {
       case NoteAiKind.actions:
         return (
           AiTask.noteTasks.template.fill(values,
-              format: 'Write one per line, exactly like "- the task (due: YYYY-MM-DD)", and leave "(due: ...)" out when the notes name no '
-                  'day. If there are no tasks, write "None".'),
+              format: AiTexts.tasksFormat.fill()),
           800,
         );
     }
@@ -419,15 +413,7 @@ Presentation parseSlides(String text) {
 
 /// The request for [count] multiple-choice questions on [passages] (the answer is read by [parseQuiz]).
 AiPrompt noteQuizPrompt(String passages, int count) => AiTask.noteQuiz.template.fill({'passages': passages, 'count': '$count'},
-    format: 'Write each question exactly like this:\n'
-        'Q: the question\n'
-        'A) first choice\n'
-        'B) second choice\n'
-        'C) third choice\n'
-        'D) fourth choice\n'
-        'Answer: the letter of the right choice\n'
-        'Why: one sentence\n'
-        'Put a blank line between questions. Only one choice is right. Write nothing else.');
+    format: AiTexts.quizFormat.fill());
 
 /// A multiple-choice question of a generated quiz, with the reason the right choice is right.
 class QuizQuestion {

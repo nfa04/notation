@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import '../util/user_message.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -675,15 +676,8 @@ class AssistantChat extends ChangeNotifier {
   List<AgentTool> _noteTools(List<AiImage> roundImages, ChatMessage answer) => [
         AgentTool(
           name: 'note.pages',
-          usage: 'note.pages {"from", "to"?} : the whole text of pages "from" to "to" (numbers from 1) of the note: written text, text boxes, handwriting and PDF text, each under its page.',
-          parameters: {
-            'type': 'object',
-            'properties': {
-              'from': {'type': 'integer', 'description': 'The first page, from 1.'},
-              'to': {'type': 'integer', 'description': 'The last page (the same as "from" by default).'},
-            },
-            'required': ['from'],
-          },
+          usage: 'note.pages {"from", "to"?} : $notePagesDoes',
+          parameters: notePagesArguments,
           describe: (args) => AgentAction(tr('Read pages of the note')),
           run: (api, args) async {
             int? number(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}'.trim());
@@ -700,12 +694,8 @@ class AssistantChat extends ChangeNotifier {
         ),
         AgentTool(
           name: 'note.find',
-          usage: 'note.find {"query"} : the passages of this note that fit "query" best (words or what they mean), each under its page.',
-          parameters: {
-            'type': 'object',
-            'properties': {'query': {'type': 'string', 'description': 'What to look for.'}},
-            'required': ['query'],
-          },
+          usage: 'note.find {"query"} : $noteFindDoes',
+          parameters: noteFindArguments,
           describe: (args) => AgentAction(tr('Look for "{text}" in the note', {'text': '${args['query'] ?? ''}'})),
           run: (api, args) async {
             final query = '${args['query'] ?? args.values.firstOrNull ?? ''}'.trim();
@@ -721,14 +711,8 @@ class AssistantChat extends ChangeNotifier {
         if (ai.canSeeImages && (pageImages != null || imageById != null))
           AgentTool(
             name: 'note.view',
-            usage: 'note.view {"page"?, "imageId"?} : visually inspect a page (1-based number) or a specific picture (by id from images.list) to see diagrams, figures, charts, or handwriting.',
-            parameters: {
-              'type': 'object',
-              'properties': {
-                'page': {'type': 'integer', 'description': '1-based page number to view.'},
-                'imageId': {'type': 'string', 'description': 'ID of a placed picture (from images.list) to view.'},
-              },
-            },
+            usage: 'note.view {"page"?, "imageId"?} : $noteViewDoes',
+            parameters: noteViewArguments,
             describe: (args) {
               final p = args['page'];
               return AgentAction(p != null ? tr('Look at page {n}', {'n': '$p'}) : tr('Look at picture'));
@@ -761,7 +745,7 @@ class AssistantChat extends ChangeNotifier {
   /// The tool that opens a group of [agentToolGroups]: what it answers is how to use the tools in it.
   AgentTool _moreTool(List<AgentTool> all, Set<String> open) => AgentTool(
         name: 'tools.more',
-        usage: 'tools.more {"group"} : makes the tools of a group usable and says how to use them. Groups: ${agentToolGroups.keys.join(', ')}.',
+        usage: 'tools.more {"group"} : ${AiTexts.moreToolsDoes.fill()} Groups: ${agentToolGroups.keys.join(', ')}.',
         parameters: {
           'type': 'object',
           'properties': {'group': {'type': 'string', 'enum': agentToolGroups.keys.toList()}},
@@ -935,7 +919,7 @@ class AssistantChat extends ChangeNotifier {
           }
         }
         if (user == 'Here are the requested image(s):') {
-          user = 'This model does not support viewing images; answer from the text instead.';
+          user = AiTexts.noPictures.fill();
         }
         round--;
         continue;
@@ -1015,7 +999,7 @@ class AssistantChat extends ChangeNotifier {
       if (plain.isNotEmpty && plain.last.fromUser) {
         nextUser = plain.removeLast().text;
       } else {
-        nextUser = 'Answer the question from the tool results above.';
+        nextUser = AiTexts.answerFromTools.fill();
       }
     }
     return AiPrompt(system: system, user: nextUser, history: plain, images: images);
@@ -1041,7 +1025,7 @@ class AssistantChat extends ChangeNotifier {
     if (group != null) open?.add(group);
     // (asking the person the same thing twice is no use: the model is going round in circles)
     final key = jsonEncode([call.name, call.args]);
-    if (done.contains(key)) return '${call.name}: this was done already, do not do it again.';
+    if (done.contains(key)) return '${call.name}: ${AiTexts.repeatedTool.fill()}';
     final AgentAction action;
     try {
       action = tool.describe(call.args);
@@ -1050,7 +1034,7 @@ class AssistantChat extends ChangeNotifier {
     }
     final permission = tool.permissionFor(call.args);
     if (readOnly && (tool.changesNote || (permission != null && permission != ExtensionPermission.noteRead && !granted.contains(permission)))) {
-      return failed(action.summary, '${call.name}: only reading is possible when answering a question. Answer from what you read.');
+      return failed(action.summary, '${call.name}: ${AiTexts.readOnlyTool.fill()}');
     }
     final ask = permission != null && !_covered(permission) && !(readOnly && permission == ExtensionPermission.noteRead);
     // what it would change is tried on copies first: the person looks at that when asked, and a change that cannot be done is not asked about
@@ -1092,10 +1076,10 @@ class AssistantChat extends ChangeNotifier {
       step.state = AgentStepState.done;
       done.add(key);
       // (what is read may be longer than the model can take in: a share of its room for one result, and a budget for the turn)
-      if (_toolLeft <= 0) return '${call.name}: not shown. This turn has given back as much as you can take in: answer with what you have.';
+      if (_toolLeft <= 0) return '${call.name}: ${AiTexts.turnFull.fill()}';
       final cap = math.min(math.max(1500, ai.contextChars ~/ 4), _toolLeft);
       final shown = result.length > cap
-          ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. Read the rest in smaller parts: notes.read with "page" N, pdf.read with "from" and "to", note.pages.]'
+          ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. ${AiTexts.readInParts.fill()}]'
           : result;
       _toolLeft -= shown.length;
       return '${call.name}: $shown';
@@ -1247,7 +1231,7 @@ class AssistantChat extends ChangeNotifier {
       final prompt = AiPrompt(
         system: sent.system,
         history: [...sent.history, AiTurn(true, sent.user, images: sent.images), AiTurn(false, before)],
-        user: 'Your answer was cut off. Go on exactly where it stopped, without repeating anything.',
+        user: AiTexts.continueAnswer.fill(),
       );
       String more;
       try {
@@ -1324,14 +1308,14 @@ class AssistantChat extends ChangeNotifier {
           body = text;
         } else {
           final picked = DocumentIndex(chunkText(r.title, null, text)).select(question, each).text.trim();
-          body = '${picked.isEmpty ? text.substring(0, each) : picked}\n...\n(The note goes on: read the rest with notes.read.)';
+          body = '${picked.isEmpty ? text.substring(0, each) : picked}\n...\n${AiTexts.aboutGoesOn.fill()}';
         }
         parts.add('[${r.title} (id ${r.id})]\n$body');
       } catch (e) {
         debugPrint('a mentioned note could not be read: $e');
       }
     }
-    return parts.isEmpty ? '' : 'Notes the user refers to by name (read these first):\n\n${parts.join('\n\n')}';
+    return parts.isEmpty ? '' : '${AiTexts.aboutMentions.fill()}\n\n${parts.join('\n\n')}';
   }
 
   static final _visualWord = RegExp(
@@ -1416,18 +1400,18 @@ class AssistantChat extends ChangeNotifier {
       if (where?.page != null && pageCount > 1) 'The user is looking at page ${where!.page! + 1}.',
       _today(),
       if (!said.isEmpty)
-        'Passages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its mark, like [${said.chunks.first.where}]. '
+        '${AiTexts.aboutSpoken.fill({'mark': spokenMark, 'example': said.chunks.first.where})} '
             '${'[$spokenMark'.allMatches(excerpts.text).length} of ${said.chunks.length} stretches of what was said are given.',
       if (excerpts.complete)
-        'You are given all of its text.'
+        AiTexts.aboutComplete.fill()
       else if (focus.scope == QuestionScope.whole)
-        'It is too long to give whole: you are given the telling sentences of every page, not every detail.'
+        AiTexts.aboutTooLong.fill()
       else if (focus.scope == QuestionScope.pages)
-        'You are given ${focus.pages.length == 1 ? 'page ${focus.pages.first + 1}' : 'pages ${focus.pages.map((p) => p + 1).join(', ')}'} and passages chosen for the question; the other pages may say more.'
+        AiTexts.aboutPages.fill({'pages': focus.pages.length == 1 ? 'page ${focus.pages.first + 1}' : 'pages ${focus.pages.map((p) => p + 1).join(', ')}'})
       else
-        'You are given only the passages that fit the question best; the rest of the note may say more.',
+        AiTexts.aboutPartial.fill(),
       if (attached.isNotEmpty)
-        'You are also given image(s) of ${attachedLabels.join(', ')}: inspect them directly to answer questions about diagrams, figures, charts, pictures, or handwriting.',
+        AiTexts.aboutImages.fill({'pages': attachedLabels.join(', ')}),
     ];
     final selected = where?.selected?.trim() ?? '';
     final text = [

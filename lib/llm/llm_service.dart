@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:async';
 
 import 'causal_lm.dart';
@@ -47,22 +48,14 @@ class LlmService extends ModelFilesService {
     await model?.close();
   }
 
-  static const _system = 'Turn the text into a short task title of at most 6 words, in the same language. '
-      'Keep the subject and any place or room. Do not add anything. Answer with the title only.';
-
-  static const _examples = [
-    ('Midterm exam, room B12', 'Midterm exam (room B12)'),
-    ('Abgabe Projektbericht', 'Projektbericht abgeben'),
-    ('Lab report 3 due', 'Hand in lab report 3'),
-    ("Prof. Müller's office hours, next on in HG E 3.2", 'Office hours, Prof. Müller (HG E 3.2)'),
-    ('Registration deadline for the exam session', 'Register for the exam session'),
-  ];
-
   /// The chat prompt in two parts: the instructions and examples, the same every
   /// time, and the question (Qwen's format, with thinking switched off).
   static (String, String) promptParts(String text) {
-    final b = StringBuffer('<|im_start|>system\n$_system<|im_end|>\n');
-    for (final (q, a) in _examples) {
+    final b = StringBuffer('<|im_start|>system\n${AiTexts.taskTitle.fill()}<|im_end|>\n');
+    for (final line in AiTexts.taskTitleExamples.text.split('\n')) {
+      final at = line.indexOf('=>');
+      if (at < 0) continue;
+      final q = line.substring(0, at).trim(), a = line.substring(at + 2).trim();
       b.write('<|im_start|>user\n$q<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n$a<|im_end|>\n');
     }
     return (b.toString(), '<|im_start|>user\n$text<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n');

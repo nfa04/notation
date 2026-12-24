@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -475,8 +476,7 @@ Future<AiPrompt?> originAgainPrompt(NoteRepository notes, String noteId, OriginR
     }
     if (passages.isEmpty) return null;
     return AiPrompt(
-      system: 'You write a text of a student\'s notes again, because the passages it was written from have changed. Keep its form, its language and about its length. Say only what the passages say. '
-          'Cite a passage with its number in square brackets, like [1]. Write only the new text.',
+      system: AiTexts.rewrite.fill(),
       user: '${record.ask.isEmpty ? '' : 'What was asked for:\n${record.ask}\n\n'}The text as it was:\n\n${plainCitations(old)}\n\nThe passages as they are now:\n\n$passages',
     );
     });

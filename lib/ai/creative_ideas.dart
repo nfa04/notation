@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:ui' show Color;
 
 import 'ai_prompt.dart';
@@ -23,8 +24,7 @@ enum IdeaKind {
 /// [parseIdeas] reads. [language] is where the topic gives none (the app's language).
 AiPrompt ideasPrompt(IdeaKind kind, String topic, {int count = 5, String language = 'en'}) => AiTask.ideas.template.fill(
     {'topic': topic.trim().isEmpty ? 'any subject' : topic.trim(), 'count': '$count', 'kind': kind.phrase, 'language': language},
-    format: 'Answer with a bullet list only: each idea on one line that starts with "- ". No introduction, no numbering, no closing remarks.',
-    exact: true);
+    format: AiTexts.ideasFormat.fill(), exact: true);
 
 final _bullet = RegExp(r'^\s*(?:[-*•]|\d+[.)])\s+');
 
@@ -46,7 +46,7 @@ List<String> parseIdeas(String text, {int max = 10}) {
 
 /// The prompt that asks for a palette of [count] colours for [description], which [parsePalette] reads.
 AiPrompt palettePrompt(String description, {int count = 6}) => AiTask.palette.template.fill({'description': description.trim(), 'count': '$count'},
-    format: 'Answer with exactly $count lines, each like "#RRGGBB name of the colour". No other text.', exact: true);
+    format: AiTexts.paletteFormat.fill({'count': '$count'}), exact: true);
 
 final _hex = RegExp(r'#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])');
 final _rgb = RegExp(r'rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)', caseSensitive: false);

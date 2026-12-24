@@ -139,11 +139,43 @@ class _AiSettingsState extends State<_AiSettings> {
                 ],
               ],
             ),
+          for (final group in AiTextGroup.values)
+            if (_textsOf(group) case final texts when texts.isNotEmpty)
+              ExpansionTile(
+                key: ValueKey('ai-texts-${group.name}'),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsetsDirectional.only(start: 12, bottom: 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                title: Text(group.label),
+                children: [
+                  if (group == AiTextGroup.formats)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'The app reads these answers: change one and what is made from the answer may no longer be understood.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  if (group == AiTextGroup.mcp)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text('A connected agent sees a change the next time it connects.',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                    ),
+                  for (final text in texts) _InstructionEditor(key: ValueKey('ai-text-${text.id}'), ai: ai, instruction: text),
+                ],
+              ),
           ]),
         ]);
       },
     );
   }
+
+  List<AiText> _textsOf(AiTextGroup group) => [
+        if (group != AiTextGroup.mcp || mcpSupported) ...AiTexts.all.where((t) => t.group == group),
+        if (group == AiTextGroup.tools) ...agentToolTexts(),
+        if (group == AiTextGroup.mcp) ...mcpToolTexts,
+      ];
 
   bool _showExtraSmall = false;
 
@@ -294,7 +326,7 @@ class _PromptEditorState extends State<_PromptEditor> {
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
-            'The app reads the answer: how it must be written is added after the standing instructions and cannot be changed here.',
+            'The app reads the answer: how it must be written is added after the standing instructions. It can be changed under "Answer formats".',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ),
@@ -340,6 +372,74 @@ class _PromptEditorState extends State<_PromptEditor> {
         if (changed) Text('not saved yet', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
       ]),
     ]);
+  }
+}
+
+/// One instruction of [AiText]: folded to its name until opened, then its wording with Save and a way back to the standard one.
+class _InstructionEditor extends StatefulWidget {
+  final AiService ai;
+  final AiText instruction;
+
+  const _InstructionEditor({super.key, required this.ai, required this.instruction});
+
+  @override
+  State<_InstructionEditor> createState() => _InstructionEditorState();
+}
+
+class _InstructionEditorState extends State<_InstructionEditor> {
+  late final _text = TextEditingController(text: widget.instruction.text);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final instruction = widget.instruction, id = instruction.id;
+    final edited = _text.text.trim().isEmpty ? instruction.standard : _text.text;
+    final changed = edited != instruction.text;
+    final own = AiText.changed(id) != null;
+    final scheme = Theme.of(context).colorScheme;
+    // (the names of tools are the model's words, not the app's: they are not translated)
+    final tool = id.startsWith('tool.') || id.startsWith('group.') || id.startsWith('mcp.');
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(top: 8, bottom: 8),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: tool ? Text.verbatim(instruction.label) : Text(instruction.label),
+      subtitle: own ? Text('changed', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)) : null,
+      children: [
+        TextField(
+          key: ValueKey('ai-text-field-$id'),
+          controller: _text,
+          minLines: 2,
+          maxLines: 10,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(helperText: instruction.helper.isEmpty ? null : tr(instruction.helper), helperMaxLines: 3, border: const OutlineInputBorder()),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          FilledButton(
+            key: ValueKey('ai-text-save-$id'),
+            onPressed: changed ? () => widget.ai.setText(id, edited == instruction.standard ? null : edited) : null,
+            child: const Text('Save'),
+          ),
+          TextButton(
+            key: ValueKey('ai-text-reset-$id'),
+            onPressed: own || changed
+                ? () {
+                    setState(() => _text.text = instruction.standard);
+                    widget.ai.setText(id, null);
+                  }
+                : null,
+            child: const Text('Back to the standard prompt'),
+          ),
+          if (changed) Text('not saved yet', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        ]),
+      ],
+    );
   }
 }
 
