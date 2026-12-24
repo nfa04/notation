@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -24,7 +25,9 @@ class OpenNotesCopy {
   /// when none is open: one that is opened while [action] runs is not in the copy.)
   static Future<T> use<T>(Database db, Directory support, void Function(String) warn, Future<T> Function(Database copy) action) async {
     final dir = await _dirIn(support).create(recursive: true);
-    final path = p.join(dir.path, '$_prefix${DateTime.now().microsecondsSinceEpoch}.db');
+    // (in a browser the copy is in SQLite's own storage, which cannot be listed: it has one name, so that a left-over one can be found)
+    final path = p.join(dir.path, kIsWeb ? '${_prefix}web.db' : '$_prefix${DateTime.now().microsecondsSinceEpoch}.db');
+    if (kIsWeb) await databaseFactory.deleteDatabase(path);
     Database? copy;
     try {
       await db.execute('VACUUM INTO ?', [path]);
@@ -41,11 +44,13 @@ class OpenNotesCopy {
     for (final f in [path, '$path-wal', '$path-shm', '$path-journal']) {
       await LockRepository.wipeFile(f);
     }
+    if (kIsWeb) await databaseFactory.deleteDatabase(path);
   }
 
   /// Deletes the copies that were left when the app stopped while one was in use.
   static Future<void> sweep(Directory support) async {
     final dir = _dirIn(support);
+    if (kIsWeb) await databaseFactory.deleteDatabase(p.join(dir.path, '${_prefix}web.db'));
     if (!await dir.exists()) return;
     await for (final f in dir.list()) {
       if (f is File && p.basename(f.path).startsWith(_prefix)) await LockRepository.wipeFile(f.path);
