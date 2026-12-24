@@ -288,9 +288,10 @@ void main() {
     await refuses('flipped', flipped, BackupProblem.damaged);
     // junk after the end
     await refuses('trailing', [...raw, 1, 2, 3], BackupProblem.damaged);
-    // a header changed to ask for other rounds: the key is wrong
+    // a header changed to ask for other passes (3 instead of 1, a cost that is allowed): the key is wrong
     final header = Uint8List.fromList(raw);
-    header[12] ^= 1;
+    expect(header[10], 1);
+    header[10] = 3;
     await refuses('header', header, BackupProblem.wrongPassphrase);
   });
 
