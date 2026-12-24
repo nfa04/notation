@@ -154,6 +154,7 @@ class SyncRun {
         book: book,
         profile: hub.profile,
         library: hub.library,
+        history: hub.history,
         offer: hub.pairing.offerOn(secret, link),
         liveSecretFor: hub.liveSecretFor,
         confirmBulkDelete: hub.bulkDelete.allow,

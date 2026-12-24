@@ -70,6 +70,11 @@ Future<Pair> openSession(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Close'));
   await tester.pumpAndSettle();
+  // (a slow machine is given the time to let the guest in)
+  for (var i = 0; i < 100 && attempt.session == null; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+  }
   final ben = attempt.session!;
   final benNote = (await tester.runAsync(() => guestRepo.loadNote(attempt.noteId!)))!;
   ben.attach(CollabBinding(

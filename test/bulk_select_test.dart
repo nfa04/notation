@@ -121,6 +121,12 @@ void main() {
     await gesture.up();
     await settle(tester);
     var notes = (await tester.runAsync(repo.listNotes))!;
+    // (the notes move one after the other: a slow machine is given the time)
+    for (var i = 0; i < 100 && notes.where((n) => n.folderId == folder).length < 2; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await settle(tester);
+      notes = (await tester.runAsync(repo.listNotes))!;
+    }
     expect(notes.where((n) => n.folderId == folder).map((n) => n.title).toSet(), {'Alpha', 'Beta'});
     expect(notes.firstWhere((n) => n.title == 'Gamma').folderId, isNull);
 

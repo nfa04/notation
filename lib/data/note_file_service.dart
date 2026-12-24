@@ -1,3 +1,7 @@
+import 'safe_zip.dart';
+import '../history/current_only.dart';
+import '../history/history_archive.dart';
+import '../history/note_history.dart';
 import '../util/apart.dart';
 import 'dart:async';
 import 'dart:io';
@@ -58,6 +62,9 @@ class NoteFileService {
     return '$base (${short.length > 8 ? short.substring(short.length - 8) : short}).$noteFileExtension';
   }
 
+  /// The pictures of the written document that the app keeps, as the text names them (`image:<file name>`).
+  static Set<String> documentImageTargets(String text) => {for (final m in RegExp(r'!\[[^\]\n]*\]\((image:[^)\s]+)\)').allMatches(text)) m.group(1)!};
+
   static String _extensionOf(String path, [String fallback = 'png']) {
     final e = p.extension(path).replaceFirst('.', '').toLowerCase();
     return e.isEmpty || e.length > 5 ? fallback : e;
@@ -85,9 +92,15 @@ class NoteFileService {
   /// The note file of [noteId] as bytes; null if there is no such note. With [recordings] false the lecture recordings (not the sound of a
   /// note read aloud) are left out: that is the note file of a sync between devices that sync the recordings themselves (see `AudioSync`),
   /// which are then not sent twice. Every other note file (a share, an export, a backup) carries them.
-  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}}) async {
-    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study);
+  ///
+  /// The history of the note is only in the file with [withHistory], which a person chose: it holds what was erased. A copy that is
+  /// [shared] without it also leaves out what was read from strokes that are gone and what the AI made of an earlier text.
+  Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}, bool withHistory = false, bool shared = false}) async {
+    final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study, leaveOutOld: shared && !withHistory);
     if (entries == null) return null;
+    if (withHistory) {
+      await history!.writeHistory(noteId, (name, bytes) async => entries.add((name, bytes, name.endsWith('.json'))), <String>{}, as: historyInFile);
+    }
     // packing is the slow part: away from the screen
     return runApart(() => zipNoteFile(entries));
   }
@@ -108,7 +121,7 @@ class NoteFileService {
     return true;
   }
 
-  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true, Map<String, Object?> study = const {}}) async {
+  Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true, Map<String, Object?> study = const {}, bool leaveOutOld = false}) async {
     // a locked note is not written out (until it is unlocked): there is nothing in it to write, or it is not for others
     if (!locked && !await _notes.locks.isReadable(noteId)) return null;
     final note = await _notes.loadNote(noteId);
@@ -127,11 +140,14 @@ class NoteFileService {
     }
     // the pictures in the written document, kept by the app
     final documentImages = <String, Uint8List>{};
-    for (final m in RegExp(r'!\[[^\]\n]*\]\((image:[^)\s]+)\)').allMatches(note.documentText)) {
-      final target = m.group(1)!;
-      if (documentImages.containsKey(target)) continue;
+    for (final target in documentImageTargets(note.documentText)) {
       final bytes = await _read(p.join((await _support()).path, 'images', p.basename(target.substring(6))), lazy);
       if (bytes != null) documentImages[target] = bytes;
+    }
+    if (leaveOutOld) {
+      // (what stood for writing that is gone says what it said)
+      final here = {for (final page in note.strokes.values) for (final s in page) s.id};
+      note.inkLooks.removeWhere((_, look) => !look.ids.every(here.contains));
     }
     final parts = NoteFileParts(
       note,
@@ -146,8 +162,8 @@ class NoteFileService {
       themeExtension: _extensionOf(note.themeImage ?? ''),
       images: images,
       imageExtensions: extensions,
-      ai: await _notes.ai.of(noteId),
-      ink: InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
+      ai: leaveOutOld ? await currentAi(_notes, noteId) : await _notes.ai.of(noteId),
+      ink: leaveOutOld ? await currentInk(_notes, note) : InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
       audio: await _audioParts(noteId, recordings),
       properties: await _notes.properties.forNote(noteId, includeRemoved: true),
       study: study,
@@ -245,7 +261,30 @@ class NoteFileService {
     final parsed = decodeNoteFile(bytes);
     id = await _notes.createNote(title: parsed.note.title, folderId: folderId, id: id);
     final warnings = await _materialise(id, parsed, deliberate: deliberate);
+    await history?.markArrived(id); // (a long history takes a while: no version is made of the note meanwhile)
+    await _takeHistory(id, bytes, warnings);
     return ImportResult(id, parsed.note.title, warnings);
+  }
+
+  /// Whether giving this note away raises the question of its history: it has one that may leave the device and fits in a file, and
+  /// the person works with histories.
+  Future<bool> hasHistoryToOffer(String noteId) async {
+    final kept = history;
+    return kept != null && await kept.showsAdvanced() && await kept.mayLeaveDevice(noteId) && await kept.fitsInFile(noteId);
+  }
+
+  /// The app's history of notes, for note files that carry one (null: a history in a file is left out).
+  NoteHistory? history;
+
+  /// Takes in the history a note file carries, checked like any that comes from elsewhere.
+  Future<void> _takeHistory(String noteId, Uint8List bytes, List<String> warnings) async {
+    final kept = history;
+    if (kept == null) return;
+    final archive = decodeZipLimited(bytes);
+    if (archive.find('history/$historyInFile/state.json') == null) return;
+    if (!await kept.readHistory(noteId, (name) => archive.find(name)?.content, from: tr('Shared file'), as: historyInFile)) {
+      warnings.add(tr('not all of its earlier versions could be read'));
+    }
   }
 
   /// Puts the content of a note file into the note [noteId], which is there but empty (a locked note being opened again).

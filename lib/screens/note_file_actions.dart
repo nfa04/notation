@@ -1,3 +1,4 @@
+import '../style/platform_dialog.dart';
 import '../util/user_message.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
@@ -31,7 +32,14 @@ Future<void> saveNoteAsFile(
   try {
     await beforeExport?.call();
     final name = NoteFileService.fileNameFor(title, noteId);
-    final bytes = await files.exportBytes(noteId);
+    var withHistory = false;
+    if (await files.hasHistoryToOffer(noteId)) {
+      if (!context.mounted) return;
+      final choice = await askAboutHistory(context);
+      if (choice == null) return; // cancelled
+      withHistory = choice;
+    }
+    final bytes = await files.exportBytes(noteId, withHistory: withHistory, shared: true);
     if (bytes == null) {
       messenger.showSnackBar(const SnackBar(content: Text('That note is gone')));
       return;
@@ -43,6 +51,21 @@ Future<void> saveNoteAsFile(
     messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not save the note as a file: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
   }
 }
+
+/// Asks whether a note's earlier versions go into the file that is about to be given away. False: without them (the choice that is
+/// offered first), true: with them, null: not at all.
+Future<bool?> askAboutHistory(BuildContext context) => showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: const Text('Include the history?'),
+        content: const Text('With the history, whoever gets the file sees earlier versions: also what you have erased or replaced, and the names of who worked on the note.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(key: const ValueKey('share-with-history'), onPressed: () => Navigator.pop(context, true), child: const Text('Include history')),
+          FilledButton(key: const ValueKey('share-without-history'), autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Without history')),
+        ],
+      ),
+    );
 
 /// Asks for a note file and makes a note of it. Returns the new note's id, or null if nothing was opened.
 Future<String?> openNoteFile(BuildContext context, NoteFileService files, {String? folderId}) async {

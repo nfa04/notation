@@ -86,7 +86,7 @@ class LiveMarkers extends ChangeNotifier {
   /// When a note was last edited, and the note as a file: to keep the copies up there up to date. Set when the app
   /// starts; without them the copies stay as they were shared.
   Future<DateTime?> Function(String noteId) editedOf = (_) async => null;
-  Future<Uint8List?> Function(String noteId) exportOf = (_) async => null;
+  Future<Uint8List?> Function(String noteId, bool withHistory) exportOf = (_, _) async => null;
 
   LiveMarkers(this._storages, this._store, {DateTime Function()? now, this.heartbeat = const Duration(minutes: 4)}) : _now = now ?? DateTime.now;
 
@@ -177,10 +177,10 @@ class LiveMarkers extends ChangeNotifier {
   /// state. Returns when that is done.
   /// [copyRef] is where the copy itself is, and [copyOf] when the note was last edited as of that copy: it is put up
   /// again when the note changes.
-  Future<void> add(String noteId, ShareStorage storage, String ref, Uint8List key, {String? copyRef, DateTime? copyOf}) async {
+  Future<void> add(String noteId, ShareStorage storage, String ref, Uint8List key, {String? copyRef, DateTime? copyOf, bool withHistory = false}) async {
     if (!_loaded) await load();
     final standby = standbyFor(noteId, create: true);
-    _entries.add(_Entry(noteId, storage.label, ref, key, _now(), standby?.toLink(), null, copyRef, copyOf));
+    _entries.add(_Entry(noteId, storage.label, ref, key, _now(), standby?.toLink(), null, copyRef, copyOf, null, withHistory));
     await _save();
     if (!_disposed) notifyListeners();
     _published.remove(noteId);
@@ -232,15 +232,15 @@ class LiveMarkers extends ChangeNotifier {
     if (entries.isEmpty) return false;
     final edited = await editedOf(noteId);
     if (edited == null) return false;
-    Uint8List? bytes;
+    final made = <bool, Uint8List?>{}; // (with history and without are different files)
     var any = false;
     for (final i in entries) {
       final e = _entries[i];
       if (e.copyOf != null && !edited.isAfter(e.copyOf!)) continue;
       final storage = _storages.where((s) => s.label == e.storage).firstOrNull;
       if (storage == null || !storage.available || !storage.canReplace) continue;
-      bytes ??= await exportOf(noteId);
-      if (bytes == null) return any;
+      final bytes = made[e.withHistory] ??= await exportOf(noteId, e.withHistory);
+      if (bytes == null) continue;
       try {
         await storage.replace(e.copyRef!, await SecureBox(e.key).seal(bytes));
         // the version only ever goes up, even if the clock goes back
@@ -364,11 +364,14 @@ class _Entry {
   final DateTime? copyOf;
   final int? copyVersion;
 
-  _Entry(this.noteId, this.storage, this.ref, this.key, this.at, [this.invite, this.inbox, this.copyRef, this.copyOf, this.copyVersion]);
+  /// Whether the person chose to give the note's history with this copy.
+  final bool withHistory;
 
-  _Entry withInbox(String ref) => _Entry(noteId, storage, this.ref, key, at, invite, ref, copyRef, copyOf, copyVersion);
+  _Entry(this.noteId, this.storage, this.ref, this.key, this.at, [this.invite, this.inbox, this.copyRef, this.copyOf, this.copyVersion, this.withHistory = false]);
 
-  _Entry withCopy(DateTime of, int version) => _Entry(noteId, storage, ref, key, at, invite, inbox, copyRef, of, version);
+  _Entry withInbox(String ref) => _Entry(noteId, storage, this.ref, key, at, invite, ref, copyRef, copyOf, copyVersion, withHistory);
+
+  _Entry withCopy(DateTime of, int version) => _Entry(noteId, storage, ref, key, at, invite, inbox, copyRef, of, version, withHistory);
 
   Map<String, Object?> toJson() => {
         'note': noteId,
@@ -381,9 +384,10 @@ class _Entry {
         if (copyRef != null) 'copy': copyRef,
         if (copyOf != null) 'copyOf': copyOf!.millisecondsSinceEpoch,
         if (copyVersion != null) 'copyVersion': copyVersion,
+        if (withHistory) 'history': true,
       };
 
   static _Entry fromJson(Map<String, Object?> m) => _Entry(m['note'] as String, m['storage'] as String, m['ref'] as String, base64Decode(m['key'] as String),
       DateTime.fromMillisecondsSinceEpoch((m['at'] as num).toInt()), m['invite'] as String?, m['inbox'] as String?, m['copy'] as String?,
-      m['copyOf'] is num ? DateTime.fromMillisecondsSinceEpoch((m['copyOf'] as num).toInt()) : null, m['copyVersion'] is num ? (m['copyVersion'] as num).toInt() : null);
+      m['copyOf'] is num ? DateTime.fromMillisecondsSinceEpoch((m['copyOf'] as num).toInt()) : null, m['copyVersion'] is num ? (m['copyVersion'] as num).toInt() : null, m['history'] == true);
 }

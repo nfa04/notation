@@ -295,6 +295,7 @@ Future<void> _start() async {
   // sound kept with notes lives beside the pictures; it travels in a note's file, and an encrypted note leaves none of it lying about
   final audio = AudioRepository(db, root: () async => Directory(p.join((await noteFiles.supportDirectory()).path, 'audio')));
   noteFiles.audio = audio;
+  noteFiles.history = history;
   unawaited(audio.purgeOrphans().catchError((Object _) => 0));
   final locks = NoteLockService(repository, noteFiles, onSealed: (id) async {
     await history.forgetNote(id, wipe: true);
@@ -434,16 +435,27 @@ Future<void> _start() async {
   // the copies up there are kept up to date with the note
   share.markers
     ..editedOf = ((id) async => (await repository.noteTimes(id))?.edited)
-    ..exportOf = noteFiles.exportBytes;
+    ..exportOf = ((id, withHistory) => noteFiles.exportBytes(id, shared: true, withHistory: withHistory));
   collab.attachShare(share);
   collab.history = history;
   collab.useProfile(profile);
   CloudSyncService? cloudSync;
   NativeShareService? nativeSharesRef;
+  // what arrives from another device takes a note's place only after what was here is kept in its history
+  Future<void> keepBeforeSync(String id) async {
+    try {
+      if ((await history.list(id)).isNotEmpty) await history.snapshot(id);
+    } catch (e) {
+      debugPrint('[history] no version was made before a note was synced: $e');
+    }
+  }
+
   final sync = DeviceSyncService(
     settings: settings,
     keys: const KeystoreSyncKeys(),
     library: SyncLibrary(db, repository, noteFiles, settings)
+      ..beforeContent = keepBeforeSync
+      ..afterContent = history.markArrived
       ..onLockChanged = (id, {required locked}) async {
         // a note that was locked on another device is out of this one's database now: what is kept beside it goes too
         if (locked) {
@@ -456,6 +468,7 @@ Future<void> _start() async {
     serverOf: () => collab.server,
     iceServers: () => ice.servers,
     changes: repository.changes,
+    history: history,
     accounts: AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive, googledrive: googledrive),
     onSettingsChanged: () {
       // what a sync changed is read again where it is held in memory
