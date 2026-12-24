@@ -11,7 +11,7 @@ class FileGcResult {
   final int deleted;
   final int bytes;
 
-  /// Files looked at, and files that were left for the next run (more than [FileGc.maxPerRun] candidates).
+  /// Files looked at, and files that were left for the next run (more than [FileGc.maxPerRun] that nothing known refers to).
   final int looked;
   final int postponed;
 
@@ -27,11 +27,10 @@ class FileGcResult {
 /// The rule is deliberately cautious. A file goes only when
 /// * it is older than [minAge] (the later of its time of change and of its status, so a file that was only renamed into place counts as
 ///   new): a file that is being written, or that a row is about to point to, is safe;
-/// * no row anywhere has its file name in a text column. The columns are not listed one by one (a new table that holds a path would be
-///   forgotten): every table is searched, every column that holds text. That covers `notes.pdf_path`, `notes.pdf_files` (JSON),
-///   `notes.theme_image`, `folders.theme_image`, `images.path`, the `image:` pictures in the written text of a note, templates,
-///   settings (a chosen background) and what a table added later holds. Pictures of flashcards, sounds and the history of notes are in
-///   the database or in folders of their own, not in these two;
+/// * no row has its file name in one of the columns that name files: `images.path`, `notes.pdf_path`, `notes.pdf_files` (JSON),
+///   `notes.theme_image`, `folders.theme_image` and the `image:` pictures in the written text of a note ([_known]), and then the columns
+///   of [_extraTextColumns], which are searched for the name. These are LISTS: a table added later that holds the path of a file in one
+///   of [folders] has to be added to them, or its files are deleted;
 /// * every question to the database worked: if one fails, nothing is deleted at all;
 /// * it is a plain file, not a link (a link is never followed and never deleted).
 ///
@@ -82,14 +81,18 @@ class FileGc {
         }
       }
       if (old.isEmpty) return FileGcResult(looked: looked);
-      final candidates = old.length > maxPerRun ? old.sublist(0, maxPerRun) : old;
       final protected = <String>{
         for (final path in FileGc.activePaths?.call() ?? const <String>{})
           if (path.isNotEmpty) path.split(RegExp(r'[\\/]')).last,
         for (final path in activePaths ?? const <String>{})
           if (path.isNotEmpty) path.split(RegExp(r'[\\/]')).last,
       };
-      final inUse = await _referenced(db, [for (final f in candidates) p.basename(f.path)], active: protected);
+      // (what is in use is left out before the files of a run are counted: a library with thousands of pictures would else never get to
+      // the unused ones behind them)
+      final known = {...await _known(db), ...protected};
+      final unknown = [for (final f in old) if (!known.contains(p.basename(f.path))) f];
+      final candidates = unknown.length > maxPerRun ? unknown.sublist(0, maxPerRun) : unknown;
+      final inUse = await _referenced(db, [for (final f in candidates) p.basename(f.path)]);
       var deleted = 0, bytes = 0;
       for (final f in candidates) {
         if (inUse.contains(p.basename(f.path))) continue;
@@ -103,7 +106,7 @@ class FileGc {
         }
       }
       if (deleted > 0) debugPrint('[file-gc] deleted $deleted files ($bytes bytes) that no note refers to');
-      return FileGcResult(deleted: deleted, bytes: bytes, looked: looked, postponed: old.length - candidates.length);
+      return FileGcResult(deleted: deleted, bytes: bytes, looked: looked, postponed: unknown.length - candidates.length);
     } catch (e) {
       debugPrint('[file-gc] skipped: $e');
       return FileGcResult(skipped: '$e');
@@ -145,13 +148,11 @@ class FileGc {
     return names;
   }
 
-  /// Which of the file [names] are referenced: first against what the known columns (and [active] paths) hold, then, for what is left,
-  /// by checking [_extraTextColumns]. A search that runs over [budget] stops, and what it did not get to counts as referenced (the next
+  /// Which of the file [names], which the known columns do not hold ([_known]), are referenced all the same: by checking [_extraTextColumns]. A search that runs over [budget] stops, and what it did not get to counts as referenced (the next
   /// run goes on). Throws when the database cannot be asked.
-  static Future<Set<String>> _referenced(Database db, List<String> names, {Duration budget = const Duration(seconds: 2), Set<String> active = const {}}) async {
-    final known = {...await _known(db), ...active};
-    final found = <String>{for (final n in names) if (known.contains(n)) n};
-    var left = [for (final n in names) if (!found.contains(n)) n];
+  static Future<Set<String>> _referenced(Database db, List<String> names, {Duration budget = const Duration(seconds: 2)}) async {
+    final found = <String>{};
+    var left = names;
     if (left.isEmpty) return found;
     broadPasses++;
     final clock = Stopwatch()..start();

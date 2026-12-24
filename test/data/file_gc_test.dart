@@ -63,6 +63,21 @@ void main() {
     }
   });
 
+  test('files in use do not count towards what one run decides about: an unused one behind thousands of them goes', () async {
+    final id = await repo.createNote(title: 'N');
+    final batch = db.batch();
+    for (var i = 0; i < FileGc.maxPerRun + 100; i++) {
+      final f = put('images', 'used$i.png');
+      batch.insert('images', {'id': 'i$i', 'note_id': id, 'page_index': 0, 'seq': i, 'path': f.path, 'x': 0, 'y': 0, 'width': 1, 'height': 1});
+    }
+    await batch.commit(noResult: true);
+    final orphan = put('pdfs', 'orphan.pdf'); // (the pictures are looked at first)
+    final r = await FileGc.run(db, root, now: later, web: false);
+    expect(r.deleted, 1);
+    expect(r.postponed, 0);
+    expect(orphan.existsSync(), isFalse);
+  });
+
   test('a file younger than an hour is kept, whether or not a row refers to it', () async {
     final fresh = put('images', 'fresh.png');
     final r = await FileGc.run(db, root, web: false);
