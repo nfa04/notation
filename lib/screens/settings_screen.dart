@@ -795,7 +795,7 @@ class _TranscribeRecordingsState extends State<_TranscribeRecordings> {
   void initState() {
     super.initState();
     widget.settings.get(transcribeRecordingsSetting).then((v) {
-      if (mounted) setState(() => _on = v != '0');
+      if (mounted) setState(() => _on = v == '1');
     });
   }
 
@@ -805,7 +805,7 @@ class _TranscribeRecordingsState extends State<_TranscribeRecordings> {
         contentPadding: EdgeInsets.zero,
         title: const Text('Transcribe recordings by itself'),
         subtitle: const Text('Recordings made while writing are written down when the app is left alone and no note is open; a phone or tablet only while charging.'),
-        value: _on ?? true,
+        value: _on ?? false,
         onChanged: _on == null
             ? null
             : (v) {
