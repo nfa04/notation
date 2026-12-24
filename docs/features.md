@@ -26,7 +26,8 @@ locked notes and the pairing of your devices are not in it (the list, and why, i
 device the sync is paired again and a locked note is opened with its passphrase.
 
 A backup can be sealed with a passphrase (XChaCha20-Poly1305 in pieces of 1 MB, the key made from the passphrase with
-PBKDF2-HMAC-SHA256 as for locked notes; a cut-off, reordered or changed file is refused). There is no way to open a sealed backup
+Argon2id, 64 MiB and 3 passes; backups sealed by earlier versions, with PBKDF2-HMAC-SHA256, still open, but a version from before
+Argon2id says it does not know how a new one was sealed; a cut-off, reordered or changed file is refused). There is no way to open a sealed backup
 without the passphrase. "Restore from a backup..." shows what is in the file and asks twice (a step on the page itself) before it
 changes anything: *into an empty library* (a new installation; refused when there are notes) or *merge* (a note that is here keeps its
 newer version and the older one is kept as a copy; other rows are added, and the newer one wins). The file is checked as a whole first
@@ -983,8 +984,8 @@ The lock button of a note offers two ways, chosen per note. Both encrypt the not
 - **Passcode**: a short code, quick to type. The note is encrypted like an encrypted note (below), but a short code can be guessed
   by someone who has the app's files and time, which the lock dialog says. Failed guesses make the next try wait longer, also after a restart.
 - **Encrypted**: a passphrase. The whole note, its title too, is a note file encrypted with AES-256-GCM under a random key of its own
-  (the *data key*); the passphrase only wraps that key (PBKDF2-HMAC-SHA256, 600,000 rounds where the system does it, 250,000 in Dart, a salt
-  of its own), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
+  (the *data key*); the passphrase only wraps that key (Argon2id, 19 MiB and 2 passes, with a salt of its own;
+  a lock from before it, made with PBKDF2-HMAC-SHA256, is made again with Argon2id when its secret is next entered), and both are kept in `note_locks`. Nothing of it is in the other tables, its picture and PDF files are overwritten and
   deleted, and its earlier versions are removed. Opening it (`NoteLockService.unlock`) puts it back for as long as it is open; while it
   is open its encrypted copy is written again after a save (at most every 20 seconds, and at once when the app goes out of sight), so if
   the app stops, the next start removes the plain content and at most the last 20 seconds of edits are lost. Leaving it, or the app going

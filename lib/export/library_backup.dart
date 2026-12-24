@@ -19,6 +19,7 @@ import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/repo_changes.dart';
 import '../l10n/language.dart';
+import '../lock/lock_crypto.dart' show LockKdf;
 import 'backup_seal.dart';
 import 'backup_zip.dart';
 
@@ -164,9 +165,9 @@ class LibraryBackup {
   final Future<Directory> Function()? _temp;
   final DateTime Function() _now;
 
-  /// Rounds of the key function (tests use fewer), a piece of the seal and the offset from which ZIP64 numbers are written.
+  /// The key function of the seal (tests use a cheap one), a piece of the seal and the offset from which ZIP64 numbers are written.
   @visibleForTesting
-  int? kdfIterations;
+  LockKdf sealKdf = BackupSeal.standardKdf;
   @visibleForTesting
   int sealChunk = BackupSeal.defaultChunk;
   @visibleForTesting
@@ -226,7 +227,7 @@ class LibraryBackup {
     try {
       final ZipSink out;
       if (sealed) {
-        seal = await BackupSeal.create(part, passphrase, iterations: kdfIterations, chunk: sealChunk);
+        seal = await BackupSeal.create(part, passphrase, kdf: sealKdf, chunk: sealChunk);
         out = _SealedZipSink(seal);
       } else {
         sink = part.openWrite();

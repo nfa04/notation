@@ -25,8 +25,4 @@ void main() {
     // and the keys the app makes are the same ones, whichever does the work
     expect(hex(await deriveKey(secret, salt, 3000)), hex(await dart.extractBytes()));
   }, skip: native ? false : 'no OpenSSL on this machine');
-
-  test('a new lock is made with the stronger count where the stretching is quick', () {
-    expect(lockIterations, native ? 600000 : 250000);
-  });
 }

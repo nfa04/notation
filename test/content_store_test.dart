@@ -17,6 +17,7 @@ import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/quick_seal.dart';
 import 'support/temp_dir.dart';
 
 class _Vault implements PassphraseVault {
@@ -237,7 +238,7 @@ void main() {
       final cipher = (await repoA.locks.lockRow(id))!.data!;
       expect(await storeA.get(ContentStore.hashOf(cipher)), cipher);
 
-      final backup = LibraryBackup(repoA, filesA)..kdfIterations = 1000;
+      final backup = LibraryBackup(repoA, filesA)..sealKdf = quickSealKdf;
       final path = '${root.path}/lib.notationbackup';
       await backup.write(path);
 
