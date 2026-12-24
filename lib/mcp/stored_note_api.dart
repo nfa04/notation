@@ -26,6 +26,11 @@ import '../models/image_item.dart';
 import '../models/page_background.dart';
 import '../models/page_format.dart';
 
+/// The note was changed between reading and writing it.
+class _ChangedMeanwhile implements Exception {
+  const _ChangedMeanwhile();
+}
+
 /// What the assistant (`agentTools`) can do with a note, for a note that is not open in an editor: the same calls as the editor's
 /// ([ExtensionApi]), done on the note as the database holds it. A note that is open must be changed through its editor instead, which
 /// would write over this.
@@ -44,10 +49,39 @@ class StoredNoteApi extends ExtensionApi {
       : _cards = cards,
         authorship = authorship ?? Authorship();
 
+  /// The time of the last change a note had when it was read.
+  final _readAt = Expando<int>();
+
   Future<NoteData> _load() async {
+    // (the time is read before the note: a change in between then counts as one after it)
+    final times = await repository.noteTimes(noteId);
     final note = await repository.loadNote(noteId);
-    if (note == null) throw ExtensionError('There is no such note.');
+    if (note == null || times == null) throw ExtensionError('There is no such note.');
+    _readAt[note] = times.edited.millisecondsSinceEpoch;
     return note;
+  }
+
+  /// Writes [note], as [_load] gave it and with the change made, unless the note was changed since (a sync took in what another device
+  /// wrote): that would be written over. To be called inside [_changing].
+  Future<void> _save(NoteData note) async {
+    var changed = false;
+    await repository.saveNote(note, expectedUpdatedAt: _readAt[note], onConflict: () => changed = true);
+    if (changed) throw const _ChangedMeanwhile();
+  }
+
+  /// Runs [change], which reads the note, changes it and writes it with [_save] before it does anything else: once more on the note as it is
+  /// then, when it was changed in between; not with [again] false, for a change that does not build on what is there.
+  Future<T> _changing<T>(Future<T> Function() change, {bool again = true}) async {
+    try {
+      return await change();
+    } on _ChangedMeanwhile {
+      try {
+        if (!again) rethrow;
+        return await change();
+      } on _ChangedMeanwhile {
+        throw ExtensionError('The note is being changed by something else (a sync, for example): nothing was written. Read it again and try once more.');
+      }
+    }
   }
 
   /// A note without a written document (a PDF, an infinite canvas): text goes on the page in text boxes.
@@ -78,7 +112,7 @@ class StoredNoteApi extends ExtensionApi {
         final said = markOrigin([for (var i = 0; i < parts.length; i++) (parts[i].text, addedRanges(before[i], parts[i].text.text))], id);
         note.documentText = document.text;
         note.documentSpans = [for (final s in document.attributes) s.copy()];
-        await repository.saveNote(note);
+        await _save(note);
         if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
       },
     );
@@ -100,40 +134,40 @@ class StoredNoteApi extends ExtensionApi {
 
   /// At the end of the written document, or as a text box under the last thing on the last page where there is none.
   @override
-  Future<void> insertText(String text) async {
-    final note = await _load();
-    if (_hasNoDocument(note)) {
-      final page = math.max(0, NoteHeld.of(note).pages - 1);
-      var bottom = note.pdfPath == null ? 0.0 : 24.0;
-      for (final b in note.textBoxes[page] ?? const <TextBoxWidgetModel>[]) {
-        bottom = math.max(bottom, b.position.dy + (b.size.height > 0 ? b.size.height : 24.0));
-      }
-      for (final s in note.strokes[page] ?? const <DrawingStroke>[]) {
-        for (final p in s.points) {
-          bottom = math.max(bottom, p.dy);
+  Future<void> insertText(String text) => _changing(() async {
+        final note = await _load();
+        if (_hasNoDocument(note)) {
+          final page = math.max(0, NoteHeld.of(note).pages - 1);
+          var bottom = note.pdfPath == null ? 0.0 : 24.0;
+          for (final b in note.textBoxes[page] ?? const <TextBoxWidgetModel>[]) {
+            bottom = math.max(bottom, b.position.dy + (b.size.height > 0 ? b.size.height : 24.0));
+          }
+          for (final s in note.strokes[page] ?? const <DrawingStroke>[]) {
+            for (final p in s.points) {
+              bottom = math.max(bottom, p.dy);
+            }
+          }
+          final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text, fontSize: 14);
+          await _putAiBox(page, box, text);
+          return;
         }
-      }
-      final box = TextBoxWidgetModel(id: 'mcp-${NoteRepository.newId()}', position: Offset(40, math.min(bottom + 16, 1050)), size: const Size(720, 0), initialText: text, fontSize: 14);
-      await _putAiBox(page, box, text);
-      return;
-    }
-    final now = note.documentText;
-    final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
-    note.documentText = '$now$gap$text';
-    final id = NoteRepository.newId();
-    if (text.trim().isNotEmpty) note.documentSpans = [...note.documentSpans, TextSpanAttribute(start: now.length + gap.length, end: note.documentText.length, type: AttributeType.origin, value: id)];
-    await repository.saveNote(note);
-    if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
-  }
+        final now = note.documentText;
+        final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
+        note.documentText = '$now$gap$text';
+        final id = NoteRepository.newId();
+        if (text.trim().isNotEmpty) note.documentSpans = [...note.documentSpans, TextSpanAttribute(start: now.length + gap.length, end: note.documentText.length, type: AttributeType.origin, value: id)];
+        await _save(note);
+        if (text.trim().isNotEmpty) await keepAgentOrigin(repository, noteId, id, text, from: 'mcp');
+      });
 
   @override
-  Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async {
-    // (a note with no written text yet has nothing to be at the start of: the text goes where text goes in it)
-    if (atStart && (await _load()).documentText.trim().isEmpty) return insertText(text);
-    final t = await _texts();
-    insertNoteText(t.texts, text, after: after, before: before, atStart: atStart);
-    await t.save();
-  }
+  Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) => _changing(() async {
+        // (a note with no written text yet has nothing to be at the start of: the text goes where text goes in it)
+        if (atStart && (await _load()).documentText.trim().isEmpty) return insertText(text);
+        final t = await _texts();
+        insertNoteText(t.texts, text, after: after, before: before, atStart: atStart);
+        await t.save();
+      });
 
   @override
   Future<String> inspectText(String target) async {
@@ -142,43 +176,43 @@ class StoredNoteApi extends ExtensionApi {
   }
 
   /// Replaces the whole written document with [text] (the formatting belonged to the old text).
-  Future<void> setDocument(String text) async {
-    final note = await _load();
-    if (_hasNoDocument(note)) throw ExtensionError('This note has no written document (it is a PDF or an infinite canvas).');
-    // (the marks of what the assistant wrote before stay on what stays; what is new now is marked)
-    final before = note.documentText;
-    final kept = RichInlineTextController()..text = before;
-    kept.attributes.addAll([for (final s in note.documentSpans) if (s.type == AttributeType.origin) s.copy()]);
-    kept.replaceRanges([for (final e in diffText(before, text)) (start: e.start, end: e.start + e.removed, text: e.inserted)]);
-    final id = NoteRepository.newId();
-    final added = addedRanges(before, kept.text);
-    for (final r in added) {
-      kept.attributes.removeWhere((a) => a.start >= r.start && a.end <= r.end);
-    }
-    final said = markOrigin([(kept, added)], id);
-    note.documentText = text;
-    note.documentSpans = [for (final s in kept.attributes) s.copy()];
-    kept.dispose();
-    await repository.saveNote(note);
-    if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
-  }
+  Future<void> setDocument(String text) => _changing(() async {
+        final note = await _load();
+        if (_hasNoDocument(note)) throw ExtensionError('This note has no written document (it is a PDF or an infinite canvas).');
+        // (the marks of what the assistant wrote before stay on what stays; what is new now is marked)
+        final before = note.documentText;
+        final kept = RichInlineTextController()..text = before;
+        kept.attributes.addAll([for (final s in note.documentSpans) if (s.type == AttributeType.origin) s.copy()]);
+        kept.replaceRanges([for (final e in diffText(before, text)) (start: e.start, end: e.start + e.removed, text: e.inserted)]);
+        final id = NoteRepository.newId();
+        final added = addedRanges(before, kept.text);
+        for (final r in added) {
+          kept.attributes.removeWhere((a) => a.start >= r.start && a.end <= r.end);
+        }
+        final said = markOrigin([(kept, added)], id);
+        note.documentText = text;
+        note.documentSpans = [for (final s in kept.attributes) s.copy()];
+        kept.dispose();
+        await _save(note);
+        if (said.isNotEmpty) await keepAgentOrigin(repository, noteId, id, said, from: 'mcp');
+      }, again: false); // (the new text was written for the old one: what came in between would be gone)
 
   @override
-  Future<int> replaceText(String find, String replacement, {bool all = false}) async {
-    final t = await _texts();
-    final n = replaceNoteText(t.texts, find, replacement, all: all);
-    await t.save();
-    return n;
-  }
+  Future<int> replaceText(String find, String replacement, {bool all = false}) => _changing(() async {
+        final t = await _texts();
+        final n = replaceNoteText(t.texts, find, replacement, all: all);
+        await t.save();
+        return n;
+      });
 
   @override
-  Future<String> formatText(Map<String, Object?> options) async {
-    final format = NoteFormat.fromJson(options);
-    final t = await _texts();
-    final out = formatNoteText(t.texts, format);
-    await t.save();
-    return out;
-  }
+  Future<String> formatText(Map<String, Object?> options) => _changing(() async {
+        final format = NoteFormat.fromJson(options);
+        final t = await _texts();
+        final out = formatNoteText(t.texts, format);
+        await t.save();
+        return out;
+      });
 
   @override
   Future<void> setTitle(String title) => repository.renameNote(noteId, title);
@@ -186,19 +220,19 @@ class StoredNoteApi extends ExtensionApi {
   // ---- tracked changes, flashcards and the text of a PDF
 
   @override
-  Future<int> resolveChanges({required bool accept}) async {
-    final t = await _texts();
-    var settled = 0;
-    for (final text in t.texts) {
-      final edits = decideChanges(text.text, accept: accept);
-      if (edits.isEmpty) continue;
-      text.replaceRanges(edits);
-      settled += edits.length;
-    }
-    if (settled == 0) throw ExtensionError('The note has no tracked changes ({++put in++} or {--taken out--}).');
-    await t.save();
-    return settled;
-  }
+  Future<int> resolveChanges({required bool accept}) => _changing(() async {
+        final t = await _texts();
+        var settled = 0;
+        for (final text in t.texts) {
+          final edits = decideChanges(text.text, accept: accept);
+          if (edits.isEmpty) continue;
+          text.replaceRanges(edits);
+          settled += edits.length;
+        }
+        if (settled == 0) throw ExtensionError('The note has no tracked changes ({++put in++} or {--taken out--}).');
+        await t.save();
+        return settled;
+      });
 
   @override
   Future<int> addCards(List<Map<String, String>> cards) async {
@@ -286,97 +320,97 @@ class StoredNoteApi extends ExtensionApi {
     n.textBoxes = moved(n.textBoxes);
     n.images = moved(n.images);
     n.highlights = moved(n.highlights);
-    await repository.saveNote(n);
+    await _save(n);
     final marks = bookmarks;
     if (marks != null) await marks.replace(noteId, moveBookmarks(await marks.list(noteId), to));
   }
 
   @override
-  Future<int> addPage({int? at}) async {
-    final n = await _load();
-    final count = _pageCount(n);
-    _index(n, at == null ? null : math.min(at, count));
-    if (at != null && at > count + 1) throw ExtensionError('There is no page $at: the note has $count pages.');
-    // (a notebook always ends with a blank page: adding one at its end is having it)
-    if (at == null) return count;
-    final index = at - 1;
-    if (index == 0 && _hasWrittenDocument(n)) throw ExtensionError('Page 1 holds the written document: add the page after it.');
-    await _reshape(n, (i) => i >= index ? i + 1 : i);
-    return at;
-  }
+  Future<int> addPage({int? at}) => _changing(() async {
+        final n = await _load();
+        final count = _pageCount(n);
+        _index(n, at == null ? null : math.min(at, count));
+        if (at != null && at > count + 1) throw ExtensionError('There is no page $at: the note has $count pages.');
+        // (a notebook always ends with a blank page: adding one at its end is having it)
+        if (at == null) return count;
+        final index = at - 1;
+        if (index == 0 && _hasWrittenDocument(n)) throw ExtensionError('Page 1 holds the written document: add the page after it.');
+        await _reshape(n, (i) => i >= index ? i + 1 : i);
+        return at;
+      });
 
   @override
-  Future<void> deletePage(int page) async {
-    final n = await _load();
-    final index = _index(n, page);
-    if (index == 0 && _hasWrittenDocument(n)) throw ExtensionError('Page $page holds the written document: it cannot be deleted. Take the text out instead.');
-    await _reshape(n, (i) => i == index ? null : (i > index ? i - 1 : i));
-  }
+  Future<void> deletePage(int page) => _changing(() async {
+        final n = await _load();
+        final index = _index(n, page);
+        if (index == 0 && _hasWrittenDocument(n)) throw ExtensionError('Page $page holds the written document: it cannot be deleted. Take the text out instead.');
+        await _reshape(n, (i) => i == index ? null : (i > index ? i - 1 : i));
+      });
 
   @override
-  Future<void> movePage(int page, int to) async {
-    final n = await _load();
-    final from = _index(n, page), target = _index(n, to);
-    if (_hasWrittenDocument(n) && (from == 0 || target == 0)) throw ExtensionError('Page 1 holds the written document: it stays where it is.');
-    if (from == target) return;
-    await _reshape(n, (i) {
-      if (i == from) return target;
-      if (from < target && i > from && i <= target) return i - 1;
-      if (from > target && i >= target && i < from) return i + 1;
-      return i;
-    });
-  }
+  Future<void> movePage(int page, int to) => _changing(() async {
+        final n = await _load();
+        final from = _index(n, page), target = _index(n, to);
+        if (_hasWrittenDocument(n) && (from == 0 || target == 0)) throw ExtensionError('Page 1 holds the written document: it stays where it is.');
+        if (from == target) return;
+        await _reshape(n, (i) {
+          if (i == from) return target;
+          if (from < target && i > from && i <= target) return i - 1;
+          if (from > target && i >= target && i < from) return i + 1;
+          return i;
+      });
+      });
 
   @override
-  Future<String> setupPage(Map<String, Object?> options) async {
-    final n = await _load();
-    if (n.pdfPath != null || n.pageFormat.isInfinite) throw ExtensionError('The paper of this note cannot be set up (it is a PDF or a canvas).');
-    final said = <String>[];
-    PageFormat? format;
-    bool? landscape;
-    PageBackground? background;
-    final paper = options['paper'];
-    if (paper != null) {
-      format = PageFormat.papers.where((f) => f.name == '$paper'.toLowerCase().trim()).firstOrNull ??
-          (throw ExtensionError('"paper" has to be one of: ${PageFormat.papers.map((f) => f.name).join(', ')}.'));
-    }
-    final orientation = options['orientation'];
-    if (orientation != null) {
-      if (orientation != 'portrait' && orientation != 'landscape') throw ExtensionError('"orientation" has to be portrait or landscape.');
-      landscape = orientation == 'landscape';
-    }
-    final back = options['background'];
-    if (back != null) {
-      background = PageBackground.values.where((b) => b.name == '$back'.toLowerCase().trim()).firstOrNull ??
-          (throw ExtensionError('"background" has to be one of: ${PageBackground.values.map((b) => b.name).join(', ')}.'));
-    }
-    final margins = options['margins'];
-    final units = <String, double>{};
-    if (margins != null) {
-      if (margins is! Map) throw ExtensionError('"margins" has to be {left, right, top, bottom} in millimetres.');
-      for (final entry in margins.entries) {
-        final side = entry.key, mm = entry.value;
-        if (!const ['left', 'right', 'top', 'bottom'].contains(side) || mm is! num || !mm.isFinite || mm < 0 || mm > 80) {
-          throw ExtensionError('"margins" has to be {left, right, top, bottom}, each a number of millimetres from 0 to 80.');
+  Future<String> setupPage(Map<String, Object?> options) => _changing(() async {
+        final n = await _load();
+        if (n.pdfPath != null || n.pageFormat.isInfinite) throw ExtensionError('The paper of this note cannot be set up (it is a PDF or a canvas).');
+        final said = <String>[];
+        PageFormat? format;
+        bool? landscape;
+        PageBackground? background;
+        final paper = options['paper'];
+        if (paper != null) {
+          format = PageFormat.papers.where((f) => f.name == '$paper'.toLowerCase().trim()).firstOrNull ??
+              (throw ExtensionError('"paper" has to be one of: ${PageFormat.papers.map((f) => f.name).join(', ')}.'));
         }
-        units[side as String] = mm * PageFormat.a4Units / 210;
-      }
-    }
-    if (format == null && landscape == null && background == null && units.isEmpty) throw ExtensionError('Say at least one of "paper", "orientation", "background" and "margins".');
-    if (format != null) n.pageFormat = format;
-    if (landscape != null) n.landscape = landscape;
-    if (background != null) n.background = background;
-    if (units['left'] != null) n.marginLeft = units['left']!;
-    if (units['right'] != null) n.marginRight = units['right']!;
-    if (units['top'] != null) n.marginTop = units['top']!;
-    if (units['bottom'] != null) n.marginBottom = units['bottom']!;
-    await repository.saveNote(n);
-    if (format != null) said.add('paper ${format.label}');
-    if (landscape != null) said.add(landscape ? 'landscape' : 'portrait');
-    if (background != null) said.add('${background.label} paper');
-    if (units.isNotEmpty) said.add('margins');
-    return said.join(', ');
-  }
+        final orientation = options['orientation'];
+        if (orientation != null) {
+          if (orientation != 'portrait' && orientation != 'landscape') throw ExtensionError('"orientation" has to be portrait or landscape.');
+          landscape = orientation == 'landscape';
+        }
+        final back = options['background'];
+        if (back != null) {
+          background = PageBackground.values.where((b) => b.name == '$back'.toLowerCase().trim()).firstOrNull ??
+              (throw ExtensionError('"background" has to be one of: ${PageBackground.values.map((b) => b.name).join(', ')}.'));
+        }
+        final margins = options['margins'];
+        final units = <String, double>{};
+        if (margins != null) {
+          if (margins is! Map) throw ExtensionError('"margins" has to be {left, right, top, bottom} in millimetres.');
+          for (final entry in margins.entries) {
+            final side = entry.key, mm = entry.value;
+            if (!const ['left', 'right', 'top', 'bottom'].contains(side) || mm is! num || !mm.isFinite || mm < 0 || mm > 80) {
+              throw ExtensionError('"margins" has to be {left, right, top, bottom}, each a number of millimetres from 0 to 80.');
+            }
+            units[side as String] = mm * PageFormat.a4Units / 210;
+          }
+        }
+        if (format == null && landscape == null && background == null && units.isEmpty) throw ExtensionError('Say at least one of "paper", "orientation", "background" and "margins".');
+        if (format != null) n.pageFormat = format;
+        if (landscape != null) n.landscape = landscape;
+        if (background != null) n.background = background;
+        if (units['left'] != null) n.marginLeft = units['left']!;
+        if (units['right'] != null) n.marginRight = units['right']!;
+        if (units['top'] != null) n.marginTop = units['top']!;
+        if (units['bottom'] != null) n.marginBottom = units['bottom']!;
+        await _save(n);
+        if (format != null) said.add('paper ${format.label}');
+        if (landscape != null) said.add(landscape ? 'landscape' : 'portrait');
+        if (background != null) said.add('${background.label} paper');
+        if (units.isNotEmpty) said.add('margins');
+        return said.join(', ');
+      });
 
   // ---- text boxes, pictures and drawing
 
@@ -418,30 +452,30 @@ class StoredNoteApi extends ExtensionApi {
   }
 
   @override
-  Future<void> moveTextBox(String id, {int? page, double? x, double? y, double? width}) async {
-    final n = await _load();
-    final box = _boxOf(n, id);
-    final to = page == null ? null : _index(n, page);
-    if (width != null) box.size = Size(width, box.size.height);
-    box.position = Offset(math.max(0, x ?? box.position.dx), math.max(0, y ?? box.position.dy));
-    if (to != null) {
-      for (final boxes in n.textBoxes.values) {
-        boxes.remove(box);
-      }
-      n.textBoxes.putIfAbsent(to, () => []).add(box);
-    }
-    await repository.saveNote(n);
-  }
+  Future<void> moveTextBox(String id, {int? page, double? x, double? y, double? width}) => _changing(() async {
+        final n = await _load();
+        final box = _boxOf(n, id);
+        final to = page == null ? null : _index(n, page);
+        if (width != null) box.size = Size(width, box.size.height);
+        box.position = Offset(math.max(0, x ?? box.position.dx), math.max(0, y ?? box.position.dy));
+        if (to != null) {
+          for (final boxes in n.textBoxes.values) {
+            boxes.remove(box);
+          }
+          n.textBoxes.putIfAbsent(to, () => []).add(box);
+        }
+        await _save(n);
+      });
 
   @override
-  Future<void> deleteTextBox(String id) async {
-    final n = await _load();
-    final box = _boxOf(n, id);
-    for (final boxes in n.textBoxes.values) {
-      boxes.remove(box);
-    }
-    await repository.saveNote(n);
-  }
+  Future<void> deleteTextBox(String id) => _changing(() async {
+        final n = await _load();
+        final box = _boxOf(n, id);
+        for (final boxes in n.textBoxes.values) {
+          boxes.remove(box);
+        }
+        await _save(n);
+      });
 
   ({int page, ImageItem image}) _imageOf(NoteData n, String id) {
     for (final entry in n.images.entries) {
@@ -463,43 +497,43 @@ class StoredNoteApi extends ExtensionApi {
   }
 
   @override
-  Future<void> moveImage(String id, {int? page, double? x, double? y, double? width}) async {
-    final n = await _load();
-    final found = _imageOf(n, id);
-    final to = page == null ? null : _index(n, page);
-    final m = found.image;
-    if (width != null) {
-      final w = math.max(40.0, width);
-      m.size = Size(w, w / m.aspect);
-    }
-    m.position = Offset(math.max(0, x ?? m.position.dx), math.max(0, y ?? m.position.dy));
-    if (to != null && to != found.page) {
-      n.images[found.page]?.remove(m);
-      n.images.putIfAbsent(to, () => []).add(m);
-    }
-    await repository.saveNote(n);
-  }
+  Future<void> moveImage(String id, {int? page, double? x, double? y, double? width}) => _changing(() async {
+        final n = await _load();
+        final found = _imageOf(n, id);
+        final to = page == null ? null : _index(n, page);
+        final m = found.image;
+        if (width != null) {
+          final w = math.max(40.0, width);
+          m.size = Size(w, w / m.aspect);
+        }
+        m.position = Offset(math.max(0, x ?? m.position.dx), math.max(0, y ?? m.position.dy));
+        if (to != null && to != found.page) {
+          n.images[found.page]?.remove(m);
+          n.images.putIfAbsent(to, () => []).add(m);
+        }
+        await _save(n);
+      });
 
   @override
-  Future<void> deleteImage(String id) async {
-    final n = await _load();
-    final found = _imageOf(n, id);
-    n.images[found.page]?.remove(found.image);
-    await repository.saveNote(n);
-  }
+  Future<void> deleteImage(String id) => _changing(() async {
+        final n = await _load();
+        final found = _imageOf(n, id);
+        n.images[found.page]?.remove(found.image);
+        await _save(n);
+      });
 
   @override
-  Future<int> drawStrokes(List<Map<String, Object?>> strokes, {int? page}) async {
-    final n = await _load();
-    if (!n.layers.byId(baseLayerId).editable) throw ExtensionError('The layer in use is hidden or locked: nothing can be drawn on it.');
-    final index = n.pageFormat.isInfinite && n.pdfPath == null ? 0 : _index(n, page);
-    final drawn = parseDrawnStrokes(strokes, color: const Color(0xFF000000), width: 2);
-    for (final s in drawn) {
-      s.author = authorship.current;
-    }
-    if (drawn.isEmpty) return 0;
-    n.strokes.putIfAbsent(index, () => []).addAll(drawn);
-    await repository.saveNote(n);
-    return drawn.length;
-  }
+  Future<int> drawStrokes(List<Map<String, Object?>> strokes, {int? page}) => _changing(() async {
+        final n = await _load();
+        if (!n.layers.byId(baseLayerId).editable) throw ExtensionError('The layer in use is hidden or locked: nothing can be drawn on it.');
+        final index = n.pageFormat.isInfinite && n.pdfPath == null ? 0 : _index(n, page);
+        final drawn = parseDrawnStrokes(strokes, color: const Color(0xFF000000), width: 2);
+        for (final s in drawn) {
+          s.author = authorship.current;
+        }
+        if (drawn.isEmpty) return 0;
+        n.strokes.putIfAbsent(index, () => []).addAll(drawn);
+        await _save(n);
+        return drawn.length;
+      });
 }
