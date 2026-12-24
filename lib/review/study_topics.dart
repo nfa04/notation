@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:math' as math;
 
 import '../ai/ai_prompt.dart';
@@ -30,8 +31,7 @@ AiPrompt topicSplitPrompt(List<({int page, String text})> pages, {required int m
   }
   return AiTask.topicSplit.template.fill(
     {'pages': lines.toString().trimRight(), 'maxPages': '$maxPages'},
-    format: 'A part has between 1 and $maxPages pages. Keep the order of the pages: the parts follow each other and together cover '
-        'every page once. Answer with one line per part, exactly "first page-last page | name", and nothing else.',
+    format: AiTexts.partsFormat.fill({'maxPages': '$maxPages'}),
     exact: true,
   );
 }

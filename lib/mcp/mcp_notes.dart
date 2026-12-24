@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -286,12 +287,12 @@ class McpNotes implements McpResources {
       );
 
   @override
-  late final List<McpPrompt> prompts = [
-    _notePrompt('summarise_note', 'Summarise a note', 'A short summary of one note.', 'Summarise the note below in a few sentences, then list its open questions and to-dos, if it has any.'),
+  List<McpPrompt> get prompts => [
+    _notePrompt('summarise_note', 'Summarise a note', 'A short summary of one note.', AiTexts.mcpSummarise.text),
     _notePrompt('quiz_me_on_note', 'Quiz me on a note', 'Questions about a note, one at a time.',
-        'Quiz me on the note below. Ask one question at a time, wait for my answer, say whether it is right and what the note says, then ask the next. Start easy.'),
+        AiTexts.mcpQuiz.text),
     _notePrompt('find_related_notes', 'Find related notes', 'Other notes about the same things.',
-        'Find other notes that are related to the note below. Use search_notes with its key terms and list_tags for its tags, then give the best matches with their ids and why they belong together. Do not change anything.'),
+        AiTexts.mcpRelated.text),
   ];
 
   // ---- reading ----------------------------------------------------------------------------------------------------------------

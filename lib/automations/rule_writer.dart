@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
 import '../data/note_data.dart';
 import 'automation.dart';
@@ -37,14 +38,7 @@ AiPrompt rulePrompt(String request) {
         '${after.length == AutomationEvent.values.length ? '' : ' (only after: ${after.join(', ')})'}');
   }
   return AiPrompt(
-    system: 'You turn a request into automation rules for a note-taking app. A rule is one line:\n'
-        'event=<event> action=<action> [name=value ...]\n'
-        'Put a value with spaces in quotes: tag="school/maths". Add in="<folder name>" to limit a rule to the notes of a folder and '
-        'contains="<word>,<word>" to limit it to notes whose title has one of the words. Words in {braces} in a text stand for what the event '
-        'says. Use only the events and actions below, only after the events an action allows, and only the names in [brackets].\n\n'
-        'EVENTS:\n$events\nACTIONS:\n$actions\n'
-        'Write the rule lines only, one for each rule, at most three, with no explanation. If the request cannot be done with these events '
-        'and actions, write the single line: none',
+    system: AiTexts.ruleWriter.fill({'events': '$events', 'actions': '$actions'}),
     user: request.trim(),
     exact: true,
   );

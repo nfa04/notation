@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
 import '../ai/flashcards.dart';
 
@@ -27,10 +28,7 @@ String factList(Iterable<StudyFact> facts) => [for (final (i, f) in facts.indexe
 /// Flashcards from facts: the prompt of the assistant, with the facts as the passage (OpenKnowledgeBase's flashcard prompt asks for
 /// the same: a short front, a one-sentence back, nothing that is not in the facts).
 AiPrompt cardsFromFactsPrompt(List<StudyFact> facts, int count) => AiTask.factCards.template.fill({'facts': factList(facts), 'count': '$count'},
-    format: 'Write each card exactly like this:\n'
-        'Q: the question\n'
-        'A: the answer [n]\n'
-        'where n is the number of the fact the card is made from. Put a blank line between cards. Write nothing else: no numbering, no introduction.');
+    format: AiTexts.factCardsFormat.fill());
 
 /// A card or question with the fact it was made from (null when it could not be told).
 typedef CitedCard = ({Flashcard card, StudyFact? fact});
@@ -85,10 +83,7 @@ List<CitedCard> parseCitedCards(String text, List<StudyFact> facts) {
 /// Quiz questions from the facts of one topic (OpenKnowledgeBase's question prompt): they test understanding, stand on their own and
 /// are answered by the facts alone; the answer is the reference a grade is made against.
 AiPrompt quizPrompt(List<StudyFact> facts, int count) => AiTask.factQuiz.template.fill({'facts': factList(facts), 'count': '$count'},
-    format: 'Write each question exactly like this, a blank line between questions, and nothing else (no numbering, no introduction):\n'
-        'Q: the question\n'
-        'A: the reference answer [n]\n'
-        'where n is the number of the fact the question is made from.');
+    format: AiTexts.factQuizFormat.fill());
 
 /// How a student's answer was judged.
 class Grade {
@@ -103,10 +98,7 @@ class Grade {
 
 /// The prompt that judges [answer] against the reference answer (OpenKnowledgeBase's grade prompt): the idea counts, not the wording.
 AiPrompt gradePrompt(String question, String expected, String answer) => AiTask.grade.template.fill({'question': question, 'expected': expected, 'answer': answer},
-    format: 'Answer in exactly these three lines and nothing else:\n'
-        'Score: a number from 1 to 10\n'
-        'Correct: yes or no\n'
-        'Feedback: the correction',
+    format: AiTexts.gradeFormat.fill(),
     exact: true);
 
 /// The grade in what a model wrote, or null when it did not say a score.
