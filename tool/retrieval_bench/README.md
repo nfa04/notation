@@ -6,7 +6,7 @@ model that only keeps what it is sent, and looks whether the text with the answe
 - `make_library.py DIR` makes `library.json`: courses of five notes ("Lecture 1" to "Lecture 5"), single notes and short readings in five languages, as
   written documents, text boxes, PDF text and handwriting with about 10 % of the letters misread. Texts and questions are of `google/xquad` and
   `facebook/belebele` (CC BY-SA 4.0); they are downloaded, never committed, and nothing of anyone's notes is in it.
-- `library_test.dart` asks: `BENCH_DIR=DIR BENCH_MODEL=minilm|e5 BENCH_OUT=FILE flutter test tool/retrieval_bench/library_test.dart`. To measure an older
+- `library_test.dart` asks: `BENCH_DIR=DIR BENCH_MODEL=minilm|english|e5 BENCH_OUT=FILE flutter test tool/retrieval_bench/library_test.dart`. To measure an older
   version, copy this folder into a checkout of it.
 - `embed.py` is the sentence model (the files the app downloads, by ONNX Runtime in Python).
 - `score.py before=FILE after=FILE` compares.
@@ -34,5 +34,9 @@ model (48 000 characters at the default size) and of the model on the device (3 
 - **multilingual-e5-small** (centred, with the app's limits as they are; passages of 700) was no better in the same language and worse across languages (45.5 against 54.5 for MiniLM with the
   same passages, cloud), so it is not on offer.
 - Letting the word search count for less when few of the words of a question are in the notes made things worse.
-- Not good yet: a question that the notes do not answer is given passages all the same.
+- **Questions the notes do not answer** were given passages all the same (the 0 above). Since then a best passage has to reach a limit (`_fits` in
+  `lib/ai/note_knowledge.dart`, set on half of the questions). Of 905 such questions with the standard model 21 % are now given nothing and 52 % a few passages with the
+  word that they may not fit; with the English model 49 % and 39 % of 217. It costs: answers that reach the model 96.8 -> 96.5 %; right passage for a question in another
+  language 60.0 -> 56.5 %, in handwriting 75.6 -> 63.4 % (5 of 41); 4.5 % of the questions the notes do answer come with the doubt or with nothing. The scores of answered and unanswered
+  questions overlap, so a stricter limit hides real answers: emptying 9 in 10 of them would lose about 40 % of the right passages across languages.
 - The texts are clean encyclopedia and news paragraphs and the misreadings are made up: the differences say more than the numbers themselves.

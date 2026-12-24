@@ -286,9 +286,10 @@ void main() {
     expect((await knowledge.retrieve('Does the energy of a comet tail depend on solar wind?', relevant: true)).weak, isTrue);
     await knowledge.indexInBackground(batch: 100, pdf: false);
     final nothing = await knowledge.retrieve('Which xylophone plays loudest?', relevant: true);
-    expect((nothing.passages, nothing.notes), (isEmpty, isEmpty));
+    expect([...nothing.passages, ...nothing.notes], isEmpty);
     final good = await knowledge.retrieve('How do mitochondria produce energy and ATP in the cell?', relevant: true);
-    expect((good.weak, good.passages.first.text), (false, contains('Mitochondria')));
+    expect(good.weak, isFalse);
+    expect(good.passages.first.text, contains('Mitochondria'));
     // the title of a note is no weak match, and a list of hits is as it was
     expect((await knowledge.retrieve('biology', relevant: true)).weak, isFalse);
     expect((await knowledge.retrieve('Which xylophone plays loudest?')).weak, isFalse);
