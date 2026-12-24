@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:notation_content/ui_types.dart';
+import 'package:path/path.dart' as p;
 
 import '../data/note_data.dart';
 import '../data/point_codec.dart';
+import '../data/safe_names.dart';
 import '../models/canvas_models.dart';
 import '../models/connector.dart';
 import '../models/image_item.dart';
@@ -46,10 +48,15 @@ class Version implements Comparable<Version> {
 
   List<Object> toJson() => [clock, site];
 
-  static Version fromJson(Object? json) {
-    final l = json as List;
-    return Version((l[0] as num).toInt(), l[1] as String);
+  static Version? tryFromJson(Object? json) {
+    if (json is! List || json.length != 2) return null;
+    final clock = json[0], site = json[1];
+    if (clock is! num || !clock.isFinite || site is! String) return null;
+    return Version(clock.toInt(), site);
   }
+
+  static Version fromJson(Object? json) =>
+      tryFromJson(json) ?? (throw const FormatException('invalid version'));
 
   @override
   String toString() => '$clock@$site';
@@ -91,13 +98,25 @@ class CollabOp {
     if (kind == null || json['i'] is! String) return null; // from a newer version of the app: ignored
     // (a note file keeps an id in at most 255 bytes: a longer one would make the file it is saved in unreadable)
     if (utf8.encode(json['i'] as String).length > 255) return null;
+    final version = Version.tryFromJson(json['v']);
+    if (version == null) return null;
+    final rawGen = json['g'];
+    if (rawGen != null && (rawGen is! num || !rawGen.isFinite || rawGen < 0)) return null;
+    final rawData = json['d'];
+    if (rawData != null && rawData is! Map) return null;
+    final data = rawData == null
+        ? const <String, Object?>{}
+        : <String, Object?>{
+            for (final e in (rawData as Map).entries)
+              if (e.key is String) e.key as String: e.value,
+          };
     return CollabOp(
       kind,
       json['i'] as String,
-      Version.fromJson(json['v']),
+      version,
       deleted: json['x'] == true,
-      generation: (json['g'] as num?)?.toInt() ?? 0,
-      data: ((json['d'] as Map?) ?? const {}).cast<String, Object?>(),
+      generation: rawGen == null ? 0 : (rawGen as num).toInt(),
+      data: data,
     );
   }
 }
@@ -134,8 +153,14 @@ typedef BoxMaker = TextBoxWidgetModel Function(String id);
 /// The longest picture (as base64 text, about 24 MB of picture) that is taken from another device in a live session.
 const maxPeerImageBase64 = 32 * 1024 * 1024;
 
+/// Maximum raw byte size of a picture read from disk when sending state/changes.
+const maxPeerImageBytes = 24 * 1024 * 1024;
+
 /// Puts the bytes of a picture that came from another device into a file; returns its path.
 typedef ImageSaver = String Function(String id, Uint8List bytes, String extension);
+
+/// Reads the bytes of a picture at [path]; returns null if unavailable or refused.
+typedef ImageReader = Uint8List? Function(String path);
 
 /// Hands the changes to the note's own settings to whoever owns them.
 typedef NoteFieldSink = void Function(String field, Map<String, Object?> data);
@@ -205,7 +230,14 @@ class Replica {
   static List<TextSpanAttribute> _spansFrom(Object? json) => [
         for (final m in (json is List ? json : const []).whereType<Map>())
           if (AttributeType.values.where((t) => t.name == m['t']).firstOrNull case final type?)
-            TextSpanAttribute(start: (m['s'] as num).toInt(), end: (m['e'] as num).toInt(), type: type, value: m['v'] is String ? m['v'] as String : null),
+            if (m['s'] is num && (m['s'] as num).isFinite && m['e'] is num && (m['e'] as num).isFinite)
+              if ((m['s'] as num).toInt() >= 0 && (m['e'] as num).toInt() >= (m['s'] as num).toInt())
+                TextSpanAttribute(
+                  start: (m['s'] as num).toInt(),
+                  end: (m['e'] as num).toInt(),
+                  type: type,
+                  value: m['v'] is String ? m['v'] as String : null,
+                ),
       ];
 
   static int _hashSpans(List<TextSpanAttribute> spans) => Object.hashAll([for (final s in spans) s.fingerprint]);
@@ -281,11 +313,11 @@ class Replica {
       case 'style':
         b.style = TextBoxStyle.fromJson(d['style']);
       case 'ly':
-        b.layer = (d['ly'] as String?) ?? baseLayerId;
+        b.layer = d['ly'] is String ? d['ly'] as String : baseLayerId;
       case 'gr':
-        b.group = (d['gr'] as String?) ?? noGroup;
+        b.group = d['gr'] is String ? d['gr'] as String : noGroup;
       case 'ch':
-        b.chainId = d['ci'] as String?;
+        b.chainId = d['ci'] is String ? d['ci'] as String : null;
         b.chainOrder = b.chainId == null ? 0 : _num(d['co'], 0).toInt();
     }
   }
@@ -347,21 +379,31 @@ class Replica {
   static void applyNoteField(NoteData n, String field, Map<String, Object?> d) {
     switch (field) {
       case 'title':
-        n.title = d['title'] as String? ?? '';
+        n.title = d['title'] is String ? d['title'] as String : '';
       case 'setup':
         n.background = PageBackground.values.where((b) => b.name == d['bg']).firstOrNull ?? n.background;
         n.pageFormat = PageFormat.values.where((f) => f.name == d['fmt']).firstOrNull ?? n.pageFormat;
         n.landscape = d['land'] == true;
         final native = d['nat'];
-        if (native is List) n.nativePages = {for (final i in native) if (i is num) i.toInt()};
-        if (d.containsKey('docp')) n.documentPage = (d['docp'] as num?)?.toInt(); // (a device from before it was kept does not say)
-        n.marginLeft = (d['ml'] as num?)?.toDouble() ?? n.marginLeft;
-        n.marginRight = (d['mr'] as num?)?.toDouble() ?? n.marginRight;
-        n.marginTop = (d['mt'] as num?)?.toDouble() ?? n.marginTop;
-        n.marginBottom = (d['mb'] as num?)?.toDouble() ?? n.marginBottom;
-        if (d.containsKey('layers')) n.layers = LayerStack.fromJsonText(d['layers'] as String?); // (a device without layers does not say)
+        if (native is List) {
+          n.nativePages = {
+            for (final i in native)
+              if (i is num && i.isFinite && i.toInt() >= 0 && i.toInt() < _maxPage) i.toInt(),
+          };
+        }
+        if (d.containsKey('docp')) {
+          final docp = d['docp'];
+          n.documentPage = docp is num && docp.isFinite && docp.toInt() >= 0 && docp.toInt() < _maxPage ? docp.toInt() : null; // (a device from before it was kept does not say)
+        }
+        n.marginLeft = _num(d['ml'], n.marginLeft);
+        n.marginRight = _num(d['mr'], n.marginRight);
+        n.marginTop = _num(d['mt'], n.marginTop);
+        n.marginBottom = _num(d['mb'], n.marginBottom);
+        if (d.containsKey('layers') && d['layers'] is String) {
+          n.layers = LayerStack.fromJsonText(d['layers'] as String); // (a device without layers does not say)
+        }
       case 'doc':
-        n.documentText = d['text'] as String? ?? '';
+        n.documentText = d['text'] is String ? d['text'] as String : '';
         n.documentSpans = _spansFrom(d['spans']);
     }
   }
@@ -575,13 +617,7 @@ class Replica {
       ..addAll(_texts.keys);
   }
 
-  static Version? _versionOf(Object? json) {
-    try {
-      return json == null ? null : Version.fromJson(json);
-    } on Object {
-      return null;
-    }
-  }
+  static Version? _versionOf(Object? json) => json == null ? null : Version.tryFromJson(json);
 
   /// A change to a box or to the document that has its characters: each part of it (the characters with their formatting, and for a box
   /// each part of where it is and how it looks) is taken in by itself, whether the change as a whole is older or newer than what is
@@ -799,7 +835,7 @@ class Replica {
 
   /// The changes the person here made to [note] since the last call: new elements, changed ones,
   /// and deleted ones. [readImage] reads a picture's bytes (sent along the first time).
-  List<CollabOp> localChanges(NoteData note, {Uint8List? Function(String path)? readImage}) {
+  List<CollabOp> localChanges(NoteData note, {ImageReader? readImage}) {
     final ops = <CollabOp>[];
     final seen = <String>{};
 
@@ -899,18 +935,26 @@ class Replica {
   }
 
   static Uint8List? _readFile(String path) {
+    if (path.isEmpty ||
+        path.startsWith('archive:') ||
+        path.startsWith('merge:') ||
+        path.contains('\x00') ||
+        p.split(path).contains('..')) {
+      return null;
+    }
     try {
-      return File(path).readAsBytesSync();
+      final file = File(path);
+      final stat = file.statSync();
+      if (stat.type != FileSystemEntityType.file || stat.size < 0 || stat.size > maxPeerImageBytes) {
+        return null;
+      }
+      return file.readAsBytesSync();
     } on FileSystemException {
       return null;
     }
   }
 
-  static String _extension(String path) {
-    final dot = path.lastIndexOf('.');
-    final e = dot < 0 ? '' : path.substring(dot + 1).toLowerCase();
-    return e.isEmpty || e.length > 5 ? 'png' : e;
-  }
+  static String _extension(String path) => extensionOfEntry(path);
 
   /// All of the note as changes, at the versions they have: what a device that joins is given. Call
   /// [localChanges] first, so that what was changed just now is in it.
@@ -919,7 +963,7 @@ class Replica {
   /// a note up to date that may still have them.
   ///
   /// [wholeTexts]: the texts also go as plain text, for a device that does not merge them (see [Replica.wholeTexts]).
-  List<CollabOp> state(NoteData note, {Uint8List? Function(String path)? readImage, bool includeDeleted = false, bool? wholeTexts}) {
+  List<CollabOp> state(NoteData note, {ImageReader? readImage, bool includeDeleted = false, bool? wholeTexts}) {
     final ops = <CollabOp>[];
     final plain = wholeTexts ?? this.wholeTexts;
     void add(ElementKind kind, String id, Map<String, Object?> Function() data, {List<TextSpanAttribute>? spans}) {
@@ -1034,8 +1078,27 @@ class Replica {
     }
   }
 
-  static int _page(Map<String, Object?> d) => (d['p'] as num?)?.toInt() ?? 0;
-  static double _num(Object? v, double fallback) => v is num ? v.toDouble() : fallback;
+  static const int _maxPage = 10000;
+
+  static int? _validPage(Map<String, Object?> d) {
+    final p = d['p'];
+    if (p == null) return 0;
+    if (p is! num || !p.isFinite) return null;
+    final i = p.toInt();
+    return i >= 0 && i < _maxPage ? i : null;
+  }
+
+  static int _page(Map<String, Object?> d) => _validPage(d) ?? 0;
+  static double _num(Object? v, double fallback) => v is num && v.isFinite ? v.toDouble() : fallback;
+
+  static Uint8List? _tryDecodeBase64(Object? v) {
+    if (v is! String) return null;
+    try {
+      return base64Decode(v);
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// Takes in a change made on another device. Does nothing, and says false, if this device
   /// has the element at that version or a later one already.
@@ -1090,13 +1153,18 @@ class Replica {
           }
           break;
         }
-        final page = _page(d);
-        final points = decodePoints(base64Decode(d['pts'] as String));
+        final page = _validPage(d);
+        if (page == null) return false;
+        final pointsBytes = _tryDecodeBase64(d['pts']);
+        final colorVal = d['c'];
+        if (pointsBytes == null || colorVal is! num || !colorVal.isFinite) return false;
+        final points = decodePoints(pointsBytes);
+        final author = d['a'] is String ? d['a'] as String : null;
         if (s == null) {
-          s = DrawingStroke(id: op.id, color: Color((d['c'] as num).toInt()), width: _num(d['w'], 3), points: points, author: d['a'] as String?);
+          s = DrawingStroke(id: op.id, color: Color(colorVal.toInt()), width: _num(d['w'], 3), points: points, author: author);
           note.strokes.putIfAbsent(page, () => []).add(s);
         } else {
-          s.color = Color((d['c'] as num).toInt());
+          s.color = Color(colorVal.toInt());
           s.width = _num(d['w'], s.width);
           s.points
             ..clear()
@@ -1108,20 +1176,22 @@ class Replica {
             note.strokes.putIfAbsent(page, () => []).add(s);
           }
         }
-        s.dash = StrokeDash.byIndex((d['d'] as num?)?.toInt());
-        s.fill = d['f'] == null ? null : Color((d['f'] as num).toInt());
-        final pr = d['pr'] == null ? null : base64Decode(d['pr'] as String);
+        final dashVal = d['d'];
+        s.dash = StrokeDash.byIndex(dashVal is num && dashVal.isFinite ? dashVal.toInt() : null);
+        final fillVal = d['f'];
+        s.fill = fillVal is num && fillVal.isFinite ? Color(fillVal.toInt()) : null;
+        final pr = d['pr'] == null ? null : _tryDecodeBase64(d['pr']);
         s.pressures = pr != null && pr.length == s.points.length ? List.of(pr) : null;
-        s.brush = (d['b'] as String?) ?? penBrushId;
+        s.brush = d['b'] is String ? d['b'] as String : penBrushId;
         _learnBrush(s.brush, d['bd']);
-        s.layer = (d['ly'] as String?) ?? baseLayerId;
+        s.layer = d['ly'] is String ? d['ly'] as String : baseLayerId;
         s.link = StrokeLink.fromJson(d['ln']);
-        s.group = (d['gr'] as String?) ?? noGroup;
-        s.curve = CurvedPath.decode(d['cv'] as String?);
-        s.gradient = FillGradient.decode(d['gd'] as String?);
-        s.label = StrokeLabel.decode(d['lb'] as String?);
-        s.inkLink = InkLink.decode(d['il'] as String?);
-        s.synthetic = d['sy'] == 1 || Author.isSynthetic(d['a'] as String?);
+        s.group = d['gr'] is String ? d['gr'] as String : noGroup;
+        s.curve = CurvedPath.decode(d['cv'] is String ? d['cv'] as String : null);
+        s.gradient = FillGradient.decode(d['gd'] is String ? d['gd'] as String : null);
+        s.label = StrokeLabel.decode(d['lb'] is String ? d['lb'] as String : null);
+        s.inkLink = InkLink.decode(d['il'] is String ? d['il'] as String : null);
+        s.synthetic = d['sy'] == 1 || Author.isSynthetic(author);
         fingerprint = _strokePrint(s, page);
       case ElementKind.box:
         var b = _findBox(note, op.id);
@@ -1131,9 +1201,10 @@ class Replica {
           }
           break;
         }
-        final page = _page(d);
+        final page = _validPage(d);
+        if (page == null) return false;
         if (b == null) {
-          b = makeBox(op.id)..author = d['a'] as String?; // (who made it stays what it was when it is changed)
+          b = makeBox(op.id)..author = d['a'] is String ? d['a'] as String : null; // (who made it stays what it was when it is changed)
           note.textBoxes.putIfAbsent(page, () => []).add(b);
         } else if (!(note.textBoxes[page]?.contains(b) ?? false)) {
           for (final list in note.textBoxes.values) {
@@ -1150,7 +1221,7 @@ class Replica {
         } else {
           // from a device that does not merge texts (an older version of the app, or a copy that was changed while its owner was away):
           // its text replaces ours
-          final text = d['text'] as String? ?? '';
+          final text = d['text'] is String ? d['text'] as String : '';
           final spans = _spansFrom(d['spans']);
           if (b.text != text) {
             final at = b.selectionRange;
@@ -1171,13 +1242,17 @@ class Replica {
           }
           break;
         }
-        final page = _page(d);
+        final page = _validPage(d);
+        if (page == null) return false;
         if (m == null) {
-          final bytes = d['bytes'] as String?;
-          if (bytes == null) return false; // a move of a picture that never came: nothing to move
-          if (bytes.length > maxPeerImageBase64) return false; // (a picture of a peer is not let to take all the memory)
-          final path = saveImage(op.id, base64Decode(bytes), d['ext'] as String? ?? 'png');
-          m = ImageItem(id: op.id, path: path, position: Offset.zero, size: Size.zero, author: d['a'] as String?);
+          final rawBytes = d['bytes'];
+          if (rawBytes is! String) return false; // a move of a picture that never came: nothing to move
+          if (rawBytes.length > maxPeerImageBase64) return false; // (a picture of a peer is not let to take all the memory)
+          final decoded = _tryDecodeBase64(rawBytes);
+          if (decoded == null) return false;
+          final ext = safeExtension(d['ext'] is String ? d['ext'] as String : null);
+          final path = saveImage(op.id, decoded, ext);
+          m = ImageItem(id: op.id, path: path, position: Offset.zero, size: Size.zero, author: d['a'] is String ? d['a'] as String : null);
           note.images.putIfAbsent(page, () => []).add(m);
         } else if (!(note.images[page]?.contains(m) ?? false)) {
           for (final list in note.images.values) {
@@ -1187,8 +1262,8 @@ class Replica {
         }
         m.position = Offset(_num(d['x'], 0), _num(d['y'], 0));
         m.size = Size(_num(d['w'], 100), _num(d['h'], 100));
-        m.layer = (d['ly'] as String?) ?? baseLayerId;
-        m.group = (d['gr'] as String?) ?? noGroup;
+        m.layer = d['ly'] is String ? d['ly'] as String : baseLayerId;
+        m.group = d['gr'] is String ? d['gr'] as String : noGroup;
         fingerprint = _imagePrint(m, page);
       case ElementKind.mark:
         if (op.deleted) {
@@ -1198,13 +1273,15 @@ class Replica {
           break;
         }
         if (_findMark(note, op.id) == null) {
-          final page = _page(d);
+          final page = _validPage(d);
+          final colorVal = d['c'];
+          if (page == null || colorVal is! num || !colorVal.isFinite) return false;
           final h = PdfHighlight(
             id: op.id,
             rect: Rect.fromLTRB(_num(d['l'], 0), _num(d['t'], 0), _num(d['r'], 0), _num(d['b'], 0)),
-            color: Color((d['c'] as num).toInt()),
-            commentBox: d['cb'] as String?,
-            author: d['a'] as String?,
+            color: Color(colorVal.toInt()),
+            commentBox: d['cb'] is String ? d['cb'] as String : null,
+            author: d['a'] is String ? d['a'] as String : null,
           );
           note.highlights.putIfAbsent(page, () => []).add(h);
           fingerprint = _markPrint(h, page);
@@ -1235,7 +1312,7 @@ class Replica {
             final r = _merge(key, d, note.documentText, note.documentSpans, const [], fresh: fresh);
             field = {...d, 'text': r.text, 'spans': _spans(r.spans), '_map': _mapper(note.documentText, r.text)};
           } else {
-            final text = d['text'] as String? ?? '';
+            final text = d['text'] is String ? d['text'] as String : '';
             _wholeText(key, text, _spansFrom(d['spans']), fresh: fresh);
             field = {...d, 'text': text, '_map': _mapper(note.documentText, text)};
           }
