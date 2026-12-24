@@ -64,6 +64,10 @@ class PageMergeResult {
   /// The number each file of the three states has in [files], by its number there (for what names a file, such as a form field).
   final Map<int, int> baseFiles, oursFiles, theirsFiles;
 
+  /// For a file in [files], the others that hold pages which took the place of pages of it (an edited page is in another file): what
+  /// is filled into its form fields belongs to them too.
+  final Map<int, Set<int>> siblingFiles;
+
   /// The pages of the base that one side took out and that stay, because the other side drew on them or edited them.
   final Set<int> oursGoneButKept, theirsGoneButKept;
 
@@ -81,6 +85,7 @@ class PageMergeResult {
     required this.baseFiles,
     required this.oursFiles,
     required this.theirsFiles,
+    this.siblingFiles = const {},
     this.oursGoneButKept = const {},
     this.theirsGoneButKept = const {},
     this.conflict = false,
@@ -201,6 +206,16 @@ PageMergeResult mergePages(PageState base, PageState ours, PageState theirs, {Pa
     }
   }
 
+  // a note has a page: where every one was taken out by one side or the other, those of the side whose way is taken stay
+  if (from.isEmpty && inOurs.length == ours.count && inTheirs.length == theirs.count) {
+    conflict = true;
+    final there = take == PageSource.ours ? oursOf : theirsOf;
+    for (final b in there.keys) {
+      from[b] = take;
+      (take == PageSource.ours ? theirsGone : oursGone).add(b);
+    }
+  }
+
   // their order, where only they moved pages
   List<int> order(Map<int, int> of) => (from.keys.where(of.containsKey).toList()..sort((a, b) => of[a]!.compareTo(of[b]!)));
   bool reordered(List<int> list) {
@@ -297,6 +312,24 @@ PageMergeResult mergePages(PageState base, PageState ours, PageState theirs, {Pa
     mapTheirs[e.key] = mapOurs[e.value]!;
   }
 
+  // where theirs has every page that would come from our file, theirs is taken for them all: a page added or edited there is then
+  // no reason for the note to hold two copies of the whole PDF
+  if (apply && sources.any((s) => s.from == PageSource.theirs)) {
+    final alike = <int, int>{}; // our page -> the same page of theirs
+    for (final e in inOurs.entries) {
+      final t = theirsOf[e.value];
+      if (t != null && theirs.prints[t].hash == ours.prints[e.key].hash) alike[e.key] = t;
+    }
+    for (final e in twin.entries) {
+      if (theirs.prints[e.key].hash == ours.prints[e.value].hash) alike[e.value] = e.key;
+    }
+    if (sources.every((s) => s.from == PageSource.theirs || alike.containsKey(s.page))) {
+      for (var i = 0; i < sources.length; i++) {
+        if (sources[i].from == PageSource.ours) sources[i] = (from: PageSource.theirs, page: alike[sources[i].page]!);
+      }
+    }
+  }
+
   if (!apply) {
     // the pages stay as they are: where each of theirs is in ours
     sources
@@ -315,8 +348,11 @@ PageMergeResult mergePages(PageState base, PageState ours, PageState theirs, {Pa
           if (inTheirs[t] != null && oursOf[inTheirs[t]!] != null) t: oursOf[inTheirs[t]!]!,
         ...twin,
       });
+    // (what is on a page they took out and we have is still there: they did not erase it, as far as the pages stay ours)
     oursGone.clear();
-    theirsGone.clear();
+    theirsGone
+      ..clear()
+      ..addAll([for (final b in oursOf.keys) if (!theirsOf.containsKey(b)) b]);
   }
 
   // a page that is not in the result has a number no page has, the same for every side that had it
@@ -368,22 +404,28 @@ PageMergeResult mergePages(PageState base, PageState ours, PageState theirs, {Pa
     layout.add(next);
   }
 
-  // where the files of each state went: the same file, else the one most of its pages are in now
+  // where the files of each state went: the file most of its pages are in now, else the same file
+  final siblings = <int, Set<int>>{};
   Map<int, int> followed(PageState side, Map<int, int> pages) {
     final out = <int, int>{};
     for (var f = 0; f < side.files.length; f++) {
       final same = sums.indexOf(side.files[f]);
-      if (same >= 0) {
-        out[f] = same;
-        continue;
-      }
       final votes = <int, int>{};
       for (var p = 0; p < side.count; p++) {
         if (side.layout[p].file != f) continue;
         final at = pages[p] ?? -1;
         if (at >= 0 && !layout[at].isBlank) votes[layout[at].file] = (votes[layout[at].file] ?? 0) + 1;
       }
-      if (votes.isNotEmpty) out[f] = votes.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+      if (votes.isEmpty) {
+        if (same >= 0) out[f] = same;
+        continue;
+      }
+      var best = votes.entries.first;
+      for (final v in votes.entries) {
+        if (v.value > best.value || (v.value == best.value && v.key == same)) best = v;
+      }
+      out[f] = best.key;
+      (siblings[best.key] ??= {}).addAll(votes.keys.where((k) => k != best.key));
     }
     return out;
   }
@@ -410,6 +452,7 @@ PageMergeResult mergePages(PageState base, PageState ours, PageState theirs, {Pa
     baseFiles: followed(base, mapBase),
     oursFiles: followed(ours, mapOurs),
     theirsFiles: followed(theirs, mapTheirs),
+    siblingFiles: siblings,
     oursGoneButKept: oursGone,
     theirsGoneButKept: theirsGone,
     conflict: apply && conflict,

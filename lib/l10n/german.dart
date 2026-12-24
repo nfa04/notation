@@ -1317,6 +1317,7 @@ const germanTexts = <String, String>{
   'The PDF of the note cannot be read.': 'Die PDF der Notiz kann nicht gelesen werden.',
   'The PDF pages were changed on one of the two branches: merge instead.': 'Auf einem der beiden Zweige wurden die PDF-Seiten geändert: stattdessen zusammenführen.',
   'Leave the live session first: the PDF pages cannot be changed from history while it is on.': 'Verlasse zuerst die Live-Sitzung: währenddessen können die PDF-Seiten nicht aus dem Verlauf geändert werden.',
+  'Your pages stay as they are': 'Deine Seiten bleiben, wie sie sind',
   'Set changes aside...': 'Änderungen beiseitelegen...',
   'Set aside: {name}': 'Beiseitegelegt: {name}',
   'Bring back': 'Zurückholen',

@@ -55,12 +55,15 @@ class MergeResult {
   /// What had to come along with what was picked (a layer, the text of a comment), by `kind:id`.
   final Set<String> pulledIn;
 
-  /// The pages of a note from PDFs, where the merge changes them (the [ops] are numbered for these pages; they are not ops themselves).
+  /// The pages of a note from PDFs, where the merge changes them or where the two sides' pages are in conflict (the [ops] are
+  /// numbered for these pages; they are not ops themselves).
   final PageMergeResult? pages;
 
   const MergeResult(this.ops, this.changes, this.pulledIn, {this.pages});
 
-  bool get isEmpty => ops.isEmpty && pages == null;
+  bool get changesPages => pages?.changesOurs ?? false;
+
+  bool get isEmpty => ops.isEmpty && !changesPages;
 
   List<MergeChange> get conflicts => [for (final c in changes) if (c.conflict) c];
 }
@@ -181,6 +184,8 @@ MergeResult threeWay(
 
   final pulled = _dependencies(result, t, taken);
 
+  if (pages != null) _onSiblingFiles(result, pages.siblingFiles);
+
   const version = Version(1, 'merge');
   final ops = <CollabOp>[];
   for (final e in result.entries) {
@@ -201,7 +206,7 @@ MergeResult threeWay(
   for (final e in eo.entries) {
     if (!result.containsKey(e.key) && e.value.kind != ElementKind.note) ops.add(CollabOp(e.value.kind, e.value.id, version, deleted: true));
   }
-  return MergeResult(ops, changes, pulled, pages: pages != null && pages.changesOurs ? pages : null);
+  return MergeResult(ops, changes, pulled, pages: pages != null && (pages.changesOurs || pages.conflict) ? pages : null);
 }
 
 /// [elements] with what was filled into forms under the numbers the files have in the result (a field is named `file:name`, the
@@ -223,6 +228,23 @@ Map<String, _Element> _onFiles(Map<String, _Element> elements, Map<int, int> fil
     out['${ElementKind.field.name}:$id'] = (kind: e.value.kind, id: id, data: e.value.data);
   }
   return out;
+}
+
+/// Gives what is filled into the fields of a file to the files that hold pages in place of pages of it, so that a field on an edited
+/// page still shows it.
+void _onSiblingFiles(Map<String, _Element> result, Map<int, Set<int>> siblings) {
+  if (siblings.isEmpty) return;
+  final number = RegExp(r'^([0-9]+):(.*)$', dotAll: true);
+  for (final e in [...result.values]) {
+    if (e.kind != ElementKind.field) continue;
+    final m = number.firstMatch(e.id);
+    final file = m == null ? 0 : int.parse(m[1]!);
+    final name = m == null ? e.id : m[2]!;
+    for (final other in siblings[file] ?? const <int>{}) {
+      final id = other == 0 ? name : '$other:$name';
+      result.putIfAbsent('${ElementKind.field.name}:$id', () => (kind: e.kind, id: id, data: e.data));
+    }
+  }
 }
 
 /// Which pages are notebook pages, and where the written document begins, go with the pages: they are not settings of their own that

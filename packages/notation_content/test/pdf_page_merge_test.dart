@@ -93,6 +93,49 @@ void main() {
     expect(merge(base, same, same).pages, same.pages);
   });
 
+  test('every page taken out, by one side or the other: the pages of one side stay, and it is asked', () {
+    final State two = (pages: ['p1', 'p2'], ink: <String, String>{});
+    for (final take in PageSource.values) {
+      final r = merge(two, (pages: ['p2'], ink: <String, String>{}), (pages: ['p1'], ink: <String, String>{}), take: take);
+      expect(r.pages, [take == PageSource.ours ? 'p2' : 'p1']);
+      expect(r.merge.conflict, isTrue);
+    }
+  });
+
+  test('a conflict about pages alone is not lost, though nothing changes for us', () {
+    final m = mergePages(stateOf(base), stateOf((pages: ['p2', 'p1', 'p3'], ink: base.ink)), stateOf((pages: ['p3', 'p1', 'p2'], ink: base.ink)));
+    final result = threeWay(noteOf(base), noteOf((pages: ['p2', 'p1', 'p3'], ink: base.ink)), noteOf((pages: ['p3', 'p1', 'p2'], ink: base.ink)), pages: m);
+    expect(result.pages?.conflict, isTrue);
+  });
+
+  test('a page added on the other side does not leave the note with two copies of the PDF', () {
+    final r = merge(base, base, (pages: ['p1', 'new', 'p2', 'p3'], ink: base.ink));
+    expect(r.merge.files, hasLength(1));
+    final drew = merge(base, (pages: base.pages, ink: {...base.ink, 'd': 'p2'}), (pages: ['p1', "p2'", 'p3'], ink: {...base.ink, 'b': "p2'"}));
+    expect(drew.merge.files, hasLength(1), reason: 'we changed no page, theirs has them all');
+  });
+
+  test('what is filled into the form stays when the other side added or edited a page, also on the edited page', () {
+    NoteData filled(State s, Map<String, List<String>> values) => noteOf(s)..formValues = values;
+    NoteData merged(State ours, State theirs, Map<String, List<String>> values) {
+      final was = filled(base, values), mine = filled(ours, values), other = filled(theirs, values);
+      final m = mergePages(stateOf(base), stateOf(ours), stateOf(theirs));
+      final note = filled(ours, {...values});
+      final raw = Replica('t');
+      for (final op in threeWay(was, mine, other, pages: m).ops) {
+        raw.apply(note, op, makeBox: (id) => TextBoxWidgetModel(id: id, position: Offset.zero), saveImage: (id, _, _) => id, onNoteField: (f, d) => Replica.applyNoteField(note, f, d));
+      }
+      return note;
+    }
+
+    final values = {'name': ['Ada']};
+    expect(merged(base, (pages: ['p1', 'new', 'p2', 'p3'], ink: base.ink), values).formValues['name'], ['Ada']);
+    // a page was added here and another edited there: two files, and the value under both
+    final two = merged((pages: ['p1', 'p2', 'p3', 'mine'], ink: base.ink), (pages: ['p1', "p2'", 'p3'], ink: base.ink), values);
+    expect(two.formValues['name'], ['Ada']);
+    expect(two.formValues['1:name'], ['Ada']);
+  });
+
   test('a page taken out on one side stays when the other side drew on it, with all that was on it', () {
     final State without = (pages: ['p1', 'p3'], ink: {'a': 'p1', 'c': 'p3'});
     final State drew = (pages: base.pages, ink: {...base.ink, 'd': 'p2'});
@@ -175,7 +218,14 @@ void main() {
       final State start = (pages: pages, ink: {for (var i = 0; i < random.nextInt(5); i++) 'i$i': pages[random.nextInt(pages.length)]});
       final ours = change(start, 'o'), theirs = change(start, 't');
       final why = 'run $run: $start\nours $ours\ntheirs $theirs';
-      final r = merge(start, ours, theirs, take: run.isEven ? PageSource.ours : PageSource.theirs);
+      final take = run.isEven ? PageSource.ours : PageSource.theirs;
+      final r = merge(start, ours, theirs, take: take);
+      expect(r.pages, isNotEmpty, reason: why);
+      // with the pages left as they are, nothing is in conflict that is not offered with all taken
+      final all = threeWay(noteOf(start), noteOf(ours), noteOf(theirs), pages: r.merge);
+      final left = mergePages(stateOf(start), stateOf(ours), stateOf(theirs), apply: false);
+      final kept = threeWay(noteOf(start), noteOf(ours), noteOf(theirs), pages: left);
+      expect({for (final c in kept.conflicts) c.key}.difference({for (final c in all.changes) c.key}), isEmpty, reason: why);
       expect(r.pages.toSet().length, r.pages.length, reason: why);
       for (final e in r.ink.entries) {
         expect(e.value, anyOf(ours.ink[e.key], theirs.ink[e.key]), reason: '${e.key} moved to another page, $why');

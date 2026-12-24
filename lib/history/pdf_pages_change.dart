@@ -50,10 +50,10 @@ PageState? pageStateOf(NoteData note, Map<String, List<PagePrint>> prints, Map<i
   return PageState(files: files, layout: layout, prints: pages, things: things);
 }
 
-/// What is on every page of the PDF in [bytes]: the same for a page wherever it is moved or copied to.
-Future<List<PagePrint>> pdfPagePrints(Uint8List bytes) async {
+/// What is on every page of the PDF in [bytes] (whose checksum is [sum]): the same for a page wherever it is moved or copied to.
+Future<List<PagePrint>> pdfPagePrints(Uint8List bytes, String sum) async {
   // (the name tells the engine's own cache of documents apart)
-  final doc = await PdfDocument.openData(bytes, sourceName: 'history-${sha256.convert(bytes)}.pdf');
+  final doc = await PdfDocument.openData(bytes, sourceName: 'history-$sum.pdf');
   try {
     final out = <PagePrint>[];
     for (var i = 0; i < doc.pages.length; i++) {

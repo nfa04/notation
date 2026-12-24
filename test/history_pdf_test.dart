@@ -26,7 +26,7 @@ import 'support/native_libs.dart';
 import 'support/temp_dir.dart';
 
 /// A "PDF" for the tests here: its pages by name, `p1|p2|p3`, and each page is what its name says.
-Future<List<PagePrint>> fakePrints(Uint8List bytes) async =>
+Future<List<PagePrint>> fakePrints(Uint8List bytes, String sum) async =>
     [for (final page in utf8.decode(bytes).split('|')) PagePrint(page, size: '595x842', words: {for (var i = 0; i < 8; i++) '$page-$i'})];
 
 void main() {
@@ -196,10 +196,10 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('prints_');
     addTearDown(() => deleteTree(dir));
     final file = File('${dir.path}/a.pdf')..writeAsBytesSync(await threePages(['one', 'two', 'three']));
-    final before = await pdfPagePrints(file.readAsBytesSync());
+    final before = await pdfPagePrints(file.readAsBytesSync(), 'a');
     expect({for (final p in before) p.hash}, hasLength(3));
     final moved = await arrangePdfFile(file.path, [2, 0, null], fileName: 'b.pdf');
-    final after = await pdfPagePrints(File(moved.path).readAsBytesSync());
+    final after = await pdfPagePrints(File(moved.path).readAsBytesSync(), moved.sha256);
     expect([after[0].hash, after[1].hash], [before[2].hash, before[0].hash]);
     expect(before.map((p) => p.hash), isNot(contains(after[2].hash)));
   });
@@ -272,5 +272,127 @@ void main() {
     expect([for (final s in now!.strokes[1]!) s.id], ['s1']);
     expect(now!.strokes[0] ?? const [], isEmpty);
     await tester.runAsync(() async => expect('${sha256.convert(await File(now!.pdfPath!).readAsBytes())}', now!.pdfSha256, reason: 'the file it names is there, and is that file'));
+  });
+
+  /// A note from a PDF saying [base] with a branch "other" whose PDF says [other], then [main] on the main line; the merge of the
+  /// branch is opened for review in the editor. [check] gets the note as stored.
+  Future<void> mergeInEditor(WidgetTester tester,
+      {required List<String> base,
+      required List<String> other,
+      required List<String> main,
+      required Future<void> Function(Future<void> Function(Finder) until) review,
+      required Future<void> Function(NoteData note) check}) async {
+    Pdfrx.pdfiumModulePath = pdfium.absolute.path;
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late Directory dir;
+    late NoteRepository repo;
+    late NoteHistory history;
+    late String id;
+    var n = 0;
+    await tester.runAsync(() async {
+      dir = await Directory.systemTemp.createTemp('merge_pages_');
+      Directory('${dir.path}/support/pdfs').createSync(recursive: true);
+      final db = await AppDatabase.open(path: '${dir.path}/n.db');
+      repo = NoteRepository(db);
+      history = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/support'));
+      await repo.settings.set('settings_advanced', 'true');
+      id = await repo.createNote(title: 'Slides');
+      Future<void> give(List<String> words) async {
+        final file = File('${dir.path}/support/pdfs/${n++}.pdf')..writeAsBytesSync(await threePages(words));
+        await repo.saveNote((await repo.loadNote(id))!
+          ..pdfName = 'a.pdf'
+          ..pdfPath = file.path
+          ..pdfSha256 = '${sha256.convert(file.readAsBytesSync())}'
+          ..pdfPageCount = words.length
+          ..pdfs = null);
+      }
+
+      await give(base);
+      await history.snapshot(id);
+      await history.createBranch(id, 'other');
+      await give(other);
+      await history.snapshot(id);
+      await history.switchTo(id, 'main');
+      await give(main);
+      await history.snapshot(id);
+    });
+    addTearDown(() => tester.runAsync(() => deleteTree(dir)));
+
+    Future<void> turn() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+
+    Future<void> until(Finder finder) async {
+      for (var i = 0; i < 120 && finder.evaluate().isEmpty; i++) {
+        await turn();
+      }
+      expect(finder, findsWidgets, reason: 'on screen: ${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList()}');
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, history: history)));
+    await until(find.byKey(const ValueKey('history-button')));
+    await tester.ensureVisible(find.byKey(const ValueKey('history-button')));
+    await tester.tap(find.byKey(const ValueKey('history-button')));
+    await until(find.byKey(const ValueKey('branch-select')));
+    for (var i = 0; i < 80 && tester.widget<DropdownButton<String>>(find.byKey(const ValueKey('branch-select'))).items!.length < 2; i++) {
+      await turn();
+    }
+    await tester.tap(find.byKey(const ValueKey('branch-select')));
+    await until(find.text('other'));
+    await tester.tap(find.text('other').last);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const ValueKey('branch-menu')));
+    await until(find.text('Merge "other" into "main"'));
+    await tester.tap(find.text('Merge "other" into "main"'));
+    await until(find.byKey(const ValueKey('review-pdf-pages')));
+    await review(until);
+    await tester.tap(find.byKey(const ValueKey('review-apply')));
+    await until(find.text('1 change was put into the note'));
+    await tester.runAsync(() async => check((await repo.loadNote(id))!));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 31));
+      await turn();
+    }
+  }
+
+  testWidgets('a merge that only adds a page leaves a note with both files, stored as such', skip: skip, timeout: const Timeout(Duration(minutes: 4)), (tester) async {
+    await mergeInEditor(tester,
+        base: ['alpha', 'bravo'],
+        other: ['alpha', 'bravo', 'delta'],
+        main: ['alpha', 'bravo', 'echo'],
+        review: (_) async {},
+        check: (note) async {
+          expect(note.pdfPageCount, 4);
+          expect(note.pdfs!.files, hasLength(2));
+          for (final f in note.pdfs!.files) {
+            expect('${sha256.convert(await File(f.path).readAsBytes())}', f.sha256);
+          }
+        });
+  });
+
+  testWidgets('two orders of pages wait for a choice', skip: skip, timeout: const Timeout(Duration(minutes: 4)), (tester) async {
+    await mergeInEditor(tester,
+        base: ['alpha', 'bravo', 'charlie'],
+        other: ['bravo', 'alpha', 'charlie'],
+        main: ['charlie', 'alpha', 'bravo'],
+        review: (until) async {
+          await until(find.byKey(const ValueKey('review-pdf-conflict')));
+          expect(tester.widget<FilledButton>(find.byKey(const ValueKey('review-apply'))).onPressed, isNull, reason: 'nothing is chosen yet');
+          await tester.tap(find.text('Take theirs'));
+          for (var i = 0; i < 40 && tester.widget<FilledButton>(find.byKey(const ValueKey('review-apply'))).onPressed == null; i++) {
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+            await tester.pump(const Duration(milliseconds: 150));
+          }
+        },
+        check: (note) async {
+          final prints = await pdfPagePrints(await File(note.pdfPath!).readAsBytes(), note.pdfSha256!);
+          final order = note.pdfs?.layout.map((r) => r.page).toList() ?? [0, 1, 2];
+          expect([for (final i in order) prints[i].words.single], ['bravo', 'alpha', 'charlie']);
+        });
   });
 }

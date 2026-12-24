@@ -84,7 +84,8 @@ class _GraphViewState extends State<_GraphView> {
   /// [child] as a place to drop on: the version the note is at, and the strip that shows while something is dragged.
   Widget _dropTarget({required Key key, required Widget Function(bool over) builder}) => DragTarget<_Dragged>(
         key: key,
-        onWillAcceptWithDetails: (d) => true,
+        // (the version the note is at dropped onto itself is a slip of the finger, not a pick)
+        onWillAcceptWithDetails: (d) => !(_heads[d.data.newest.id]?.contains(widget.panel._active) ?? false),
         onAcceptWithDetails: (d) => _dropped(d.data),
         builder: (context, candidates, _) => builder(candidates.isNotEmpty),
       );
@@ -236,6 +237,8 @@ class _GraphViewState extends State<_GraphView> {
                       widget.panel._merge(c.substring(6));
                     } else if (c.startsWith('rebase:')) {
                       widget.panel._rebase(c.substring(7));
+                    } else if (c == 'pick' && run != null) {
+                      _dropped((newest: v, oldest: byId[run.last]!, title: title)); // (the whole run, as dragging it does)
                     } else {
                       widget.panel._menu(c, v, widget.versions);
                     }

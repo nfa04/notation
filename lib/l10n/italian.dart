@@ -1239,6 +1239,7 @@ const italianTexts = <String, String>{
   'The PDF of the note cannot be read.': 'Il PDF della nota non può essere letto.',
   'The PDF pages were changed on one of the two branches: merge instead.': 'Le pagine del PDF sono cambiate in uno dei due rami: unisci invece.',
   'Leave the live session first: the PDF pages cannot be changed from history while it is on.': 'Esci prima dalla sessione dal vivo: finché è attiva le pagine del PDF non si possono cambiare dalla cronologia.',
+  'Your pages stay as they are': 'Le tue pagine restano come sono',
   'Set changes aside...': 'Metti da parte le modifiche...',
   'Set aside: {name}': 'Messo da parte: {name}',
   'Bring back': 'Riprendi',

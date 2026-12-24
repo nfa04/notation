@@ -171,7 +171,7 @@ class _ReviewPageState extends State<_ReviewPage> {
   ParsedNoteFile? _preview;
   Future<ParsedNoteFile>? _before;
   MergeResult? _result;
-  VersionDiff? _diff;
+  VersionDiff? _diff, _diffBefore;
   bool _after = true;
   int _turn = 0;
   Object? _error;
@@ -208,26 +208,30 @@ class _ReviewPageState extends State<_ReviewPage> {
       setState(() {
         _result = result;
         _preview = preview;
-        _diff = VersionDiff.between(_onNewPages(current, result), preview.note);
+        _diff = VersionDiff.between(_onPagesBy(current, result.pages?.map.ours), preview.note);
+        // ("Before" shows the pages as they are now: what changes is marked there by those numbers)
+        final back = result.pages == null ? null : {for (final e in result.pages!.map.ours.entries) if (e.value >= 0) e.value: e.key};
+        _diffBefore = back == null ? _diff : VersionDiff.between(current, _onPagesBy(preview.note, back, dropOthers: true));
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
-  /// [current] with what is on its pages where the merged pages have it, so that a page that only moved is not marked as changed.
-  NoteData _onNewPages(NoteData current, MergeResult result) {
-    final map = result.pages?.map.ours;
-    if (map == null) return current;
-    Map<int, List<T>> moved<T>(Map<int, List<T>> from) => {for (final e in from.entries) if ((map[e.key] ?? e.key) >= 0) map[e.key] ?? e.key: e.value};
-    return NoteData(id: current.id, title: current.title, documentText: current.documentText)
-      ..formValues = current.formValues
-      ..inkLooks = current.inkLooks
-      ..layers = current.layers
-      ..strokes = moved(current.strokes)
-      ..textBoxes = moved(current.textBoxes)
-      ..images = moved(current.images)
-      ..highlights = moved(current.highlights);
+  /// [note] with what is on its pages moved as [map] says (a page it has no place for keeps its number, or is left out with
+  /// [dropOthers]), so that a page that only moved is not marked as changed.
+  NoteData _onPagesBy(NoteData note, Map<int, int>? map, {bool dropOthers = false}) {
+    if (map == null) return note;
+    int to(int page) => map[page] ?? (dropOthers ? -1 : page);
+    Map<int, List<T>> moved<T>(Map<int, List<T>> from) => {for (final e in from.entries) if (to(e.key) >= 0) to(e.key): e.value};
+    return NoteData(id: note.id, title: note.title, documentText: note.documentText)
+      ..formValues = note.formValues
+      ..inkLooks = note.inkLooks
+      ..layers = note.layers
+      ..strokes = moved(note.strokes)
+      ..textBoxes = moved(note.textBoxes)
+      ..images = moved(note.images)
+      ..highlights = moved(note.highlights);
   }
 
   void _take(_ReviewItem item, bool take) {
@@ -250,7 +254,10 @@ class _ReviewPageState extends State<_ReviewPage> {
   }
 
   void _tapped(int page, Offset at) {
-    final hit = _items.where((i) => i.page == page && (i.bounds?.inflate(8).contains(at) ?? false)).firstOrNull;
+    // (an item's page is the one in the result of taking all; what is on screen is numbered for what is picked now, or as before)
+    final merged = _after ? page : (_result?.pages?.map.ours[page] ?? page);
+    final now = {for (final c in _result?.changes ?? const <MergeChange>[]) c.key: c.page};
+    final hit = _items.where((i) => (now[i.first.key] ?? i.page) == merged && (i.bounds?.inflate(8).contains(at) ?? false)).firstOrNull;
     if (hit != null && !hit.conflict) _take(hit, _left.contains(hit.first.key));
   }
 
@@ -271,7 +278,7 @@ class _ReviewPageState extends State<_ReviewPage> {
         controlAffinity: ListTileControlAffinity.leading,
         value: taken,
         title: const Text('PDF pages'),
-        subtitle: Text.verbatim(parts.join(', ')),
+        subtitle: Text.verbatim(parts.isEmpty ? tr('Your pages stay as they are') : parts.join(', ')),
         onChanged: (v) {
           setState(() => v == true ? _left.remove(PreparedMerge.pagesKey) : _left.add(PreparedMerge.pagesKey));
           _update();
@@ -383,7 +390,7 @@ class _ReviewPageState extends State<_ReviewPage> {
           future: _after ? Future.value(preview) : (_before ??= previewOf(current, const [])),
           builder: (context, snap) => snap.data == null
               ? const SizedBox.shrink()
-              : NotePagesView(key: ValueKey(snap.data), file: snap.data!, diff: _diff, newer: _after, onTapPage: _tapped),
+              : NotePagesView(key: ValueKey(snap.data), file: snap.data!, diff: _after ? _diff : _diffBefore, newer: _after, onTapPage: _tapped),
         ),
       ),
     ]);
@@ -391,7 +398,7 @@ class _ReviewPageState extends State<_ReviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final count = (_result?.ops.length ?? 0) + (_result?.pages == null ? 0 : 1);
+    final count = (_result?.ops.length ?? 0) + ((_result?.changesPages ?? false) ? 1 : 0);
     final settled = (_result?.conflicts.every((c) => _choices.containsKey(c.key)) ?? false) &&
         !(_result?.pages?.conflict == true && !_choices.containsKey(PreparedMerge.pagesKey));
     return Scaffold(

@@ -610,6 +610,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
     for (var i = 0; i < 100 && _pdfEditBusy && mounted; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+    if (change.files.isEmpty || change.layout.isEmpty) throw StateError(tr('The PDF of the note cannot be read.'));
     if (!mounted || _pdfEditBusy || _pdfFilePath == null) throw StateError(tr('The note could not be saved. It is tried again; nothing was recorded in the history.'));
     setState(() => _pdfEditBusy = true);
     _endPdfInlineEdit(apply: true);

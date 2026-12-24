@@ -131,7 +131,7 @@ class PreparedMerge {
   /// The PDFs [result] (of [run] for [current]) gives the note; null where it leaves them as they are.
   PdfPagesChange? pagesChange(NoteData current, MergeResult result) {
     final merged = result.pages;
-    if (merged == null) return null;
+    if (merged == null || !merged.changesOurs) return null;
     return PdfPagesChange([
       for (final (:from, :file) in merged.files)
         if ((from == PageSource.ours ? current : theirs.note) case final note)
@@ -299,7 +299,7 @@ class NoteHistory extends ChangeNotifier {
   NoteHistory(this._database, this._notes,
       {Future<Directory> Function()? supportDirectory,
       DateTime Function()? now,
-      Future<List<PagePrint>> Function(Uint8List bytes)? pagePrints,
+      Future<List<PagePrint>> Function(Uint8List bytes, String sum)? pagePrints,
       this.every = const Duration(minutes: 10),
       this.settle = const Duration(seconds: 10)})
       : _support = supportDirectory ?? getApplicationSupportDirectory,
@@ -309,7 +309,7 @@ class NoteHistory extends ChangeNotifier {
   final Database _database;
 
   /// Reads what is on the pages of a PDF (see [pdfPagePrints]), and what it read, by the file's checksum.
-  final Future<List<PagePrint>> Function(Uint8List bytes) _pagePrints;
+  final Future<List<PagePrint>> Function(Uint8List bytes, String sum) _pagePrints;
   final Map<String, List<PagePrint>> _printed = {};
 
   /// What reads and writes go to: inside [_atomically], its transaction.
@@ -946,7 +946,7 @@ class NoteHistory extends ChangeNotifier {
     }
     final theirPdfs = pdfsOf(file);
     for (final MapEntry(:key, :value) in {...pdfsOf(base), ...theirPdfs, ...ours}.entries) {
-      _printed[key] ??= await _pagePrints(value);
+      _printed[key] ??= await _pagePrints(value, key);
     }
     return PreparedMerge(base.note, file, version, _printed, theirPdfs, ours);
   }
