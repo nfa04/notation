@@ -50,6 +50,20 @@ void main() {
     expect(questionTerms('What do my notes say about cells?'), {'cell'});
   });
 
+  test('what an overview is about, and the two sides of a comparison', () {
+    expect(overviewSubject('Summarise this course'), '');
+    expect(overviewSubject('Give me an overview of all my notes, please'), '');
+    expect(overviewSubject('Fasse alle meine Notizen zusammen'), '');
+    expect(overviewSubject('What are the key points?'), '');
+    expect(overviewSubject('Summarize my notes on contract law'), 'contract law');
+    expect(broadQuery('Summarise this course', 'Explain the Krebs cycle'), 'Summarise this course');
+    expect(broadQuery('Give me an overview of that', 'Explain the Krebs cycle'), contains('Krebs'));
+    expect(comparedSides('Compare mitosis with meiosis'), ('mitosis', 'meiosis'));
+    expect(comparedSides('Unterschied zwischen Osmose und Diffusion?')?.$1, 'Osmose');
+    expect(comparedSides('Compare my notes'), isNull);
+    expect(comparedSides('Summarise mitosis and meiosis'), isNull);
+  });
+
   group('rewriteQuery', () {
     test('a short follow-up gets the words of the last question, a full question stands alone', () {
       expect(rewriteQuery('and the deadline?', 'When is the thesis on mitochondria due?'), allOf(contains('deadline'), contains('mitochondria'), contains('thesis')));

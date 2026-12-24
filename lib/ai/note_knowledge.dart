@@ -87,7 +87,14 @@ class Retrieval {
   /// How many of the notes looked in were matched by their words alone, because the sentence model has not read them (as they are now) yet.
   final int byWords;
 
-  const Retrieval(this.notes, this.passages, {this.byWords = 0});
+  /// For an overview: how many notes it is about, and the titles of (some of) those there was no room for.
+  final int total;
+  final List<String> left;
+
+  const Retrieval(this.notes, this.passages, {this.byWords = 0, this.total = 0, this.left = const []});
+
+  /// The same with other [passages].
+  Retrieval withPassages(List<Passage> passages) => Retrieval(notes, passages, byWords: byWords, total: total, left: left);
 
   /// The same with only the passages that fit [budget] characters, the ones that fit the question best first in line, kept in their order.
   /// What a model is given and what is named as its sources both come from this.
@@ -104,7 +111,7 @@ class Retrieval {
       marks.add(p.mark);
       used += cost;
     }
-    return Retrieval(notes, [for (var i = 0; i < passages.length; i++) if (keep.contains(i)) passages[i]], byWords: byWords);
+    return withPassages([for (var i = 0; i < passages.length; i++) if (keep.contains(i)) passages[i]]);
   }
 
   /// The passages as the assistant reads them, each marked with its note and page, as much as fits in [budget] characters.
@@ -628,8 +635,8 @@ class NoteKnowledge {
   /// finds few notes (a question about time is ranked by recency instead, with no such cut). The best matches of a rare word of the
   /// question are kept whatever they score. Without a sentence model the share of the question's words that a passage has is what is cut by.
   Future<Retrieval> retrieve(String question,
-      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, void Function(String status)? status}) async {
-    final perNoteMost = math.max(relevant ? 3 : 4, (passages / notes).ceil() + 1);
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, void Function(String status)? status}) async {
+    final perNoteMost = math.max(relevant ? perNote : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
     final terms = questionTerms(recent ? question.replaceAll(_recent, ' ').replaceAll(RegExp(r'\b(?:notes?|notizen?|summar\w*|zusammenfass\w*)\b', caseSensitive: false), ' ') : question);
@@ -756,7 +763,7 @@ class NoteKnowledge {
     }
     if (relevant && !recent && scored.isNotEmpty) {
       final top = scored.map((c) => c.score).reduce(math.max);
-      scored.removeWhere((c) => !citing.containsKey(c.note.id) && !exactNotes.contains(c.note.id) && (c.score < minNote || c.score < top * 0.5));
+      scored.removeWhere((c) => !citing.containsKey(c.note.id) && !exactNotes.contains(c.note.id) && (c.score < minNote || c.score < top * noteShare));
     }
     scored.sort((a, b) => b.rank.compareTo(a.rank));
     final chosen = scored.take(notes).toList();
@@ -802,19 +809,19 @@ class NoteKnowledge {
       return t.isNotEmpty && terms.containsAll(t);
     }).length;
     final named = notes == 1 || titled == 1;
-    final cap = relevant && !named ? math.min(perNoteMost, 3) : (named ? passages : perNoteMost);
+    final cap = relevant && !named ? math.min(perNoteMost, perNote) : (named ? passages : perNoteMost);
     final picked = <_Hit>[];
-    final perNote = <String, int>{};
+    final given = <String, int>{};
     for (final h in hits) {
       if (picked.length >= passages) break;
       final e = h.entry!;
-      if ((perNote[e.noteId] ?? 0) >= cap) continue;
+      if ((given[e.noteId] ?? 0) >= cap) continue;
       if (picked.any((p) => _similar(p.entry!, e))) continue;
       picked.add(h);
-      perNote[e.noteId] = (perNote[e.noteId] ?? 0) + 1;
+      given[e.noteId] = (given[e.noteId] ?? 0) + 1;
     }
     for (final h in titles) {
-      if (picked.length < passages && !perNote.containsKey(h.entry!.noteId)) picked.add(h);
+      if (picked.length < passages && !given.containsKey(h.entry!.noteId)) picked.add(h);
     }
     // the best three with what is just before and after them (a heading, the end of a thought), as far as there is room
     final around = <_Hit>[];
@@ -837,6 +844,70 @@ class NoteKnowledge {
       return byPage != 0 ? byPage : (a.entry?.idx ?? -1).compareTo(b.entry?.idx ?? -1);
     });
     return Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length);
+  }
+
+  /// The least a note is given in an overview (characters): with less it says nothing.
+  static const _overviewLeast = 350;
+
+  /// An overview for a broad question about [subject] (empty: about all of the notes looked in): every note that fits gets a share of
+  /// [budget] characters and fills it with its telling sentences, page by page. When there are more notes than there is room for, those
+  /// that fit best (or, with no subject, the ones changed last) are given and the titles of others are told ([Retrieval.left]).
+  Future<Retrieval> overview(String subject, {required int budget, Set<String>? only, void Function(String status)? status}) async {
+    final model = _readBy;
+    final open = [for (final n in await _notes.listNotes()) if (!n.locked && (only == null || only.contains(n.id))) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final terms = questionTerms(subject);
+    var byWords = 0;
+    final chosen = <({NoteSummary note, List<_Entry> entries})>[];
+    if (terms.isEmpty) {
+      status?.call(tr('Reading the closest notes...'));
+      await _hold(open, model);
+      for (final n in open) {
+        final entries = [for (final e in _index[n.id]?.entries ?? const <_Entry>[]) if (!e.isTitle) e];
+        if (entries.isNotEmpty) chosen.add((note: n, entries: entries));
+      }
+    } else {
+      final found = await retrieve(subject, notes: 200, passages: 600, perNote: 12, relevant: true, neighbours: false, noteShare: 0.35, passageShare: 0.35, only: only, status: status);
+      byWords = found.byWords;
+      final names = await _namesOf(open);
+      final notes = {for (final n in open) n.id: n};
+      for (final f in found.notes) {
+        final n = notes[f.id];
+        final entries = [for (final e in _index[f.id]?.entries ?? const <_Entry>[]) if (!e.isTitle) e];
+        if (n == null || entries.isEmpty) continue;
+        // (a note called after the subject is about it as a whole; of another one it is the passages about it)
+        final whole = names[f.id]!.containsAll(terms);
+        final fit = {for (final p in found.passages) if (p.noteId == f.id) (p.label, p.text)};
+        final about = whole ? entries : [for (final e in entries) if (fit.contains((e.label, e.text))) e];
+        if (about.isNotEmpty) chosen.add((note: n, entries: about));
+      }
+    }
+    if (chosen.isEmpty) return Retrieval(const [], const [], byWords: byWords);
+
+    final given = chosen.take(math.max(1, budget ~/ _overviewLeast)).toList();
+    String titleOf(NoteSummary n) => n.title.trim().isEmpty ? tr('Untitled') : n.title;
+    // the room, evenly; what a short note does not need goes to the others
+    int cost(int i) => given[i].entries.fold(0, (sum, e) => sum + e.text.length + titleOf(given[i].note).length + e.label.length + 8);
+    final share = <int, int>{};
+    var room = budget;
+    final bySize = [for (var i = 0; i < given.length; i++) i]..sort((a, b) => cost(a).compareTo(cost(b)));
+    for (final (k, i) in bySize.indexed) {
+      share[i] = math.min(cost(i), room ~/ (given.length - k));
+      room -= share[i]!;
+    }
+    final folderNames = {for (final f in await _notes.listFolders()) f.id: f.name};
+    final passages = <Passage>[];
+    for (final (i, g) in given.indexed) {
+      final doc = DocumentIndex([for (final e in g.entries) DocChunk(e.label, e.page, e.text, audioId: e.audioId, at: e.at)]);
+      // (each page has the title of the note in its mark)
+      final title = titleOf(g.note);
+      final pages = {for (final e in g.entries) e.label}.length;
+      final parts = share[i]! >= cost(i) ? doc.chunks : doc.skimmed(math.max(120, share[i]! - math.min(pages, share[i]! ~/ 150) * (title.length + 6)));
+      for (final (k, c) in parts.indexed) {
+        passages.add(Passage(g.note.id, title, c.where, c.page, c.text, 1, audioId: c.audioId, at: c.at, rank: (k == 0 ? 2000.0 : 1000.0) - i - k / 1000, folder: folderNames[g.note.folderId] ?? ''));
+      }
+    }
+    return Retrieval([for (final g in given) (id: g.note.id, title: g.note.title, score: 1.0)], passages,
+        byWords: byWords, total: chosen.length, left: [for (final c in chosen.skip(given.length).take(40)) titleOf(c.note)]);
   }
 
   /// Whether [a] and [b] say (nearly) the same: their vectors are closer than 0.92, or, with no vectors, nearly all their words are alike.

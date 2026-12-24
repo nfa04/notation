@@ -8,7 +8,7 @@ const _stopWords = 'a an the and or but if of to in on at by as is are was were 
     'too very just with from about into over under for up down out there here any all some each other such only own same tell show give find explain describe say says said '
     // German
     'der die das den dem des ein eine einen einem einer eines und oder aber wenn weil dass ob ist sind war waren sein bin bist wird werden wurde hat haben hatte ich du er sie es wir '
-    'ihr mich dich mir dir ihm ihn uns euch mein dein kein keine nicht auch auf aus bei bis durch fur gegen im in am an um mit nach ohne seit uber unter vom von vor zu zum zur als wie wer '
+    'ihr mich dich mir dir ihm ihn uns euch mein meine meinen meiner meinem dein deine unsere kein keine nicht auch auf aus bei bis durch fur gegen im in am an um mit nach ohne seit uber unter vom von vor zu zum zur als wie wer '
     'was wann wo warum wieso welche welcher welches welchen kann konnen soll muss mussen noch nur schon sehr so hier da dort alle alles etwas gibt mal erklare erklar zeig sag '
     // French
     'le la les un une des du de et ou mais si est sont etait etre a ont avoir je tu il elle on nous vous ils elles mon ma mes ton ta tes son sa ses ce cet cette ces que qui quoi dont '

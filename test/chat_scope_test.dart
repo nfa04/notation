@@ -109,6 +109,49 @@ void main() {
     expect({for (final s in answer.sources) s.noteId}, {for (final k in answer.known) k.noteId});
   });
 
+  test('a summary of a course covers every note in it, or says how many; a comparison has both sides', () async {
+    Future<void> make(String title, String text, {String? into}) async {
+      final id = await repo.createNote(title: title);
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: title, position: const Offset(10, 10), initialText: text)];
+      await repo.saveNote(n);
+      if (into != null) await repo.moveNote(id, into);
+    }
+
+    for (final (t, x) in [('Week 1', 'Osmosis moves water.'), ('Week 2', 'Enzymes lower a barrier.'), ('Week 3', 'Neurons fire in bursts.')]) {
+      await make(t, x, into: folder);
+    }
+    final model = FakeModel('ok');
+    final c = chat(model);
+    addTearDown(c.dispose);
+    c.scope = scienceOnly();
+    await c.ask('Summarise this course');
+    expect(model.prompts.last.user, allOf(contains('Osmosis'), contains('Enzymes'), contains('Neurons'), contains('Mitochondria'), contains('4 of the 4 notes')));
+    expect(model.prompts.last.user, isNot(contains('prison')));
+    expect((c.messages.last.notesLooked, c.messages.last.notesOf), (4, 4));
+
+    // by its folder, from all notes
+    c.scope = const ChatScope([ScopeItem(ScopeKind.all)]);
+    await c.ask('Give me an overview of my science notes');
+    expect(model.prompts.last.user, allOf(contains('Osmosis'), contains('Neurons'), isNot(contains('prison'))));
+
+    await c.ask('Compare osmosis with a prison');
+    expect(model.prompts.last.user, allOf(contains('Osmosis moves'), contains('prison needs')));
+
+    // more than there is room for: the person and the model are told
+    for (var i = 0; i < 30; i++) {
+      await make('Extra $i', 'Remark $i. ${'Something to say about item $i. ' * 40}', into: folder);
+    }
+    c.scope = scienceOnly();
+    await c.ask('Summarise this course');
+    final answer = c.messages.last;
+    expect(answer.notesOf, 34);
+    expect(answer.notesLooked, inInclusiveRange(4, 33));
+    expect(model.prompts.last.user, contains('${answer.notesLooked} of the 34 notes'));
+    expect(model.prompts.last.user, contains('Not given: "'));
+    expect(model.prompts.last.user.length, lessThan(model.contextChars + 2500));
+  });
+
   test('two notes of the same title have a mark each, and a citation opens the right one', () async {
     final ids = <String, String>{};
     for (final (word, place) in [('osmosis', null), ('diffusion', folder)]) {
