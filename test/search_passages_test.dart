@@ -41,6 +41,24 @@ void main() {
     expect(parts.every((c) => c.text.length <= 720 && c.text.startsWith('✎ line')), isTrue);
   });
 
+  test('many notes are read the same way as one: after a new start nothing counts as not read', () async {
+    final id = await repo.createNote(title: 'Mixed');
+    final n = (await repo.loadNote(id))!;
+    n.textBoxes[0] = [for (final t in ['One.', 'Two.']) TextBoxWidgetModel(id: t, position: const Offset(10, 10), initialText: t)];
+    await repo.saveNote(n);
+    await repo.text.saveInkText(id, [ink(3, 'third'), ink(1, 'first'), ink(2, 'second'), ink(0, 'next page', page: 1)], {'k0-1', 'k0-2', 'k0-3', 'k1-0'});
+    await repo.database.update('notes', {'pdf_name': 'a_b.pdf', 'pdf_path': '/nowhere.pdf', 'pdf_page_count': 3, 'native_pages': '[2]', 'document_text': 'After the PDF.'}, where: 'id = ?', whereArgs: [id]);
+    for (var i = 0; i < 12; i++) {
+      await repo.createNote(title: 'Other $i');
+    }
+    final embedder = FakeEmbedder();
+    NoteKnowledge start() => NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    expect(await start().indexInBackground(batch: 100, pdf: false), 0);
+    final read = embedder.calls;
+    expect((await start().retrieve('What comes after the PDF?')).byWords, 0);
+    expect(embedder.calls, read + 1);
+  });
+
   test('the text of a note does not change for what is kept by its hash', () async {
     final id = await repo.createNote(title: 'Biology');
     final n = (await repo.loadNote(id))!;

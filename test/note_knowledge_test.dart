@@ -269,6 +269,8 @@ void main() {
       expect(await ask('What did Kowalczyk say in the meeting about the budget plan?'), contains(rare));
       expect(await ask('What did we do in zoology?'), contains(eight));
       expect(await ask('What did we do in botany?'), contains(seven));
+      // (one word of a long question that is the name of a folder too lets nothing in)
+      expect(await ask('Which famous painter visited the gigantic zoology pavilion near Vienna during autumn?'), isNot(contains(eight)));
     }
     expect((await wordsOnly(repo).retrieve('Which xylophone plays loudest?', relevant: true)).passages, isEmpty);
   });
@@ -283,7 +285,9 @@ void main() {
   });
 
   test('the background makes the passages once and a question then needs no reading of notes', () async {
-    final (repo, bio, _, trip) = await notes();
+    final (repo, bio, law, trip) = await notes();
+    // (the notes of the other tests have been read already)
+    await repo.database.delete('notes', where: 'id NOT IN (?, ?, ?)', whereArgs: [bio, law, trip]);
     final embedder = FakeEmbedder();
     final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
     final total = (await repo.listNotes()).length;

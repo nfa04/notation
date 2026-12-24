@@ -727,8 +727,9 @@ class NoteKnowledge {
       var a = qv == null || e.vector == null ? ov : cos[i] + 0.3 * ov;
       // (asked about what is new, a note is given from its start when nothing in it fits the words better)
       if (recent) a += 0.05 / (1 + e.idx);
-      // (what is in a note the question names, by its title, folder or tags, is about it also when it does not say so)
-      a = math.max(a, 0.6 * h.titleOv);
+      // (what is in a note the question names, by its title, folder or tags, is about it also when it does not say so; one word of many
+      // that is the name of a folder too names nothing)
+      if (h.titleOv >= 0.5) a = math.max(a, 0.6 * h.titleOv);
       abs[i] = a;
       rank[i] = recent ? a : fusedBy[i] / rrfMax + 0.3 * h.titleOv + (citing.containsKey(e.noteId) ? 0.5 : 0);
       if (a > (noteAbs[e.noteId] ?? 0)) noteAbs[e.noteId] = a;
@@ -820,8 +821,9 @@ class NoteKnowledge {
       picked.add(h);
       given[e.noteId] = (given[e.noteId] ?? 0) + 1;
     }
+    final said = {for (final h in hits) h.entry!.noteId}; // (one left out as a near-copy has been said)
     for (final h in titles) {
-      if (picked.length < passages && !given.containsKey(h.entry!.noteId)) picked.add(h);
+      if (picked.length < passages && !said.contains(h.entry!.noteId)) picked.add(h);
     }
     // the best three with what is just before and after them (a heading, the end of a thought), as far as there is room
     final around = <_Hit>[];

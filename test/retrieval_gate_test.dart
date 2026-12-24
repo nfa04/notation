@@ -55,6 +55,15 @@ void main() {
     expect(overviewSubject('Give me an overview of all my notes, please'), '');
     expect(overviewSubject('Fasse alle meine Notizen zusammen'), '');
     expect(overviewSubject('What are the key points?'), '');
+    for (final q in [
+      'Make a summary of this course', 'Write me a short summary of this course', 'I need an overview of this course', 'Fasse diesen Kurs zusammen', //
+      'Erstelle eine Zusammenfassung dieses Kurses', 'Gib mir eine Übersicht', 'Fais un résumé de ce cours', 'Resume este curso', 'Hazme un resumen de mis apuntes', 'Riassumi questo corso',
+    ]) {
+      expect(retrievalNeed(q, hasAnswer: false), RetrievalNeed.broad, reason: q);
+      expect(overviewSubject(q), '', reason: q);
+    }
+    expect(overviewSubject('Fasse Vorlesung 7 zusammen'), 'Vorlesung 7');
+    expect(retrievalNeed('Where did I put my resume?', hasAnswer: false), RetrievalNeed.focused);
     expect(overviewSubject('Summarize my notes on contract law'), 'contract law');
     expect(broadQuery('Summarise this course', 'Explain the Krebs cycle'), 'Summarise this course');
     expect(broadQuery('Give me an overview of that', 'Explain the Krebs cycle'), contains('Krebs'));
