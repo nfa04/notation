@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../citations/citation_document.dart' show findCitations;
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
 import 'note_data.dart';

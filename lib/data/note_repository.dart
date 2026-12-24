@@ -40,7 +40,7 @@ import 'settings_repository.dart';
 import 'template_repository.dart';
 import 'point_codec.dart';
 import '../util/whole_number.dart';
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../review/mastery_repository.dart';
 
 /// The settings of the trash: the days a note stays (0: never emptied by itself) and when it was last emptied by itself.

@@ -5,7 +5,7 @@ import '../palette/swatch_formats.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../util/whole_number.dart';
 
 /// Non-secret app settings, as strings. Secrets (passwords) do not belong

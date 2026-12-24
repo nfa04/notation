@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../review/mastery_repository.dart' show MasteryEntry;
 import '../util/whole_number.dart';
 import 'cited_places_repository.dart';

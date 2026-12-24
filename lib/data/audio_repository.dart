@@ -8,7 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../audio/sound_marks.dart';
 import '../audio/wav.dart';
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../transcript/recording_transcript.dart';
 import '../transcript/said_around.dart';
 import '../transcript/spoken.dart';

@@ -1,6 +1,6 @@
 # Architecture
 
-Notation is one Flutter code base for Linux, Windows, macOS, Android and iOS. Nothing in `lib/` may assume a platform:
+Notation is one Flutter code base for Linux, Windows, macOS, Android, iOS and the web. Nothing in `lib/` may assume a platform:
 code that needs one checks for it (`Platform.isLinux`, `kIsWeb`) and has a fallback, or is behind an interface that
 tests replace with a fake.
 
@@ -12,7 +12,10 @@ tests replace with a fake.
     └── models/, painters/, markdown/, algebra/ ... (pure code the others share)
 ```
 
-* **`data/`** is the only code that talks to SQLite. Repositories return plain Dart objects (`note_data.dart`) and never a `Map` of
+* **`core/`** is what every layer may use and uses none of them: the clock of versions (`hlc.dart`), the scheduling of cards.
+* **`data/`** is where the app talks to SQLite. The exceptions are what has to read or write whole tables, or tables of its own: the
+  sync between devices and to folders, the backup, the shares, the knowledge graph and a few services beside them. A screen never does.
+  Repositories return plain Dart objects (`note_data.dart`) and never a `Map` of
   columns. `NoteRepository` is about notes themselves (their content, folders, the trash, what changed) and hands out the repositories
   of the concerns that grew around them: `settings` (`SettingsRepository`, which stamps every value for the sync between devices),
   `locks` (`LockRepository`: the locks, and which locked notes are open now; what may be read is decided there), `templates`,
@@ -32,12 +35,41 @@ tests replace with a fake.
   with `AppScope.of(context)` (`MainShellNavigation()` takes no arguments; `SettingsScreen.fromServices` builds the settings from the
   scope). Leaf widgets still take what they need as constructor arguments, and tests build `AppServices` with fakes (the flat
   `AppServices(repository: ..., tasks: ...)` constructor makes the bundles; the flat getters read through them) and put it in an
-  `AppScope`, or give it to `MainShellNavigation(services: ...)`. A null service is a feature that is not offered. There is no service locator and no global state besides `AppLanguage.instance` and two deliberate exceptions, `ErrorLog.instance` (the error hooks) and `UpdateCheck.instance` (a once-a-day check). In the live-session code (`lib/collab/`) nothing is static and mutable: who is using the device (`Authorship`) and the waits of a session (`CollabTimings`, which also carries the link and wet-ink times) are objects that `main()` and the services hand down, and tests pass their own.
+  `AppScope`, or give it to `MainShellNavigation(services: ...)`. A null service is a feature that is not offered. There is no service locator. The global state there is, all deliberate: `AppLanguage.instance` and `FirstWeekday.instance` (how texts and dates are shown), `ErrorLog.instance` (the error hooks), `UpdateCheck.instance` (a once-a-day check), `RepoChanges.shared` (what changed in the library) and `ContentStore.shared` (the files big blobs are kept in). In the live-session code (`lib/collab/`) nothing is static and mutable: who is using the device (`Authorship`) and the waits of a session (`CollabTimings`, which also carries the link and wet-ink times) are objects that `main()` and the services hand down, and tests pass their own.
 * **`screens/`** only shows state and calls services. `fixed_page_note_editor.dart` is a `State` too large for one file;
   it is split into `part` files (`editor_*.dart`) that are extensions on that state, one per feature.
 * **Pure code** (parsers, graph building, layout, the algebra checker, chunking, the Whisper mel spectrogram) takes data
   and returns data. It has no `BuildContext`, no I/O, and is what most unit tests cover. Heavy ones run in an isolate
   (`Isolate.run`) so the UI stays smooth.
+
+What a layer may import is checked by `test/layer_imports_test.dart`: `core/` nothing above it, `data/` no service, `export/`, `widgets/`,
+`editor/` and `margin/` no screen. The imports that go against it still are listed there; the list may only get shorter. A file that moved
+down left a one-line `export` at its old place.
+
+## Rules between subsystems
+
+The parts below are each sound alone; the bugs were where two of them meet. Who changes one of them checks what it owes the others.
+
+* **A version and a content belong together** (`notes.hlc`, see `lib/core/hlc.dart`). Two devices that hold a note at the same version take
+  it for the same note and exchange nothing. So who writes content under a version it did not make itself (the sync, a restore) writes the
+  two together, and who reads them to carry them away (a backup) makes sure they are of the same moment. Writing `updated_at` moves `hlc`
+  on by a trigger unless `hlc` changes in the same statement; writing `hlc` alone makes a version that is later without looking edited.
+* **A deletion** leaves a row in `sync_tombstones`, and wins over every version up to its time. Emptying the trash counts from when the
+  note was thrown away, not from when the trash was emptied. Bringing a note back gives it a version later than that.
+* **A restore of a backup** gives a thing the version it had, or, where a deletion of it is known here, a later one, and takes the
+  deletion away. A card has no version: when another device has taken in its deletion, a restored card is deleted again.
+* **A backup** says what it could not carry, in its summary and its file name, and one bad row, file or note never costs the others.
+* **A locked note** that is open has its content, and what was made from it, in the database in plain. What writes tables out reads them
+  from a copy in which it is put away (`OpenNotesCopy`), so that the rules of what belongs to a note are in one place
+  (`LockRepository.purgeContent`, `LockedStudy`, `HiddenText`). A new table that holds something of a note is added there.
+* **A note that is open in an editor** is not written by anything else: a sync leaves it alone (`SyncLibrary.busy`), an agent goes through
+  the editor. The one exception is a look for a newer copy that the editor asked for, and it is asked again just before the write
+  (`applyNote(allow:)`). Never keep such a permission in shared state: another sync may be running.
+* **Who loads a note, changes it and saves it** without an editor passes `expectedUpdatedAt` to `saveNote` and starts again on a
+  conflict. The editor does not: on a conflict `saveNote` returns without having written.
+* **A folder's parent** comes from other devices and may lead in a circle. What walks up the parents stops at one it has seen, and
+  `NoteRepository.cutFolderCircles` runs after a sync that took folders in.
+* **A file named in a table** is safe from the clean-up only if `FileGc` looks in that column.
 
 ## Services and the window
 
@@ -148,7 +180,7 @@ The strip above a note is added by `main_shell.dart` around the editor (not insi
 
 ## Tests
 
-`flutter test` runs everything under `test/` (close to a thousand tests); the plugins with native code need the debug bundle's
+`flutter test` runs everything under `test/` (more than 6,000 tests in some 800 files); the plugins with native code need the debug bundle's
 libraries on Linux: `LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib flutter test`.
 
 * Widget tests use `tester.runAsync` with real short delays wherever a database or an isolate is involved (the fake

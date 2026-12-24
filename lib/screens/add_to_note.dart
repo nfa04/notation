@@ -4,6 +4,8 @@ import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 
+export '../data/note_ai_repository.dart' show keptKind;
+
 /// Where text that the AI made goes in the note.
 enum AddTarget {
   /// A text box on the page in view.
@@ -18,9 +20,6 @@ enum AddTarget {
   /// Not in the note's pages or text at all: kept beside them, with the note, where the "Made by the AI" panel lists it.
   keep,
 }
-
-/// What a text kept with the note is stored as (see `NoteAiRepository`): the key is when it was kept.
-const keptKind = 'saved';
 
 /// Puts [text] in the note at [target]; [title] is what it is (a heading in the written document).
 typedef AddToNote = void Function(String text, AddTarget target, {String? title});

@@ -19,7 +19,7 @@ import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
 import '../data/open_notes_copy.dart';
 import '../data/repo_changes.dart';
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../l10n/language.dart';
 import '../lock/lock_crypto.dart' show LockKdf;
 import '../util/whole_number.dart';

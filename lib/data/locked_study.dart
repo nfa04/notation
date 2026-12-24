@@ -4,9 +4,9 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'note_data.dart';
 
-import '../ai/fsrs.dart';
+import '../core/fsrs.dart';
 import '../devicesync/card_sync.dart';
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../devicesync/learning_sync.dart';
 import '../util/whole_number.dart';
 import 'card_repository.dart';

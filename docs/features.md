@@ -1412,7 +1412,7 @@ The Obsidian importer turns the frontmatter of a page, and the Notion importer t
 for each card how firmly it is known (its stability) and how hard it is, and brings the card back on the day you are 90 % likely to still remember it. A new or forgotten
 card comes back after ten minutes until it is answered good or easy. Old cards, scheduled before FSRS, are taken over on their first answer (the interval becomes the stability, the ease the difficulty).
 *How often cards come back* (*Card settings* on the Learning hub's *Cards* tab, which also sets how many new cards of each deck are shown a day) moves that chance between 70 and 97 %: higher means more reviews and less forgotten. The *Review cards* button on the dashboard, with the number of cards due,
-goes through them; a card answered "again" comes back in the same round. `lib/ai/spaced_repetition.dart`, `lib/ai/fsrs.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`, `lib/screens/study_card.dart`.
+goes through them; a card answered "again" comes back in the same round. `lib/core/spaced_repetition.dart`, `lib/core/fsrs.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`, `lib/screens/study_card.dart`.
 
 **Kinds of cards.** Besides question and answer there are **cloze** cards (words of a text are hidden, one card for each hidden part, `{{c1::...}}`) and cards of **a part of a page**: select a part of a page and *Make cards* offers the picture
 as a question or an answer, covers over parts of it that are asked one at a time (image occlusion, with the other covers kept on or taken off), or a text with words hidden. A card of a part of a page opens its note at that page.
