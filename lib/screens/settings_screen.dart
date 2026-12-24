@@ -1,4 +1,5 @@
 
+import '../ai/ai_texts.dart';
 import 'dart:async';
 import 'first_win_screen.dart';
 import '../util/user_message.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../speech/speech_to_text.dart';
 import '../transcript/recording_transcription.dart' show transcribeRecordingsSetting;
 import '../mcp/mcp_service.dart';
+import '../mcp/mcp_support.dart';
 import '../l10n/language.dart';
 import '../l10n/dates.dart';
 import '../l10n/text.dart';

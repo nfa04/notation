@@ -1,3 +1,4 @@
+import 'ai/ai_texts.dart';
 import 'util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
@@ -676,10 +677,9 @@ Future<void> _start() async {
   nativeShares.onReceived = (s) => automations.bus.emit(AppEvent(AutomationEvent.shareReceived.name, title: s.name, data: {'name': s.name, 'kind': s.kind.name, 'owner': s.owner}));
   final bookmarks = BookmarkRepository(db);
   // an AI agent beside the app can work with the notes, on a computer; the phones' builds leave all of it out
-  final mcp = !mcpSupported
+  final mcpNotes = !mcpSupported
       ? null
-      : McpService(
-          notes: McpNotes(
+      : McpNotes(
             repository: repository,
             tasks: tasks,
             tags: tags,
@@ -692,7 +692,12 @@ Future<void> _start() async {
             calendar: CalendarAccess.of(caldav: caldav, device: device, ics: ics),
             reminders: reminders,
             authorship: authorship,
-          ),
+        );
+  if (mcpNotes != null) listMcpTools(mcpNotes.tools);
+  final mcp = mcpNotes == null
+      ? null
+      : McpService(
+          notes: mcpNotes,
           read: settings.get,
           write: settings.set,
           secret: const KeystoreSecretStore(appSecureStorage, 'mcp_token'),

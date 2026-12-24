@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -101,7 +102,7 @@ class FactExtractor {
   /// The prompt for a window of a note: OpenKnowledgeBase's extraction prompt as the user may have changed it ([AiTask.factExtraction]),
   /// with the form of the answer that [parseFacts] reads. A changed prompt applies to the notes read from then on: [version] stays, so
   /// that an edit does not make every note be read again.
-  static AiPrompt promptFor(String text) => AiTask.factExtraction.template.fill({'text': text}, format: factExtractionFormat, exact: true);
+  static AiPrompt promptFor(String text) => AiTask.factExtraction.template.fill({'text': text}, format: AiTexts.factsFormat.fill(), exact: true);
 
   /// The length of a window of a note given to the model at once (characters), after what the provider can read: about 800 tokens
   /// for a small model on the device (as OpenKnowledgeBase uses), more for a service.

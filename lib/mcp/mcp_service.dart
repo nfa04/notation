@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -41,7 +42,7 @@ class McpService extends ChangeNotifier {
     tools: () => notes.tools,
     canChange: () => _canChange,
     resources: notes,
-    instructions: mcpInstructions,
+    instructions: AiTexts.mcpIntro.standard,
     onChanged: _changed,
     allowDeletions: () => _allowDeletions,
   );
