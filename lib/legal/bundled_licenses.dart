@@ -8,6 +8,8 @@ const bundledLicenses = <({String package, String asset})>[
   (package: 'DejaVu fonts', asset: 'assets/fonts/DejaVu-LICENSE.txt'),
   (package: 'Inter font', asset: 'assets/fonts/Inter-LICENSE.txt'),
   (package: 'Liberation fonts', asset: 'assets/fonts/Liberation-LICENSE.txt'),
+  (package: 'Noto fonts (web version)', asset: 'assets/licenses/noto-fonts.txt'),
+  (package: 'Roboto font (web version)', asset: 'assets/licenses/roboto.txt'),
   (package: 'PDFium (and the libraries in it)', asset: 'assets/licenses/pdfium.txt'),
   (package: 'ONNX Runtime', asset: 'assets/licenses/onnxruntime.txt'),
   (package: 'ONNX Runtime', asset: 'assets/licenses/onnxruntime-third-party.txt'),

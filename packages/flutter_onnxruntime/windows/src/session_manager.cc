@@ -10,17 +10,42 @@
 
 namespace flutter_onnxruntime {
 
+namespace {
+
+// Microsoft's builds of ONNX Runtime for Windows write usage events (the model's metadata, the hardware, timings) to the event
+// tracing of Windows, which passes them on to Microsoft when the person has allowed diagnostic data. The app promises that nothing
+// about its use is collected, so this turns them off. ONNX Runtime ignores the environment argument (the switch belongs to the
+// process), so the call also works before there is one. It is made again before each session is created, run or closed, because
+// Windows turns the events back on whenever a program starts listening to them (ORT_TL_EtwEnableCallback).
+void turnTelemetryOff() {
+  const OrtApi &api = Ort::GetApi();
+  if (OrtStatus *status = api.DisableTelemetryEvents(nullptr)) {
+    api.ReleaseStatus(status); // (no reason to go without the models)
+  }
+}
+
+Ort::Env createOrtEnv() {
+  // Later versions of ONNX Runtime have a second kind of telemetry on every platform, which only this variable turns off. It has to
+  // be set before the first environment is made.
+  SetEnvironmentVariableW(L"ORT_DISABLE_TELEMETRY", L"1");
+  turnTelemetryOff(); // before the environment: creating it already writes an event (ProcessInfo)
+  return Ort::Env(ORT_LOGGING_LEVEL_WARNING, "FlutterOnnxRuntime");
+}
+
+} // namespace
+
 // No locale guard here, unlike linux/src/session_manager.cc (see its ScopedCLocale comment, issue #73): the Win32
 // Flutter runner does not call setlocale(LC_ALL, ""), so LC_NUMERIC stays "C" and ONNX operator function-body
 // constants parse correctly. Should a host app ever change the CRT locale, the fix here is
 // _configthreadlocale(_ENABLE_PER_THREAD_LOCALE) + setlocale, not the POSIX uselocale used on Linux.
-SessionManager::SessionManager() : next_session_id_(1), env_(ORT_LOGGING_LEVEL_WARNING, "FlutterOnnxRuntime") {
+SessionManager::SessionManager() : next_session_id_(1), env_(createOrtEnv()) {
   // Initialize ONNX Runtime environment in constructor
 }
 
 SessionManager::~SessionManager() {
   // Clear all sessions
   std::lock_guard<std::mutex> lock(mutex_);
+  turnTelemetryOff(); // (a session writes its totals as it goes)
   sessions_.clear();
 }
 
@@ -41,6 +66,8 @@ std::string SessionManager::createSession(const char *model_path, const Ort::Ses
     } else {
       throw std::runtime_error("Failed to convert model path to wide string");
     }
+
+    turnTelemetryOff();
 
     // Create a new session with the provided options
     std::unique_ptr<Ort::Session> ort_session =
@@ -87,6 +114,7 @@ bool SessionManager::closeSession(const std::string &session_id) {
 
   auto it = sessions_.find(session_id);
   if (it != sessions_.end()) {
+    turnTelemetryOff(); // (a session writes its totals as it goes)
     sessions_.erase(it);
     return true;
   }
@@ -342,6 +370,8 @@ std::vector<Ort::Value> SessionManager::runInference(const std::string &session_
   // Create default run options if none provided
   Ort::RunOptions default_run_options;
   Ort::RunOptions *run_opts = run_options ? run_options : &default_run_options;
+
+  turnTelemetryOff();
 
   // Run inference - let exceptions propagate out
   output_tensors = session->Run(*run_opts, input_names_char.data(), input_tensors.data(), input_tensors.size(),

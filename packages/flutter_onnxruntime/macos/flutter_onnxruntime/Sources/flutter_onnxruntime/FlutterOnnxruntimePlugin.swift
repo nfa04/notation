@@ -107,6 +107,9 @@ public class FlutterOnnxruntimePlugin: NSObject, FlutterPlugin {
       do {
         // No locale guard needed here (unlike linux/src/session_manager.cc, issue #73): Cocoa does
         // not call setlocale(LC_ALL, ""), so the process C locale stays "C".
+        // ONNX Runtime after 1.28 sends usage data to Microsoft from Apple's systems too, unless this variable is set before
+        // the environment is made; the app promises that nothing about its use is collected.
+        setenv("ORT_DISABLE_TELEMETRY", "1", 1)
         env = try ORTEnv(loggingLevel: ORTLoggingLevel.warning)
       } catch {
         result(FlutterError(code: "ENV_INIT_FAILED", message: error.localizedDescription, details: nil))

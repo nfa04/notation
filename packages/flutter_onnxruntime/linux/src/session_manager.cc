@@ -6,6 +6,7 @@
 
 #include "session_manager.h"
 #include "ort_runtime.h"
+#include <cstdlib>
 #include <iostream>
 #include <locale.h>
 
@@ -54,6 +55,9 @@ private:
 };
 
 Ort::Env createOrtEnv() {
+  // ONNX Runtime after 1.28 sends usage data to Microsoft from Linux too, unless this variable is set before the first environment is
+  // made; the app promises that nothing about its use is collected. A runtime pack the person chose may be such a version already.
+  setenv("ORT_DISABLE_TELEMETRY", "1", 1);
   ort_runtime::init(); // which ONNX Runtime (the bundled one or a pack) has to be settled before the first call into it
   ScopedCLocale locale_guard;
   return Ort::Env(ORT_LOGGING_LEVEL_WARNING, "FlutterOnnxRuntime");
