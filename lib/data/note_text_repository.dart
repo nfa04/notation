@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'note_pdfs.dart';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -5,6 +7,7 @@ import 'dart:ui';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../search/search_query.dart';
+import 'document_page.dart';
 import 'ink_read.dart';
 import 'note_data.dart' show InkLook, inkLooksFromJson;
 import 'point_codec.dart';
@@ -484,10 +487,26 @@ class NoteTextRepository {
             ),
       ];
 
-  /// The notes that have formulas read in their handwriting, or a recording: the others need not be asked for either.
-  Future<Set<String>> notesWithFormulasOrSound() async => {
-        for (final r in await _db.rawQuery("SELECT DISTINCT note_id FROM ink_reads WHERE latex IS NOT NULL UNION SELECT DISTINCT note_id FROM note_audio WHERE kind = 'recording'")) r['note_id'] as String,
-      };
+  /// The notes that have formulas read in their handwriting (or handwriting shown as text, which the person may have typed over), and those
+  /// that have a recording: the others need not be asked for either.
+  Future<({Set<String> formulas, Set<String> sound})> notesWithFormulasOrSound() async => (
+        formulas: {for (final r in await _db.rawQuery('SELECT DISTINCT note_id AS id FROM ink_reads WHERE latex IS NOT NULL UNION SELECT id FROM notes WHERE ink_looks IS NOT NULL')) r['id'] as String},
+        sound: {for (final r in await _db.rawQuery("SELECT DISTINCT note_id AS id FROM note_audio WHERE kind = 'recording'")) r['id'] as String},
+      );
+
+  /// The page (zero-based) the written document of the notes made from a PDF is on (see [documentPageOf]); one that is not in here has it
+  /// on its first page. Of one note if [id] is given.
+  Future<Map<String, int>> documentPages({String? id}) async {
+    final out = <String, int>{};
+    for (final r in await _db.query('notes', columns: ['id', 'pdf_page_count', 'native_pages', 'document_page'], where: "pdf_path IS NOT NULL AND document_text != ''${id == null ? '' : ' AND id = ?'}", whereArgs: [?id])) {
+      final native = {for (final p in jsonDecode(r['native_pages'] as String? ?? '[]') as List) if (p is num) p.toInt()};
+      if (native.isEmpty) continue;
+      final last = native.reduce(math.max) + 1;
+      final page = documentPageOf(isBlank: false, infinite: false, nativePages: native, pageCount: math.max(last, r['pdf_page_count'] as int? ?? 0), kept: r['document_page'] as int?);
+      if (page != null) out[r['id'] as String] = page;
+    }
+    return out;
+  }
 
   /// The formulas read in the handwriting of [noteId] whose place is known, in reading order (page, top, left): what the assistant
   /// and the search of all notes are given of them. A locked note has none.

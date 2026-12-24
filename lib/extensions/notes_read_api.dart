@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../ai/document_index.dart';
 import '../ai/note_knowledge.dart';
+import '../ai/search_passages.dart';
 import '../data/note_repository.dart';
 import '../search/search_query.dart';
 import 'extension_host.dart';
@@ -105,7 +106,7 @@ mixin NotesReadApi on ExtensionApi {
   }
 
   Future<int> _pageCount(NoteRepository repo, String id) async {
-    final pages = {for (final c in await chunksOfNote(repo, id)) ?c.page};
+    final pages = {for (final c in await passagesForSearch(repo, id, spoken: false)) ?c.page};
     return pages.isEmpty ? 0 : pages.reduce(math.max) + 1;
   }
 
@@ -115,7 +116,7 @@ mixin NotesReadApi on ExtensionApi {
     final title = (await repo.listNotes()).where((n) => n.id == id && _inScope(n.id)).firstOrNull?.title;
     if (title == null) throw ExtensionError('There is no such note, or it is locked.');
     final name = await _nameOf(id);
-    final chunks = await chunksOfNote(repo, id);
+    final chunks = await passagesForSearch(repo, id, spoken: false);
     if (chunks.isEmpty) {
       final text = await repo.text.noteText(id, limit: 20000);
       if (text.isEmpty) throw ExtensionError('There is no such note, or it is locked.');

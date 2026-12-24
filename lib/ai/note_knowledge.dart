@@ -18,6 +18,7 @@ import '../search/pdf_indexer.dart';
 import '../search/search_query.dart';
 import 'citations.dart' show handwritingMark;
 import 'document_index.dart';
+import 'search_passages.dart';
 
 /// Stands in for the sentence model where there is none: the words alone decide then.
 class NoEmbedder implements TextEmbedder {
@@ -126,11 +127,11 @@ class Retrieval {
 /// with its page. A locked note has none. With [spoken], also what was said in its recordings (see [spokenChunks]): the assistant and the
 /// search read that; what is made of a note, its maps and its "changed since" do not.
 ///
-/// [sources] is what [NoteTextRepository.searchSources] says of the note, for a caller that has it already.
-Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id, {bool spoken = false, List<SearchSource>? sources, bool formulas = true}) async {
+/// Summaries and facts are kept with the hash of this text: what it gives must not change (the search has `passagesForSearch`).
+Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id, {bool spoken = false}) async {
   if (await notes.locks.lockModeOf(id) != 0) return const [];
   final chunks = <DocChunk>[];
-  for (final s in sources ?? await notes.text.searchSources(noteId: id)) {
+  for (final s in await notes.text.searchSources(noteId: id)) {
     if (s.place == SearchPlace.pdfName || s.text.trim().isEmpty) continue;
     final page = s.page >= 0 ? s.page : null;
     final label = s.place == SearchPlace.title ? tr('Title') : tr('Page {n}', {'n': (page ?? 0) + 1});
@@ -138,11 +139,11 @@ Future<List<DocChunk>> chunksOfNote(NoteRepository notes, String id, {bool spoke
     chunks.addAll(chunkText(label, page, s.place == SearchPlace.handwriting ? '$handwritingMark${s.text.trim()}' : s.text));
   }
   // the formulas read in the handwriting, a page's together
-  final byPage = <int, List<String>>{};
-  for (final f in formulas ? await notes.text.inkFormulas(id) : const <({int page, double top, double left, String latex})>[]) {
-    byPage.putIfAbsent(f.page, () => []).add('$handwritingMark\$${f.latex.trim()}\$');
+  final formulas = <int, List<String>>{};
+  for (final f in await notes.text.inkFormulas(id)) {
+    formulas.putIfAbsent(f.page, () => []).add('$handwritingMark\$${f.latex.trim()}\$');
   }
-  for (final e in byPage.entries) {
+  for (final e in formulas.entries) {
     chunks.addAll(chunkText(tr('Page {n}', {'n': e.key + 1}), e.key, e.value.join('\n')));
   }
   if (spoken) chunks.addAll(await spokenChunks(notes, id));
@@ -195,22 +196,32 @@ class NoteKnowledge {
     return out;
   }
 
+  /// What the kept passages are marked as read by: the sentence model and the form of what it was given (see [textsToEmbed]; counted up
+  /// when that or the cut of the passages changes, so that they are all made again). Empty without a model.
+  String get _readBy => ready() ? '${_embedder.modelId}#2' : '';
+
+  static List<String> _toEmbed(List<StoredChunk> rows) => textsToEmbed([for (final r in rows) (page: r.page, said: r.label.startsWith(spokenMark), text: r.text)]);
+
+  /// The vectors of [rows] by what the model was given.
+  static Map<String, Float32List> _vectorsOf(List<StoredChunk> rows) {
+    final texts = _toEmbed(rows);
+    return {for (final (i, r) in rows.indexed) vectorKey(texts[i]): ?r.vector};
+  }
+
   /// The passages of note [id], made now if there are none or the note has changed since. Returns how many there are.
   Future<int> analyse(String id) async {
-    final pieces = [for (final c in await chunksOfNote(_notes, id, spoken: true)) (page: c.page, label: c.where, text: c.text)];
-    final model = ready() ? _embedder.modelId : '';
+    final pieces = [for (final c in await passagesForSearch(_notes, id)) StoredChunk(c.page, c.where, c.text, null)];
+    final model = _readBy;
     final hash = NoteSorter.hashOf(pieces.map((p) => '${p.label}|${p.text}').join('\n'));
     final state = await _notes.knowledge.chunkState(id);
     if (state != null && state.textHash == hash && (state.model == model || model.isEmpty)) return pieces.length;
 
     // (what the model has read before is not read again: a change of one line costs one passage, not the whole note)
-    final kept = <String, Float32List>{
-      if (model.isNotEmpty && state?.model == model)
-        for (final c in await _notes.knowledge.chunksOf(id)) c.text: ?c.vector,
-    };
+    final kept = {if (model.isNotEmpty && state?.model == model) ..._vectorsOf(await _notes.knowledge.chunksOf(id))};
+    final texts = _toEmbed(pieces);
     final chunks = <StoredChunk>[];
-    for (final p in pieces) {
-      chunks.add(StoredChunk(p.page, p.label, p.text, model.isEmpty ? null : kept[p.text] ??= await _embedder.embed(p.text)));
+    for (final (i, p) in pieces.indexed) {
+      chunks.add(StoredChunk(p.page, p.label, p.text, model.isEmpty ? null : kept[vectorKey(texts[i])] ??= await _embedder.embed(texts[i])));
     }
     await _notes.knowledge.saveChunks(id, model, hash, chunks);
     return chunks.length;
@@ -322,9 +333,9 @@ class NoteKnowledge {
     } catch (_) {
       return const [];
     }
-    final model = _embedder.modelId;
+    final model = _embedder.modelId, by = _readBy;
     final open = [for (final n in await _notes.listNotes()) if (!n.locked && n.id != exceptNote) n.id];
-    final passages = await _passagesOfAll(open, model);
+    final passages = await _passagesOfAll(open, by);
     final best = <String, ({int? page, String snippet, double score})>{};
     for (final id in open) {
       for (final c in passages[id] ?? const <StoredChunk>[]) {
@@ -374,20 +385,20 @@ class NoteKnowledge {
     _indexingMissing = true;
     var done = 0;
     try {
-      final model = _embedder.modelId;
+      final model = _embedder.modelId, by = _readBy;
       final wholes = await _notes.knowledge.noteEmbeddings(model);
       final todo = <String>[];
       for (final n in await _notes.listNotes()) {
         if (n.locked) continue;
         final state = await _notes.knowledge.chunkState(n.id);
-        if (state == null || state.model != model || !wholes.containsKey(n.id)) todo.add(n.id);
+        if (state == null || state.model != by || !wholes.containsKey(n.id)) todo.add(n.id);
       }
       _indexProgress.value = (done: 0, total: todo.length);
       for (final id in todo) {
         if (!ready() || (stop?.call() ?? false)) break;
         try {
           final state = await _notes.knowledge.chunkState(id);
-          if (state == null || state.model != model) await analyse(id);
+          if (state == null || state.model != by) await analyse(id);
           if (!wholes.containsKey(id)) await _sorter.vectorOf(id);
         } catch (_) {
           break; // (the model went away: the next start tries again)
@@ -406,14 +417,14 @@ class NoteKnowledge {
     return done;
   }
 
-  /// The vectors that were kept for the passages of note [id] the last time it was read (by the text of the passage), with the model
+  /// The vectors that were kept for the passages of note [id] the last time it was read (by what was read of each, see [textsToEmbed]), with the model
   /// that is in use now. Nothing is read here: a passage that changed since has none, and is read by the one who asks (see
   /// `AssistantChat`), which is far less than reading the whole note again for each change.
   Future<Map<String, Float32List>> keptVectors(String id) async {
     if (!ready()) return const {};
     final state = await _notes.knowledge.chunkState(id);
-    if (state == null || state.model != _embedder.modelId) return const {};
-    return {for (final c in await _notes.knowledge.chunksOf(id)) if (c.vector != null) c.text: c.vector!};
+    if (state == null || state.model != _readBy) return const {};
+    return _vectorsOf(await _notes.knowledge.chunksOf(id));
   }
 
   static const _rrfK = 60;
@@ -464,21 +475,24 @@ class NoteKnowledge {
       }
     }
     final extra = many ? await _notes.text.notesWithFormulasOrSound() : null;
+    final documents = many ? await _notes.text.documentPages() : const <String, int>{};
     final pause = Stopwatch()..start();
     for (var from = 0; from < missing.length; from += 100) {
       final part = missing.sublist(from, math.min(from + 100, missing.length));
       final kept = model.isEmpty ? const <String, List<StoredChunk>>{} : await _notes.knowledge.chunksOfAll([for (final n in part) n.id], model);
       for (final n in part) {
-        final chunks = await chunksOfNote(_notes, n.id, spoken: extra?.contains(n.id) ?? true, sources: many ? sources[n.id] ?? const [] : null, formulas: extra?.contains(n.id) ?? true);
+        final chunks = await passagesForSearch(_notes, n.id,
+            sources: many ? sources[n.id] ?? const [] : null, documentPage: documents[n.id], formulas: extra?.formulas.contains(n.id) ?? true, spoken: extra?.sound.contains(n.id) ?? true);
         final rows = kept[n.id] ?? const <StoredChunk>[];
-        final vectors = {for (final c in rows) c.text: ?c.vector};
+        final vectors = _vectorsOf(rows);
+        final texts = vectors.isEmpty ? null : textsToEmbed([for (final c in chunks) (page: c.page, said: c.at != null, text: c.text)]);
         final entries = <_Entry>[];
         for (final (i, c) in chunks.indexed) {
           final tf = <String, int>{};
           for (final t in searchTerms(c.text)) {
             tf[t] = (tf[t] ?? 0) + 1;
           }
-          entries.add(_Entry(n.id, i, c.page, c.where, c.text, vectors[c.text], tf, audioId: c.audioId, at: c.at));
+          entries.add(_Entry(n.id, i, c.page, c.where, c.text, texts == null ? null : vectors[vectorKey(texts[i])], tf, audioId: c.audioId, at: c.at));
         }
         // (what is kept has to be the same passages in the same places: the echoes go by it)
         final read = model.isEmpty ||
@@ -512,7 +526,7 @@ class NoteKnowledge {
           await indexer.run(stop: stop);
         }
       }
-      final model = ready() ? _embedder.modelId : '';
+      final model = _readBy;
       final open = [for (final n in await _notes.listNotes()) if (!n.locked) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       await _hold(open, model);
       final unread = [for (final n in open) if (!(_index[n.id]?.read ?? false)) n];
@@ -595,8 +609,7 @@ class NoteKnowledge {
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
     final terms = searchTerms(recent ? question.replaceAll(_recent, ' ').replaceAll(RegExp(r'\b(?:notes?|notizen?|summar\w*|zusammenfass\w*)\b', caseSensitive: false), ' ') : question).toSet();
-    final useModel = ready();
-    final model = useModel ? _embedder.modelId : '';
+    final model = _readBy;
     final qv = await embed(question);
 
     status?.call(tr('Looking for the notes that fit...'));
@@ -726,11 +739,12 @@ class NoteKnowledge {
     }
     final titleOf = {for (final c in chosen) c.note.id: c.note.title.isEmpty ? tr('Untitled') : c.note.title};
     final updated = {for (final c in chosen) c.note.id: c.note.updatedAt};
-    final hits = <_Hit>[];
+    // (a title says which note it is, not what is in it: it is given only when nothing else of the note is)
+    final hits = <_Hit>[], titles = <_Hit>[];
     for (var i = 0; i < all.length; i++) {
       final e = all[i];
       if (!chosenIds.contains(e.noteId) || abs[i] <= 0) continue;
-      hits.add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null, audioId: e.audioId, at: e.at, rank: rank[i], folder: folderOf[e.noteId]!), rank[i]));
+      (e.isTitle ? titles : hits).add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null, audioId: e.audioId, at: e.at, rank: rank[i], folder: folderOf[e.noteId]!), rank[i]));
     }
     if (relevant && !recent) {
       final top = hits.fold<double>(0, (m, h) => math.max(m, h.passage.score));
@@ -755,13 +769,16 @@ class NoteKnowledge {
       picked.add(h);
       perNote[e.noteId] = (perNote[e.noteId] ?? 0) + 1;
     }
+    for (final h in titles) {
+      if (picked.length < passages && !perNote.containsKey(h.entry!.noteId)) picked.add(h);
+    }
     // the best three with what is just before and after them (a heading, the end of a thought), as far as there is room
     final around = <_Hit>[];
     for (final h in relevant ? picked.take(3) : const <_Hit>[]) {
       final entries = byNote[h.entry!.noteId]!.index.entries;
       for (final j in [h.entry!.idx - 1, h.entry!.idx + 1]) {
         if (picked.length + around.length >= passages || (perNote[h.entry!.noteId] ?? 0) >= cap) break;
-        if (j < 0 || j >= entries.length || entries[j].page != h.entry!.page) continue;
+        if (j < 0 || j >= entries.length || entries[j].isTitle || entries[j].page != h.entry!.page) continue;
         final x = entries[j];
         if ([...picked, ...around].any((p) => p.entry!.noteId == x.noteId && p.entry!.idx == x.idx)) continue;
         perNote[x.noteId] = (perNote[x.noteId] ?? 0) + 1;
@@ -813,6 +830,8 @@ class _Entry {
   final Map<String, int> tf;
   final String audioId;
   final int? at;
+
+  bool get isTitle => page == null && at == null;
   _Entry(this.noteId, this.idx, this.page, this.label, this.text, this.vector, this.tf, {this.audioId = '', this.at});
 }
 

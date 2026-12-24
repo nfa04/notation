@@ -15,6 +15,7 @@ import 'note_knowledge.dart';
 import 'note_lookup.dart';
 import 'scoped_api.dart';
 import 'retrieval_gate.dart';
+import 'search_passages.dart';
 import 'selection_reading.dart';
 import 'flashcards.dart';
 import '../transcript/spoken.dart' show spokenMark;
@@ -1494,13 +1495,15 @@ class AssistantChat extends ChangeNotifier {
     if (!_keptLoaded) {
       _keptLoaded = true;
       try {
-        _vectors.addAll(await keptVectors?.call() ?? const {});
+        _vectors.addAll({for (final e in (await keptVectors?.call() ?? const <String, Float32List>{}).entries) vectorKey(e.key): e.value});
       } catch (e) {
         debugPrint('the kept vectors could not be read: $e');
       }
     }
     final terms = searchTerms(query).toSet();
-    final missing = <String>{for (final c in doc.chunks) if (!_vectors.containsKey(c.text)) c.text}.toList()
+    // (what the model reads of a passage has its title and heading with it, as in the vectors that are kept)
+    final texts = textsToEmbed([for (final c in doc.chunks) (page: c.page, said: c.at != null, text: c.text)]);
+    final missing = <String>{for (final t in texts) if (!_vectors.containsKey(vectorKey(t))) t}.toList()
       ..sort((a, b) => searchTerms(b).where(terms.contains).length.compareTo(searchTerms(a).where(terms.contains).length));
     if (missing.isNotEmpty) {
       status = tr('Reading the note...');
@@ -1509,9 +1512,9 @@ class AssistantChat extends ChangeNotifier {
     for (final text in missing.take(_embedPerQuestion)) {
       final v = await embed(text);
       if (v == null) break;
-      _vectors[text] = v;
+      _vectors[vectorKey(text)] = v;
     }
-    return [for (final c in doc.chunks) _vectors[c.text]];
+    return [for (final t in texts) _vectors[vectorKey(t)]];
   }
 
   @override
