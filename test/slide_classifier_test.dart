@@ -5,6 +5,11 @@ import 'package:notes/review/study_material.dart';
 String _words(int count, [String word = 'concept']) => List.filled(count, word).join(' ');
 
 void main() {
+  test('pages nothing can be read from (a scan) count as pages to study, not as nothing', () {
+    final scanned = unitsFromPages('n', 10, pagesPerUnit: 10, pageTexts: List.filled(10, ''));
+    expect(scanned.single.minutes, unitsFromPages('n', 10, pagesPerUnit: 10).single.minutes);
+  });
+
   group('classifySlide', () {
     test('classifies thin slides unless visuals are present', () {
       final thin = classifySlide('Diagram only', page: 5, totalPages: 20);

@@ -7,6 +7,7 @@ import 'package:notes/data/note_file_service.dart';
 import 'package:notes/export/library_backup.dart';
 
 import 'support/history_fixture.dart';
+import 'support/quick_seal.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -21,7 +22,7 @@ void main() {
     await to.close();
   });
 
-  LibraryBackup backup(Bench b) => LibraryBackup(b.notes, NoteFileService(b.notes, supportDirectory: () async => Directory(b.support)), history: b.history)..kdfIterations = 1000;
+  LibraryBackup backup(Bench b) => LibraryBackup(b.notes, NoteFileService(b.notes, supportDirectory: () async => Directory(b.support)), history: b.history)..sealKdf = quickSealKdf;
 
   test('versions, branches, tags and the pictures only they have come back from a backup', () async {
     final id = await from.notes.createNote(title: 'Plan');

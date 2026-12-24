@@ -85,8 +85,8 @@ void main() {
           readNote: (id) async => NoteShape(
                 noteId: id,
                 title: 'Biology notes',
-                pdfPages: outline ? 60 : 30,
-                pdfOutline: outline ? const [(title: 'Cells', level: 1, page: 0), (title: 'Genetics', level: 1, page: 20), (title: 'Evolution', level: 1, page: 40)] : const [],
+                pdfPages: 30,
+                pdfOutline: outline ? const [(title: 'Cells', level: 1, page: 0), (title: 'Genetics', level: 1, page: 10), (title: 'Evolution', level: 1, page: 20)] : const [],
               ),
           now: () => now);
       await planner.load();
@@ -131,7 +131,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hard').last);
     await tester.pumpAndSettle();
-    expect(find.text('60 min'), findsOneWidget, reason: 'twenty pages at two minutes, half as long again');
+    expect(find.text('30 min'), findsOneWidget, reason: 'ten pages at two minutes, half as long again');
 
     await tester.scrollUntilVisible(see, 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-setup-list')), matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();

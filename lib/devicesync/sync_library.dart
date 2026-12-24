@@ -425,7 +425,6 @@ class _SyncState {
   Future<void> Function(String noteId)? beforeContent;
   final Set<String> applying = {};
   final Map<String, Future<void>> writing = {};
-  String? forced;
 }
 
 /// The notes, folders and settings of this device, for syncing: what there is ([manifest]), what to take from another device
@@ -476,18 +475,7 @@ class SyncLibrary {
   /// Whether a note is being written by a sync now (its save is not news to the service that syncs).
   bool isApplying(String id) => _st.applying.contains(id);
 
-  bool _isBusy(String id) => id != _st.forced && busy().contains(id);
-
-  /// Runs [job] with the note [id] counted as free to be replaced although an editor has it open (the editor asked for it itself).
-  Future<T> forcing<T>(String id, Future<T> Function() job) async {
-    final before = _st.forced;
-    _st.forced = id;
-    try {
-      return await job();
-    } finally {
-      _st.forced = before;
-    }
-  }
+  bool _isBusy(String id) => busy().contains(id);
 
   SyncLibrary(this._db, this.notes, this.files, this.settings, {Set<String> Function()? busy})
       : busy = busy ?? (() => const {}),
@@ -826,7 +814,8 @@ class SyncLibrary {
   ///
   /// With [lazy] (a browser that is here for a while only, see `DeviceSyncService.temporary`) a note that is not here yet is only listed
   /// (title, place and times, no content - see [applyNote]), and its content is asked for when the person opens it ([request]).
-  Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false}) async {
+  /// The note [asked] is planned for although an editor has it open (the editor asked for it itself, see [applyNote]).
+  Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false, String? asked}) async {
     final mine = await manifest();
     final stubs = lazy ? await stubIds() : const <String>{};
     final marked = await _marksOf(peer);
@@ -889,8 +878,9 @@ class SyncLibrary {
         plan.notes[r.id] = (data: !lazy, meta: true);
         continue;
       }
-      if (_isBusy(r.id) || (l.locked && notes.locks.unlocked.contains(r.id))) plan.deferred.add('${r.locked ? 'l' : 'n'}:${r.id}');
-      if (_isBusy(r.id)) continue;
+      final open = r.id != asked && _isBusy(r.id);
+      if (open || (l.locked && notes.locks.unlocked.contains(r.id))) plan.deferred.add('${r.locked ? 'l' : 'n'}:${r.id}');
+      if (open) continue;
       // A note that is open here (unlocked, its content in the database) is not replaced under the person: it is sealed when it is
       // closed, and at the next sync the newer of the two sealed copies wins (the other is kept as a locked copy, see [_keepLockedCopy]).
       if (l.locked && notes.locks.unlocked.contains(r.id)) continue;
@@ -1183,8 +1173,14 @@ class SyncLibrary {
   /// here since the last sync with [peer] too, the version here is kept as a copy.
   ///
   /// With [lazy], a note without content ([data] false) that is not here, or is only listed here, is kept as a stub with [title]: see [plan].
-  Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false}) => _oneAtATime(info.id, () async {
-        if (_isBusy(info.id)) {
+  ///
+  /// A note that is open in an editor is left alone. [allow] is for the editor that asked for it itself: with it only the answer counts, given
+  /// at the moment the note would be written (the person may have begun to write meanwhile). It is for this call and no other: a sync that
+  /// goes on at the same time still leaves the note alone.
+  Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false, bool Function()? allow}) => _oneAtATime(info.id, () async {
+        if (allow != null) {
+          if (!allow()) return;
+        } else if (_isBusy(info.id)) {
           deferredIds.add(info.id);
           return;
         }

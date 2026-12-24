@@ -2,10 +2,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/bookmark_repository.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/mcp/stored_note_api.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// A library in which the note is changed by something else (a sync) between the reading of it and the writing.
+class _Meddled extends NoteRepository {
+  int times = 0;
+  _Meddled(super.db);
+
+  @override
+  Future<NoteData?> loadNote(String id) async {
+    final read = await super.loadNote(id);
+    if (times > 0) {
+      times--;
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+      final other = (await super.loadNote(id))!;
+      other.documentText = '${other.documentText}\n\nfrom the tablet $times';
+      await super.saveNote(other);
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+    }
+    return read;
+  }
+}
 
 /// The calls an agent makes on a note that is not open, straight on [StoredNoteApi]: what is refused, what is checked in the arguments,
 /// and that a refused call changes nothing. (mcp_more_tools_test reaches the same class through the tool names.)
@@ -39,6 +60,29 @@ void main() {
       await refused(() => gone.textBoxes(), 'no such note');
       await refused(() => gone.addTextBox('x'), 'no such note');
       await refused(() => gone.replaceText('a', 'b'), 'no such note');
+    });
+  });
+
+  group('a note that changes meanwhile', () {
+    test('what came in between is kept, and the change is made on top of it', () async {
+      final meddled = _Meddled(db)..times = 1;
+      final agent = StoredNoteApi(meddled, id);
+      await agent.insertText('by the agent');
+      final text = (await repo.loadNote(id))!.documentText;
+      expect(text, contains('from the tablet 0'));
+      expect(text, contains('by the agent'));
+
+      meddled.times = 1;
+      await agent.replaceText('by the agent', 'by the assistant');
+      final after = (await repo.loadNote(id))!.documentText;
+      expect(after, contains('by the assistant'));
+      expect('from the tablet'.allMatches(after), hasLength(2));
+    });
+
+    test('a note that keeps changing is left alone, and the agent is told', () async {
+      final agent = StoredNoteApi(_Meddled(db)..times = 5, id);
+      await refused(() => agent.insertText('by the agent'), 'changed');
+      expect((await repo.loadNote(id))!.documentText, isNot(contains('by the agent')));
     });
   });
 

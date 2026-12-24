@@ -79,17 +79,6 @@ class LockKdf {
   String toString() => encode();
 }
 
-/// How many times the passphrase is stirred before it becomes a key. OWASP advises 600 000 for PBKDF2-HMAC-SHA256, but the
-/// `cryptography` package computes it in Dart: 250 000 take about a second on a desktop (measured, compiled ahead of time), 600 000
-/// about two and a half, and a phone is slower still, at every opening of a note. Raise this once the key is made natively (or with
-/// a memory-hard function): each lock keeps the number it was made with, and a lock made with fewer is made again with the
-/// new number the next time its secret is entered ([NoteLockService.unlock]).
-const _dartIterations = 250000;
-
-/// What a new lock is made with: 600 000 (the figure OWASP advises) where the stretching is not done in Dart and has been seen to run
-/// fast (the system's code on Android, OpenSSL on Linux), else 250 000 (Windows, iOS, macOS, the browser: not measured there).
-int get lockIterations => platformPbkdf2On || pbkdf2IsNative ? 600000 : _dartIterations;
-
 /// Runs [f] away from the screen: on another isolate, unless the system does it (the plugin only works on this isolate, and does its
 /// work on a thread of the system); [onMain] says whether that is so for this work.
 Future<T> _away<T>(Future<T> Function() f, {required bool onMain}) => onMain ? f() : runApart(f);

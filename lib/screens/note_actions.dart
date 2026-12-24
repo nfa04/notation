@@ -141,13 +141,14 @@ class NoteActions {
       );
 
   /// The menu at a place on screen: where a right click or a long press landed.
-  Future<void> showAt(BuildContext context, NoteSummary n, Offset global, {AnimationStyle? popUpAnimationStyle}) async {
+  Future<void> showAt(BuildContext context, NoteSummary n, Offset global, {AnimationStyle? popUpAnimationStyle, Color? shadowColor}) async {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final choice = await showMenu<NoteAction>(
       context: context,
       position: RelativeRect.fromRect(global & const Size(1, 1), Offset.zero & overlay.size),
       items: items(n, narrow: MediaQuery.sizeOf(context).width < 600),
       popUpAnimationStyle: popUpAnimationStyle,
+      shadowColor: shadowColor,
     );
     if (choice != null && context.mounted) await run(context, choice, n);
   }

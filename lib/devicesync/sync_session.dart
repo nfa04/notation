@@ -636,6 +636,7 @@ class SyncSession {
         changes++;
         onProgress?.call(tr('Receiving...'), expected == 0 ? null : (++taken / expected).clamp(0.0, 1.0));
       }
+      if (plan.folders.isNotEmpty) await library.notes.cutFolderCircles();
       await library.audio.sweep(); // (a note taken in may have brought a recording that was removed here since)
       // what is the same on both now counts as agreed (what was taken in counts already, see `applyNote`); a note that was not exchanged
       // - it was open in an editor on one side - does not, or a later change on top of it would be taken for no change at all

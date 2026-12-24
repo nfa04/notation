@@ -8,6 +8,9 @@ import 'locked_study.dart';
 import 'note_data.dart';
 import '../util/whole_number.dart';
 
+/// What a text kept with the note is stored as (see [NoteAiRepository]): the key is when it was kept.
+const keptKind = 'saved';
+
 /// What the AI made of a note (a summary, a presentation, ...), kept with the note (see `NoteAi`).
 class NoteAiRepository {
   final Database _db;

@@ -23,6 +23,7 @@ import 'package:notes/reminders/reminder.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../support/quick_seal.dart';
 import '../support/temp_dir.dart';
 
 class _Vault implements PassphraseVault {
@@ -203,7 +204,7 @@ void main() {
     expect(isSecretSetting('google_drive_client_secret'), isTrue);
 
     final backupPath = p.join(dir.path, 'backup.notationbackup');
-    final backup = LibraryBackup(repo, files)..kdfIterations = 1000;
+    final backup = LibraryBackup(repo, files)..sealKdf = quickSealKdf;
     await backup.write(backupPath);
 
     final archive = ZipDecoder().decodeBytes(File(backupPath).readAsBytesSync());

@@ -274,7 +274,7 @@ class _CoachPanelState extends State<CoachPanel> {
                           ),
                         ),
                         subtitle: dimmed && c.reason.isNotEmpty
-                            ? Text.verbatim(
+                            ? Text(
                                 c.reason,
                                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant.withValues(alpha: 0.7)),
                               )
@@ -455,7 +455,7 @@ class _CoachPanelState extends State<CoachPanel> {
     final scheme = theme.colorScheme;
     final base = trCount(coach.lastSkipped.length, 'Skipped 1 slide', 'Skipped {n} slides');
     final reasons = coach.lastSkippedReasons;
-    final label = reasons.isEmpty ? base : '$base (${reasons.join(', ')})';
+    final label = reasons.isEmpty ? base : '$base (${reasons.map(tr).join(', ')})';
     return Container(
       key: const ValueKey('coach-skipped-banner'),
       padding: const EdgeInsetsDirectional.fromSTEB(Paper.gapL, Paper.gapS, Paper.gapS, Paper.gapS),

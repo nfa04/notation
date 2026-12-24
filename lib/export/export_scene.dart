@@ -18,7 +18,7 @@ import '../models/layers.dart';
 import '../models/page_background.dart';
 import '../models/pdf_models.dart';
 import '../pdf/note_pdf_document.dart';
-import '../screens/board_controller.dart';
+import '../editor/board_controller.dart';
 import '../pdf/pdf_forms.dart';
 
 /// Whether study tape is on the pages of an export: not at all (the default), or the tape that is still on (a peeled one is left out).

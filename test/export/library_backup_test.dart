@@ -20,6 +20,7 @@ import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../support/quick_seal.dart';
 import '../support/temp_dir.dart';
 
 /// Counts the note files that exist at once: one is made, then written into the backup and dropped.
@@ -61,7 +62,7 @@ class _Lib {
   final Database db;
   final NoteRepository repo;
   final _Counting files;
-  late final LibraryBackup backup = LibraryBackup(repo, files)..kdfIterations = 1000;
+  late final LibraryBackup backup = LibraryBackup(repo, files)..sealKdf = quickSealKdf;
 
   _Lib(this.dir, this.db, this.repo, this.files);
 
@@ -287,9 +288,10 @@ void main() {
     await refuses('flipped', flipped, BackupProblem.damaged);
     // junk after the end
     await refuses('trailing', [...raw, 1, 2, 3], BackupProblem.damaged);
-    // a header changed to ask for other rounds: the key is wrong
+    // a header changed to ask for other passes (3 instead of 1, a cost that is allowed): the key is wrong
     final header = Uint8List.fromList(raw);
-    header[12] ^= 1;
+    expect(header[10], 1);
+    header[10] = 3;
     await refuses('header', header, BackupProblem.wrongPassphrase);
   });
 
@@ -415,7 +417,7 @@ void main() {
   test('backups into a folder are named by the time, and only the last few are kept', () async {
     final a = await populated('a', locked: false);
     var t = DateTime(2026, 12, 1, 8);
-    final timed = LibraryBackup(a.repo, a.files, now: () => t)..kdfIterations = 1000;
+    final timed = LibraryBackup(a.repo, a.files, now: () => t)..sealKdf = quickSealKdf;
     final dir = '${root.path}/auto';
     await File('$dir/notes.txt').create(recursive: true);
     for (var i = 0; i < 4; i++) {

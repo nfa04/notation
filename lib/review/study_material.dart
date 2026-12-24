@@ -184,6 +184,11 @@ int _pagesMinutes(
   var sum = 0.0;
   for (var p = from; p <= to; p++) {
     final text = p < pageTexts.length ? pageTexts[p] : '';
+    if (text.trim().isEmpty) {
+      // (a scan, or a page that is a picture: nothing is known of it, so it counts as any page)
+      sum += perPage;
+      continue;
+    }
     sum += estimateSlideMinutes(
       classifySlide(text, page: p, totalPages: totalPages),
       basePerPage: perPage,
