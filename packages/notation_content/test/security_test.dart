@@ -386,6 +386,10 @@ void main() {
       expect(apply(const CollabOp(ElementKind.image, 'i2', Version(6, 'a'), data: {'bytes': 12345})), isFalse);
       expect(apply(const CollabOp(ElementKind.box, 'b1', Version(7, 'a'), data: {'text': 999, 'a': 123, 'ly': 456, 'gr': 789, 'ci': 101})), isTrue);
       expect(apply(const CollabOp(ElementKind.note, 'doc', Version(8, 'a'), data: {'text': 999})), isTrue);
+      Replica.applyNoteField(note, 'setup', {'layers': null});
+      expect(note.layers.isPlain, isTrue);
+      Replica.applyNoteField(note, 'setup', {'layers': 12345});
+      expect(note.layers.isPlain, isTrue);
       expect(
         apply(CollabOp(ElementKind.image, 'i3', const Version(9, 'a'), data: {
           'bytes': base64Encode([1, 2, 3]),
