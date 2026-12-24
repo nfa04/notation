@@ -770,7 +770,7 @@ Future<void> _start() async {
   final transcription = RecordingTranscription(
     audio: audio,
     transcriber: WhisperRecordingTranscriber(speech),
-    wanted: () async => aiSwitch.enabled && features.on(Feature.audio) && await repository.settings.get(transcribeRecordingsSetting) != '0',
+    wanted: () async => aiSwitch.enabled && features.on(Feature.audio) && await repository.settings.get(transcribeRecordingsSetting) == '1',
     busy: () => NoteInkReader.anyOpen || LectureRecorder.anyRecording || inkReading.running,
     activity: userActivity,
   );

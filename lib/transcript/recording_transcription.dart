@@ -11,7 +11,7 @@ import '../util/user_message.dart';
 import 'recording_transcriber.dart';
 import 'recording_transcript.dart';
 
-/// The setting that switches writing recordings down without being asked off (`0`); it is on otherwise.
+/// The setting that switches writing recordings down without being asked on (`1`); it is off otherwise, as a recording may hold what other people said.
 const transcribeRecordingsSetting = 'transcribe_recordings';
 
 enum TranscriptionPhase {

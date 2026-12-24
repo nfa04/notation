@@ -420,11 +420,11 @@ is under every service's limit for one request (Dropbox 150 MB, S3 5 GB, a proxy
 OneDrive 4 MB for a simple upload, which is why a piece goes up there in a session of fragments). (`lib/devicesync/audio_sync.dart`, tombstones of kind `audio`, tests in
 `test/devicesync/audio_sync_test.dart`.)
 
-**Transcripts.** A recording made with *Record while writing* (lines or none) is written down by itself with Whisper when a speech model is installed, under
+**Transcripts.** A recording made with *Record while writing* (lines or none) is written down by itself with Whisper, where that is switched on in the settings (it is off at first) and a speech model is installed, under
 the rule of the background reading of handwriting: the app is left alone for two minutes, no note is open, nothing is being recorded, and a phone or a tablet
 is charging (a laptop on its battery writes nothing down, a browser never does it by itself). One recording at a time, the newest first; it gives way at once
 and goes on later from the piece it got to (another model begins again). No model is downloaded for it. The switch *Transcribe recordings by itself* in the
-speech settings turns it off. A recording has *Transcribe now* (at once, whatever the rule says, also for other recordings) and its menu *Transcribe
+speech settings turns it on and off. A recording has *Transcribe now* (at once, whatever the rule says, also for other recordings) and its menu *Transcribe
 again*, and it shows where it stands (waiting, a percentage with a *Stop*, failed with the reason). *Stop* holds until the app starts again or
 *Transcribe now*; a failure is not tried again by itself in the same run.
 
