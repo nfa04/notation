@@ -733,7 +733,8 @@ class NoteKnowledge {
       abs[i] = a;
       rank[i] = recent ? a : fusedBy[i] / rrfMax + 0.3 * h.titleOv + (citing.containsKey(e.noteId) ? 0.5 : 0);
       if (a > (noteAbs[e.noteId] ?? 0)) noteAbs[e.noteId] = a;
-      if (a > 0) (noteRank[e.noteId] ??= []).add(rank[i]);
+      // (a note that cites what is asked about counts as such also before the sentence model has read it, with no word in common)
+      if (a > 0 || citing.containsKey(e.noteId)) (noteRank[e.noteId] ??= []).add(rank[i]);
     }
 
     final now = DateTime.now();
@@ -745,7 +746,7 @@ class NoteKnowledge {
       var order = (ranks.toList()..sort((a, b) => b.compareTo(a))).take(2).fold<double>(0, (s, x) => s + x) + 0.3 * h.titleOv;
       if (citing.containsKey(id)) {
         score += 1.0; // it cites what the question is about
-        order += 1.0;
+        order += 2.0; // (more than a rare word does)
       }
       // (a note that has the one telling word, or whose names are all the question has, is not outdone by several half matches in others)
       if (exactNotes.contains(id) || h.titleOv > 0.99) order += 1.0;

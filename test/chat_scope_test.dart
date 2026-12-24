@@ -86,7 +86,8 @@ void main() {
   test('the best passage is given when there is no room for all, and only what is given is a source', () async {
     final long = await repo.createNote(title: 'Thermodynamics');
     final n = (await repo.loadNote(long))!;
-    String filler(int i) => 'Entropy remark number $i. ${List.filled(60, 'steam$i boiler$i').join(' ')}';
+    // (words of its own for each, or they are near-copies of each other)
+    String filler(int i) => 'Entropy remark number $i. ${List.filled(60, 'steam${'abcdefghij'[i]} boiler${'abcdefghij'[i]}').join(' ')}';
     n.textBoxes[0] = [
       for (var i = 0; i < 6; i++) TextBoxWidgetModel(id: 'f$i', position: Offset(10, 10.0 + i * 100), initialText: filler(i).substring(0, 690)),
       TextBoxWidgetModel(id: 'best', position: const Offset(10, 900), initialText: 'Entropy of an isolated system never decreases: the second law. ${filler(9).substring(0, 600)}'),
