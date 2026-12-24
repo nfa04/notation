@@ -209,7 +209,7 @@ void main() {
 
   group('shared keys', () {
     test('the written document and a text box get their formatting keys from one map', () {
-      final doc = File('lib/screens/document_sheet.dart').readAsStringSync();
+      final doc = File('lib/widgets/document_sheet.dart').readAsStringSync();
       final box = File('lib/screens/editor_text_boxes.dart').readAsStringSync();
       expect(doc, contains('writingShortcuts('));
       expect(box, contains('writingShortcuts('));
