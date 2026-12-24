@@ -6,6 +6,7 @@ import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/chat_scope.dart';
+import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/note_ai.dart';
 import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/automations/note_sorter.dart';
@@ -80,6 +81,73 @@ void main() {
     expect(_sent(model.prompts.last), isNot(contains('prison')));
     // (the first answer drew on a note that is no source now)
     expect(_sent(model.prompts.last), isNot(contains('SECRETANSWER')));
+  });
+
+  test('the best passage is given when there is no room for all, and only what is given is a source', () async {
+    final long = await repo.createNote(title: 'Thermodynamics');
+    final n = (await repo.loadNote(long))!;
+    String filler(int i) => 'Entropy remark number $i. ${List.filled(60, 'steam$i boiler$i').join(' ')}';
+    n.textBoxes[0] = [
+      for (var i = 0; i < 6; i++) TextBoxWidgetModel(id: 'f$i', position: Offset(10, 10.0 + i * 100), initialText: filler(i).substring(0, 690)),
+      TextBoxWidgetModel(id: 'best', position: const Offset(10, 900), initialText: 'Entropy of an isolated system never decreases: the second law. ${filler(9).substring(0, 600)}'),
+    ];
+    await repo.saveNote(n);
+    final found = await knowledge.retrieve('entropy isolated system decreases law', notes: 1);
+    expect(found.render(1500), contains('never decreases'));
+    final given = found.fitting(1500);
+    expect(given.passages.length, lessThan(found.passages.length));
+    expect(given.render(1500), found.render(1500));
+
+    final model = FakeModel('ok');
+    final c = chat(model);
+    addTearDown(c.dispose);
+    await c.ask('Does the entropy of an isolated system decrease?');
+    final answer = c.messages.last;
+    for (final k in answer.known) {
+      expect(model.prompts.last.user, contains('[${k.mark}]'));
+    }
+    expect({for (final s in answer.sources) s.noteId}, {for (final k in answer.known) k.noteId});
+  });
+
+  test('two notes of the same title have a mark each, and a citation opens the right one', () async {
+    final ids = <String, String>{};
+    for (final (word, place) in [('osmosis', null), ('diffusion', folder)]) {
+      final id = ids[word] = await repo.createNote();
+      final n = (await repo.loadNote(id))!;
+      n.textBoxes[0] = [TextBoxWidgetModel(id: word, position: const Offset(10, 10), initialText: 'The membrane lets $word happen.')];
+      await repo.saveNote(n);
+      await repo.moveNote(id, place);
+    }
+    final model = FakeModel();
+    model.respond = (p) {
+      final mark = RegExp(r'\[([^\]]+)\]\nThe membrane lets diffusion').firstMatch(p.user)?[1];
+      return mark == null ? 'nothing' : 'The membrane lets diffusion happen [$mark].';
+    };
+    final c = chat(model);
+    addTearDown(c.dispose);
+    await c.ask('What does the membrane let happen?');
+    final answer = c.messages.last;
+    expect({for (final k in answer.known) if (ids.containsValue(k.noteId)) k.mark}, hasLength(2));
+    expect(answer.check!.sources.single.mark.noteId, ids['diffusion']);
+  });
+
+  test('with other sources next to the open note, the page the person is on and what they selected are given', () async {
+    final model = FakeModel('ok');
+    final c = AssistantChat(
+      ai: AiService(providers: [model]),
+      index: () async => DocumentIndex(const [DocChunk('Page 1', 0, 'First page.'), DocChunk('Page 2', 1, 'Zirconium is on this one.')]),
+      whereAmI: () => const NoteContext(title: 'Biology', page: 1, pageCount: 2, selected: 'the chosen words'),
+      scoping: ScopeSource(repo, knowledge, ScopeItem(ScopeKind.here, id: biology)),
+    );
+    addTearDown(c.dispose);
+    c.scope = ChatScope([ScopeItem(ScopeKind.here, id: biology), ScopeItem(ScopeKind.note, id: law, title: 'Contract law')]);
+    await c.ask('What does this page say?');
+    expect(_sent(model.prompts.last), allOf(contains('Zirconium'), contains('the chosen words'), contains('page 2')));
+    expect(c.messages.last.known.first.page, 1);
+    // (the open note is no source any more: nothing of it is sent)
+    c.scope = ChatScope([ScopeItem(ScopeKind.here, id: biology, on: false), ScopeItem(ScopeKind.note, id: law, title: 'Contract law')]);
+    await c.ask('What does this page say?');
+    expect(model.prompts.last.user, isNot(anyOf(contains('Zirconium'), contains('the chosen words'))));
   });
 
   test('a locked note never contributes', () async {

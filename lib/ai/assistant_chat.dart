@@ -315,6 +315,23 @@ class AssistantChat extends ChangeNotifier {
   /// The notes the question being answered may draw on; null: the sources are not limited.
   Set<String>? _within;
 
+  /// What the notes are called in the marks of this conversation, by their ids: the title, and for a second note of the same title (as a
+  /// citation reads it) its folder or a letter with it, so that a mark names one note.
+  final _names = <String, String>{};
+
+  String _nameOf(String id, String title, String folder) {
+    if (title.trim().isEmpty) title = tr('Untitled');
+    final had = _names[id];
+    if (had != null && had.startsWith(title)) return had;
+    final taken = {for (final e in _names.entries) if (e.key != id) normalMark(e.value)};
+    var name = title;
+    if (taken.contains(normalMark(name)) && folder.trim().isNotEmpty) name = '$title (${folder.trim()})';
+    for (var c = 0; taken.contains(normalMark(name)); c++) {
+      name = '$title (${c < 25 ? String.fromCharCode(66 + c) : 'N$c'})';
+    }
+    return _names[id] = name;
+  }
+
   /// The notes the tools gave the text of in the question being answered.
   final _gave = <String>{};
 
@@ -444,6 +461,7 @@ class AssistantChat extends ChangeNotifier {
       ..clear()
       ..addAll(granted);
     messages.clear();
+    _names.clear();
     saveChat?.call(ScopeSource.encode(_scope, scoping?.initial, const []));
     notifyListeners();
   }
@@ -778,6 +796,7 @@ class AssistantChat extends ChangeNotifier {
     reader?.notesKnowledge = reading;
     reader?.notesScope = scoping == null || _scope!.onlyHere ? null : _within;
     reader?.onNotesSeen = (hits) => _seen(answer, hits);
+    reader?.nameOfNote = _nameOf;
     // (also with the open note as the only source, when the tools reach other notes)
     final asked = api is NotesReadApi ? api : null;
     asked?.onNoteGiven = _gave.add;
@@ -790,6 +809,7 @@ class AssistantChat extends ChangeNotifier {
       asked?.onNoteGiven = null;
       reader?.notesKnowledge = null;
       reader?.onNotesSeen = null;
+      reader?.nameOfNote = null;
       reader?.notesScope = null;
     }
   }
@@ -802,13 +822,14 @@ class AssistantChat extends ChangeNotifier {
   void _seen(ChatMessage answer, List<NoteHit> hits) {
     final given = StringBuffer(answer.given);
     for (final h in hits) {
-      final mark = '${h.title} - ${h.label}';
+      final title = _names[h.noteId] ?? h.title;
+      final mark = '$title - ${h.label}';
       if (!answer.known.any((k) => k.mark == mark)) {
         final said = h.label.startsWith(spokenMark) ? _reading?.momentOf(h.noteId, h.label) : null;
-        answer.known = [...answer.known, KnownMark(mark, title: h.title, page: h.page, noteId: h.noteId, audioId: said?.audioId ?? '', at: said?.at)];
+        answer.known = [...answer.known, KnownMark(mark, title: title, page: h.page, noteId: h.noteId, audioId: said?.audioId ?? '', at: said?.at)];
         given.write('\n\n[$mark]\n${h.text}');
       }
-      if (!answer.sources.any((o) => o.noteId == h.noteId && o.page == h.page)) answer.sources = [...answer.sources, ChatSource(h.noteId, h.title, h.page)];
+      if (!answer.sources.any((o) => o.noteId == h.noteId && o.page == h.page)) answer.sources = [...answer.sources, ChatSource(h.noteId, title, h.page)];
     }
     answer.given = given.toString();
   }
@@ -1112,24 +1133,32 @@ class AssistantChat extends ChangeNotifier {
   /// passages, marked with their notes, after the date of today. [answer] gets the notes they come from.
   Future<String> _readNotes(NoteKnowledge knowledge, String q, String previous, int budget, ChatMessage answer) async {
     final need = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
-    final Retrieval found;
+    var found = const Retrieval([], []);
+    // (the notes together with the open one: where the person is in it counts as in a question about it alone)
+    final here = await _here(q);
+    final room = math.max(800, budget - _mention.length - here.about.length);
     if (need == RetrievalNeed.none) {
       // (a greeting, or work on the answer just given: the notes are not read, and the answer is not offered as coming from them)
-      found = const Retrieval([], []);
     } else {
       final query = rewriteQuery(q, previous);
       final lastAnswer = messages.length >= 3 ? messages[messages.length - 3] : null;
       final prefer = {if (lastAnswer != null && !lastAnswer.fromUser) for (final s in lastAnswer.sources) s.noteId};
       // (what the notes need to give follows the question: a few passages for a narrow one, many for a broad one, and only as many
       // as the model has room for; what does not fit the question is left out, not used to fill the room)
-      final room = ((budget - _mention.length) ~/ 800).clamp(8, 40);
+      final many = (room ~/ 800).clamp(8, 40);
       final broad = need == RetrievalNeed.broad;
       found = await knowledge.retrieve(query,
-          notes: broad ? (room ~/ 3).clamp(4, 12) : 4, passages: broad ? room : 8, relevant: true, prefer: {...prefer, ?scoping?.here}, only: scoping == null ? null : _within, status: (s) {
+          notes: broad ? (many ~/ 3).clamp(4, 12) : 4, passages: broad ? many : 8, relevant: true, prefer: {...prefer, ?scoping?.here}, only: scoping == null ? null : _within, status: (s) {
         status = s;
         notifyListeners();
       });
     }
+    if (here.page.isNotEmpty) {
+      bool given(Passage p) => p.at == null && here.page.any((h) => h.noteId == p.noteId && h.page == p.page);
+      found = Retrieval(found.notes, [...here.page, for (final p in found.passages) if (!given(p)) p], byWords: found.byWords);
+    }
+    // (only what there is room for, and from here on nothing else: what is not given is no source)
+    found = Retrieval(found.notes, [for (final p in found.passages) p.named(_nameOf(p.noteId, p.title, p.folder))], byWords: found.byWords).fitting(room);
     answer.byWords = found.byWords;
     answer.sources = [
       for (final p in found.passages) ChatSource(p.noteId, p.title, p.page),
@@ -1140,11 +1169,33 @@ class AssistantChat extends ChangeNotifier {
       for (final p in found.passages)
         if (seenMarks.add('${p.noteId}|${p.label}')) KnownMark('${p.title} - ${p.label}', title: p.title, page: p.page, noteId: p.noteId, audioId: p.audioId, at: p.at),
     ];
-    final ids = {for (final p in found.passages) p.title: p.noteId};
+    final ids = {for (final p in found.passages) p.title: p.noteId}; // (the names are one note's each)
     final notes = ids.isEmpty ? '' : '\n\nThe notes, with their ids: ${ids.entries.map((e) => '"${e.key}" (id ${e.value})').join('; ')}.';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
     final heard = found.passages.any((p) => p.at != null) ? '\n\nPassages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its whole mark.' : '';
-    return answer.given = '${_today()}$notes$mention$heard\n\n${need == RetrievalNeed.none ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render((budget - _mention.length).clamp(800, 1 << 30))}';
+    return answer.given = '${_today()}$notes$mention$heard${here.about}\n\n${need == RetrievalNeed.none && found.passages.isEmpty ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render(room)}';
+  }
+
+  /// Where the person is in the open note, when that note is one of the sources next to others: what is told of it, and for a question
+  /// about "this page" the text of that page.
+  Future<({String about, List<Passage> page})> _here(String question) async {
+    final where = whereAmI?.call(), id = scoping?.here;
+    if (where == null || id == null || !(_within?.contains(id) ?? false)) return (about: '', page: const <Passage>[]);
+    final name = _nameOf(id, where.title.trim(), '');
+    final selected = where.selected?.trim() ?? '';
+    final at = where.page;
+    final about = [
+      'The user has the note "$name" open${at == null ? '' : ' and is looking at page ${at + 1}'}.',
+      if (selected.isNotEmpty) 'Selected by the user:\n${selected.length > 3000 ? '${selected.substring(0, 3000)}...' : selected}',
+    ].join('\n\n');
+    final doc = at != null && asksAboutThisPage(question) ? await index?.call() : null;
+    return (
+      about: '\n\n$about',
+      page: [
+        for (final (i, c) in (doc?.chunks ?? const <DocChunk>[]).indexed)
+          if (c.page == at && c.at == null && c.page != null) Passage(id, where.title.trim(), c.where, c.page, c.text, 1, rank: 1000.0 - i),
+      ],
+    );
   }
 
   Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {List<AiImage> attachedImages = const []}) async {

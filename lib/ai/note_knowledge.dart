@@ -48,7 +48,22 @@ class Passage {
   final String audioId;
   final int? at;
 
-  const Passage(this.noteId, this.title, this.label, this.page, this.text, this.score, {this.edited, this.audioId = '', this.at});
+  /// How it ranks among the others found: which of them are given when there is no room for all.
+  final double rank;
+
+  /// The folder of the note ('' for none): what tells two notes of the same title apart.
+  final String folder;
+
+  const Passage(this.noteId, this.title, this.label, this.page, this.text, this.score, {this.edited, this.audioId = '', this.at, this.rank = 0, this.folder = ''});
+
+  /// What it is marked with for the assistant, in brackets.
+  String get mark {
+    final e = edited;
+    return e == null ? '[$title - $label]' : '[$title - $label - changed ${e.year}-${e.month.toString().padLeft(2, '0')}-${e.day.toString().padLeft(2, '0')}]';
+  }
+
+  /// The same passage of a note called [name].
+  Passage named(String name) => name == title ? this : Passage(noteId, name, label, page, text, score, edited: edited, audioId: audioId, at: at, rank: rank, folder: folder);
 }
 
 final _recent = RegExp(
@@ -71,26 +86,37 @@ class Retrieval {
 
   const Retrieval(this.notes, this.passages, {this.byWords = 0});
 
+  /// The same with only the passages that fit [budget] characters, the ones that fit the question best first in line, kept in their order.
+  /// What a model is given and what is named as its sources both come from this.
+  Retrieval fitting(int budget) {
+    final order = [for (var i = 0; i < passages.length; i++) i]..sort((a, b) => passages[b].rank != passages[a].rank ? passages[b].rank.compareTo(passages[a].rank) : a.compareTo(b));
+    final keep = <int>{};
+    final marks = <String>{};
+    var used = 0;
+    for (final i in order) {
+      final p = passages[i];
+      final cost = p.text.length + 1 + (marks.contains(p.mark) ? 0 : p.mark.length + 3);
+      if (used + cost > budget && keep.isNotEmpty) continue;
+      keep.add(i);
+      marks.add(p.mark);
+      used += cost;
+    }
+    return Retrieval(notes, [for (var i = 0; i < passages.length; i++) if (keep.contains(i)) passages[i]], byWords: byWords);
+  }
+
   /// The passages as the assistant reads them, each marked with its note and page, as much as fits in [budget] characters.
   String render(int budget) {
     final out = StringBuffer();
     String? last;
-    for (final p in passages) {
-      final edited = p.edited;
-    final mark = edited == null
-        ? '[${p.title} - ${p.label}]'
-        : '[${p.title} - ${p.label} - changed ${edited.year}-${edited.month.toString().padLeft(2, '0')}-${edited.day.toString().padLeft(2, '0')}]';
-      final piece = StringBuffer();
-      if (mark != last) {
-        if (out.isNotEmpty) piece.write('\n\n');
-        piece.write('$mark\n');
-        last = mark;
+    for (final p in fitting(budget).passages) {
+      if (p.mark != last) {
+        if (out.isNotEmpty) out.write('\n\n');
+        out.write('${p.mark}\n');
+        last = p.mark;
       } else {
-        piece.write('\n');
+        out.write('\n');
       }
-      piece.write(p.text);
-      if (out.length + piece.length > budget && out.isNotEmpty) break;
-      out.write(piece);
+      out.write(p.text);
     }
     return out.toString();
   }
@@ -687,13 +713,15 @@ class NoteKnowledge {
     final chosenIds = {for (final c in chosen) c.note.id};
     // (the background reads first what questions are about: the notes found, or all of the sources the person chose)
     _wanted.addAll(only == null ? chosenIds.where(unread.contains) : unread);
+    final folderNames = {for (final f in await _notes.listFolders()) f.id: f.name};
+    final folderOf = {for (final c in chosen) c.note.id: folderNames[c.note.folderId] ?? ''};
     final cites = <_Hit>[];
     for (final c in chosen) {
       final cs = citing[c.note.id];
       if (cs != null && style != null) {
         // what the note cites is not always in its words (a key, a list at the end): it is told to the assistant as a passage
         final entries = [for (final s in cs) style.entry(s).replaceAll('*', '')];
-        cites.add(_Hit(null, Passage(c.note.id, c.note.title.isEmpty ? tr('Untitled') : c.note.title, tr('Citations'), null, '${tr('This note cites')}: ${entries.join(' | ')}', 3), 0));
+        cites.add(_Hit(null, Passage(c.note.id, c.note.title.isEmpty ? tr('Untitled') : c.note.title, tr('Citations'), null, '${tr('This note cites')}: ${entries.join(' | ')}', 3, rank: 3, folder: folderOf[c.note.id]!), 0));
       }
     }
     final titleOf = {for (final c in chosen) c.note.id: c.note.title.isEmpty ? tr('Untitled') : c.note.title};
@@ -702,7 +730,7 @@ class NoteKnowledge {
     for (var i = 0; i < all.length; i++) {
       final e = all[i];
       if (!chosenIds.contains(e.noteId) || abs[i] <= 0) continue;
-      hits.add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null, audioId: e.audioId, at: e.at), rank[i]));
+      hits.add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null, audioId: e.audioId, at: e.at, rank: rank[i], folder: folderOf[e.noteId]!), rank[i]));
     }
     if (relevant && !recent) {
       final top = hits.fold<double>(0, (m, h) => math.max(m, h.passage.score));
@@ -737,7 +765,7 @@ class NoteKnowledge {
         final x = entries[j];
         if ([...picked, ...around].any((p) => p.entry!.noteId == x.noteId && p.entry!.idx == x.idx)) continue;
         perNote[x.noteId] = (perNote[x.noteId] ?? 0) + 1;
-        around.add(_Hit(x, Passage(x.noteId, h.passage.title, x.label, x.page, x.text, h.passage.score * 0.5, edited: h.passage.edited, audioId: x.audioId, at: x.at), h.rank * 0.5));
+        around.add(_Hit(x, Passage(x.noteId, h.passage.title, x.label, x.page, x.text, h.passage.score * 0.5, edited: h.passage.edited, audioId: x.audioId, at: x.at, rank: h.rank * 0.5, folder: h.passage.folder), h.rank * 0.5));
       }
     }
     final best = [...cites, ...picked, ...around];

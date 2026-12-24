@@ -325,7 +325,7 @@ final agentTools = <AgentTool>[
       // (each passage under its mark, as the answer is to cite it)
       // (a search by the words alone has no pages: the notes, as it always gave them)
       if (found.first['label'] == null) return found.map((n) => '- id ${n['id']}: "${n['title']}" ... ${n['snippet']}').join('\n');
-      return found.map((n) => '[${n['title']} - ${n['label']}]\n${n['snippet']}\n(note id ${n['id']}, score ${n['score']})').join('\n\n');
+      return found.map((n) => '[${n['name'] ?? n['title']} - ${n['label']}]\n${n['snippet']}\n(note id ${n['id']}, score ${n['score']})').join('\n\n');
     },
   ),
   AgentTool(
@@ -338,7 +338,7 @@ final agentTools = <AgentTool>[
     run: (api, args) async {
       final note = await api.readNote(_text(args, 'id', max: 200, lone: true), page: _int(args, 'page'));
       final pages = note['pages'];
-      return 'Title: ${note['title']}${pages is int && pages > 0 ? ' (${pages == 1 ? '1 page' : '$pages pages'})' : ''}\n\n${note['text']}';
+      return 'Title: ${note['name'] ?? note['title']}${pages is int && pages > 0 ? ' (${pages == 1 ? '1 page' : '$pages pages'})' : ''}\n\n${note['text']}';
     },
   ),
   AgentTool(

@@ -129,6 +129,9 @@ final _whole = RegExp(
     caseSensitive: false,
     unicode: true);
 
+/// Whether [question] is about the page the person is on ("what does this page say?").
+bool asksAboutThisPage(String question) => _thisPage.hasMatch(question);
+
 /// Whether [question] is about the whole document, about pages it names (or "this page", which is [currentPage]), or about
 /// something in particular. Page numbers count from 1 in the question; pages past [pageCount] are left out.
 QuestionFocus focusOf(String question, {int? currentPage, int? pageCount}) {

@@ -153,6 +153,9 @@ class AnswerCheck {
   bool get hasProblems => unknown.isNotEmpty || sources.any((s) => !s.supported);
 }
 
+/// What two marks (or titles) are compared by: the same for both means that a citation cannot tell them apart.
+String normalMark(String s) => _norm(s);
+
 String _norm(String s) {
   var t = s.toLowerCase().replaceAll(RegExp(r'\s*-\s*changed\s+\d{4}-\d\d-\d\d'), '');
   t = t.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
@@ -203,7 +206,10 @@ List<KnownMark> _resolve(String text, List<KnownMark> known) {
   }
   // the title and a page, written another way: "Biology 101, p. 3"
   final pages = {for (final m in RegExp(r'\d+').allMatches(text)) int.parse(m[0]!) - 1};
-  final titled = known.where((k) => k.title.isNotEmpty && c.contains(_norm(k.title))).toList();
+  final named = known.where((k) => _norm(k.title).isNotEmpty && c.contains(_norm(k.title))).toList();
+  // (of "Biology" and "Biology 101" it is the longer one that is meant)
+  final titles = {for (final k in named) _norm(k.title)};
+  final titled = [for (final k in named) if (!titles.any((t) => t.length > _norm(k.title).length && t.contains(_norm(k.title)))) k];
   if (titled.isNotEmpty) {
     final hit = titled.where((k) => k.page != null && pages.contains(k.page)).toList();
     if (hit.isNotEmpty) return hit;
