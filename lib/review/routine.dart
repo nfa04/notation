@@ -16,6 +16,9 @@ enum StepKind {
   /// The pages of the parts.
   slides,
 
+  /// Walk through the pages with the AI coach.
+  coach,
+
   /// The flashcards that are due.
   cards,
 
@@ -106,7 +109,7 @@ class Routine {
 
   const Routine({required this.id, this.name = '', required this.steps, this.byPart = false});
 
-  static const guided = 'routine:guided', quick = 'routine:quick', drill = 'routine:drill';
+  static const guided = 'routine:guided', quick = 'routine:quick', drill = 'routine:drill', coached = 'routine:coached';
 
   bool get builtIn => builtInOf(id) != null;
 
@@ -116,6 +119,7 @@ class Routine {
       guided => tr('Guided'),
       quick => tr('Quick review'),
       drill => tr('Exam drill'),
+      coached => tr('Coach & recall'),
       _ => tr('Routine'),
     };
   }
@@ -128,6 +132,7 @@ class Routine {
         Routine(id: guided, steps: [RoutineStep(StepKind.slides), RoutineStep(StepKind.overview), RoutineStep(StepKind.cards), RoutineStep(StepKind.quiz)]),
         Routine(id: quick, steps: [RoutineStep(StepKind.cards), RoutineStep(StepKind.mistakes), RoutineStep(StepKind.quiz, count: 5)]),
         Routine(id: drill, steps: [RoutineStep(StepKind.quiz, count: 15), RoutineStep(StepKind.mistakes), RoutineStep(StepKind.cards)]),
+        Routine(id: coached, steps: [RoutineStep(StepKind.coach), RoutineStep(StepKind.cards), RoutineStep(StepKind.quiz)]),
       ];
 
   static Routine? builtInOf(String id) => builtIns.where((r) => r.id == id).firstOrNull;

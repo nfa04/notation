@@ -138,7 +138,7 @@ class AiService extends ChangeNotifier {
     void Function(String partial)? onPartial,
     void Function(String progress)? onProgress,
     AiCancel? cancel,
-    int maxTokens = 400,
+    int maxTokens = 800,
   }) async {
     final p = provider;
     if (p == null) throw StateError(tr('No AI provider is set up.'));
@@ -148,7 +148,7 @@ class AiService extends ChangeNotifier {
       t = await condense(splitParts(text, budget), budget: budget, onProgress: onProgress, cancel: cancel);
       onProgress?.call(tr('Writing the summary...'));
     }
-    return _shrinking(t, '', (t, _) => _whole(p, _summary.promptFor(t), maxTokens, onPartial, cancel));
+    return _shrinking(t, '', (t, _) => completeWhole(p, _summary.promptFor(t), maxTokens: _enough(maxTokens), onPartial: onPartial, cancel: cancel));
   }
 
   /// The most parts a text that does not fit one call is read in (a longer one is read as an even spread of its parts).
@@ -202,7 +202,7 @@ class AiService extends ChangeNotifier {
           system: AiTexts.condense.fill(),
           user: '${AiTexts.condensePart.fill({'i': '${i + 1}', 'n': '${current.length}', 'words': '$words'})}\n\nPart ${i + 1}:\n${current[i]}',
         );
-        final note = (await _whole(p, prompt, words * 2 + 100, null, stop)).trim();
+        final note = (await completeWhole(p, prompt, maxTokens: words * 2 + 150, cancel: stop)).trim();
         if (stop.cancelled) throw StateError(tr('(stopped)'));
         if (note.isNotEmpty) notes.add(note);
       }
@@ -213,14 +213,22 @@ class AiService extends ChangeNotifier {
 
   /// The answer to [prompt] that does not stop in the middle: one that ran into its limit is asked for again with room for twice as
   /// much, and if that still runs into it, what is half written at its end is left out (as for the note's own summaries).
-  static Future<String> _whole(TextModelProvider p, AiPrompt prompt, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
-    final stop = cancel ?? AiCancel();
-    stop.cutOff = false;
+  static Future<String> completeWhole(
+    TextModelProvider p,
+    AiPrompt prompt, {
+    required int maxTokens,
+    void Function(String partial)? onPartial,
+    AiCancel? cancel,
+  }) async {
+    final stop = AiCancel(cancel);
     var text = await p.complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: stop);
     if (stop.cutOff && !stop.cancelled) {
       stop.cutOff = false;
       text = await p.complete(prompt, maxTokens: maxTokens * 2, onPartial: onPartial, cancel: stop);
-      if (stop.cutOff && !stop.cancelled) text = NoteAi.withoutLastPiece(text);
+      if (stop.cutOff && !stop.cancelled) {
+        text = NoteAi.withoutLastPiece(text);
+        onPartial?.call(text);
+      }
     }
     return text;
   }
@@ -235,7 +243,16 @@ class AiService extends ChangeNotifier {
 
   /// How long an answer of the assistant may be (tokens): a service in the cloud writes a summary of a long note whole, a model on the
   /// device is slow and gets less room.
-  int get answerTokens => contextChars >= 20000 ? 1500 : 700;
+  int get answerTokens {
+    final p = provider;
+    final room = p is ContextSized ? (p as ContextSized).contextChars : 6000;
+    return room >= 20000 ? 4096 : 1200;
+  }
+
+  int _enough(int base) {
+    final p = provider;
+    return p is ContextSized && (p as ContextSized).contextChars >= 20000 ? math.max(base, 1200) : base;
+  }
 
   /// The prompt of [converse].
   AiPrompt conversePrompt(String excerpts, String question, {List<AiTurn> history = const [], List<AiImage> images = const []}) =>
@@ -253,11 +270,12 @@ class AiService extends ChangeNotifier {
     List<AiTurn> history = const [],
     void Function(String partial)? onPartial,
     AiCancel? cancel,
-    int maxTokens = 400,
+    int maxTokens = 800,
   }) =>
-      _need().complete(
+      completeWhole(
+        _need(),
         conversePrompt(excerpts, question, history: history),
-        maxTokens: maxTokens,
+        maxTokens: _enough(maxTokens),
         onPartial: onPartial,
         cancel: cancel,
       );
@@ -269,11 +287,12 @@ class AiService extends ChangeNotifier {
     List<AiTurn> history = const [],
     void Function(String partial)? onPartial,
     AiCancel? cancel,
-    int maxTokens = 450,
+    int maxTokens = 900,
   }) =>
-      _need().complete(
+      completeWhole(
+        _need(),
         converseNotesPrompt(passages, question, history: history),
-        maxTokens: maxTokens,
+        maxTokens: _enough(maxTokens),
         onPartial: onPartial,
         cancel: cancel,
       );
@@ -291,7 +310,7 @@ class AiService extends ChangeNotifier {
     final p = _need();
     final budget = contextChars;
     if (passages.length <= budget || budget < 600) {
-      return p.complete(flashcardPrompt(passages, count), maxTokens: 120 * count + 150, onPartial: onPartial, cancel: cancel);
+      return completeWhole(p, flashcardPrompt(passages, count), maxTokens: 160 * count + 250, onPartial: onPartial, cancel: cancel);
     }
     final stop = cancel ?? AiCancel();
     final parts = splitParts(passages, budget);
@@ -300,7 +319,7 @@ class AiService extends ChangeNotifier {
     for (var i = 0; i < parts.length; i++) {
       if (stop.cancelled) break;
       onProgress?.call(tr('Reading part {i} of {n}...', {'i': '${i + 1}', 'n': '${parts.length}'}));
-      final answer = await p.complete(flashcardPrompt(parts[i], each), maxTokens: 120 * each + 150, cancel: stop);
+      final answer = await completeWhole(p, flashcardPrompt(parts[i], each), maxTokens: 160 * each + 250, cancel: stop);
       lists.add([for (final b in answer.split(RegExp(r'\n\s*\n(?=\s*(?:[-*]\s*)?(?:\d+[.)]\s*)?(?:Q|Question|Front|Frage|Vorderseite)\b)', caseSensitive: false))) if (b.trim().isNotEmpty) b.trim()]);
     }
     final out = <String>[];
@@ -320,7 +339,7 @@ class AiService extends ChangeNotifier {
     int maxTokens = 600,
     String context = '',
   }) =>
-      _shrinking(text, context, (t, c) => _whole(_need(), template(AiTask.explain).promptFor(t, context: c), maxTokens, onPartial, cancel));
+      _shrinking(text, context, (t, c) => completeWhole(_need(), template(AiTask.explain).promptFor(t, context: c), maxTokens: _enough(maxTokens), onPartial: onPartial, cancel: cancel));
 
   /// The answer to [question] about [text].
   Future<String> ask(
@@ -331,7 +350,7 @@ class AiService extends ChangeNotifier {
     int maxTokens = 600,
     String context = '',
   }) =>
-      _shrinking(text, context, (t, c) => _whole(_need(), template(AiTask.ask).promptFor(t, question: question, context: c), maxTokens, onPartial, cancel));
+      _shrinking(text, context, (t, c) => completeWhole(_need(), template(AiTask.ask).promptFor(t, question: question, context: c), maxTokens: _enough(maxTokens), onPartial: onPartial, cancel: cancel));
 
   /// The answer to a prompt that is not one of the usual tasks (what the extension maker asks for). [whole] false: the answer as the
   /// model gave it, cut off or not (for callers that look at [AiCancel.cutOff] themselves, such as the chat's "Continue", or need
@@ -343,7 +362,7 @@ class AiService extends ChangeNotifier {
     int maxTokens = 1800,
     bool whole = true,
   }) =>
-      whole ? _whole(_need(), prompt, maxTokens, onPartial, cancel) : _need().complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+      whole ? completeWhole(_need(), prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel) : _need().complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
 
   /// Whether the model can be given tools with the request (and so does not have to write its calls as text).
   bool get canCallTools => provider is ToolCalling;

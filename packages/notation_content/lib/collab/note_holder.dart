@@ -59,8 +59,8 @@ class NoteHolder {
       return;
     }
     _sendAllLater = false;
-    replica.localChanges(note); // (what is in the note counts as known from now on)
-    final ops = replica.state(note, includeDeleted: true);
+    replica.localChanges(note, readImage: hub.imageReader); // (what is in the note counts as known from now on)
+    final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
     if (ops.isEmpty) return;
     final json = [for (final o in ops) o.toJson()];
     if (hub.isBlind) {
@@ -83,7 +83,7 @@ class NoteHolder {
       // The note on the screen was made from the welcome; changes that came in since were applied to the
       // headless copy. Bring the screen up to date with all of it, then carry on with the screen as the note.
       final old = replica;
-      final catchUp = old.state(held, includeDeleted: true);
+      final catchUp = old.state(held, readImage: hub.imageReader, includeDeleted: true);
       replica = Replica(site, clock: old.clock, collectAfter: hub.timings.collectTextsAfter)
         ..holdBack.addAll(old.holdBack)
         ..wholeTexts = old.wholeTexts
@@ -97,7 +97,7 @@ class NoteHolder {
       });
     }
     // anything else the screen has counts as known (and goes out at the next change)
-    replica.localChanges(binding.note());
+    replica.localChanges(binding.note(), readImage: hub.imageReader);
     if (_sendAllLater) sendAll();
     hub.changed();
     if (_readings.isNotEmpty) {
@@ -155,7 +155,9 @@ class NoteHolder {
   }
 
   void takeRemote(Map<String, Object?> m) {
-    final ops = [for (final j in (m['ops'] as List? ?? const [])) ?CollabOp.fromJson(j)];
+    final rawOps = m['ops'];
+    if (rawOps is! List) return;
+    final ops = [for (final j in rawOps) ?CollabOp.fromJson(j)];
     if (ops.isEmpty) return;
     for (final o in ops) {
       if (o.kind == ElementKind.stroke) hub.lanes.wet.finished(o.id); // the finished line takes the place of the one that was growing
@@ -197,7 +199,7 @@ class NoteHolder {
             saveImage: hub.headlessImageSaver ?? (id, bytes, ext) => throw StateError('no place for pictures'),
             onNoteField: (f, d) => Replica.applyNoteField(note, f, d));
       }
-      final out = replica.localChanges(note);
+      final out = replica.localChanges(note, readImage: hub.imageReader);
       if (out.isNotEmpty && hub.state == SessionState.live && role == SessionRole.host) unawaited(hub.relayOps([for (final o in out) o.toJson()]));
       _headlessTimer?.cancel();
       _headlessTimer = Timer(const Duration(seconds: 1), () => onHeadlessChanged?.call(note));

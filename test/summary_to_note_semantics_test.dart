@@ -11,6 +11,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
 import 'support/fake_model.dart';
 
 void main() {
@@ -74,11 +75,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(tester.takeException(), isNull);
-      // (the Made tab reads the note again for each item: give the database its real time before the test ends)
-      for (var i = 0; i < 4; i++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
-        await tester.pump();
-      }
+      // (close the editor first so its Made-tab subscriptions stop, then let any in-flight database reads finish before the test ends)
+      await closeEditor(tester);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       semantics.dispose();
     });
   }

@@ -68,6 +68,7 @@ class CollabBinding {
   final void Function(void Function() change) change;
   final BoxMaker makeBox;
   final ImageSaver saveImage;
+  final ImageReader? readImage;
   final NoteFieldSink onNoteField;
 
   /// The PDF of a note that was made from one (only the host is asked).
@@ -90,6 +91,7 @@ class CollabBinding {
     required this.change,
     required this.makeBox,
     required this.saveImage,
+    this.readImage,
     required this.onNoteField,
     this.pdf,
     this.onPages,

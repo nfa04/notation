@@ -48,6 +48,12 @@ class _CountingOutputStream extends OutputStream {
   Uint8List subset(int start, [int? end]) => Uint8List(0);
 }
 
+/// Default maximum uncompressed size of a single file inside a ZIP archive (128 MiB).
+const int defaultMaxZipEntryBytes = 128 << 20;
+
+/// Default maximum total uncompressed size across all files in a ZIP archive (256 MiB).
+const int defaultMaxZipTotalBytes = 256 << 20;
+
 /// Reads the directory of a zip (what each file says it is) and verifies actual decompressed byte lengths, refusing one that has
 /// too many files, a file that unpacks to more than [maxEntryBytes], files that together unpack to more than [maxTotalBytes], or
 /// a file whose declared size does not match its actual decompressed byte length.
@@ -56,8 +62,8 @@ class _CountingOutputStream extends OutputStream {
 Archive decodeZipLimited(
   List<int> bytes, {
   int maxEntries = 10000,
-  int maxEntryBytes = 512 << 20,
-  int maxTotalBytes = 1 << 30,
+  int maxEntryBytes = defaultMaxZipEntryBytes,
+  int maxTotalBytes = defaultMaxZipTotalBytes,
   bool strict = false,
 }) {
   final archive = ZipDecoder().decodeBytes(bytes);

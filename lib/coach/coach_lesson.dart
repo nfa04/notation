@@ -50,6 +50,9 @@ class CoachLesson {
 /// How the explanation is asked for again.
 enum CoachRetelling { simpler, example }
 
+/// How detailed the coach's explanation of each page should be.
+enum CoachDepth { quick, standard, deep }
+
 const _pageChars = 3500, _maxQuotes = 4;
 
 String _cut(String s, int max) => s.length <= max ? s : '${s.substring(0, max)}…';
@@ -67,18 +70,41 @@ String outlineOf(List<String> pages, {int max = 1200}) {
 /// Whether a page says too little to be taught (a title, a divider, an empty page).
 bool isThinPage(String text) => RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(text).length < 8;
 
-AiPrompt lessonPrompt({required String pageText, required int page, String outline = '', String previous = ''}) => AiPrompt(
-      system: '${AiTexts.coachLesson.fill()}\n${AiTexts.coachLessonFormat.fill({'quotes': '$_maxQuotes'})}',
-      user: '${outline.isEmpty ? '' : 'The pages of the deck:\n$outline\n\n'}${previous.isEmpty ? '' : 'The page before taught: $previous\n\n'}'
-          'Page ${page + 1}:\n${_cut(pageText, _pageChars)}',
-      exact: true,
-    );
+AiPrompt lessonPrompt({
+  required String pageText,
+  required int page,
+  String outline = '',
+  String previous = '',
+  String focusTopic = '',
+  CoachDepth depth = CoachDepth.standard,
+}) {
+  final explain = switch (depth) {
+    CoachDepth.quick => AiTexts.coachQuick,
+    CoachDepth.standard => AiTexts.coachStandard,
+    CoachDepth.deep => AiTexts.coachDeep,
+  };
+  final focus = focusTopic.trim();
+  final role = AiTexts.coachLesson.fill();
+  final form = AiTexts.coachLessonFormat.fill({'explain': explain.fill(), 'quotes': '$_maxQuotes'});
+  final focusLine = focus.isEmpty ? '' : ' ${AiTexts.coachFocus.fill({'topic': focus})}';
+  final system = '$role\n$form$focusLine';
+  return AiPrompt(
+    system: system,
+    user: '${outline.isEmpty ? '' : 'The pages of the deck:\n$outline\n\n'}${previous.isEmpty ? '' : 'The page before taught: $previous\n\n'}'
+        'Page ${page + 1}:\n${_cut(pageText, _pageChars)}',
+    exact: true,
+  );
+}
 
-AiPrompt retellPrompt(CoachRetelling how, {required String pageText, required String explanation}) => AiPrompt(
-      system: AiTexts.coachRetell.fill(),
-      user: 'The page:\n${_cut(pageText, _pageChars)}\n\nYou explained it so: $explanation\n\n'
-          '${(how == CoachRetelling.simpler ? AiTexts.coachSimpler : AiTexts.coachExample).fill()}',
-    );
+AiPrompt retellPrompt(CoachRetelling how, {required String pageText, required String explanation, String focusTopic = ''}) {
+  final focus = focusTopic.trim();
+  return AiPrompt(
+    system: AiTexts.coachRetell.fill(),
+    user: 'The page:\n${_cut(pageText, _pageChars)}\n\nYou explained it so: $explanation\n\n'
+        '${(how == CoachRetelling.simpler ? AiTexts.coachSimpler : AiTexts.coachExample).fill()}'
+        '${focus.isEmpty ? '' : ' ${AiTexts.coachRetellFocus.fill({'topic': focus})}'}',
+  );
+}
 
 final _label = RegExp(r'^\s*[*_#>\-\s]*(EXPLAIN|REMEMBER|QUOTE|QUESTION|ANSWER|WHY|[A-D])\s*[*_]*\s*[:)]\s*[*_]*\s*(.*)$', caseSensitive: false);
 

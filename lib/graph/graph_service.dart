@@ -118,7 +118,7 @@ class GraphService extends ChangeNotifier {
   Future<String> studyComplete(AiPrompt prompt, {int maxTokens = 900, AiCancel? cancel}) {
     final provider = ai?.provider;
     if (!enabled() || provider == null || provider.state != ProviderState.ready) throw StateError(noFactWriterMessage);
-    return provider.complete(prompt, maxTokens: maxTokens, cancel: cancel);
+    return AiService.completeWhole(provider, prompt, maxTokens: maxTokens, cancel: cancel);
   }
 
   /// How strictly things are joined (set in the graph's settings); null keeps what suits the mode and the reader.

@@ -8,9 +8,11 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/l10n/language.dart';
+import 'package:notes/review/study_generate.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/study_now.dart';
+import 'package:notes/screens/study_plan_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _document = '# Cells\nA cell is the unit of life and has a membrane around it.\n\n# Genetics\nGenes are made of DNA and are passed on to children.\n\n# Evolution\nSpecies change over many generations by selection.\n';
@@ -45,7 +47,7 @@ void main() {
   }
 
   /// Two notes (one locked) and a screen with a button that opens Study now for both.
-  Future<void> setUpScreen(WidgetTester tester, {Size size = const Size(900, 1000)}) async {
+  Future<void> setUpScreen(WidgetTester tester, {Size size = const Size(900, 1000), int pdfPages = 0, bool withPlanSummary = false}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -58,15 +60,31 @@ void main() {
       notes = NoteRepository(db);
       cards = CardRepository(db);
       noteId = await notes.createNote(title: 'Biology notes');
-      await notes.saveNote(NoteData(id: noteId, title: 'Biology notes', documentText: _document));
+      await notes.saveNote(NoteData(id: noteId, title: 'Biology notes', documentText: pdfPages > 0 ? '' : _document));
       lockedId = await notes.createNote(title: 'Secret diary');
       await notes.saveNote(NoteData(id: lockedId, title: 'Secret diary', documentText: _document));
       await db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [lockedId]);
       await cards.addAll(noteId, [for (var i = 0; i < 4; i++) Flashcard('Question $i?', 'Answer $i')], now: now);
       planner = StudyPlanner(SettingsRepository(db), cards, TaskRepository(db),
-          readNote: (id) async => NoteShape(noteId: id, title: id == noteId ? 'Biology notes' : 'Secret diary', documentText: _document), now: () => now)
+          readNote: (id) async => NoteShape(
+                noteId: id,
+                title: id == noteId ? 'Biology notes' : 'Secret diary',
+                documentText: pdfPages > 0 ? '' : _document,
+                pdfPages: id == noteId ? pdfPages : 0,
+              ),
+          now: () => now)
         ..noteRepository = notes;
       await planner.load();
+      if (withPlanSummary) {
+        final units = await planner.unitsOf(noteId);
+        final draft = planner.draft(name: 'Existing Bio plan', exam: DateTime(2026, 6, 15)).copyWith(
+          units: units,
+          material: {
+            for (final u in units) u.id: UnitMaterial(points: ['Shared summary point for ${u.title}.'], cards: 1),
+          },
+        );
+        await planner.approve(await planner.propose(draft));
+      }
     });
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -166,5 +184,57 @@ void main() {
     expect(tester.takeException(), isNull);
     await goThrough(tester);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('selecting a non-default routine passes it to GuidedSession', (tester) async {
+    await setUpScreen(tester);
+    await tester.ensureVisible(key('study-routine'));
+    await tester.tap(key('study-routine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quick review').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(key('study-now-start'));
+    await tester.pump();
+    await until(tester, () => has('guided-step-name'));
+    await tester.pumpAndSettle();
+    expect(shown(tester, 'guided-step-name'), endsWith('Flashcards'));
+  });
+
+  testWidgets('changing the pace slider updates study-now-minutes live on a PDF note', (tester) async {
+    await setUpScreen(tester, pdfPages: 6);
+    expect(key('study-now-pace'), findsOneWidget);
+    final before = shown(tester, 'study-now-minutes')!;
+    final slider = tester.widget<Slider>(key('study-now-pace-slider'));
+    slider.onChanged!(4.0);
+    await tester.pump();
+    final after = shown(tester, 'study-now-minutes')!;
+    expect(after, isNot(before));
+    expect(after, contains('24 minutes'));
+    await real(tester, 3);
+    final saved = await tester.runAsync(() => notes.settings.get('study_minutes_per_page'));
+    expect(saved, '4.0');
+  });
+
+  testWidgets('a summary from an existing study plan is visible in Overview', (tester) async {
+    await setUpScreen(tester, withPlanSummary: true);
+    await tester.tap(key('study-now-start'));
+    await tester.pump();
+    await until(tester, () => has('guided-next'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('guided-next'));
+    await tester.pump();
+    await until(tester, () => has('guided-step-name') && shown(tester, 'guided-step-name')!.endsWith('Overview'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Shared summary point for Cells.'), findsOneWidget);
+  });
+
+  testWidgets('tapping study-now-bundle opens StudyPlanSetup', (tester) async {
+    await setUpScreen(tester);
+    await tester.ensureVisible(key('study-now-bundle'));
+    await tester.tap(key('study-now-bundle'));
+    await tester.pump();
+    await until(tester, () => find.byType(StudyPlanSetup).evaluate().isNotEmpty);
+    expect(find.byType(StudyPlanSetup), findsOneWidget);
   });
 }

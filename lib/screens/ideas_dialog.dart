@@ -93,7 +93,7 @@ class _IdeasDialogState extends State<IdeasDialog> {
       final colours = _colours;
       final text = await widget.ai.generate(
         colours ? palettePrompt(_topic.text) : ideasPrompt(_kind, _topic.text, language: AppLanguage.instance.code),
-        maxTokens: colours ? 160 : 450,
+        maxTokens: colours ? 250 : 800,
         cancel: _cancel,
         onPartial: (t) {
           if (mounted) setState(() => _partial = t);

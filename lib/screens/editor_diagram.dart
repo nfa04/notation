@@ -21,7 +21,7 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
               var all = index.chunks.map((c) => c.text).join('\n').trim();
               if (all.length > ai.contextChars) all = all.substring(0, ai.contextChars);
               if (all.isEmpty) throw StateError(tr('There is nothing in the note to make an outline of yet.'));
-              return ai.generate(_outlinePrompt(all), maxTokens: 500);
+              return ai.generate(_outlinePrompt(all), maxTokens: 900);
             },
     );
     if (request == null || !mounted) return;

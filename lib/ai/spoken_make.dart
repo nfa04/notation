@@ -42,9 +42,9 @@ class SpokenMaker {
     if (await notes.locks.lockModeOf(noteId) != 0) throw StateError(tr('Nothing is made of what was said in a locked note.'));
   }
 
-  Future<String> _ask(AiPrompt prompt, {int maxTokens = 700, AiCancel? cancel}) {
+  Future<String> _ask(AiPrompt prompt, {int maxTokens = 1200, AiCancel? cancel}) {
     final provider = ai.provider ?? (throw StateError(tr('No AI provider is set up.')));
-    return provider.complete(prompt, maxTokens: maxTokens, cancel: cancel);
+    return AiService.completeWhole(provider, prompt, maxTokens: maxTokens, cancel: cancel);
   }
 
   static CitedPlace _moment(SpokenPassage p) => CitedPlace(p.noteId, anchor: CitedPlace.momentAnchor(p.audioId, p.startMs));
@@ -65,7 +65,7 @@ class SpokenMaker {
     // (a long recording is read part by part: the model is never given more than it can take in)
     final read = index.totalChars <= ai.contextChars ? index.select('', ai.contextChars).text : await ai.condense(AiService.evenly(index.parts(ai.contextChars)), budget: ai.contextChars, cancel: cancel);
     final prompt = AiTask.noteSummary.template.fill({'passages': '${AiTexts.aboutRecording.fill()}\n$read', 'length': NoteAi.summaryLengthPhrase(200)});
-    final text = (await _ask(prompt, maxTokens: 700, cancel: cancel)).trim();
+    final text = (await _ask(prompt, maxTokens: 1200, cancel: cancel)).trim();
     await _stillOpen(noteId, cancel);
     if (text.isEmpty) throw StateError(tr('The model gave no answer.'));
     final provider = ai.provider!;

@@ -44,7 +44,7 @@ class AiActions {
     final outline = (await ai.generate(
       AiTask.outline.template.fill({'text': text},
           format: AiTexts.outlineFormat.fill()),
-      maxTokens: 500,
+      maxTokens: 900,
     ))
         .trim();
     if (outline.isEmpty) return tr('The model wrote no outline');
@@ -58,7 +58,7 @@ class AiActions {
     final text = await _hub.noteActions.bodyOf(noteId, 6000);
     if (text == null) return tr('Too little text to translate');
     final ai = _hub.ai!;
-    final translator = NoteTranslator((prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: (prompt.user.length ~/ 2).clamp(200, 2400)));
+    final translator = NoteTranslator((prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: (prompt.user.length * 3 ~/ 4).clamp(400, 4000)));
     final translated = (await translator.translate(text, language)).trim();
     if (translated.isEmpty) return tr('The model wrote no translation');
     return _hub.noteActions.writeBox(noteId, 'auto-translation-$code', '**$language**\n$translated');

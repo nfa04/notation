@@ -11,11 +11,13 @@ import 'package:notes/graph/study.dart';
 import 'package:notes/l10n/language.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/routine.dart';
+import 'package:notes/review/session_flow.dart';
 import 'package:notes/review/study_generate.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/review/study_practice.dart';
 import 'package:notes/review/study_schedule.dart';
+import 'package:notes/screens/guided_session.dart';
 import 'package:notes/screens/note_pages.dart';
 import 'package:notes/screens/review_view.dart';
 import 'package:notes/screens/study_session_screen.dart';
@@ -262,6 +264,46 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('StepKind.coach renders guided-coach-step and invokes onWalkThrough with focusTopic', (tester) async {
+    await setUpSession(tester, pages: true);
+    final learned = session.session.items[itemOf(WorkKind.learn)];
+    final unit = plan.unit(learned.unitId!)!;
+    String? walkedNote;
+    (int, int)? walkedRange;
+    String? walkedTopic;
+
+    await tester.pumpWidget(MaterialApp(
+      home: GuidedSession(
+        title: 'Coach session',
+        run: MemoryGuidedRun(clock: () => now),
+        planner: planner,
+        routine: Routine.coached,
+        parts: [GuidedPart(unit)],
+        material: (_) => null,
+        quizKey: (u, from, to) => 'coach:${u.id}',
+        onWalkThrough: (noteId, range, {focusTopic}) {
+          walkedNote = noteId;
+          walkedRange = range;
+          walkedTopic = focusTopic;
+        },
+        onFinish: () {},
+        clock: () => now,
+      ),
+    ));
+    await tester.pump();
+    await until(tester, () => has('guided-coach-step-${unit.id}'));
+    await tester.pumpAndSettle();
+
+    expect(stepName(tester), endsWith('Coach'));
+    await tester.tap(key('guided-coach-step-${unit.id}'));
+    await tester.pumpAndSettle();
+
+    expect(walkedNote, unit.noteId);
+    expect(walkedRange, pagesOfShare(unit, 0, 1));
+    expect(walkedTopic, unit.title);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
 
 class _Facts implements StudyFactSource {

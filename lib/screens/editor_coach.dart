@@ -8,7 +8,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
   bool get _canCoach => !_infinite && _on(Feature.coach);
 
   /// Opens the coach (the pages [range] only, when a study session asks for them; [back] then leads back to it).
-  Future<void> _openCoach({(int, int)? range, void Function(BuildContext context)? back}) async {
+  Future<void> _openCoach({(int, int)? range, String? focusTopic, void Function(BuildContext context)? back}) async {
     await ready;
     if (!mounted || !_on(Feature.coach)) return;
     if (_infinite) {
@@ -17,9 +17,40 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     }
     _endCoach();
     final locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
+    final autoSkip = (await widget.repository.settings.get('coach_auto_skip')) != 'false';
+    final depthName = await widget.repository.settings.get('coach_depth');
+    final depth = CoachDepth.values.where((d) => d.name == depthName).firstOrNull ?? CoachDepth.standard;
+    final topics = await _coachTopics();
     if (!mounted) return;
     final store = locked ? CoachStore.memory(widget.noteId) : CoachStore(LearningRepository(widget.repository.database), widget.noteId);
-    final coach = CoachController(CoachSource(pages: _coachPageTexts, model: _coachModel, images: _coachImages), store, range: range);
+    final coach = CoachController(
+      CoachSource(
+        pages: _coachPageTexts,
+        model: _coachModel,
+        images: _coachImages,
+        hasVisuals: (p) async => _pageHasVisuals(p),
+      ),
+      store,
+      range: range,
+      autoSkip: autoSkip,
+      focusTopic: focusTopic,
+      depth: depth,
+      topics: topics,
+      onCheckAnswered: locked || widget.masteryLog == null
+          ? null
+          : (page, correct) async {
+              if (await widget.repository.locks.lockModeOf(widget.noteId) != 0) return;
+              await widget.masteryLog!.add(
+                MasteryEntry.now(
+                  widget.noteId,
+                  correct ? 1.0 : 0.0,
+                  page: page,
+                  kind: MasteryEntry.quiz,
+                  ref: 'coach',
+                ),
+              );
+            },
+    );
     _closeFindForPanel();
     setState(() {
       _endPictureEdit(null);
@@ -28,6 +59,52 @@ extension _EditorCoach on _FixedPageNoteEditorState {
       _panels.show(SidePanel.coach);
     });
     await coach.load();
+  }
+
+  /// Headings from the PDF outline or markdown document for focusing and jumping in the coach.
+  Future<List<CoachTopicOption>> _coachTopics() async {
+    try {
+      final doc = _pdfDocument;
+      if (doc != null) {
+        final outline = await doc.outline();
+        final maxPage = math.max(0, (_isBlank ? math.max(1, _pageCount - 1) : _pageCount) - 1);
+        final out = <CoachTopicOption>[];
+        for (var i = 0; i < outline.length; i++) {
+          final h = outline[i];
+          final title = h.title.trim();
+          if (title.isEmpty) continue;
+          final from = h.page.clamp(0, maxPage);
+          var to = maxPage;
+          for (var j = i + 1; j < outline.length; j++) {
+            if (outline[j].level <= h.level) {
+              final next = outline[j].page.clamp(0, maxPage);
+              to = next > from ? next - 1 : from;
+              break;
+            }
+          }
+          out.add(CoachTopicOption(title: title, fromPage: from, toPage: to));
+        }
+        return out;
+      }
+      final text = _documentController.text;
+      if (text.isNotEmpty) {
+        final headingRe = RegExp(r'^#{1,3}\s+(.+?)\s*#*$', multiLine: true);
+        return [
+          for (final m in headingRe.allMatches(text))
+            if ((m.group(1)?.trim() ?? '').isNotEmpty) CoachTopicOption(title: m.group(1)!.trim()),
+        ];
+      }
+    } catch (_) {
+      return const [];
+    }
+    return const [];
+  }
+
+  Future<bool> _makeCoachCard(int page, String front, String back) async {
+    final locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
+    if (locked || widget.cards == null || front.trim().isEmpty || back.trim().isEmpty) return false;
+    await widget.cards!.addAll(widget.noteId, [Flashcard(front.trim(), back.trim(), page: page)]);
+    return true;
   }
 
   /// The coach was shut (or another panel took its place).
@@ -63,7 +140,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
   CoachModel? _coachModel() {
     final ai = widget.ai;
     if (ai == null || ai.provider?.state != ProviderState.ready) return null;
-    return (prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: 700, whole: false);
+    return (prompt, {cancel}) => ai.generate(prompt, cancel: cancel, maxTokens: 1200);
   }
 
   Future<List<AiImage>> _coachImages(int page) async => (widget.ai?.canSeeImages ?? false) && _pageHasVisuals(page) ? _pageImagesForAi(page) : const [];
@@ -162,7 +239,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final quizzes = QuizRepository(LearningRepository(db));
     final title = _titleController.text.trim().isEmpty ? tr('Coach') : _titleController.text.trim();
     final ai = widget.ai;
-    final QuizModel? model = _coachModel() == null ? null : (p, {maxTokens = 900, cancel}) => ai!.generate(p, maxTokens: maxTokens, cancel: cancel, whole: false);
+    final QuizModel? model = _coachModel() == null ? null : (p, {maxTokens = 900, cancel}) => ai!.generate(p, maxTokens: maxTokens, cancel: cancel);
     var locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
     if (!mounted) return;
     // (a locked note leaves nothing behind: no card, no evidence, no kept quiz)
@@ -239,6 +316,9 @@ extension _EditorCoach on _FixedPageNoteEditorState {
         onReadAloud: widget.readAloud == null ? null : (t) => unawaited(_coachReadAloud(t)),
         onQuiz: _coachBack == null ? _coachQuiz : null,
         onBackToSession: _coachBack == null ? null : () => _coachBack!(context),
+        onMakeCard: widget.cards == null ? null : _makeCoachCard,
+        onAutoSkipChanged: (v) => unawaited(widget.repository.settings.set('coach_auto_skip', v ? 'true' : 'false')),
+        onDepthChanged: (d) => unawaited(widget.repository.settings.set('coach_depth', d.name)),
         reader: padReaderOf(context),
         settings: widget.repository.settings,
       );

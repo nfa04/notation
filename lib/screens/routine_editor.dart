@@ -17,6 +17,7 @@ String stepName(StepKind kind) => switch (kind) {
       StepKind.overview => tr('Overview'),
       StepKind.warmup => tr('Warm-up'),
       StepKind.slides => tr('Slides'),
+      StepKind.coach => tr('Coach'),
       StepKind.cards => tr('Flashcards'),
       StepKind.quiz => tr('Quiz'),
       StepKind.mistakes => tr('Mistakes'),
@@ -28,6 +29,7 @@ String stepExplanation(StepKind kind) => switch (kind) {
       StepKind.overview => tr('The parts of the session and their summaries'),
       StepKind.warmup => tr('A few quick questions before you read'),
       StepKind.slides => tr('The pages of each part'),
+      StepKind.coach => tr('Walk through the pages with the AI coach'),
       StepKind.cards => tr('The cards that are due'),
       StepKind.quiz => tr('Questions on the parts of the session'),
       StepKind.mistakes => tr('Lines of maths you got wrong before'),
@@ -38,6 +40,7 @@ IconData _stepIcon(StepKind kind) => switch (kind) {
       StepKind.overview => Symbols.summarize,
       StepKind.warmup => Symbols.lightbulb,
       StepKind.slides => Symbols.slideshow,
+      StepKind.coach => Symbols.co_present,
       StepKind.cards => Symbols.style,
       StepKind.quiz => Symbols.quiz,
       StepKind.mistakes => Symbols.rule,
@@ -411,7 +414,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
           IconButton(key: ValueKey('step-more-$at'), tooltip: tr('More questions'), icon: const Icon(Symbols.add), onPressed: step.count < maxQuestions ? () => _setStep(at, step.copyWith(count: step.count + 1)) : null),
         ]);
     return switch (step.kind) {
-      StepKind.overview || StepKind.slides || StepKind.mistakes => const [],
+      StepKind.overview || StepKind.slides || StepKind.coach || StepKind.mistakes => const [],
       StepKind.warmup => [
           count(),
           chips([
