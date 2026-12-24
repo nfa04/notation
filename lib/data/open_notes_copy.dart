@@ -31,7 +31,7 @@ class OpenNotesCopy {
     Database? copy;
     try {
       await db.execute('VACUUM INTO ?', [path]);
-      copy = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(singleInstance: false));
+      copy = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(singleInstance: kIsWeb)); // (a browser allows only the one)
       await _putAway(copy, {for (final r in await copy.query('note_locks', columns: ['note_id'], where: 'open = 1')) r['note_id'] as String}, warn);
       return await action(copy);
     } finally {

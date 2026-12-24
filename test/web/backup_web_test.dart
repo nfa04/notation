@@ -55,7 +55,6 @@ class _Lib {
     final db = await databaseFactory.openDatabase(path,
         options: OpenDatabaseOptions(
             version: schemaVersion,
-            singleInstance: false,
             onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
             onCreate: (db, _) async {
               for (final sql in createStatements) {
