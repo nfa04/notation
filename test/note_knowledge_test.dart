@@ -277,6 +277,45 @@ void main() {
     expect((await knowledge.retrieve('Ribosomes make proteins', relevant: true)).passages.first.text, contains('Ribosomes'));
   });
 
+  test('a question reaches every note, also those the sentence model has not read, and reads nothing but itself', () async {
+    final (repo, bio, _, _) = await notes();
+    final old = await repo.createNote(title: 'Old');
+    final n = (await repo.loadNote(old))!;
+    n.textBoxes[0] = [TextBoxWidgetModel(id: 'old0', position: const Offset(10, 10), initialText: 'The quokka lives on Rottnest Island.')];
+    await repo.saveNote(n);
+    await repo.database.update('notes', {'updated_at': 1000}, where: 'id = ?', whereArgs: [old]);
+    // (more notes than one question used to read or load)
+    await repo.database.transaction((txn) async {
+      final row = (await txn.query('notes', where: 'id = ?', whereArgs: [old])).single;
+      for (var i = 0; i < 300; i++) {
+        await txn.insert('notes', {...row, 'id': 'many$i', 'title': 'Shopping $i', 'updated_at': 100000 + i});
+      }
+    });
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    final found = await knowledge.retrieve('Where does the quokka live?', relevant: true);
+    expect(found.notes.first.id, old);
+    expect(found.byWords, greaterThan(300));
+    expect(embedder.calls, 1, reason: 'only the question is read');
+
+    // the background reads what a question looked in, and then nothing is left that is known by its words only
+    await repo.database.delete('notes', where: "id LIKE 'many%'");
+    expect(await knowledge.indexInBackground(batch: 1000, pdf: false), 0);
+    expect((await knowledge.retrieve('Where does the quokka live?', relevant: true)).byWords, 0);
+
+    // a changed line costs one passage; a new start of the app reads nothing again
+    final b = (await repo.loadNote(bio))!;
+    b.textBoxes[0]!.first.controller.text = 'Ribosomes make proteins.';
+    await repo.saveNote(b);
+    final before = embedder.calls;
+    expect(await knowledge.indexInBackground(batch: 1000, pdf: false), 0);
+    expect(embedder.calls, before + 1);
+    final next = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    expect((await next.retrieve('Ribosomes make proteins', relevant: true)).byWords, 0);
+    expect(embedder.calls, before + 2);
+    await repo.database.delete('notes', where: 'id = ?', whereArgs: [old]);
+  });
+
   test('text read from a PDF later is part of what the notes say, and a locked note never is', () async {
     final (repo, bio, _, _) = await notes();
     final knowledge = wordsOnly(repo);

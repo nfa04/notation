@@ -56,6 +56,9 @@ class ChatMessage {
   /// For a conversation about all notes: how many notes the answer looked at (0: it needed none); null when not known or not about notes.
   int? notesLooked;
 
+  /// How many notes were matched by their words alone, as the sentence model has not read them yet.
+  int byWords = 0;
+
   /// What the model was given to answer from (the note, the passages), for the person to look at.
   String given = '';
 
@@ -105,6 +108,7 @@ class ChatMessage {
         if (pages.isNotEmpty) 'p': pages,
         if (failed) 'f': true,
         if (notesLooked != null) 'n': notesLooked,
+        if (byWords > 0) 'w': byWords,
         if (check != null && check!.cited) 'c': check!.toJson(),
         if (drew != null) 'r': drew!.toList(),
         'h': ?hidden,
@@ -113,6 +117,7 @@ class ChatMessage {
 
   static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
     ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
+    ..byWords = m['w'] is num ? (m['w'] as num).toInt() : 0
     ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
     ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
     ..hidden = m['h'] is String ? m['h'] as String : null
@@ -1125,6 +1130,7 @@ class AssistantChat extends ChangeNotifier {
         notifyListeners();
       });
     }
+    answer.byWords = found.byWords;
     answer.sources = [
       for (final p in found.passages) ChatSource(p.noteId, p.title, p.page),
     ].fold<List<ChatSource>>([], (list, s) => list.any((o) => o.noteId == s.noteId && o.page == s.page) ? list : (list..add(s)));

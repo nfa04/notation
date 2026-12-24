@@ -484,6 +484,11 @@ class NoteTextRepository {
             ),
       ];
 
+  /// The notes that have formulas read in their handwriting, or a recording: the others need not be asked for either.
+  Future<Set<String>> notesWithFormulasOrSound() async => {
+        for (final r in await _db.rawQuery("SELECT DISTINCT note_id FROM ink_reads WHERE latex IS NOT NULL UNION SELECT DISTINCT note_id FROM note_audio WHERE kind = 'recording'")) r['note_id'] as String,
+      };
+
   /// The formulas read in the handwriting of [noteId] whose place is known, in reading order (page, top, left): what the assistant
   /// and the search of all notes are given of them. A locked note has none.
   Future<List<({int page, double top, double left, String latex})>> inkFormulas(String noteId) async {

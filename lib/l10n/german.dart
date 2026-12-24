@@ -2163,6 +2163,7 @@ const germanTexts = <String, String>{
   'Hidden: this draws on a locked note. It comes back when that note is open.': 'Ausgeblendet: Das stützt sich auf eine gesperrte Notiz. Es erscheint wieder, wenn die Notiz geöffnet ist.',
   'Hidden: this drew on a locked note that has been deleted. It cannot be shown.': 'Ausgeblendet: Das stützte sich auf eine gesperrte Notiz, die gelöscht wurde. Es kann nicht mehr angezeigt werden.',
   'Looked at {n} notes': '{n} Notizen angesehen',
+  'Still being read, so found by their words only: {n}': 'Noch nicht fertig gelesen, daher nur über ihre Wörter gefunden: {n}',
   'Statements with no source named: {n}': 'Aussagen ohne genannte Quelle: {n}',
   'This answer names no passage of your notes: it may come from the model, not from them.': 'Diese Antwort nennt keine Stelle deiner Notizen: sie kann vom Modell stammen, nicht aus ihnen.',
   'Named, but not among what was read': 'Genannt, aber nicht unter dem Gelesenen',

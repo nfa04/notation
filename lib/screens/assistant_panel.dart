@@ -626,7 +626,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                m.notesLooked == 0 ? tr("Didn't need your notes") : (m.notesLooked == 1 ? tr('Looked at 1 note') : tr('Looked at {n} notes', {'n': '${m.notesLooked}'})),
+                m.notesLooked == 0 ? tr("Didn't need your notes") : (m.notesLooked == 1 ? tr('Looked at 1 note') : tr('Looked at {n} notes', {'n': '${m.notesLooked}'})) + (m.byWords > 0 && m.notesLooked != 0 ? '. ${tr('Still being read, so found by their words only: {n}', {'n': '${m.byWords}'})}' : ''),
                 key: ValueKey('assistant-looked-$i'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
