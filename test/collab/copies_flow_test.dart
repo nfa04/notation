@@ -96,7 +96,7 @@ void main() {
     hostShare = CloudShare(hostFiles, [hostStorage], markers: LiveMarkers([hostStorage], _Secret()), download: download);
     hostShare.markers
       ..editedOf = ((id) async => (await hostNotes.noteTimes(id))?.edited)
-      ..exportOf = hostFiles.exportBytes;
+      ..exportOf = ((id, withHistory) => hostFiles.exportBytes(id, shared: true, withHistory: withHistory));
     final guestStorage = NextcloudStorage(CalDavService(SettingsRepository(guestDb), TaskRepository(guestDb), secret: _Secret()));
     guestShare = CloudShare(NoteFileService(guestNotes, supportDirectory: () async => Directory('${root.path}/gs')), [guestStorage], download: download);
 

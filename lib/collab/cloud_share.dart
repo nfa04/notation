@@ -99,14 +99,16 @@ class CloudShare {
 
   /// Seals a copy of the note and puts it on [storage] (the first available one when null). The link works
   /// whether or not this device is online.
-  Future<CopyInvite> shareCopy(String noteId, {String? from, ShareStorage? storage}) async {
+  ///
+  /// [withHistory]: the person chose to give the note's earlier versions with it; kept for the copy as long as it is updated.
+  Future<CopyInvite> shareCopy(String noteId, {String? from, ShareStorage? storage, bool withHistory = false}) async {
     final target = storage ?? available.firstOrNull;
     if (target == null) {
       throw StateError(storages.isEmpty ? tr('There is no service to share through.') : storages.first.unavailableReason ?? tr('There is no service to share through.'));
     }
     if (!target.available) throw StateError(target.unavailableReason ?? tr('There is no service to share through.'));
     final edited = await markers.editedOf(noteId);
-    final bytes = await _files.exportBytes(noteId);
+    final bytes = await _files.exportBytes(noteId, withHistory: withHistory, shared: true);
     if (bytes == null) throw StateError(await _files.isLocked(noteId) ? tr('Take the lock off this note before sharing it.') : tr('That note is gone'));
     final r = Random.secure();
     final key = Uint8List.fromList([for (var i = 0; i < CopyInvite.keyBytes; i++) r.nextInt(256)]);
@@ -120,7 +122,7 @@ class CloudShare {
         final first = await LiveMarker(live: false, at: DateTime.now()).seal(key);
         final file = await target.store(first);
         marker = file.url;
-        await markers.add(noteId, target, file.ref, key, copyRef: copy.ref, copyOf: edited);
+        await markers.add(noteId, target, file.ref, key, copyRef: copy.ref, copyOf: edited, withHistory: withHistory);
       } catch (_) {
         marker = null; // the copy works without it
       }
@@ -137,6 +139,9 @@ class CloudShare {
     if (marker != null && inbox != null) await markers.setInbox(noteId, key, inbox.ref, target);
     return CopyInvite(copy.url, key, from: from, marker: marker, inbox: inbox?.dropUrl);
   }
+
+  /// Whether to ask about the history before a copy of [noteId] is shared.
+  Future<bool> hasHistoryToOffer(String noteId) => _files.hasHistoryToOffer(noteId);
 
   /// Leaves [sealed] in the inbox of the copy [invite] points at (the owner takes it in when the app next looks).
   Future<void> dropChanges(CopyInvite invite, String name, Uint8List sealed) async {

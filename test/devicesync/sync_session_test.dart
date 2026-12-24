@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/models/canvas_models.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:crypto/crypto.dart';
 import 'package:notes/collab/compression.dart';
@@ -517,6 +519,113 @@ void main() {
     final outcome = await running;
     expect(outcome.end, SyncEnd.refused);
     expect(a.book.find(mallory.id), isNull);
+  });
+
+  group('histories', () {
+    Future<void> know() async {
+      for (final d in [a, b]) {
+        for (final o in [a, b]) {
+          await d.book.add(PairedDevice(id: o.identity.id, name: o.name, publicKey: o.identity.publicKey, addedAt: 1));
+        }
+      }
+    }
+
+    Future<void> sync() async {
+      final (ra, rb) = await meet(a, b);
+      expect(ra.ok && rb.ok, isTrue, reason: '${ra.problem} ${rb.problem}');
+    }
+
+    Future<Set<String>> commits(Device d, String id) async => {for (final v in await d.history!.list(id)) v.commit!};
+    Future<String?> head(Device d, String id) async => (await d.history!.head(id, await d.history!.activeBranch(id)))?.commit;
+
+    test('the history of a note comes to the other device with it, and after changes on either side both hold the same', () async {
+      a.withHistory();
+      b.withHistory();
+      await know();
+      final id = await a.note('With a past', 'one');
+      await a.history!.snapshot(id);
+      await a.edit(id, 'two');
+      final second = (await a.history!.snapshot(id))!;
+      await a.history!.addTag(second, 'handed in');
+      await sync();
+      expect(await b.text(id), 'two');
+      expect(await commits(b, id), await commits(a, id));
+      expect(await head(b, id), await head(a, id));
+      expect((await b.history!.tags(id)).values.expand((t) => t), ['handed in']);
+
+      await b.edit(id, 'two, and more');
+      await b.history!.snapshot(id);
+      await sync();
+      await sync();
+      expect(await a.text(id), 'two, and more');
+      expect(await head(a, id), await head(b, id));
+      expect(await commits(a, id), await commits(b, id));
+      expect((await a.history!.branches(id)).map((x) => x.name), ['main']);
+    });
+
+    test('edits on both sides that go together become one version made from both, and no extra branch', () async {
+      a.withHistory();
+      b.withHistory();
+      await know();
+      DrawingStroke line(String stroke, double y) =>
+          DrawingStroke(id: stroke, color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i < 6; i++) Offset(100.0 + i * 5, y + i)]);
+      Future<void> draw(Device d, String id, String stroke, double y) async {
+        final n = (await d.repo.loadNote(id))!;
+        n.strokes = {0: [...?n.strokes[0], line(stroke, y)]};
+        await d.repo.saveNote(n);
+      }
+
+      Future<Set<String>> strokes(Device d, String id) async => {for (final s in (await d.repo.loadNote(id))!.strokes[0]!) s.id};
+      final id = await a.note('Both', '');
+      await draw(a, id, 'first', 10);
+      await a.history!.snapshot(id);
+      await sync();
+      await sync();
+      await draw(a, id, 'laptop', 100);
+      await draw(b, id, 'tablet', 200);
+      for (var i = 0; i < 3; i++) {
+        await sync();
+      }
+      expect(await strokes(a, id), {'first', 'laptop', 'tablet'});
+      expect(await strokes(b, id), {'first', 'laptop', 'tablet'});
+      for (final d in [a, b]) {
+        expect((await d.history!.branches(id)).map((x) => x.name), ['main'], reason: d.name);
+        expect((await d.history!.head(id, 'main'))!.parents, hasLength(2), reason: d.name);
+      }
+      expect(await head(a, id), await head(b, id));
+    });
+
+    test('a branch and the switch to it travel; a locked note takes no history with it', () async {
+      a.withHistory();
+      b.withHistory();
+      await know();
+      final id = await a.note('Branching', 'main text');
+      await a.history!.snapshot(id);
+      await sync();
+      await a.history!.createBranch(id, 'idea');
+      await a.edit(id, 'an idea');
+      await a.history!.snapshot(id);
+      await sync();
+      expect(await b.history!.activeBranch(id), 'idea');
+      expect(await b.text(id), 'an idea');
+      expect(await head(b, id), await head(a, id));
+
+      final secret = await a.note('Secret', 'hidden');
+      await a.history!.snapshot(secret);
+      await a.db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [secret]);
+      await sync();
+      expect(await b.history!.list(secret), isEmpty);
+    });
+
+    test('a device that keeps no histories syncs as before, and is sent none', () async {
+      a.withHistory();
+      await know();
+      final id = await a.note('One sided', 'text');
+      await a.history!.snapshot(id);
+      await sync();
+      expect(await b.text(id), 'text');
+      expect(await b.db.query('note_versions'), isEmpty);
+    });
   });
 }
 

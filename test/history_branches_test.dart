@@ -110,9 +110,14 @@ void main() {
     expect(byKey.containsKey('stroke:new-on-main'), isFalse, reason: 'the branch never had it, and the note keeps it');
     expect(byKey['note:title'], false);
 
-    // the next merge begins from where the branch was
+    // the merge is a version made from both lines, and the next merge begins from where the branch was
     await history.completeMerge(id, 'idea', merge.head);
-    expect((await history.branches(id)).firstWhere((b) => b.name == 'idea').base, merge.head.id);
+    final merged = (await history.head(id, 'main'))!;
+    expect(merged.reason, VersionReason.merged);
+    expect(merged.mergeParent, merge.head.id);
+    final again = await history.mergeChanges(id, 'idea', await note());
+    expect(again.changes, isEmpty);
+    expect(again.conflicts, 0);
   });
 
   test('the version a branch began from and the heads of branches are not thinned out', () async {

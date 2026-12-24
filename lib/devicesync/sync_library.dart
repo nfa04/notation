@@ -422,6 +422,7 @@ class SyncPlan {
 }
 
 class _SyncState {
+  Future<void> Function(String noteId)? beforeContent;
   final Set<String> applying = {};
   final Map<String, Future<void>> writing = {};
 }
@@ -444,6 +445,12 @@ class SyncLibrary {
   /// Told when the sync took a note's content out of the database because it was locked on another device (`locked`: true; the
   /// history and sound it kept are to go), or took its lock off (false; what the keystore holds for it is to go).
   Future<void> Function(String noteId, {required bool locked})? onLockChanged;
+
+  /// Called just before the content of a note is replaced by what came from another device (the history keeps what was here), and
+  /// just after it, for the libraries of the person's own devices (the history waits to hear which version it is).
+  set beforeContent(Future<void> Function(String noteId)? hook) => _st.beforeContent = hook;
+  Future<void> Function(String noteId)? afterContent;
+
 
   /// Whether this library carries locked notes. A share's library does not (shares are plain files): see `ScopedSyncLibrary`.
   bool get carriesLocks => true;
@@ -1288,7 +1295,9 @@ class SyncLibrary {
         final lock = await notes.locks.lockRow(info.id);
         if (lock != null) await notes.locks.putLock(info.id, lock.copyWith(open: true));
       }
+      if (existing.isNotEmpty && !lockedHere) await _st.beforeContent?.call(info.id);
       await files.restoreInto(info.id, content);
+      await afterContent?.call(info.id);
       if (lockedHere) {
         await notes.locks.removeLock(info.id);
         await onLockChanged?.call(info.id, locked: false);

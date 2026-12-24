@@ -306,6 +306,7 @@ class LockRepository {
         'note_properties',
         'audio_marks',
         'note_branches',
+        'note_refs',
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }

@@ -15,7 +15,13 @@ class NotePagesView extends StatefulWidget {
   /// Colour each thing by the version it is from.
   final NoteBlame? blame;
 
-  const NotePagesView({super.key, required this.file, this.diff, this.newer = false, this.byAuthor = false, this.blame});
+  /// Told where a page was tapped, in the page's own measure.
+  final void Function(int page, Offset at)? onTapPage;
+
+  /// Scrolls the pages; given to move two of these together.
+  final ScrollController? controller;
+
+  const NotePagesView({super.key, required this.file, this.diff, this.newer = false, this.byAuthor = false, this.blame, this.onTapPage, this.controller});
 
   @override
   State<NotePagesView> createState() => _NotePagesViewState();
@@ -34,9 +40,12 @@ class _NotePagesViewState extends State<NotePagesView> implements NotePageMarks 
         file: widget.file,
         marks: this,
         builder: (context, shown) => ListView.builder(
+          controller: widget.controller,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
           itemCount: shown.count,
-          itemBuilder: (context, i) => notePageSlot(shown.page(i)),
+          itemBuilder: (context, i) => notePageSlot(widget.onTapPage == null
+              ? shown.page(i)
+              : GestureDetector(behavior: HitTestBehavior.opaque, onTapUp: (d) => widget.onTapPage!(i, d.localPosition), child: shown.page(i))),
         ),
       ),
     );
@@ -265,4 +274,59 @@ class _ChangesPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ChangesPainter old) => old.changes != changes || old.shownIsNewer != shownIsNewer;
+}
+
+/// The two sides of a comparison next to each other (above each other where it is narrow), scrolled as one.
+class _SideBySide extends StatefulWidget {
+  final ParsedNoteFile older, newer;
+  final VersionDiff diff;
+
+  const _SideBySide({super.key, required this.older, required this.newer, required this.diff});
+
+  @override
+  State<_SideBySide> createState() => _SideBySideState();
+}
+
+class _SideBySideState extends State<_SideBySide> {
+  final _left = ScrollController(), _right = ScrollController();
+  bool _moving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _left.addListener(() => _follow(_left, _right));
+    _right.addListener(() => _follow(_right, _left));
+  }
+
+  void _follow(ScrollController from, ScrollController to) {
+    if (_moving || !from.hasClients || !to.hasClients) return;
+    final at = from.offset.clamp(to.position.minScrollExtent, to.position.maxScrollExtent);
+    if (at == to.offset) return;
+    _moving = true;
+    to.jumpTo(at);
+    _moving = false;
+  }
+
+  @override
+  void dispose() {
+    _left.dispose();
+    _right.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final wide = box.maxWidth >= 600;
+        Widget side(String name, ParsedNoteFile file, ScrollController controller, bool newer) => Expanded(
+              child: Column(children: [
+                Padding(padding: const EdgeInsets.all(4), child: Text.verbatim(name, style: Theme.of(context).textTheme.labelSmall)),
+                Expanded(child: NotePagesView(key: ValueKey('side-$newer'), file: file, diff: widget.diff, newer: newer, controller: controller)),
+              ]),
+            );
+        return Flex(direction: wide ? Axis.horizontal : Axis.vertical, children: [
+          side(tr('Before'), widget.older, _left, false),
+          wide ? const VerticalDivider(width: 1) : const Divider(height: 1),
+          side(tr('After'), widget.newer, _right, true),
+        ]);
+      });
 }

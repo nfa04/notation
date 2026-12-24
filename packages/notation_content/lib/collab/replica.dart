@@ -1107,13 +1107,18 @@ class Replica {
 
   /// Takes in a change made on another device. Does nothing, and says false, if this device
   /// has the element at that version or a later one already.
+  bool _ownPictures = false;
+
   bool apply(
     NoteData note,
     CollabOp op, {
     required BoxMaker makeBox,
     required ImageSaver saveImage,
     required NoteFieldSink onNoteField,
+    /// The pictures are this person's own (a restored version, a merged branch): the limit on what a peer may send is not for them.
+    bool ownPictures = false,
   }) {
+    _ownPictures = ownPictures;
     final was = _applying;
     _applying = true;
     try {
@@ -1252,7 +1257,7 @@ class Replica {
         if (m == null) {
           final rawBytes = d['bytes'];
           if (rawBytes is! String) return false; // a move of a picture that never came: nothing to move
-          if (rawBytes.length > maxPeerImageBase64) return false; // (a picture of a peer is not let to take all the memory)
+          if (!_ownPictures && rawBytes.length > maxPeerImageBase64) return false; // (a picture of a peer is not let to take all the memory)
           final decoded = _tryDecodeBase64(rawBytes);
           if (decoded == null) return false;
           final ext = safeExtension(d['ext'] is String ? d['ext'] as String : null);

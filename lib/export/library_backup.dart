@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../history/history_archive.dart';
+import '../history/note_history.dart';
 import '../ai/text_provider.dart' show AiCancel;
 import '../app_version.dart';
 import '../data/content_store.dart';
@@ -104,8 +106,8 @@ class _Table {
 ///  - what is made from the notes and made again by the app: `note_chunks`, `note_chunk_state`, `note_embeddings`, `pdf_text`, `facts`,
 ///    `fact_state`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
 ///  - what belongs to this device: `sync_*` (the state of the device sync: marks, lineage, digests, tombstones, stubs), `native_shares`
-///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `note_versions` and `note_branches`
-///    (the history of edits is local, and big), `graph_snapshots`.
+///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `note_versions`, `note_branches`
+///    and `note_refs` (the history of edits is local, and big), `graph_snapshots`.
 ///  - `citation_sources` (only a database upgraded from an old version has it; the sources are in the settings).
 ///  - settings that are secrets or identity ([isSecretSetting]). Secrets themselves (CalDAV password, API keys, the data keys of locked
 ///    notes, the keys and pairing of the device sync) live in the platform keystore and are never in the database, so are not here.
@@ -189,9 +191,14 @@ class LibraryBackup {
   @visibleForTesting
   void Function(String entry, int bytes)? onEntryWritten;
 
-  LibraryBackup(this._notes, this._files, {Future<Directory> Function()? tempDirectory, DateTime Function()? now})
+  /// [history]: the app's own where there is one, so that what a restore brings in takes its turn with what the app does there.
+  LibraryBackup(this._notes, this._files, {Future<Directory> Function()? tempDirectory, DateTime Function()? now, NoteHistory? history})
       : _temp = tempDirectory,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now,
+        _appHistory = history;
+
+  final NoteHistory? _appHistory;
+  late final NoteHistory _history = _appHistory ?? NoteHistory(_db, _notes, supportDirectory: _files.supportDirectory);
 
   Database get _db => _notes.database;
 
@@ -355,6 +362,7 @@ class LibraryBackup {
     var notesWritten = 0;
     final usedNames = <String>{};
     final meta = <Map<String, Object?>>[];
+    final historyBlobs = <String>{};
     for (var r in noteRows) {
       _checkCancel(cancel);
       final id = r['id'] as String;
@@ -397,6 +405,16 @@ class LibraryBackup {
           }
         } catch (e) {
           warnings.add('${r['title']}: $e');
+        }
+      }
+      // the earlier versions of the note (a locked note has none here)
+      if (written && !isLocked) {
+        try {
+          if (!await _history.writeHistory(id, (name, bytes) => put(name, bytes, deflate: name.endsWith('.json')), historyBlobs)) {
+            warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')}');
+          }
+        } catch (e) {
+          warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')} ($e)');
         }
       }
       if (written) notesWritten++;
@@ -734,6 +752,14 @@ class LibraryBackup {
     }
 
     rowCount += await applyTables(true);
+
+    // the earlier versions, after the notes they are of
+    for (final m in meta) {
+      check();
+      final id = m['id'] as String;
+      final whole = await _history.readHistory(id, (name) => files[name] == null ? null : _bytesOf(files[name]!), from: tr('Backup'));
+      if (!whole) warnings.add(tr('{title}: not all of its earlier versions could be restored', {'title': (m['title'] as String?) ?? ''}));
+    }
     // (the study content was written into its tables directly: what shows it is told)
     LearningRepository.announce(db, {
       if (tables.any((t) => t.name == 'learning_items')) for (final r in await db.query('learning_items', distinct: true, columns: ['grp'])) r['grp'] as String,
@@ -766,6 +792,7 @@ class LibraryBackup {
     if (!replace) await db.insert('notes', _noteRow(m, id, folder, title: ''), conflictAlgorithm: ConflictAlgorithm.abort);
     try {
       await _files.restoreDeliberately(id, bytes);
+      await _history.markArrived(id);
     } catch (_) {
       if (!replace) await db.delete('notes', where: 'id = ?', whereArgs: [id]);
       rethrow;
