@@ -18,6 +18,7 @@ import 'support/fake_model.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/data/tag_repository.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -241,10 +242,35 @@ void main() {
     final dup = await knowledge.retrieve('amylase breaks starch into sugar', relevant: true);
     expect(dup.passages.where((p) => p.text == twin), hasLength(1));
 
-    final capped = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 3, relevant: true);
+    final capped = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 3, relevant: true, neighbours: false);
     expect(capped.passages.where((p) => p.noteId == many).length, lessThanOrEqualTo(3));
     final alone = await knowledge.retrieve('Which enzyme does something with the substrate?', notes: 1, passages: 8, relevant: true);
     expect(alone.passages.where((p) => p.noteId == many).length, greaterThan(3));
+  });
+
+  test('short names, numbers, a rare name, and the folder and the tags of a note are found; a new subject brings nothing of the last', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    await repo.database.delete('notes');
+    final seven = await noteWith(repo, 'Lecture 7', ['Trees are balanced by rotation.']);
+    final eight = await noteWith(repo, 'Lecture 8', ['Heaps keep the smallest on top.']);
+    final os = await noteWith(repo, 'Monday', ['The OS schedules the threads.']);
+    final rare = await noteWith(repo, 'Minutes', ['Budget approved by Kowalczyk after a long talk on chairs, lamps, carpets, windows, doors, paint, plants, and coffee for everyone in the building.']);
+    for (var i = 0; i < 12; i++) {
+      await noteWith(repo, 'Plan $i', ['The meeting about the budget and the plan number $i went on for long.']);
+    }
+    await repo.moveNote(eight, await repo.createFolder('Zoology'));
+    await TagRepository(repo.database).setTags(seven, ['botany']);
+    final embedder = FakeEmbedder();
+    for (final knowledge in [wordsOnly(repo), NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true)]) {
+      await knowledge.indexInBackground(batch: 100, pdf: false);
+      Future<List<String>> ask(String q) async => [for (final p in (await knowledge.retrieve(q, relevant: true)).passages) p.noteId];
+      expect((await ask('What was in lecture 7?')).first, seven);
+      expect((await ask('What does the OS do?')).first, os);
+      expect(await ask('What did Kowalczyk say in the meeting about the budget plan?'), contains(rare));
+      expect(await ask('What did we do in zoology?'), contains(eight));
+      expect(await ask('What did we do in botany?'), contains(seven));
+    }
+    expect((await wordsOnly(repo).retrieve('Which xylophone plays loudest?', relevant: true)).passages, isEmpty);
   });
 
   test('the passage before and after the best hit comes along', () async {

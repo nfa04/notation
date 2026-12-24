@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/ai/rank_terms.dart';
 import 'package:notes/ai/retrieval_gate.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
@@ -39,6 +40,16 @@ void main() {
     });
   });
 
+  test('the words a search goes by: endings and accents do not matter, short names and numbers do', () {
+    expect(rankTerms('exams').single, rankTerms('Exam').single);
+    expect(rankTerms('Prüfungen').single, rankTerms('Prufung').single);
+    expect(rankTerms('produces').single, rankTerms('producing').single);
+    expect(rankTerms('contract').single, isNot(rankTerms('contrast').single));
+    expect(rankTerms('What is in lecture 7 on the OS, pH and C++?'), ['lectur', '7', 'os', 'ph', 'c++']);
+    expect(rankTerms('it is IT'), ['it']);
+    expect(questionTerms('What do my notes say about cells?'), {'cell'});
+  });
+
   group('rewriteQuery', () {
     test('a short follow-up gets the words of the last question, a full question stands alone', () {
       expect(rewriteQuery('and the deadline?', 'When is the thesis on mitochondria due?'), allOf(contains('deadline'), contains('mitochondria'), contains('thesis')));
@@ -49,6 +60,8 @@ void main() {
       const full = 'Which organelle produces most of the energy in a eukaryotic cell?';
       expect(rewriteQuery(full, 'Explain the Krebs cycle'), full);
       expect(rewriteQuery('and the deadline?', ''), 'and the deadline?');
+      expect(rewriteQuery('What is mitosis?', 'Is an offer binding as a contract?'), 'What is mitosis?', reason: 'short, but a subject of its own');
+      expect(rewriteQuery('Was ist das Ohmsche Gesetz?', 'Explain the Krebs cycle'), 'Was ist das Ohmsche Gesetz?');
       expect(rewriteQuery('why', 'Explain the Krebs cycle').split(' '), contains('Krebs'));
     });
   });

@@ -3,6 +3,7 @@
 library;
 
 import 'document_index.dart';
+import 'rank_terms.dart';
 
 /// How much of the notes a message needs.
 enum RetrievalNeed {
@@ -63,27 +64,28 @@ RetrievalNeed retrievalNeed(String question, {required bool hasAnswer, bool hasM
 
 /// Words that say a question leans on the one before it ("and the second one?", "what about ...", "und dort?", "et pour ...").
 final _followUp = RegExp(
-    r'(?:^\s*(?:and|und|et|also|aber|mais|what about|how about|was ist mit|et pour)\b)|'
-    r'\b(?:it|its|this|that|those|these|they|them|there|he|she|the same|the other|er|sie|es|das|dies|dieser|diese|dieses|dort|davon|dazu|darin|'
+    r'(?:^\s*(?:and|und|et|y|also|aber|mais|what about|how about|was ist mit|et pour)\b)|'
+    // ("is there", "gibt es" and "das Gesetz" point at nothing before)
+    r'\b(?:it|its|this|that|those|these|they|them|(?<!is |are |was |were )there|he|she|the same|the other|er|sie|(?<!gibt )es|das(?=[\s?!.]*$)|dies|dieser|diese|dieses|dort|davon|dazu|darin|'
     r'il|elle|ça|cela|ceux)\b',
     caseSensitive: false,
     unicode: true);
 
-/// The query to search the notes with for [question]. A follow-up that says little on its own (short, leaning on "it" / "and" /
-/// "what about", or with no content word) gets the content words of [lastQuestion] added, so "and the deadline?" still finds the
+/// The query to search the notes with for [question]. A follow-up that says little on its own (one that is short and leans on "it" /
+/// "and" / "what about", or that has no content word) gets the content words of [lastQuestion] added, so "and the deadline?" still finds the
 /// subject. No model call. The notes the last answer drew on are not part of the words: see the `prefer` of `NoteKnowledge.retrieve`.
 String rewriteQuery(String question, String lastQuestion) {
   final q = question.trim();
   if (lastQuestion.trim().isEmpty) return q;
-  final own = searchTerms(q);
+  final own = rankTerms(q);
   final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-  final leans = own.isEmpty || words < 5 || (words < 9 && _followUp.hasMatch(q));
+  final leans = own.isEmpty || (words < 9 && _followUp.hasMatch(q));
   if (!leans) return q;
   final have = own.toSet();
   final extra = <String>[];
   for (final m in RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(lastQuestion)) {
     final w = m[0]!;
-    final t = searchTerms(w);
+    final t = rankTerms(w);
     if (t.isEmpty || !have.add(t.first)) continue;
     extra.add(w);
   }

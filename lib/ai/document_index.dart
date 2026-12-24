@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'rank_terms.dart';
+
 /// A piece of the document, with where it is.
 class DocChunk {
   /// For the assistant's text and the person: 'Page 3', or 'Title'.
@@ -235,7 +237,7 @@ class DocumentIndex {
     // (what was said has no pages)
     final said = chunks.every((c) => c.at != null);
     if (said && focus.scope == QuestionScope.pages) focus = QuestionFocus.passages;
-    final terms = searchTerms(query).toSet();
+    final terms = questionTerms(query);
     final scores = _scores(terms, queryVector);
 
     // pages of the best matches, for pointing the person at them
@@ -329,7 +331,7 @@ class DocumentIndex {
         for (final c in chunks)
           () {
             final tf = <String, int>{};
-            for (final t in searchTerms(c.text)) {
+            for (final t in rankTerms(c.text)) {
               tf[t] = (tf[t] ?? 0) + 1;
             }
             return tf;

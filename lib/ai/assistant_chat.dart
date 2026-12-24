@@ -1148,8 +1148,9 @@ class AssistantChat extends ChangeNotifier {
       // as the model has room for; what does not fit the question is left out, not used to fill the room)
       final many = (room ~/ 800).clamp(8, 40);
       final broad = need == RetrievalNeed.broad;
+      final roomy = ai.contextChars >= 20000;
       found = await knowledge.retrieve(query,
-          notes: broad ? (many ~/ 3).clamp(4, 12) : 4, passages: broad ? many : 8, relevant: true, prefer: {...prefer, ?scoping?.here}, only: scoping == null ? null : _within, status: (s) {
+          notes: broad ? (many ~/ 3).clamp(4, 12) : (roomy ? 6 : 4), passages: broad ? many : (roomy ? 12 : 8), relevant: true, prefer: {...prefer, ?scoping?.here}, only: scoping == null ? null : _within, status: (s) {
         status = s;
         notifyListeners();
       });
