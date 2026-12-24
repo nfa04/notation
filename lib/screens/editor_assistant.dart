@@ -438,6 +438,12 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             unread: _unreadInk(),
             onKeepCards: widget.cards == null ? null : (cards) => widget.cards!.addAll(widget.noteId, cards),
             showMade: _assistantMade,
+            onCoach: _canCoach
+                ? () {
+                    Navigator.pop(context);
+                    unawaited(_openCoach());
+                  }
+                : null,
             quote: _assistantQuote,
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);

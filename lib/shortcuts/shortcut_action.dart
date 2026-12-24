@@ -119,6 +119,7 @@ List<ShortcutAction> shortcutActions({required bool mac}) {
     ShortcutAction('tool.fillBucket', 'Fill bucket', tools, [plain(LogicalKeyboardKey.keyG)]),
     ShortcutAction('tool.insertSpace', 'Insert space', tools, [plain(LogicalKeyboardKey.keyJ)]),
     ShortcutAction('tool.studyTape', 'Study tape', tools),
+    ShortcutAction('tool.coach', 'Coach me through it', tools),
     ShortcutAction('tape.hideAll', 'Study tape: hide all on the page', tools),
     ShortcutAction('tape.showAll', 'Study tape: show all on the page', tools),
     ShortcutAction('vocabulary.makeCards', 'Make vocabulary cards from the tables of the note', tools),

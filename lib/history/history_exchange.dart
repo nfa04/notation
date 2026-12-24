@@ -530,6 +530,8 @@ extension HistoryExchange on NoteHistory {
           final parents = (await graph(noteId)).parents;
           final apart = other != null && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id);
           var settled = false;
+          String tail(String v) => v.substring(max(0, v.length - 4));
+          debugPrint('[history] from $from: here ${tail(here.id)} theirs ${other == null ? '-' : tail(other.id)}, apart $apart, note is here ${here._content == content}, theirs ${other?._content == content}');
           // the two went on apart and the note has since taken theirs in: put together with what was here, or in its place
           if (apart && !(other._content == content && here._content == content) && (other._content == content || await _has(noteId, here, other, other))) {
             if (here._content != content && !await _has(noteId, here, other, here)) {

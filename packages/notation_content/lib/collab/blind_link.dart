@@ -176,7 +176,7 @@ class BlindLink {
         _maybeReportSeen();
         _maybeUploadSnapshot();
       case 'welcome':
-        _resumeToken = hdr['resume_token'] as String? ?? _resumeToken;
+        _resumeToken = hdr['resume_token'] is String ? hdr['resume_token'] as String : _resumeToken;
         final sSeq = (hdr['snapshot_seq'] as num?)?.toInt();
         if (sSeq != null && sSeq > snapshotSeq) snapshotSeq = sSeq;
         final seq = (hdr['seq'] as num?)?.toInt() ?? 0;
@@ -202,7 +202,7 @@ class BlindLink {
             }
             offline = const [];
           }
-          final mine = replica.localChanges(headless);
+          final mine = replica.localChanges(headless, readImage: hub.imageReader);
           hub.setState(SessionState.live);
           if (mine.isNotEmpty) {
             unawaited(sendOps([for (final o in mine) o.toJson()]));
@@ -277,7 +277,7 @@ class BlindLink {
   void _updatePeers(Object? list) {
     _connectedPeerIds
       ..clear()
-      ..addAll((list as List? ?? const []).whereType<String>());
+      ..addAll((list is List ? list : const []).whereType<String>());
     _syncParticipants();
   }
 
@@ -319,7 +319,7 @@ class BlindLink {
       case 'wet':
         if (hub.state == SessionState.live && hub.lanes.wet.take(m, self: site)) hub.lanes.pumpSoon();
       case 'at':
-        hub.presence.takePage(m['site'] as String?, m['page'], m['sheet'], m['q']);
+        hub.presence.takePage(m['site'] is String ? m['site'] as String : null, m['page'], m['sheet'], m['q']);
       case 'pages':
         if (hub.state == SessionState.live) await hub.pdfs.takePages(m['a']);
       case 'pdf':
@@ -368,7 +368,7 @@ class BlindLink {
     _snapshotInFlight = true;
     final targetSeq = lastSeq;
     try {
-      final ops = replica.state(note, includeDeleted: true);
+      final ops = replica.state(note, readImage: hub.imageReader, includeDeleted: true);
       final pdf = await hub.pdfs.provider?.call();
       final body = <String, Object?>{
         'ops': [for (final o in ops) o.toJson()],

@@ -83,6 +83,10 @@ class LearningRepository {
   static String quizGroup(String quizId) => 'q:$quizId';
   static String graphGroup(String graphUid) => 'g:$graphUid';
 
+  /// The group of what the coach said and was asked about a note: `coach:<noteId>` (see `CoachStore`).
+  static const coachPrefix = 'coach:';
+  static String coachGroup(String noteId) => '$coachPrefix$noteId';
+
   /// The group the [CardMeta] of the card [cardId] travels in: `cm:` and the first hex digit of the id; `cm:_` for an id that does not
   /// start with one.
   static String cardGroup(String cardId) {
@@ -95,6 +99,7 @@ class LearningRepository {
     if (grp == decksGroup) return const {'deck'};
     if (grp == routinesGroup) return const {'routine', 'choice'};
     if (grp.length <= 2 || grp.length > 102) return const {};
+    if (grp.startsWith(coachPrefix)) return const {'page', 'place'};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
     if (isMade(grp)) return const {'made'};
@@ -151,6 +156,14 @@ class LearningRepository {
 
   /// The groups that changed, after every write to this database.
   Stream<Set<String>> get changes => _feedOf(_db).stream;
+
+  /// Lets go of what the coach kept of [noteId] (it is deleted or locked), as a removal that the other devices take too.
+  static Future<void> forgetCoach(DatabaseExecutor on, String noteId) async {
+    for (final r in await on.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: 'grp = ? AND removed = 0', whereArgs: [coachGroup(noteId)])) {
+      final hlc = Hlc.tick(wholeNumber(r['hlc']));
+      await on.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
 
   // ---- the text a row's content is kept as
 
@@ -211,6 +224,23 @@ class LearningRepository {
         for (final r in await _db.query('learning_items', distinct: true, columns: ['grp'], where: 'removed = 0 AND substr(grp, 1, ?) = ?', whereArgs: [prefix.length, prefix], orderBy: 'grp'))
           r['grp'] as String,
       ];
+
+  /// [put] for what coach mode keeps of a note: nothing once the note is locked or gone, which it can become while its coach is open and a
+  /// lesson is still being written.
+  Future<void> putCoach(String noteId, String kind, Map<String, Object?> data, {required String id}) async {
+    final grp = coachGroup(noteId);
+    final text = encodeData(data);
+    if (text == null) return;
+    var wrote = false;
+    await _db.transaction((txn) async {
+      final note = await txn.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
+      if (note.isEmpty || note.single['lock_mode'] != 0) return;
+      final old = await txn.query('learning_items', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
+      await _write(txn, id, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
+      wrote = true;
+    });
+    if (wrote) announce(_db, {grp});
+  }
 
   /// Writes a row (a new one without [id]), replacing its content as a whole; a removed one is back. Throws [ArgumentError] for a kind that
   /// does not belong to the group, or content over the caps.

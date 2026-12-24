@@ -98,4 +98,24 @@ void main() {
     expect(_ids(flow), ['slides', 'overview', 'quiz']);
     expect(flow[0].parts.map((p) => p.id), ['a'], reason: 'a part written by hand has no pages');
   });
+
+  test('coach step covers learn and review items and respects byPart', () {
+    final parts = partsOfSession(_items, _of);
+    final coached = Routine.builtInOf(Routine.coached)!;
+    const facts = FlowFacts(dueCards: 2, quiz: {'b'});
+
+    final flow = sessionFlow(coached, parts: parts, items: _items, facts: facts);
+    expect(_ids(flow), ['coach', 'cards', 'quiz', 'also']);
+    expect(flow[0].parts.map((p) => p.id), ['a', 'b']);
+    expect(unplacedItems(_items, flow, coached, facts), [3], reason: 'coach covers learn and review; only mistakes is unplaced');
+    expect(doneItems(_items, flow, const {'coach'}, coached, facts), {1, 2});
+
+    final byPart = coached.copyWith(byPart: true);
+    final partFlow = sessionFlow(byPart, parts: parts, items: _items, facts: facts);
+    expect(_ids(partFlow), ['coach:a', 'coach:b', 'cards', 'quiz', 'also']);
+    expect(partFlow[0].parts.map((p) => p.id), ['a']);
+    expect(partFlow[1].parts.map((p) => p.id), ['b']);
+    expect(doneItems(_items, partFlow, const {'coach:a'}, byPart, facts), {1});
+    expect(doneItems(_items, partFlow, const {'coach:a', 'coach:b'}, byPart, facts), {1, 2});
+  });
 }

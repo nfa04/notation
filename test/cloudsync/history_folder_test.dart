@@ -290,6 +290,19 @@ void main() {
     for (final d in [a, a, b, c, a]) {
       await run(d);
     }
+    // (what each device holds, for when this fails)
+    final dump = StringBuffer();
+    for (final d in [a, b, c]) {
+      String short(Object? v) => v == null ? '-' : '$v'.substring(max(0, '$v'.length - 4));
+      String what(Object? strokes) => [for (final s in strokes as List<DrawingStroke>) '${s.id}@${s.points.first.dy}'].join(' ');
+      dump.writeln('== ${d.name}: note ${what((await d.repo.loadNote(id))!.strokes[0] ?? <DrawingStroke>[])}');
+      for (final r in await d.db.query('note_branches', where: 'note_id = ?', whereArgs: [id])) {
+        dump.writeln('  branch ${r['name']} head ${short(r['head'])} deleted ${r['deleted']}');
+      }
+      for (final v in (await d.history!.list(id)).reversed) {
+        dump.writeln('  ${short(v.id)} from ${short(v.parent)} ${short(v.mergeParent)} ${v.reason.name} ${what((await d.history!.read(v, lenient: true)).note.strokes[0] ?? <DrawingStroke>[])}');
+      }
+    }
     final starts = <double>{}, strokes = <String>{};
     for (final branch in await a.history!.branches(id)) {
       final head = (await a.history!.head(id, branch.name))!;
@@ -299,7 +312,7 @@ void main() {
       }
     }
     expect(strokes, contains('bee'));
-    expect(starts, containsAll([300.0, 500.0]));
+    expect(starts, containsAll([300.0, 500.0]), reason: dump.toString());
   });
 
   test('a deleted note leaves after the grace time, not before', () async {

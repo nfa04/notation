@@ -113,15 +113,18 @@ class GuestLink {
       case 'roster':
         await hub.rosters.acceptRoster(Roster.fromJson(m['r']), restarted: false);
       case 'pending':
-        _hostNonce = m['nonce'] as String?;
+        final hostNonce = m['nonce'];
+        if (hostNonce is! String) return;
+        _hostNonce = hostNonce;
         code = hub.invite.verificationCode(_hostNonce!, _guestNonce!);
         hub.setState(SessionState.waiting);
       case 'deny':
-        hub.finish(contentTr(m['reason'] as String? ?? 'The host did not accept the request'));
+        final reason = m['reason'];
+        hub.finish(contentTr(reason is String ? reason : 'The host did not accept the request'));
         await peer.channel.close();
       case 'welcome':
-        _token = m['token'] as String? ?? _token;
-        hostSite = m['site'] as String? ?? hostSite;
+        _token = m['token'] is String ? m['token'] as String : _token;
+        hostSite = m['site'] is String ? m['site'] as String : hostSite;
         hub.hostPv = m['pv'] is int ? m['pv'] as int : 1;
         hub.collector.resetSeen(); // (a host - maybe another one - that knows nothing of it yet)
         if (hub.hostPv < 2) {
@@ -165,7 +168,8 @@ class GuestLink {
         welcomed = true;
         final headless = hub.holder.headless!;
         final saver = hub.headlessImageSaver ?? (id, bytes, ext) => throw StateError('no place for pictures');
-        for (final j in (m['ops'] as List).map(CollabOp.fromJson).whereType<CollabOp>()) {
+        final welcomeOps = m['ops'];
+        for (final j in (welcomeOps is List ? welcomeOps : const []).map(CollabOp.fromJson).whereType<CollabOp>()) {
           replica.apply(headless, j,
               makeBox: (id) => TextBoxWidgetModel(id: id, position: Offset.zero),
               saveImage: saver,
@@ -181,7 +185,7 @@ class GuestLink {
           offline = const [];
         }
         // whatever the note has that the host does not (and what was just put back) goes to the host
-        final mine = replica.localChanges(headless);
+        final mine = replica.localChanges(headless, readImage: hub.imageReader);
         if (mine.isNotEmpty) unawaited(peer.send({'t': 'ops', 'ops': [for (final o in mine) o.toJson()]}).then((_) {}, onError: (Object _) {}));
         hub.setParticipants(m['peers']);
         final pdf = PdfTransfer.from(m['pdf']);
@@ -207,7 +211,7 @@ class GuestLink {
       case 'inkreader':
         hub.readings.takeInkReader(m);
       case 'at':
-        hub.presence.takePage(m['site'] as String?, m['page'], m['sheet'], m['q']);
+        hub.presence.takePage(m['site'] is String ? m['site'] as String : null, m['page'], m['sheet'], m['q']);
       case 'bye':
         hub.hostLeft(contentTr('The host ended the session'));
         await peer.channel.close();

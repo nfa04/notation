@@ -76,6 +76,10 @@ class PdfLayoutChange {
 /// The PDF of a note as it goes between the devices of a session: put in the welcome, replaced, rearranged (pages), or given another order
 /// (several files). Everything that comes from somebody else is checked before it is taken (and passed on).
 class PdfTransfer {
+  static const int maxTotalPdfBytes = 48 * 1024 * 1024;
+  static const int maxMorePdfs = NotePdfs.maxFiles - 1;
+  static const int maxLayoutPages = NotePdfs.maxLayoutPages;
+
   final SessionHub hub;
   PdfTransfer(this.hub);
 
@@ -118,17 +122,24 @@ class PdfTransfer {
       };
 
   /// The PDF [p] holds, or null when it is not one (it comes from somebody else: nothing in it can be taken for granted).
-  static SharedPdf? from(Object? p) {
-    final one = _filePdfFrom(p);
-    if (one == null) return null;
-    final layout = (p as Map)['layout'];
-    if (layout == null) return one;
+  static SharedPdf? from(Object? p, {int maxTotalBytes = maxTotalPdfBytes}) {
+    if (p is! Map || maxTotalBytes < 0) return null;
+    final layout = p['layout'];
     final more = p['more'];
-    if (layout is! List || more is! List || more.length > 500) return null;
+    if (layout != null) {
+      if (layout is! List || layout.length > maxLayoutPages) return null;
+      if (more is! List || more.length > maxMorePdfs) return null;
+    }
+    var remaining = maxTotalBytes;
+    final one = _filePdfFrom(p, remaining);
+    if (one == null) return null;
+    remaining -= one.bytes.length;
+    if (layout == null) return one;
     final others = <SharedPdf>[];
-    for (final m in more) {
-      final other = _filePdfFrom(m);
+    for (final m in more as List) {
+      final other = _filePdfFrom(m, remaining);
       if (other == null) return null;
+      remaining -= other.bytes.length;
       others.add(other);
     }
     final all = [one, ...others];
@@ -141,12 +152,17 @@ class PdfTransfer {
     return SharedPdf(one.name, one.sha256, one.pages, one.bytes, more: others, layout: table.layout);
   }
 
-  static SharedPdf? _filePdfFrom(Object? p) {
-    if (p is! Map) return null;
+  static SharedPdf? _filePdfFrom(Object? p, int maxBytes) {
+    if (p is! Map || maxBytes < 0) return null;
     final name = p['name'], bytes = p['bytes'], sha = p['sha'], pages = p['pages'];
     if (name is! String || bytes is! String) return null;
+    if (pages != null && (pages is! num || !pages.isFinite || pages < 0)) return null;
+    final maxBase64Len = ((maxBytes + 2) ~/ 3) * 4;
+    if (bytes.length > maxBase64Len) return null;
     try {
-      return SharedPdf(name, sha is String ? sha : '', pages is num ? pages.toInt() : 0, base64Decode(bytes));
+      final decoded = base64Decode(bytes);
+      if (decoded.length > maxBytes) return null;
+      return SharedPdf(name, sha is String ? sha : '', pages is num ? pages.toInt() : 0, decoded);
     } on FormatException {
       return null;
     }

@@ -517,13 +517,15 @@ class AssistantChat extends ChangeNotifier {
     }
   }
 
-  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote}) async {
+  /// [plain]: an answer from this note alone, whatever the chat is set to: nothing is changed or asked for, no other notes are read and
+  /// what was said before is not given along (the coach asks so).
+  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
     final before = messages.length;
-    await _askOnce(question, refs: refs, images: images, quote: quote);
+    await _askOnce(question, refs: refs, images: images, quote: quote, plain: plain);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote}) async {
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
     final shown = raw.isEmpty ? tr('Explain this image.') : raw;
@@ -551,15 +553,15 @@ class AssistantChat extends ChangeNotifier {
       // (a note locked since the last question)
       await _sifting;
       previous = messages.take(earlier).where((m) => m.fromUser && m.hidden == null).lastOrNull?.text ?? '';
-      final scoping = this.scoping;
+      final scoping = plain ? null : this.scoping;
       if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
         if (!_scope!.onlyHere) await scoping.save?.call();
         _within = {...await _scope!.notes(scoping.notes), for (final r in refs) r.id};
       }
-      final history = _history(upTo: earlier, includeLastUserImages: images.isEmpty);
+      final history = plain ? <AiTurn>[] : _history(upTo: earlier, includeLastUserImages: images.isEmpty);
       _mention = await _mentions(refs, q);
-      final knowledge = _reading;
-      final agent = this.agent;
+      final knowledge = plain ? null : _reading;
+      final agent = plain ? null : this.agent;
       if (acting && agent != null) {
         await _act(agent, q, previous, history, answer, cancel, attachedImages: images);
         return;
@@ -617,7 +619,7 @@ class AssistantChat extends ChangeNotifier {
       // (what it drew on, to leave it out of the history once one of those is no source any more)
       if (scoping != null) {
         answer.drew = {
-          if (_reading == null) ?scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
+          if (_reading == null || plain) ?scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
           for (final r in refs) r.id,
           ..._gave,
         };

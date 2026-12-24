@@ -11,6 +11,7 @@ import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/mastery_service.dart';
 import 'package:notes/review/study_plan.dart';
 import 'package:notes/review/study_calendar.dart';
+import 'package:notes/review/study_generate.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/graph/study.dart';
 import 'package:notes/review/study_planner.dart';
@@ -117,7 +118,7 @@ void main() {
     tearDown(() => planner.dispose());
 
     Future<StudyPlanEntry> biology({CalendarTarget target = const CalendarTarget.makeAt(CalendarPlace.phone), DateTime? exam}) async {
-      final units = await planner.unitsOf('n1');
+      final units = await planner.unitsOf('n1', perPage: 4.0);
       return planner.draft(name: 'Biology', exam: exam ?? day(12)).copyWith(units: units, cardSources: () => const {}, target: target);
     }
 
@@ -588,6 +589,43 @@ void main() {
     expect(back.session.items, session.session.items);
     expect(e.blocked.single.start, DateTime(2026, 6, 2, 9));
     expect(StudyPlanEntry.fromJson({'id': 'x', 'exam': '2026-06-06', 'v': 2, 'cards': []})!.cardSources, isEmpty);
+  });
+
+  test('minutesPerPage and skipNonImportant roundtrip cleanly and default when absent', () {
+    final defaults = StudyPlanEntry.fromJson({'id': 'd', 'exam': '2026-06-06', 'v': 2})!;
+    expect(defaults.minutesPerPage, minutesPerPdfPage);
+    expect(defaults.skipNonImportant, isTrue);
+    expect(defaults.toJson().containsKey('mpp'), isFalse);
+    expect(defaults.toJson().containsKey('skip'), isFalse);
+
+    final custom = defaults.copyWith(minutesPerPage: 1.5, skipNonImportant: false);
+    final json = custom.toJson();
+    expect(json['mpp'], 1.5);
+    expect(json['skip'], isFalse);
+    final back = StudyPlanEntry.fromJson(json)!;
+    expect(back.minutesPerPage, 1.5);
+    expect(back.skipNonImportant, isFalse);
+  });
+
+  test('sharedMaterialOf finds overlapping summaries from existing plans', () async {
+    final db = await AppDatabase.open(path: inMemoryDatabasePath);
+    addTearDown(db.close);
+    final settings = SettingsRepository(db);
+    final cards = CardRepository(db);
+    final tasks = TaskRepository(db);
+    final planner = StudyPlanner(settings, cards, tasks);
+    const u1 = StudyUnit(id: 'n1#0', noteId: 'n1', title: 'Intro', fromPage: 0, toPage: 9, minutes: 20);
+    final plan = StudyPlanEntry(
+      id: 'p1',
+      name: 'Bio',
+      exam: DateTime(2026, 6, 20),
+      units: const [u1],
+      material: const {'n1#0': UnitMaterial(points: ['Cells are the basic unit.'])},
+    );
+    await planner.approve(StudyProposal(plan, const StudySchedule([]), const []));
+    expect(planner.sharedMaterialOf(const StudyUnit(id: 'other', noteId: 'n1', title: 'Part', fromPage: 5, toPage: 12, minutes: 10))?.points, ['Cells are the basic unit.']);
+    expect(planner.sharedMaterialOf(const StudyUnit(id: 'other', noteId: 'n1', title: 'Later', fromPage: 10, toPage: 15, minutes: 10)), isNull);
+    expect(planner.sharedMaterialOf(const StudyUnit(id: 'manual#1', noteId: '', title: 'Manual', minutes: 10)), isNull);
   });
 }
 

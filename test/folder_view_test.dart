@@ -198,4 +198,178 @@ void main() {
     expect(scrollable.position.pixels, greaterThan(0));
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('touch long-press selects note and opens context menu on release', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      for (final f in await repo.listFolders()) {
+        await repo.deleteFolder(f.id);
+      }
+      for (final n in await repo.listNotes()) {
+        await repo.deleteNote(n.id);
+      }
+      await repo.createNote(title: 'Press me');
+    });
+    Future<void> settle() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
+    await settle();
+
+    final g = await tester.startGesture(tester.getCenter(find.text('Press me')), kind: PointerDeviceKind.touch);
+    await tester.pump(const Duration(milliseconds: 600));
+    await g.up();
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 note selected'), findsOneWidget);
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Move to...'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('touch long-press drag dismisses menu and moves note into folder', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    late String alpha, note;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      for (final f in await repo.listFolders()) {
+        await repo.deleteFolder(f.id);
+      }
+      for (final n in await repo.listNotes()) {
+        await repo.deleteNote(n.id);
+      }
+      alpha = await repo.createFolder('Alpha');
+      note = await repo.createNote(title: 'Drag me');
+    });
+    Future<void> settle() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
+    await settle();
+
+    final g = await tester.startGesture(tester.getCenter(find.text('Drag me')), kind: PointerDeviceKind.touch);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('1 note selected'), findsOneWidget);
+
+    await g.moveBy(const Offset(30, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename'), findsNothing);
+
+    await g.moveTo(tester.getCenter(find.widgetWithText(ListTile, 'Alpha')));
+    await tester.pump();
+    await g.up();
+    await settle();
+
+    final notes = (await tester.runAsync(() => repo.listNotes()))!;
+    expect(notes.firstWhere((n) => n.id == note).folderId, alpha);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('touch long-press drag moves all selected notes together', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    late String archive;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      for (final f in await repo.listFolders()) {
+        await repo.deleteFolder(f.id);
+      }
+      for (final n in await repo.listNotes()) {
+        await repo.deleteNote(n.id);
+      }
+      archive = await repo.createFolder('Archive');
+      await repo.createNote(title: 'One');
+      await repo.createNote(title: 'Two');
+      await repo.createNote(title: 'Three');
+    });
+    Future<void> settle() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
+    await settle();
+
+    // Long-press 'One' to select it and open the menu, then tap 'Select' to dismiss the menu keeping it selected.
+    await tester.longPress(find.text('One'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 note selected'), findsOneWidget);
+
+    await tester.tap(find.text('Two'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 notes selected'), findsOneWidget);
+
+    final g = await tester.startGesture(tester.getCenter(find.text('One')), kind: PointerDeviceKind.touch);
+    await tester.pump(const Duration(milliseconds: 600));
+    await g.moveBy(const Offset(30, 0));
+    await tester.pumpAndSettle();
+    await g.moveTo(tester.getCenter(find.widgetWithText(ListTile, 'Archive')));
+    await tester.pump();
+    await g.up();
+    await settle();
+
+    final notes = (await tester.runAsync(() => repo.listNotes()))!;
+    expect(notes.where((n) => n.folderId == archive).map((n) => n.title).toSet(), {'One', 'Two'});
+    expect(notes.firstWhere((n) => n.title == 'Three').folderId, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('right-click opens context menu without entering selection mode', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    late NoteRepository repo;
+    await tester.runAsync(() async {
+      repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+      for (final f in await repo.listFolders()) {
+        await repo.deleteFolder(f.id);
+      }
+      for (final n in await repo.listNotes()) {
+        await repo.deleteNote(n.id);
+      }
+      await repo.createNote(title: 'Right click me');
+    });
+    Future<void> settle() async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
+    await settle();
+
+    await tester.tapAt(
+      tester.getCenter(find.text('Right click me')),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Move to...'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    expect(find.byKey(const ValueKey('selection-count')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

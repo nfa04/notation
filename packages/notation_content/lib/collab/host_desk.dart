@@ -95,7 +95,13 @@ class HostDesk {
         peer.veto = SuccessionKeeper.vetoFrom(m['nv']);
         peer.pv = m['pv'] is int ? m['pv'] as int : 1;
         final claimed = m['site'];
-        final known = claimed is String ? hub.rosters.members.where((x) => x.site == claimed).firstOrNull : null;
+        if (claimed is! String || claimed.isEmpty) {
+          await peer.channel.close();
+          return;
+        }
+        final rawName = m['name'];
+        final cleanName = rawName is String && rawName.trim().isNotEmpty ? rawName.trim() : 'Someone';
+        final known = hub.rosters.members.where((x) => x.site == claimed).firstOrNull;
         if (known != null && known.key != peer.key) {
           // somebody asks to be a device that is in already, and cannot show its key: not that device (it only knows its site)
           contentLog('[live] a request in the name of a device that is in, with another key, was refused');
@@ -103,25 +109,26 @@ class HostDesk {
           return;
         }
         final token = m['resume'];
-        if (token is String && m['site'] is String && _resumable[token] == m['site']) {
+        if (token is String && _resumable[token] == claimed) {
           // a guest that was let in before and lost the link: back in without asking again
-          peer.site = m['site'] as String;
-          peer.name = (m['name'] as String?)?.trim().isEmpty ?? true ? 'Someone' : (m['name'] as String).trim();
+          peer.site = claimed;
+          peer.name = cleanName;
           peer.uid = _uidOf(m);
           // awaited: a link that breaks while the guest is let back in is an error of this message (told and dropped by receive), not one
           // that nobody catches
           await _admit(peer, resumeToken: token);
           return;
         }
-        peer.site = m['site'] as String?;
-        peer.name = (m['name'] as String?)?.trim().isEmpty ?? true ? 'Someone' : (m['name'] as String).trim();
+        peer.site = claimed;
+        peer.name = cleanName;
         peer.uid = _uidOf(m);
-        if (peer.site != null && (hub.trust?.call(m) ?? false)) {
+        if (hub.trust?.call(m) ?? false) {
           // it holds the link of a copy of this note: no need to ask
           await _admit(peer);
           return;
         }
-        final guestNonce = m['nonce'] as String? ?? '';
+        final rawNonce = m['nonce'];
+        final guestNonce = rawNonce is String ? rawNonce : '';
         final hostNonce = newNonce();
         final id = '${peer.site}-$hostNonce';
         peer.pendingId = id;
@@ -224,7 +231,7 @@ class HostDesk {
     }
     final note = hub.holder.binding?.note() ?? hub.holder.headless!;
     final pdf = await hub.pdfs.provider?.call();
-    final ops = replica.state(note, wholeTexts: peer.pv < 2 ? true : null);
+    final ops = replica.state(note, readImage: hub.imageReader, wholeTexts: peer.pv < 2 ? true : null);
     if (peer.pv < 2) replica.rememberWholeTexts(peer.site!);
     if (!identical(_latestAdmit[peer.site], peer) || hub.state == SessionState.ended) {
       // the guest came again meanwhile (this link is the old one, and probably dead), or the session is over
