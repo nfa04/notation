@@ -787,8 +787,7 @@ class _FolderViewState extends State<FolderView> {
       _narrow && data is _DraggedNote
           ? DraggedNoteChip(label: label, icon: icon)
           : Material(
-              elevation: 6,
-              borderRadius: BorderRadius.circular(10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
               color: Theme.of(context).colorScheme.surface,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 240),

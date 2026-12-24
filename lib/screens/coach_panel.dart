@@ -425,7 +425,7 @@ class _CoachPanelState extends State<CoachPanel> {
           key: const ValueKey('coach-depth'),
           initialValue: coach.depth,
           tooltip: tr('Explanation depth'),
-          elevation: 0,
+          shadowColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(Paper.radius),
             side: BorderSide(color: scheme.outlineVariant),
