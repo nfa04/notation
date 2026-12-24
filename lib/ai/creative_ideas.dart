@@ -24,7 +24,7 @@ enum IdeaKind {
 /// [parseIdeas] reads. [language] is where the topic gives none (the app's language).
 AiPrompt ideasPrompt(IdeaKind kind, String topic, {int count = 5, String language = 'en'}) => AiTask.ideas.template.fill(
     {'topic': topic.trim().isEmpty ? 'any subject' : topic.trim(), 'count': '$count', 'kind': kind.phrase, 'language': language},
-    format: AiTexts.ideasFormat.fill());
+    format: AiTexts.ideasFormat.fill(), exact: true);
 
 final _bullet = RegExp(r'^\s*(?:[-*•]|\d+[.)])\s+');
 

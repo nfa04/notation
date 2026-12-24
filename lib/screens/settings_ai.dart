@@ -409,7 +409,7 @@ class _InstructionEditorState extends State<_InstructionEditor> {
       childrenPadding: const EdgeInsets.only(top: 8, bottom: 8),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       title: tool ? Text.verbatim(instruction.label) : Text(instruction.label),
-      subtitle: own ? Text('changed', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)) : null,
+      subtitle: own ? Text('changed', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)) : null,
       children: [
         TextField(
           key: ValueKey('ai-text-field-$id'),
@@ -436,7 +436,7 @@ class _InstructionEditorState extends State<_InstructionEditor> {
                 : null,
             child: const Text('Back to the standard prompt'),
           ),
-          if (changed) Text('not saved yet', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+          if (changed) Text('not saved yet', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
         ]),
       ],
     );
