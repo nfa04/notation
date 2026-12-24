@@ -209,7 +209,7 @@ void main() {
     // move: told, and undone
     await tester.tap(find.byKey(const ValueKey('selection-move')));
     await settle(tester);
-    await tester.tap(find.text('Archive'));
+    await tester.tap(find.text('Archive').last); // (the one in the dialog: the folder itself is behind it)
     await settle(tester);
     expect(find.text('2 notes moved to Archive'), findsOneWidget);
     expect((await tester.runAsync(repo.listNotes))!.where((n) => n.folderId == folder), hasLength(2));
