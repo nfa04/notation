@@ -1,7 +1,5 @@
 import 'safe_zip.dart';
-import '../automations/note_sorter.dart';
-import '../ai/note_knowledge.dart';
-import '../ink/ink_clusters.dart';
+import '../history/current_only.dart';
 import '../history/history_archive.dart';
 import '../history/note_history.dart';
 import '../util/apart.dart';
@@ -164,8 +162,8 @@ class NoteFileService {
       themeExtension: _extensionOf(note.themeImage ?? ''),
       images: images,
       imageExtensions: extensions,
-      ai: leaveOutOld ? await _currentAi(noteId) : await _notes.ai.of(noteId),
-      ink: leaveOutOld ? await _currentInk(note) : InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
+      ai: leaveOutOld ? await currentAi(_notes, noteId) : await _notes.ai.of(noteId),
+      ink: leaveOutOld ? await currentInk(_notes, note) : InkReadingParts(texts: await _notes.text.inkTexts(noteId), reads: await _notes.text.inkReads(noteId)),
       audio: await _audioParts(noteId, recordings),
       properties: await _notes.properties.forNote(noteId, includeRemoved: true),
       study: study,
@@ -266,22 +264,6 @@ class NoteFileService {
     await history?.markArrived(id); // (a long history takes a while: no version is made of the note meanwhile)
     await _takeHistory(id, bytes, warnings);
     return ImportResult(id, parsed.note.title, warnings);
-  }
-
-  /// What the AI made of the note as it is now, and what the person wrote or kept of it.
-  Future<List<NoteAiRow>> _currentAi(String noteId) async {
-    final hash = NoteSorter.hashOf((await chunksOfNote(_notes, noteId)).map((c) => c.text).join('\n'));
-    return [for (final row in await _notes.ai.of(noteId)) if (row.userMade || row.sourceHash == 0 || row.sourceHash == hash) row];
-  }
-
-  /// The readings of the handwriting that is still there.
-  Future<InkReadingParts> _currentInk(NoteData note) async {
-    final blocks = {for (final page in note.strokes.entries) for (final c in clusterStrokes(page.key, page.value)) c.key};
-    final strokes = {for (final page in note.strokes.values) for (final s in page) s.id};
-    return InkReadingParts(
-      texts: [for (final t in await _notes.text.inkTexts(note.id)) if (blocks.contains(t.key)) t],
-      reads: [for (final r in await _notes.text.inkReads(note.id)) if (r.ids.isEmpty ? blocks.contains(r.key) : r.ids.split(',').every(strokes.contains)) r],
-    );
   }
 
   /// Whether giving this note away raises the question of its history: it has one that may leave the device and fits in a file, and
