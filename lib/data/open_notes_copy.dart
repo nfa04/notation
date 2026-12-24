@@ -20,15 +20,16 @@ class OpenNotesCopy {
 
   static Directory _dirIn(Directory support) => Directory(p.join(support.path, 'backup_tmp'));
 
-  /// Runs [action] with a copy of [db] without what is there of the open notes [ids]. [warn] is told what had to be left out.
-  static Future<T> use<T>(Database db, Set<String> ids, Directory support, void Function(String) warn, Future<T> Function(Database copy) action) async {
+  /// Runs [action] with a copy of [db] without what is there of the notes that are open. [warn] is told what had to be left out. (Of use also
+  /// when none is open: one that is opened while [action] runs is not in the copy.)
+  static Future<T> use<T>(Database db, Directory support, void Function(String) warn, Future<T> Function(Database copy) action) async {
     final dir = await _dirIn(support).create(recursive: true);
     final path = p.join(dir.path, '$_prefix${DateTime.now().microsecondsSinceEpoch}.db');
     Database? copy;
     try {
       await db.execute('VACUUM INTO ?', [path]);
       copy = await databaseFactory.openDatabase(path, options: OpenDatabaseOptions(singleInstance: false));
-      await _putAway(copy, ids, warn);
+      await _putAway(copy, {for (final r in await copy.query('note_locks', columns: ['note_id'], where: 'open = 1')) r['note_id'] as String}, warn);
       return await action(copy);
     } finally {
       await copy?.close().catchError((Object _) {});
@@ -52,6 +53,7 @@ class OpenNotesCopy {
   }
 
   static Future<void> _putAway(Database copy, Set<String> ids, void Function(String) warn) async {
+    if (ids.isEmpty) return;
     final shared = ContentStore.shared;
     final locks = LockRepository(copy, store: shared == null ? null : _KeptFiles(shared.root));
     final settings = await _settingsOf(copy);
@@ -60,7 +62,7 @@ class OpenNotesCopy {
       // (what the coach kept goes without a trace here: as a removal it would take it away where the backup is restored)
       await copy.delete('learning_items', where: 'grp = ?', whereArgs: [LearningRepository.coachGroup(id)]);
       // (all of it, not only what the block is known to hold, which is what a purge takes)
-      await locks.study.takeOut(id, await locks.study.collect(id));
+      await locks.study.takeOut(id, await locks.study.collect(id, lost: (picture) => warn('card_pictures $picture: its file is missing')));
       await locks.purgeContent(id);
       await copy.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [id]);
     }

@@ -282,38 +282,46 @@ class LibraryBackup {
     if (cancel?.cancelled ?? false) throw const BackupException(BackupProblem.cancelled, 'The backup was stopped.');
   }
 
-  /// The tables are read from the database itself, or, while locked notes are open, from a copy of it in which they are put away
-  /// ([OpenNotesCopy]); their encrypted copies are written again first, as what is left out of the tables is in them.
+  /// The tables are read from the database itself, or, in a library with locked notes, from a copy of it in which they are all put away
+  /// ([OpenNotesCopy]; also when none is open now, as one may be opened while the backup runs). The encrypted copies of the open ones are
+  /// written again first, as what is left out of the tables is in them.
   Future<BackupSummary> _writeZip(StreamingZipWriter zip, String path, bool sealed, AiCancel? cancel, void Function(BackupProgress)? onProgress) async {
     final warnings = <String>[];
-    final open = {for (final r in await _notes.locks.openRows()) r.id};
-    if (open.isEmpty) return _writeEntries(zip, _db, warnings, path, sealed, cancel, onProgress);
-    for (final id in open) {
+    if (_count(await _db.rawQuery('SELECT COUNT(*) AS n FROM note_locks')) == 0) return _writeEntries(zip, _db, const {}, warnings, path, sealed, cancel, onProgress);
+    // (the rows are read before: a note that is written in meanwhile is in the backup with content newer than its version, never older)
+    final open = <String, Map<String, Object?>>{};
+    for (final (:id, current: _) in await _notes.locks.openRows()) {
+      final row = await _metaRow(id);
+      if (row == null) continue;
+      open[id] = row;
       // (said by its id: the title of a locked note is not written anywhere)
       if (!(await _notes.locks.sealNow?.call(id) ?? false)) warnings.add('$id: the locked note is open and could not be encrypted again, its last changes may be missing');
     }
-    return OpenNotesCopy.use(_db, open, await _files.supportDirectory(), warnings.add, (copy) => _writeEntries(zip, copy, warnings, path, sealed, cancel, onProgress));
+    return OpenNotesCopy.use(_db, await _files.supportDirectory(), warnings.add, (copy) => _writeEntries(zip, copy, open, warnings, path, sealed, cancel, onProgress));
   }
 
   static const _metaColumns = ['id', 'title', 'folder_id', 'favorite', 'lock_mode', 'deleted_at', 'last_opened_at', 'created_at', 'updated_at', 'hlc'];
 
-  /// Writes the note [id] into the file [temp] and gives its row as it was then: the version in the row and the content in the file must be
-  /// of the same moment, or the sync takes the one for the other where the backup is restored. Null: it could not be read.
-  Future<Map<String, Object?>?> _exportWithRow(String id, File temp) async {
-    Future<Map<String, Object?>?> row() async => (await _db.query('notes', columns: _metaColumns, where: 'id = ?', whereArgs: [id])).firstOrNull;
-    var before = await row();
+  Future<Map<String, Object?>?> _metaRow(String id) async => (await _db.query('notes', columns: _metaColumns, where: 'id = ?', whereArgs: [id])).firstOrNull;
+
+  /// Reads the content of the note [id] with [read] and gives its row as it was then: the version in the row and the content must be of the
+  /// same moment, or the sync takes the one for the other where the backup is restored. Null: it could not be read ([read] says false).
+  Future<Map<String, Object?>?> _withRow(String id, {required bool locked, required Future<bool> Function() read}) async {
+    var before = await _metaRow(id);
     for (var i = 0; before != null; i++) {
-      if (!await _files.exportTo(id, temp.path)) return null;
-      final after = await row();
-      if (after == null || (after['lock_mode'] as int) != 0) return null; // (deleted or locked meanwhile)
+      if (((before['lock_mode'] as int) != 0) != locked) return null; // (locked, or its lock taken off, meanwhile)
+      if (!await read()) return null;
+      final after = await _metaRow(id);
+      if (after == null) return null;
       // (a note that is being written in all the time: with the older version, so that what is here counts as the newer)
-      if (after['hlc'] == before['hlc'] || i == 4) return before;
+      if (after['lock_mode'] == before['lock_mode'] && (after['hlc'] == before['hlc'] || i == 4)) return before;
       before = after;
     }
     return null;
   }
 
-  Future<BackupSummary> _writeEntries(StreamingZipWriter zip, Database db, List<String> warnings, String path, bool sealed, AiCancel? cancel, void Function(BackupProgress)? onProgress) async {
+  /// [open] are the rows of the locked notes that were open, as they were before their encrypted copies were written again.
+  Future<BackupSummary> _writeEntries(StreamingZipWriter zip, Database db, Map<String, Map<String, Object?>> open, List<String> warnings, String path, bool sealed, AiCancel? cancel, void Function(BackupProgress)? onProgress) async {
     final noteRows = await _db.query('notes', columns: _metaColumns, orderBy: 'created_at, id');
     final existing = await _existingTables();
     final counts = <String, int>{};
@@ -362,12 +370,14 @@ class LibraryBackup {
         // not in the database (the keystore of this device has the data key), so the note opens on a new device with its passphrase
         LockRow? lock;
         try {
-          lock = await _notes.locks.lockRow(id);
+          final row = await _withRow(id, locked: true, read: () async => (lock = await _notes.locks.lockRow(id)) != null);
+          if (row == null) lock = null;
+          r = open[id] ?? row ?? r;
           if (lock == null) warnings.add('$id: the note is locked but has no lock record, it was left out');
         } catch (e) {
           warnings.add('$id: $e'); // (the file of its encrypted copy is lost)
         }
-        if (lock != null) {
+        if (lock case final LockRow lock) {
           await put(entry, Uint8List.fromList(utf8.encode(jsonEncode(_lockToJson(lock)))));
           written = true;
         }
@@ -377,7 +387,7 @@ class LibraryBackup {
           // in pieces: a big note is never whole in memory. (It is a zip already: deflating it again costs time and gains nothing.)
           final temp = File('$path.note.part');
           try {
-            final row = await _exportWithRow(id, temp);
+            final row = await _withRow(id, locked: false, read: () => _files.exportTo(id, temp.path));
             if (row == null) {
               warnings.add('${r['title']}: the note could not be read, it was left out');
             } else {

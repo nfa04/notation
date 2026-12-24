@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/devicesync/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 
@@ -138,6 +139,9 @@ void main() {
 
   test('what lay in the trash for a year and is emptied goes on the other devices too', () async {
     final id = await a.note('Shared', 'text');
+    // (last edited before that: the deletion is not dated by a fresh version)
+    final edited = DateTime.now().subtract(const Duration(days: 400)).millisecondsSinceEpoch;
+    await a.db.update('notes', {'updated_at': edited, 'hlc': Hlc.fromMs(edited)}, where: 'id = ?', whereArgs: [id]);
     await settle();
     await a.repo.trashNote(id);
     await a.db.update('notes', {'deleted_at': DateTime.now().subtract(const Duration(days: 365)).millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]);

@@ -11,6 +11,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/content_store.dart';
 import 'package:notes/data/hidden_text.dart';
+import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/devicesync/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
@@ -37,6 +38,20 @@ class _Auth implements DeviceAuth {
   Future<bool> available() async => true;
   @override
   Future<bool> authenticate(String reason) async => true;
+}
+
+/// Does something else when the first note is written out.
+class _Meanwhile extends NoteFileService {
+  Future<Object?> Function()? then;
+  _Meanwhile(super.notes, {required super.supportDirectory});
+
+  @override
+  Future<bool> exportTo(String noteId, String path) async {
+    final job = then;
+    then = null;
+    await job?.call();
+    return super.exportTo(noteId, path);
+  }
 }
 
 /// Where the backup meets the rest of the app: the sync (versions, deletions), the locks and the files blobs are kept in.
@@ -139,6 +154,7 @@ void main() {
       final path = '${root.path}/x.notationbackup';
       await backupOf(a).write(path);
       final version = await hlcOf(a, id);
+      await run(a); // (the version of the backup was published once: what follows is known to have grown from it)
       await a.edit(id, 'edited after the backup');
 
       await backupOf(b).restore(path);
@@ -207,6 +223,44 @@ void main() {
       left.writeAsStringSync(phrase);
       await NoteLockService(a.repo, a.files, deviceAuth: _Auth(), vault: _Vault(), iterations: 1000).startup();
       expect(left.existsSync(), isFalse);
+    });
+
+    test('a locked note that is opened while the backup runs: nothing of it is in the backup in plain', () async {
+      final id = await a.note(phrase, 'the $phrase text');
+      await a.note('Other', 'nothing');
+      final locks = NoteLockService(a.repo, a.files, deviceAuth: _Auth(), vault: _Vault(), iterations: 1000);
+      await locks.lockEncrypted(id, 'open sesame');
+      await locks.unlock(id, 'open sesame');
+      await CardRepository(a.db).addAll(id, [const Flashcard('$phrase front', '$phrase back')]);
+      await locks.seal(id);
+      expect(await CardRepository(a.db).all(source: id), isEmpty);
+      final files = _Meanwhile(a.repo, supportDirectory: () async => a.dir)..then = () => locks.unlock(id, 'open sesame');
+      final path = '${root.path}/x.notationbackup';
+      await LibraryBackup(a.repo, files).write(path);
+      expect(await CardRepository(a.db).all(source: id), hasLength(1), reason: 'it was opened, and is still');
+      for (final e in entries(path).entries) {
+        expect(latin1.decode(e.value).contains(phrase), isFalse, reason: e.key);
+      }
+    });
+
+    test('a lost picture of a card made from an open locked note does not stop the backup, nor the note from being put away', () async {
+      final store = ContentStore.shared = ContentStore(Directory('${root.path}/blobs'));
+      final id = await a.note(phrase, 'the $phrase text');
+      final locks = NoteLockService(a.repo, a.files, deviceAuth: _Auth(), vault: _Vault(), iterations: 1000);
+      await locks.lockEncrypted(id, 'open sesame');
+      await locks.unlock(id, 'open sesame');
+      final cards = CardRepository(a.db);
+      await cards.addAll(id, [const Flashcard('$phrase front', '$phrase back')]);
+      final picture = Uint8List.fromList([1, 2, 3, 4]);
+      final pid = await cards.putPicture(picture, width: 1, height: 1);
+      await a.db.update('review_cards', {'media': jsonEncode({'picture': pid})}, where: 'source = ?', whereArgs: [id]);
+      await store.delete(ContentStore.hashOf(picture));
+      final summary = await backupOf(a).write('${root.path}/x.notationbackup');
+      expect(summary.warnings, hasLength(1));
+      expect(summary.notes, 1);
+      await locks.seal(id);
+      expect(await cards.all(source: id), isEmpty);
+      expect(locks.isOpen(id), isFalse);
     });
 
     for (final keystore in [true, false]) {

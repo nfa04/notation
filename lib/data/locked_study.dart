@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -211,8 +212,9 @@ class LockedStudy {
     }
   }
 
-  /// Everything made from [noteId] that is in the database now; empty when there is nothing.
-  Future<Map<String, Object?>> collect(String noteId) async {
+  /// Everything made from [noteId] that is in the database now; empty when there is nothing. A picture whose file is gone is left out ([lost]
+  /// is told its id): it would else keep the note from ever being put away.
+  Future<Map<String, Object?>> collect(String noteId, {void Function(String picture)? lost}) async {
     await _moveKept(noteId);
     final cards = await _cards.deck(noteId);
     final items = await _items(noteId);
@@ -220,7 +222,13 @@ class LockedStudy {
     final plans = await _plans(noteId);
     final pictures = <String, Object?>{};
     for (final id in _pictures(cards, exams, items)) {
-      final p = await _cards.picture(id);
+      final ({Uint8List png, int width, int height})? p;
+      try {
+        p = await _cards.picture(id);
+      } on StateError {
+        lost?.call(id);
+        continue;
+      }
       if (p != null) pictures[id] = {'w': p.width, 'h': p.height, 'png': base64.encode(p.png)};
     }
     final learn = <String, List<Map<String, Object?>>>{};

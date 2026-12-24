@@ -57,7 +57,8 @@ The parts below are each sound alone; the bugs were where two of them meet. Who 
 * **A deletion** leaves a row in `sync_tombstones`, and wins over every version up to its time. Emptying the trash counts from when the
   note was thrown away, not from when the trash was emptied. Bringing a note back gives it a version later than that.
 * **A restore of a backup** gives a thing the version it had, or, where a deletion of it is known here, a later one, and takes the
-  deletion away. A card has no version: when another device has taken in its deletion, a restored card is deleted again.
+  deletion away. A card has no version: when another device has taken in its deletion, a restored card is deleted again. A quiz that went with a
+  note is marked removed, and as the removal is the newer row it stays removed.
 * **A backup** says what it could not carry, in its summary and its file name, and one bad row, file or note never costs the others.
 * **A locked note** that is open has its content, and what was made from it, in the database in plain. What writes tables out reads them
   from a copy in which it is put away (`OpenNotesCopy`), so that the rules of what belongs to a note are in one place
