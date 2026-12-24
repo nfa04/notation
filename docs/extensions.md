@@ -697,6 +697,8 @@ possible". A service that takes no tools answers from the passages as before.
 - In *Ask your notes*, a broad question ("summarise this course", "an overview of my notes on contract law") is no search for a fact: every note in the sources, or
   every one that fits the subject, gets a share of the room, filled with its telling sentences page by page. When not all of them fit, the best (or the newest) are
   given and the titles of others are named; the model and the person are told how many of how many were covered. "Compare X with Y" looks for each side by itself.
+- When no passage fits well enough, none is given, and when the best one fits only so-so a few are given with the word that they may have nothing to do with the question;
+  the person is told both. How well a passage has to fit was measured for each sentence model (`_fits` in `lib/ai/note_knowledge.dart`, `tool/retrieval_bench`).
 - What is named as a source is what the model was given: a passage there was no room for is no source, and two notes of the same title have a mark each (with the
   folder, else a letter).
 

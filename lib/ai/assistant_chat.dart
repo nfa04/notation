@@ -27,6 +27,9 @@ import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 
+/// How well what was found in the notes fits a question: something does, only something close was found, or nothing.
+enum NotesFit { good, weak, nothing }
+
 /// One message of the conversation with the assistant.
 class ChatMessage {
   final bool fromUser;
@@ -62,6 +65,9 @@ class ChatMessage {
 
   /// For an overview: how many notes it is about ([notesLooked] of them were given); 0 for any other answer.
   int notesOf = 0;
+
+  /// Whether the notes had something that fits the question.
+  NotesFit fit = NotesFit.good;
 
   /// What the model was given to answer from (the note, the passages), for the person to look at.
   String given = '';
@@ -114,6 +120,7 @@ class ChatMessage {
         if (notesLooked != null) 'n': notesLooked,
         if (byWords > 0) 'w': byWords,
         if (notesOf > 0) 'o': notesOf,
+        if (fit != NotesFit.good) 'f': fit.name,
         if (check != null && check!.cited) 'c': check!.toJson(),
         if (drew != null) 'r': drew!.toList(),
         'h': ?hidden,
@@ -124,6 +131,7 @@ class ChatMessage {
     ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
     ..byWords = m['w'] is num ? (m['w'] as num).toInt() : 0
     ..notesOf = m['o'] is num ? (m['o'] as num).toInt() : 0
+    ..fit = NotesFit.values.where((v) => v.name == m['f']).firstOrNull ?? NotesFit.good
     ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
     ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
     ..hidden = m['h'] is String ? m['h'] as String : null
@@ -1179,6 +1187,7 @@ class AssistantChat extends ChangeNotifier {
           [...one.notes, for (final n in other.notes) if (!one.notes.any((o) => o.id == n.id)) n],
           [...one.fitting(room ~/ 2).passages, for (final p in other.fitting(room ~/ 2).passages) if (!had.contains((p.noteId, p.label, p.text))) p],
           byWords: math.max(one.byWords, other.byWords),
+          weak: one.weak && other.weak,
         );
       } else if (broad && !asksAboutRecent(query)) {
         found = await knowledge.overview(overviewSubject(query), budget: room - math.min(600, room ~/ 6), only: only, status: tell);
@@ -1194,6 +1203,8 @@ class AssistantChat extends ChangeNotifier {
     // (only what there is room for, and from here on nothing else: what is not given is no source)
     found = found.withPassages([for (final p in found.passages) p.named(_nameOf(p.noteId, p.title, p.folder))]).fitting(room);
     answer.notesOf = found.total;
+    // (where the person is was asked about: that fits)
+    answer.fit = need == RetrievalNeed.none || here.page.isNotEmpty ? NotesFit.good : found.passages.isEmpty ? NotesFit.nothing : found.weak ? NotesFit.weak : NotesFit.good;
     answer.byWords = found.byWords;
     answer.sources = [
       for (final p in found.passages) ChatSource(p.noteId, p.title, p.page),
@@ -1210,7 +1221,8 @@ class AssistantChat extends ChangeNotifier {
     final overview = found.total == 0 ? '' : '\n\n${AiTexts.aboutOverview.fill({'given': '$covered', 'all': '${found.total}'})}${found.left.isEmpty ? '' : ' Not given: ${_titles(found.left, room ~/ 10)}.'}';
     final mention = _mention.isEmpty ? '' : '\n\n$_mention';
     final heard = found.passages.any((p) => p.at != null) ? '\n\nPassages marked with $spokenMark and a time are what was said in a recording of the note, at that time of it (a model heard it: it can be misheard). Cite one with its whole mark.' : '';
-    return answer.given = '${_today()}$notes$overview$mention$heard${here.about}\n\n${need == RetrievalNeed.none && found.passages.isEmpty ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render(room)}';
+    final doubt = answer.fit == NotesFit.weak ? '\n\n${AiTexts.aboutWeak.fill()}' : '';
+    return answer.given = '${_today()}$notes$overview$mention$heard${here.about}$doubt\n\n${need == RetrievalNeed.none && found.passages.isEmpty ? '(The notes were not looked at for this message.)' : found.passages.isEmpty ? '(No note has anything about this.)' : found.render(room)}';
   }
 
   /// [titles] in quotes, as many as fit [budget] characters.

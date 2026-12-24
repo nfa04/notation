@@ -275,6 +275,29 @@ void main() {
     expect((await wordsOnly(repo).retrieve('Which xylophone plays loudest?', relevant: true)).passages, isEmpty);
   });
 
+  test('a question the notes say nothing about is given nothing, one that hardly fits a few passages with a doubt', () async {
+    final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+    await repo.database.delete('notes');
+    await noteWith(repo, 'Biology', ['Mitochondria produce the energy of the cell, they make ATP.']);
+    await noteWith(repo, 'Holiday', ['Pack the sunscreen and book the train to Lisbon for the summer.']);
+    final embedder = _Named('multilingual-minilm');
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    // (not read yet, only the words are known: nothing is ruled out by them)
+    expect((await knowledge.retrieve('Does the energy of a comet tail depend on solar wind?', relevant: true)).weak, isTrue);
+    await knowledge.indexInBackground(batch: 100, pdf: false);
+    final nothing = await knowledge.retrieve('Which xylophone plays loudest?', relevant: true);
+    expect((nothing.passages, nothing.notes), (isEmpty, isEmpty));
+    final good = await knowledge.retrieve('How do mitochondria produce energy and ATP in the cell?', relevant: true);
+    expect((good.weak, good.passages.first.text), (false, contains('Mitochondria')));
+    // the title of a note is no weak match, and a list of hits is as it was
+    expect((await knowledge.retrieve('biology', relevant: true)).weak, isFalse);
+    expect((await knowledge.retrieve('Which xylophone plays loudest?')).weak, isFalse);
+    // by the words alone
+    final words = wordsOnly(repo);
+    expect((await words.retrieve('Does the energy of a comet tail depend on solar wind?', relevant: true)).weak, isTrue);
+    expect((await words.retrieve('energy of the cell', relevant: true)).weak, isFalse);
+  });
+
   test('the passage before and after the best hit comes along', () async {
     final repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
     final id = await noteWith(repo, 'Chapter', ['${'Intro sentence. ' * 40}\n\n${'The zeppelin hangar is in Friedrichshafen. ' * 15}\n\n${'Closing remarks and thanks. ' * 25}']);
@@ -553,6 +576,12 @@ void main() {
       expect(chat.messages.last.text, 'Enough.');
     });
   });
+}
+
+class _Named extends FakeEmbedder {
+  _Named(this.modelId);
+  @override
+  final String modelId;
 }
 
 class _ToolModel extends FakeModel implements ToolCalling {

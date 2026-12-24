@@ -6,9 +6,9 @@ runs = {a.split('=')[0]: [json.loads(l) for l in open(a.split('=', 1)[1])] for a
 M = [('fact', 'hit', 'answer reaches the model'), ('fact', 'link', 'its link is right and clear'), ('same', 'most', 'right passage, same language'), ('cross', 'most', 'right passage, other language'),
      ('same', 'note', 'any line of it, same language'), ('cross', 'note', 'any line of it, other language'),
      ('course', 'covered', 'course: notes covered'), ('subject', 'covered', 'subject: notes covered'), ('subject', 'pages', 'subject: share of its text'), ('compare', 'both', 'comparison: both sides'),
-     ('off', 'none', 'nothing given when nothing fits'), ('cold', 'hit', 'answer reaches, notes not read yet')]
+     ('off', 'none', 'nothing given when nothing fits'), ('off', 'told', 'nothing given, or told it may not fit'), ('fact', 'told', 'the same though the notes answer it'), ('cold', 'hit', 'answer reaches, notes not read yet')]
 first = next(iter(runs)); rng = np.random.default_rng(1)
-def pick(rs, t, room, k, f=lambda r: True): return {r['id']: float(r['sources'] == 0 if k == 'none' else r['share'] >= .5 if k == 'most' else r.get(k) or 0) for r in rs if r['type'] == t and r['room'] == room and f(r) and (half is None or r['id'] % 2 == (half == 'odd'))}
+def pick(rs, t, room, k, f=lambda r: True): return {r['id']: float(r['sources'] == 0 if k == 'none' else r['sources'] == 0 or bool(r.get('weak')) if k == 'told' else r['share'] >= .5 if k == 'most' else r.get(k) or 0) for r in rs if r['type'] == t and r['room'] == room and f(r) and (half is None or r['id'] % 2 == (half == 'odd'))}
 def row(t, k, room, name, f=lambda r: True):
     v = {n: pick(rs, t, room, k, f) for n, rs in runs.items()}
     if not v[first]: return

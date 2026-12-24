@@ -91,10 +91,13 @@ class Retrieval {
   final int total;
   final List<String> left;
 
-  const Retrieval(this.notes, this.passages, {this.byWords = 0, this.total = 0, this.left = const []});
+  /// The passages are only the closest there are: they may well have nothing to do with the question.
+  final bool weak;
+
+  const Retrieval(this.notes, this.passages, {this.byWords = 0, this.total = 0, this.left = const [], this.weak = false});
 
   /// The same with other [passages].
-  Retrieval withPassages(List<Passage> passages) => Retrieval(notes, passages, byWords: byWords, total: total, left: left);
+  Retrieval withPassages(List<Passage> passages) => Retrieval(notes, passages, byWords: byWords, total: total, left: left, weak: weak);
 
   /// The same with only the passages that fit [budget] characters, the ones that fit the question best first in line, kept in their order.
   /// What a model is given and what is named as its sources both come from this.
@@ -737,6 +740,23 @@ class NoteKnowledge {
       if (a > 0 || citing.containsKey(e.noteId)) (noteRank[e.noteId] ??= []).add(rank[i]);
     }
 
+    // does any passage fit at all: the closest one is always some passage, however far off
+    var weak = false;
+    if (relevant && !recent && citing.isEmpty && !byNote.values.any((h) => h.titleOv >= 0.5)) {
+      final limits = qv == null ? null : _fits[_embedder.modelId];
+      var best = 0.0;
+      for (var i = 0; i < all.length; i++) {
+        final ov = _overlap(weights, all[i].tf.containsKey);
+        // (of a passage the model has not read yet only the words are known: it is never a reason to say that there is nothing)
+        final fit = limits == null ? ov : all[i].vector != null ? cos[i] + 0.6 * ov : ov >= _wordsFit ? limits.sure : ov >= minPassage ? limits.none : 0.0;
+        best = math.max(best, fit);
+      }
+      if (limits != null && best < limits.none) return Retrieval(const [], const [], byWords: unread.length);
+      weak = best < (limits?.sure ?? _wordsFit);
+      // (a few, for the case that the answer is among them after all)
+      if (weak) passages = math.min(passages, _weakPassages);
+    }
+
     final now = DateTime.now();
     final scored = <({NoteSummary note, double score, double rank})>[];
     for (final h in byNote.values) {
@@ -846,8 +866,17 @@ class NoteKnowledge {
       final byPage = (a.passage.page ?? -1).compareTo(b.passage.page ?? -1);
       return byPage != 0 ? byPage : (a.entry?.idx ?? -1).compareTo(b.entry?.idx ?? -1);
     });
-    return Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length);
+    return Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length, weak: weak);
   }
+
+  /// How well the best passage has to fit (its cosine and 0.6 of the share of the question's words it has) to be given at all ([none]), and
+  /// to be given without a word of doubt ([sure]). Each model has its own range; measured with tool/retrieval_bench: under `none` are 1 in
+  /// 100 of the questions the notes answer. A model that was not measured is judged by the words alone, and nothing is held back.
+  static const _fits = {'multilingual-minilm': (none: 0.5, sure: 0.62), 'minilm-l6': (none: 0.4, sure: 0.6)};
+
+  /// The same for the share of the words alone.
+  static const _wordsFit = 0.35;
+  static const _weakPassages = 4;
 
   /// The least a note is given in an overview (characters): with less it says nothing.
   static const _overviewLeast = 350;

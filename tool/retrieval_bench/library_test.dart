@@ -1,6 +1,6 @@
 // Asks the assistant of all notes the questions of a made library, with a model that only keeps what it was sent, and writes down whether the
 // text with the answer was in it. It uses nothing newer than the app of 2026-12-24, so that older versions can be measured by it too.
-// See README.md: BENCH_DIR is where library.json is, BENCH_MODEL minilm or e5, BENCH_OUT the file to write.
+// See README.md: BENCH_DIR is where library.json is, BENCH_MODEL minilm, english or e5, BENCH_OUT the file to write.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -84,7 +84,7 @@ void main() {
     final repo = NoteRepository(await AppDatabase.open(path: file.path));
     final process = await Process.start('python3', [File('tool/retrieval_bench/embed.py').absolute.path, dir!, env['BENCH_MODEL']!]);
     unawaited(process.stderr.transform(utf8.decoder).forEach(stderr.write));
-    final embedder = _Embedder(env['BENCH_MODEL']!, process);
+    final embedder = _Embedder(const {'minilm': 'multilingual-minilm', 'english': 'minilm-l6'}[env['BENCH_MODEL']] ?? env['BENCH_MODEL']!, process);
     await embedder.ready();
 
     final folders = <String, String>{}, ids = <String, String>{};
@@ -132,7 +132,7 @@ void main() {
       embedder.question = false;
       final a = chat.messages.last, sent = _norm(model.sent);
       double share(String note) => starts[note]!.where(sent.contains).length / starts[note]!.length;
-      final r = <String, Object?>{'type': cold ? 'cold' : q['type'], 'id': q['id'], 'room': room, 'lang': q['lang'], 'kind': q['kind'], 'ms': w.elapsedMilliseconds, 'calls': embedder.calls - calls, 'chars': sent.length, 'sources': a.sources.length, 'error': a.text == 'ok' ? null : a.text};
+      final r = <String, Object?>{'type': cold ? 'cold' : q['type'], 'id': q['id'], 'room': room, 'lang': q['lang'], 'kind': q['kind'], 'ms': w.elapsedMilliseconds, 'calls': embedder.calls - calls, 'chars': sent.length, 'sources': a.sources.length, 'weak': model.sent.contains('Nothing in the notes clearly fits'), 'error': a.text == 'ok' ? null : a.text};
       if (q['note'] case final String note) {
         final id = ids[note]!, need = [for (final t in q['need'] as List) _norm('$t')];
         r['note'] = share(note) > 0 || (need.isNotEmpty && need.any(sent.contains));

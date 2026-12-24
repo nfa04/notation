@@ -153,6 +153,27 @@ void main() {
     expect(model.prompts.last.user.length, lessThan(model.contextChars + 2500));
   });
 
+  test('the model and the person are told when what was found may not fit, or when there is nothing', () async {
+    String? kept;
+    final model = FakeModel('ok');
+    final c = chat(model, save: (j) => kept = j, load: () => kept);
+    addTearDown(c.dispose);
+    await c.ask('Does energy change with velocity?');
+    expect(c.messages.last.fit, NotesFit.weak);
+    expect(model.prompts.last.user, contains('Nothing in the notes clearly fits this question'));
+    await c.ask('Which xylophone plays loudest tonight?');
+    expect(c.messages.last.fit, NotesFit.nothing);
+    expect(c.messages.last.sources, isEmpty);
+    expect(model.prompts.last.user, contains('(No note has anything about this.)'));
+    await c.ask('What is said about the energy of a cell?');
+    expect(c.messages.last.fit, NotesFit.good);
+    expect(model.prompts.last.user, isNot(contains('clearly fits this question')));
+    final again = chat(model, load: () => kept);
+    addTearDown(again.dispose);
+    await again.restoreChat();
+    expect([for (final m in again.messages) if (!m.fromUser) m.fit], [NotesFit.weak, NotesFit.nothing, NotesFit.good]);
+  });
+
   test('two notes of the same title have a mark each, and a citation opens the right one', () async {
     final ids = <String, String>{};
     for (final (word, place) in [('osmosis', null), ('diffusion', folder)]) {
