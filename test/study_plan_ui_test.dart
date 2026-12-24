@@ -131,7 +131,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hard').last);
     await tester.pumpAndSettle();
-    expect(find.text('60 min'), findsOneWidget, reason: 'ten pages at four minutes, half as long again');
+    expect(find.text('30 min'), findsOneWidget, reason: 'ten pages at two minutes, half as long again');
 
     await tester.scrollUntilVisible(see, 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-setup-list')), matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();
@@ -617,13 +617,13 @@ void main() {
     await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
     await tester.pumpAndSettle();
     await real(tester, 3);
-    expect(find.text('Pages 1-8'), findsOneWidget, reason: 'cut by page number');
+    expect(find.text('Pages 1-15'), findsOneWidget, reason: 'cut by page number');
     await tester.tap(find.byKey(ValueKey('study-split-$noteId')));
     await until(tester, () => find.text('Genetics').evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('study-unit-$noteId#p0')), findsOneWidget);
     expect(find.byKey(ValueKey('study-unit-$noteId#p12')), findsOneWidget);
-    expect(find.text('Pages 1-8'), findsNothing);
-    expect(find.text('48 min'), findsOneWidget, reason: 'twelve pages at four minutes');
+    expect(find.text('Pages 1-15'), findsNothing);
+    expect(find.text('24 min'), findsOneWidget, reason: 'twelve pages at two minutes');
     expect(find.byKey(ValueKey('study-split-$noteId')), findsNothing, reason: 'nothing is cut by page number any more');
     expect(model.prompts.single.user, contains('Page 30: The text of page 30'));
   });
@@ -652,7 +652,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('study-make')));
     await tester.tap(find.byKey(const ValueKey('study-make')));
     await until(tester, () => find.byKey(const ValueKey('study-made')).evaluate().isNotEmpty);
-    expect(find.text('Made for 4 parts and 3 new flashcards.'), findsOneWidget, reason: 'the same three cards of every part are one card each');
+    expect(find.text('Made for 2 parts and 3 new flashcards.'), findsOneWidget, reason: 'the same three cards of every part are one card each');
     expect(find.byKey(const ValueKey('study-make-again')), findsOneWidget);
     expect((await tester.runAsync(() => cards.all(source: noteId)))!.length, before + 3);
     await tester.pumpWidget(const SizedBox());
