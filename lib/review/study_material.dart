@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../coach/slide_classifier.dart';
 import '../l10n/language.dart';
 
 /// How hard a part of the material is, as the person says it when the plan is made: it sets how long the part is given at first. What
@@ -18,10 +19,21 @@ enum Difficulty {
 }
 
 /// Minutes to work through one page of a PDF (reading it and writing down what matters).
-const minutesPerPdfPage = 4.0;
+const minutesPerPdfPage = 2.0;
 
 /// Minutes for one handwritten page of a notebook.
-const minutesPerNotebookPage = 3.0;
+const minutesPerNotebookPage = 2.0;
+
+/// How thoroughly a person plans to work through PDF pages (minutes per average page).
+enum StudyPace {
+  skim(1.0),
+  lecture(2.0),
+  deep(4.0);
+
+  const StudyPace(this.minutesPerPage);
+
+  final double minutesPerPage;
+}
 
 /// Words a minute when a typed text is studied (slower than reading for pleasure: it is read to be remembered).
 const studyWordsPerMinute = 100;
@@ -159,11 +171,41 @@ int _cutLevel(Iterable<int> levels) {
   return all.where((l) => l <= second).length >= 3 ? second : top;
 }
 
+int _pagesMinutes(
+  int from,
+  int to,
+  int totalPages, {
+  required double perPage,
+  required bool skipNonImportant,
+  List<String> pageTexts = const [],
+}) {
+  if (to < from) return 1;
+  if (pageTexts.isEmpty) return math.max(1, ((to - from + 1) * perPage).round());
+  var sum = 0.0;
+  for (var p = from; p <= to; p++) {
+    final text = p < pageTexts.length ? pageTexts[p] : '';
+    sum += estimateSlideMinutes(
+      classifySlide(text, page: p, totalPages: totalPages),
+      basePerPage: perPage,
+      skipNonImportant: skipNonImportant,
+    );
+  }
+  return math.max(1, sum.round());
+}
+
 /// The parts of a PDF of [pageCount] pages from its table of contents: one per heading of the level that cuts it best (see [_cutLevel]),
 /// from its page to the page before the next one. Headings that start on the same page are one part. Pages before the first heading are a
 /// part of their own when there are at least three of them (fewer: a title page and the contents, which are not studied). Null when there
 /// is no table of contents to go by (then the pages are cut evenly, see [unitsFromPages]).
-List<StudyUnit>? unitsFromOutline(String noteId, List<PageHeading> outline, int pageCount, {int idFrom = 0}) {
+List<StudyUnit>? unitsFromOutline(
+  String noteId,
+  List<PageHeading> outline,
+  int pageCount, {
+  int idFrom = 0,
+  double perPage = minutesPerPdfPage,
+  bool skipNonImportant = true,
+  List<String> pageTexts = const [],
+}) {
   if (pageCount <= 0) return null;
   final valid = [for (final h in outline) if (h.page >= 0 && h.page < pageCount && h.title.trim().isNotEmpty) h];
   if (valid.length < 2) return null;
@@ -180,11 +222,18 @@ List<StudyUnit>? unitsFromOutline(String noteId, List<PageHeading> outline, int 
   final out = <StudyUnit>[];
   var n = idFrom;
   if (cuts.first.page >= 3) {
-    out.add(_pagesUnit(noteId, n++, 0, cuts.first.page - 1, minutesPerPdfPage));
+    out.add(_pagesUnit(noteId, n++, 0, cuts.first.page - 1, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts));
   }
   for (var i = 0; i < cuts.length; i++) {
     final from = cuts[i].page, to = i + 1 < cuts.length ? cuts[i + 1].page - 1 : pageCount - 1;
-    out.add(StudyUnit(id: '$noteId#${n++}', noteId: noteId, title: cuts[i].title, fromPage: from, toPage: to, minutes: math.max(2, ((to - from + 1) * minutesPerPdfPage).round())));
+    out.add(StudyUnit(
+      id: '$noteId#${n++}',
+      noteId: noteId,
+      title: cuts[i].title,
+      fromPage: from,
+      toPage: to,
+      minutes: _pagesMinutes(from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts),
+    ));
   }
   return out;
 }
@@ -192,25 +241,45 @@ List<StudyUnit>? unitsFromOutline(String noteId, List<PageHeading> outline, int 
 /// What a run of pages (zero-based, inclusive) is called.
 String pagesTitle(int from, int to) => from == to ? tr('Page {n}', {'n': from + 1}) : tr('Pages {from}-{to}', {'from': from + 1, 'to': to + 1});
 
-StudyUnit _pagesUnit(String noteId, int n, int from, int to, double perPage) => StudyUnit(
+StudyUnit _pagesUnit(
+  String noteId,
+  int n,
+  int from,
+  int to,
+  int totalPages, {
+  required double perPage,
+  bool skipNonImportant = true,
+  List<String> pageTexts = const [],
+}) =>
+    StudyUnit(
       id: '$noteId#$n',
       noteId: noteId,
       title: pagesTitle(from, to),
       fromPage: from,
       toPage: to,
-      minutes: math.max(2, ((to - from + 1) * perPage).round()),
+      minutes: _pagesMinutes(from, to, totalPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts),
       plain: true,
     );
 
 /// [pageCount] pages cut into even runs of about [pagesPerUnit] (the last run takes a short rest instead of leaving a page or two alone).
-List<StudyUnit> unitsFromPages(String noteId, int pageCount, {double perPage = minutesPerPdfPage, int? pagesPerUnit, int idFrom = 0}) {
+List<StudyUnit> unitsFromPages(
+  String noteId,
+  int pageCount, {
+  double perPage = minutesPerPdfPage,
+  int? pagesPerUnit,
+  int idFrom = 0,
+  bool skipNonImportant = true,
+  List<String> pageTexts = const [],
+}) {
   if (pageCount <= 0) return const [];
-  final size = pagesPerUnit ?? math.max(1, (30 / perPage).round()); // about half an hour each
+  final size = pagesPerUnit ?? math.max(1, (30 / perPage).round()).clamp(1, 15); // about half an hour each
   final count = math.max(1, (pageCount / size).round());
   final out = <StudyUnit>[];
   for (var i = 0; i < count; i++) {
     final from = (i * pageCount / count).round(), to = ((i + 1) * pageCount / count).round() - 1;
-    if (to >= from) out.add(_pagesUnit(noteId, idFrom + i, from, to, perPage));
+    if (to >= from) {
+      out.add(_pagesUnit(noteId, idFrom + i, from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts));
+    }
   }
   return out;
 }
@@ -313,21 +382,55 @@ class NoteShape {
   /// Notebook pages that have something on them beyond the PDF (handwriting, text boxes, pictures).
   final int notebookPages;
 
+  /// Extracted text for each PDF page (zero-based index), when available.
+  final List<String> pdfPageTexts;
+
   /// The written document.
   final String documentText;
 
   final bool locked;
 
-  const NoteShape({required this.noteId, this.title = '', this.pdfPages = 0, this.pdfOutline = const [], this.notebookPages = 0, this.documentText = '', this.locked = false});
+  const NoteShape({
+    required this.noteId,
+    this.title = '',
+    this.pdfPages = 0,
+    this.pdfOutline = const [],
+    this.pdfPageTexts = const [],
+    this.notebookPages = 0,
+    this.documentText = '',
+    this.locked = false,
+  });
 }
 
 /// The parts of a note: the chapters of its PDF (by its table of contents, else runs of pages), the sections of its written document, and
 /// its notebook pages in runs. A locked note gives none (nothing of it is read).
-List<StudyUnit> unitsOfNote(NoteShape note) {
+List<StudyUnit> unitsOfNote(
+  NoteShape note, {
+  double perPage = minutesPerPdfPage,
+  bool skipNonImportant = true,
+  List<String> pageTexts = const [],
+}) {
   if (note.locked) return const [];
+  final texts = pageTexts.isNotEmpty ? pageTexts : note.pdfPageTexts;
   final out = <StudyUnit>[];
   if (note.pdfPages > 0) {
-    out.addAll(unitsFromOutline(note.noteId, note.pdfOutline, note.pdfPages) ?? unitsFromPages(note.noteId, note.pdfPages));
+    out.addAll(
+      unitsFromOutline(
+            note.noteId,
+            note.pdfOutline,
+            note.pdfPages,
+            perPage: perPage,
+            skipNonImportant: skipNonImportant,
+            pageTexts: texts,
+          ) ??
+          unitsFromPages(
+            note.noteId,
+            note.pdfPages,
+            perPage: perPage,
+            skipNonImportant: skipNonImportant,
+            pageTexts: texts,
+          ),
+    );
   }
   out.addAll(unitsFromText(note.noteId, note.documentText, lead: note.title.trim().isEmpty ? null : note.title.trim(), idFrom: out.length));
   // handwriting on pages of its own (a PDF's pages that were written on are counted with the PDF)
@@ -347,4 +450,20 @@ List<StudyUnit> unitsOfNote(NoteShape note) {
     }
   }
   return out;
+}
+
+/// Rescales unedited page-based units from [fromPerPage] to [toPerPage].
+List<StudyUnit> rescalePageUnits(
+  List<StudyUnit> units, {
+  required double fromPerPage,
+  required double toPerPage,
+}) {
+  if (fromPerPage <= 0) return units;
+  return [
+    for (final u in units)
+      if (u.hasPages && !u.edited)
+        u.copyWith(minutes: math.max(1, (u.minutes * toPerPage / fromPerPage).round()))
+      else
+        u,
+  ];
 }

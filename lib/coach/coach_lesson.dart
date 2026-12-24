@@ -49,6 +49,9 @@ class CoachLesson {
 /// How the explanation is asked for again.
 enum CoachRetelling { simpler, example }
 
+/// How detailed the coach's explanation of each page should be.
+enum CoachDepth { quick, standard, deep }
+
 const _pageChars = 3500, _maxQuotes = 4;
 
 String _cut(String s, int max) => s.length <= max ? s : '${s.substring(0, max)}…';
@@ -66,29 +69,51 @@ String outlineOf(List<String> pages, {int max = 1200}) {
 /// Whether a page says too little to be taught (a title, a divider, an empty page).
 bool isThinPage(String text) => RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(text).length < 8;
 
-AiPrompt lessonPrompt({required String pageText, required int page, String outline = '', String previous = ''}) => AiPrompt(
-      system: 'You are a patient teacher sitting beside a student who is studying their lecture slides, one page at a time. '
-          'Answer in the language of the page. Use only what the page says and plain knowledge of the subject; never invent facts about the page. '
-          'Reply with exactly these lines and nothing else:\n'
-          'EXPLAIN: two to four short sentences, spoken to the student, saying what this page is about, what matters on it and how it connects to what came before\n'
-          'REMEMBER: the one sentence to remember\n'
-          'QUOTE: an important phrase copied letter for letter from the page (one to $_maxQuotes such lines, each a different phrase of 2 to 12 words)\n'
-          'QUESTION: one question that checks the student understood this page\n'
-          'A: an answer\n'
-          'B: an answer\n'
-          'C: an answer\n'
-          'ANSWER: the letter of the only right one\n'
-          'WHY: one sentence saying why it is right',
-      user: '${outline.isEmpty ? '' : 'The pages of the deck:\n$outline\n\n'}${previous.isEmpty ? '' : 'The page before taught: $previous\n\n'}'
-          'Page ${page + 1}:\n${_cut(pageText, _pageChars)}',
-      exact: true,
-    );
+AiPrompt lessonPrompt({
+  required String pageText,
+  required int page,
+  String outline = '',
+  String previous = '',
+  String focusTopic = '',
+  CoachDepth depth = CoachDepth.standard,
+}) {
+  final explain = switch (depth) {
+    CoachDepth.quick => 'one or two concise sentences giving only the core point of this page',
+    CoachDepth.standard => 'two to four short sentences, spoken to the student, saying what this page is about, what matters on it and how it connects to what came before',
+    CoachDepth.deep => 'four to six clear sentences explaining the intuition, underlying reasoning, and how it connects to what came before',
+  };
+  final focus = focusTopic.trim();
+  final focusLine = focus.isEmpty
+      ? ''
+      : ' Focus your explanation, quotes, takeaway, and question specifically on: "$focus". If this page only relates indirectly to that focus, state the connection briefly.';
+  return AiPrompt(
+    system: 'You are a patient teacher sitting beside a student who is studying their lecture slides, one page at a time. '
+        'Answer in the language of the page. Use only what the page says and plain knowledge of the subject; never invent facts about the page. '
+        'Reply with exactly these lines and nothing else:\n'
+        'EXPLAIN: $explain\n'
+        'REMEMBER: the one sentence to remember\n'
+        'QUOTE: an important phrase copied letter for letter from the page (one to $_maxQuotes such lines, each a different phrase of 2 to 12 words)\n'
+        'QUESTION: one question that checks the student understood this page\n'
+        'A: an answer\n'
+        'B: an answer\n'
+        'C: an answer\n'
+        'ANSWER: the letter of the only right one\n'
+        'WHY: one sentence saying why it is right$focusLine',
+    user: '${outline.isEmpty ? '' : 'The pages of the deck:\n$outline\n\n'}${previous.isEmpty ? '' : 'The page before taught: $previous\n\n'}'
+        'Page ${page + 1}:\n${_cut(pageText, _pageChars)}',
+    exact: true,
+  );
+}
 
-AiPrompt retellPrompt(CoachRetelling how, {required String pageText, required String explanation}) => AiPrompt(
-      system: 'You are a patient teacher. Answer in the language of the page, with a few short sentences and no heading.',
-      user: 'The page:\n${_cut(pageText, _pageChars)}\n\nYou explained it so: $explanation\n\n'
-          '${how == CoachRetelling.simpler ? 'Explain it again in simpler words, as to someone who is new to the subject.' : 'Give one concrete example that makes it clear.'}',
-    );
+AiPrompt retellPrompt(CoachRetelling how, {required String pageText, required String explanation, String focusTopic = ''}) {
+  final focus = focusTopic.trim();
+  return AiPrompt(
+    system: 'You are a patient teacher. Answer in the language of the page, with a few short sentences and no heading.',
+    user: 'The page:\n${_cut(pageText, _pageChars)}\n\nYou explained it so: $explanation\n\n'
+        '${how == CoachRetelling.simpler ? 'Explain it again in simpler words, as to someone who is new to the subject.' : 'Give one concrete example that makes it clear.'}'
+        '${focus.isEmpty ? '' : ' Keep the focus on "$focus".'}',
+  );
+}
 
 final _label = RegExp(r'^\s*[*_#>\-\s]*(EXPLAIN|REMEMBER|QUOTE|QUESTION|ANSWER|WHY|[A-D])\s*[*_]*\s*[:)]\s*[*_]*\s*(.*)$', caseSensitive: false);
 

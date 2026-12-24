@@ -12,8 +12,18 @@ import '../ai/text_provider.dart';
 import '../graph/study.dart';
 import 'coach_lesson.dart';
 import 'coach_state.dart';
+import 'slide_classifier.dart';
 
 typedef CoachModel = Future<String> Function(AiPrompt prompt, {AiCancel? cancel});
+
+/// A topic or section of the note that the coach can focus on or jump to.
+class CoachTopicOption {
+  final String title;
+  final int? fromPage, toPage;
+  final Set<int>? pages;
+
+  const CoachTopicOption({required this.title, this.fromPage, this.toPage, this.pages});
+}
 
 /// What the coach needs of the note and the AI.
 class CoachSource {
@@ -25,7 +35,11 @@ class CoachSource {
 
   /// The pictures of a page for a model that can see them; empty: it cannot, or there are none.
   final Future<List<AiImage>> Function(int page) images;
-  const CoachSource({required this.pages, required this.model, this.images = _noImages});
+
+  /// Whether a page has visuals (diagrams, images, strokes) worth keeping even if its text is short.
+  final Future<bool> Function(int page)? hasVisuals;
+
+  const CoachSource({required this.pages, required this.model, this.images = _noImages, this.hasVisuals});
 
   static Future<List<AiImage>> _noImages(int page) async => const [];
 }
@@ -37,13 +51,43 @@ class CoachController extends ChangeNotifier {
   final CoachSource source;
   final CoachStore store;
 
-  /// The pages gone through (a session's part); null: all of the note.
+  /// The initial pages gone through (a session's part); null: all of the note.
   final (int, int)? range;
 
-  CoachController(this.source, this.store, {this.range});
+  /// Called once per page check when the person picks an option (true: right, false: wrong).
+  final Future<void> Function(int page, bool correct)? onCheckAnswered;
+
+  final List<CoachTopicOption> topics;
+
+  bool _autoSkip;
+  String? _focusTopic;
+  final bool _focusPassed;
+  bool _focusOnlyMatching = false;
+  (int, int)? _activeRange;
+  CoachDepth _depth;
+  final bool _depthPassed;
+
+  CoachController(
+    this.source,
+    this.store, {
+    this.range,
+    bool autoSkip = false,
+    String? focusTopic,
+    CoachDepth? depth,
+    this.topics = const [],
+    this.onCheckAnswered,
+  })  : _autoSkip = autoSkip,
+        _focusTopic = focusTopic != null && focusTopic.trim().isNotEmpty ? focusTopic.trim() : null,
+        _focusPassed = focusTopic != null,
+        _activeRange = range,
+        _depth = depth ?? CoachDepth.standard,
+        _depthPassed = depth != null;
 
   List<String> _texts = const [];
+  List<int> _allPages = const [];
   List<int> _pages = const [];
+  final Map<int, SlideClassification> _classifications = {};
+  List<int> _lastSkipped = const [];
   int _at = 0;
   bool _loaded = false, _finished = false, _disposed = false;
 
@@ -63,8 +107,32 @@ class CoachController extends ChangeNotifier {
   /// The page of the note in front; null: nothing to go through.
   int? get page => _pages.isEmpty ? null : _pages[_at];
 
+  /// All pages of the note within the base [range], including skipped ones (for the slide navigator).
+  List<int> get allPages => List.unmodifiable(_allPages);
+
+  bool get autoSkip => _autoSkip;
+  CoachDepth get depth => _depth;
+  String? get focusTopic => _focusTopic;
+  bool get focusOnlyMatching => _focusOnlyMatching;
+  (int, int)? get activeRange => _activeRange;
+
+  /// Pages automatically skipped by the most recent navigation step.
+  List<int> get lastSkipped => List.unmodifiable(_lastSkipped);
+
+  /// Distinct non-empty reasons for [lastSkipped] slides.
+  List<String> get lastSkippedReasons => {
+        for (final p in _lastSkipped)
+          if (classificationOf(p).reason.isNotEmpty) classificationOf(p).reason,
+      }.toList();
+
+  /// How many pages in the active walk are classified as non-important (would be auto-skipped).
+  int get skippedCount => _pages.where((p) => !classificationOf(p).important).length;
+
+  SlideClassification classificationOf(int page) =>
+      _classifications[page] ?? classifySlide(textOf(page), page: page, totalPages: _texts.length);
+
   String textOf(int page) => page >= 0 && page < _texts.length ? _texts[page] : '';
-  String keyOf(int page) => coachPageKey(textOf(page), page);
+  String keyOf(int page) => coachPageKey(textOf(page), page, focusTopic: _focusTopic ?? '', depth: _depth);
   CoachPageState stateOf(int page) => store.page(keyOf(page));
   CoachLesson? lessonOf(int page) => stateOf(page).lesson;
 
@@ -78,46 +146,212 @@ class CoachController extends ChangeNotifier {
     await store.load();
     if (_disposed) return;
     _texts = texts;
+    if (!_focusPassed && store.focusTopic != null) _focusTopic = store.focusTopic;
+    if (!_depthPassed) _depth = store.depth;
+
     final (from, to) = range ?? (0, texts.length - 1);
-    _pages = [for (var p = math.max(0, from); p <= math.min(texts.length - 1, to); p++) p];
+    _allPages = [for (var p = math.max(0, from); p <= math.min(texts.length - 1, to); p++) p];
+    _classifications.clear();
+    for (final p in _allPages) {
+      final text = textOf(p);
+      var visuals = false;
+      if (source.hasVisuals != null && text.trim().length < 200) {
+        try {
+          visuals = await source.hasVisuals!(p);
+        } catch (_) {}
+      }
+      if (_disposed) return;
+      _classifications[p] = classifySlide(text, page: p, totalPages: texts.length, hasVisuals: visuals);
+    }
+
+    _rebuildActivePages();
     final want = at ?? store.place;
-    final i = want == null ? -1 : _pages.indexOf(want);
-    _at = i < 0 ? 0 : i;
+    final explicitAt = at != null;
+    var i = want == null ? -1 : _pages.indexOf(want);
+    if (i < 0) i = 0;
+    _lastSkipped = const [];
+    if (_autoSkip && !explicitAt && _pages.isNotEmpty) {
+      final skipped = <int>[];
+      var j = i;
+      while (j < _pages.length && !classificationOf(_pages[j]).important) {
+        skipped.add(_pages[j]);
+        j++;
+      }
+      if (j < _pages.length) {
+        i = j;
+        _lastSkipped = skipped;
+      }
+    }
+    _at = i;
     _loaded = true;
     _arrive();
   }
 
+  void _rebuildActivePages() {
+    if (_texts.isEmpty) {
+      _pages = const [];
+      return;
+    }
+    final (from, to) = _activeRange ?? range ?? (0, _texts.length - 1);
+    final scoped = [for (var p = math.max(0, from); p <= math.min(_texts.length - 1, to); p++) p];
+    if (_focusOnlyMatching && _focusTopic != null && _focusTopic!.isNotEmpty) {
+      final words = RegExp(r'[\p{L}\p{N}]{3,}', unicode: true)
+          .allMatches(_focusTopic!.toLowerCase())
+          .map((m) => m[0]!)
+          .toList();
+      if (words.isNotEmpty) {
+        final matched = [
+          for (final p in scoped)
+            if (words.any((w) => textOf(p).toLowerCase().contains(w))) p,
+        ];
+        if (matched.isNotEmpty) {
+          _pages = matched;
+          return;
+        }
+      }
+    }
+    _pages = scoped;
+  }
+
+  int? _nextIndex(int from) {
+    for (var i = from + 1; i < _pages.length; i++) {
+      if (!_autoSkip || classificationOf(_pages[i]).important) return i;
+    }
+    return null;
+  }
+
+  int? _prevIndex(int from) {
+    for (var i = from - 1; i >= 0; i--) {
+      if (!_autoSkip || classificationOf(_pages[i]).important) return i;
+    }
+    return null;
+  }
+
   void next() {
     if (_finished || _pages.isEmpty) return;
-    if (_at >= _pages.length - 1) {
+    final target = _nextIndex(_at);
+    if (target == null) {
       _finished = true;
+      _lastSkipped = [for (var i = _at + 1; i < _pages.length; i++) _pages[i]];
       // (a walk that was finished starts over)
       unawaited(store.setPlace(_pages.first));
       _stop(const {});
       notifyListeners();
       return;
     }
-    _at++;
+    _lastSkipped = [for (var i = _at + 1; i < target; i++) _pages[i]];
+    _at = target;
     _arrive();
   }
 
   void back() {
     if (_finished) {
       _finished = false;
-    } else if (_at > 0) {
-      _at--;
+      _lastSkipped = const [];
+      if (_autoSkip && _pages.isNotEmpty && !classificationOf(_pages[_at]).important) {
+        final prev = _prevIndex(_at);
+        if (prev != null) _at = prev;
+      }
     } else {
-      return;
+      final target = _prevIndex(_at);
+      if (target == null) {
+        if (_at > 0) {
+          _lastSkipped = const [];
+          _at--;
+        } else {
+          return;
+        }
+      } else {
+        _lastSkipped = [for (var i = target + 1; i < _at; i++) _pages[i]];
+        _at = target;
+      }
     }
     _arrive();
   }
 
-  /// Goes to [page] of the note, if it is one of the walk.
+  /// Goes directly to [page] of the note (even if classified non-important).
   void goTo(int page) {
-    final i = _pages.indexOf(page);
+    var i = _pages.indexOf(page);
+    if (i < 0 && _allPages.contains(page)) {
+      _activeRange = range;
+      _focusOnlyMatching = false;
+      _rebuildActivePages();
+      i = _pages.indexOf(page);
+    }
     if (i < 0) return;
     _at = i;
     _finished = false;
+    _lastSkipped = const [];
+    _arrive();
+  }
+
+  /// Turns auto-skip of non-important slides on or off.
+  void setAutoSkip(bool enabled) {
+    if (_autoSkip == enabled) return;
+    _autoSkip = enabled;
+    _lastSkipped = const [];
+    if (_loaded && !_finished && _autoSkip && _pages.isNotEmpty && !classificationOf(_pages[_at]).important) {
+      final target = _nextIndex(_at);
+      if (target != null) {
+        _lastSkipped = [for (var i = _at; i < target; i++) _pages[i]];
+        _at = target;
+        _arrive();
+        return;
+      }
+    }
+    if (_loaded && !_finished) {
+      _arrive();
+      return;
+    }
+    notifyListeners();
+  }
+
+  /// Changes explanation depth (quick, standard, deep).
+  void setDepth(CoachDepth value) {
+    if (_depth == value) return;
+    _depth = value;
+    unawaited(store.setPreferences(depth: value));
+    _stop(const {});
+    _gaps.clear();
+    if (_loaded && !_finished) {
+      _arrive();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Sets or clears the focus topic, optional page range, and whether to restrict to matching slides only.
+  void setFocus({String? topic, (int, int)? range, bool onlyMatching = false}) {
+    final cleaned = topic?.trim();
+    final nextTopic = cleaned == null || cleaned.isEmpty ? null : cleaned;
+    final nextRange = range ?? this.range;
+    final nextMatching = nextTopic != null && onlyMatching;
+    final changed = nextTopic != _focusTopic || nextRange != _activeRange || nextMatching != _focusOnlyMatching;
+    if (!changed) return;
+    final currentPage = page;
+    _focusTopic = nextTopic;
+    _activeRange = nextRange;
+    _focusOnlyMatching = nextMatching;
+    _lastSkipped = const [];
+    unawaited(store.setPreferences(focusTopic: _focusTopic, clearFocus: _focusTopic == null));
+    _stop(const {});
+    _gaps.clear();
+    if (!_loaded) {
+      notifyListeners();
+      return;
+    }
+    _rebuildActivePages();
+    _finished = false;
+    var i = currentPage == null ? -1 : _pages.indexOf(currentPage);
+    if (i < 0) i = 0;
+    if (_autoSkip && _pages.isNotEmpty && !classificationOf(_pages[i]).important) {
+      final target = _nextIndex(i);
+      if (target != null) {
+        _lastSkipped = [for (var k = i; k < target; k++) _pages[k]];
+        i = target;
+      }
+    }
+    _at = i;
     _arrive();
   }
 
@@ -130,7 +364,8 @@ class CoachController extends ChangeNotifier {
         unawaited(store.save(keyOf(page)));
       }
       unawaited(store.setPlace(page));
-      final ahead = _at + 1 < _pages.length ? _pages[_at + 1] : null;
+      final nextIdx = _nextIndex(_at);
+      final ahead = nextIdx == null ? null : _pages[nextIdx];
       _stop({page, ?ahead});
       // (one after the other: a model on the device answers one thing at a time)
       unawaited(_lesson(page).then((_) async {
@@ -180,12 +415,14 @@ class CoachController extends ChangeNotifier {
         _gaps[page] = (CoachGap.thin, '');
         return;
       }
-      final before = _pages.indexOf(page) - 1;
+      final prevIdx = _prevIndex(_pages.indexOf(page));
       final prompt = lessonPrompt(
         pageText: text,
         page: page,
         outline: outlineOf(_texts),
-        previous: before < 0 ? '' : lessonOf(_pages[before])?.remember ?? '',
+        previous: prevIdx == null ? '' : lessonOf(_pages[prevIdx])?.remember ?? '',
+        focusTopic: _focusTopic ?? '',
+        depth: _depth,
       ).withImages(images);
       final reply = await model(prompt, cancel: cancel);
       if (cancel.cancelled || _disposed) return;
@@ -222,7 +459,7 @@ class CoachController extends ChangeNotifier {
     _retelling = true;
     notifyListeners();
     try {
-      final reply = await model(retellPrompt(how, pageText: textOf(page), explanation: lesson.explanation));
+      final reply = await model(retellPrompt(how, pageText: textOf(page), explanation: lesson.explanation, focusTopic: _focusTopic ?? ''));
       final said = reply.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
       if (!_disposed && said.isNotEmpty) {
         final more = stateOf(page).more..add(said);
@@ -238,9 +475,15 @@ class CoachController extends ChangeNotifier {
   }
 
   Future<void> answerCheck(int page, int option) async {
-    stateOf(page).picked = option;
+    final state = stateOf(page);
+    final first = state.picked == null;
+    state.picked = option;
     notifyListeners();
     await store.save(keyOf(page));
+    if (first && onCheckAnswered != null) {
+      final check = state.lesson?.check;
+      if (check != null) await onCheckAnswered!(page, option == check.answer);
+    }
   }
 
   Future<void> addQuestion(int page, String question, [String answer = '']) async {
@@ -251,6 +494,9 @@ class CoachController extends ChangeNotifier {
 
   /// The pages gone through that have something to say in the recap.
   List<int> get taught => [for (final p in _pages) if (stateOf(p).visited && (lessonOf(p) != null || stateOf(p).questions.isNotEmpty)) p];
+
+  /// Pages whose check was answered wrongly.
+  List<int> get missedPages => [for (final p in _pages) if (stateOf(p).missed) p];
 
   /// What a quiz at the end is asked about: the pages gone through, what was asked about or missed first.
   List<StudyFact> facts(String noteId) {

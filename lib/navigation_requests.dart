@@ -142,22 +142,22 @@ class NavigationRequests {
 
   // ---- walking through a note with the coach
 
-  final Map<String, ({(int, int)? range, void Function(BuildContext context)? back})> _coaching = {};
+  final Map<String, ({(int, int)? range, String? focusTopic, void Function(BuildContext context)? back})> _coaching = {};
   late final StreamController<String> _coachController = StreamController<String>.broadcast();
 
   /// The ids of the notes that were asked to be gone through with the coach (see [requestCoach]).
   Stream<String> get coachRequests => _coachController.stream;
 
   /// What note [noteId] was asked to be gone through and has not yet, or null.
-  ({(int, int)? range, void Function(BuildContext context)? back})? coachFor(String noteId) => _coaching[noteId];
+  ({(int, int)? range, String? focusTopic, void Function(BuildContext context)? back})? coachFor(String noteId) => _coaching[noteId];
 
   /// The editor of [noteId] opened the coach.
   void coachDone(String noteId) => _coaching.remove(noteId);
 
   /// Asks the editor of [noteId] to open the coach, on the pages [range] only when given; [back] leads back to what asked for it. Call
   /// it before the note is put on screen.
-  void requestCoach(String noteId, {(int, int)? range, void Function(BuildContext context)? back}) {
-    _coaching[noteId] = (range: range, back: back);
+  void requestCoach(String noteId, {(int, int)? range, String? focusTopic, void Function(BuildContext context)? back}) {
+    _coaching[noteId] = (range: range, focusTopic: focusTopic, back: back);
     if (!_coachController.isClosed) _coachController.add(noteId);
   }
 

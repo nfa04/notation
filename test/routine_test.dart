@@ -35,13 +35,22 @@ void main() {
   group('the repository', () {
     test('has the built-in routines before anything is written', () async {
       final all = await routines.all();
-      expect([for (final r in all) r.id], [Routine.guided, Routine.quick, Routine.drill]);
+      expect([for (final r in all) r.id], [Routine.guided, Routine.quick, Routine.drill, Routine.coached]);
       expect(_kinds(all.first), [StepKind.slides, StepKind.overview, StepKind.cards, StepKind.quiz]);
       expect(_kinds(all[1]), [StepKind.cards, StepKind.mistakes, StepKind.quiz]);
       expect(all[1].steps.last.count, 5);
       expect(all[2].steps.first.count, 15);
+      expect(_kinds(all[3]), [StepKind.coach, StepKind.cards, StepKind.quiz]);
+      expect(all[3].title, 'Coach & recall');
       expect((await routines.resolve()).id, Routine.guided);
       expect(await routines.store.list(_group), isEmpty);
+    });
+
+    test('roundtrips StepKind.coach through JSON', () {
+      final step = RoutineStep(StepKind.coach);
+      final json = step.toJson();
+      expect(json, {'k': 'coach'});
+      expect(RoutineStep.fromJson(json), step);
     });
 
     test('keeps a changed built-in one and resets it', () async {
@@ -59,10 +68,10 @@ void main() {
     test('makes and deletes own routines, by name after the built-in ones', () async {
       final z = await routines.create('Zeta', from: Routine.builtInOf(Routine.quick)!);
       final a = await routines.create('alpha', from: z);
-      expect([for (final r in (await routines.all()).skip(3)) r.title], ['alpha', 'Zeta']);
+      expect([for (final r in (await routines.all()).skip(4)) r.title], ['alpha', 'Zeta']);
       expect(a.steps, z.steps);
       await routines.delete(a.id);
-      expect([for (final r in (await routines.all()).skip(3)) r.id], [z.id]);
+      expect([for (final r in (await routines.all()).skip(4)) r.id], [z.id]);
     });
 
     test('falls back when the default one is deleted', () async {
@@ -112,7 +121,7 @@ void main() {
       await there.delete(mine.id);
       await exchange();
       expect((await routines.resolve()).id, Routine.guided);
-      expect([for (final r in await routines.all()) r.id], [Routine.guided, Routine.quick, Routine.drill]);
+      expect([for (final r in await routines.all()) r.id], [Routine.guided, Routine.quick, Routine.drill, Routine.coached]);
     });
   });
 

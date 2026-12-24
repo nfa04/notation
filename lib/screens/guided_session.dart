@@ -527,7 +527,7 @@ class _GuidedSessionState extends State<GuidedSession> {
 
   Widget _content(BuildContext context, FlowStep step) => switch (step.kind) {
         StepKind.overview => _overview(context, step.parts),
-        StepKind.slides => _slides(context, step.parts),
+        StepKind.slides || StepKind.coach => _slides(context, step.parts),
         StepKind.cards => _cards(context, step.step!),
         StepKind.mistakes => _mistakes(context, step.parts),
         StepKind.quiz || StepKind.warmup => widget.steps.of(step.kind!)!.build(context, _request(step.step!, step.parts, step.id)),
