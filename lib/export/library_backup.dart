@@ -17,8 +17,12 @@ import '../data/lock_repository.dart';
 import '../data/note_file.dart' show noteFileExtension;
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
+import '../data/open_notes_copy.dart';
 import '../data/repo_changes.dart';
+import '../core/hlc.dart';
 import '../l10n/language.dart';
+import '../lock/lock_crypto.dart' show LockKdf;
+import '../util/whole_number.dart';
 import 'backup_seal.dart';
 import 'backup_zip.dart';
 
@@ -52,6 +56,9 @@ class BackupSummary {
   final bool sealed;
   final List<String> warnings;
 
+  /// Something of the library could not be put in ([warnings] says what).
+  bool get incomplete => warnings.isNotEmpty;
+
   const BackupSummary({required this.path, required this.notes, required this.lockedNotes, required this.rows, required this.bytes, required this.sealed, required this.warnings});
 }
 
@@ -76,14 +83,17 @@ class RestoreSummary {
 /// [key] is the primary key; [time] the columns that say when a row was last changed (the greatest is taken): where there are some
 /// the newer row wins in a merge, where there are none a row that is there stays as it is. [skip] are columns that are not carried
 /// (counters of this database that mean nothing in another). [afterNotes] says the table points at notes and is restored after them.
+///
+/// [tomb] is the kind the sync remembers a deletion of such a row under (`sync_tombstones`).
 class _Table {
   final String name;
   final List<String> key;
   final List<String> time;
   final List<String> skip;
   final bool afterNotes;
+  final String? tomb;
 
-  const _Table(this.name, this.key, {this.time = const [], this.skip = const [], this.afterNotes = false});
+  const _Table(this.name, this.key, {this.time = const [], this.skip = const [], this.afterNotes = false, this.tomb});
 }
 
 /// What the whole-library backup carries, besides the notes themselves (`notes/<id>.notation`, `.uninote` in older backups, their places in `tables/notes_meta`,
@@ -105,10 +115,10 @@ class _Table {
 /// The `ics_calendars` rows carry the address of a calendar that is followed by link (that address may hold a private token): a
 /// reason to seal the backup with a passphrase when it leaves the device.
 const _tables = <_Table>[
-  _Table('folders', ['id'], time: ['updated_at']),
+  _Table('folders', ['id'], time: ['updated_at'], tomb: 'folder'),
   _Table('tasks', ['id'], time: ['done_at', 'created_at', 'deleted_at', 'trashed_at']),
   _Table('reminders', ['id'], time: ['fired_to', 'created_at', 'trashed_at']),
-  _Table('review_cards', ['id'], time: ['last_review', 'created_at']),
+  _Table('review_cards', ['id'], time: ['last_review', 'created_at'], tomb: 'card'),
   _Table('review_log', ['card_id', 'at']),
   _Table('mastery_log', ['id']),
   _Table('learning_items', ['id'], time: ['updated_at']),
@@ -116,7 +126,7 @@ const _tables = <_Table>[
   _Table('card_pictures', ['id']),
   // (where the cards, quizzes and other made items cite; the rows of a locked note are not here: they are purged when it is put away)
   _Table('cited_places', ['made_kind', 'made_id', 'note_id', 'page', 'anchor']),
-  _Table('saved_graphs', ['uid'], time: ['updated_at'], skip: ['id']),
+  _Table('saved_graphs', ['uid'], time: ['updated_at'], skip: ['id'], tomb: 'graph'),
   _Table('local_calendars', ['id'], time: ['updated_at']),
   _Table('local_events', ['id'], time: ['updated_at']),
   _Table('ics_calendars', ['id'], time: ['imported_at']),
@@ -159,14 +169,17 @@ class LibraryBackup {
   static const fileExtension = 'notationbackup';
   static const filePrefix = 'notation-backup-';
 
+  /// At the end of the name of a backup that something is missing from (see [writeInto]).
+  static const incompleteSuffix = '-incomplete';
+
   final NoteRepository _notes;
   final NoteFileService _files;
   final Future<Directory> Function()? _temp;
   final DateTime Function() _now;
 
-  /// Rounds of the key function (tests use fewer), a piece of the seal and the offset from which ZIP64 numbers are written.
+  /// The key function of the seal (tests use a cheap one), a piece of the seal and the offset from which ZIP64 numbers are written.
   @visibleForTesting
-  int? kdfIterations;
+  LockKdf sealKdf = BackupSeal.standardKdf;
   @visibleForTesting
   int sealChunk = BackupSeal.defaultChunk;
   @visibleForTesting
@@ -194,14 +207,22 @@ class LibraryBackup {
   }
 
   /// Makes a backup into [dir] (named by the time) and removes the oldest ones so that [keep] are left. Returns the summary.
+  ///
+  /// A backup that something could not be put into says so in its name, and only pushes out others like it: the last complete ones stay
+  /// however often a damaged library is backed up.
   Future<BackupSummary> writeInto(String dir, {int keep = 5, String? passphrase, AiCancel? cancel, void Function(BackupProgress)? onProgress}) async {
     await Directory(dir).create(recursive: true);
-    final summary = await write(p.join(dir, fileNameNow()), passphrase: passphrase, cancel: cancel, onProgress: onProgress);
+    var summary = await write(p.join(dir, fileNameNow()), passphrase: passphrase, cancel: cancel, onProgress: onProgress);
+    if (summary.incomplete) {
+      final named = '${p.withoutExtension(summary.path)}$incompleteSuffix.$fileExtension';
+      await File(summary.path).rename(named);
+      summary = BackupSummary(path: named, notes: summary.notes, lockedNotes: summary.lockedNotes, rows: summary.rows, bytes: summary.bytes, sealed: summary.sealed, warnings: summary.warnings);
+    }
     if (keep > 0) {
       final mine = <File>[];
       await for (final f in Directory(dir).list()) {
         final name = p.basename(f.path);
-        if (f is File && name.startsWith(filePrefix) && name.endsWith('.$fileExtension')) mine.add(f);
+        if (f is File && name.startsWith(filePrefix) && name.endsWith('.$fileExtension') && name.endsWith('$incompleteSuffix.$fileExtension') == summary.incomplete) mine.add(f);
       }
       mine.sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
       for (final f in mine.skip(keep)) {
@@ -226,7 +247,7 @@ class LibraryBackup {
     try {
       final ZipSink out;
       if (sealed) {
-        seal = await BackupSeal.create(part, passphrase, iterations: kdfIterations, chunk: sealChunk);
+        seal = await BackupSeal.create(part, passphrase, kdf: sealKdf, chunk: sealChunk);
         out = _SealedZipSink(seal);
       } else {
         sink = part.openWrite();
@@ -261,10 +282,47 @@ class LibraryBackup {
     if (cancel?.cancelled ?? false) throw const BackupException(BackupProblem.cancelled, 'The backup was stopped.');
   }
 
+  /// The tables are read from the database itself, or, in a library with locked notes, from a copy of it in which they are all put away
+  /// ([OpenNotesCopy]; also when none is open now, as one may be opened while the backup runs). The encrypted copies of the open ones are
+  /// written again first, as what is left out of the tables is in them.
   Future<BackupSummary> _writeZip(StreamingZipWriter zip, String path, bool sealed, AiCancel? cancel, void Function(BackupProgress)? onProgress) async {
-    final db = _db;
-    final noteRows = await db.query('notes',
-        columns: ['id', 'title', 'folder_id', 'favorite', 'lock_mode', 'deleted_at', 'last_opened_at', 'created_at', 'updated_at'], orderBy: 'created_at, id');
+    final warnings = <String>[];
+    if (_count(await _db.rawQuery('SELECT COUNT(*) AS n FROM note_locks')) == 0) return _writeEntries(zip, _db, const {}, warnings, path, sealed, cancel, onProgress);
+    // (the rows are read before: a note that is written in meanwhile is in the backup with content newer than its version, never older)
+    final open = <String, Map<String, Object?>>{};
+    for (final (:id, current: _) in await _notes.locks.openRows()) {
+      final row = await _metaRow(id);
+      if (row == null) continue;
+      open[id] = row;
+      // (said by its id: the title of a locked note is not written anywhere)
+      if (!(await _notes.locks.sealNow?.call(id) ?? false)) warnings.add('$id: the locked note is open and could not be encrypted again, its last changes may be missing');
+    }
+    return OpenNotesCopy.use(_db, await _files.supportDirectory(), warnings.add, (copy) => _writeEntries(zip, copy, open, warnings, path, sealed, cancel, onProgress));
+  }
+
+  static const _metaColumns = ['id', 'title', 'folder_id', 'favorite', 'lock_mode', 'deleted_at', 'last_opened_at', 'created_at', 'updated_at', 'hlc'];
+
+  Future<Map<String, Object?>?> _metaRow(String id) async => (await _db.query('notes', columns: _metaColumns, where: 'id = ?', whereArgs: [id])).firstOrNull;
+
+  /// Reads the content of the note [id] with [read] and gives its row as it was then: the version in the row and the content must be of the
+  /// same moment, or the sync takes the one for the other where the backup is restored. Null: it could not be read ([read] says false).
+  Future<Map<String, Object?>?> _withRow(String id, {required bool locked, required Future<bool> Function() read}) async {
+    var before = await _metaRow(id);
+    for (var i = 0; before != null; i++) {
+      if (((before['lock_mode'] as int) != 0) != locked) return null; // (locked, or its lock taken off, meanwhile)
+      if (!await read()) return null;
+      final after = await _metaRow(id);
+      if (after == null) return null;
+      // (a note that is being written in all the time: with the older version, so that what is here counts as the newer)
+      if (after['lock_mode'] == before['lock_mode'] && (after['hlc'] == before['hlc'] || i == 4)) return before;
+      before = after;
+    }
+    return null;
+  }
+
+  /// [open] are the rows of the locked notes that were open, as they were before their encrypted copies were written again.
+  Future<BackupSummary> _writeEntries(StreamingZipWriter zip, Database db, Map<String, Map<String, Object?>> open, List<String> warnings, String path, bool sealed, AiCancel? cancel, void Function(BackupProgress)? onProgress) async {
+    final noteRows = await _db.query('notes', columns: _metaColumns, orderBy: 'created_at, id');
     final existing = await _existingTables();
     final counts = <String, int>{};
     for (final t in _tables) {
@@ -294,10 +352,10 @@ class LibraryBackup {
     };
     await put('backup.json', Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(manifest))));
 
-    final warnings = <String>[];
+    var notesWritten = 0;
     final usedNames = <String>{};
     final meta = <Map<String, Object?>>[];
-    for (final r in noteRows) {
+    for (var r in noteRows) {
       _checkCancel(cancel);
       final id = r['id'] as String;
       final isLocked = (r['lock_mode'] as int) != 0;
@@ -310,10 +368,16 @@ class LibraryBackup {
       if (isLocked) {
         // the sealed record only: the lock's salt, verifier, wrapped data key and the encrypted copy; the secret and the data key are
         // not in the database (the keystore of this device has the data key), so the note opens on a new device with its passphrase
-        final lock = await _notes.locks.lockRow(id);
-        if (lock == null) {
-          warnings.add('$id: the note is locked but has no lock record, it was left out');
-        } else {
+        LockRow? lock;
+        try {
+          final row = await _withRow(id, locked: true, read: () async => (lock = await _notes.locks.lockRow(id)) != null);
+          if (row == null) lock = null;
+          r = open[id] ?? row ?? r;
+          if (lock == null) warnings.add('$id: the note is locked but has no lock record, it was left out');
+        } catch (e) {
+          warnings.add('$id: $e'); // (the file of its encrypted copy is lost)
+        }
+        if (lock case final LockRow lock) {
           await put(entry, Uint8List.fromList(utf8.encode(jsonEncode(_lockToJson(lock)))));
           written = true;
         }
@@ -323,9 +387,11 @@ class LibraryBackup {
           // in pieces: a big note is never whole in memory. (It is a zip already: deflating it again costs time and gains nothing.)
           final temp = File('$path.note.part');
           try {
-            if (!await _files.exportTo(id, temp.path)) {
+            final row = await _withRow(id, locked: false, read: () => _files.exportTo(id, temp.path));
+            if (row == null) {
               warnings.add('${r['title']}: the note could not be read, it was left out');
             } else {
+              r = row;
               await zip.addFile(entry, temp);
               onEntryWritten?.call(entry, await temp.length());
               written = true;
@@ -339,6 +405,7 @@ class LibraryBackup {
           warnings.add('${r['title']}: $e');
         }
       }
+      if (written) notesWritten++;
       meta.add({...r, if (isLocked) 'title': '', 'entry': written ? entry : null});
       step(isLocked ? '' : r['title'] as String);
     }
@@ -347,11 +414,11 @@ class LibraryBackup {
     for (final t in _tables) {
       _checkCancel(cancel);
       if (!existing.contains(t.name)) continue;
-      await _writeTable(t, put, lockedIds: lockedIds);
+      await _writeTable(db, t, put, warnings, lockedIds: lockedIds);
       step(t.name);
     }
     await put('report.json', Uint8List.fromList(utf8.encode(jsonEncode({'warnings': warnings, 'finishedAt': _now().toUtc().toIso8601String()}))));
-    return BackupSummary(path: path, notes: noteRows.length - warnings.length.clamp(0, noteRows.length), lockedNotes: locked, rows: counts, bytes: 0, sealed: sealed, warnings: warnings);
+    return BackupSummary(path: path, notes: notesWritten, lockedNotes: locked, rows: counts, bytes: 0, sealed: sealed, warnings: warnings);
   }
 
   Future<Set<String>> _existingTables() async => {for (final r in await _db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String};
@@ -397,7 +464,7 @@ class LibraryBackup {
     await flush();
   }
 
-  Future<void> _writeTable(_Table t, Future<void> Function(String, Uint8List, {bool deflate}) put, {Set<String> lockedIds = const {}}) async {
+  Future<void> _writeTable(Database db, _Table t, Future<void> Function(String, Uint8List, {bool deflate}) put, List<String> warnings, {Set<String> lockedIds = const {}}) async {
     var last = -1;
     var part = 0;
     final buffer = StringBuffer();
@@ -410,7 +477,7 @@ class LibraryBackup {
     }
 
     while (true) {
-      final rows = await _db.rawQuery('SELECT rowid AS _rid, * FROM ${t.name} WHERE rowid > ? ORDER BY rowid LIMIT 200', [last]);
+      final rows = await db.rawQuery('SELECT rowid AS _rid, * FROM ${t.name} WHERE rowid > ? ORDER BY rowid LIMIT 200', [last]);
       if (rows.isEmpty) break;
       for (final r in rows) {
         last = r['_rid'] as int;
@@ -421,7 +488,13 @@ class LibraryBackup {
         }
         // (a blob that lives in the content store goes into the backup as its bytes, in the column it used to be in)
         final blob = BlobColumn.forTable(t.name);
-        final bytes = blob == null ? null : await blob.unpack(ContentStore.shared, r);
+        final Uint8List? bytes;
+        try {
+          bytes = blob == null ? null : await blob.unpack(ContentStore.shared, r);
+        } catch (e) {
+          warnings.add('${t.name} ${r[t.key.first]}: $e');
+          continue;
+        }
         final line = jsonEncode({
           for (final e in r.entries)
             if (e.key != '_rid' && !t.skip.contains(e.key) && e.key != blob?.sha) e.key: _encodeValue(blob != null && e.key == blob.data ? bytes : e.value),
@@ -569,7 +642,13 @@ class LibraryBackup {
         await txn.execute('PRAGMA defer_foreign_keys = ON');
         for (final t in tables.where((t) => t.afterNotes == afterNotes && columnsOf.containsKey(t.name))) {
           check();
-          n += await _applyTable(txn, t, columnsOf[t.name]!, _rowsOf(files, t.name));
+          var rows = _rowsOf(files, t.name);
+          if (afterNotes) {
+            // (what belongs to a note that did not come in would fail the whole step)
+            final there = {for (final r in await txn.query('notes', columns: ['id'])) r['id']};
+            rows = rows.where((r) => there.contains(r['note_id']));
+          }
+          n += await _applyTable(txn, t, columnsOf[t.name]!, rows);
           step(t.name);
         }
       });
@@ -580,15 +659,14 @@ class LibraryBackup {
 
     var notes = 0, lockedNotes = 0, keptLocal = 0, copies = 0;
     final folderIds = {for (final r in await db.query('folders', columns: ['id'])) r['id'] as String};
-    for (final m in meta) {
-      check();
+    Future<void> restoreNote(Map<String, Object?> m) async {
       final id = m['id'] as String;
       final entry = m['entry'] as String?;
       final title = (m['title'] as String?) ?? '';
       if (entry == null) {
         warnings.add(tr('{title}: it was not in the backup', {'title': title}));
         step(title);
-        continue;
+        return;
       }
       final folder = folderIds.contains(m['folder_id']) ? m['folder_id'] as String? : null;
       final here = await db.query('notes', columns: ['id', 'title', 'updated_at', 'lock_mode', 'created_at', 'folder_id'], where: 'id = ?', whereArgs: [id]);
@@ -598,7 +676,7 @@ class LibraryBackup {
       if (file == null) {
         warnings.add(tr('{title}: it was not in the backup', {'title': title}));
         step(title);
-        continue;
+        return;
       }
       if (here.isNotEmpty) {
         final mine = here.single['updated_at'] as int;
@@ -608,12 +686,12 @@ class LibraryBackup {
           keptLocal++;
           if (isLocked != mineLocked || mine != theirs) warnings.add(tr('{title}: a locked note is there already, it was left as it is', {'title': title}));
           step(title);
-          continue;
+          return;
         }
         if (mine == theirs) {
           keptLocal++;
           step(title);
-          continue;
+          return;
         }
         final bytes = _bytesOf(file);
         if (theirs > mine) {
@@ -632,8 +710,14 @@ class LibraryBackup {
         }
       } else if (isLocked) {
         final lock = _lockFromJson((jsonDecode(utf8.decode(_bytesOf(file))) as Map).cast<String, Object?>());
-        await db.insert('notes', _noteRow(m, id, folder, title: title));
-        await _notes.locks.putLock(id, lock);
+        await db.insert('notes', {..._noteRow(m, id, folder, title: title), 'hlc': _versionOf(m)});
+        try {
+          await _notes.locks.putLock(id, lock);
+        } catch (_) {
+          await db.delete('notes', where: 'id = ?', whereArgs: [id]);
+          rethrow;
+        }
+        await _comeBack(id, m);
         lockedNotes++;
         notes++;
       } else {
@@ -641,6 +725,17 @@ class LibraryBackup {
         notes++;
       }
       step(title);
+    }
+
+    for (final m in meta) {
+      check();
+      try {
+        await restoreNote(m);
+      } catch (e) {
+        // (one note that cannot be read costs that note only)
+        warnings.add(tr('{title}: it could not be restored ({error})', {'title': (m['title'] as String?) ?? '', 'error': '$e'}));
+        step('');
+      }
     }
 
     rowCount += await applyTables(true);
@@ -671,6 +766,8 @@ class LibraryBackup {
   /// to react to a note that comes back from a backup), then its places and dates are set as the backup says.
   Future<void> _put(String id, Uint8List bytes, Map<String, Object?> m, String? folder, {required bool replace, String? title}) async {
     final db = _db;
+    final there = await db.query('notes', columns: ['hlc'], where: 'id = ? AND hlc IS NOT NULL', whereArgs: [id]);
+    final here = there.isEmpty ? 0 : wholeNumber(there.single['hlc']); // (the version that is replaced; 0: none)
     if (!replace) await db.insert('notes', _noteRow(m, id, folder, title: ''), conflictAlgorithm: ConflictAlgorithm.abort);
     try {
       await _files.restoreDeliberately(id, bytes);
@@ -686,12 +783,40 @@ class LibraryBackup {
           'deleted_at': m['deleted_at'],
           'last_opened_at': m['last_opened_at'],
           'created_at': m['created_at'] ?? 0,
-          'updated_at': m['updated_at'] ?? 0,
           'title': ?title,
         },
         where: 'id = ?',
         whereArgs: [id]);
+    await _comeBack(id, m, over: here);
   }
+
+  /// The version the sync knew a note, a folder or a graph by when it was backed up (a backup of an earlier version of the app has only its time).
+  static int _versionOf(Map<String, Object?> m) {
+    if (m['hlc'] case final int version) return version;
+    return Hlc.fromMs(m['updated_at'] as int? ?? 0);
+  }
+
+  /// The version of something that is restored and was at [version] in the backup: that one, so that a device that has it too sees the same;
+  /// but where it was deleted here meanwhile ([deletedAt], a time or a version), or replaces the version [over], one later than that. The
+  /// person asked for it back: the deletion that the other devices know of, or will hear of, must not take it away again.
+  static int _restored(int version, {int? deletedAt, int over = 0}) {
+    final least = [over, if (deletedAt != null) Hlc.norm(deletedAt)].reduce((a, b) => a > b ? a : b);
+    return least == 0 || version > least ? version : Hlc.tick(least);
+  }
+
+  static Future<int?> _deletedAt(DatabaseExecutor db, String kind, Object? id) async {
+    final rows = await db.query('sync_tombstones', columns: ['deleted_at'], where: 'kind = ? AND id = ?', whereArgs: [kind, id]);
+    return rows.isEmpty ? null : wholeNumber(rows.single['deleted_at']);
+  }
+
+  /// Gives the note [id], whose content is in, its time and version ([_restored]), and forgets that it was deleted.
+  Future<void> _comeBack(String id, Map<String, Object?> m, {int over = 0}) => _db.transaction((txn) async {
+        final version = _restored(_versionOf(m), deletedAt: await _deletedAt(txn, 'note', id), over: over);
+        // (in two steps: a write of the time moves the version on by itself unless the version changes with it, see `notes_hlc_tick`)
+        await txn.update('notes', {'hlc': null}, where: 'id = ?', whereArgs: [id]);
+        await txn.update('notes', {'updated_at': m['updated_at'] ?? 0, 'hlc': version}, where: 'id = ?', whereArgs: [id]);
+        await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: ['note', id]);
+      });
 
   /// Keeps the note [here] (a row of `notes`) as a note of its own.
   Future<bool> _keepAsCopy(String id, Map<String, Object?> here, String suffix, String kind) async {
@@ -728,6 +853,12 @@ class LibraryBackup {
       final timeColumns = [for (final c in t.time) if (columns.contains(c)) c];
       final found = await txn.query(t.name, columns: timeColumns.isEmpty ? [t.key.first] : timeColumns, where: where, whereArgs: args);
       if (found.isEmpty) {
+        final gone = t.tomb == null ? null : await _deletedAt(txn, t.tomb!, args.single);
+        if (gone != null) {
+          // (deleted here since: it comes back for good, as the notes do; a card has no version to say so with, see `CardSync.applyDeletions`)
+          if (columns.contains('hlc')) row['hlc'] = _restored(_versionOf(row), deletedAt: gone);
+          await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [t.tomb, args.single]);
+        }
         await txn.insert(t.name, row, conflictAlgorithm: ConflictAlgorithm.ignore);
         n++;
       } else if (timeColumns.isNotEmpty && _latest(row, timeColumns) > _latest(found.single, timeColumns)) {

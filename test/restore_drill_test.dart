@@ -21,6 +21,7 @@ import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/quiz.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/quick_seal.dart';
 import 'support/temp_dir.dart';
 
 /// The restore drill: a library with one of everything that matters is backed up with the app's own backup and restored into an empty
@@ -31,7 +32,7 @@ class _Lib {
   final NoteRepository repo;
   final NoteFileService files;
   final AudioRepository audio;
-  late final LibraryBackup backup = LibraryBackup(repo, files)..kdfIterations = 1000;
+  late final LibraryBackup backup = LibraryBackup(repo, files)..sealKdf = quickSealKdf;
 
   _Lib(this.dir, this.db, this.repo, this.files, this.audio);
 

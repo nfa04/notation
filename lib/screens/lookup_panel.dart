@@ -5,8 +5,10 @@ import '../l10n/language.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../util/open_in_browser.dart';
+
+export '../util/open_in_browser.dart';
 
 /// Where a looked-up word is searched.
 enum LookupSource {
@@ -78,8 +80,6 @@ bool isPlainWords(String? text) {
 /// Whether pages can be shown inside the app on this platform; elsewhere they
 /// open in the browser.
 bool get webViewSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
-
-Future<void> openInBrowser(Uri url) => launchUrl(url, mode: LaunchMode.externalApplication);
 
 typedef WebPageBuilder = Widget Function(Uri url);
 

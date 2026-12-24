@@ -5,12 +5,12 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../ai/cloze.dart';
+import '../core/cloze.dart';
 import '../ai/flashcards.dart';
-import '../ai/spaced_repetition.dart';
+import '../core/spaced_repetition.dart';
 import '../data/safe_zip.dart';
 
-export '../ai/cloze.dart' show clozeSides;
+export '../core/cloze.dart' show clozeSides;
 
 /// A package that cannot be read, with the reason in words for the person.
 class AnkiImportException implements Exception {

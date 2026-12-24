@@ -1,3 +1,4 @@
+import '../data/folder_circles.dart';
 import '../data/note_file.dart';
 import '../devicesync/sync_library.dart';
 
@@ -48,22 +49,9 @@ class ReadablePaths {
       final p = byId[id]!.parentId;
       parent[id] = (p == null || p == id || !byId.containsKey(p)) ? null : p;
     }
-    // A cycle (A in B in A, which two devices can make by moving folders at the same time) is cut at its smallest id, so that every device cuts
-    // it at the same place whichever folder it starts from. Each folder has one parent, so a folder is in at most one cycle.
-    for (final start in ids) {
-      final walk = <String>[];
-      final seen = <String>{};
-      String? at = start;
-      while (at != null && !seen.contains(at)) {
-        seen.add(at);
-        walk.add(at);
-        at = parent[at];
-      }
-      if (at != null) {
-        final cycle = walk.sublist(walk.indexOf(at));
-        final cut = cycle.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
-        parent[cut] = null;
-      }
+    // (the library cuts a circle after a sync, see `NoteRepository.cutFolderCircles`; what another device publishes may still have one)
+    for (final cut in folderCuts(parent)) {
+      parent[cut] = null;
     }
 
     final subfolders = <String?, List<String>>{};

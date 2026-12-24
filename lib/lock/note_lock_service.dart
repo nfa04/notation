@@ -10,6 +10,7 @@ import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/lock_repository.dart' show LockRepository, LockRow;
 import '../data/note_repository.dart';
+import '../data/open_notes_copy.dart';
 import 'lock_crypto.dart';
 import '../data/app_secure_storage.dart';
 
@@ -237,6 +238,7 @@ class NoteLockService extends ChangeNotifier {
         vault = vault ?? const KeystoreVault() {
     repository.locks.afterSave = _refresh;
     repository.locks.flushSealed = _flushOne;
+    repository.locks.sealNow = _sealNow;
   }
 
   /// To be run once when the app starts, before any note is opened: notes that were open when the app stopped have their content
@@ -244,6 +246,11 @@ class NoteLockService extends ChangeNotifier {
   /// deleted), and the waits after wrong secrets are read. A lock made before data keys that was left open is not touched: its copy
   /// may be older than what is in the database, so that is put away when the note is opened with its secret.
   Future<void> startup() async {
+    try {
+      await OpenNotesCopy.sweep(await files.supportDirectory());
+    } catch (e) {
+      debugPrint('NoteLockService.startup failed deleting a copy that was left: $e');
+    }
     final gone = await repository.locks.purgeLeftOpen(extraPurge: onSealed);
     for (final e in gone.entries) {
       for (final path in e.value) {
@@ -343,23 +350,38 @@ class NoteLockService extends ChangeNotifier {
     _refreshedAt[noteId] = _clock();
     final f = _serial(noteId, () async {
       _queuedRefresh.remove(noteId);
-      final key = _keys[noteId];
-      if (key == null || !repository.locks.unlocked.contains(noteId)) return;
-      try {
-        final packed = await _pack(noteId);
-        if (packed == null) return;
-        // (a big note is encrypted on another isolate by [encrypt] itself)
-        final sealed = await encrypt(key, packed.bytes);
-        if (!identical(_keys[noteId], key)) return; // (put away or given a new key meanwhile)
-        await repository.locks.putSealed(noteId, sealed.nonce, sealed.data);
-        await repository.locks.study.record(noteId, packed.study);
-      } catch (e) {
-        debugPrint('The encrypted copy of a locked note could not be written: $e');
-      }
+      await _writeCopy(noteId);
     });
     _queuedRefresh[noteId] = f;
     return f;
   }
+
+  /// Writes the encrypted copy of an open note; says whether it could, and whether the study content in it is other than before.
+  Future<({bool written, bool study})> _writeCopy(String noteId) async {
+    const not = (written: false, study: false);
+    final key = _keys[noteId];
+    if (key == null || !repository.locks.unlocked.contains(noteId)) return not;
+    try {
+      final packed = await _pack(noteId);
+      if (packed == null) return not;
+      // (a big note is encrypted on another isolate by [encrypt] itself)
+      final sealed = await encrypt(key, packed.bytes);
+      if (!identical(_keys[noteId], key)) return not; // (put away or given a new key meanwhile)
+      await repository.locks.putSealed(noteId, sealed.nonce, sealed.data);
+      return (written: true, study: await repository.locks.study.record(noteId, packed.study));
+    } catch (e) {
+      debugPrint('The encrypted copy of a locked note could not be written: $e');
+      return not;
+    }
+  }
+
+  /// See [LockRepository.sealNow].
+  Future<bool> _sealNow(String noteId) => _serial(noteId, () async {
+        final done = await _writeCopy(noteId);
+        // (as when it is put away: new cards or quizzes count as an edit, so that the other devices take the new block)
+        if (done.study) await repository.locks.touch(noteId);
+        return done.written;
+      });
 
   void _forgetRefresh(String noteId) {
     _refreshTimers.remove(noteId)?.cancel();

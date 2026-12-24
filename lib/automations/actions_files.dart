@@ -104,7 +104,9 @@ class FileActions {
     final summary = await LibraryBackup(_hub.notes, _hub.noteFiles!, now: _hub.now).writeInto(a.params['dir']!.trim(), keep: keep, passphrase: passphrase);
     _hub.fired.add(key);
     await _hub.saveFired();
-    return tr('Backed up {n} notes as {path}', {'n': summary.notes, 'path': summary.path});
+    final said = tr('Backed up {n} notes as {path}', {'n': summary.notes, 'path': summary.path});
+    if (!summary.incomplete) return said;
+    return '$said. ${tr('Not everything could be put in ({n}): {problem}', {'n': summary.warnings.length, 'problem': tr(summary.warnings.first)})}';
   }
 
   Future<void> _backUpInBackground(Automation a) async {

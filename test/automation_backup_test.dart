@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/automations/automation.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/content_store.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
@@ -86,6 +89,24 @@ void main() {
     final other = NoteRepository(await AppDatabase.open(path: '${dir.path}/other.db'));
     final restored = await LibraryBackup(other, NoteFileService(other, supportDirectory: () async => dir)).restore('$folder/${backups(folder).last}');
     expect(restored.notes, 1);
+    s.dispose();
+  });
+
+  test('a backup that something is missing from says so in the log of the rule', () async {
+    final store = ContentStore.shared = ContentStore(Directory('${dir.path}/blobs'));
+    addTearDown(() => ContentStore.shared = null);
+    await notes.createNote(title: 'One');
+    final png = Uint8List.fromList([1, 2, 3]);
+    await CardRepository(db).putPicture(png, width: 1, height: 1);
+    addTearDown(() => db.delete('card_pictures'));
+    await store.delete(ContentStore.hashOf(png));
+    final folder = '${dir.path}/backups';
+    final s = await service();
+    await s.add(Automation(id: 'b', event: AutomationEvent.appStarted, action: AutomationAction.backupLibrary, params: {'dir': folder}));
+    await s.bus.emit(AppEvent('appStarted'));
+    await s.filesDone;
+    expect(backups(folder).single, contains(LibraryBackup.incompleteSuffix));
+    expect(s.runsOf('b').first.result, allOf(contains('Backed up 1 notes'), contains('Not everything could be put in (1)')));
     s.dispose();
   });
 

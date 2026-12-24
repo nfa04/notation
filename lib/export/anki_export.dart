@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../ai/flashcards.dart';
-import '../ai/spaced_repetition.dart';
+import '../core/spaced_repetition.dart';
 import '../data/card_repository.dart';
 
 /// The review cards as an Anki package (`.apkg`) that Anki, AnkiDroid and AnkiMobile import by opening the file. One note type

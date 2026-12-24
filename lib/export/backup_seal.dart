@@ -38,12 +38,14 @@ class BackupException implements Exception {
 }
 
 /// A backup file that is sealed with a passphrase: the zip, cut into pieces of [chunkSize] bytes, each sealed on its own with
-/// XChaCha20-Poly1305 ([SecureBox]) under a key that PBKDF2-HMAC-SHA256 makes of the passphrase (the code of the note locks; the
-/// `cryptography` package has no Argon2id). So that a file is read and written piece by piece (a library is far bigger than memory may
-/// be), and still a cut-off, a swapped or a changed piece is found out:
+/// XChaCha20-Poly1305 ([SecureBox]) under a key that Argon2id makes of the passphrase (the code of the note locks). So a file is read
+/// and written piece by piece (a library is far bigger than memory may be), and still a cut-off, a swapped or a changed piece is found out:
 ///
-///     header   8 bytes "NTNBKUP1", 1 byte key function (1: PBKDF2-SHA256), 4 bytes iterations, 16 bytes salt, 4 bytes piece size
+///     header   8 bytes "NTNBKUP1", 1 byte key function, 4 bytes cost, 16 bytes salt, 4 bytes piece size
 ///     piece    4 bytes (length of the sealed piece, the top bit says: this is the last one), then the sealed piece
+///
+/// Key function 2 is Argon2id, its cost: 1 byte lanes, 1 byte passes, 2 bytes memory in MiB. Key function 1 is PBKDF2-HMAC-SHA256, its
+/// cost: the number of rounds. Backups were made with it before; they must open for ever, new ones are not made with it.
 ///
 /// Each piece is authenticated together with the header, its number and whether it is the last one (the additional data), so a piece
 /// moved to another place does not open, and a file whose last piece was cut off ends without the one that says it is the last.
@@ -51,6 +53,11 @@ class BackupSeal {
   static const magic = 'NTNBKUP1';
   static const _headerLength = 8 + 1 + 4 + 16 + 4;
   static const _lastFlag = 0x80000000;
+  static const _pbkdf2 = 1, _argon2id = 2;
+
+  /// What the key of a new backup is made with: 64 MiB, 3 passes, the cost of the sign-in to a Notation server. That is more than a note
+  /// lock takes: a backup is made to be kept elsewhere, where somebody can try passphrases for as long as they like, and it is opened rarely.
+  static const standardKdf = LockKdf.argon2id(memoryKiB: 64 * 1024, iterations: 3, parallelism: 1);
 
   /// The size of a piece before it is sealed.
   static const defaultChunk = 1 << 20;
@@ -64,6 +71,40 @@ class BackupSeal {
     return true;
   }
 
+  /// The key function and its cost, as they stand in the header (5 bytes).
+  static Uint8List _encodeKdf(LockKdf kdf) {
+    final out = Uint8List(5);
+    final view = ByteData.sublistView(out);
+    // (what does not fit the header, or would be refused on opening, must not be written: the backup could never be opened)
+    if (kdf.memoryKiB % 1024 != 0 || !_sane(kdf)) throw ArgumentError.value(kdf, 'kdf');
+    if (!kdf.isArgon2id) {
+      out[0] = _pbkdf2;
+      view.setUint32(1, kdf.iterations);
+      return out;
+    }
+    out[0] = _argon2id;
+    out[1] = kdf.parallelism;
+    out[2] = kdf.iterations;
+    view.setUint16(3, kdf.memoryKiB ~/ 1024);
+    return out;
+  }
+
+  static LockKdf _decodeKdf(Uint8List header) {
+    final view = ByteData.sublistView(header);
+    final kdf = switch (header[8]) {
+      _pbkdf2 => LockKdf.pbkdf2(view.getUint32(9)),
+      _argon2id => LockKdf.argon2id(parallelism: header[9], iterations: header[10], memoryKiB: view.getUint16(11) * 1024),
+      _ => throw const BackupException(BackupProblem.unsupported, 'This backup was sealed in a way this version does not know.'),
+    };
+    // (a header that was changed to ask for hours of work, or for all the memory, is refused before any of it is done)
+    if (!_sane(kdf)) throw const BackupException(BackupProblem.damaged, 'The backup is damaged.');
+    return kdf;
+  }
+
+  static bool _sane(LockKdf k) => k.isArgon2id
+      ? k.memoryKiB >= 1024 && k.memoryKiB <= 256 * 1024 && k.iterations >= 1 && k.iterations <= 20 && k.parallelism >= 1 && k.parallelism <= 8
+      : k.iterations >= 1 && k.iterations <= 10000000;
+
   static Uint8List _aad(Uint8List header, int counter, bool last) {
     final b = BytesBuilder(copy: false)
       ..add(header)
@@ -73,17 +114,15 @@ class BackupSeal {
   }
 
   /// A writer that seals what is written to it and puts it in [file].
-  static Future<SealedWriter> create(File file, String passphrase, {int? iterations, int chunk = defaultChunk}) async {
-    final its = iterations ?? lockIterations;
+  static Future<SealedWriter> create(File file, String passphrase, {LockKdf kdf = standardKdf, int chunk = defaultChunk}) async {
     final salt = randomBytes(16);
     final header = Uint8List(_headerLength);
     final view = ByteData.sublistView(header);
     header.setAll(0, magic.codeUnits);
-    header[8] = 1;
-    view.setUint32(9, its);
+    header.setAll(8, _encodeKdf(kdf));
     header.setAll(13, salt);
     view.setUint32(29, chunk);
-    final key = await deriveKey(passphrase, salt, its);
+    final key = await deriveKeyWithKdf(passphrase, salt, kdf);
     // ignore: close_sinks
     final sink = file.openWrite();
     sink.add(header);
@@ -99,13 +138,12 @@ class BackupSeal {
       final length = await reader.length();
       final header = await reader.read(_headerLength);
       if (header.length < _headerLength || !isSealed(header)) throw const BackupException(BackupProblem.unsupported, 'This is not a backup of the notes.');
-      if (header[8] != 1) throw const BackupException(BackupProblem.unsupported, 'This backup was sealed in a way this version does not know.');
+      final kdf = _decodeKdf(header);
       final view = ByteData.sublistView(header);
-      final iterations = view.getUint32(9);
       final chunk = view.getUint32(29);
-      // (a header that was changed to ask for a huge piece, or a number of rounds that takes hours, is refused)
-      if (chunk < 1 || chunk > 64 << 20 || iterations < 1 || iterations > 10000000) throw const BackupException(BackupProblem.damaged, 'The backup is damaged.');
-      final key = await deriveKey(passphrase, Uint8List.sublistView(header, 13, 29), iterations);
+      // (a header that was changed to ask for a huge piece is refused)
+      if (chunk < 1 || chunk > 64 << 20) throw const BackupException(BackupProblem.damaged, 'The backup is damaged.');
+      final key = await deriveKeyWithKdf(passphrase, Uint8List.sublistView(header, 13, 29), kdf);
       final box = SecureBox(key);
       out = target.openWrite();
       var counter = 0;

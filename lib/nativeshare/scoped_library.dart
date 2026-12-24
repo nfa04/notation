@@ -66,7 +66,7 @@ class ScopedSyncLibrary extends SyncLibrary {
   Future<SyncNote?> noteInfo(String id) async => scope.currentNotes.contains(id) ? super.noteInfo(id) : null;
 
   @override
-  Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false}) async {
+  Future<SyncPlan> plan(String peer, String me, SyncManifest theirs, {bool lazy = false, String? asked}) async {
     await scope.refresh();
     final present = await database.query('notes', columns: ['id']);
     final localNotes = {for (final r in present) r['id'] as String};
@@ -113,7 +113,7 @@ class ScopedSyncLibrary extends SyncLibrary {
           if ((t.kind == 'note' && scope.hasNote(t.id)) || (t.kind == 'folder' && scope.hasFolder(t.id))) t,
       ],
     );
-    final plan = await super.plan(peer, me, told);
+    final plan = await super.plan(peer, me, told, asked: asked);
     // the root going is the end of the share, not something to do here
     if (plan.deleteNotes.remove(scope.rootId) && !scope.isFolder) rootDeleted = true;
     if (plan.deleteFolders.remove(scope.rootId) && scope.isFolder) rootDeleted = true;
@@ -123,13 +123,13 @@ class ScopedSyncLibrary extends SyncLibrary {
   bool _mayTakeNote(String id) => scope.hasNote(id) || _mayNotes.contains(id);
 
   @override
-  Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false}) async {
+  Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false, bool Function()? allow}) async {
     if (!_mayTakeNote(info.id)) return;
     final first = !scope.hasNote(info.id) && (await database.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [info.id])).isEmpty;
     await scope.addNote(info.id);
     // a shared note goes where the person chose, and stays there: where the owner keeps it, and whether they starred it, is theirs
     final keepPlace = !scope.isFolder && !first;
-    await super.applyNote(peer, info, bytes, data: data, meta: meta && !keepPlace);
+    await super.applyNote(peer, info, bytes, data: data, meta: meta && !keepPlace, allow: allow);
     if (first && !scope.isFolder) {
       final target = targetFolderId;
       final ok = target != null && (await database.query('folders', columns: ['id'], where: 'id = ?', whereArgs: [target])).isNotEmpty;

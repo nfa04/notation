@@ -31,7 +31,7 @@ import '../pdf/pdf_forms.dart';
 import '../pdf/pdf_links.dart';
 import '../pdf/pdf_page_loader.dart' show loadPdfLinks;
 import '../pdf/pdf_pages.dart';
-import '../screens/document_sheet.dart';
+import '../widgets/document_sheet.dart';
 import '../ink/ink_looks.dart';
 import 'export_scene.dart';
 import 'pdf_brush.dart';

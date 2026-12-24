@@ -21,6 +21,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../cloudsync/memory_cloud_folder.dart';
 import '../devicesync/harness.dart';
+import '../support/quick_seal.dart';
 import '../support/temp_dir.dart';
 
 const _secret = 'the lecturer whispered xylophone';
@@ -130,9 +131,9 @@ void main() {
     test('a library backup brings it back', () async {
       final (id, rec) = await recorded(_whole());
       await a.audio.correctLine(id, rec, (await a.audio.transcriptOf(id, rec))!.lines()[1], 'fixed');
-      final backup = LibraryBackup(a.repo, a.files)..kdfIterations = 1000;
+      final backup = LibraryBackup(a.repo, a.files)..sealKdf = quickSealKdf;
       final summary = await backup.write('${root.path}/out/all.notationbackup');
-      await (LibraryBackup(b.repo, b.files)..kdfIterations = 1000).restore(summary.path);
+      await (LibraryBackup(b.repo, b.files)..sealKdf = quickSealKdf).restore(summary.path);
       expect(await _lines(b.audio, id, rec), [_secret, 'fixed']);
     });
 
@@ -145,7 +146,7 @@ void main() {
       await for (final f in a.dir.list(recursive: true)) {
         if (f is File) expect(latin1.decode(await f.readAsBytes(), allowInvalid: true).contains(_secret), isFalse, reason: f.path);
       }
-      final summary = await (LibraryBackup(a.repo, a.files)..kdfIterations = 1000).write('${root.path}/out/locked.notationbackup');
+      final summary = await (LibraryBackup(a.repo, a.files)..sealKdf = quickSealKdf).write('${root.path}/out/locked.notationbackup');
       for (final f in ZipDecoder().decodeBytes(await File(summary.path).readAsBytes())) {
         expect(latin1.decode(f.content, allowInvalid: true).contains(_secret), isFalse, reason: f.name);
       }
