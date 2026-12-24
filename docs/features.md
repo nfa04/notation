@@ -1199,7 +1199,7 @@ their words and by their meaning, the notes with the best ones are chosen, and t
 
 - **Every note takes part in every question.** Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
   the model has not read yet, or not as it is now, is found by its words, and the line under the answer says how many notes that were.
-- **Passages** (`lib/ai/search_passages.dart`): the handwriting of a page together in reading order, its text boxes together, the written document on its real page,
+- **Passages** (`lib/ai/search_passages.dart`): the handwriting of a page together in reading order (in pieces of about 320 characters), its text boxes together, the written document on its real page,
   the PDF by page, the title with the name of the PDF. The model reads each with the title of the note and the heading it is under. `chunksOfNote` is another cut of the
   same text that must not change: summaries and facts are kept with its hash.
 - **Words** (`lib/ai/rank_terms.dart`): endings and accents do not matter, short names and numbers do ("OS", "lecture 7"), a rare word counts for more than a common

@@ -39,8 +39,9 @@ List<DocChunk> passagesOfPages(String title, Map<int, PageText> pages, {String p
   return out;
 }
 
-/// [lines] together, cut between two of them where it gets too long.
-List<DocChunk> _lines(String label, int page, List<String> lines, {int maxLength = 700}) {
+/// [lines] together, cut between two of them where it gets too long. Shorter than typed passages: the more misread words there are in one,
+/// the less the sentence model makes of it (320 found more than 200, 450 or 700, see tool/retrieval_bench).
+List<DocChunk> _lines(String label, int page, List<String> lines, {int maxLength = 320}) {
   final out = <DocChunk>[];
   final current = <String>[];
   var length = 0;
