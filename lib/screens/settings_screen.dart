@@ -457,7 +457,7 @@ class SettingsScreen extends StatelessWidget {
         label: 'Data',
         icon: Symbols.database,
         sections: [
-          if (!kIsWeb && repository != null && noteFiles != null) LibraryBackupSettings(backup: LibraryBackup(repository!, noteFiles!)),
+          if (!kIsWeb && repository != null && noteFiles != null) LibraryBackupSettings(backup: LibraryBackup(repository!, noteFiles!, history: history)),
           if (!kIsWeb && repository != null && exporter != null) ExportAllSettings(exporter: BulkExporter(repository!, exporter!, files: noteFiles)),
           if (!kIsWeb && automations != null && automations!.exporter != null) MarkdownMirrorSettings(service: automations!),
         ],

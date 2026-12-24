@@ -10,6 +10,8 @@ import 'package:crypto/crypto.dart';
 import '../collab/compression.dart';
 import '../collab/secure_box.dart';
 import '../collab/transport.dart';
+import '../history/note_history.dart';
+import 'history_sync.dart';
 import '../l10n/language.dart';
 import 'sync_accounts.dart';
 import 'sync_devices.dart';
@@ -166,6 +168,10 @@ class SyncSession {
   /// session it hosts on that note, or null if it hosts none.
   final Future<Uint8List?> Function(String noteId, String peerId)? liveSecretFor;
 
+  /// The histories of the notes, brought together too when both sides can. Only for a meeting of one's own devices: a history holds
+  /// what was erased, so a meeting with someone else (a share) is never given one.
+  final NoteHistory? history;
+
   /// Asks whether [count] deletions that the device [from] made may be applied here (see [BulkDeleteGuard]); without it they are applied
   /// as they come. Asked only above [bulkDeleteLimit], and after the rest of the meeting (the other device does not wait for the answer).
   final Future<bool> Function(int count, String from)? confirmBulkDelete;
@@ -204,6 +210,7 @@ class SyncSession {
     this.syncsLibrary = true,
     this.lazyNotes = false,
     this.splitFiles = true,
+    this.history,
     this.confirmBulkDelete,
     this.rotationFor,
     this.rotationDelivered,
@@ -392,7 +399,7 @@ class SyncSession {
       // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
       // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
       try {
-        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1});
+        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1, if (!lazyNotes && history != null) 'hist': 1});
       } catch (_) {
         // (a device that does not sync its notes now has answered and closed the line already)
         await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
@@ -595,7 +602,8 @@ class SyncSession {
             bytes = await _joinBlobs(bytes, m['blobs']);
             if (bytes == null) continue; // a file it needed was gone on the other side: the note comes next time
           }
-          await library.applyNote(peerId, SyncNote.fromJson(m['n'] as Map), bytes, data: m['data'] == true, meta: m['meta'] == true, title: m['title'] is String ? m['title'] as String : null, lazy: lazyNotes);
+          final info = SyncNote.fromJson(m['n'] as Map);
+          await library.applyNote(peerId, info, bytes, data: m['data'] == true, meta: m['meta'] == true, title: m['title'] is String ? m['title'] as String : null, lazy: lazyNotes);
         } else if (t == 'graph') {
           if (m['payload'] is String) {
             await library.applyGraph(
@@ -652,6 +660,15 @@ class SyncSession {
       }
       if (accounts != null) {
         changes += await accounts!.apply([for (final j in (theirAccounts['list'] as List? ?? const [])) ?AccountBundle.fromJson(j)]);
+      }
+      // 5. the histories of the notes (what goes wrong here does not undo the sync that is done)
+      if (history != null && !lazyNotes && devices['hist'] == 1) {
+        try {
+          onProgress?.call(tr('Bringing the histories together...'), null);
+          changes += await HistorySync(history!, send: _send, next: _nextAny, peerName: peerName ?? peerId, skip: {...library.busy(), ...library.deferredIds}).run();
+        } catch (e, stack) {
+          debugPrint('The histories were not brought together: $e\n$stack');
+        }
       }
       if (deferDeletes) {
         // (the other device is done and gone by now: the answer may take as long as the person needs)
