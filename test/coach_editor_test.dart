@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/text_provider.dart';
+import 'package:notes/coach/coach_controller.dart';
+import 'package:notes/coach/coach_state.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_file_service.dart';
@@ -13,7 +15,9 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/navigation_requests.dart';
+import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/search/search_query.dart';
+import 'package:notes/screens/coach_panel.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/quiz_runner.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -225,5 +229,136 @@ void main() {
     expect(find.byKey(const ValueKey('coach-lit')), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(const ValueKey('coach-panel'))).dy, greaterThan(300));
     await closeEditor(tester);
+  });
+
+  testWidgets('answering a check in the editor logs to mastery when unlocked', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late MasteryRepository mastery;
+    late String id;
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      repo = NoteRepository(db);
+      mastery = MasteryRepository(db);
+      await repo.settings.set('index_handwriting', '0');
+      await db.delete('learning_items');
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      note.strokes[0] = [DrawingStroke(color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i <= 20; i++) Offset(150 + i * 15.0, 300 + (i.isEven ? 0 : 20))])];
+      await repo.saveNote(note);
+      await repo.text.saveInkText(id, [const InkText(key: 'k', page: 0, text: 'the cat sat on the mat and then it slept', bounds: _area)], {'k'});
+    });
+    final nav = NavigationRequests();
+    addTearDown(nav.dispose);
+    nav.requestCoach(id, focusTopic: 'mat');
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, masteryLog: mastery, ai: AiService(providers: [FakeModel(_reply)]))));
+    await settleEditor(tester);
+    await letRead(tester, 1500);
+
+    expect(find.text('mat'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('coach-option-0')));
+    await letRead(tester, 500);
+
+    final rows = (await tester.runAsync(() => mastery.inNotes({id})))!;
+    expect(rows, hasLength(1));
+    expect(rows.single.score, 1.0);
+    expect(rows.single.page, 0);
+    expect(rows.single.kind, MasteryEntry.quiz);
+    expect(rows.single.ref, 'coach');
+    await closeEditor(tester);
+  });
+
+  testWidgets('panel supports focus topic dialog, auto-skip toggle, check callback, and flashcard saving', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final prompts = <String>[];
+    final answered = <(int, bool)>[];
+    final autoSkipChanges = <bool>[];
+    final madeCards = <(int, String, String)>[];
+    final store = CoachStore.memory('n1');
+    final coach = CoachController(
+      CoachSource(
+        pages: () async => [
+          'Lecture 1\nIntroduction',
+          'Gradient descent minimizes the loss function step by step using derivatives of the objective.',
+        ],
+        model: () => (prompt, {cancel}) async {
+          prompts.add(prompt.system);
+          return _reply;
+        },
+      ),
+      store,
+      autoSkip: true,
+      topics: const [CoachTopicOption(title: 'Optimization', fromPage: 1, toPage: 1)],
+      onCheckAnswered: (page, correct) async => answered.add((page, correct)),
+    );
+    addTearDown(coach.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 400,
+          height: 800,
+          child: CoachPanel(
+            coach: coach,
+            onClose: () {},
+            onShowPage: (_) {},
+            ask: () => null,
+            onAutoSkipChanged: autoSkipChanges.add,
+            onMakeCard: (page, front, back) async {
+              madeCards.add((page, front, back));
+              return true;
+            },
+          ),
+        ),
+      ),
+    ));
+    await coach.load();
+    await tester.pumpAndSettle();
+
+    // Auto-skip skipped the title slide and shows the skipped banner.
+    expect(coach.page, 1);
+    expect(find.byKey(const ValueKey('coach-skipped-banner')), findsOneWidget);
+
+    // Toggle auto-skip off.
+    await tester.tap(find.byKey(const ValueKey('coach-autoskip')));
+    await tester.pumpAndSettle();
+    expect(coach.autoSkip, isFalse);
+    expect(autoSkipChanges, [false]);
+
+    // Open focus topic dialog and apply a custom focus topic.
+    await tester.tap(find.byKey(const ValueKey('coach-focus')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('coach-focus-input')), 'derivatives');
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(coach.focusTopic, 'derivatives');
+    expect(prompts.last, contains('derivatives'));
+
+    // Save lesson card.
+    await tester.tap(find.byKey(const ValueKey('coach-save-card')));
+    await tester.pumpAndSettle();
+    expect(madeCards, hasLength(1));
+    expect(madeCards.first.$1, 1);
+    expect(madeCards.first.$2, 'Where?');
+    expect(madeCards.first.$3, 'On the mat');
+
+    // Answer check wrongly -> invokes onCheckAnswered and shows missed-card button.
+    await tester.tap(find.byKey(const ValueKey('coach-option-1')));
+    await tester.pumpAndSettle();
+    expect(answered, [(1, false)]);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('coach-missed-card')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('coach-missed-card')));
+    await tester.pumpAndSettle();
+    expect(madeCards, hasLength(2));
+    expect(madeCards.last.$1, 1);
+    expect(madeCards.last.$2, 'Where?');
+    expect(madeCards.last.$3, 'On the mat\nIt says so.');
   });
 }
