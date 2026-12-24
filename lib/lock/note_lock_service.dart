@@ -81,6 +81,10 @@ abstract class PassphraseVault {
 /// a hardware biometric prompt.
 abstract interface class PresenceCheckableVault {
   Future<bool> has(String noteId);
+
+  /// What is kept for the note where reading it asks for nothing; null: nothing, or it is where the system asks for a finger or a face.
+  /// Only a data key is ever kept there, so a passphrase of an older build is always found by this.
+  Future<String?> readUnprompted(String noteId);
 }
 
 /// [PassphraseVault] in the secure storage of the system (Keystore, Keychain), so the device can unlock a note without asking.
@@ -100,14 +104,21 @@ class KeystoreVault implements PassphraseVault, PresenceCheckableVault {
   }
 
   @override
+  Future<String?> readUnprompted(String noteId) => _storage.read(key: _key(noteId));
+
+  @override
   Future<String?> read(String noteId) async {
-    String? bio;
-    try {
-      bio = await _biometric.read(key: _bioKey(noteId));
-    } catch (_) {}
-    if (bio != null) return bio;
+    // (an entry here is the newer one: it is only made when the other place refused, and taken away once that has the key)
     final legacy = await _storage.read(key: _key(noteId));
-    if (legacy != null) {
+    if (legacy == null) {
+      try {
+        return await _biometric.read(key: _bioKey(noteId));
+      } catch (_) {
+        return null; // (the person said no, or the system lost the entry)
+      }
+    }
+    // (a passphrase stays until opening the note with it puts the data key in its place)
+    if (legacy.startsWith(NoteLockService.keyPrefix)) {
       try {
         await _biometric.write(key: _bioKey(noteId), value: legacy);
         await _storage.write(key: _presenceKey(noteId), value: '1');
@@ -125,6 +136,10 @@ class KeystoreVault implements PassphraseVault, PresenceCheckableVault {
       bioWritten = true;
     } catch (_) {
       await _storage.write(key: _key(noteId), value: secret);
+      // (what is there is an older key, which opens nothing any more)
+      try {
+        await _biometric.delete(key: _bioKey(noteId));
+      } catch (_) {}
     }
     if (bioWritten) {
       await _storage.delete(key: _key(noteId));
@@ -587,7 +602,8 @@ class NoteLockService extends ChangeNotifier {
   /// by itself again.
   Future<void> _forgetPassphraseInVault(String noteId, Uint8List dataKey) async {
     try {
-      final kept = await vault.read(noteId);
+      // (without the system asking for a finger or a face: the person has just typed the secret)
+      final kept = await switch (vault) { final PresenceCheckableVault v => v.readUnprompted(noteId), _ => vault.read(noteId) };
       if (kept != null && !kept.startsWith(keyPrefix)) await vault.write(noteId, _vaultValue(dataKey));
     } catch (_) {
       // (tried again the next time it is opened)
