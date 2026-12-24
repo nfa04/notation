@@ -530,8 +530,6 @@ extension HistoryExchange on NoteHistory {
           final parents = (await graph(noteId)).parents;
           final apart = other != null && !isAncestor(parents, other.id, of: here.id) && !isAncestor(parents, here.id, of: other.id);
           var settled = false;
-          String tail(String v) => v.substring(max(0, v.length - 4));
-          debugPrint('[history] from $from: here ${tail(here.id)} theirs ${other == null ? '-' : tail(other.id)}, apart $apart, note is here ${here._content == content}, theirs ${other?._content == content}');
           // the two went on apart and the note has since taken theirs in: put together with what was here, or in its place
           if (apart && !(other._content == content && here._content == content) && (other._content == content || await _has(noteId, here, other, other))) {
             if (here._content != content && !await _has(noteId, here, other, here)) {
@@ -549,7 +547,18 @@ extension HistoryExchange on NoteHistory {
           if (!settled && here._content != content) {
             final moved = [for (final r in refs) if (r.kind == 'moved' && !r.deleted) (from: r.name, to: r.target)];
             final forward = other != null && other._content == content && (isAncestor(parents, here.id, of: other.id) || await _movedOn(noteId, here, other, moved));
-            if (!forward) await _snapshot(noteId);
+            if (!forward) {
+              // came from elsewhere without all of what was here (both sides changed the same thing, and theirs won): that is
+              // no edit of what was here, which keeps a branch of its own. Which device is read first must not decide it
+              if (other != null && _arrived[noteId] == content && !await _has(noteId, here, other, here)) {
+                final base = mergeBase(parents, (await graph(noteId)).times, here.id, other.id);
+                if (base != null && base != here.id) {
+                  await _putAside(noteId, active, here, from);
+                  await _setHead(noteId, active, base);
+                }
+              }
+              await _snapshot(noteId);
+            }
           }
         }
       }

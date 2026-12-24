@@ -269,51 +269,54 @@ void main() {
     });
   }
 
-  test('one device merges another cleanly and clashes with a third: nothing of either is left out', () async {
-    final c = (await Device.create('Phone', root, profileId: 'aaaaaaaaaaaaaaaa')).withHistory();
-    addTearDown(() => c.db.close());
-    for (final d in [a, b, c]) {
-      for (final other in [a, b, c]) {
-        await d.book.add(PairedDevice(id: other.identity.id, name: other.name, publicKey: other.identity.publicKey, addedAt: 1));
+  // (both ways round: the devices are read in one order, and which of them clashes must not matter)
+  for (final thirdClashes in [true, false]) {
+    test('one device merges another cleanly and clashes with a third (${thirdClashes ? 'read last' : 'read first'}): nothing of either is left out', () async {
+      final c = (await Device.create('Phone', root, profileId: 'aaaaaaaaaaaaaaaa')).withHistory();
+      addTearDown(() => c.db.close());
+      for (final d in [a, b, c]) {
+        for (final other in [a, b, c]) {
+          await d.book.add(PairedDevice(id: other.identity.id, name: other.name, publicKey: other.identity.publicKey, addedAt: 1));
+        }
       }
-    }
-    final id = await a.note('Three', '');
-    await draw(a, id, {'first': 10});
-    for (final d in [a, b, c, a, b, c]) {
-      await run(d);
-    }
-    await draw(a, id, {'first': 300});
-    await draw(b, id, {'first': 10, 'bee': 100});
-    await draw(c, id, {'first': 500});
-    await run(b);
-    await run(c);
-    for (final d in [a, a, b, c, a]) {
-      await run(d);
-    }
-    // (what each device holds, for when this fails)
-    final dump = StringBuffer();
-    for (final d in [a, b, c]) {
-      String short(Object? v) => v == null ? '-' : '$v'.substring(max(0, '$v'.length - 4));
-      String what(Object? strokes) => [for (final s in strokes as List<DrawingStroke>) '${s.id}@${s.points.first.dy}'].join(' ');
-      dump.writeln('== ${d.name}: note ${what((await d.repo.loadNote(id))!.strokes[0] ?? <DrawingStroke>[])}');
-      for (final r in await d.db.query('note_branches', where: 'note_id = ?', whereArgs: [id])) {
-        dump.writeln('  branch ${r['name']} head ${short(r['head'])} deleted ${r['deleted']}');
+      final id = await a.note('Three', '');
+      await draw(a, id, {'first': 10});
+      for (final d in [a, b, c, a, b, c]) {
+        await run(d);
       }
-      for (final v in (await d.history!.list(id)).reversed) {
-        dump.writeln('  ${short(v.id)} from ${short(v.parent)} ${short(v.mergeParent)} ${v.reason.name} ${what((await d.history!.read(v, lenient: true)).note.strokes[0] ?? <DrawingStroke>[])}');
+      await draw(a, id, {'first': 300});
+      await draw(thirdClashes ? b : c, id, {'first': 10, 'bee': 100});
+      await draw(thirdClashes ? c : b, id, {'first': 500});
+      await run(b);
+      await run(c);
+      for (final d in [a, a, b, c, a]) {
+        await run(d);
       }
-    }
-    final starts = <double>{}, strokes = <String>{};
-    for (final branch in await a.history!.branches(id)) {
-      final head = (await a.history!.head(id, branch.name))!;
-      for (final s in (await a.history!.read(head)).note.strokes[0]!) {
-        strokes.add(s.id);
-        if (s.id == 'first') starts.add(s.points.first.dy);
+      // (what each device holds, for when this fails)
+      final dump = StringBuffer();
+      for (final d in [a, b, c]) {
+        String short(Object? v) => v == null ? '-' : '$v'.substring(max(0, '$v'.length - 4));
+        String what(Object? strokes) => [for (final s in strokes as List<DrawingStroke>) '${s.id}@${s.points.first.dy}'].join(' ');
+        dump.writeln('== ${d.name}: note ${what((await d.repo.loadNote(id))!.strokes[0] ?? <DrawingStroke>[])}');
+        for (final r in await d.db.query('note_branches', where: 'note_id = ?', whereArgs: [id])) {
+          dump.writeln('  branch ${r['name']} head ${short(r['head'])} deleted ${r['deleted']}');
+        }
+        for (final v in (await d.history!.list(id)).reversed) {
+          dump.writeln('  ${short(v.id)} from ${short(v.parent)} ${short(v.mergeParent)} ${v.reason.name} ${what((await d.history!.read(v, lenient: true)).note.strokes[0] ?? <DrawingStroke>[])}');
+        }
       }
-    }
-    expect(strokes, contains('bee'));
-    expect(starts, containsAll([300.0, 500.0]), reason: dump.toString());
-  });
+      final starts = <double>{}, strokes = <String>{};
+      for (final branch in await a.history!.branches(id)) {
+        final head = (await a.history!.head(id, branch.name))!;
+        for (final s in (await a.history!.read(head)).note.strokes[0]!) {
+          strokes.add(s.id);
+          if (s.id == 'first') starts.add(s.points.first.dy);
+        }
+      }
+      expect(strokes, contains('bee'));
+      expect(starts, containsAll([300.0, 500.0]), reason: dump.toString());
+    });
+  }
 
   test('a deleted note leaves after the grace time, not before', () async {
     final id = await a.note('Gone', '');
