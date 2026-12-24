@@ -10,9 +10,9 @@
     <!-- live sessions (WebRTC): without these the phone finds no network to connect over -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
-    <!-- shows events of the phone's calendars (read-only) -->
+    <!-- shows events of the phone's calendars -->
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
-    <!-- the plugin only grants "full access" when both are declared; the app never writes -->
+    <!-- adds, changes and deletes events (the calendar, study plans); the plugin only grants "full access" when both are declared -->
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
     <!-- reminders: the notification itself (Android 13 and later asks), and scheduled ones coming back after a restart of the phone -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
