@@ -913,13 +913,27 @@ bool sameNoteContent(Uint8List a, Uint8List b) {
   }
 }
 
+/// The most bytes `manifest.json` inside a note file may have (16 MiB).
+const int maxNoteManifestBytes = 16 << 20;
+
 /// Reads a note file. Throws [NoteFileException] for something that is not one, or that is
 /// from a newer version of the app. Pieces that are missing from an otherwise good file are
 /// left out and named in [ParsedNoteFile.warnings].
-ParsedNoteFile decodeNoteFile(Uint8List bytes) => _guarded(() {
+ParsedNoteFile decodeNoteFile(
+  Uint8List bytes, {
+  int maxEntries = 10000,
+  int maxEntryBytes = defaultMaxZipEntryBytes,
+  int maxTotalBytes = defaultMaxZipTotalBytes,
+}) =>
+    _guarded(() {
       final Archive archive;
       try {
-        archive = decodeZipLimited(bytes);
+        archive = decodeZipLimited(
+          bytes,
+          maxEntries: maxEntries,
+          maxEntryBytes: maxEntryBytes,
+          maxTotalBytes: maxTotalBytes,
+        );
       } on ArchiveTooBigException {
         throw NoteFileException(contentTr('This note file is too big to open'));
       } catch (_) {
@@ -953,6 +967,9 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
   if (archive.isEmpty) throw NoteFileException(contentTr('This is not a note file (it is not a ZIP archive)'));
   final manifestFile = archive.find('manifest.json');
   if (manifestFile == null) throw NoteFileException(contentTr('This is not a note file (it has no manifest.json)'));
+  if (manifestFile.size > maxNoteManifestBytes || manifestFile.content.length > maxNoteManifestBytes) {
+    throw NoteFileException(contentTr('This note file is too big to open'));
+  }
   final Map<String, Object?> m;
   try {
     m = (jsonDecode(utf8.decode(manifestFile.content)) as Map).cast<String, Object?>();
@@ -1127,10 +1144,13 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
         warnings.add(contentTr('A picture is not in the file and was left out'));
         return;
       }
-      images[id] = (bytes: data, extension: extensionOfEntry(file));
+      final ext = extensionOfEntry(file);
+      images[id] = (bytes: data, extension: ext);
       note.images.putIfAbsent(page, () => []).add(ImageItem(
             id: id,
-            path: file!, // the place in the file; the importer puts the picture on disk and changes this
+            // Synthetic archive key instead of the raw ZIP entry name so ImageItem.path can never
+            // be passed to File.readAsBytesSync() by Replica._readFile or another consumer.
+            path: 'archive:${safeFileId(id)}_${images.length}.$ext',
             position: Offset(num_(i['x'], 0), num_(i['y'], 0)),
             size: Size(num_(i['w'], 100), num_(i['h'], 100)),
             author: _str(i['author']),

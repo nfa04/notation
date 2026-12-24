@@ -157,6 +157,9 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
       case 'tool.insertSpace':
         if (!_on(Feature.insertSpace)) return false;
         _toggleGapTool();
+      case 'tool.coach':
+        if (!_canCoach) return false;
+        unawaited(_openCoach());
       case 'tool.studyTape':
         if (!_on(Feature.studyTape)) return false;
         _toggleTapeTool();

@@ -1,3 +1,12 @@
+import '../coach/coach_controller.dart';
+import '../coach/coach_lesson.dart';
+import '../coach/coach_quotes.dart';
+import '../coach/coach_state.dart';
+import 'coach_panel.dart';
+import 'written_answer.dart';
+import '../review/step_questions.dart';
+import '../automations/note_sorter.dart';
+import '../data/note_text_repository.dart';
 import '../models/brush_build.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -381,6 +390,7 @@ part 'editor_draw_bar.dart';
 part 'editor_symmetry.dart';
 part 'editor_layers.dart';
 part 'editor_side_panels.dart';
+part 'editor_coach.dart';
 part 'editor_guides.dart';
 part 'editor_ideas.dart';
 part 'editor_image_export.dart';
@@ -1676,6 +1686,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// row that holds the panels listens to [_panels] for that.
   void _panelsChanged() {
     if (!mounted) return;
+    if (_coach != null && !_panels.isOpen(SidePanel.coach)) _endCoach();
     final look = _panels.look;
     if (look == _panelsSeen) return;
     _panelsSeen = look;
@@ -2211,6 +2222,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   AssistantChat? _assistant;
 
+  /// Coach mode (editor_coach.dart): the walk that is going on, the lines lit on its page, the way back to the session that asked for
+  /// it, and the share of a narrow screen the dock takes.
+  CoachController? _coach;
+  ({int page, List<String> quotes, List<Rect> ink})? _coachLit;
+  void Function(BuildContext context)? _coachBack;
+  double _coachShare = 0.45;
+
   /// Whether the assistant was left acting on notes instead of answering (kept in the settings).
   bool _agentMode = false;
   /// Which panel stands beside the pages, and how wide (see [_EditorSidePanels]); the names below read it.
@@ -2406,7 +2424,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
   ({int page, Rect area})? _cited;
   Timer? _citedTimer;
-  StreamSubscription<String>? _citationSub, _momentSub;
+  StreamSubscription<String>? _citationSub, _momentSub, _coachSub;
 
   Timer? _findDebounce;
   int _findRun = 0;
@@ -2941,6 +2959,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _citedTimer?.cancel();
     _citationSub?.cancel();
     _momentSub?.cancel();
+    _coachSub?.cancel();
     _hover.dispose();
     _pickLoupe.dispose();
     _inkTick.dispose();
@@ -2949,6 +2968,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _boxes.dispose();
     _lay.dispose();
     _panels.removeListener(_panelsChanged);
+    _coach?.dispose();
+    _coach = null;
     _panels.dispose();
     _tools.removeListener(_toolsChanged);
     _tools.dispose();
@@ -3156,6 +3177,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               ),
             ),
             _zoomBoxStrip(),
+            if (_coachOpen && !_roomForSidePanel) _coachDock(),
           ],
         ),
       ),

@@ -182,6 +182,13 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   String _activeId = firstProfileId;
   final Map<String, String> _keys = {};
   final Set<String> _noVision = {};
+  final Set<String> _thinking = {};
+
+  static bool _isCutOffReason(Object? reason) {
+    if (reason is! String) return false;
+    final r = reason.toLowerCase();
+    return r == 'length' || r == 'max_tokens';
+  }
 
   String get _modelStamp => '${config.baseUrl.trim()}|${config.model.trim()}';
 
@@ -243,6 +250,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     _profiles = [for (final p in _profiles) p.id == id ? p.copyWith(name: name?.trim(), config: clean) : p];
     _keys[id] = key.trim();
     _noVision.remove('${clean.baseUrl}|${clean.model}');
+    _thinking.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -534,10 +542,11 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   Future<AiToolReply> _ask(AiPrompt prompt, List<AiToolSpec> tools, String limitName, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
     // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
     final gemini = config.chatUrl.host == 'generativelanguage.googleapis.com';
+    final withThinkingRoom = gemini || _thinking.contains(_modelStamp);
     final body = jsonEncode({
       'model': config.model,
       'stream': true,
-      limitName: gemini ? maxTokens + _geminiThinking : maxTokens,
+      limitName: withThinkingRoom ? maxTokens + _geminiThinking : maxTokens,
       if (gemini) 'reasoning_effort': 'low',
       'messages': _messages(prompt),
       if (tools.isNotEmpty)
@@ -561,8 +570,28 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     final text = StringBuffer();
     final other = StringBuffer(); // an answer that is not a stream: one JSON document
     var pending = '';
+    var sawThinking = false;
+    var hitLimit = false;
     // the calls come in pieces (a name, then the arguments bit by bit), by their place in the list
     final pieces = <int, ({String id, StringBuffer name, StringBuffer args, Object? extra})>{};
+
+    bool hasReasoningText(Map? map) {
+      if (map == null) return false;
+      for (final key in const ['reasoning', 'reasoning_content', 'thought']) {
+        final v = map[key];
+        if (v is String && v.isNotEmpty) return true;
+      }
+      return false;
+    }
+
+    bool hasReasoningTokens(Map<String, dynamic> json) {
+      final usage = json['usage'];
+      if (usage is! Map) return false;
+      final details = usage['completion_tokens_details'];
+      if (details is! Map) return false;
+      final tokens = details['reasoning_tokens'];
+      return tokens is num && tokens > 0;
+    }
 
     void collect(List calls) {
       for (final raw in calls.whereType<Map>()) {
@@ -583,13 +612,20 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       if (data.isEmpty || data == '[DONE]') return;
       try {
         final json = jsonDecode(data) as Map<String, dynamic>;
+        if (hasReasoningTokens(json)) sawThinking = true;
         final choices = json['choices'] as List?;
         final delta = (choices == null || choices.isEmpty ? null : (choices.first as Map)['delta']) as Map?;
-        if (choices != null && choices.isNotEmpty && (choices.first as Map)['finish_reason'] == 'length') cancel?.cutOff = true;
+        if (choices != null && choices.isNotEmpty && _isCutOffReason((choices.first as Map)['finish_reason'])) {
+          hitLimit = true;
+          cancel?.cutOff = true;
+        }
+        if (hasReasoningText(delta)) sawThinking = true;
         final piece = delta?['content'];
         if (piece is String && piece.isNotEmpty) {
+          if (piece.contains('<think>')) sawThinking = true;
           text.write(piece);
-          onPartial?.call(_withoutThinking(text.toString()));
+          final shown = _withoutThinking(text.toString());
+          if (shown.isNotEmpty) onPartial?.call(shown);
         }
         if (delta?['tool_calls'] is List) collect(delta!['tool_calls'] as List);
       } catch (_) {} // a keep-alive or something we do not know
@@ -611,11 +647,19 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     if (text.isEmpty && other.isNotEmpty) {
       try {
         final json = jsonDecode(other.toString()) as Map<String, dynamic>;
+        if (hasReasoningTokens(json)) sawThinking = true;
         final choice = (json['choices'] as List).first as Map;
-        if (choice['finish_reason'] == 'length') cancel?.cutOff = true;
+        if (_isCutOffReason(choice['finish_reason'])) {
+          hitLimit = true;
+          cancel?.cutOff = true;
+        }
         final message = choice['message'] as Map;
+        if (hasReasoningText(message)) sawThinking = true;
         final content = message['content'];
-        if (content is String) text.write(content);
+        if (content is String) {
+          if (content.contains('<think>')) sawThinking = true;
+          text.write(content);
+        }
         if (message['tool_calls'] is List) collect(message['tool_calls'] as List);
       } catch (_) {}
     }
@@ -623,7 +667,14 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       for (final e in (pieces.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
         _callOf(e.key, e.value.id, e.value.name.toString(), e.value.args.toString(), e.value.extra),
     ];
-    return AiToolReply(_withoutThinking(text.toString()).trim(), calls);
+    final visible = _withoutThinking(text.toString()).trim();
+    if (hitLimit && visible.isEmpty && calls.isEmpty) sawThinking = true;
+    if (sawThinking) _thinking.add(_modelStamp);
+    if (!withThinkingRoom && hitLimit && _thinking.contains(_modelStamp) && !(cancel?.cancelled ?? false)) {
+      cancel?.cutOff = false;
+      return _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
+    }
+    return AiToolReply(visible, calls);
   }
 
   /// A call as the model wrote it; arguments that are not a JSON object are kept as an error for the model to be told.

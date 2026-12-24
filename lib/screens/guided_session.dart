@@ -5,6 +5,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
 import '../app_services.dart';
+import '../coach/coach_state.dart';
+import '../data/learning_repository.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
 
@@ -224,6 +226,9 @@ class GuidedSession extends StatefulWidget {
   /// Opens a note at a page (null: no button for it).
   final void Function(String noteId, int? page)? onOpenNote;
 
+  /// Goes through the pages [range] of a note with the coach (null: not offered).
+  final void Function(String noteId, (int, int)? range, {String? focusTopic})? onWalkThrough;
+
   /// The items of the session that count as done after a step.
   final Future<void> Function(Set<int> items)? onDone;
   final VoidCallback onFinish;
@@ -262,6 +267,7 @@ class GuidedSession extends StatefulWidget {
     this.newLimit,
     this.onEditSummary,
     this.onOpenNote,
+    this.onWalkThrough,
     this.onDone,
     this.alsoItem,
     this.onShowList,
@@ -293,6 +299,7 @@ class _GuidedSessionState extends State<GuidedSession> {
   /// The cards due of the parts (for a flashcard step of today's cards).
   List<String> _partCards = const [];
   final _notes = <String, Future<ParsedNoteFile?>>{};
+  final _coachSummaries = <String, Future<({int visited, int missed, List<CoachPageState> pages})>>{};
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -524,6 +531,7 @@ class _GuidedSessionState extends State<GuidedSession> {
   Widget _content(BuildContext context, FlowStep step) => switch (step.kind) {
         StepKind.overview => _overview(context, step.parts),
         StepKind.slides => _slides(context, step.parts),
+        StepKind.coach => _coachStep(context, step.parts),
         StepKind.cards => _cards(context, step.step!),
         StepKind.mistakes => _mistakes(context, step.parts),
         StepKind.quiz || StepKind.warmup => widget.steps.of(step.kind!)!.build(context, _request(step.step!, step.parts, step.id)),
@@ -573,6 +581,17 @@ class _GuidedSessionState extends State<GuidedSession> {
             sliver: SliverToBoxAdapter(
               child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
                 Text.verbatim(_partTitle(p), style: theme.textTheme.titleMedium),
+                if (widget.onWalkThrough != null && !p.unit.hidden)
+                  TextButton.icon(
+                    key: ValueKey('guided-coach-${p.id}'),
+                    onPressed: () async {
+                      if (!widget.run.started) await widget.run.start();
+                      await _keep();
+                      widget.onWalkThrough!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to), focusTopic: p.unit.title);
+                    },
+                    icon: const Icon(Symbols.co_present, size: 18),
+                    label: Text('Walk me through'),
+                  ),
                 if (widget.onOpenNote != null)
                   TextButton.icon(
                     key: ValueKey('guided-open-${p.id}'),
@@ -615,6 +634,77 @@ class _GuidedSessionState extends State<GuidedSession> {
         ],
       ],
     );
+  }
+
+  Widget _coachStep(BuildContext context, List<GuidedPart> parts) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final notes = widget.planner.noteRepository;
+    return _list([
+      for (final p in parts)
+        FutureBuilder<({int visited, int missed, List<CoachPageState> pages})>(
+          future: notes == null
+              ? null
+              : (_coachSummaries[p.unit.noteId] ??= CoachStore.summaryOf(LearningRepository(notes.database), p.unit.noteId)),
+          builder: (context, snap) {
+            final visited = snap.data?.visited ?? 0;
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.verbatim(_partTitle(p), style: theme.textTheme.titleMedium),
+                    if (visited > 0) ...[
+                      const SizedBox(height: 4),
+                      Text.verbatim(
+                        trCount(visited, '{n} slide coached', '{n} slides coached'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    if (widget.onWalkThrough != null && !p.unit.hidden)
+                      FilledButton.icon(
+                        key: ValueKey('guided-coach-step-${p.id}'),
+                        icon: const Icon(Symbols.co_present),
+                        label: Text(visited > 0 ? 'Continue Coach' : 'Walk me through'),
+                        onPressed: () async {
+                          if (!widget.run.started) await widget.run.start();
+                          await _keep();
+                          widget.onWalkThrough!(
+                            p.unit.noteId,
+                            pagesOfShare(p.unit, p.from, p.to),
+                            focusTopic: p.unit.title,
+                          );
+                        },
+                      )
+                    else if (widget.onWalkThrough == null) ...[
+                      Text(
+                        'The coach is not available here. You can open the slides instead.',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                      if (widget.onOpenNote != null) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          key: ValueKey('guided-coach-open-${p.id}'),
+                          icon: const Icon(Symbols.open_in_new),
+                          label: Text('Open in the editor'),
+                          onPressed: () async {
+                            if (!widget.run.started) await widget.run.start();
+                            await _keep();
+                            widget.onOpenNote!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to)?.$1);
+                          },
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+    ]);
   }
 
   /// The part's title, and the pages when the session is about some of them only.

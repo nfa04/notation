@@ -143,7 +143,7 @@ class WeeklyReviewService {
         if (!(cancel?.cancelled ?? false)) {
           onStatus?.call(tr('The assistant is writing...'));
       try {
-            answer =await model.generate(reviewPrompt(data), maxTokens: 450, cancel: cancel);
+            answer = await model.generate(reviewPrompt(data), maxTokens: 1000, cancel: cancel);
           } catch (_) {
             // the review is worth having without the words of the assistant
           }

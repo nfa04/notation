@@ -122,6 +122,13 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   @override
   ImageSaver? headlessImageSaver;
 
+  /// Reads pictures when there is no screen attached (falls back to [Replica]'s guarded reader).
+  @override
+  ImageReader? headlessImageReader;
+
+  @override
+  ImageReader? get imageReader => holder.binding?.readImage ?? headlessImageReader;
+
   /// How a link that does not watch itself is watched by the session (a WebRTC link watches itself): a sealed question every
   /// [heartbeatEvery], and a link that was silent for [heartbeatDeadAfter] is closed (a guest then makes a new one, the host forgets the
   /// guest until it is back).
@@ -310,7 +317,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
       ..translatesWholeTexts = true;
     s.setState(SessionState.live);
     // the note as it is, so that what is already on it counts as the host's own, first
-    s.replica.localChanges(binding.note());
+    s.replica.localChanges(binding.note(), readImage: s.imageReader);
     return s;
   }
 
@@ -362,6 +369,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
       {String name = 'Guest',
       void Function(Welcome)? onWelcome,
       ImageSaver? imageSaver,
+      ImageReader? imageReader,
       NoteData? into,
       List<CollabOp> offline = const [],
       Uint8List? proofKey,
@@ -373,7 +381,8 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     final s = CollabSession._(SessionRole.guest, invite, name, _newSite(), userId: userId, timings: timings)
       ..isWeb = web ?? kIsWeb
       ..onWelcome = onWelcome
-      ..headlessImageSaver = imageSaver;
+      ..headlessImageSaver = imageSaver
+      ..headlessImageReader = imageReader;
     s.warm.net = warmNet;
     s.successors.budget = budget;
     s.guestLink
@@ -393,6 +402,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     String name = 'Guest',
     void Function(Welcome)? onWelcome,
     ImageSaver? imageSaver,
+    ImageReader? imageReader,
     NoteData? into,
     List<CollabOp> offline = const [],
     String? userId,
@@ -403,6 +413,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
       ..isWeb = web ?? kIsWeb
       ..onWelcome = onWelcome
       ..headlessImageSaver = imageSaver
+      ..headlessImageReader = imageReader
       ..hostPv = protocolVersion;
     s.replica
       ..wholeTexts = false
@@ -427,11 +438,17 @@ class CollabSession extends ChangeNotifier implements SessionHub {
 
   @override
   void setParticipants(Object? list) {
+    if (list is! List) return;
     people
       ..clear()
       ..addAll([
-        for (final p in (list as List? ?? const []).whereType<Map>())
-          Participant(p['site'] as String, p['name'] as String, uid: p['uid'] is String && Author.isId(p['uid'] as String) ? p['uid'] as String : null),
+        for (final p in list.whereType<Map>())
+          if (p['site'] is String && p['name'] is String)
+            Participant(
+              p['site'] as String,
+              p['name'] as String,
+              uid: p['uid'] is String && Author.isId(p['uid'] as String) ? p['uid'] as String : null,
+            ),
       ]);
     presence.pruneViewing();
     notifyListeners();
@@ -510,7 +527,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
   void flushLocal() {
     final binding = holder.binding;
     if (_state != SessionState.live || binding == null) return;
-    final ops = replica.localChanges(binding.note());
+    final ops = replica.localChanges(binding.note(), readImage: imageReader);
     if (ops.isEmpty) return;
     for (final o in ops) {
       if (o.kind == ElementKind.stroke) wet.finished(o.id); // (the line goes as it is now: its wet form is not needed any more)
@@ -541,7 +558,7 @@ class CollabSession extends ChangeNotifier implements SessionHub {
     }
     final note = holder.headless;
     if (note == null) return;
-    final ops = replica.localChanges(note);
+    final ops = replica.localChanges(note, readImage: imageReader);
     if (ops.isNotEmpty) _sendOwn(ops);
   }
 

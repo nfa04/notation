@@ -845,6 +845,54 @@ void main() {
       expect(find.text('I see the blue square.'), findsOneWidget);
     });
   });
+
+  group('agent cut-off continuation', () {
+    test('Ask mode after a native tool call sets cutOff and continues without orphaned tool turns', () async {
+      final provider = _CutToolProvider(
+        first: const AiToolReply('', [AiToolCall('c1', 'note_pages', {'from': 1})]),
+        second: 'The answer starts here',
+        third: 'and finishes cleanly.',
+      );
+      final chat = AssistantChat(
+        ai: AiService(providers: [provider]),
+        index: () async => DocumentIndex([const DocChunk('Page 1', 0, 'Some content on page 1.')]),
+        agent: NoteAgent(api: _EmptyApi(), tools: const []),
+      );
+      await chat.ask('Summarize page 1');
+      expect(chat.messages.last.cutOff, isTrue);
+      expect(chat.messages.last.text, 'The answer starts here');
+
+      await chat.continueAnswer();
+      expect(chat.messages.last.cutOff, isFalse);
+      expect(chat.messages.last.text, 'The answer starts here and finishes cleanly.');
+      final contPrompt = provider.prompts.last;
+      expect(contPrompt.history.every((t) => t.calls.isEmpty && t.resultOf == null), isTrue);
+      expect(contPrompt.user, contains('cut off'));
+      expect(contPrompt.history.any((t) => t.text.contains('Tool results:')), isTrue);
+    });
+
+    test('Act mode sets cutOff on a cut-off final reply and continues it', () async {
+      final provider = _CutToolProvider(
+        first: const AiToolReply('', [AiToolCall('c1', 'note_pages', {'from': 1})]),
+        second: 'First part of act reply',
+        third: 'and the rest.',
+      );
+      final chat = AssistantChat(
+        ai: AiService(providers: [provider]),
+        index: () async => DocumentIndex([const DocChunk('Page 1', 0, 'Some content on page 1.')]),
+        agent: NoteAgent(api: _EmptyApi(), tools: const []),
+        acting: true,
+      );
+      await chat.ask('Do something with page 1');
+      expect(chat.messages.last.cutOff, isTrue);
+      expect(chat.messages.last.text, 'First part of act reply');
+
+      await chat.continueAnswer();
+      expect(chat.messages.last.cutOff, isFalse);
+      expect(chat.messages.last.text, 'First part of act reply and the rest.');
+      expect(provider.prompts.last.history.every((t) => t.calls.isEmpty && t.resultOf == null), isTrue);
+    });
+  });
 }
 
 class _FailOnceVisionProvider extends _Provider implements VisionCapable {
@@ -859,5 +907,27 @@ class _FailOnceVisionProvider extends _Provider implements VisionCapable {
     prompts.add(prompt);
     if (prompt.images.isNotEmpty) throw ImagesNotSupported('No vision for this model');
     return 'Fallback text answer.';
+  }
+}
+
+class _CutToolProvider extends _Provider implements ToolCalling {
+  _CutToolProvider({required this.first, required this.second, required this.third}) : super(chars: 48000);
+  final AiToolReply first;
+  final String second;
+  final String third;
+  int _toolTurn = 0;
+
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    if (_toolTurn++ == 0) return first;
+    cancel?.cutOff = true;
+    return AiToolReply(second);
+  }
+
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    prompts.add(prompt);
+    return third;
   }
 }

@@ -517,13 +517,15 @@ class AssistantChat extends ChangeNotifier {
     }
   }
 
-  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote}) async {
+  /// [plain]: an answer from this note alone, whatever the chat is set to: nothing is changed or asked for, no other notes are read and
+  /// what was said before is not given along (the coach asks so).
+  Future<void> ask(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
     final before = messages.length;
-    await _askOnce(question, refs: refs, images: images, quote: quote);
+    await _askOnce(question, refs: refs, images: images, quote: quote, plain: plain);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote}) async {
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
     final shown = raw.isEmpty ? tr('Explain this image.') : raw;
@@ -551,15 +553,15 @@ class AssistantChat extends ChangeNotifier {
       // (a note locked since the last question)
       await _sifting;
       previous = messages.take(earlier).where((m) => m.fromUser && m.hidden == null).lastOrNull?.text ?? '';
-      final scoping = this.scoping;
+      final scoping = plain ? null : this.scoping;
       if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
         if (!_scope!.onlyHere) await scoping.save?.call();
         _within = {...await _scope!.notes(scoping.notes), for (final r in refs) r.id};
       }
-      final history = _history(upTo: earlier, includeLastUserImages: images.isEmpty);
+      final history = plain ? <AiTurn>[] : _history(upTo: earlier, includeLastUserImages: images.isEmpty);
       _mention = await _mentions(refs, q);
-      final knowledge = _reading;
-      final agent = this.agent;
+      final knowledge = plain ? null : _reading;
+      final agent = plain ? null : this.agent;
       if (acting && agent != null) {
         await _act(agent, q, previous, history, answer, cancel, attachedImages: images);
         return;
@@ -617,7 +619,7 @@ class AssistantChat extends ChangeNotifier {
       // (what it drew on, to leave it out of the history once one of those is no source any more)
       if (scoping != null) {
         answer.drew = {
-          if (_reading == null) ?scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
+          if (_reading == null || plain) ?scoping?.here else ...[for (final s in answer.sources) s.noteId, for (final k in answer.known) if (k.noteId.isNotEmpty) k.noteId],
           for (final r in refs) r.id,
           ..._gave,
         };
@@ -873,6 +875,7 @@ class AssistantChat extends ChangeNotifier {
     final done = <String>{};
     var visionStripped = false;
     for (var round = 0; round < _agentRounds; round++) {
+      cancel.cutOff = false;
       roundImages.clear();
       status = tr('Thinking...');
       notifyListeners();
@@ -943,8 +946,10 @@ class AssistantChat extends ChangeNotifier {
       }
       if (calls.isEmpty) {
         answer.text = reply.trim();
-        // (the rest is asked for from the passages and the question; what the tools read on the way is not given again)
-        if (readOnly) answer.cutOff = cancel.cutOff;
+        answer.cutOff = cancel.cutOff && !cancel.cancelled;
+        if (answer.cutOff) {
+          answer.prompt = _continuePrompt(systemFor(false), user, turns, userImages);
+        }
         if (answer.text.isEmpty) {
           answer.text = answer.steps.isEmpty ? tr('The model gave no answer.') : tr('Done.');
           answer.failed = answer.steps.isEmpty;
@@ -978,6 +983,42 @@ class AssistantChat extends ChangeNotifier {
       }
     }
     answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': _agentRounds});
+  }
+
+  static AiPrompt _continuePrompt(String system, String user, List<AiTurn> turns, List<AiImage> images) {
+    if (turns.every((t) => t.calls.isEmpty && t.resultOf == null)) {
+      return AiPrompt(system: system, user: user, history: List.of(turns), images: images);
+    }
+    final plain = <AiTurn>[];
+    final results = <String>[];
+    void flushResults() {
+      if (results.isEmpty) return;
+      plain.add(AiTurn(true, 'Tool results:\n${results.join('\n')}'));
+      results.clear();
+    }
+
+    for (final t in turns) {
+      if (t.resultOf != null) {
+        results.add(t.text);
+        continue;
+      }
+      flushResults();
+      if (t.calls.isNotEmpty) {
+        if (t.text.trim().isNotEmpty) plain.add(AiTurn(false, t.text));
+      } else {
+        plain.add(t);
+      }
+    }
+    flushResults();
+    var nextUser = user;
+    if (nextUser.isEmpty) {
+      if (plain.isNotEmpty && plain.last.fromUser) {
+        nextUser = plain.removeLast().text;
+      } else {
+        nextUser = 'Answer the question from the tool results above.';
+      }
+    }
+    return AiPrompt(system: system, user: nextUser, history: plain, images: images);
   }
 
   /// Set once the service has refused tools: the rest of the conversation writes its calls as text.

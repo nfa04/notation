@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'lookup_panel.dart' show LookupSource;
 
 /// The panels that can stand beside the pages.
-enum SidePanel { layers, outline, audio, history, assistant, stamps, lookup }
+enum SidePanel { layers, outline, audio, history, assistant, stamps, lookup, coach }
 
 /// What panel is open beside the pages and how wide the panels are. One of [SidePanel] at a time and one width for all of them; the
 /// search (find) is a panel too but its own switch (it and the others close each other in the editor, which also has to stop the search).

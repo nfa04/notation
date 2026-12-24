@@ -526,4 +526,70 @@ void main() {
       expect(p.supportsImages, isTrue);
     });
   });
+
+  group('cut-off and thinking models', () {
+    test('finish_reason max_tokens sets cutOff in both streaming and non-streaming replies', () async {
+      final streamP = make((_, _) => Stream.value(
+            'data: ${jsonEncode({'choices': [{'delta': {'content': 'Half'}, 'finish_reason': 'max_tokens'}]})}\n\ndata: [DONE]\n\n',
+          ));
+      await streamP.save(const OpenAiConfig(model: 'm'), 'k');
+      final c1 = AiCancel();
+      expect(await streamP.complete(prompt, maxTokens: 10, cancel: c1), 'Half');
+      expect(c1.cutOff, isTrue);
+
+      final jsonP = make((_, _) => Stream.value(
+            jsonEncode({'choices': [{'message': {'content': 'Half'}, 'finish_reason': 'max_tokens'}]}),
+          ));
+      await jsonP.save(const OpenAiConfig(model: 'm'), 'k');
+      final c2 = AiCancel();
+      expect(await jsonP.complete(prompt, maxTokens: 10, cancel: c2), 'Half');
+      expect(c2.cutOff, isTrue);
+    });
+
+    test('non-Gemini thinking model emitting reasoning_content retries with headroom and keeps it', () async {
+      final p = make((call, _) {
+        if (call == 1) {
+          return Stream.value(
+            'data: ${jsonEncode({'choices': [{'delta': {'reasoning_content': 'thinking...'}, 'finish_reason': 'length'}]})}\n\ndata: [DONE]\n\n',
+          );
+        }
+        return Stream.value(sse(['Complete answer.']));
+      });
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.example.com/v1', model: 'r1'), 'k');
+      final cancel = AiCancel();
+      expect(await p.complete(prompt, maxTokens: 200, cancel: cancel), 'Complete answer.');
+      expect(cancel.cutOff, isFalse);
+      expect(sent, hasLength(2));
+      expect(sent[0].body['max_tokens'], 200);
+      expect(sent[0].body.containsKey('reasoning_effort'), isFalse);
+      expect(sent[1].body['max_tokens'], 2248);
+      expect(sent[1].body.containsKey('reasoning_effort'), isFalse);
+
+      // Remembered for subsequent calls on the same model
+      await p.complete(prompt, maxTokens: 200);
+      expect(sent[2].body['max_tokens'], 2248);
+    });
+
+    test('non-Gemini thinking model emitting <think> tag retries with headroom', () async {
+      final p = make((call, _) => call == 1
+          ? Stream.value('data: ${jsonEncode({'choices': [{'delta': {'content': '<think>unfinished'}, 'finish_reason': 'length'}]})}\n\ndata: [DONE]\n\n')
+          : Stream.value(sse(['Done.'])));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.example.com/v1', model: 'thinker'), 'k');
+      expect(await p.complete(prompt, maxTokens: 100), 'Done.');
+      expect(sent, hasLength(2));
+      expect(sent[1].body['max_tokens'], 2148);
+    });
+
+    test('empty visible reply with finish_reason length is treated as hidden thinking and retried', () async {
+      final p = make((call, _) => call == 1
+          ? Stream.value(jsonEncode({'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}]}))
+          : Stream.value(sse(['Recovered.'])));
+      await p.save(const OpenAiConfig(baseUrl: 'https://api.example.com/v1', model: 'hidden-think'), 'k');
+      final cancel = AiCancel();
+      expect(await p.complete(prompt, maxTokens: 150, cancel: cancel), 'Recovered.');
+      expect(cancel.cutOff, isFalse);
+      expect(sent, hasLength(2));
+      expect(sent[1].body['max_tokens'], 2198);
+    });
+  });
 }

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../ai/text_provider.dart' show AiCancel, runParallel;
 import '../ai/flashcards.dart' show Flashcard;
+import '../coach/coach_state.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../data/settings_repository.dart';
@@ -318,6 +319,11 @@ class StudyPlanEntry {
   final String? routine;
   final int routineAt;
 
+  /// How many minutes per PDF slide/page to estimate when cutting or rescaling page units (default [minutesPerPdfPage]), and whether
+  /// non-important slides (title, outline, divider, references) are skipped in the time estimate.
+  final double minutesPerPage;
+  final bool skipNonImportant;
+
   const StudyPlanEntry({
     required this.id,
     required this.name,
@@ -345,6 +351,8 @@ class StudyPlanEntry {
     this.edits = const [],
     this.routine,
     this.routineAt = 0,
+    this.minutesPerPage = minutesPerPdfPage,
+    this.skipNonImportant = true,
   });
 
   StudyTime get time => StudyTime.daily(StudyWindow(windowStart, windowEnd), daysOff: daysOff, maxPerDay: maxPerDay, sessionLength: sessionLength);
@@ -385,6 +393,8 @@ class StudyPlanEntry {
     List<UnitEdit>? edits,
     String? Function()? routine,
     int? routineAt,
+    double? minutesPerPage,
+    bool? skipNonImportant,
   }) =>
       StudyPlanEntry(
         id: id,
@@ -413,6 +423,8 @@ class StudyPlanEntry {
         edits: edits ?? this.edits,
         routine: routine == null ? this.routine : routine(),
         routineAt: routineAt ?? this.routineAt,
+        minutesPerPage: minutesPerPage ?? this.minutesPerPage,
+        skipNonImportant: skipNonImportant ?? this.skipNonImportant,
       );
 
   Map<String, Object?> toJson() => {
@@ -443,6 +455,8 @@ class StudyPlanEntry {
         if (edits.isNotEmpty) 'edits': [for (final x in edits) x.toJson()],
         if (routine != null) 'routine': routine,
         if (routineAt != 0) 'routineAt': routineAt,
+        if ((minutesPerPage - minutesPerPdfPage).abs() > 1e-6) 'mpp': minutesPerPage,
+        if (!skipNonImportant) 'skip': false,
       };
 
   /// A plan as it was kept; one kept before sessions had times (only flashcards, a to-do a day) is read with its to-dos kept aside.
@@ -489,6 +503,8 @@ class StudyPlanEntry {
       edits: [for (final x in (j['edits'] as List?) ?? const []) ?UnitEdit.fromJson(x)],
       routine: j['routine'] is String ? j['routine'] as String : null,
       routineAt: j['routineAt'] is int ? j['routineAt'] as int : 0,
+      minutesPerPage: ((j['mpp'] as num?)?.toDouble() ?? minutesPerPdfPage).clamp(0.5, 10.0),
+      skipNonImportant: j['skip'] != false,
     );
   }
 }
@@ -1143,9 +1159,29 @@ class StudyPlanner extends ChangeNotifier {
       StudyPlanEntry(id: '${_now().microsecondsSinceEpoch}', name: name.trim(), exam: _day(exam));
 
   /// The units of a note (none when it cannot be read).
-  Future<List<StudyUnit>> unitsOf(String noteId) async {
+  Future<List<StudyUnit>> unitsOf(String noteId, {double? perPage, bool skipNonImportant = true}) async {
     final shape = await readNote?.call(noteId);
-    return shape == null ? const [] : unitsOfNote(shape);
+    return shape == null ? const [] : unitsOfNote(shape, perPage: perPage ?? minutesPerPdfPage, skipNonImportant: skipNonImportant);
+  }
+
+  /// A summary already made for [u] in any study plan (matching note and overlapping pages or title); null when none exists.
+  UnitMaterial? sharedMaterialOf(StudyUnit u) {
+    if (u.manual) return null;
+    for (final p in _plans) {
+      final exact = p.material[u.id];
+      if (exact != null && exact.points.isNotEmpty) return exact;
+      for (final other in p.units) {
+        if (other.noteId != u.noteId) continue;
+        final mat = p.material[other.id];
+        if (mat == null || mat.points.isEmpty) continue;
+        if (u.hasPages && other.hasPages) {
+          if (other.fromPage! <= u.toPage! && u.fromPage! <= other.toPage!) return mat;
+        } else if (!u.hasPages && !other.hasPages && other.title == u.title) {
+          return mat;
+        }
+      }
+    }
+    return null;
   }
 
   /// How many cards each source (a note, a deck) has.
@@ -1333,6 +1369,29 @@ class StudyPlanner extends ChangeNotifier {
     return fromCards.length >= quizFacts ? fromCards : graph;
   }
 
+  Future<List<StudyFact>> _coachFactsOf(StudyUnit u) async {
+    if (u.manual) return const [];
+    try {
+      final summary = await CoachStore.summaryOf(_cards.learning, u.noteId);
+      final missed = <StudyFact>[], rest = <StudyFact>[];
+      for (final page in summary.pages) {
+        if (!page.visited) continue;
+        for (final q in page.questions) {
+          if (q.answer.isNotEmpty) missed.add(StudyFact(q.question, q.answer, noteId: u.noteId, page: u.fromPage));
+        }
+        final lesson = page.lesson;
+        if (lesson == null) continue;
+        final text = lesson.remember.isNotEmpty ? lesson.remember : lesson.explanation;
+        if (text.trim().isEmpty) continue;
+        final fact = StudyFact(lesson.remember.isNotEmpty ? lesson.remember : u.title, lesson.explanation, noteId: u.noteId, page: u.fromPage);
+        (page.missed ? missed : rest).add(fact);
+      }
+      return [...missed, ...rest];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// The facts of [u] a quiz is made of (see [_quizFacts]; none when a quiz cannot be made), of the step [from]..[to] of it.
   ///
   /// The facts of the graphs come weakest first: those whose place is known and has the lowest recall today, then those never tested
@@ -1341,7 +1400,13 @@ class StudyPlanner extends ChangeNotifier {
     if (u.manual) return const [];
     final graph = weakestFirst(spotsIn(u, await _factSpots()), masteryIndex, _now());
     if (!(facts?.canQuiz ?? false)) return quizStep(graph, from, to);
-    return quizStep(_quizFacts(u, graph, material, await _cards.all(source: u.noteId, suspended: false)), from, to);
+    final base = _quizFacts(u, graph, material, await _cards.all(source: u.noteId, suspended: false));
+    if (base.length >= quizFacts) return quizStep(base, from, to);
+    final coach = await _coachFactsOf(u);
+    if (coach.isEmpty) return quizStep(base, from, to);
+    final seen = {for (final f in base) f.line};
+    final combined = [...base, for (final f in coach) if (seen.add(f.line)) f];
+    return quizStep(combined, from, to);
   }
 
   /// The parts of [e] that are weak or fading (see [PlanAttention.gaps]): below [weakRecall] today or on the day of the exam.

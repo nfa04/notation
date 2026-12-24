@@ -89,6 +89,7 @@ String stepName(StepKind? kind) => switch (kind) {
       StepKind.overview => tr('Overview'),
       StepKind.warmup => tr('Warm-up'),
       StepKind.slides => tr('Slides'),
+      StepKind.coach => tr('Coach'),
       StepKind.cards => tr('Flashcards'),
       StepKind.quiz => tr('Quiz'),
       StepKind.mistakes => tr('Mistakes'),
@@ -100,7 +101,7 @@ String stepName(StepKind? kind) => switch (kind) {
 List<GuidedPart> _partsFor(RoutineStep s, List<GuidedPart> parts, FlowFacts facts) => switch (s.kind) {
       StepKind.overview => parts,
       StepKind.warmup => [for (final p in parts) if (facts.warmup.contains(p.id)) p],
-      StepKind.slides => [for (final p in parts) if (p.read && !p.unit.manual) p],
+      StepKind.slides || StepKind.coach => [for (final p in parts) if (p.read && !p.unit.manual) p],
       StepKind.quiz => [for (final p in parts) if (facts.quiz.contains(p.id)) p],
       StepKind.mistakes => [for (final p in parts) if (facts.mistakes.contains(p.id)) p],
       StepKind.cards || StepKind.own => const [],
@@ -112,7 +113,7 @@ bool _hasWork(RoutineStep s, List<GuidedPart> mine, FlowFacts facts) => switch (
       _ => mine.isNotEmpty,
     };
 
-const _perPart = {StepKind.overview, StepKind.warmup, StepKind.slides};
+const _perPart = {StepKind.overview, StepKind.warmup, StepKind.slides, StepKind.coach};
 
 /// The steps to go through: those of [routine] that have something to do (and those in [keep]: already gone through, or in front, so
 /// that they do not go away under the person), then "Also planned" for the items of the session no step is for. With [Routine.byPart],
@@ -156,7 +157,7 @@ bool _covers(FlowStep f, StepKind kind, String? unitId) => f.kind == kind && f.p
 
 /// Whether a step of [flow] is where [item] is done.
 bool _hasStepFor(SessionItem item, List<FlowStep> flow) => switch (item.kind) {
-      WorkKind.learn || WorkKind.review => flow.any((f) => _covers(f, StepKind.slides, item.unitId)),
+      WorkKind.learn || WorkKind.review => flow.any((f) => _covers(f, StepKind.slides, item.unitId) || _covers(f, StepKind.coach, item.unitId)),
       WorkKind.cards => flow.any((f) => f.kind == StepKind.cards),
       WorkKind.mistakes => flow.any((f) => _covers(f, StepKind.mistakes, item.unitId)),
       WorkKind.quiz => flow.any((f) => _covers(f, StepKind.quiz, item.unitId)),

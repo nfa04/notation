@@ -34,7 +34,7 @@ void main() {
     test('no table of contents (or one heading): even runs of about half an hour', () {
       expect(unitsFromOutline('n', const [(title: 'Only', level: 1, page: 0)], 30), isNull);
       final units = unitsFromPages('n', 30);
-      expect(units.first.title, 'Pages 1-8');
+      expect(units.first.title, 'Pages 1-15');
       expect(units.last.toPage, 29);
       expect(units.fold<int>(0, (n, u) => n + u.pageCount), 30);
       expect(unitsFromPages('n', 0), isEmpty);

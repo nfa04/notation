@@ -24,7 +24,7 @@ class RuleTools {
   /// assistant cannot answer.
   Future<RuleDrafts> writeRules(String request) async {
     if (!_hub.assistantReady) throw StateError(tr('The assistant is not ready (see Settings)'));
-    final answer = await _hub.ai!.generate(rulePrompt(request), maxTokens: 400);
+    final answer = await _hub.ai!.generate(rulePrompt(request), maxTokens: 600);
     var n = 0;
     return parseRules(answer, folders: await _hub.notes.listFolders(), newId: () => '${_hub.now().microsecondsSinceEpoch}-${n++}');
   }

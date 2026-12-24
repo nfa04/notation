@@ -48,6 +48,9 @@ class PdfPageRef {
 /// deleting or adding pages: only [layout] is. Page `n` of the note is `layout[n]`; a page of a file that is in no entry is
 /// hidden (it is still in its file).
 class NotePdfs {
+  static const int maxFiles = 500;
+  static const int maxLayoutPages = 10000;
+
   final List<NotePdf> files;
   final List<PdfPageRef> layout;
 
@@ -112,6 +115,7 @@ class NotePdfs {
     if (json is! Map) return null;
     final rawFiles = json['files'], rawLayout = json['layout'];
     if (rawFiles is! List || rawLayout is! List || rawFiles.isEmpty) return null;
+    if (rawFiles.length > maxFiles || rawLayout.length > maxLayoutPages) return null;
     final files = <NotePdf>[];
     for (final f in rawFiles) {
       final file = NotePdf.fromJson(f);

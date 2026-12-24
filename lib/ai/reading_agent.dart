@@ -4,6 +4,7 @@ import '../extensions/extension_host.dart';
 import 'ai_prompt.dart';
 import 'ai_service.dart';
 import 'note_agent.dart';
+import 'note_ai.dart' show NoteAi;
 import 'text_provider.dart';
 
 /// The tools of the assistant that only look: the person's notes, the PDFs in them and their tasks. Nothing can be changed or sent
@@ -23,7 +24,7 @@ Future<String> runReadingAgent(
   List<AgentTool>? tools,
   int rounds = 8,
   int callsPerRound = 6,
-  int maxTokens = 1500,
+  int maxTokens = 2500,
   AiCancel? cancel,
   void Function(String step)? onStep,
 }) async {
@@ -57,6 +58,7 @@ Future<String> runReadingAgent(
   final turns = <AiTurn>[];
   for (var round = 0; round < rounds; round++) {
     final last = round == rounds - 1;
+    final roundCancel = AiCancel(cancel);
     final String reply;
     final List<AiToolCall> sent;
     final List<AgentCall> calls;
@@ -66,7 +68,7 @@ Future<String> runReadingAgent(
           AiPrompt(system: system, user: user, history: turns, exact: true),
           [for (final t in usable) t.spec],
           maxTokens: maxTokens,
-          cancel: cancel,
+          cancel: roundCancel,
         );
         reply = r.text;
         sent = r.calls;
@@ -78,14 +80,36 @@ Future<String> runReadingAgent(
         continue;
       }
     } else {
-      reply = await ai.generate(AiPrompt(system: textSystem, user: user, history: turns, exact: true), maxTokens: maxTokens, cancel: cancel, whole: false);
+      reply = await ai.generate(AiPrompt(system: textSystem, user: user, history: turns, exact: true), maxTokens: maxTokens, cancel: roundCancel, whole: false);
       sent = const [];
       calls = parseToolCalls(reply);
     }
-    if (cancel?.cancelled ?? false) throw StateError('stopped');
+    if (roundCancel.cancelled) throw StateError('stopped');
     // (in the last round calls are not done any more: what was written beside them is the answer, if there is one)
     if (calls.isEmpty || last) {
-      final answer = native ? reply.trim() : visibleAnswer(reply);
+      var answer = native ? reply.trim() : visibleAnswer(reply);
+      if (answer.isNotEmpty && roundCancel.cutOff && !roundCancel.cancelled) {
+        final plain = _plainHistory(turns);
+        if (user.isNotEmpty) plain.add(AiTurn(true, user));
+        plain.add(AiTurn(false, answer));
+        final contCancel = AiCancel(cancel);
+        final more = await ai.generate(
+          AiPrompt(
+            system: native ? system : textSystem,
+            history: plain,
+            user: 'Your answer was cut off. Go on exactly where it stopped, without repeating anything.',
+          ),
+          maxTokens: maxTokens,
+          cancel: contCancel,
+          whole: false,
+        );
+        if (!contCancel.cancelled && more.trimRight().isNotEmpty) {
+          answer = _joinContinued(answer, more);
+        }
+        if (contCancel.cutOff && !contCancel.cancelled) {
+          answer = NoteAi.withoutLastPiece(answer);
+        }
+      }
       if (answer.isNotEmpty || calls.isEmpty) return answer;
       break;
     }
@@ -105,4 +129,37 @@ Future<String> runReadingAgent(
     }
   }
   throw StateError('The assistant did not finish.');
+}
+
+List<AiTurn> _plainHistory(List<AiTurn> turns) {
+  if (turns.every((t) => t.calls.isEmpty && t.resultOf == null)) return List.of(turns);
+  final plain = <AiTurn>[];
+  final results = <String>[];
+  void flushResults() {
+    if (results.isEmpty) return;
+    plain.add(AiTurn(true, 'Tool results:\n${results.join('\n')}'));
+    results.clear();
+  }
+
+  for (final t in turns) {
+    if (t.resultOf != null) {
+      results.add(t.text);
+      continue;
+    }
+    flushResults();
+    if (t.calls.isNotEmpty) {
+      if (t.text.trim().isNotEmpty) plain.add(AiTurn(false, t.text));
+    } else {
+      plain.add(t);
+    }
+  }
+  flushResults();
+  return plain;
+}
+
+String _joinContinued(String before, String more) {
+  final m = more.trimRight();
+  if (m.isEmpty) return before;
+  if (RegExp(r'\s$').hasMatch(before) || RegExp(r'^\s').hasMatch(m) || RegExp(r'^[.,;:!?)\]}]').hasMatch(m) || before.endsWith('-')) return '$before$m';
+  return '$before $m';
 }

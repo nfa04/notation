@@ -61,6 +61,8 @@ abstract class SessionHub {
 
   /// Where the pictures that others send are put when there is no screen yet to do it.
   ImageSaver? get headlessImageSaver;
+  ImageReader? get headlessImageReader;
+  ImageReader? get imageReader;
   bool Function(Map<String, Object?> request)? get trust;
   void Function(Participant who)? get onJoined;
   void Function(Welcome welcome)? get onWelcome;

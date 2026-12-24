@@ -554,6 +554,11 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               valueListenable: _wordsNotifier(pageIndex),
               builder: (_, words, _) => words == null ? const SizedBox.shrink() : _findOverlay(pageIndex, words),
             ),
+            if (page != null) ValueListenableBuilder<PdfPageWords?>(
+              valueListenable: _wordsNotifier(pageIndex),
+              builder: (_, words, _) => words == null ? const SizedBox.shrink() : _coachPdfOverlay(pageIndex, words),
+            ),
+            _coachInkOverlay(pageIndex),
             _inkFindOverlay(pageIndex),
             _citedOutline(pageIndex),
             _followOverlay(pageIndex),

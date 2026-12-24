@@ -97,6 +97,9 @@ class AssistantPanel extends StatefulWidget {
   /// Says how much of the note's handwriting was not read yet (null: no line).
   final UnreadInk? unread;
 
+  /// Opens the coach on the note; null: not offered (not in a note, or the tool is off).
+  final VoidCallback? onCoach;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -112,6 +115,7 @@ class AssistantPanel extends StatefulWidget {
     this.onPlayMoment,
     this.made,
     this.showMade,
+    this.onCoach,
     this.title,
     this.invitation,
     this.suggestions,
@@ -405,6 +409,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           icon: const Icon(Symbols.delete_sweep, size: 20),
           onPressed: widget.chat.messages.isEmpty ? null : _newConversation,
         ),
+        if (widget.onCoach != null) IconButton(key: const ValueKey('assistant-coach'), tooltip: tr('Coach me through it'), icon: const Icon(Symbols.co_present, size: 20), onPressed: widget.onCoach),
         if (widget.onClose != null) IconButton(key: const ValueKey('assistant-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 20), onPressed: widget.onClose),
       ]),
     );
