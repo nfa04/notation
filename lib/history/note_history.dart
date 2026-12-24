@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'dart:ui';
 import '../models/canvas_models.dart';
 import 'package:notation_content/history/commit_graph.dart';
+import 'package:notation_content/history/pdf_page_merge.dart';
 import 'package:notation_content/history/three_way.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -28,6 +29,9 @@ import '../data/safe_zip.dart';
 import '../l10n/language.dart';
 import '../util/whole_number.dart';
 import 'version_diff.dart' show matchLines;
+import 'pdf_pages_change.dart';
+
+export 'pdf_pages_change.dart' show PdfBytes, PdfPagesChange;
 
 part 'history_exchange.dart';
 
@@ -90,18 +94,54 @@ class PreparedMerge {
   /// The version that is taken in (merge: where the branch is), picked or reverted.
   final NoteVersion version;
 
-  PreparedMerge(this.base, this.theirs, this.version);
+  /// What is on the pages of the PDFs the three have, by the checksum of the file, and the bytes of those of theirs and of the note.
+  /// Empty where all three have the same pages.
+  final Map<String, List<PagePrint>> _prints;
+  final Map<String, Uint8List> _theirPdfs, _ourPdfs;
+
+  PreparedMerge(this.base, this.theirs, this.version,
+      [this._prints = const {}, this._theirPdfs = const {}, this._ourPdfs = const {}]);
+
+  /// The key under which the pages of the PDF are picked (in [run]'s `only`) and a conflict about them is settled (in `choices`).
+  static const pagesKey = 'pdf-pages';
 
   MergeResult run(NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) {
-    if (!NoteHistory.samePdfPages(theirs.note, current)) throw PdfPagesDiffer();
+    final pages = _pages(current, only, choices);
     final pictures = NoteHistory.picturesByPath(theirs);
-    final result = threeWay(base, current, theirs.note, only: only, choices: choices, readImage: (path) => pictures[path]);
+    final result = threeWay(base, current, theirs.note, only: only, choices: choices, readImage: (path) => pictures[path], pages: pages);
     // (what is taken from history is chosen now: it wins over what another device still has of how handwriting is shown)
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final op in result.ops) {
       if (op.kind == ElementKind.look) op.data['at'] = now;
     }
     return result;
+  }
+
+  /// Where the PDF pages of the three are in the result; null where there is nothing to do about them.
+  PageMergeResult? _pages(NoteData current, Set<String>? only, Map<String, MergeSide> choices) {
+    // (what was there before does not matter where both have the same pages and there was no PDF then)
+    if (NoteHistory.samePdfPages(theirs.note, current) && (!hasPdf(base) || NoteHistory.samePdfPages(base, current))) return null;
+    if (!hasPdf(base) || !hasPdf(theirs.note) || !hasPdf(current)) throw PdfPagesDiffer();
+    PageState state(NoteData note) =>
+        pageStateOf(note, _prints, NoteHistory.thingsByPage(note)) ?? (throw StateError(tr('The note changed while you were looking: please look again.')));
+    return mergePages(state(base), state(current), state(theirs.note),
+        take: choices[pagesKey] == MergeSide.theirs ? PageSource.theirs : PageSource.ours, apply: only == null || only.contains(pagesKey));
+  }
+
+  /// The PDFs [result] (of [run] for [current]) gives the note; null where it leaves them as they are.
+  PdfPagesChange? pagesChange(NoteData current, MergeResult result) {
+    final merged = result.pages;
+    if (merged == null) return null;
+    return PdfPagesChange([
+      for (final (:from, :file) in merged.files)
+        if ((from == PageSource.ours ? current : theirs.note) case final note)
+          (
+            name: pdfNames(note)[file],
+            sha256: pdfSums(note)[file],
+            pages: _prints[pdfSums(note)[file]]!.length,
+            bytes: (from == PageSource.ours ? _ourPdfs : _theirPdfs)[pdfSums(note)[file]]!,
+          ),
+    ], merged.layout);
   }
 }
 
@@ -198,7 +238,12 @@ class BranchMerge {
   /// Everything the branch offers, for choosing from it.
   final MergeResult result;
 
-  const BranchMerge(this.changes, this.conflicts, this.head, this.result);
+  /// The PDFs the note is given, where the branch changed its pages.
+  final PdfPagesChange? pages;
+
+  const BranchMerge(this.changes, this.conflicts, this.head, this.result, [this.pages]);
+
+  bool get isEmpty => changes.isEmpty && pages == null;
 }
 
 /// Where each thing of a note comes from: the version it first appeared in with the look it has now (a thing that changed
@@ -252,11 +297,20 @@ class NoteHistory extends ChangeNotifier {
   final Duration settle;
 
   NoteHistory(this._database, this._notes,
-      {Future<Directory> Function()? supportDirectory, DateTime Function()? now, this.every = const Duration(minutes: 10), this.settle = const Duration(seconds: 10)})
+      {Future<Directory> Function()? supportDirectory,
+      DateTime Function()? now,
+      Future<List<PagePrint>> Function(Uint8List bytes)? pagePrints,
+      this.every = const Duration(minutes: 10),
+      this.settle = const Duration(seconds: 10)})
       : _support = supportDirectory ?? getApplicationSupportDirectory,
+        _pagePrints = pagePrints ?? pdfPagePrints,
         _now = now ?? DateTime.now;
 
   final Database _database;
+
+  /// Reads what is on the pages of a PDF (see [pdfPagePrints]), and what it read, by the file's checksum.
+  final Future<List<PagePrint>> Function(Uint8List bytes) _pagePrints;
+  final Map<String, List<PagePrint>> _printed = {};
 
   /// What reads and writes go to: inside [_atomically], its transaction.
   DatabaseExecutor get _db => (Zone.current[#historyTransaction] as DatabaseExecutor?) ?? _database;
@@ -746,7 +800,8 @@ class NoteHistory extends ChangeNotifier {
   Future<BranchMerge> mergeChanges(String noteId, String source, NoteData current, {Set<String>? only, Map<String, MergeSide> choices = const {}}) async {
     final prepared = await prepareMerge(noteId, source);
     final result = prepared.run(current, only: only, choices: choices);
-    return BranchMerge(result.ops, result.conflicts.length, prepared.version, result);
+    final pagesInDoubt = result.pages?.conflict == true && !choices.containsKey(PreparedMerge.pagesKey);
+    return BranchMerge(result.ops, result.conflicts.length + (pagesInDoubt ? 1 : 0), prepared.version, result, prepared.pagesChange(current, result));
   }
 
   /// Reads what merging the branch [source] into the branch the note is on needs.
@@ -759,7 +814,7 @@ class NoteHistory extends ChangeNotifier {
     final baseId = theirs == null || ours == null ? null : mergeBase(g.parents, g.times, ours.id, theirs.id);
     final base = baseId == null ? null : await _byId(baseId);
     if (theirs == null || base == null) throw StateError('The branches have no common version to compare with');
-    return _prepared((await read(base)).note, theirs, theirs);
+    return _prepared(await read(base), theirs, theirs);
   }
 
   /// Reads what putting just what [version] changed (from the version it was made from) into the note needs.
@@ -767,7 +822,7 @@ class NoteHistory extends ChangeNotifier {
   Future<PreparedMerge> prepareCherryPick(NoteVersion version, {NoteVersion? from}) async {
     final first = from ?? version;
     final before = first.parent == null ? null : await _byId(first.parent!);
-    return _prepared(before == null ? NoteData(id: version.noteId) : (await read(before)).note, version, version);
+    return _prepared(before == null ? ParsedNoteFile(NoteData(id: version.noteId)) : await read(before), version, version);
   }
 
   /// Puts the branch the note is on on top of [onto]: the note becomes what [onto] holds, and what was done on this branch since the
@@ -808,7 +863,12 @@ class NoteHistory extends ChangeNotifier {
     final prepared = <PreparedMerge>[];
     var from = at;
     for (final step in steps) {
-      final replay = await _prepared((await read(from)).note, step, step);
+      final before = await read(from);
+      final replay = await _prepared(before, step, step);
+      // (the changes are put on top as they are, which pages that moved do not allow)
+      if (!samePdfPages(replay.theirs.note, onTarget) || !samePdfPages(before.note, onTarget)) {
+        throw StateError(tr('The PDF pages were changed on one of the two branches: merge instead.'));
+      }
       final result = replay.run(onTarget);
       if (result.conflicts.isNotEmpty) throw StateError(tr('Both branches changed the same things: merge instead, which asks which to keep.'));
       final raw = Replica('rebase');
@@ -862,13 +922,42 @@ class NoteHistory extends ChangeNotifier {
   Future<PreparedMerge> prepareRevert(NoteVersion version) async {
     final before = version.parent == null ? null : await _byId(version.parent!);
     if (before == null) throw StateError(tr('This is the oldest version that is kept: there is nothing before it to go back to.'));
-    return _prepared((await read(version)).note, before, version);
+    return _prepared(await read(version), before, version);
   }
 
-  Future<PreparedMerge> _prepared(NoteData base, NoteVersion theirs, NoteVersion version) async {
+  Future<PreparedMerge> _prepared(ParsedNoteFile base, NoteVersion theirs, NoteVersion version) async {
     final file = await read(theirs);
     await _putDocumentImages(file);
-    return PreparedMerge(base, file, version);
+    final now = await _notes.loadNote(version.noteId);
+    if (now == null || (samePdfPages(file.note, now) && (!hasPdf(base.note) || samePdfPages(base.note, now))) || !hasPdf(base.note) || !hasPdf(file.note) || !hasPdf(now)) {
+      return PreparedMerge(base.note, file, version);
+    }
+    // the pages are not the same: what is on each is needed to find the pages of one in the other
+    Map<String, Uint8List> pdfsOf(ParsedNoteFile of) => {
+          for (final (i, sum) in pdfSums(of.note).indexed)
+            sum: ?(i == 0 ? of.pdf : (i - 1 < of.morePdfs.length ? of.morePdfs[i - 1] : null)),
+        };
+    final ours = <String, Uint8List>{};
+    final paths = [if (now.pdfs == null) now.pdfPath else for (final f in now.pdfs!.files) f.path];
+    for (final (i, sum) in pdfSums(now).indexed) {
+      final bytes = paths[i] == null ? null : await _read(paths[i]!);
+      if (bytes == null) throw StateError(tr('The PDF of the note cannot be read.'));
+      ours[sum] = bytes;
+    }
+    final theirPdfs = pdfsOf(file);
+    for (final MapEntry(:key, :value) in {...pdfsOf(base), ...theirPdfs, ...ours}.entries) {
+      _printed[key] ??= await _pagePrints(value);
+    }
+    return PreparedMerge(base.note, file, version, _printed, theirPdfs, ours);
+  }
+
+  /// The things on each page of [note], by `kind:id`, with what they are apart from the number of the page.
+  static Map<int, Map<String, String>> thingsByPage(NoteData note) {
+    final out = <int, Map<String, String>>{};
+    for (final e in Replica.elementsOf(note).entries) {
+      if (e.value.data['p'] case final int page) (out[page] ??= {})[e.key] = NoteDelta.digestOf({...e.value.data}..remove('p'));
+    }
+    return out;
   }
 
   /// Whether this device shows the tools that are behind the advanced switch.
@@ -1283,6 +1372,31 @@ class NoteHistory extends ChangeNotifier {
   Future<List<CollabOp>> restoreChanges(NoteVersion version, NoteData current) async {
     final old = await read(version);
     if (!samePdfPages(old.note, current)) throw PdfPagesDiffer();
+    return _changesTo(old, current);
+  }
+
+  /// [restoreChanges] where the pages of the PDF may be others: with the changes, the PDFs the note is then given (null: those it has).
+  /// Throws where only one of the two has a PDF.
+  Future<({List<CollabOp> changes, PdfPagesChange? pages})> restorePlan(NoteVersion version, NoteData current) async {
+    final old = await read(version);
+    PdfPagesChange? pages;
+    if (!samePdfPages(old.note, current)) {
+      if (!hasPdf(old.note) || !hasPdf(current)) throw PdfPagesDiffer();
+      final sums = pdfSums(old.note), names = pdfNames(old.note);
+      final bytes = [old.pdf, ...old.morePdfs];
+      final count = [if (old.note.pdfs == null) old.note.pdfPageCount else for (final f in old.note.pdfs!.files) f.pages];
+      if (bytes.length < sums.length || count.length < sums.length || bytes.take(sums.length).contains(null) || count.contains(null)) {
+        throw StateError(tr('A file of this version is missing, so it cannot be used. Nothing was changed.'));
+      }
+      pages = PdfPagesChange(
+        [for (var i = 0; i < sums.length; i++) (name: names[i], sha256: sums[i], pages: count[i]!, bytes: bytes[i]!)],
+        old.note.pdfs?.layout ?? [for (var i = 0; i < count.first!; i++) PdfPageRef(0, i)],
+      );
+    }
+    return (changes: await _changesTo(old, current), pages: pages);
+  }
+
+  Future<List<CollabOp>> _changesTo(ParsedNoteFile old, NoteData current) async {
     await _putDocumentImages(old);
     final pictures = picturesByPath(old);
     return _looksChosenNow(NoteDelta.changesSince(old.note, NoteDelta.digests(current), readImage: (path) => pictures[path]), current);
@@ -1316,9 +1430,10 @@ class NoteHistory extends ChangeNotifier {
     return shape(a) == shape(b);
   }
 
+  /// Throws where the note cannot be made what [version] was, whatever the pages: only one of the two has a PDF.
   Future<void> _checkPdfPages(String noteId, NoteVersion version) async {
     final now = await _notes.loadNote(noteId);
-    if (now != null && !samePdfPages((await read(version)).note, now)) throw PdfPagesDiffer();
+    if (now != null && hasPdf((await read(version)).note) != hasPdf(now)) throw PdfPagesDiffer();
   }
 
   /// Puts back the pictures of the written document of a version under the names its text calls them by. A picture that is there

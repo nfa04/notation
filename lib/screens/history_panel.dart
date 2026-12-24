@@ -9,10 +9,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart' hide Text;
 
 import 'package:notation_content/history/commit_graph.dart';
+import 'package:notation_content/history/pdf_page_merge.dart';
 import 'package:notation_content/history/three_way.dart';
 
 import '../data/note_data.dart';
 import '../data/note_file.dart';
+import '../data/note_pdfs.dart';
 import '../data/point_codec.dart';
 import '../ink/ink_clusters.dart';
 import '../history/note_history.dart';
@@ -118,10 +120,13 @@ class HistoryPanel extends StatefulWidget {
   /// note (a merged branch). With both, the panel offers branches.
   final Future<void> Function(NoteVersion version)? apply;
   final Future<void> Function(List<CollabOp> changes)? applyChanges;
+
+  /// [applyChanges] where the PDF or its pages change with them.
+  final Future<void> Function(List<CollabOp> changes, PdfPagesChange pages)? applyPages;
   final VoidCallback onClose;
 
   const HistoryPanel(
-      {super.key, required this.history, required this.noteId, required this.current, required this.restore, this.apply, this.applyChanges, required this.onClose});
+      {super.key, required this.history, required this.noteId, required this.current, required this.restore, this.apply, this.applyChanges, this.applyPages, required this.onClose});
 
   @override
   State<HistoryPanel> createState() => _HistoryPanelState();
@@ -250,7 +255,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     await _guarded(() async {
       final now = await widget.current(); // (the note on screen is saved first)
       // (all of the version is read before anything is done: one that cannot be read changes nothing)
-      if (from != null) await widget.history.restoreChanges(from, now);
+      if (from != null) await widget.history.restorePlan(from, now);
       final before = await widget.history.activeBranch(widget.noteId);
       await widget.history.createBranch(widget.noteId, name, from: from);
       if (from != null) await _applyOr(from, before);
@@ -267,7 +272,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     await _guarded(() async {
       final now = await widget.current();
       final there = await widget.history.head(widget.noteId, name);
-      if (there != null) await widget.history.restoreChanges(there, now);
+      if (there != null) await widget.history.restorePlan(there, now);
       final before = await widget.history.activeBranch(widget.noteId);
       final head = await widget.history.switchTo(widget.noteId, name);
       if (head != null) await _applyOr(head, before);
@@ -307,22 +312,31 @@ class _HistoryPanelState extends State<HistoryPanel> {
     if (choice == null || !mounted) return;
     await _guarded(() async {
       // (worked out again with the note as it is now: it may have changed while the review was open)
-      final result = ready.run(await widget.current(), only: choice.only, choices: choice.choices);
+      final now = await widget.current();
+      final result = ready.run(now, only: choice.only, choices: choice.choices);
       // (a change made meanwhile can have brought a conflict nobody has seen)
-      if (result.conflicts.any((c) => !choice.choices.containsKey(c.key))) throw StateError(tr('The note changed while you were looking: please look again.'));
+      if (result.conflicts.any((c) => !choice.choices.containsKey(c.key)) || (result.pages?.conflict == true && !choice.choices.containsKey(PreparedMerge.pagesKey))) throw StateError(tr('The note changed while you were looking: please look again.'));
       final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
       await widget.history.safetySnapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
-      await widget.applyChanges!(result.ops);
+      await _apply(result.ops, ready.pagesChange(now, result));
       // (a merge of which only a part was taken is not a merge: the rest is offered again the next time)
       if (operation == HistoryOperation.merge && choice.only == null) {
         await widget.history.completeMerge(widget.noteId, source!, ready.version);
-      } else if (result.ops.isNotEmpty) {
+      } else if (!result.isEmpty) {
         await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.picked : reason, who: what ?? source);
       }
       if (!mounted) return;
       setState(() => _shown = null);
-      _snack(trCount(result.ops.length, '1 change was put into the note', '{n} changes were put into the note'));
+      _snack(trCount(result.ops.length + (result.pages == null ? 0 : 1), '1 change was put into the note', '{n} changes were put into the note'));
     });
+  }
+
+  /// Puts [changes] into the note, with [pages] where its PDF changes too.
+  Future<void> _apply(List<CollabOp> changes, PdfPagesChange? pages) async {
+    if (pages == null) return widget.applyChanges!(changes);
+    final apply = widget.applyPages;
+    if (apply == null) throw PdfPagesDiffer();
+    await apply(changes, pages);
   }
 
   Future<void> _rebase(String onto) async {
@@ -373,19 +387,19 @@ class _HistoryPanelState extends State<HistoryPanel> {
     await _guarded(() async {
       final now = await widget.current();
       final merge = await widget.history.mergeChanges(widget.noteId, source, now);
-      if (merge.changes.isEmpty) {
+      if (merge.isEmpty) {
         await widget.history.completeMerge(widget.noteId, source, merge.head);
         if (mounted) _snack(merge.conflicts == 0 ? tr('Nothing to merge: the note has everything of "{name}" already', {'name': source}) : tr('Nothing could be merged: {n} things were changed on both sides, the note keeps its own', {'n': merge.conflicts}));
         return;
       }
       await widget.history.safetySnapshot(widget.noteId, reason: VersionReason.merge, who: source);
-      await widget.applyChanges!(merge.changes);
+      await _apply(merge.changes, merge.pages);
       await widget.history.completeMerge(widget.noteId, source, merge.head);
       if (!mounted) return;
       setState(() => _shown = null);
       _snack(merge.conflicts == 0
-          ? tr('Merged {n} changes from "{name}"', {'n': merge.changes.length, 'name': source})
-          : tr('Merged {n} changes from "{name}"; {k} things were changed on both sides and keep the note\'s version', {'n': merge.changes.length, 'name': source, 'k': merge.conflicts}));
+          ? tr('Merged {n} changes from "{name}"', {'n': merge.changes.length + (merge.pages == null ? 0 : 1), 'name': source})
+          : tr('Merged {n} changes from "{name}"; {k} things were changed on both sides and keep the note\'s version', {'n': merge.changes.length + (merge.pages == null ? 0 : 1), 'name': source, 'k': merge.conflicts}));
     });
   }
 

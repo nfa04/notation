@@ -603,6 +603,49 @@ extension _EditorPages on _FixedPageNoteEditorState {
     });
   }
 
+  /// Gives the note the PDFs and pages a version, a merge or a pick from history has. The files are written anew (never over one that
+  /// is there, and never a file the history keeps); what was done before cannot be taken back step by step any more, as its page
+  /// numbers are those of the pages that were.
+  Future<void> _takeHistoryPages(PdfPagesChange change) async {
+    for (var i = 0; i < 100 && _pdfEditBusy && mounted; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (!mounted || _pdfEditBusy || _pdfFilePath == null) throw StateError(tr('The note could not be saved. It is tried again; nothing was recorded in the history.'));
+    setState(() => _pdfEditBusy = true);
+    _endPdfInlineEdit(apply: true);
+    final written = <String>[];
+    try {
+      await _pdfEditWork;
+      final dir = Directory(p.dirname(_pdfFilePath!));
+      final stem = '${widget.noteId}-${DateTime.now().microsecondsSinceEpoch}';
+      final files = <NotePdf>[];
+      for (var i = 0; i < change.files.length; i++) {
+        final file = change.files[i];
+        final path = p.join(dir.path, '$stem-$i.pdf');
+        await File(path).writeAsBytes(file.bytes, flush: true);
+        written.add(path);
+        files.add(NotePdf(name: file.name, path: path, sha256: file.sha256, pages: file.pages));
+      }
+      final table = change.isSingle ? null : NotePdfs(files, change.layout);
+      // (opened before the note is changed: a file that cannot be read changes nothing)
+      if (table != null) await _openTableFiles(table);
+      if (!mounted) throw StateError('the note was closed');
+      final old = [_pdfFilePath!, for (final f in _pdfTable?.files ?? const <NotePdf>[]) f.path];
+      _discardEditedPdfs(keep: null);
+      await _applyTable(table, single: table == null ? files.single : null, announce: false);
+      _pdfShaped.addAll([...old, ...written]);
+      _undoStack.clear();
+    } catch (_) {
+      for (final path in written) {
+        _tableDocs.remove(path)?.dispose();
+        File(path).delete().catchError((Object _) => File(path));
+      }
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _pdfEditBusy = false);
+    }
+  }
+
   /// Gives the PDFs the order of pages somebody else gave theirs in the live session (what is on the pages comes with their other changes).
   Future<void> _takeRemoteLayout(PdfLayoutChange change) async {
     for (var i = 0; i < 100 && _pdfEditBusy && mounted; i++) {

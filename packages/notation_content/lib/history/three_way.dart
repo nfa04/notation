@@ -18,6 +18,7 @@ import '../models/layers.dart';
 import 'box_merge.dart';
 import 'document_merge.dart';
 import 'page_map.dart';
+import 'pdf_page_merge.dart';
 
 /// Which side a conflict is settled for. [both] keeps what is here and puts the other's beside it as a thing of its own.
 enum MergeSide { ours, theirs, both }
@@ -54,7 +55,12 @@ class MergeResult {
   /// What had to come along with what was picked (a layer, the text of a comment), by `kind:id`.
   final Set<String> pulledIn;
 
-  const MergeResult(this.ops, this.changes, this.pulledIn);
+  /// The pages of a note from PDFs, where the merge changes them (the [ops] are numbered for these pages; they are not ops themselves).
+  final PageMergeResult? pages;
+
+  const MergeResult(this.ops, this.changes, this.pulledIn, {this.pages});
+
+  bool get isEmpty => ops.isEmpty && pages == null;
 
   List<MergeChange> get conflicts => [for (final c in changes) if (c.conflict) c];
 }
@@ -63,7 +69,8 @@ typedef _Element = ({ElementKind kind, String id, Map<String, Object?> data});
 
 /// Puts what [theirs] changed since [base] into [ours]. [only]: just the changes of these `kind:id` (to pick some of them).
 /// [choices]: how conflicts are settled, by `kind:id`; one that is not settled stays as it is in [ours]. [readImage] gives the bytes
-/// of a picture of [theirs] by its path.
+/// of a picture of [theirs] by its path. [pages]: where the PDF pages of the three are in the result (see `mergePages`); without
+/// it, a note from a PDF keeps the numbers of its pages.
 MergeResult threeWay(
   NoteData base,
   NoteData ours,
@@ -71,14 +78,35 @@ MergeResult threeWay(
   Set<String>? only,
   Map<String, MergeSide> choices = const {},
   Uint8List? Function(String path)? readImage,
+  PageMergeResult? pages,
 }) {
   final eb = Replica.elementsOf(base), eo = Replica.elementsOf(ours), et = Replica.elementsOf(theirs);
-  final map = ours.pdfName != null || theirs.pdfName != null || base.pdfName != null ? const PageMap.same() : _pages(base, ours, theirs, eb, eo, et);
+  final map = pages?.map ?? (ours.pdfName != null || theirs.pdfName != null || base.pdfName != null ? const PageMap.same() : _pages(base, ours, theirs, eb, eo, et));
 
   Map<String, _Element> placed(Map<String, _Element> from, Map<int, int> pages) => {
         for (final e in from.entries) e.key: (kind: e.value.kind, id: e.value.id, data: _onPages(e.value, pages)),
       };
-  final b = placed(eb, map.base), o = placed(eo, map.ours), t = placed(et, map.theirs);
+  var b = placed(eb, map.base), o = placed(eo, map.ours), t = placed(et, map.theirs);
+  if (pages != null) {
+    // a page one side took out and that stays: that side did not erase what was on it
+    void restore(Map<String, _Element> side, Set<int> gone) {
+      for (final e in eb.entries) {
+        if (e.value.data['p'] case final int p when gone.contains(p) && !side.containsKey(e.key)) side[e.key] = b[e.key]!;
+      }
+    }
+
+    restore(o, pages.oursGoneButKept);
+    restore(t, pages.theirsGoneButKept);
+    // what is on a page that is not in the result goes with it
+    bool gone(_Element e) => e.data['p'] is int && (e.data['p'] as int) < 0;
+    for (final side in [b, o, t]) {
+      side.removeWhere((_, e) => gone(e));
+    }
+    b = _onFiles(b, pages.baseFiles);
+    o = _onFiles(o, pages.oursFiles);
+    t = _onFiles(t, pages.theirsFiles);
+    _samePageNotes(b, o, t, base, ours, theirs, pages);
+  }
   String? print(Map<String, Object?>? data) => data == null ? null : NoteDelta.digestOf(data);
 
   final result = <String, _Element>{...o};
@@ -173,7 +201,51 @@ MergeResult threeWay(
   for (final e in eo.entries) {
     if (!result.containsKey(e.key) && e.value.kind != ElementKind.note) ops.add(CollabOp(e.value.kind, e.value.id, version, deleted: true));
   }
-  return MergeResult(ops, changes, pulled);
+  return MergeResult(ops, changes, pulled, pages: pages != null && pages.changesOurs ? pages : null);
+}
+
+/// [elements] with what was filled into forms under the numbers the files have in the result (a field is named `file:name`, the
+/// first file's by its name alone).
+Map<String, _Element> _onFiles(Map<String, _Element> elements, Map<int, int> files) {
+  final number = RegExp(r'^([0-9]+):(.*)$', dotAll: true);
+  final out = <String, _Element>{};
+  for (final e in elements.entries) {
+    if (e.value.kind != ElementKind.field) {
+      out[e.key] = e.value;
+      continue;
+    }
+    final m = number.firstMatch(e.value.id);
+    final file = m == null ? 0 : int.parse(m[1]!);
+    final name = m == null ? e.value.id : m[2]!;
+    final now = files[file];
+    if (now == null) continue; // (its file is not in the result)
+    final id = now == 0 ? name : '$now:$name';
+    out['${ElementKind.field.name}:$id'] = (kind: e.value.kind, id: id, data: e.value.data);
+  }
+  return out;
+}
+
+/// Which pages are notebook pages, and where the written document begins, go with the pages: they are not settings of their own that
+/// two sides could disagree about, so all three are given what the result has.
+void _samePageNotes(Map<String, _Element> b, Map<String, _Element> o, Map<String, _Element> t, NoteData base, NoteData ours, NoteData theirs,
+    PageMergeResult pages) {
+  final native = [
+    for (var i = 0; i < pages.sources.length; i++)
+      if ((pages.sources[i].from == PageSource.ours ? ours : theirs).nativePages.contains(pages.sources[i].page)) i,
+  ];
+  int? moved(int? page, Map<int, int> map) {
+    if (page == null) return null;
+    final at = PageMap.of(map, page);
+    return at < 0 ? null : at;
+  }
+
+  final was = moved(base.documentPage, pages.map.base), mine = moved(ours.documentPage, pages.map.ours), other = moved(theirs.documentPage, pages.map.theirs);
+  final document = mine == was && other != was ? other : mine;
+  for (final side in [b, o, t]) {
+    final setup = side['note:setup'];
+    if (setup == null) continue;
+    side['note:setup'] = (kind: setup.kind, id: setup.id, data: {...setup.data, 'nat': native, 'docp': document});
+  }
 }
 
 /// [element] with its page numbers as they are in the merged note.

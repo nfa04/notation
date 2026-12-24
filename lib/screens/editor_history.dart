@@ -26,6 +26,7 @@ extension _EditorHistory on _FixedPageNoteEditorState {
         restore: _restoreVersion,
         apply: _applyVersion,
         applyChanges: _applyChanges,
+        applyPages: (changes, pages) => _applyChanges(changes, pages: pages),
         onClose: onClose,
       );
 
@@ -42,19 +43,27 @@ extension _EditorHistory on _FixedPageNoteEditorState {
   Future<void> _applyVersion(NoteVersion version) async {
     final history = widget.history!;
     await _saveNow();
-    await _applyChanges(await history.restoreChanges(version, _snapshot()));
+    final plan = await history.restorePlan(version, _snapshot());
+    await _applyChanges(plan.changes, pages: plan.pages);
   }
 
   /// Puts changes into the note (a restored version, a merged branch). In a live session the others get them like any other change.
-  Future<void> _applyChanges(List<CollabOp> changes) async {
+  Future<void> _applyChanges(List<CollabOp> changes, {PdfPagesChange? pages}) async {
     final history = widget.history!;
-    if (changes.isEmpty) return;
+    if (changes.isEmpty && pages == null) return;
     if (!mounted) throw StateError('the note was closed');
     final live = _live;
-    if (live != null && live.state != SessionState.ended && live.hasScreen) {
+    final inSession = live != null && live.state != SessionState.ended && live.hasScreen;
+    if (inSession && pages != null) {
+      throw StateError(tr('Leave the live session first: the PDF pages cannot be changed from history while it is on.'));
+    }
+    if (inSession) {
       live.applyExternal(changes);
     } else {
       final saver = await history.pictureSaver();
+      if (!mounted) throw StateError('the note was closed');
+      // (the pages first: the changes are numbered for them. No save comes between, nothing here waits after it)
+      if (pages != null) await _takeHistoryPages(pages);
       if (!mounted) throw StateError('the note was closed');
       final raw = Replica('restore');
       setState(() {
