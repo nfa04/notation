@@ -722,11 +722,9 @@ class _FolderViewState extends State<FolderView> {
               delegate: _MenuPreviewLayout(position, padding, textDirection),
               child: Material(
                 type: MaterialType.card,
-                elevation: popupTheme.elevation ?? (theme.useMaterial3 ? 3.0 : 8.0),
                 color: popupTheme.color ?? (theme.useMaterial3 ? theme.colorScheme.surfaceContainer : theme.cardColor),
-                shadowColor: popupTheme.shadowColor ?? theme.colorScheme.shadow,
                 surfaceTintColor: popupTheme.surfaceTintColor ?? Colors.transparent,
-                shape: popupTheme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                shape: popupTheme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(4), side: BorderSide(color: theme.colorScheme.outlineVariant)),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 112.0, maxWidth: 280.0),
                   child: IntrinsicWidth(
@@ -779,7 +777,7 @@ class _FolderViewState extends State<FolderView> {
     _longPressDragMoved.value = false;
     _removeLongPressMenuPreview();
     if (!moved && !details.wasAccepted && note != null && origin != null && mounted) {
-      unawaited(_noteActions.showAt(context, note, origin, popUpAnimationStyle: AnimationStyle.noAnimation));
+      unawaited(_noteActions.showAt(context, note, origin, popUpAnimationStyle: AnimationStyle.noAnimation, shadowColor: Colors.transparent)); // (flat, as the preview it replaces)
     }
   }
 
