@@ -399,8 +399,13 @@ class Replica {
         n.marginRight = _num(d['mr'], n.marginRight);
         n.marginTop = _num(d['mt'], n.marginTop);
         n.marginBottom = _num(d['mb'], n.marginBottom);
-        if (d.containsKey('layers') && d['layers'] is String) {
-          n.layers = LayerStack.fromJsonText(d['layers'] as String); // (a device without layers does not say)
+        if (d.containsKey('layers')) {
+          final rawLayers = d['layers'];
+          if (rawLayers == null) {
+            n.layers = LayerStack.plain;
+          } else if (rawLayers is String) {
+            n.layers = LayerStack.fromJsonText(rawLayers); // (a device without layers does not say)
+          }
         }
       case 'doc':
         n.documentText = d['text'] is String ? d['text'] as String : '';
