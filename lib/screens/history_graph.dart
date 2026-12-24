@@ -12,7 +12,11 @@ class _GraphView extends StatefulWidget {
   State<_GraphView> createState() => _GraphViewState();
 }
 
+/// What is dragged in the graph: one version, or a folded run of them (from [oldest] to [newest]).
+typedef _Dragged = ({NoteVersion newest, NoteVersion oldest, String title});
+
 class _GraphViewState extends State<_GraphView> {
+  _Dragged? _dragging;
   Map<String, List<String>> _tags = const {};
   Map<String, List<String>> _heads = const {}; // version -> the branches that are at it
   List<({String name, NoteVersion version})> _stashes = const [];
@@ -48,6 +52,42 @@ class _GraphViewState extends State<_GraphView> {
       _heads = heads;
     });
   }
+
+  /// Cherry-picks what was dragged: the same review as from the menu.
+  Future<void> _dropped(_Dragged d) => widget.panel._review(tr('Cherry-pick "{what}"', {'what': d.title}), HistoryOperation.cherryPick,
+      () => _history.prepareCherryPick(d.newest, from: d.oldest), what: d.title);
+
+  /// [child], which can be dragged to where the note is to get the changes of [data]. By touch it is held first, so that the list
+  /// still scrolls.
+  Widget _draggable(_Dragged data, Widget child) {
+    if (widget.panel.widget.applyChanges == null) return child;
+    final scheme = Theme.of(context).colorScheme;
+    final feedback = Material(
+      color: scheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6), side: BorderSide(color: scheme.outlineVariant)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Text.verbatim(data.title, style: Theme.of(context).textTheme.bodySmall),
+      ),
+    );
+    void started() => setState(() => _dragging = data);
+    void ended(DraggableDetails _) {
+      if (mounted) setState(() => _dragging = null);
+    }
+
+    final touch = switch (Theme.of(context).platform) { TargetPlatform.android || TargetPlatform.iOS => true, _ => false };
+    return touch
+        ? LongPressDraggable<_Dragged>(data: data, feedback: feedback, dragAnchorStrategy: pointerDragAnchorStrategy, onDragStarted: started, onDragEnd: ended, child: child)
+        : Draggable<_Dragged>(data: data, feedback: feedback, dragAnchorStrategy: pointerDragAnchorStrategy, onDragStarted: started, onDragEnd: ended, child: child);
+  }
+
+  /// [child] as a place to drop on: the version the note is at, and the strip that shows while something is dragged.
+  Widget _dropTarget({required Key key, required Widget Function(bool over) builder}) => DragTarget<_Dragged>(
+        key: key,
+        onWillAcceptWithDetails: (d) => true,
+        onAcceptWithDetails: (d) => _dropped(d.data),
+        builder: (context, candidates, _) => builder(candidates.isNotEmpty),
+      );
 
   Future<void> _stash() async {
     final name = await _askName(context, title: tr('Set changes aside...'));
@@ -148,7 +188,9 @@ class _GraphViewState extends State<_GraphView> {
           ]),
         ),
       Expanded(
-        child: ListView.builder(
+        child: Stack(children: [
+          Positioned.fill(
+              child: ListView.builder(
           itemCount: rows.length,
           itemBuilder: (context, i) {
             final row = rows[i];
@@ -156,23 +198,26 @@ class _GraphViewState extends State<_GraphView> {
             final run = !_open.contains(v.id) ? runs[v.id] : null;
             final tags = _tags[v.id] ?? const <String>[];
             final heads = _heads[v.id] ?? const <String>[];
-            return SizedBox(
+            final title = run == null ? versionTitle(v) : tr('{n} automatic versions', {'n': run.length});
+            final line = SizedBox(
               height: 52,
               child: Row(children: [
                 SizedBox(width: 14.0 * lanes + 8, height: 52, child: CustomPaint(painter: _LanePainter(row, scheme.outline, scheme.primary, folded: run != null))),
                 Expanded(
-                  child: InkWell(
+                  child: _draggable(
+                    (newest: v, oldest: run == null ? v : byId[run.last]!, title: title),
+                    InkWell(
                     key: ValueKey('graph-${v.id}'),
                     onTap: () => run == null ? widget.panel._show(v, widget.versions) : setState(() => _open.add(v.id)),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text.verbatim(run == null ? versionTitle(v) : tr('{n} automatic versions', {'n': run.length}), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+                      Text.verbatim(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                       Row(children: [
                         for (final b in heads) _chip(b, Symbols.account_tree),
                         for (final t in tags) _chip(t, Symbols.sell),
                         Flexible(child: Text.verbatim(_when(context, v.at), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant))),
                       ]),
                     ]),
-                  ),
+                  )),
                 ),
                 PopupMenuButton<String>(
                   key: ValueKey('graph-menu-${v.id}'),
@@ -215,8 +260,32 @@ class _GraphViewState extends State<_GraphView> {
                 ),
               ]),
             );
+            if (!heads.contains(widget.panel._active) || widget.panel.widget.applyChanges == null) return line;
+            return _dropTarget(
+              key: const ValueKey('graph-drop-head'),
+              builder: (over) => ColoredBox(color: over ? scheme.primaryContainer : Colors.transparent, child: line),
+            );
           },
-        ),
+        )),
+          // (the version the note is at may be scrolled out of sight)
+          if (_dragging != null)
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              child: _dropTarget(
+                key: const ValueKey('graph-drop-strip'),
+                builder: (over) => DecoratedBox(
+                  decoration: BoxDecoration(
+                      color: over ? scheme.primaryContainer : scheme.surfaceContainerHigh, border: Border.all(color: scheme.primary), borderRadius: BorderRadius.circular(8)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text.verbatim(tr('Drop here to cherry-pick into "{branch}"', {'branch': widget.panel._active}), textAlign: TextAlign.center),
+                  ),
+                ),
+              ),
+            ),
+        ]),
       ),
     ]);
   }

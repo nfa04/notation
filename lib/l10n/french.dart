@@ -1225,6 +1225,7 @@ const frenchTexts = <String, String>{
   'A name is needed.': 'Il faut un nom.',
   '"{name}" is taken already.': '« {name} » est déjà pris.',
   'Save a version first: what you set aside is what changed since then.': 'Enregistrez d\'abord une version : ce qui est mis de côté est ce qui a changé depuis.',
+  'Drop here to cherry-pick into "{branch}"': 'Déposez ici pour appliquer les changements à « {branch} »',
   'Set changes aside...': 'Mettre les modifications de côté...',
   'Set aside: {name}': 'Mis de côté : {name}',
   'Bring back': 'Reprendre',

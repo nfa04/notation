@@ -763,8 +763,10 @@ class NoteHistory extends ChangeNotifier {
   }
 
   /// Reads what putting just what [version] changed (from the version it was made from) into the note needs.
-  Future<PreparedMerge> prepareCherryPick(NoteVersion version) async {
-    final before = version.parent == null ? null : await _byId(version.parent!);
+  /// With [from], an older version on the way to [version], it is all that changed from before [from] up to [version].
+  Future<PreparedMerge> prepareCherryPick(NoteVersion version, {NoteVersion? from}) async {
+    final first = from ?? version;
+    final before = first.parent == null ? null : await _byId(first.parent!);
     return _prepared(before == null ? NoteData(id: version.noteId) : (await read(before)).note, version, version);
   }
 

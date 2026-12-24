@@ -1225,6 +1225,7 @@ const spanishTexts = <String, String>{
   'A name is needed.': 'Hace falta un nombre.',
   '"{name}" is taken already.': '«{name}» ya está en uso.',
   'Save a version first: what you set aside is what changed since then.': 'Guarda primero una versión: se aparta lo que ha cambiado desde entonces.',
+  'Drop here to cherry-pick into "{branch}"': 'Suelta aquí para aplicar los cambios en «{branch}»',
   'Set changes aside...': 'Apartar cambios...',
   'Set aside: {name}': 'Apartado: {name}',
   'Bring back': 'Recuperar',

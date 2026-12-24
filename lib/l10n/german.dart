@@ -1303,6 +1303,7 @@ const germanTexts = <String, String>{
   'A name is needed.': 'Ein Name wird gebraucht.',
   '"{name}" is taken already.': '„{name}“ ist schon vergeben.',
   'Save a version first: what you set aside is what changed since then.': 'Speichere zuerst eine Version: Beiseitegelegt wird, was sich seitdem geändert hat.',
+  'Drop here to cherry-pick into "{branch}"': 'Hier ablegen, um die Änderungen in „{branch}“ zu übernehmen',
   'Set changes aside...': 'Änderungen beiseitelegen...',
   'Set aside: {name}': 'Beiseitegelegt: {name}',
   'Bring back': 'Zurückholen',

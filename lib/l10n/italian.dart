@@ -1225,6 +1225,7 @@ const italianTexts = <String, String>{
   'A name is needed.': 'Serve un nome.',
   '"{name}" is taken already.': '“{name}” è già usato.',
   'Save a version first: what you set aside is what changed since then.': 'Salva prima una versione: si mette da parte ciò che è cambiato da allora.',
+  'Drop here to cherry-pick into "{branch}"': 'Rilascia qui per applicare le modifiche a «{branch}»',
   'Set changes aside...': 'Metti da parte le modifiche...',
   'Set aside: {name}': 'Messo da parte: {name}',
   'Bring back': 'Riprendi',
