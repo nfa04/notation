@@ -42,6 +42,16 @@ void main() {
     });
   }
 
+  /// Gives real time until [wanted] is there (a slow machine reads the database longer than any fixed wait).
+  Future<void> until(WidgetTester tester, Finder wanted) async {
+    for (var i = 0; i < 100 && wanted.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(wanted, findsWidgets, reason: 'waited too long');
+    await tester.pumpAndSettle();
+  }
+
   Future<void> tap(WidgetTester tester, Finder f) async {
     await tester.ensureVisible(f);
     await tester.pumpAndSettle();
@@ -313,11 +323,11 @@ void main() {
       Future<void> open() async {
         await tester.runAsync(() => repo.settings.set('draw_bar_more', '1')); // (the rarely used tools are folded away by default)
         await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: UniqueKey(), noteId: id, repository: repo, features: features)));
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-        await tester.pumpAndSettle();
+        await until(tester, find.text('Draw'));
         await tester.ensureVisible(find.text('Draw'));
         await tester.tap(find.text('Draw'));
         await tester.pumpAndSettle();
+        await until(tester, find.byKey(const ValueKey('clear-page'))); // (always among the rarely used tools: the bar's settings are read)
       }
 
       await open();

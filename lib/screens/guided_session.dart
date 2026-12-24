@@ -668,7 +668,7 @@ class _GuidedSessionState extends State<GuidedSession> {
                       FilledButton.icon(
                         key: ValueKey('guided-coach-step-${p.id}'),
                         icon: const Icon(Symbols.co_present),
-                        label: Text(visited > 0 ? 'Continue Coach' : 'Walk me through'),
+                        label: Text(visited > 0 ? 'Continue coaching' : 'Walk me through'),
                         onPressed: () async {
                           if (!widget.run.started) await widget.run.start();
                           await _keep();
