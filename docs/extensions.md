@@ -694,6 +694,11 @@ possible". A service that takes no tools answers from the passages as before.
   that the model does not say the note lacks what it was not given), and what is selected.
 - In *Ask your notes*, a question about what is new ("my latest notes", "this week", "gestern") ranks the notes by how recently they changed (within the subject when
   there is one) and gives their dates; the number of passages grows with the room of the model (8 to 40).
+- In *Ask your notes*, a broad question ("summarise this course", "an overview of my notes on contract law") is no search for a fact: every note in the sources, or
+  every one that fits the subject, gets a share of the room, filled with its telling sentences page by page. When not all of them fit, the best (or the newest) are
+  given and the titles of others are named; the model and the person are told how many of how many were covered. "Compare X with Y" looks for each side by itself.
+- What is named as a source is what the model was given: a passage there was no room for is no source, and two notes of the same title have a mark each (with the
+  folder, else a letter).
 
 Answers may be up to 1 500 tokens with a service and 700 with the model on the device. An answer that reaches the limit says so, with a *continue* button that asks for
 the rest in the same message. The last answer can be asked again, and the book icon of an answer shows what the assistant read for it. The model is asked to write the mark of the passage after each statement (`[Page 3]`, or `[Note - Page 3]` for all notes); the answer is then checked against what it was given (`lib/ai/citations.dart`): the passages it names are chips that open their place, a chip carries a warning when the passage lacks words or numbers of the statement (with the page that fits better, if any), a name that was not given is told, and an answer that names no passage says that it may come from the model. Words are not held against a statement written in another language than its passage, and a statement the sentence model finds the same in meaning as the passage is let through without the warning. The conversation carries the newest
