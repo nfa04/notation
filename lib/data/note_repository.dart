@@ -22,6 +22,7 @@ import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
 import 'card_repository.dart';
 import 'content_store.dart';
+import 'folder_circles.dart';
 import 'knowledge_repository.dart';
 import 'learning_repository.dart';
 import 'link_repository.dart';
@@ -579,7 +580,8 @@ class NoteRepository {
   /// Moves [id] under [parentId] (null = top level). Throws [ArgumentError]
   /// if that would put a folder inside itself or one of its own subfolders.
   Future<void> moveFolder(String id, String? parentId) async {
-    for (String? p = parentId; p != null;) {
+    final seen = <String>{};
+    for (String? p = parentId; p != null && seen.add(p);) {
       if (p == id) throw ArgumentError('a folder cannot be moved into itself');
       final rows = await _db.query('folders', columns: ['parent_id'], where: 'id = ?', whereArgs: [p]);
       p = rows.isEmpty ? null : rows.single['parent_id'] as String?;
@@ -591,6 +593,24 @@ class NoteRepository {
       whereArgs: [id],
     );
     _changed(id, RepoKind.folder);
+  }
+
+  /// Puts at the top level what [folderCuts] says, as a change made now, so that every device gets the same tree. To be run after a sync
+  /// took folders in, and at the start (for a library that has a circle from before). Gives how many folders were moved.
+  Future<int> cutFolderCircles() async {
+    final cuts = await _db.transaction((txn) async {
+      final rows = await txn.query('folders', columns: ['id', 'parent_id', 'updated_at']);
+      final cuts = folderCuts({for (final r in rows) r['id'] as String: r['parent_id'] as String?});
+      for (final r in rows) {
+        if (!cuts.contains(r['id'])) continue;
+        await txn.update('folders', {'parent_id': null, 'updated_at': max(_now(), (r['updated_at'] as int) + 1)}, where: 'id = ?', whereArgs: [r['id']]);
+      }
+      return cuts;
+    });
+    for (final id in cuts) {
+      _changed(id, RepoKind.folder);
+    }
+    return cuts.length;
   }
 
   /// Deletes the folder and its subfolders; the notes inside are kept and end
@@ -642,6 +662,18 @@ class NoteRepository {
     await db.insert('sync_tombstones', {'kind': kind, 'id': id, 'deleted_at': when}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// The time that deleting the note [row] (its `deleted_at` and `hlc`), which is in the trash, for good counts from: that it was thrown
+  /// away, and not that the trash was emptied. What was done to the note elsewhere in between - it was brought back - is then the later.
+  /// It is never before the version that is here, or the other devices would keep theirs.
+  static int _deletionOf(Map<String, Object?> row) {
+    final version = row['hlc'] == null ? 0 : Hlc.ms(wholeNumber(row['hlc'])) + 1;
+    return max(row['deleted_at'] as int, version);
+  }
+
+  /// How far back a deletion may be dated (see [_deletionOf]): the sync forgets deletions after `SyncPeers.forgetAfter`, and the other
+  /// devices have to hear of this one before.
+  static const _oldestDeletion = Duration(days: 60);
+
   /// Puts the note in the trash (it can be brought back until the trash is emptied, see [purgeTrash]).
   Future<void> trashNote(String id) async {
     await _db.transaction((txn) async {
@@ -652,9 +684,12 @@ class NoteRepository {
     _changed(id);
   }
 
+  /// Brings the note back from the trash. Its version moves on past the time it was put there (the time it was edited stays), so that
+  /// another device that empties its trash without having heard of this does not delete it (see [_deletionOf]).
   Future<void> restoreNote(String id) async {
     await _db.transaction((txn) async {
-      await txn.update('notes', {'deleted_at': null}, where: 'id = ?', whereArgs: [id]);
+      final row = (await txn.query('notes', columns: ['deleted_at', 'hlc'], where: 'id = ?', whereArgs: [id])).firstOrNull;
+      await txn.update('notes', {'deleted_at': null, if (row?['deleted_at'] != null) 'hlc': Hlc.tick(Hlc.fromMs(_deletionOf(row!)))}, where: 'id = ?', whereArgs: [id]);
       await NoteTextRepository.reindexNoteFts(txn, id);
       await LinkRepository.reindexNoteLinks(txn, id);
     });
@@ -713,7 +748,9 @@ class NoteRepository {
   Future<void> deleteNote(String id, {int? deletedAt}) async {
     // (the note, its study/aux rows and its tombstone in one go: a note that went without its tombstone would come back from the other devices)
     final result = await _db.transaction((txn) async {
-      final rows = await txn.query('notes', columns: ['theme_image'], where: 'id = ?', whereArgs: [id]);
+      final rows = await txn.query('notes', columns: ['theme_image', 'deleted_at', 'hlc'], where: 'id = ?', whereArgs: [id]);
+      final trashed = rows.isNotEmpty && rows.single['deleted_at'] != null;
+      final at = deletedAt ?? (trashed ? max(_deletionOf(rows.single), _now() - _oldestDeletion.inMilliseconds) : null);
       String? dataSha;
       final lockCols = await txn.rawQuery('PRAGMA table_info(note_locks)');
       if (lockCols.any((c) => c['name'] == 'data_sha')) {
@@ -732,7 +769,7 @@ class NoteRepository {
       await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [id]);
       final pendingBlobs = <String>[];
       final study = await _forgetStudy(id, txn, pendingBlobs);
-      await _tombstone(txn, 'note', id, deletedAt);
+      await _tombstone(txn, 'note', id, at);
       return (
         image: rows.isEmpty ? null : rows.single['theme_image'] as String?,
         dataSha: dataSha,

@@ -714,9 +714,9 @@ class _Recording extends SyncLibrary {
   _Recording(Device d, this.order) : super(d.db, d.repo, d.files, d.settings, busy: () => d.busy);
 
   @override
-  Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false}) {
+  Future<void> applyNote(String peer, SyncNote info, Uint8List? bytes, {required bool data, required bool meta, String? title, bool lazy = false, bool Function()? allow}) {
     order.add(info.id);
-    return super.applyNote(peer, info, bytes, data: data, meta: meta, title: title, lazy: lazy);
+    return super.applyNote(peer, info, bytes, data: data, meta: meta, title: title, lazy: lazy, allow: allow);
   }
 }
 

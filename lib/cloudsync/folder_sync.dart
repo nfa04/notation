@@ -477,6 +477,8 @@ class FolderSync {
         problems.add('${d.name}: ${userMessage(e)}');
       }
     }
+    // (after all of them: what one device published last may be behind another's, and the two together make no circle)
+    if (taken > 0) await library.notes.cutFolderCircles();
     // what was changed in the readable tree outside the app (only when the person asked for it): taken in before publishing, so that the
     // publish writes the notes as they are now
     _deferred = {};
@@ -572,20 +574,22 @@ class FolderSync {
       if (theirs == null) continue;
       final info = theirs.manifest.notes.where((n) => n.id == noteId).firstOrNull;
       if (info == null) continue;
-      final taken = await library.forcing(noteId, () async {
-        final want = (await library.plan(d.id, deviceId, theirs.manifest)).notes[noteId];
-        if (want == null || !want.data) return false; // not newer
-        final file = theirs.notes[noteId];
-        final raw = file == null ? null : await _readShared(theirs, file, note: true);
-        if (raw == null) return false;
-        final slim = await _unwrap(raw, _refPath(theirs, file!, note: true), sealed: theirs.sealed);
-        final bytes = await _assemble(theirs, noteId, slim);
-        if (bytes == null || !(allow?.call() ?? true)) return false;
-        await library.applyNote(d.id, info, bytes, data: true, meta: want.meta);
-        await _adoptNote(theirs, info, file, raw, persist: true);
-        return true;
-      });
-      if (taken) return true;
+      final here = (await library.noteInfo(noteId))?.version;
+      final want = (await library.plan(d.id, deviceId, theirs.manifest, asked: noteId)).notes[noteId];
+      if (want == null || !want.data) continue; // not newer
+      final file = theirs.notes[noteId];
+      final raw = file == null ? null : await _readShared(theirs, file, note: true);
+      if (raw == null) continue;
+      final slim = await _unwrap(raw, _refPath(theirs, file!, note: true), sealed: theirs.sealed);
+      final bytes = await _assemble(theirs, noteId, slim);
+      if (bytes == null) continue;
+      // (saved, or taken in by another sync, while it was fetched: the plan was made for what was here before)
+      if ((await library.noteInfo(noteId))?.version != here) continue;
+      var taken = false;
+      await library.applyNote(d.id, info, bytes, data: true, meta: want.meta, allow: () => taken = allow?.call() ?? true);
+      if (!taken) continue;
+      await _adoptNote(theirs, info, file, raw, persist: true);
+      return true;
     }
     return false;
   }
