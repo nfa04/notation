@@ -129,11 +129,11 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
     await _planner.check(i, on);
   }
 
-  void _walkThrough(String noteId, (int, int)? range) {
+  void _walkThrough(String noteId, (int, int)? range, {String? focusTopic}) {
     // (the session is left for the note; this is how the coach comes back to it, where it was)
     final planner = _planner, planId = widget.planId, key = widget.sessionKey, cards = widget.cards, open = widget.onOpenNoteAt, clock = widget.clock;
     AppScope.of(context).navigation.requestCoach(noteId,
-        range: range, back: (context) => openStudySession(context, planner, planId, key, cards: cards, onOpenNoteAt: open, clock: clock));
+        range: range, focusTopic: focusTopic, back: (context) => openStudySession(context, planner, planId, key, cards: cards, onOpenNoteAt: open, clock: clock));
     _openNote(noteId, range?.$1);
   }
 

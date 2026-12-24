@@ -193,4 +193,90 @@ void main() {
     await LearningSync(db).applyRows(group, [for (final r in rows) {...r, 'hlc': (r['hlc'] as int) + (1 << 30)}]);
     expect(await LearningRepository(db).list(group), isEmpty);
   });
+
+  test('autoSkip skips non-important slides on load, next, back, and prefetch, while goTo still opens them', () async {
+    final pages = [
+      'Cell Biology\nLecture 1: Introduction to Eukaryotic Cells\nDr. Smith, Fall Semester',
+      'Outline\n1. Cells\n2. Membranes\n3. Transport\n4. DNA Replication',
+      _cells,
+      'Part 2: DNA Structure, Replication and Gene Expression',
+      _dna,
+      'References\nAlberts et al. Molecular Biology of the Cell, 7th edition',
+    ];
+    final c = CoachController(
+      CoachSource(
+        pages: () async => pages,
+        model: () => (prompt, {cancel}) async {
+          asked.add(prompt.user);
+          return _reply;
+        },
+      ),
+      CoachStore(LearningRepository(db), note),
+      autoSkip: true,
+    );
+    await c.load();
+    await settle();
+    expect(c.page, 2, reason: 'skips title and outline on load');
+    expect(c.lastSkipped, [0, 1]);
+    expect(c.lastSkippedReasons, containsAll(['Title slide', 'Outline']));
+    expect(asked, hasLength(2), reason: 'prefetches page 4, skipping divider page 3');
+    expect(asked.last, contains('Page 5:'));
+
+    c.next();
+    await settle();
+    expect(c.page, 4);
+    expect(c.lastSkipped, [3]);
+
+    c.back();
+    await settle();
+    expect(c.page, 2);
+    expect(c.lastSkipped, [3]);
+
+    c.next();
+    await settle();
+    c.next();
+    expect(c.finished, isTrue, reason: 'skips trailing references slide');
+    expect(c.lastSkipped, [5]);
+
+    c.goTo(1);
+    await settle();
+    expect(c.page, 1, reason: 'goTo opens skipped slides directly');
+    expect(c.finished, isFalse);
+    expect(c.lastSkipped, isEmpty);
+    c.dispose();
+  });
+
+  test('focusTopic, depth, focusOnlyMatching, and onCheckAnswered work cleanly', () async {
+    final prompts = <String>[];
+    final answered = <(int, bool)>[];
+    final c = CoachController(
+      CoachSource(
+        pages: () async => [_cells, _dna],
+        model: () => (prompt, {cancel}) async {
+          prompts.add('${prompt.system}\n${prompt.user}');
+          return _reply;
+        },
+      ),
+      CoachStore(LearningRepository(db), note),
+      onCheckAnswered: (page, correct) async => answered.add((page, correct)),
+    );
+    await c.load();
+    await settle();
+    await c.answerCheck(0, 0);
+    await c.answerCheck(0, 1);
+    expect(answered, [(0, true)], reason: 'callback fires once per check');
+
+    c.setDepth(CoachDepth.quick);
+    await settle();
+    expect(c.depth, CoachDepth.quick);
+    expect(prompts.last, contains('one or two concise sentences'));
+
+    c.setFocus(topic: 'nucleus', onlyMatching: true);
+    await settle();
+    expect(c.focusTopic, 'nucleus');
+    expect(c.focusOnlyMatching, isTrue);
+    expect(c.page, 1, reason: 'only page containing nucleus matches');
+    expect(prompts.last, contains('nucleus'));
+    c.dispose();
+  });
 }

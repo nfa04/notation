@@ -211,6 +211,20 @@ class _FolderViewState extends State<FolderView> {
       if (_selected.contains(n.id)) n.id,
   ];
 
+  static const double _longPressDragThreshold = 12.0;
+  OverlayEntry? _longPressMenuPreview;
+  NoteSummary? _longPressDragNote;
+  Offset? _longPressDragOrigin;
+  final ValueNotifier<bool> _longPressDragMoved = ValueNotifier<bool>(false);
+
+  void _selectNote(String id) {
+    if (_selecting && _selected.contains(id)) return;
+    setState(() {
+      _selecting = true;
+      _selected.add(id);
+    });
+  }
+
   void _toggleSelected(String id) => setState(() {
     _selecting = true;
     if (!_selected.remove(id)) _selected.add(id);
@@ -291,6 +305,8 @@ class _FolderViewState extends State<FolderView> {
   @override
   void dispose() {
     _live.dispose();
+    _removeLongPressMenuPreview();
+    _longPressDragMoved.dispose();
     widget.showFavourites?.removeListener(_wantFavourites);
     super.dispose();
   }
@@ -689,29 +705,145 @@ class _FolderViewState extends State<FolderView> {
     );
   }
 
-  Widget _draggable(_Dragged data, String label, IconData icon, Widget child) {
-    final feedback = _narrow && data is _DraggedNote
-        ? DraggedNoteChip(label: label, icon: icon)
-        : Material(
-            elevation: 6,
-            borderRadius: BorderRadius.circular(10),
-            color: Theme.of(context).colorScheme.surface,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 240),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 18),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-                  ],
+  void _showLongPressMenuPreview(NoteSummary n, Offset position) {
+    _removeLongPressMenuPreview();
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+    final items = _noteActions.items(n, narrow: MediaQuery.sizeOf(context).width < 600);
+    final padding = MediaQuery.paddingOf(context);
+    final textDirection = Directionality.of(context);
+    final entry = OverlayEntry(
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final popupTheme = PopupMenuTheme.of(ctx);
+        return IgnorePointer(
+          child: ExcludeSemantics(
+            child: CustomSingleChildLayout(
+              delegate: _MenuPreviewLayout(position, padding, textDirection),
+              child: Material(
+                type: MaterialType.card,
+                elevation: popupTheme.elevation ?? (theme.useMaterial3 ? 3.0 : 8.0),
+                color: popupTheme.color ?? (theme.useMaterial3 ? theme.colorScheme.surfaceContainer : theme.cardColor),
+                shadowColor: popupTheme.shadowColor ?? theme.colorScheme.shadow,
+                surfaceTintColor: popupTheme.surfaceTintColor ?? Colors.transparent,
+                shape: popupTheme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 112.0, maxWidth: 280.0),
+                  child: IntrinsicWidth(
+                    stepWidth: 56.0,
+                    child: SingleChildScrollView(
+                      padding: popupTheme.menuPadding ?? const EdgeInsets.symmetric(vertical: 8),
+                      child: ListBody(children: items),
+                    ),
+                  ),
                 ),
               ),
             ),
-          );
+          ),
+        );
+      },
+    );
+    _longPressMenuPreview = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeLongPressMenuPreview() {
+    _longPressMenuPreview?.remove();
+    _longPressMenuPreview?.dispose();
+    _longPressMenuPreview = null;
+  }
+
+  void _onNoteLongPressStart(NoteSummary n, Offset position) {
+    _longPressDragNote = n;
+    _longPressDragOrigin = position;
+    _longPressDragMoved.value = false;
+    _selectNote(n.id);
+    _showLongPressMenuPreview(n, position);
+  }
+
+  void _onNoteLongPressDragUpdate(DragUpdateDetails details) {
+    if (_longPressDragMoved.value) return;
+    final origin = _longPressDragOrigin;
+    if (origin != null && (details.globalPosition - origin).distance > _longPressDragThreshold) {
+      _longPressDragMoved.value = true;
+      _removeLongPressMenuPreview();
+    }
+  }
+
+  void _onNoteLongPressDragEnd(DraggableDetails details) {
+    final note = _longPressDragNote;
+    final origin = _longPressDragOrigin;
+    final moved = _longPressDragMoved.value;
+    _longPressDragNote = null;
+    _longPressDragOrigin = null;
+    _longPressDragMoved.value = false;
+    _removeLongPressMenuPreview();
+    if (!moved && !details.wasAccepted && note != null && origin != null && mounted) {
+      unawaited(_noteActions.showAt(context, note, origin, popUpAnimationStyle: AnimationStyle.noAnimation));
+    }
+  }
+
+  Widget _dragFeedback(BuildContext context, _Dragged data, String label, IconData icon) =>
+      _narrow && data is _DraggedNote
+          ? DraggedNoteChip(label: label, icon: icon)
+          : Material(
+              elevation: 6,
+              borderRadius: BorderRadius.circular(10),
+              color: Theme.of(context).colorScheme.surface,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+                    ],
+                  ),
+                ),
+              ),
+            );
+
+  Widget _draggable(_Dragged data, String label, IconData icon, Widget child, {NoteSummary? note}) {
+    final feedback = _dragFeedback(context, data, label, icon);
     final ghost = Opacity(opacity: 0.35, child: child);
+    final Widget touchChild;
+    if (note != null) {
+      touchChild = _TouchLongPressDraggable<_Dragged>(
+        data: data,
+        hapticFeedbackOnStart: true,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        onLongPressStart: (pos) => _onNoteLongPressStart(note, pos),
+        onDragUpdate: _onNoteLongPressDragUpdate,
+        onDragEnd: _onNoteLongPressDragEnd,
+        feedback: ValueListenableBuilder<bool>(
+          valueListenable: _longPressDragMoved,
+          builder: (ctx, moved, _) {
+            if (!moved || !mounted) return const SizedBox.shrink();
+            final together = _draggedTogether(_DraggedNote(note.id)).length;
+            final dynamicLabel = together > 1 ? trCount(together, '1 note', '{n} notes') : note.shownTitle;
+            return _dragFeedback(ctx, data, dynamicLabel, icon);
+          },
+        ),
+        childWhenDragging: ValueListenableBuilder<bool>(
+          valueListenable: _longPressDragMoved,
+          builder: (_, moved, c) => Opacity(opacity: moved ? 0.35 : 1.0, child: c),
+          child: child,
+        ),
+        child: child,
+      );
+    } else {
+      touchChild = _TouchLongPressDraggable<_Dragged>(
+        data: data,
+        hapticFeedbackOnStart: true,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        feedback: feedback,
+        childWhenDragging: ghost,
+        child: child,
+      );
+    }
     // Touch/stylus/trackpad drags wait for a long press so swiping still scrolls the list;
     // mouse drags start immediately.
     return _MouseDraggable<_Dragged>(
@@ -719,14 +851,7 @@ class _FolderViewState extends State<FolderView> {
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: feedback,
       childWhenDragging: ghost,
-      child: _TouchLongPressDraggable<_Dragged>(
-        data: data,
-        hapticFeedbackOnStart: true,
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        feedback: feedback,
-        childWhenDragging: ghost,
-        child: child,
-      ),
+      child: touchChild,
     );
   }
 
@@ -899,14 +1024,12 @@ class _FolderViewState extends State<FolderView> {
     openStudyNow(context, planner: widget.planner!, repository: _repo, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt, noteIds: noteIds, inScope: course ? ids.contains : null);
   }
 
-  Offset _lastPress = Offset.zero;
-
   /// The menu of a note: the one every list of notes has (see [NoteActions]).
   late final NoteActions _noteActions = NoteActions(
     repository: _repo,
     onOpenNote: widget.onOpenNote,
     onChanged: () => unawaited(_reload()),
-    onSelect: _toggleSelected,
+    onSelect: _selectNote,
     tags: widget.tags,
     reminders: widget.reminders,
     templates: widget.templates,
@@ -1004,7 +1127,7 @@ class _FolderViewState extends State<FolderView> {
               ],
             ),
       body: narrow
-          ? Column(children: [if (_scope != _trash && !_selecting) _phoneStrip(), Expanded(child: _buildContent())])
+          ? Column(children: [if (_scope != _trash) _phoneStrip(), Expanded(child: _buildContent())])
           : Row(
               children: [
                 SizedBox(width: 280, child: _buildTree()),
@@ -1504,7 +1627,7 @@ class _FolderViewState extends State<FolderView> {
     final where = (_scope == _all || _scope == _shared || _scope == _favorites) && n.folderId != null ? '  -  ${_path(n.folderId)}' : '';
     final scheme = Theme.of(context).colorScheme;
     // a row with a hairline under it, not a card
-    final card = Listener(onPointerDown: (e) => _lastPress = e.position, child: GestureDetector(behavior: HitTestBehavior.translucent, excludeFromSemantics: true, onSecondaryTapUp: (d) => _noteActions.showAt(context, n, d.globalPosition), child: DecoratedBox(
+    final card = GestureDetector(behavior: HitTestBehavior.translucent, excludeFromSemantics: true, onSecondaryTapUp: (d) => _noteActions.showAt(context, n, d.globalPosition), child: DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
@@ -1552,7 +1675,6 @@ class _FolderViewState extends State<FolderView> {
         title: Text.verbatim(n.shownTitle, overflow: TextOverflow.ellipsis),
         subtitle: Text.verbatim('${n.favorite && _narrow ? '★ ' : ''}${_ago(n.updatedAt)}$where${_tagLabel(n)}', overflow: TextOverflow.ellipsis),
         onTap: () => _selecting || selectModifierPressed ? _toggleSelected(n.id) : widget.onOpenNote(n.id),
-        onLongPress: _selecting ? () => _toggleSelected(n.id) : (_narrow ? null : () => _noteActions.showAt(context, n, _lastPress)),
         trailing: _selecting
             ? null
             : Row(
@@ -1570,13 +1692,14 @@ class _FolderViewState extends State<FolderView> {
               ),
       ),
       ),
-    )));
+    ));
     final together = _selected.contains(n.id) ? _selectedHere.length : 1;
     final tile = _draggable(
       _DraggedNote(n.id),
       together > 1 ? trCount(together, '1 note', '{n} notes') : n.shownTitle,
       n.locked ? Symbols.lock_outline : (n.isPdf ? Symbols.picture_as_pdf : Symbols.edit_note_rounded),
       card,
+      note: n,
     );
     return _fresh.contains(n.id) ? Appear(key: ValueKey('fresh-${n.id}'), child: tile) : tile;
   }
@@ -1612,6 +1735,8 @@ class _MouseDraggable<T extends Object> extends Draggable<T> {
 }
 
 class _TouchLongPressDraggable<T extends Object> extends LongPressDraggable<T> {
+  final ValueChanged<Offset>? onLongPressStart;
+
   const _TouchLongPressDraggable({
     required super.data,
     required super.feedback,
@@ -1619,6 +1744,12 @@ class _TouchLongPressDraggable<T extends Object> extends LongPressDraggable<T> {
     super.dragAnchorStrategy,
     super.childWhenDragging,
     super.hapticFeedbackOnStart,
+    super.onDragUpdate,
+    super.onDragEnd,
+    super.onDragStarted,
+    super.onDraggableCanceled,
+    super.onDragCompleted,
+    this.onLongPressStart,
   });
 
   static const _nonMouse = {
@@ -1634,9 +1765,52 @@ class _TouchLongPressDraggable<T extends Object> extends LongPressDraggable<T> {
       DelayedMultiDragGestureRecognizer(delay: delay, supportedDevices: _nonMouse, debugOwner: this)
         ..onStart = (Offset position) {
           final result = onStart(position);
-          if (result != null && hapticFeedbackOnStart) {
-            HapticFeedback.selectionClick();
+          if (result != null) {
+            if (hapticFeedbackOnStart) {
+              HapticFeedback.selectionClick();
+            }
+            onLongPressStart?.call(position);
           }
           return result;
         };
+}
+
+class _MenuPreviewLayout extends SingleChildLayoutDelegate {
+  final Offset anchor;
+  final EdgeInsets padding;
+  final TextDirection textDirection;
+
+  const _MenuPreviewLayout(this.anchor, this.padding, this.textDirection);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints.loose(
+    Size(
+      (constraints.maxWidth - padding.horizontal - 16).clamp(0, double.infinity),
+      (constraints.maxHeight - padding.vertical - 16).clamp(0, double.infinity),
+    ),
+  );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    const margin = 8.0;
+    final minX = padding.left + margin;
+    final maxX = (size.width - padding.right - margin - childSize.width).clamp(minX, double.infinity);
+    final minY = padding.top + margin;
+    final maxY = (size.height - padding.bottom - margin - childSize.height).clamp(minY, double.infinity);
+    final left = anchor.dx;
+    final right = size.width - anchor.dx;
+    final double wantedX;
+    if (left < right) {
+      wantedX = anchor.dx;
+    } else if (right < left) {
+      wantedX = anchor.dx - childSize.width;
+    } else {
+      wantedX = textDirection == TextDirection.rtl ? anchor.dx - childSize.width : anchor.dx;
+    }
+    return Offset(wantedX.clamp(minX, maxX), anchor.dy.clamp(minY, maxY));
+  }
+
+  @override
+  bool shouldRelayout(_MenuPreviewLayout old) =>
+      anchor != old.anchor || padding != old.padding || textDirection != old.textDirection;
 }

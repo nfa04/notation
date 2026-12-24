@@ -50,7 +50,7 @@ void main() {
   group('cutting the pages', () {
     // a note of 24 pages without a table of contents: three runs of 8 pages, the middle one hard and half learned
     final units = [
-      for (final u in unitsFromPages('n', 24)) u.id == 'n#1' ? u.copyWith(difficulty: Difficulty.hard) : u,
+      for (final u in unitsFromPages('n', 24, perPage: 4.0)) u.id == 'n#1' ? u.copyWith(difficulty: Difficulty.hard) : u,
       const StudyUnit(id: 'n#3', noteId: 'n', title: 'Summary', minutes: 10),
     ];
     final progress = {'n#1': (learned: 0.5, reviewed: 0.0), 'n#3': (learned: 1.0, reviewed: 0.0)};

@@ -56,11 +56,13 @@ Future<NoteShape?> readNoteShape(Database db, String noteId, {PdfOutlineReader? 
     headings = read.outline;
     if (read.pages > 0) pdfPages = read.pages;
   }
+  final pdfPageTexts = pdfPath == null ? const <String>[] : (await NoteTextRepository(db).pdfPages(noteId)) ?? const <String>[];
   return NoteShape(
     noteId: noteId,
     title: title,
     pdfPages: pdfPages,
     pdfOutline: headings,
+    pdfPageTexts: pdfPageTexts,
     notebookPages: lastPage + 1,
     documentText: r['document_text'] as String,
   );

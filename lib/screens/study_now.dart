@@ -9,6 +9,7 @@ import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/session_flow.dart';
+import '../review/study_generate.dart';
 import '../review/study_material.dart';
 import '../review/study_planner.dart';
 import '../review/study_practice.dart';
@@ -17,6 +18,7 @@ import 'guided_questions.dart';
 import 'guided_steps.dart';
 import 'note_picker_dialog.dart';
 import 'routine_editor.dart';
+import 'study_plan_screen.dart';
 import 'study_session_screen.dart';
 
 /// What builds the warm-up and the quiz of a "Study now" session: the one place to change when it gets other builders than the plan's
@@ -63,8 +65,12 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
   Map<String, NoteSummary> _notes = const {};
   final _chosen = <String>[];
   final _units = <String, List<StudyUnit>>{};
+  final _dueCounts = <String, int>{};
   final _off = <String>{};
   String? _routine;
+  double _minutesPerPage = minutesPerPdfPage;
+  bool _skipNonImportant = true;
+  int _paceLoad = 0;
   bool _loading = true, _starting = false;
   late final _steps = studyNowSteps(widget.planner);
 
@@ -83,11 +89,15 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
   }
 
   Future<void> _load() async {
+    final savedPace = double.tryParse(await widget.repository.settings.get('study_minutes_per_page') ?? '');
+    if (savedPace != null) _minutesPerPage = savedPace.clamp(0.5, 6.0);
     final all = await widget.repository.listNotes();
     final notes = {for (final n in all) if (!n.locked && (widget.inScope?.call(n.id) ?? true)) n.id: n};
     final first = [for (final id in widget.noteIds) if (notes.containsKey(id)) id];
     for (final id in first) {
-      _units[id] = await _unitsOf(id);
+      final units = await _unitsOf(id);
+      _units[id] = units;
+      await _loadDue(id, units);
     }
     if (!mounted) return;
     setState(() {
@@ -97,18 +107,106 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
     });
   }
 
-  Future<List<StudyUnit>> _unitsOf(String id) async => [for (final u in await widget.planner.unitsOf(id)) if (!u.manual && u.included) u];
+  Future<List<StudyUnit>> _unitsOf(String id) async => [
+        for (final u in await widget.planner.unitsOf(id, perPage: _minutesPerPage, skipNonImportant: _skipNonImportant))
+          if (!u.manual && u.included) u,
+      ];
+
+  Future<void> _loadDue(String id, List<StudyUnit> units) async {
+    final cards = widget.cards;
+    if (cards == null) return;
+    final allCards = await cards.all(source: id, suspended: false);
+    final dueCards = await cards.dueIds([for (final c in allCards) c.id], now: _now());
+    for (final u in units) {
+      _dueCounts[u.id] = dueCards.where((c) => inUnit(u, c.source, c.card.page)).length;
+    }
+  }
+
+  Future<void> _setPace(double value) async {
+    final next = value.clamp(0.5, 6.0);
+    if ((next - _minutesPerPage).abs() < 1e-6) return;
+    final prev = _minutesPerPage;
+    final load = ++_paceLoad;
+    setState(() {
+      _minutesPerPage = next;
+      for (final id in _chosen) {
+        final list = _units[id];
+        if (list != null) {
+          _units[id] = rescalePageUnits(list, fromPerPage: prev, toPerPage: next);
+        }
+      }
+    });
+    await widget.repository.settings.set('study_minutes_per_page', next.toStringAsFixed(1));
+    final reloaded = <String, List<StudyUnit>>{};
+    for (final id in _chosen) {
+      reloaded[id] = await _unitsOf(id);
+    }
+    if (!mounted || load != _paceLoad) return;
+    setState(() {
+      for (final e in reloaded.entries) {
+        if (_chosen.contains(e.key)) _units[e.key] = e.value;
+      }
+    });
+  }
+
+  Future<void> _setSkipNonImportant(bool value) async {
+    final load = ++_paceLoad;
+    setState(() => _skipNonImportant = value);
+    final reloaded = <String, List<StudyUnit>>{};
+    for (final id in _chosen) {
+      reloaded[id] = await _unitsOf(id);
+    }
+    if (!mounted || load != _paceLoad) return;
+    setState(() {
+      for (final e in reloaded.entries) {
+        if (_chosen.contains(e.key)) _units[e.key] = e.value;
+      }
+    });
+  }
+
+  UnitMaterial? _materialOf(String unitId) {
+    final u = _units.values.expand((l) => l).where((x) => x.id == unitId).firstOrNull;
+    return u == null ? null : widget.planner.sharedMaterialOf(u);
+  }
 
   Future<void> _add() async {
     final choices = [for (final n in _notes.values) if (!_chosen.contains(n.id)) n];
     final id = await showDialog<String>(context: context, builder: (_) => NotePickerDialog(notes: choices, title: tr('A note to study')));
     if (id == null || !_notes.containsKey(id)) return;
     final units = await _unitsOf(id);
+    await _loadDue(id, units);
     if (!mounted) return;
     setState(() {
       _units[id] = units;
       _chosen.add(id);
     });
+  }
+
+  Future<void> _bundleIntoPlan(BuildContext context, List<StudyUnit> units) async {
+    final firstTitle = _chosen.isNotEmpty ? (_notes[_chosen.first]?.shownTitle ?? '') : '';
+    final name = _chosen.length == 1
+        ? firstTitle
+        : _chosen.isNotEmpty
+            ? tr('{name} +{n}', {'name': firstTitle, 'n': _chosen.length - 1})
+            : tr('Study plan');
+    final draft = widget.planner.draft(name: name, exam: _now().add(const Duration(days: 14))).copyWith(
+          units: units,
+          cardSources: () => {..._chosen},
+          minutesPerPage: _minutesPerPage,
+          skipNonImportant: _skipNonImportant,
+        );
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => StudyPlanSetup(
+          planner: widget.planner,
+          repository: widget.repository,
+          entry: draft,
+          isNew: true,
+          clock: widget.clock,
+        ),
+      ),
+    );
   }
 
   List<GuidedPart> get _parts => [for (final id in _chosen) for (final u in _units[id] ?? const <StudyUnit>[]) if (!_off.contains(u.id)) GuidedPart(u)];
@@ -127,18 +225,32 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
             title: tr('Study now'),
             run: run,
             planner: widget.planner,
+            routine: _routine,
             parts: parts,
             cards: widget.cards,
             cardSources: {..._chosen},
-            material: (_) => null,
+            material: _materialOf,
             quizKey: (unit, from, to) => quizKeyOf(studyNowKey, unit.id, from, to),
             onOpenNote: widget.onOpenNoteAt,
+            onWalkThrough: widget.onOpenNoteAt != null && (AppScope.maybeOf(context)?.features?.on(Feature.coach) ?? false)
+                ? (noteId, range, {focusTopic}) {
+                    AppScope.of(context).navigation.requestCoach(noteId, range: range, focusTopic: focusTopic);
+                    Navigator.popUntil(context, (r) => r.isFirst);
+                    widget.onOpenNoteAt!(noteId, range?.$1);
+                  }
+                : null,
             onEditRoutines: () => openRoutines(sessionContext, widget.planner.routines),
             onFinish: () {
               if (finished) return;
               finished = true;
+              final selectedUnits = [for (final p in parts) p.unit];
               Navigator.of(sessionContext).pushReplacement(MaterialPageRoute<void>(
-                  builder: (_) => StudyNowDone(minutes: (run.elapsed(_now()).inSeconds / 60).ceil(), parts: [for (final p in parts) p.unit.title], steps: run.gone.length)));
+                  builder: (doneContext) => StudyNowDone(
+                        minutes: (run.elapsed(_now()).inSeconds / 60).ceil(),
+                        parts: [for (final p in parts) p.unit.title],
+                        steps: run.gone.length,
+                        onBundle: selectedUnits.isEmpty ? null : () => _bundleIntoPlan(doneContext, selectedUnits),
+                      )));
             },
             steps: _steps,
             clock: widget.clock,
@@ -169,15 +281,29 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
                         style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
                     const SizedBox(height: 12),
                     for (final id in _chosen) _note(context, _notes[id]!, _units[id] ?? const []),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('study-now-add'),
-                        onPressed: _notes.length > _chosen.length ? _add : null,
-                        icon: const Icon(Symbols.add),
-                        label: Text(_chosen.isEmpty ? 'Choose a note' : 'Add a note'),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const ValueKey('study-now-add'),
+                          onPressed: _notes.length > _chosen.length ? _add : null,
+                          icon: const Icon(Symbols.add),
+                          label: Text(_chosen.isEmpty ? 'Choose a note' : 'Add a note'),
+                        ),
+                        if (_chosen.isNotEmpty)
+                          OutlinedButton.icon(
+                            key: const ValueKey('study-now-bundle'),
+                            onPressed: () => _bundleIntoPlan(context, [for (final p in parts) p.unit]),
+                            icon: const Icon(Symbols.event_note),
+                            label: Text('Bundle into exam plan'),
+                          ),
+                      ],
                     ),
+                    if (_units.values.expand((l) => l).any((u) => u.hasPages)) ...[
+                      const SizedBox(height: 16),
+                      _paceSection(context),
+                    ],
                     const SizedBox(height: 16),
                     RoutinePicker(routines: widget.planner.routines, value: _routine, onChanged: (v) => setState(() => _routine = v)),
                   ],
@@ -196,6 +322,59 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
               ),
             ]),
     );
+  }
+
+  Widget _paceSection(BuildContext context) {
+    final paceLabel = _minutesPerPage.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+    return Column(
+      key: const ValueKey('study-now-pace'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.verbatim(tr('Pace: {n} min / slide', {'n': paceLabel}), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final pace in StudyPace.values)
+              ChoiceChip(
+                key: ValueKey('study-now-pace-${pace.minutesPerPage.toStringAsFixed(0)}'),
+                label: Text(switch (pace) {
+                  StudyPace.skim => 'Skim',
+                  StudyPace.lecture => 'Lecture',
+                  StudyPace.deep => 'Deep',
+                }),
+                selected: (_minutesPerPage - pace.minutesPerPage).abs() < 0.01,
+                onSelected: (_) => _setPace(pace.minutesPerPage),
+              ),
+          ],
+        ),
+        Slider.adaptive(
+          key: const ValueKey('study-now-pace-slider'),
+          min: 0.5,
+          max: 6.0,
+          divisions: 11,
+          value: _minutesPerPage.clamp(0.5, 6.0),
+          onChanged: _setPace,
+        ),
+        SwitchListTile.adaptive(
+          key: const ValueKey('study-now-skip-non-important'),
+          contentPadding: EdgeInsets.zero,
+          value: _skipNonImportant,
+          title: Text('Skip intro, outline and reference slides'),
+          onChanged: _setSkipNonImportant,
+        ),
+      ],
+    );
+  }
+
+  String _unitSubtitle(StudyUnit u) {
+    final parts = <String>[trCount(u.minutes, '{n} minute', '{n} minutes')];
+    final recall = widget.planner.masteryIndex.forUnit(u, _now()).recall;
+    if (recall != null) parts.add(tr('recall {n} %', {'n': (recall * 100).round()}));
+    final due = _dueCounts[u.id] ?? 0;
+    if (due > 0) parts.add(trCount(due, '{n} card due', '{n} cards due'));
+    return parts.join(' · ');
   }
 
   Widget _note(BuildContext context, NoteSummary n, List<StudyUnit> units) => Card(
@@ -237,7 +416,7 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
                 value: !_off.contains(u.id),
                 onChanged: (v) => setState(() => v == true ? _off.remove(u.id) : _off.add(u.id)),
                 title: Text.verbatim(u.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: Text.verbatim(trCount(u.minutes, '{n} minute', '{n} minutes')),
+                subtitle: Text.verbatim(_unitSubtitle(u)),
               ),
           ]),
         ),
@@ -248,8 +427,9 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
 class StudyNowDone extends StatelessWidget {
   final int minutes, steps;
   final List<String> parts;
+  final VoidCallback? onBundle;
 
-  const StudyNowDone({super.key, required this.minutes, required this.parts, required this.steps});
+  const StudyNowDone({super.key, required this.minutes, required this.parts, required this.steps, this.onBundle});
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -265,14 +445,24 @@ class StudyNowDone extends StatelessWidget {
             Text('What you went through', style: Theme.of(context).textTheme.titleSmall),
             for (final p in parts) Padding(padding: const EdgeInsets.only(top: 4), child: Text.verbatim('• $p')),
             const SizedBox(height: 24),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton(key: const ValueKey('study-now-done-close'), onPressed: () {
-                // (this page took the place of the session, which was opened from the set-up: both go)
-                final navigator = Navigator.of(context);
-                navigator.pop();
-                navigator.pop();
-              }, child: Text('Done')),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                FilledButton(key: const ValueKey('study-now-done-close'), onPressed: () {
+                  // (this page took the place of the session, which was opened from the set-up: both go)
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  navigator.pop();
+                }, child: Text('Done')),
+                if (onBundle != null)
+                  OutlinedButton.icon(
+                    key: const ValueKey('study-now-done-bundle'),
+                    onPressed: onBundle,
+                    icon: const Icon(Symbols.event_note),
+                    label: Text('Bundle into exam plan'),
+                  ),
+              ],
             ),
           ],
         ),
