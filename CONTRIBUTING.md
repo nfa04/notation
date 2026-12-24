@@ -1,6 +1,6 @@
 # Contributing to Notation
 
-Thanks for helping. Notation is an early beta (0.0.x), so bug reports with clear steps to reproduce them are as welcome as code.
+Thanks for helping. Notation is an early beta (0.x), so bug reports with clear steps to reproduce them are as welcome as code.
 
 ## Reporting a bug or asking for a feature
 
@@ -33,7 +33,7 @@ CI runs the same steps on every pull request; please run them first.
     LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib flutter test
     (cd pdf_overlay && dart test)
 
-The full suite has about 3 700 tests and takes a few minutes. While working, run only the files you touch
+The full suite has about 7 000 tests and takes a while (CI needs about an hour). While working, run only the files you touch
 (`flutter test test/some_test.dart`). Every `flutter test` process needs one to three gigabytes of memory, so do not run many at once.
 
 Some tests measure time; under heavy load one of them can fail once. Run it again on its own before you suspect your change.

@@ -25,7 +25,7 @@ Please give us **90 days** (or until a fix is out, if that is sooner) before you
 
 ## Supported versions
 
-Only the latest release gets security fixes. Notation is an early beta (0.0.x); please update before you report.
+Only the latest release gets security fixes. Notation is an early beta (0.x); please update before you report.
 
 ## In scope
 

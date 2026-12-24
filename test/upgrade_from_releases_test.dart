@@ -26,7 +26,7 @@ void main() {
       int.parse(RegExp(r'schema_(\d+)\.json$').firstMatch(f.path)!.group(1)!): f,
   };
 
-  test('there is a schema for every release', () => expect(schemas.keys, containsAll([78, 87])));
+  test('there is a schema for every release', () => expect(schemas.keys, containsAll([78, 87, 88])));
 
   for (final version in schemas.keys.toList()..sort()) {
     test('a database of schema $version upgrades with everything in it', () async {
