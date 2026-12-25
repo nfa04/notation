@@ -53,10 +53,13 @@ class _Turn {
 
   /// Whether there is an open note that is worked on (not a conversation about all notes).
   final bool openNote;
+
+  /// Beside a note with more sources: what the tools give back of the open note is something to check citations against (see [_citable]).
+  final bool beside;
   final Set<String>? open;
   final String? Function(String name)? groupOf;
 
-  const _Turn(this.tools, this.answer, this.done, {required this.readOnly, required this.directly, required this.openNote, this.open, this.groupOf});
+  const _Turn(this.tools, this.answer, this.done, {required this.readOnly, required this.directly, required this.openNote, this.beside = false, this.open, this.groupOf});
 }
 
 /// A call that can be done.
@@ -220,6 +223,23 @@ extension _Rounds on AssistantChat {
     answer.given = given.toString();
   }
 
+  /// Makes what was sent of the open note in a turn beside more sources something its citations are checked against: each passage of
+  /// [doc] that is in [sent], under its mark, after the passages of the other notes. (A conversation about the note alone has them in
+  /// what it was given; here that is the passages of the other notes.) Nothing goes to the model from this.
+  void _citable(ChatMessage answer, DocumentIndex doc, String sent) {
+    String flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final told = flat(sent);
+    var given = answer.given;
+    for (final c in doc.chunks) {
+      final text = flat(c.text);
+      if (text.isEmpty || !told.contains(text)) continue;
+      if (!answer.known.any((k) => k.mark == c.where)) answer.known = [...answer.known, KnownMark(c.where, page: c.page, audioId: c.audioId, at: c.at)];
+      final passage = '\n\n[${c.where}]\n${c.text}';
+      if (!given.contains(passage)) given = '$given$passage';
+    }
+    answer.given = given;
+  }
+
   Future<bool> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, bool openToo = false, bool hidden = false, List<AiImage> attachedImages = const []}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = _reading;
@@ -276,6 +296,7 @@ extension _Rounds on AssistantChat {
           if (given.isNotEmpty) 'Passages of the notes:\n$given',
           agentRequest(whole?.text ?? read.text, request, whereAmI == null ? agent.selected?.call()?.trim() : null),
         ].join('\n\n');
+        _citable(answer, await index!(), read.excerpts.text);
       } else if (allNotes) {
         final given = await _readNotes(knowledge, request, previous, budget, answer);
         user = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
@@ -426,7 +447,7 @@ extension _Rounds on AssistantChat {
           results.add('${calls[at++].name}: not done, there were too many calls at once.');
           continue;
         }
-        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, open: open, groupOf: groupOf);
+        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, beside: openToo, open: open, groupOf: groupOf);
         final together = _together(agent, turn, calls, at, most);
         if (together != null) {
           results.addAll(await _askTogether(agent, turn, together));
@@ -715,8 +736,15 @@ extension _Rounds on AssistantChat {
         final made = step.madeNote;
         if (made != null) step.madeStamp = await agent.api.noteStamp(made);
       }
+      // (what was read of the open note, to check what the answer cites of it; read again, as the turn may have changed it)
+      final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
+      final doc = ofNote ? await index!() : null;
       step.state = AgentStepState.done;
-      return () => _fit(call.name, result);
+      return () {
+        final told = _fit(call.name, result);
+        if (doc != null) _citable(turn.answer, doc, told);
+        return told;
+      };
     } catch (e) {
       step
         ..state = AgentStepState.failed

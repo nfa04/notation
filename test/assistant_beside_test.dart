@@ -171,6 +171,23 @@ void main() {
     expect(model.sent, isNot(contains(_open)));
   });
 
+  test('what an editing turn says of the open note is checked against what was sent of it: right is not doubted, made up is', () async {
+    model.replies.addAll([_fix, const AiToolReply('Mitochondria produse the energy of the cell (p. 1). Chloroplasts capture sunlight inside green leaves (p. 1).')]);
+    final c = beside();
+    await c.ask('Fix the spelling');
+    final check = c.messages.last.check!;
+    expect(check.unknown, isEmpty);
+    expect(check.claims.map((claim) => claim.doubt == null), [true, false]);
+  });
+
+  test('nothing of an open note that is not a source is there to check against', () async {
+    model.replies.addAll([const AiToolReply('Mitochondria produse the energy of the cell (p. 1).')]);
+    final c = beside(openIsSource: false);
+    await c.ask('Fix the spelling');
+    expect(c.messages.last.given, isNot(contains(_open)));
+    expect(c.messages.last.known.where((k) => k.title.isEmpty), isEmpty);
+  });
+
   test('the conversation about all notes has no open note: no tool that works inside one', () async {
     model.replies.add(const AiToolReply('Nothing to fix here.'));
     final c = AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api));
