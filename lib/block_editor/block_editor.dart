@@ -593,6 +593,39 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     return Rect.fromPoints(column.localToGlobal(rect.topLeft), column.localToGlobal(rect.bottomRight));
   }
 
+  /// Where the caret is drawn on the screen; null: none is shown.
+  Rect? get caretOnScreen {
+    final column = _column, rect = _caretShown ? _caretRect : null;
+    if (column == null || !column.attached || rect == null) return null;
+    return Rect.fromPoints(column.localToGlobal(rect.topLeft), column.localToGlobal(rect.bottomRight));
+  }
+
+  /// Where the stretch [range] of the text is on the screen, one rect for each row of it that is built (what is marked as changed).
+  List<Rect> screenRectsOf(TextRange range) {
+    final column = _column;
+    if (column == null || !column.attached || _lines.length == 0) return const [];
+    final out = <Rect>[];
+    for (var i = _lines.lineAt(range.start); i <= _lines.lineAt(range.end) && i < _lines.length; i++) {
+      final r = _renderOf(i);
+      if (r == null) continue;
+      final b = _lines.blocks[i];
+      final from = math.max(range.start, b.start) - b.start, to = math.min(range.end, b.end) - b.start;
+      if (to <= from) continue;
+      final rows = <Rect>[];
+      for (final box in r.boxes(TextRange(start: from, end: to))) {
+        final x = box.toRect();
+        if (x.width <= 0) continue;
+        final at = rows.indexWhere((y) => x.center.dy >= y.top && x.center.dy <= y.bottom);
+        at < 0 ? rows.add(x) : rows[at] = rows[at].expandToInclude(x);
+      }
+      for (final row in rows) {
+        final rect = row.shift(Offset(0, _lines.topOf(i) + _lines.lines[i].shift(row.top)));
+        out.add(Rect.fromPoints(column.localToGlobal(rect.topLeft), column.localToGlobal(rect.bottomRight)));
+      }
+    }
+    return out;
+  }
+
   /// The text of the lines that are on the screen now, with half a screen either way (the part of the document that is looked at);
   /// null: that cannot be told (not laid out yet, or no scrolling around). Worked out when asked, never while scrolling.
   String? visibleText() {

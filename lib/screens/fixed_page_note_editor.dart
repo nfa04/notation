@@ -58,7 +58,7 @@ import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
-import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph, RenderRepaintBoundary, ScrollCacheExtent;
+import 'package:flutter/rendering.dart' show RenderBox, RenderEditable, RenderParagraph, RenderRepaintBoundary, ScrollCacheExtent;
 import '../pdf/pdf_content_editor.dart';
 import '../pdf/page_cache.dart';
 import '../pdf/pdf_pages.dart';
@@ -79,6 +79,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../ai/agent_changes.dart';
 import '../ai/ai_image_util.dart';
 import '../ai/ai_prompt.dart' show AiImage, AiPrompt, AiTask, aiContextFor, hasWords, worthSummarizing;
 import '../citations/cite_picker.dart';
@@ -371,6 +372,7 @@ import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
 import '../widgets/needs_model.dart';
 import '../widgets/pen_tip.dart';
+import 'review_bar.dart';
 import 'replay_screen.dart';
 
 part 'editor_pdf_export.dart';
@@ -404,6 +406,7 @@ part 'editor_markdown_export.dart';
 part 'editor_labels.dart';
 part 'editor_pdf_pages.dart';
 part 'editor_pdf_edit.dart';
+part 'editor_agent_changes.dart';
 part 'editor_text_boxes.dart';
 part 'editor_text_chains.dart';
 part 'editor_shortcuts.dart';
@@ -2923,6 +2926,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _inkView.dispose();
     _disposeMargin();
     _disposeOrigin();
+    _agentChanges.dispose(); // (before the texts it listens to)
+    _agentLaidOut.dispose();
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
@@ -3152,6 +3157,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 key: _areaKey,
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
+                  Positioned.fill(child: _agentMarks()),
                   if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
                   // (over the zoom buttons: near the top of the page they would lie on the tools of what is selected)
@@ -3180,6 +3186,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               ),
             ),
             _zoomBoxStrip(),
+            _agentReviewBar(),
             if (_coachOpen && !_roomForSidePanel) _coachDock(),
           ],
         ),
@@ -3190,6 +3197,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   final UndoStack _undoStack = UndoStack();
+
+  /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
+  late final AgentChanges _agentChanges = AgentChanges()
+    ..order = _compareAgentChanges
+    ..there = _agentHas;
+  final ValueNotifier<int> _agentLaidOut = ValueNotifier(0);
+  _AgentSeen? _agentSeen;
+  bool _agentPages = false;
+  final List<({int page, List<DrawingStroke> strokes})> _agentStrokeSteps = [];
+
+  /// The text the assistant left in each text box it added (to tell whether the person changed it since).
+  final Expando<String> _agentBoxText = Expando<String>();
 
   /// Strokes rubbed out during the current stroke of the eraser, with where
   /// they were; one gesture is one step.

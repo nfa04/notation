@@ -445,6 +445,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       _undoStack.undo();
       _metaBase = _captureMeta();
     });
+    _agentChanges.reconcile(); // (a mark of the assistant goes with what was taken back, and comes back with it)
     _scheduleSave();
   }
 
@@ -456,6 +457,7 @@ extension _EditorUndo on _FixedPageNoteEditorState {
       _undoStack.redo();
       _metaBase = _captureMeta();
     });
+    _agentChanges.reconcile(); // (a mark of the assistant goes with what was taken back, and comes back with it)
     _scheduleSave();
   }
 

@@ -43,7 +43,10 @@ extension _EditorLock on _FixedPageNoteEditorState {
             },
             afterEncrypting: () => widget.onLeave?.call(),
           );
-          if (mode != null && mounted) setState(() => _lockMode = mode);
+          if (mode != null && mounted) {
+            _agentChanges.clear(); // (the edits stay; the marks, which hold the old words, go)
+            setState(() => _lockMode = mode);
+          }
         case 'encrypt':
           if (_live != null) {
             messenger.showSnackBar(SnackBar(content: Text('End the live session of this note before locking it.')));
@@ -54,6 +57,7 @@ extension _EditorLock on _FixedPageNoteEditorState {
             locks,
             widget.noteId,
             beforeEncrypting: () async {
+              _agentChanges.clear();
               await _saveNow();
               _sealedAway = true;
             },
