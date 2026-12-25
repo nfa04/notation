@@ -15,6 +15,7 @@ import 'package:notes/review/study_material_reader.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/review/study_practice.dart';
 import 'package:notes/review/study_schedule.dart';
+import 'package:notes/review/study_topics.dart';
 import 'package:notes/screens/study_unit_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -67,10 +68,27 @@ void main() {
     expect(dividerTitle('Questions?'), isNull);
     expect(dividerTitle(_words(25)), isNull);
     final normal = _words(25);
-    final texts = [...List.filled(8, normal), 'Sorting', ...List.filled(8, normal), 'Chapter 3', ...List.filled(10, normal)];
+    final texts = [...List.filled(14, normal), 'Sorting', ...List.filled(12, normal), 'Chapter 3', ...List.filled(10, normal)];
     final units = unitsOfNote(_deck(texts));
-    expect([for (final u in units) (u.fromPage, u.toPage, u.plain)], [(0, 7, true), (8, 16, false), (17, 27, false)]);
+    expect([for (final u in units) (u.fromPage, u.toPage, u.plain)], [(0, 13, true), (14, 26, false), (27, 37, false)]);
     expect([units[1].title, units[2].title], ['Sorting', 'Chapter 3']);
+  });
+
+  test('picture slides with a title do not cut a deck into crumbs', () {
+    final texts = [for (var i = 0; i < 40; i++) i.isEven ? _words(25) : 'Binary tree'];
+    expect(unitsOfNote(_deck(texts)).length, inInclusiveRange(2, 4));
+    expect(unitsOfNote(_deck([_words(25), ...List.filled(39, 'Binary tree')])).length, lessThanOrEqualTo(4));
+  });
+
+  test('a time given keeps a run of pages a run of pages, a new title does not', () {
+    const part = StudyUnit(id: 'n#0', noteId: 'n', title: 'Pages 1-10', fromPage: 0, toPage: 9, minutes: 10, plain: true);
+    final plan = StudyPlanEntry(id: 'p', name: 'Biology', exam: DateTime(2026, 6, 20), units: const [part]);
+    final timed = applyEdit(plan, UnitEdit.set('a', 1, 'n#0', minutes: 30));
+    final unit = StudyUnit.fromJson(timed.units.single.toJson())!;
+    expect((unit.plain, unit.edited, unit.timed), (true, true, true));
+    expect(plainRuns([unit], 'n'), hasLength(1));
+    final renamed = applyEdit(timed, UnitEdit.set('b', 2, 'n#0', title: 'Cells')).units.single;
+    expect((renamed.plain, renamed.timed), (false, false));
   });
 
   test('a short rest of a deck joins the part before', () {

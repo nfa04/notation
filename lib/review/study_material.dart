@@ -66,6 +66,9 @@ class StudyUnit {
   /// Changed by hand (title, minutes, cut or put together, written by hand): reading the material again keeps it as it is.
   final bool edited;
 
+  /// Changed by hand in its time alone: it is still a run of pages that may be cut by its topics (see study_topics.dart).
+  final bool timed;
+
   /// The headings of the written document it was made of, when its title no longer says them (see [textOfSection]).
   final List<String> sections;
 
@@ -80,6 +83,7 @@ class StudyUnit {
     this.included = true,
     this.plain = false,
     this.edited = false,
+    this.timed = false,
     this.sections = const [],
     this.hidden = false,
   });
@@ -100,7 +104,7 @@ class StudyUnit {
   /// Minutes the later going-over is given.
   int get reviewMinutes => math.max(1, (learnMinutes * reviewShare).round());
 
-  StudyUnit copyWith({String? title, int? minutes, Difficulty? difficulty, bool? included, bool? plain, bool? edited, List<String>? sections, bool? hidden}) => StudyUnit(
+  StudyUnit copyWith({String? title, int? minutes, Difficulty? difficulty, bool? included, bool? plain, bool? edited, bool? timed, List<String>? sections, bool? hidden}) => StudyUnit(
         id: id,
         noteId: noteId,
         title: title ?? this.title,
@@ -111,6 +115,7 @@ class StudyUnit {
         included: included ?? this.included,
         plain: plain ?? this.plain,
         edited: edited ?? this.edited,
+        timed: timed ?? this.timed,
         sections: sections ?? this.sections,
         hidden: hidden ?? this.hidden,
       );
@@ -127,6 +132,7 @@ class StudyUnit {
         if (plain) 'plain': true,
         if (hidden) 'hid': true,
         if (edited) 'edited': true,
+        if (timed) 'timed': true,
         if (sections.isNotEmpty) 'sec': sections,
       };
 
@@ -143,6 +149,7 @@ class StudyUnit {
       // (kept before this was: a title that is its pages)
       plain: j['plain'] == true || j['edited'] != true && from != null && to != null && title == pagesTitle(from, to),
       edited: j['edited'] == true,
+      timed: j['timed'] == true,
       hidden: j['hid'] == true,
       sections: [for (final s in (j['sec'] as List?) ?? const []) if (s is String) s],
       minutes: math.max(1, (j['min'] as num?)?.toInt() ?? 10),
@@ -308,7 +315,8 @@ List<StudyUnit> unitsFromPages(
 }
 
 /// How a slide deck is cut: a part has at most this many slides and about this much time at the standard pace (so that the cuts are the
-/// same whatever pace is chosen), a divider slide starts a new part once the current one has some slides, a short rest at the end joins
+/// same whatever pace is chosen), a divider slide starts a new part once the current one has some slides and about five minutes (a slide
+/// with a picture and a title looks like a divider), a short rest at the end joins
 /// the part before, and parts of the table of contents shorter than this are put together.
 const _deckPartSlides = 25, _deckPartSeconds = 15 * 60, _deckDividerAfter = 5, _deckTail = 4, _deckShortSeconds = 5 * 60;
 
@@ -318,7 +326,7 @@ List<StudyUnit> _unitsFromDeck(String noteId, int pageCount, List<String> pageTe
   var seconds = 0.0;
   for (var p = 0; p < pageCount; p++) {
     final size = p - starts.last.page;
-    final heading = size >= _deckDividerAfter && p < pageTexts.length ? dividerTitle(pageTexts[p]) : null;
+    final heading = size >= _deckDividerAfter && seconds >= _deckShortSeconds && p < pageTexts.length ? dividerTitle(pageTexts[p]) : null;
     if (heading != null || size >= _deckPartSlides || seconds >= _deckPartSeconds) {
       starts.add((page: p, title: heading));
       seconds = 0;

@@ -155,7 +155,7 @@ Map<String, int> shareTotalTime(List<StudyUnit> units, int total) {
 /// [units] with the included ones given [total] minutes in all (for parts that are not in a plan).
 List<StudyUnit> withTotalTime(List<StudyUnit> units, int total) {
   final minutes = shareTotalTime(units, total);
-  return [for (final u in units) minutes[u.id] == null ? u : u.copyWith(minutes: minutes[u.id], edited: true)];
+  return [for (final u in units) minutes[u.id] == null ? u : u.copyWith(minutes: minutes[u.id], edited: true, timed: u.timed || !u.edited)];
 }
 
 /// The changes that give the included parts of [units] [total] minutes in all.
@@ -199,7 +199,9 @@ StudyPlanEntry? _apply(StudyPlanEntry e, UnitEdit edit) {
         difficulty: edit.data['diff'] == null ? null : Difficulty.byName(edit.data['diff']),
         included: edit.data['on'] as bool?,
         edited: u.edited || renamed || minutes != null,
-        plain: u.plain && !renamed && minutes == null,
+        plain: u.plain && !renamed,
+        // (only its time was changed, now and before)
+        timed: !renamed && (u.timed || minutes != null && !u.edited),
         // (the text of a section of the written document is found by its heading, which a new title does not change)
         sections: renamed && !u.hasPages && u.noteId.isNotEmpty && u.sections.isEmpty ? [u.title] : null,
       )));

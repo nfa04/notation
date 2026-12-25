@@ -87,7 +87,7 @@ int suggestedTotalTime(List<StudyUnit> fresh, List<StudyUnit> mine) {
   return time == 0 || all == 0 ? 0 : math.max(1, (time * weight(mine.where((u) => u.included)) / all).round());
 }
 
-/// "40 slides · 20 min" for the parts of a note that are studied; a tap asks for another time for all of them, which [onTotal] is told.
+/// "40 pages · 20 min" for the parts of a note that are studied; a tap asks for another time for all of them, which [onTotal] is told.
 class NoteTimeButton extends StatelessWidget {
   /// All parts of the note.
   final List<StudyUnit> units;
@@ -118,7 +118,7 @@ class NoteTimeButton extends StatelessWidget {
     final minutes = studied.fold<int>(0, (n, u) => n + u.learnMinutes);
     return TextButton.icon(
       icon: const Icon(Symbols.timer, size: 18),
-      label: Text.verbatim([?title, if (pages > 0) trCount(pages, '{n} slide', '{n} slides'), trCount(minutes, '{n} min', '{n} min')].join(' · ')),
+      label: Text.verbatim([?title, if (pages > 0) trCount(pages, '{n} page', '{n} pages'), trCount(minutes, '{n} min', '{n} min')].join(' · ')),
       onPressed: () async {
         final total = await showDialog<int>(context: context, builder: (_) => _TotalTimeDialog(current: minutes, suggested: _suggested()));
         if (total != null) onTotal(total);

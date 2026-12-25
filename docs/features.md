@@ -1551,7 +1551,7 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   least five pages with text, half of them with 90 words or fewer) is counted slide by slide: 12 seconds and 0.6 a word (at most 150), 12
   seconds for a slide with next to no words, nothing for title, outline, divider and reference slides. A deck without a table of contents
   is cut at its divider slides and into parts of at most 25 slides or about 15 minutes; very short chapters of a table of contents are put
-  together. A part is quizzed in at most one step for every ten minutes of learning it. Each note shows "40 slides · 20 min" (in the setup,
+  together. A part is quizzed in at most one step for every ten minutes of learning it. Each note shows "40 pages · 20 min" (in the setup,
   on the *Parts* tab and in *Study now*); a tap sets another time for all of it, shared over its parts.
   The **parts** can be changed by hand (while setting up the plan and on its *Parts* tab): write a part of your own, rename, set the minutes
   and difficulty, reorder, split, merge, mark as done; reading the note again keeps what you changed. **Sessions** to come can be added,

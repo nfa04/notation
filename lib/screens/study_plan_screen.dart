@@ -300,6 +300,10 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
   List<CalendarPlace> _places = const [];
   bool _loaded = false, _busy = false;
 
+  /// Whether notes that were added are being read (a PDF not read yet takes a while), and how far the notes of a folder are.
+  bool _reading = false;
+  double? _readDone;
+
   /// The note whose pages are being cut by topic, how far that is, and what stops it.
   String? _splitting;
   double? _splitDone;
@@ -370,14 +374,26 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     final taken = _noteIds.toSet();
     final choices = [for (final n in _notes.values) if (!n.locked && !taken.contains(n.id)) n];
     final id = await showDialog<String>(context: context, builder: (_) => NotePickerDialog(notes: choices, title: tr('A note to study')));
-    if (id == null) return;
-    final units = await _unitsOf(id);
+    if (id == null || !mounted) return;
+    final units = await _whileReading(() => _unitsOf(id));
     if (!mounted) return;
     if (units.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing to study was found in that note.')));
       return;
     }
     setState(() => _e = _e.copyWith(units: [..._e.units, ...units]));
+  }
+
+  Future<T> _whileReading<T>(Future<T> Function() read) async {
+    setState(() {
+      _reading = true;
+      _readDone = null;
+    });
+    try {
+      return await read();
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
   }
 
   /// Adds every note of a folder and of its subfolders (subfolders after the folder's own notes, each folder's notes by title), as if
@@ -391,7 +407,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     }
     final picked = await pickFolder(context, folders: folders, title: tr('A folder to study'), offerTopLevel: false);
     final folderId = picked?.$1;
-    if (folderId == null) return;
+    if (folderId == null || !mounted) return;
     final taken = _noteIds.toSet();
     final ids = <String>[];
     void collect(String folder) {
@@ -406,11 +422,15 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     collect(folderId);
     final added = <StudyUnit>[];
     var empty = 0;
-    for (final id in ids) {
-      final units = await _unitsOf(id);
-      if (units.isEmpty) empty++;
-      added.addAll(units);
-    }
+    await _whileReading(() async {
+      for (final (i, id) in ids.indexed) {
+        if (!mounted) return;
+        if (ids.length > 1) setState(() => _readDone = i / ids.length);
+        final units = await _unitsOf(id);
+        if (units.isEmpty) empty++;
+        added.addAll(units);
+      }
+    });
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (added.isEmpty) {
@@ -615,11 +635,12 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   for (final id in _noteIds) _noteBlock(id),
                   if (_e.units.any((u) => u.manual)) _noteBlock(''),
                   const SizedBox(height: 8),
+                  if (_reading) Padding(padding: const EdgeInsets.only(bottom: 8), child: LinearProgressIndicator(key: const ValueKey('study-reading'), value: _readDone)),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
-                      OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
-                      OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
+                      OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _reading ? null : _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
+                      OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _reading ? null : _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
                       OutlinedButton.icon(key: const ValueKey('study-add-part'), onPressed: _addPart, icon: const Icon(Symbols.edit_note), label: Text('Write a part')),
                       if (_e.units.isNotEmpty)
                         OutlinedButton.icon(
@@ -800,7 +821,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     key: const ValueKey('study-see'),
-                    onPressed: _ready && !_busy ? _see : null,
+                    onPressed: _ready && !_busy && !_reading ? _see : null,
                     icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.event_note),
                     label: Text('See the plan'),
                   ),
