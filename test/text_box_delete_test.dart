@@ -44,7 +44,7 @@ void main() {
     // and none in the top bar any more
     expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
     // the styling tools are in the same row, left of it, and not in the top bar
-    final row = find.ancestor(of: find.byKey(const ValueKey('delete-text-box')), matching: find.byType(Row)).first;
+    final row = find.ancestor(of: find.byKey(const ValueKey('delete-text-box')), matching: find.byType(Wrap)).first;
     final tools = tester.getRect(find.byKey(const ValueKey('delete-text-box')));
     for (final tip in ['Bold', 'Italic', 'Underline', 'Style: background, border, opacity']) {
       final at = tester.getCenter(find.descendant(of: row, matching: find.byTooltip(tip)));

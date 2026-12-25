@@ -942,7 +942,8 @@ class _ToolsLayout extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final x = rect.left.clamp(0.0, math.max(0.0, size.width - rightInset - childSize.width)).toDouble();
-    final y = (rect.top - 40).clamp(0.0, math.max(0.0, size.height - childSize.height)).toDouble();
+    // (one row stands 40 above the selection; what goes on in more rows stands that much higher)
+    final y = (rect.top - (childSize.height > 48 ? childSize.height : 40)).clamp(0.0, math.max(0.0, size.height - childSize.height)).toDouble();
     return Offset(x, y);
   }
 
