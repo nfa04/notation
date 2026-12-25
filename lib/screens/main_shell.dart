@@ -62,6 +62,7 @@ import '../graph/graph_service.dart';
 import '../previews/note_preview.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
+import '../ai/tutor.dart' show TutorDesk;
 import '../ai/chat_scope.dart';
 import 'what_ai_read.dart';
 import 'sources_made.dart';
@@ -513,6 +514,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         loadChat: () => _app.repository.locks.hidden.loadChat(key),
         saveChat: (json) => _app.repository.locks.hidden.saveChat(key, json),
         seal: _app.repository.locks.hidden.seal(key),
+        tutorDesk: TutorDesk.of(_app.repository, _cardsOn ? _app.mastery : null, TutorDesk.keyOf(key)),
       )..restoreChat();
 
   /// "Ask this course": the assistant with the notes of the course of folder [folderId] as what it looks in.
