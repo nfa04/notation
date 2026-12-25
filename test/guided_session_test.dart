@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
+import 'package:notes/app_services.dart';
+import 'package:notes/style/app_theme.dart';
+import 'package:notes/style/style_service.dart';
+import 'package:notes/sync/caldav_service.dart';
+import 'package:notes/sync/device_calendar_service.dart';
+import 'package:notes/features/feature.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/learning_repository.dart';
@@ -40,6 +46,7 @@ void main() {
   var now = DateTime(2026, 6, 1, 8);
   final opened = <(String, int?)>[];
   final facts = _Facts();
+  late AppServices services;
 
   Future<void> real(WidgetTester tester, [int times = 6]) async {
     for (var i = 0; i < times; i++) {
@@ -60,7 +67,7 @@ void main() {
   bool has(String k) => key(k).evaluate().isNotEmpty;
 
   /// The note, a plan with a session that learns something, and a screen with a button that opens it.
-  Future<void> setUpSession(WidgetTester tester, {Size size = const Size(900, 1000), bool pages = false}) async {
+  Future<void> setUpSession(WidgetTester tester, {Size size = const Size(900, 1000), bool pages = false, bool skip = true, bool app = false}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -84,12 +91,12 @@ void main() {
       await planner.load();
       final units = await planner.unitsOf(noteId);
       final draft = planner.draft(name: 'Biology', exam: DateTime(2026, 6, 12)).copyWith(
-          units: units, cardSources: () => {noteId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
+          units: units, skipNonImportant: skip, cardSources: () => {noteId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
       plan = await planner.approve(await planner.propose(draft));
       session = plan.sessions.firstWhere((s) => s.session.items.any((i) => i.kind == WorkKind.learn));
       now = session.session.start;
     });
-    await tester.pumpWidget(MaterialApp(
+    final Widget screen = MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
@@ -98,7 +105,23 @@ void main() {
           ),
         ),
       ),
-    ));
+    );
+    if (!app) {
+      await tester.pumpWidget(screen);
+      return;
+    }
+    // (the app's services, with every tool on: the coach is offered and asked for through them)
+    final settings = SettingsRepository(notes.database), tasks = TaskRepository(notes.database);
+    services = AppServices(
+      repository: notes,
+      tasks: tasks,
+      caldav: CalDavService(settings, tasks),
+      device: DeviceCalendarService(settings),
+      style: StyleService.inMemory(),
+      appTheme: AppTheme.inMemory(),
+      features: FeatureSettings((key) async => null, (key, value) async {}),
+    );
+    await tester.pumpWidget(AppScope(services: services, child: screen));
   }
 
   Future<void> open(WidgetTester tester) async {
@@ -451,6 +474,37 @@ void main() {
     expect(stepName(tester), endsWith('Slides'));
     expect(s.run.gone, isEmpty);
     expect(s.done, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the coach of a plan\'s session is asked for as the plan says, and only its end marks the step', (tester) async {
+    await setUpSession(tester, pages: true, skip: false, app: true);
+    await open(tester);
+    await until(tester, () => has('slide-counter'));
+    final learn = itemOf(WorkKind.learn);
+    final unit = plan.unit(session.session.items[learn].unitId!)!;
+
+    Future<void> walk({required bool finished}) async {
+      await tester.tap(key('guided-coach-${unit.id}'));
+      await real(tester, 3);
+      await tester.pumpAndSettle();
+      final asked = services.navigation.coachFor(noteId)!;
+      expect(asked.autoSkip, isFalse);
+      expect(asked.focusTopic, isNull);
+      asked.back!(tester.element(find.text('go')), finished);
+      await tester.pump();
+      await until(tester, () => has('guided-next'));
+      await tester.pumpAndSettle();
+    }
+
+    await walk(finished: false);
+    expect(stepName(tester), endsWith('Slides'));
+    expect(planner.running!.checked, isNot(contains(learn)));
+
+    await walk(finished: true);
+    await until(tester, () => stepName(tester).endsWith('Overview'));
+    expect(planner.running!.gone, contains('slides'));
+    expect(planner.running!.checked, contains(learn));
     await tester.pumpWidget(const SizedBox());
   });
 

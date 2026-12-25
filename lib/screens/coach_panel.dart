@@ -499,29 +499,32 @@ class _CoachPanelState extends State<CoachPanel> {
     final last = coach.at + coach.group.length >= coach.pageCount;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Paper.gapL, Paper.gapM, Paper.gapL, Paper.gapM),
-      child: Row(children: [
-        TextButton(key: const ValueKey('coach-back'), onPressed: coach.at == 0 && !coach.finished ? null : coach.back, child: Text('Back')),
-        const Spacer(),
-        if (!coach.finished)
-          FilledButton(key: const ValueKey('coach-next'), onPressed: coach.next, child: Text(last ? 'Finish' : 'Next'))
-        else if (widget.onBackToSession != null)
-          FilledButton(key: const ValueKey('coach-session'), onPressed: widget.onBackToSession, child: Text('Back to the session'))
-        else if (widget.onQuiz != null && coach.taught.isNotEmpty)
-          FilledButton(
-            key: const ValueKey('coach-quiz'),
-            onPressed: _quizzing
-                ? null
-                : () async {
-                    setState(() => _quizzing = true);
-                    try {
-                      await widget.onQuiz!();
-                    } finally {
-                      if (mounted) setState(() => _quizzing = false);
-                    }
-                  },
-            child: Text('Quiz me'),
-          ),
-      ]),
+      // (on a narrow screen with large text the buttons go under each other)
+      child: SizedBox(
+        width: double.infinity,
+        child: OverflowBar(alignment: MainAxisAlignment.spaceBetween, overflowAlignment: OverflowBarAlignment.end, spacing: Paper.gapS, children: [
+          TextButton(key: const ValueKey('coach-back'), onPressed: coach.at == 0 && !coach.finished ? null : coach.back, child: Text('Back')),
+          if (!coach.finished)
+            FilledButton(key: const ValueKey('coach-next'), onPressed: coach.next, child: Text(last ? 'Finish' : 'Next'))
+          else if (widget.onBackToSession != null)
+            FilledButton(key: const ValueKey('coach-session'), onPressed: widget.onBackToSession, child: Text('Back to the session'))
+          else if (widget.onQuiz != null && coach.taught.isNotEmpty)
+            FilledButton(
+              key: const ValueKey('coach-quiz'),
+              onPressed: _quizzing
+                  ? null
+                  : () async {
+                      setState(() => _quizzing = true);
+                      try {
+                        await widget.onQuiz!();
+                      } finally {
+                        if (mounted) setState(() => _quizzing = false);
+                      }
+                    },
+              child: Text('Quiz me'),
+            ),
+        ]),
+      ),
     );
   }
 

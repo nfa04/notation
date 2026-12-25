@@ -916,7 +916,9 @@ class _SlidesStepState extends State<_SlidesStep> {
   }
 
   /// The coach is offered where there is one and some part has pages to go through.
-  bool get _coachable => widget.onWalkThrough != null && widget.parts.any((p) => !p.unit.hidden && pagesOfShare(p.unit, p.from, p.to) != null);
+  bool get _coachable => widget.onWalkThrough != null && widget.parts.any(_hasCoachPages);
+
+  bool _hasCoachPages(GuidedPart p) => !p.unit.hidden && pagesOfShare(p.unit, p.from, p.to) != null;
 
   void _choose(bool coach) {
     setState(() => _peek = false);
@@ -951,14 +953,14 @@ class _SlidesStepState extends State<_SlidesStep> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _switch(),
             for (final p in widget.parts)
-              if (!p.unit.hidden) _start(p),
+              if (_hasCoachPages(p)) _start(p),
             const SizedBox(height: 8),
           ]),
         ),
       );
 
   Widget _start(GuidedPart p) {
-    final several = widget.parts.where((p) => !p.unit.hidden).length > 1;
+    final several = widget.parts.where(_hasCoachPages).length > 1;
     return FutureBuilder<int>(
       future: widget.coached(p),
       builder: (context, snap) => Padding(

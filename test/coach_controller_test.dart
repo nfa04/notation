@@ -390,6 +390,14 @@ void main() {
     c.dispose();
   });
 
+  test('a short divider starts a group too', () async {
+    final c = coach([_sparse('a'), 'Part 2: Genetics', _sparse('b')], model: false);
+    await c.load();
+    await settle();
+    expect([c.groupOf(0), c.groupOf(1)], [[0], [1, 2]]);
+    c.dispose();
+  });
+
   test('the pages of a PDF are grouped, but not one with something added on it or one that is a picture', () async {
     final pages = [_sparse('a'), _sparse('b'), _sparse('drawn'), _sparse('c'), _sparse('d'), 'diagram'];
     final c = CoachController(

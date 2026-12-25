@@ -12,6 +12,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_file_service.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/l10n/language.dart';
 import 'package:notes/lock/note_lock_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/navigation_requests.dart';
@@ -395,24 +396,26 @@ void main() {
     await closeEditor(tester);
   });
 
-  testWidgets('sparse slides have one lesson and a chip for each, also on a narrow screen with large text', (tester) async {
+  for (final language in ['en', 'de']) {
+  testWidgets('sparse slides have one lesson and a chip for each, also on a narrow screen with large text ($language)', (tester) async {
+    AppLanguage.instance = AppLanguage.inMemory(language);
+    addTearDown(() => AppLanguage.instance = AppLanguage.inMemory());
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final shown = <int>[];
     final coach = CoachController(
-      CoachSource(pages: () async => ['Cells have a membrane around them', 'Cells have a nucleus inside them', 'Cells make their own proteins too'], model: () => (prompt, {cancel}) async => _reply),
+      CoachSource(pages: () async => ['All cells have a thin membrane around all of them', 'Most of the cells have a nucleus deep inside of them', 'Every one of the cells makes its own proteins too'], model: () => (prompt, {cancel}) async => _reply),
       CoachStore.memory('n1'),
     );
     addTearDown(coach.dispose);
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)), child: child!),
-      home: Scaffold(body: CoachPanel(coach: coach, onClose: () {}, onShowPage: shown.add, ask: () => null)),
+      home: Scaffold(body: CoachPanel(coach: coach, onClose: () {}, onShowPage: shown.add, ask: () => null, onBackToSession: () {})),
     ));
     await coach.load();
     await tester.pumpAndSettle();
-    expect(find.text('Slides 1-3'), findsOneWidget);
-    expect(find.text('Finish'), findsOneWidget);
+    expect(find.text(tr('Slides {from}-{to}', {'from': 1, 'to': 3})), findsOneWidget);
     expect(shown.last, 0);
     for (var p = 0; p < 3; p++) {
       expect(find.byKey(ValueKey('coach-page-$p')), findsOneWidget);
@@ -425,6 +428,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('coach-recap-0')), findsOneWidget);
     expect(find.text('1-3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('coach-session')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  }
 }

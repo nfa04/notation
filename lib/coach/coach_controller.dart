@@ -19,6 +19,13 @@ import 'slide_classifier.dart';
 /// Slides with fewer words than this are sparse; a group of them has at most [_groupPages] pages and [_groupWords] words.
 const _sparseWords = 40, _groupPages = 4, _groupWords = 150;
 
+/// A short heading that opens a part ("Part 2: Genetics").
+final _dividerHeading = RegExp(
+  r'^(?:part|chapter|section|module|unit|lecture|teil|kapitel|abschnitt|vorlesung|chapitre|partie|secci[oó]n)(?![\p{L}\p{N}])',
+  caseSensitive: false,
+  unicode: true,
+);
+
 typedef CoachModel = Future<String> Function(AiPrompt prompt, {AiCancel? cancel});
 
 /// A topic or section of the note that the coach can focus on or jump to.
@@ -218,7 +225,9 @@ class CoachController extends ChangeNotifier {
       // (a page with next to no words that is a picture may be a diagram: it stands alone)
       if (words < _sparseWords && !added && !(words < 8 && visuals)) _groupable.add(p);
       // (a divider starts a new group, also where the visuals of a PDF page keep it from being classified as one)
-      if (classifySlide(text, page: p, totalPages: texts.length).kind == SlideKind.divider) _dividers.add(p);
+      // (one of under 8 words is classified as thin before it is looked at as a divider)
+      final kind = classifySlide(text, page: p, totalPages: texts.length).kind;
+      if (kind == SlideKind.divider || kind == SlideKind.thin && _dividerHeading.hasMatch(text.trim())) _dividers.add(p);
     }
 
     _rebuildActivePages();
