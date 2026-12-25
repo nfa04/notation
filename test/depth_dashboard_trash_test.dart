@@ -185,7 +185,9 @@ void main() {
     });
     await tester.pumpWidget(MaterialApp(home: FolderView(repository: repo, onOpenNote: (_) {})));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('select-notes')));
+    await tester.tap(find.byKey(const ValueKey('folders-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('menu-select-notes')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aa one'));
     await tester.tap(find.text('Bb two'));

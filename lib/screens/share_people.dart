@@ -420,7 +420,7 @@ class _NativeShareSettingsState extends State<NativeShareSettings> {
     if (d.inMinutes < 1) return tr('just now');
     if (d.inHours < 1) return tr('{n} min ago', {'n': d.inMinutes});
     if (d.inDays < 1) return tr('{n} h ago', {'n': d.inHours});
-    return tr('{n} days ago', {'n': d.inDays});
+    return trCount(d.inDays, '{n} day ago', '{n} days ago');
   }
 }
 

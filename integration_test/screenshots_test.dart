@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -262,18 +263,36 @@ void main() {
 
     // the demo library: folders with notes, cards for the first note
     final folder = await repo.createFolder('Linear Algebra');
-    final lecture = await repo.createNote(title: 'Lecture 3: Eigenvalues', folderId: folder);
-    await repo.createNote(title: 'Lecture 2: Matrices', folderId: folder);
-    await repo.createNote(title: 'Reading list', folderId: folder);
+    Future<String> documentNote(String title, String folderId, String text) async {
+      final id = await repo.createNote(title: title, folderId: folderId);
+      final n = (await repo.loadNote(id))!;
+      n.documentText = text;
+      await repo.saveNote(n);
+      return id;
+    }
+
+    const texts = {
+      'Reading': ('Reading: overview', '# Reading this term\n\n- One chapter a week, notes on the same day\n- Write down one question for every chapter\n- Compare the notes with the lecture on Friday\n'),
+      'Thesis': ('Thesis: overview', '# Thesis plan\n\n**Question:** how do small errors grow in long calculations?\n\n1. Read the background\n2. Set up the experiments\n3. Write the methods chapter\n4. Discuss the results\n'),
+      'Physics II': ('Physics II: overview', '# Physics II\n\nWaves, light and the start of quantum physics.\n\n'
+          r'$$E = h f$$'
+          '\n\n- Interference and diffraction\n- The photoelectric effect\n- Matter waves\n'),
+      'Algorithms': ('Algorithms: overview', '# Algorithms\n\n- **Sorting:** merge sort, quicksort, heaps\n- **Graphs:** breadth first, depth first, shortest paths\n- **Design:** divide and conquer, greedy, dynamic programming\n'),
+    };
+    final lecture = await documentNote('Lecture 3: Eigenvalues', folder, '# Lecture 3: Eigenvalues\n\nA matrix turns and stretches vectors. Some keep their direction:\n\n'
+        r'$$A v = \lambda v$$'
+        '\n\nHere *v* is an **eigenvector** and λ its **eigenvalue**.\n');
+    await documentNote('Lecture 2: Matrices', folder, '# Lecture 2: Matrices\n\n- A matrix is a linear map written down in numbers\n- Multiplying matrices means doing one map after the other\n- The order matters: *AB* is not *BA* in general\n');
+    await documentNote('Reading list', folder, '# Reading list\n\n1. Vectors and spaces\n2. Linear maps\n3. Determinants\n4. Eigenvalues and eigenvectors\n');
     for (final name in ['Algorithms', 'Physics II', 'Thesis', 'Reading']) {
-      final f = await repo.createFolder(name);
-      await repo.createNote(title: '$name: overview', folderId: f);
+      final (title, text) = texts[name]!;
+      await documentNote(title, await repo.createFolder(name), text);
     }
     final db = await AppDatabase.open();
     final cards = CardRepository(db, settings: repo.settings);
     await cards.addAll(lecture, [
-      const Flashcard('What is an eigenvector?', 'A vector that a matrix only stretches: A v = lambda v.'),
-      const Flashcard('How do you find eigenvalues?', 'Solve det(A - lambda I) = 0.'),
+      const Flashcard('What is an eigenvector?', 'A vector that a matrix only stretches: Av = λv.'),
+      const Flashcard('How do you find eigenvalues?', 'Solve det(A − λI) = 0.'),
       Flashcard.cloze('The {{c1::determinant}} of a triangular matrix is the product of its {{c2::diagonal}}.', 1),
     ]);
 
@@ -304,7 +323,7 @@ void main() {
     pdfNote.pdfPageCount = 1;
     const k = basePageWidth / 595.28; // (page pixels per PDF point)
     pdfNote.highlights[0] = [
-      PdfHighlight(rect: Rect.fromLTRB(56 * k, 134 * k, 505 * k, 152 * k), color: const Color(0x66FFEB3B)),
+      PdfHighlight(rect: Rect.fromLTRB(56 * k, 134 * k, 511 * k, 152 * k), color: const Color(0x66FFEB3B)),
     ];
     await repo.saveNote(pdfNote);
 
@@ -375,6 +394,8 @@ void main() {
       await settle(t, 800);
       for (final ph in [false, true]) {
         phone = ph;
+        // (a phone picture is one of a phone: without the hints for a keyboard that a computer shows)
+        debugDefaultTargetPlatformOverride = ph ? TargetPlatform.android : null;
         if (phone) {
           t.view.physicalSize = const Size(1080, 2160);
           t.view.devicePixelRatio = 3.0;
@@ -497,6 +518,7 @@ void main() {
         await screen('settings');
       }
     }
+    debugDefaultTargetPlatformOverride = null;
     say('done: ${written.length} pictures: ${written.join(', ')}');
   }, timeout: const Timeout(Duration(minutes: 15)));
 }
