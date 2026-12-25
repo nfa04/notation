@@ -47,7 +47,7 @@ The app has to be running. *New token* lets out every agent that has the old one
 reads are free, **writes** are limited to 30 a minute for each agent, and **destructive** calls (everything that removes or overwrites whole content) are
 limited to 5 a minute and, unless you allow them, wait for you.
 
-Most tools are the ones of the assistant's *Agent* mode (`agentTools` in `lib/ai/note_agent.dart`): same arguments, same checks, with the note's id added.
+Most tools are the ones of the assistant beside a note (`agentTools` in `lib/ai/note_agent.dart`): same arguments, same checks, with the note's id added.
 A tool added there for a note shows up here by adding it to `McpNotes.tools` with `_viaAssistant` (for one about tasks, the calendar or reminders:
 `_viaLibrary`). A note that is open does it through its editor (`agentApi`); one that is not through `StoredNoteApi`, which has to know the call too,
 or the tool says it cannot be done there. The calendar, reminders and flashcards tools are left out where the app does not offer those.
