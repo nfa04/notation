@@ -1,0 +1,1 @@
+cd /content; for f in rec_*.log; do echo "== $f"; grep "REC\[\|REC_EXIT\|Error:" $f | grep -v "FLUTTERERROR Socket" | tail -${1:-8} | cut -c1-230; done; uptime; ls -la clips | awk '{print $5,$9}' | grep mp4
