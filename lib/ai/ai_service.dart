@@ -233,13 +233,33 @@ class AiService extends ChangeNotifier {
     return text;
   }
 
+  /// The most a service in the cloud is given at once in Balanced (enough for most notes to be read whole).
+  static const balancedChars = 120000;
+
+  /// The size the shares of Compact and of writing study material are taken of at most, however much the model takes.
+  static const _usualChars = 48000;
+
   /// How much text (characters) the chosen provider should be given at once.
   int get contextChars {
     final p = provider;
     final room = p is ContextSized ? (p as ContextSized).contextChars : 6000;
-    // (a model that takes little anyway is not cut further, except in Compact: the setting is for services that take far more than a question needs)
-    return _input == AiInputSize.compact ? (room * _input.share).round().clamp(1500, math.max(1500, room)) : math.max(math.min(room, 6000), (room * _input.share).round());
+    switch (_input) {
+      case AiInputSize.compact:
+        final usual = math.min(room, _usualChars);
+        return (usual * _input.share).round().clamp(1500, math.max(1500, usual));
+      case AiInputSize.full:
+        return room;
+      case AiInputSize.balanced:
+        // (a server on this computer, such as Ollama, often silently cuts what is too long: only a share of its size)
+        if (p is OffDevice && (p as OffDevice).sendsOffDevice) return math.min(room, balancedChars);
+        // (a model that takes little anyway is not cut further)
+        return math.min(math.max(math.min(room, 6000), (room * _input.share).round()), balancedChars);
+    }
   }
+
+  /// How much text one request that writes study material (cards, quiz questions) is given: not the whole of a large [contextChars],
+  /// as several calls write more and better than one enormous one.
+  int get writeChars => math.min(contextChars, (_usualChars * _input.share).round());
 
   /// How long an answer of the assistant may be (tokens): a service in the cloud writes a summary of a long note whole, a model on the
   /// device is slow and gets less room.
@@ -298,7 +318,7 @@ class AiService extends ChangeNotifier {
       );
 
   /// Flashcards: the model's answer to the request for [count] cards from [passages], for [parseFlashcards]. [passages] longer than one
-  /// call takes ([contextChars]) are read part by part, each part asked for its share of the cards, and the cards of the parts are
+  /// call takes ([writeChars]) are read part by part, each part asked for its share of the cards, and the cards of the parts are
   /// handed back one from each part in turn, so that the cards cover the whole text and not only its start.
   Future<String> flashcards(
     String passages,
@@ -308,7 +328,7 @@ class AiService extends ChangeNotifier {
     AiCancel? cancel,
   }) async {
     final p = _need();
-    final budget = contextChars;
+    final budget = writeChars;
     if (passages.length <= budget || budget < 600) {
       return completeWhole(p, flashcardPrompt(passages, count), maxTokens: 160 * count + 250, onPartial: onPartial, cancel: cancel);
     }
@@ -405,8 +425,8 @@ class AiService extends ChangeNotifier {
 /// How much of the user's text goes to the AI at once: a smaller share is faster, cheaper and stays under the limits of free services.
 enum AiInputSize {
   compact(0.25, 'Compact', 'Only what is needed: a short selection with a little around it, a few passages for the assistant.'),
-  balanced(0.5, 'Balanced', 'Enough for most questions (the default).'),
-  full(1, 'Full', 'As much as the model can take. Slower, and a free service may refuse it as too large.');
+  balanced(0.5, 'Balanced', 'Enough for most notes to be read whole (the default).'),
+  full(1, 'Full', 'As much as the model can take. Slower, costs more, and a free service may refuse it as too large.');
 
   const AiInputSize(this.share, this.label, this.help);
 

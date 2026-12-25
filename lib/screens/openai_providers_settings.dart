@@ -131,6 +131,8 @@ class _ServiceEditorState extends State<_ServiceEditor> {
   late final _model = TextEditingController(text: widget.profile?.config.model ?? '');
   late final _pause = TextEditingController(text: (widget.profile?.config.pauseSeconds ?? 0) == 0 ? '' : '${widget.profile!.config.pauseSeconds}');
   late final _key = TextEditingController(text: widget.profile == null ? '' : widget.provider.keyOf(widget.profile!.id));
+  late final _context = TextEditingController(text: (widget.profile?.config.contextTokens ?? 0) == 0 ? '' : '${widget.profile!.config.contextTokens}');
+  bool _contextTyped = false; // by hand in this dialog: then another name or address does not replace it
   bool _hidden = true;
   bool _testing = false;
   bool _confirmDelete = false;
@@ -139,7 +141,7 @@ class _ServiceEditorState extends State<_ServiceEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _url, _model, _pause, _parallel, _key]) {
+    for (final c in [_name, _url, _model, _pause, _parallel, _key, _context]) {
       c.dispose();
     }
     super.dispose();
@@ -152,13 +154,26 @@ class _ServiceEditorState extends State<_ServiceEditor> {
         model: _model.text.trim(),
         pauseSeconds: (int.tryParse(_pause.text.trim()) ?? 0).clamp(0, OpenAiConfig.maxPauseSeconds),
         parallel: (int.tryParse(_parallel.text.trim()) ?? 1).clamp(1, OpenAiConfig.maxParallel),
+        contextTokens: (int.tryParse(_context.text.trim()) ?? 0).clamp(0, OpenAiConfig.maxContextTokens),
       );
+
+  /// The size field follows the model and the address: what was saved for this pair, else what a model list said of it, else empty.
+  /// A size typed here stays, unless a model is [picked] whose size is known.
+  void _followModel({bool picked = false}) {
+    final saved = widget.profile?.config;
+    final url = _url.text.trim(), model = _model.text.trim();
+    final size = saved != null && saved.contextTokens > 0 && url == saved.baseUrl && model == saved.model ? saved.contextTokens : widget.provider.contextTokensOf(url, model);
+    if (_contextTyped && !(picked && size > 0)) return;
+    _contextTyped = false;
+    _context.text = size > 0 ? '$size' : '';
+  }
 
   void _preset(String name, String url) {
     final known = _presets.any((p) => p.$1 == _name.text.trim());
     setState(() {
       _url.text = url;
       if (_name.text.trim().isEmpty || known) _name.text = name;
+      _followModel();
       _result = null;
     });
   }
@@ -168,7 +183,12 @@ class _ServiceEditorState extends State<_ServiceEditor> {
       context: context,
       builder: (_) => _ModelPicker(load: () => widget.provider.listModelsAt(_url.text, _key.text), current: _model.text.trim()),
     );
-    if (picked != null) setState(() => _model.text = picked);
+    if (picked == null || !mounted) return;
+    setState(() {
+      final other = picked != _model.text.trim();
+      _model.text = picked;
+      _followModel(picked: other);
+    });
   }
 
   Future<void> _test() async {
@@ -241,7 +261,10 @@ class _ServiceEditorState extends State<_ServiceEditor> {
           TextField(
             key: const ValueKey('openai-url'),
             controller: _url,
-            onChanged: (_) => setState(() => _result = null),
+            onChanged: (_) => setState(() {
+              _result = null;
+              _followModel();
+            }),
             keyboardType: TextInputType.url,
             autocorrect: false,
             decoration: InputDecoration(
@@ -275,7 +298,10 @@ class _ServiceEditorState extends State<_ServiceEditor> {
           TextField(
             key: const ValueKey('openai-model'),
             controller: _model,
-            onChanged: (_) => setState(() => _result = null),
+            onChanged: (_) => setState(() {
+              _result = null;
+              _followModel();
+            }),
             autocorrect: false,
             decoration: InputDecoration(
               labelText: tr('Model'),
@@ -290,8 +316,8 @@ class _ServiceEditorState extends State<_ServiceEditor> {
               ),
             ),
           ),
-          // (a setting few need: shown with "Show advanced settings" on, or when a pause was set)
-          if (widget.advanced || (widget.profile?.config.pauseSeconds ?? 0) != 0 || (widget.profile?.config.parallel ?? 1) > 1)
+          // (settings few need: shown with "Show advanced settings" on, or when one of them was set)
+          if (widget.advanced || (widget.profile?.config.pauseSeconds ?? 0) != 0 || (widget.profile?.config.parallel ?? 1) > 1 || (widget.profile?.config.contextTokens ?? 0) != 0)
             AdvancedSection(label: 'Advanced', children: [
               const SizedBox(height: 8),
               TextField(
@@ -315,6 +341,20 @@ class _ServiceEditorState extends State<_ServiceEditor> {
                 decoration: InputDecoration(
                   labelText: tr('Requests at the same time'),
                   helperText: tr('Empty: one after the other. Long jobs (the facts of many notes, topic names, quizzes, study material) send this many requests at once and finish much sooner. Services such as OpenAI or OpenRouter take 4 to 8; a server of your own may only have the memory for one.'),
+                  helperMaxLines: 5,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('openai-context'),
+                controller: _context,
+                onChanged: (_) => _contextTyped = true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: tr('Context size (tokens)'),
+                  helperText: tr('Empty: the app takes a careful size. It is filled in when the model list of the service says it. A server of your own (Ollama) only reads as much as it is set up for.'),
                   helperMaxLines: 5,
                   border: const OutlineInputBorder(),
                 ),

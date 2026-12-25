@@ -96,4 +96,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('openai-pause')), findsOneWidget);
   });
+
+  testWidgets('the context size is filled by the model picker, follows the model and is saved', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final p = OpenAiProvider(
+      secret: _Secret(),
+      transport: (_, _, _, _) => const Stream.empty(),
+      get: (_, _) async => '{"data": [{"id": "big/model", "context_length": 131072}, {"id": "silent/model"}]}',
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: OpenAiProvidersSection(provider: p)))));
+    String size() => tester.widget<TextField>(find.byKey(const ValueKey('openai-context'))).controller!.text;
+    Future<void> pick(String model) async {
+      await tester.tap(find.byKey(const ValueKey('openai-choose-model')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, model));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const ValueKey('openai-add-service')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('openai-preset-OpenRouter')));
+    await tester.pump();
+    await pick('big/model');
+    expect(size(), '131072');
+    await pick('silent/model');
+    expect(size(), '', reason: 'filled in for the other model');
+    await pick('big/model');
+    await tester.tap(find.byKey(const ValueKey('openai-save')));
+    await tester.pumpAndSettle();
+    expect(p.config.contextTokens, 131072);
+
+    await tester.tap(find.byKey(ValueKey('openai-edit-${p.activeProfile.id}')));
+    await tester.pumpAndSettle();
+    expect(size(), '131072');
+    await tester.enterText(find.byKey(const ValueKey('openai-model')), 'typed/model');
+    await tester.pump();
+    expect(size(), '');
+    await tester.ensureVisible(find.byKey(const ValueKey('openai-context')));
+    await tester.enterText(find.byKey(const ValueKey('openai-context')), '16000');
+    await tester.tap(find.byKey(const ValueKey('openai-save')));
+    await tester.pumpAndSettle();
+    expect((p.config.model, p.config.contextTokens), ('typed/model', 16000));
+  });
 }
