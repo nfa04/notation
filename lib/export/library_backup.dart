@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -391,23 +391,17 @@ class LibraryBackup {
         }
       } else {
         try {
-          // the note file is written to a file of its own first (its PDFs and pictures are read one at a time) and copied into the backup
-          // in pieces: a big note is never whole in memory. (It is a zip already: deflating it again costs time and gains nothing.)
-          final temp = File('$path.note.part');
-          try {
-            final row = await _withRow(id, locked: false, read: () => _files.exportTo(id, temp.path));
-            if (row == null) {
-              warnings.add('${r['title']}: the note could not be read, it was left out');
-            } else {
-              r = row;
-              await zip.addFile(entry, temp);
-              onEntryWritten?.call(entry, await temp.length());
-              written = true;
-            }
-          } finally {
-            try {
-              if (await temp.exists()) await temp.delete();
-            } catch (_) {}
+          // the note file goes straight into the backup (its PDFs and pictures are read one at a time): a big note is never whole in
+          // memory, and nothing of it is written to a file of its own, where it would lie in plain beside a sealed backup
+          Future<void> Function(ZipSink)? write;
+          final row = await _withRow(id, locked: false, read: () async => (write = await _files.prepareExport(id)) != null);
+          if (row == null) {
+            warnings.add('${r['title']}: the note could not be read, it was left out');
+          } else {
+            r = row;
+            final size = await zip.addStreamed(entry, write!);
+            onEntryWritten?.call(entry, size);
+            written = true;
           }
         } catch (e) {
           warnings.add('${r['title']}: $e');
@@ -574,7 +568,7 @@ class LibraryBackup {
     }
     File zipFile = source;
     File? temp;
-    InputFileStream? input;
+    InputStream? input;
     try {
       if (BackupSeal.isSealed(start)) {
         if (passphrase == null || passphrase.isEmpty) throw const BackupException(BackupProblem.needsPassphrase, 'This backup is sealed: it needs its passphrase.');
@@ -582,7 +576,8 @@ class LibraryBackup {
         await BackupSeal.open(source, temp, passphrase);
         zipFile = temp;
       }
-      input = InputFileStream(zipFile.path);
+      // (in a browser the files are in memory, and the archive package cannot open them as streams)
+      input = kIsWeb ? InputMemoryStream(await zipFile.readAsBytes()) : InputFileStream(zipFile.path);
       final Archive archive;
       try {
         archive = ZipDecoder().decodeStream(input);

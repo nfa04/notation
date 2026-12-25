@@ -109,16 +109,27 @@ class NoteFileService {
   /// files one at a time as they are written: they are never all in memory. The entries are the same ones [exportBytes] packs (the bytes
   /// of the archive differ only in the packer's own details). Returns false if there is no such note (or it is locked and not open).
   Future<bool> exportToSink(String noteId, ZipSink sink, {bool locked = false}) async {
+    final write = await prepareExport(noteId, locked: locked);
+    if (write == null) return false;
+    await write(sink);
+    return true;
+  }
+
+  /// [exportToSink] in two steps: what the database has of the note is read now, and what is returned writes the note file, reading its
+  /// PDFs and pictures as it goes. (Between the two a caller can make sure the note was not written in while it was read, before anything
+  /// has gone out.) Null if there is no such note (or it is locked and not open).
+  Future<Future<void> Function(ZipSink sink)?> prepareExport(String noteId, {bool locked = false}) async {
     final lazy = Map<Uint8List, String>.identity();
     final entries = await _entriesOf(noteId, locked: locked, lazy: lazy);
-    if (entries == null) return false;
-    final zip = StreamingZipWriter(sink);
-    for (final (name, bytes, compress) in entries) {
-      final path = lazy[bytes];
-      await zip.add(name, path == null ? bytes : await File(path).readAsBytes(), deflate: compress);
-    }
-    await zip.finish();
-    return true;
+    if (entries == null) return null;
+    return (sink) async {
+      final zip = StreamingZipWriter(sink);
+      for (final (name, bytes, compress) in entries) {
+        final path = lazy[bytes];
+        await zip.add(name, path == null ? bytes : await File(path).readAsBytes(), deflate: compress);
+      }
+      await zip.finish();
+    };
   }
 
   Future<List<NoteFileEntry>?> _entriesOf(String noteId, {bool locked = false, Map<Uint8List, String>? lazy, bool recordings = true, Map<String, Object?> study = const {}, bool leaveOutOld = false}) async {

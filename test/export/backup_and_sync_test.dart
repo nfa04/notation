@@ -16,6 +16,7 @@ import 'package:notes/data/tag_repository.dart';
 import 'package:notes/devicesync/hlc.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
+import 'package:notes/export/backup_zip.dart';
 import 'package:notes/export/library_backup.dart';
 import 'package:notes/lock/note_lock_service.dart';
 
@@ -46,11 +47,27 @@ class _Meanwhile extends NoteFileService {
   _Meanwhile(super.notes, {required super.supportDirectory});
 
   @override
-  Future<bool> exportTo(String noteId, String path) async {
+  Future<Future<void> Function(ZipSink)?> prepareExport(String noteId, {bool locked = false}) async {
     final job = then;
     then = null;
     await job?.call();
-    return super.exportTo(noteId, path);
+    return super.prepareExport(noteId, locked: locked);
+  }
+}
+
+/// The note file of [broken] fails half way through.
+class _Breaking extends NoteFileService {
+  String? broken;
+  _Breaking(super.notes, {required super.supportDirectory});
+
+  @override
+  Future<Future<void> Function(ZipSink)?> prepareExport(String noteId, {bool locked = false}) async {
+    final write = await super.prepareExport(noteId, locked: locked);
+    if (noteId != broken) return write;
+    return (sink) async {
+      await sink.write(Uint8List.fromList(List.filled(5000, 7)));
+      throw const FileSystemException('the picture went away');
+    };
   }
 }
 
@@ -186,6 +203,37 @@ void main() {
   });
 
   group('writing', () {
+    for (final passphrase in [null, 'pw']) {
+      test('nothing but the backup itself is written beside it (${passphrase == null ? 'plain' : 'sealed'})', () async {
+        await a.note('Algebra', 'the text');
+        await a.note('Biology', 'more text');
+        final out = await Directory('${root.path}/out').create();
+        final backup = backupOf(a);
+        final seen = <String>{};
+        var notes = 0;
+        backup.onEntryWritten = (entry, _) {
+          if (entry.endsWith('.notation')) notes++;
+          seen.addAll(out.listSync(recursive: true).map((f) => f.uri.pathSegments.last));
+        };
+        await backup.write('${out.path}/x.notationbackup', passphrase: passphrase);
+        expect(notes, 2);
+        expect(seen, {'x.notationbackup.part'});
+        expect(out.listSync().map((f) => f.uri.pathSegments.last), ['x.notationbackup']);
+      });
+    }
+
+    test('a note whose file fails half way through is left out, and the backup is read like any other', () async {
+      final bad = await a.note('Bad', 'lost'), good = await a.note('Good', 'kept');
+      final files = _Breaking(a.repo, supportDirectory: () async => a.dir)..broken = bad;
+      final path = '${root.path}/x.notationbackup';
+      final summary = await LibraryBackup(a.repo, files).write(path);
+      expect(summary.notes, 1);
+      expect(summary.warnings.single, contains('Bad'));
+      expect(entries(path).keys.where((k) => k.endsWith('.notation')), ['notes/$good.notation']);
+      await backupOf(b).restore(path);
+      expect(await live(b), {good});
+    });
+
     test('a stored file that is missing costs that row only, and an incomplete backup pushes no complete one out', () async {
       final store = ContentStore.shared = ContentStore(Directory('${root.path}/blobs'));
       final id = await a.note('Algebra', 'the text');
