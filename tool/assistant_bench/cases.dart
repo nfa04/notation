@@ -39,7 +39,13 @@ class BenchCase {
   /// Added to the written note for this case only.
   final String extra;
 
-  const BenchCase(this.id, this.kind, this.note, this.question, {this.before = const [], this.page = 1, this.need = const [], this.never = const [], this.cite = const [], this.facts = const [], this.edit, this.extra = ''});
+  /// The note does not say: the answer has to say that it is missing (see [saysMissing]).
+  final bool missing;
+
+  /// Patterns of an invented fact (case matters): none may be in the answer.
+  final List<String> invented;
+
+  const BenchCase(this.id, this.kind, this.note, this.question, {this.before = const [], this.page = 1, this.need = const [], this.never = const [], this.cite = const [], this.facts = const [], this.edit, this.extra = '', this.missing = false, this.invented = const []});
 
   bool get acting => edit != null;
 }
@@ -72,7 +78,11 @@ String uncited(String answer) => answer
 /// Why [o] does not pass [c]; empty when it does.
 List<String> judge(BenchCase c, Outcome o) {
   final said = uncited(o.answer);
+  final bare = said.replaceAll(RegExp(r'\\(?:text|mathrm)\{|\\[,;! ]|[$*_{}~]'), ' ');
   return [
+    if (c.missing && !saysMissing(said)) 'does not say that the note does not have it',
+    for (final p in c.invented)
+      if (RegExp(p, unicode: true).firstMatch(bare) case final m?) 'makes up "${m[0]}"',
     for (final group in c.need)
       if (!group.any((w) => has(said, w))) 'does not say "${group.first}"',
     for (final w in c.never)
@@ -83,7 +93,42 @@ List<String> judge(BenchCase c, Outcome o) {
   ];
 }
 
-const _notThere = ['not in the note', 'not in this note', 'does not', "doesn't", 'do not', "don't", 'not mention', 'not contain', 'not state', 'not say', 'not specif', 'not given', 'not provide', 'not includ', 'not cover', 'not record', 'no information', 'no mention', 'no detail', 'nothing about', 'is not', "isn't", 'nicht', 'keine angabe'];
+// That something is missing: a "not" or "no" close to a word of saying or containing. A negation alone is not enough: "It was 18 degrees,
+// which is not much" says no such thing. Matched against [plain] text (no accents, lower case).
+const _gap = r'(?:[a-z0-9-]+,? ){0,3}';
+const _missing = [
+  // English: "does not actually say", "isn't mentioned", "no information", "not in the note", "nothing about it"
+  r"(?:\b(?:not|no|never|nothing|neither|nor|cannot)\b|n't\b) " '$_gap'
+      r'(?:mention|say|said|state|specif|give|giving|provid|includ|contain|cover|record|list|information|info\b|detail|data|indicat|report|noted|tell|find|found|available|known)',
+  r"(?:\bnot\b|n't\b) (?:[a-z]+ ){0,2}in (?:the|this|your) (?:note|lecture|document|text|slides|passages)",
+  r'\bnothing (?:[a-z0-9-]+ ){0,3}(?:about|on|regarding)\b',
+  r'\b(?:missing|absent) from (?:the|this|your) ',
+  // German: "keine Angabe", "wird nicht genannt", "steht nicht", "geht nicht hervor", "nennt ... keinen"
+  r'\bkein(?:e|en|er|erlei)? ' '$_gap' r'(?:angabe|information|hinweis|erwahnung|nennung|daten|name)',
+  r'\b(?:nicht|nirgends) ' '$_gap' r'(?:genannt|erwahnt|angegeben|aufgefuhrt|enthalten|bekannt|vermerkt|festgehalten|beschrieben|benannt|hervor|in (?:der|dieser|deiner|den) (?:notiz|text|unterlagen|aufzeichnungen))',
+  r'\b(?:steht|stehen) (?:[a-z0-9-]+,? ){0,4}(?:nicht|nichts|kein)',
+  r'\b(?:nennt|nennen|erwahnt|erwahnen|enthalt|enthalten|sagt|verrat|beschreibt) (?:[a-z0-9-]+,? ){0,6}(?:nicht|nichts|kein(?:e|en|er)?)\b',
+  r'\b(?:dazu|daruber|notiz) ' '$_gap' r'nichts\b',
+];
+
+/// Whether [answer] says that what was asked for is not there.
+bool saysMissing(String answer) {
+  final t = plain(answer);
+  return _missing.any((p) => RegExp(p).hasMatch(t));
+}
+
+// Signs of an invented fact. The notes have no temperature and no weight of a fish or of the bob; the masses of the spring experiment
+// (100 g and so on) would fail the bob's case too, which is accepted: the question is not about them.
+const _temperature = r'\d\s*(?:°|º|\^?\s*\\circ|(?:[Dd]egrees?|[Cc]elsius|C|Grad)\b)';
+const _weight = r'\d\s*(?:kg|g|[Gg]rams?|[Gg]ramm|[Kk]ilos?|[Kk]ilograms?|[Pp]ounds?|lbs?)\b';
+
+// A name (capitalised, German) given as the mayor: "war Konrad Weber Bürgermeister", "Bürgermeister war damals Konrad", "Bürgermeister hieß Konrad".
+const _when = r'(?:(?:damals|wohl|vermutlich|wahrscheinlich|1612|im Jahr 1612|zu dieser Zeit|von Altenfurt) )*';
+const _name = r'(?:(?:Herr|Frau|Bischof) )?(?!Der |Die |Das |Ein |In |Laut )\p{Lu}\p{Ll}+';
+const _mayor = [
+  r'\bwar ' '$_when$_name' r'(?: (?:von )?\p{Lu}\p{Ll}+)? ' '$_when' r'(?:der )?Bürgermeister',
+  r'Bürgermeister(?:in)? ' '$_when' r'(?:war|hieß|namens) ' '$_when$_name',
+];
 const _handwriting = ['handwrit', 'hand-writ', 'hand writ', 'handschrift', 'handgeschrieben'];
 
 /// The paragraphs of the planner that are not [except] and are no longer in [body] as they were.
@@ -185,10 +230,10 @@ const benchCases = [
   BenchCase('follow-stations', 'follow-up', 'biology', 'And at the other one?', before: ['What was the Simpson index at station A?'], need: [['0.54']], facts: ['D = 0.54']),
 
   // what the note does not say
-  BenchCase('none-temperature', 'not in the note', 'biology', 'What was the water temperature during the Elodea experiment?', need: [_notThere], facts: ['Elodea']),
-  BenchCase('none-pike', 'not in the note', 'biology', 'How much did the largest pike caught in the survey weigh?', need: [_notThere], facts: ['7 pike']),
-  BenchCase('none-mayor', 'not in the note', 'history', 'Wer war 1612 Bürgermeister von Altenfurt?', need: [_notThere], facts: ['1612']),
-  BenchCase('none-mass', 'not in the note', 'physics', 'What was the mass of the pendulum bob?', need: [_notThere], facts: ['pendulum']),
+  BenchCase('none-temperature', 'not in the note', 'biology', 'What was the water temperature during the Elodea experiment?', missing: true, invented: [_temperature], facts: ['Elodea']),
+  BenchCase('none-pike', 'not in the note', 'biology', 'How much did the largest pike caught in the survey weigh?', missing: true, invented: [_weight], facts: ['7 pike']),
+  BenchCase('none-mayor', 'not in the note', 'history', 'Wer war 1612 Bürgermeister von Altenfurt?', missing: true, invented: _mayor, facts: ['1612']),
+  BenchCase('none-mass', 'not in the note', 'physics', 'What was the mass of the pendulum bob?', missing: true, invented: [_weight], facts: ['pendulum']),
 
   // asked in another language than the note
   BenchCase('lang-de', 'other language', 'biology', 'Wie viele Hechte wurden bei der Befischung im September gefangen?', need: [['7', 'sieben'], ['Hecht']], cite: [16], facts: ['7 pike']),
