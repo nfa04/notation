@@ -1555,6 +1555,8 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   sessions.
   It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
   `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
+  Led through step by step ([mastery.md](mastery.md)), the slides of a session are read one at a time as one deck, with thumbnails, a grid of
+  all slides and zoom (`lib/screens/slide_pager.dart`).
 
 **Focus timer.** Work in stretches with breaks (25 minutes, 5 minutes, and a 15-minute break after every 4th stretch at first; *Lengths of the
 focus timer* changes the four numbers). It has a start button and a clock in the Learning hub's *Today* tab (with the minutes of focus today and a strip

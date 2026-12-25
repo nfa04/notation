@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
@@ -212,6 +213,62 @@ void main() {
     expect(planner.running?.key, session.key);
     await open(tester);
     expect(stepName(tester), endsWith('Slides'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  String counter(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('slide-counter'), matching: find.byType(Text), matchRoot: true).first).data!;
+
+  testWidgets('forward past the last slide goes to the next step, and Back comes to the slide that was left', (tester) async {
+    await setUpSession(tester, pages: true);
+    await open(tester);
+    await until(tester, () => has('slide-counter'));
+    final total = int.parse(counter(tester).split('/ ').last);
+    for (var i = 1; i < total; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    expect(counter(tester), '$total / $total');
+    expect(stepName(tester), endsWith('Slides'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await until(tester, () => stepName(tester).endsWith('Overview'));
+    await tester.pumpAndSettle();
+    expect(planner.running?.gone, contains('slides'), reason: 'as with Next');
+
+    await press(tester, 'guided-back');
+    await until(tester, () => has('slide-counter'));
+    expect(counter(tester), '$total / $total');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the parts are one deck, and the buttons are those of the part in view', (tester) async {
+    await setUpSession(tester);
+    final units = (await tester.runAsync(() => planner.unitsOf(noteId)))!;
+    await tester.pumpWidget(MaterialApp(
+      home: GuidedSession(
+        title: 'Deck',
+        run: MemoryGuidedRun(clock: () => now),
+        planner: planner,
+        parts: [GuidedPart(units[0]), GuidedPart(units[1])],
+        material: (_) => null,
+        quizKey: (u, from, to) => 'deck:${u.id}',
+        onOpenNote: (id, page) => opened.add((id, page)),
+        onFinish: () {},
+        clock: () => now,
+      ),
+    ));
+    await tester.pump();
+    await until(tester, () => has('slide-counter'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), '1 / 2');
+    expect(key('guided-open-${units[0].id}'), findsOneWidget);
+    await tester.tap(key('slide-next'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), '2 / 2');
+    expect(key('guided-open-${units[0].id}'), findsNothing);
+    await tester.tap(key('guided-open-${units[1].id}'));
+    await tester.pumpAndSettle();
+    expect(opened.single.$1, noteId);
     await tester.pumpWidget(const SizedBox());
   });
 
