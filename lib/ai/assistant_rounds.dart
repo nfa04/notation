@@ -579,8 +579,8 @@ extension _Rounds on AssistantChat {
     // the person's own message asked for a change: what the note's undo takes back, cards and a new note are made at once
     if (turn.directly) return !(turn.openNote ? agentFreeInNote : agentFreeAnywhere).contains(tool.name) && !_covered(permission);
     // the model's own idea to edit (a page it read may have put it there): everything that changes is asked about, whatever was
-    // allowed for the chat before; what is allowed from a card of this turn counts
-    if (!tool.onlyReads) return !(granted.contains(permission) || _thisTurn.contains(permission));
+    // allowed for the chat before or came with it ([granted]); only what is allowed from a card of this turn counts
+    if (!tool.onlyReads) return !_thisTurn.contains(permission);
     return !_covered(permission);
   }
 

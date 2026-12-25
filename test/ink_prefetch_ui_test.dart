@@ -108,8 +108,8 @@ void main() {
     expect(math.calls, hasLength(1), reason: 'the text had a sign of maths in it');
 
     await selectWriting(tester);
+    await revealSelectionTool(tester, 'convert-to-math'); // (over a formula the helpers come first, and converting is under More)
     expect(find.byKey(const ValueKey('ink-ready-math-true')), findsOneWidget);
-    await revealSelectionTool(tester, 'convert-to-math');
     await tester.tap(find.byKey(const ValueKey('convert-to-math')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

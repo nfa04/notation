@@ -505,10 +505,12 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'What does entropy do?');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
-    for (var i = 0; i < 40 && find.byKey(const ValueKey('assistant-answer-1')).evaluate().isEmpty; i++) {
+    // (the answer has its place before it is written: whether the assistant may edit is read from the settings first)
+    for (var i = 0; i < 40 && (i == 0 || find.byKey(const ValueKey('assistant-stop')).evaluate().isNotEmpty); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
     }
+    expect(find.byKey(const ValueKey('assistant-stop')), findsNothing, reason: 'the answer is there');
     await tester.pumpAndSettle();
     expect(find.textContaining('Entropy never decreases'), findsWidgets); // (its citation is the small number of its source)
     expect(find.textContaining('(p. 1)'), findsNothing);
@@ -586,10 +588,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'What does entropy do?');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
-    for (var i = 0; i < 40 && find.byKey(const ValueKey('assistant-answer-1')).evaluate().isEmpty; i++) {
+    // (the answer has its place before it is written: whether the assistant may edit is read from the settings first)
+    for (var i = 0; i < 40 && (i == 0 || find.byKey(const ValueKey('assistant-stop')).evaluate().isNotEmpty); i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pump();
     }
+    expect(find.byKey(const ValueKey('assistant-stop')), findsNothing, reason: 'the answer is there');
     await tester.pumpAndSettle();
     // page 1 holds the text box and the handwriting: the first statement rests on the box, the second on handwriting read by the app
     expect(provider.prompts.single.user, contains('✎ Heat flows from hot to cold.'));

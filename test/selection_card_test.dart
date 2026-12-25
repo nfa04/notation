@@ -6,6 +6,7 @@ import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/own_actions.dart';
 import 'package:notes/ai/selection_reading.dart';
 import 'package:notes/ai/text_provider.dart';
@@ -208,7 +209,7 @@ void main() {
     });
 
     test('what was said is taken into the chat, not while it is busy', () {
-      final chat = AssistantChat(ai: AiService(providers: [FakeModel()]));
+      final chat = AssistantChat(ai: AiService(providers: [FakeModel()]), index: () async => DocumentIndex([]));
       addTearDown(chat.dispose);
       expect(chat.adopt(question: 'Explain', answer: 'So.', quote: _text('words'), drew: {'n'}), isTrue);
       expect([for (final m in chat.messages) (m.fromUser, m.text)], [(true, 'Explain'), (false, 'So.')]);
