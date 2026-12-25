@@ -146,8 +146,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SelectionPill), findsOneWidget);
         _onScreen(tester, [if (width < 600) 'selection-sheet-open' else ...['selection-ask', 'duplicate-selection', 'selection-more'], 'delete-selection'], size);
-        // the tools stand above what is selected, not over it
-        expect(tester.getRect(find.byType(SelectionPill)).bottom, lessThanOrEqualTo(at(0, 300).dy));
+        // the tools stand above what is selected, not over it (a row of full-size buttons reaches 8 into its margin)
+        expect(tester.getRect(find.byType(SelectionPill)).bottom, lessThanOrEqualTo(at(0, 300).dy + 8));
         expect(tester.takeException(), isNull);
         await closeEditor(tester);
       });

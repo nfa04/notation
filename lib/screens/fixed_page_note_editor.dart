@@ -3152,9 +3152,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 key: _areaKey,
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
-                  ..._toolsOverSurface(),
                   if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
+                  // (over the zoom buttons: near the top of the page they would lie on the tools of what is selected)
+                  ..._toolsOverSurface(),
                   if (!_infinite && !_textView)
                   PositionedDirectional(
                     end: 0,
