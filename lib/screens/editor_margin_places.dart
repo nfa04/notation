@@ -77,6 +77,7 @@ extension _EditorMarginPlaces on _FixedPageNoteEditorState {
 
   /// The lines of the document were laid out: the margin is drawn again when a block it has a mark at has moved.
   void _documentLaidOut() {
+    if (!_agentChanges.isEmpty) _agentLaidOut.value++; // (the marks under what the assistant changed follow the lines)
     final anchored = [for (final m in _margin.marks) ?m.docBlock];
     if (anchored.isEmpty) return;
     final now = Object.hashAll([for (final b in anchored) switch (_docOffsetOf(b)) { final at? => _docPlaceAt(at), null => null }]);

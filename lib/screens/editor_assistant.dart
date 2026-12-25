@@ -75,8 +75,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       saveChat: (json) => repo.locks.hidden.saveChat('$_chatSetting$id', _lockMode != LockMode.none ? null : json),
       seal: repo.locks.hidden.seal('$_chatSetting$id'),
       agent: NoteAgent(api: _EditorAgentApi(this), more: widget.extensions == null ? null : () => extensionAgentTools(widget.extensions!), selected: () => _currentSelectedText, copies: () => [for (final c in _agentTexts()) scratchCopy(c)],
-        beforeChange: (what) => _keepVersion(VersionReason.assistantBefore, what),
-        afterChange: (what) => _keepVersion(VersionReason.assistant, what),
+        beforeChange: (what) async {
+          await _keepVersion(VersionReason.assistantBefore, what);
+          _beginAgentStep();
+        },
+        afterChange: (what) {
+          _endAgentStep(what); // (what it changed is marked on the page, to keep or take back)
+          return _keepVersion(VersionReason.assistant, what);
+        },
       ),
       // (the choice between answering and acting is kept: it is easy to be in the one you did not mean in a note you just opened)
       acting: _agentMode,
@@ -712,6 +718,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     if (at == null && e._isBlank) return e._pageCount;
     final index = at == null ? e._pageCount : at - 1;
     if (e._isBlank && e._isDocumentPage(index)) throw ExtensionError('Page 1 holds the written document: add the page after it.');
+    e._agentPages = true;
     await e._insertPage(index);
     e._scheduleSave();
     return index + 1;
@@ -723,6 +730,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     _shapable(page);
     if (e._isDocumentPage(page - 1)) throw ExtensionError('Page $page holds the written document: it cannot be deleted. Take the text out instead.');
     if (!e._isBlank && e._pageCount < 2) throw ExtensionError('A PDF cannot have no pages.');
+    e._agentPages = true;
     await e._deletePage(page - 1);
     e._scheduleSave();
   }
@@ -734,6 +742,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     _shapable(to);
     // (in a note from a PDF the written document goes with its page)
     if (e._isBlank && (e._isDocumentPage(page - 1) || e._isDocumentPage(to - 1))) throw ExtensionError('Page 1 holds the written document: it stays where it is.');
+    e._agentPages = true;
     await e._movePageTo(page - 1, to - 1);
     e._scheduleSave();
   }
