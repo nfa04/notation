@@ -300,7 +300,7 @@ bool? tutorAppVerdict(String given, String expected) {
   final x = given.replaceAll(r'$', '').replaceAll('−', '-').trim(), y = expected.replaceAll(r'$', '').replaceAll('−', '-').trim();
   if (!_onlyMaths(x) || !_onlyMaths(y)) return null;
   return switch (checkLines(['$y = $x']).single.verdict) {
-    Verdict.right || Verdict.rounded => true,
+    Verdict.right => true, // (rounded is left to the model: how close is close enough depends on the question)
     Verdict.wrong => false,
     _ => null,
   };
