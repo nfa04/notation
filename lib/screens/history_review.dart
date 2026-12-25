@@ -100,7 +100,7 @@ String _itemTitle(_ReviewItem item) {
 
 /// A copy of [note] with [ops] applied, with the files its pages need. The note itself is not touched.
 @visibleForTesting
-Future<ParsedNoteFile> previewOf(NoteData note, List<CollabOp> ops) async {
+Future<ParsedNoteFile> previewOf(NoteData note, List<CollabOp> ops, [PdfPagesChange? pages]) async {
   Future<Uint8List?> read(String? path) async {
     if (path == null) return null;
     try {
@@ -135,7 +135,16 @@ Future<ParsedNoteFile> previewOf(NoteData note, List<CollabOp> ops) async {
         },
         onNoteField: (f, d) => Replica.applyNoteField(copy.note, f, d));
   }
-  return ParsedNoteFile(copy.note, pdf: pdf, morePdfs: more, images: images);
+  if (pages == null) return ParsedNoteFile(copy.note, pdf: pdf, morePdfs: more, images: images);
+  // (the pages as they would be: the files are only looked at, so they have no places of their own)
+  final files = [for (final (i, f) in pages.files.indexed) NotePdf(name: f.name, path: 'preview-$i', sha256: f.sha256, pages: f.pages)];
+  copy.note
+    ..pdfName = files.first.name
+    ..pdfPath = files.first.path
+    ..pdfSha256 = files.first.sha256
+    ..pdfPageCount = pages.layout.length
+    ..pdfs = pages.isSingle ? null : NotePdfs(files, pages.layout);
+  return ParsedNoteFile(copy.note, pdf: pages.files.first.bytes, morePdfs: [for (final f in pages.files.skip(1)) f.bytes], images: images);
 }
 
 /// What a merge, cherry-pick or revert would do, to look at and choose from before it is done. Comes back with what was chosen
@@ -154,12 +163,15 @@ class _ReviewPage extends StatefulWidget {
 class _ReviewPageState extends State<_ReviewPage> {
   NoteData? _current;
   List<_ReviewItem> _items = const [];
+
+  /// What the version does to the pages of the PDF, taken or left as one; null: nothing.
+  PageMergeResult? _pageMerge;
   final Set<String> _left = {};
   final Map<String, MergeSide> _choices = {};
   ParsedNoteFile? _preview;
   Future<ParsedNoteFile>? _before;
   MergeResult? _result;
-  VersionDiff? _diff;
+  VersionDiff? _diff, _diffBefore;
   bool _after = true;
   int _turn = 0;
   Object? _error;
@@ -173,7 +185,9 @@ class _ReviewPageState extends State<_ReviewPage> {
   Future<void> _load() async {
     try {
       _current = await widget.current();
-      _items = _itemsOf(widget.prepared.run(_current!).changes);
+      final all = widget.prepared.run(_current!);
+      _items = _itemsOf(all.changes);
+      _pageMerge = all.pages;
       await _update();
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -181,7 +195,7 @@ class _ReviewPageState extends State<_ReviewPage> {
   }
 
   /// What is picked: null for all there is.
-  Set<String>? get _only => _left.isEmpty ? null : {for (final i in _items) ...i.keys}.difference(_left);
+  Set<String>? get _only => _left.isEmpty ? null : {for (final i in _items) ...i.keys, if (_pageMerge != null) PreparedMerge.pagesKey}.difference(_left);
 
   Future<void> _update() async {
     final current = _current;
@@ -189,16 +203,35 @@ class _ReviewPageState extends State<_ReviewPage> {
     final turn = ++_turn;
     try {
       final result = widget.prepared.run(current, only: _only, choices: _choices);
-      final preview = await previewOf(current, result.ops);
+      final preview = await previewOf(current, result.ops, widget.prepared.pagesChange(current, result));
       if (!mounted || turn != _turn) return;
       setState(() {
         _result = result;
         _preview = preview;
-        _diff = VersionDiff.between(current, preview.note);
+        _diff = VersionDiff.between(_onPagesBy(current, result.pages?.map.ours), preview.note);
+        // ("Before" shows the pages as they are now: what changes is marked there by those numbers)
+        final back = result.pages == null ? null : {for (final e in result.pages!.map.ours.entries) if (e.value >= 0) e.value: e.key};
+        _diffBefore = back == null ? _diff : VersionDiff.between(current, _onPagesBy(preview.note, back, dropOthers: true));
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  /// [note] with what is on its pages moved as [map] says (a page it has no place for keeps its number, or is left out with
+  /// [dropOthers]), so that a page that only moved is not marked as changed.
+  NoteData _onPagesBy(NoteData note, Map<int, int>? map, {bool dropOthers = false}) {
+    if (map == null) return note;
+    int to(int page) => map[page] ?? (dropOthers ? -1 : page);
+    Map<int, List<T>> moved<T>(Map<int, List<T>> from) => {for (final e in from.entries) if (to(e.key) >= 0) to(e.key): e.value};
+    return NoteData(id: note.id, title: note.title, documentText: note.documentText)
+      ..formValues = note.formValues
+      ..inkLooks = note.inkLooks
+      ..layers = note.layers
+      ..strokes = moved(note.strokes)
+      ..textBoxes = moved(note.textBoxes)
+      ..images = moved(note.images)
+      ..highlights = moved(note.highlights);
   }
 
   void _take(_ReviewItem item, bool take) {
@@ -221,17 +254,73 @@ class _ReviewPageState extends State<_ReviewPage> {
   }
 
   void _tapped(int page, Offset at) {
-    final hit = _items.where((i) => i.page == page && (i.bounds?.inflate(8).contains(at) ?? false)).firstOrNull;
+    // (an item's page is the one in the result of taking all; what is on screen is numbered for what is picked now, or as before)
+    final merged = _after ? page : (_result?.pages?.map.ours[page] ?? page);
+    final now = {for (final c in _result?.changes ?? const <MergeChange>[]) c.key: c.page};
+    final hit = _items.where((i) => (now[i.first.key] ?? i.page) == merged && (i.bounds?.inflate(8).contains(at) ?? false)).firstOrNull;
     if (hit != null && !hit.conflict) _take(hit, _left.contains(hit.first.key));
+  }
+
+  /// The one entry for the pages of the PDF.
+  Widget _pagesItem(BuildContext context, PageMergeResult merge) {
+    final parts = [
+      if (merge.added > 0) trCount(merge.added, '1 page added', '{n} pages added'),
+      if (merge.removed > 0) trCount(merge.removed, '1 page removed', '{n} pages removed'),
+      if (merge.moved > 0) trCount(merge.moved, '1 page moved', '{n} pages moved'),
+      if (merge.edited > 0) trCount(merge.edited, '1 page edited', '{n} pages edited'),
+    ];
+    final taken = !_left.contains(PreparedMerge.pagesKey);
+    final conflict = _result?.pages?.conflict ?? (merge.conflict);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      CheckboxListTile(
+        key: const ValueKey('review-pdf-pages'),
+        dense: true,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: taken,
+        title: const Text('PDF pages'),
+        subtitle: Text.verbatim(parts.isEmpty ? tr('Your pages stay as they are') : parts.join(', ')),
+        onChanged: (v) {
+          setState(() => v == true ? _left.remove(PreparedMerge.pagesKey) : _left.add(PreparedMerge.pagesKey));
+          _update();
+        },
+      ),
+      if (taken && conflict)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Both changed the pages: choose whose way', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
+            const SizedBox(height: 4),
+            SegmentedButton<MergeSide>(
+              key: const ValueKey('review-pdf-conflict'),
+              showSelectedIcon: false,
+              emptySelectionAllowed: true,
+              segments: const [ButtonSegment(value: MergeSide.ours, label: Text('Keep mine')), ButtonSegment(value: MergeSide.theirs, label: Text('Take theirs'))],
+              selected: {?_choices[PreparedMerge.pagesKey]},
+              onSelectionChanged: (s) {
+                setState(() {
+                  if (s.isEmpty) {
+                    _choices.remove(PreparedMerge.pagesKey);
+                  } else {
+                    _choices[PreparedMerge.pagesKey] = s.first;
+                  }
+                });
+                _update();
+              },
+            ),
+          ]),
+        ),
+    ]);
   }
 
   Widget _list(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final conflicts = _items.where((i) => i.conflict).length;
-    if (_items.isEmpty) {
+    final pages = _pageMerge;
+    if (_items.isEmpty && pages == null) {
       return Center(child: Padding(padding: const EdgeInsets.all(16), child: Text('Nothing to take: the note has all of it already.', textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant))));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (pages != null) _pagesItem(context, pages),
       if (conflicts > 0)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -301,7 +390,7 @@ class _ReviewPageState extends State<_ReviewPage> {
           future: _after ? Future.value(preview) : (_before ??= previewOf(current, const [])),
           builder: (context, snap) => snap.data == null
               ? const SizedBox.shrink()
-              : NotePagesView(key: ValueKey(snap.data), file: snap.data!, diff: _diff, newer: _after, onTapPage: _tapped),
+              : NotePagesView(key: ValueKey(snap.data), file: snap.data!, diff: _after ? _diff : _diffBefore, newer: _after, onTapPage: _tapped),
         ),
       ),
     ]);
@@ -309,8 +398,9 @@ class _ReviewPageState extends State<_ReviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final count = _result?.ops.length ?? 0;
-    final settled = _result?.conflicts.every((c) => _choices.containsKey(c.key)) ?? false;
+    final count = (_result?.ops.length ?? 0) + ((_result?.changesPages ?? false) ? 1 : 0);
+    final settled = (_result?.conflicts.every((c) => _choices.containsKey(c.key)) ?? false) &&
+        !(_result?.pages?.conflict == true && !_choices.containsKey(PreparedMerge.pagesKey));
     return Scaffold(
       key: const ValueKey('history-review'),
       appBar: AppBar(

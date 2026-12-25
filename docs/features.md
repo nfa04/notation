@@ -1174,14 +1174,22 @@ is upgraded, and their hashes are worked out after start-up.
 common version is put into the note; what only the note changed stays. It follows pages that were put in or taken out, merges the
 written document line by line, and brings the layer or comment text that a picked thing needs. Where both changed the same thing it
 is a conflict: the note's stays unless you choose theirs or both. A merge is a version of its own, so a branch can be merged again.
-A version with other PDF pages than the note cannot be put into it.
+
+**The pages of a PDF** are merged with the rest (`history/pdf_page_merge.dart`): pages added, taken out, moved or edited on either
+side. A page is known by what is on it (its text and how it looks) and the things on it, never by its number, and a page that cannot
+be told for sure to be another's counts as a new one, so ink never moves to a page it was not on. A page one side took out stays if
+the other side drew on it or edited it. Where both changed the order, or the same page differently, you are asked. No PDF is
+rewritten for it: the note gets a table of pages of the files both sides have, so it can end up holding two copies of a PDF.
+Restoring a version and switching branches bring that version's pages with it. It cannot be done between a state with a PDF and one
+without, or during a live session, and a rebase over changed pages is refused (merge instead).
 
 **With the advanced settings shown:**
 
 - *Merge* opens a **review** of what will happen, before and after on the pages. Untick what to leave (handwriting is offered by word
   or line), and settle conflicts: nothing is chosen for you, and *Apply* waits until each is. Taking only a part does not count as merged: the rest is offered again.
 - A version's menu has **Cherry-pick changes...** (put just what that version changed into the note) and **Revert changes...** (take
-  it back out, keeping what came after), both through the same review.
+  it back out, keeping what came after), both through the same review. In the graph a version can also be dragged to cherry-pick it:
+  onto the version the note is at, or onto the strip that shows while dragging (a folded run of versions is picked as a whole).
 - A version's preview compares it with the note now, with the version before or with **any other version**, marked on the pages or
   **side by side**, scrolled together.
 - A **Graph** tab draws the lines of work, with branches and tags named. Runs of automatic versions are one node, which can be opened
