@@ -357,6 +357,9 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
 
   List<String> get _noteIds => <String>{for (final u in _e.units) if (!u.manual) u.noteId}.toList();
 
+  /// The parts of a note as this plan reads them: at its pace, and with its choice about the slides that matter less.
+  Future<List<StudyUnit>> _unitsOf(String noteId) => widget.planner.unitsOf(noteId, perPage: _e.minutesPerPage, skipNonImportant: _e.skipNonImportant);
+
   bool _toMake(StudyUnit u) => u.included && !u.manual && !_e.material.containsKey(u.id);
 
   /// The notes whose cards are studied with "the cards of these notes": the plan's notes, or (for an old plan of cards only, which
@@ -368,7 +371,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     final choices = [for (final n in _notes.values) if (!n.locked && !taken.contains(n.id)) n];
     final id = await showDialog<String>(context: context, builder: (_) => NotePickerDialog(notes: choices, title: tr('A note to study')));
     if (id == null) return;
-    final units = await widget.planner.unitsOf(id);
+    final units = await _unitsOf(id);
     if (!mounted) return;
     if (units.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing to study was found in that note.')));
@@ -404,7 +407,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     final added = <StudyUnit>[];
     var empty = 0;
     for (final id in ids) {
-      final units = await widget.planner.unitsOf(id);
+      final units = await _unitsOf(id);
       if (units.isEmpty) empty++;
       added.addAll(units);
     }
@@ -496,7 +499,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
 
   /// Reads the note again: the parts changed by hand stay as they are.
   Future<void> _reread(String noteId) async {
-    final fresh = await widget.planner.unitsOf(noteId);
+    final fresh = await _unitsOf(noteId);
     if (!mounted) return;
     if (fresh.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing to study was found in that note.')));
