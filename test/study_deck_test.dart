@@ -56,8 +56,11 @@ void main() {
   });
 
   test('leaving title and reference slides out or not times the parts again without cutting them', () {
-    final sparse = [for (var i = 0; i < 40; i++) i.isEven ? _words(25) : 'x'];
-    final dense = [for (var i = 0; i < 30; i++) i.isEven ? _words(200) : 'x'];
+    final references = 'References\n${_words(10)}';
+    final sparse = [for (var i = 0; i < 40; i++) i.isEven || i % 4 == 1 ? _words(25) : references];
+    final dense = [for (var i = 0; i < 30; i++) i.isEven ? _words(200) : references];
+    expect(isSlideDeck(sparse), isTrue);
+    expect(isSlideDeck(dense), isFalse);
     for (final texts in [sparse, dense]) {
       final note = _deck(texts, document: '# Notes\n\n${_words(400)}');
       final cut = unitsOfNote(note);
