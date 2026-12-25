@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
@@ -116,6 +117,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  String counter(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('slide-counter'), matching: find.byType(Text), matchRoot: true).first).data!;
+
   int itemOf(WorkKind kind) => session.session.items.indexWhere((i) => i.kind == kind);
 
   testWidgets('a whole session step by step: summary, pages, cards, quiz, and the report with what was gone through ticked', (tester) async {
@@ -203,15 +206,84 @@ void main() {
     final unit = plan.unit(learned.unitId!)!;
     await until(tester, () => find.byType(NotePagesBuilder).evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('preview-page-${unit.fromPage!}')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final left = counter(tester);
+    expect(left, startsWith('2 / '));
+
+    // the list and back keep the slide
+    await tester.tap(key('guided-list'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('session-guided'));
+    await tester.pump();
+    await until(tester, () => has('slide-counter'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), left);
     await tester.tap(key('guided-open-${unit.id}'));
     await real(tester, 3);
     await tester.pumpAndSettle();
     expect(opened.single.$1, noteId);
-    expect(opened.single.$2, isNotNull);
+    expect(opened.single.$2, unit.fromPage! + 1, reason: 'at the slide in view');
     expect(find.text('go'), findsOneWidget);
     expect(planner.running?.key, session.key);
     await open(tester);
     expect(stepName(tester), endsWith('Slides'));
+    await until(tester, () => has('slide-counter'));
+    expect(counter(tester), left, reason: 'back from the editor at the same slide');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('forward past the last slide goes to the next step, and Back comes to the slide that was left', (tester) async {
+    await setUpSession(tester, pages: true);
+    await open(tester);
+    await until(tester, () => has('slide-counter'));
+    final total = int.parse(counter(tester).split('/ ').last);
+    for (var i = 1; i < total; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    expect(counter(tester), '$total / $total');
+    expect(stepName(tester), endsWith('Slides'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await until(tester, () => stepName(tester).endsWith('Overview'));
+    await tester.pumpAndSettle();
+    expect(planner.running?.gone, contains('slides'), reason: 'as with Next');
+
+    await press(tester, 'guided-back');
+    await until(tester, () => has('slide-counter'));
+    expect(counter(tester), '$total / $total');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the parts are one deck, and the buttons are those of the part in view', (tester) async {
+    await setUpSession(tester);
+    final units = (await tester.runAsync(() => planner.unitsOf(noteId)))!;
+    await tester.pumpWidget(MaterialApp(
+      home: GuidedSession(
+        title: 'Deck',
+        run: MemoryGuidedRun(clock: () => now),
+        planner: planner,
+        parts: [GuidedPart(units[0]), GuidedPart(units[1])],
+        material: (_) => null,
+        quizKey: (u, from, to) => 'deck:${u.id}',
+        onOpenNote: (id, page) => opened.add((id, page)),
+        onFinish: () {},
+        clock: () => now,
+      ),
+    ));
+    await tester.pump();
+    await until(tester, () => has('slide-counter'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), '1 / 2');
+    expect(key('guided-open-${units[0].id}'), findsOneWidget);
+    await tester.tap(key('slide-next'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), '2 / 2');
+    expect(key('guided-open-${units[0].id}'), findsNothing);
+    await tester.tap(key('guided-open-${units[1].id}'));
+    await tester.pumpAndSettle();
+    expect(opened.single.$1, noteId);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -260,6 +332,22 @@ void main() {
         steps++;
       }
       expect(steps, greaterThan(3));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final size in [const Size(320, 640), const Size(640, 360)]) {
+    testWidgets('the slides step fits ${size.width.round()} x ${size.height.round()} with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await setUpSession(tester, size: size, pages: true);
+      await open(tester);
+      await until(tester, () => has('slide-counter'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(key('slide-grid'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
