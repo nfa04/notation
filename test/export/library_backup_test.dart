@@ -22,21 +22,22 @@ import 'package:notes/models/image_item.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../support/quick_seal.dart';
 import '../support/temp_dir.dart';
+import 'package:notes/export/backup_zip.dart';
 
 /// Counts the note files that exist at once: one is made, then written into the backup and dropped.
 class _Counting extends NoteFileService {
   _Counting(super.notes, {required super.supportDirectory});
   int live = 0, peak = 0, made = 0;
 
-  // (the backup writes each note file to a file of its own and copies it in pieces: it is "made" when exportTo says so)
+  // (the backup reads one note, streams its file in and drops it: it is "made" when it is read)
   @override
-  Future<bool> exportTo(String noteId, String path) async {
-    final ok = await super.exportTo(noteId, path);
-    if (ok) {
+  Future<Future<void> Function(ZipSink)?> prepareExport(String noteId, {bool locked = false}) async {
+    final write = await super.prepareExport(noteId, locked: locked);
+    if (write != null) {
       made++;
       peak = max(peak, ++live);
     }
-    return ok;
+    return write;
   }
 }
 
