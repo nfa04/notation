@@ -6608,4 +6608,6 @@ const italianTexts = <String, String>{
   'A picture': 'Un’immagine',
   'A drawing': 'Un disegno',
   'The paper': 'La carta',
+  'Assistant beside a note that is not a source: its role': 'Assistente accanto a una nota che non è una fonte: il suo ruolo',
+  'Assistant beside a note with more sources: the other notes': 'Assistente accanto a una nota con altre fonti: le altre note',
 };

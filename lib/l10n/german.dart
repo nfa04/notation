@@ -6634,4 +6634,6 @@ const germanTexts = <String, String>{
   'A picture': 'Ein Bild',
   'A drawing': 'Eine Zeichnung',
   'The paper': 'Das Papier',
+  'Assistant beside a note that is not a source: its role': 'Assistent neben einer Notiz, die keine Quelle ist: seine Rolle',
+  'Assistant beside a note with more sources: the other notes': 'Assistent neben einer Notiz mit weiteren Quellen: die anderen Notizen',
 };

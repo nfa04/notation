@@ -334,12 +334,12 @@ class ChangeRows extends StatelessWidget {
 
   const ChangeRows({super.key, required this.message, required this.index, this.onShow});
 
-  static (IconData, String) _kind(AgentChangeKind kind) => switch (kind) {
-        AgentChangeKind.reworded => (Symbols.edit_note, tr('Reworded')),
-        AgentChangeKind.added => (Symbols.post_add, tr('Added')),
-        AgentChangeKind.removed => (Symbols.delete, tr('Removed')),
-        AgentChangeKind.formatted => (Symbols.format_paint, tr('Formatted')),
-        AgentChangeKind.moved => (Symbols.swap_vert, tr('Moved')),
+  static (IconData, String) _kind(StepChangeKind kind) => switch (kind) {
+        StepChangeKind.reworded => (Symbols.edit_note, tr('Reworded')),
+        StepChangeKind.added => (Symbols.post_add, tr('Added')),
+        StepChangeKind.removed => (Symbols.delete, tr('Removed')),
+        StepChangeKind.formatted => (Symbols.format_paint, tr('Formatted')),
+        StepChangeKind.moved => (Symbols.swap_vert, tr('Moved')),
       };
 
   @override

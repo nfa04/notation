@@ -465,7 +465,7 @@ void main() {
       final step = chat.messages.last.steps.single;
       expect(step.state, AgentStepState.done);
       expect(step.action.summary, contains('Intro'));
-      expect((step.change!.kind, step.change!.words), (AgentChangeKind.formatted, 'Intro'));
+      expect((step.change!.kind, step.change!.words), (StepChangeKind.formatted, 'Intro'));
       expect(note.body.text, startsWith('# Intro'));
       expect(chat.messages.last.text, 'Made it a heading.');
       expect(model.prompts.first.system, contains('note.format'));

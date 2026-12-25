@@ -6608,4 +6608,6 @@ const spanishTexts = <String, String>{
   'A picture': 'Una imagen',
   'A drawing': 'Un dibujo',
   'The paper': 'El papel',
+  'Assistant beside a note that is not a source: its role': 'Asistente junto a una nota que no es una fuente: su papel',
+  'Assistant beside a note with more sources: the other notes': 'Asistente junto a una nota con más fuentes: las otras notas',
 };

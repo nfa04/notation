@@ -6608,4 +6608,6 @@ const frenchTexts = <String, String>{
   'A picture': 'Une image',
   'A drawing': 'Un dessin',
   'The paper': 'Le papier',
+  'Assistant beside a note that is not a source: its role': 'Assistant à côté d’une note qui n’est pas une source : son rôle',
+  'Assistant beside a note with more sources: the other notes': 'Assistant à côté d’une note avec d’autres sources : les autres notes',
 };

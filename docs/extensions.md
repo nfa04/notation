@@ -657,6 +657,11 @@ selection, the text of a note or what a tool said. A request for a change is wor
 except that a model that takes tools and has a large window may call `note.startEditing` to say that a change was asked for after all. An answer that goes on
 with unfinished or acted work ("yes", "go on") keeps what that turn could do.
 
+A conversation beside a note that draws on more than that note still edits it: a turn that may change things has the tools of the open note beside those of
+all notes (`ScopedNotesApi.openNoteTools` while the sources are a choice), and the open note's text is given apart from the passages of the others. When the
+open note is locked or not one of the sources, its text is not sent and it cannot be changed, and the model is told to say so. The conversation about all notes
+has no open note.
+
 **What it asks about.** After the person's own request, what the note's undo takes back in the open note (text, formatting, title, pages, text boxes, pictures,
 shapes and drawings), new flashcards and a new note are made at once; a new note can be undone from its step while nobody changed it. Everything else is asked
 about: the trash, other notes, folders and tags, tasks, reminders, the calendar, tools of extensions, and reading other notes. In a turn that

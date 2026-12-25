@@ -1009,16 +1009,16 @@ final startEditing = AgentTool(
 );
 
 /// What a step changed in the open note, in a word and the words it is about.
-enum AgentChangeKind { reworded, added, removed, formatted, moved }
+enum StepChangeKind { reworded, added, removed, formatted, moved }
 
-class AgentChange {
-  final AgentChangeKind kind;
+class StepChange {
+  final StepChangeKind kind;
   final String words;
-  const AgentChange(this.kind, this.words);
+  const StepChange(this.kind, this.words);
 }
 
 /// What the call of tool [name] with [args] changes in the open note; null for one that changes nothing there.
-AgentChange? agentChange(String name, Map<String, Object?> args) {
+StepChange? stepChange(String name, Map<String, Object?> args) {
   String said(Object? v) => v is List ? v.join(' ') : (v is String ? v : '');
   String words(Object? v) {
     final line = said(v).replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -1029,21 +1029,21 @@ AgentChange? agentChange(String name, Map<String, Object?> args) {
   Object? text(String key) => args[key] ?? (args.length == 1 ? args.values.single : null);
   String page() => tr('page {n}', {'n': '${args['page'] ?? args['at'] ?? ''}'});
   return switch (name) {
-    'note.insertText' => AgentChange(AgentChangeKind.added, words(text('text'))),
-    'note.replaceText' => said(args['replacement']).isEmpty ? AgentChange(AgentChangeKind.removed, words(args['find'])) : AgentChange(AgentChangeKind.reworded, words(args['replacement'])),
-    'note.format' => AgentChange(AgentChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
-    'note.setTitle' => AgentChange(AgentChangeKind.reworded, words(text('title'))),
-    'note.resolveChanges' => AgentChange(AgentChangeKind.reworded, tr('Tracked changes')),
-    'pages.add' => AgentChange(AgentChangeKind.added, args['at'] == null ? tr('A page') : page()),
-    'pages.delete' => AgentChange(AgentChangeKind.removed, page()),
-    'pages.move' => AgentChange(AgentChangeKind.moved, page()),
-    'pages.setup' => AgentChange(AgentChangeKind.formatted, tr('The paper')),
-    'textBoxes.add' => AgentChange(AgentChangeKind.added, words(text('text'))),
-    'textBoxes.move' => AgentChange(AgentChangeKind.moved, tr('A text box')),
-    'textBoxes.delete' => AgentChange(AgentChangeKind.removed, tr('A text box')),
-    'images.move' => AgentChange(AgentChangeKind.moved, tr('A picture')),
-    'images.delete' => AgentChange(AgentChangeKind.removed, tr('A picture')),
-    'draw.shape' || 'draw.strokes' => AgentChange(AgentChangeKind.added, tr('A drawing')),
+    'note.insertText' => StepChange(StepChangeKind.added, words(text('text'))),
+    'note.replaceText' => said(args['replacement']).isEmpty ? StepChange(StepChangeKind.removed, words(args['find'])) : StepChange(StepChangeKind.reworded, words(args['replacement'])),
+    'note.format' => StepChange(StepChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
+    'note.setTitle' => StepChange(StepChangeKind.reworded, words(text('title'))),
+    'note.resolveChanges' => StepChange(StepChangeKind.reworded, tr('Tracked changes')),
+    'pages.add' => StepChange(StepChangeKind.added, args['at'] == null ? tr('A page') : page()),
+    'pages.delete' => StepChange(StepChangeKind.removed, page()),
+    'pages.move' => StepChange(StepChangeKind.moved, page()),
+    'pages.setup' => StepChange(StepChangeKind.formatted, tr('The paper')),
+    'textBoxes.add' => StepChange(StepChangeKind.added, words(text('text'))),
+    'textBoxes.move' => StepChange(StepChangeKind.moved, tr('A text box')),
+    'textBoxes.delete' => StepChange(StepChangeKind.removed, tr('A text box')),
+    'images.move' => StepChange(StepChangeKind.moved, tr('A picture')),
+    'images.delete' => StepChange(StepChangeKind.removed, tr('A picture')),
+    'draw.shape' || 'draw.strokes' => StepChange(StepChangeKind.added, tr('A drawing')),
     _ => null,
   };
 }
@@ -1119,7 +1119,7 @@ class AgentStep {
   Map<String, Object?> args = const {};
 
   /// What this changes (or would change) in the open note; null for a step that changes nothing there.
-  AgentChange? get change => tool == null ? null : agentChange(tool!.name, args);
+  StepChange? get change => tool == null ? null : stepChange(tool!.name, args);
 
   /// Steps that are asked about on one card share this.
   Object? together;
@@ -1359,9 +1359,9 @@ const notesAgentTools = {
 const notesAgentCore = {'notes.search', 'notes.read', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add'};
 
 /// The standing instructions of the assistant of all notes when it may act ([tools] when the calls are written as text, [more] is
-/// [agentMoreTools]).
-String notesAgentSystem({List<AgentTool>? tools, String more = '', bool prefilled = true}) => [
-      AiTexts.notesRole.fill({'found': prefilled ? AiTexts.notesGiven.fill() : AiTexts.notesNotGiven.fill({'advice': AiTexts.searchAdvice.fill()})}),
+/// [agentMoreTools]). [hidden]: a note is open beside the conversation that is locked or not one of its sources.
+String notesAgentSystem({List<AgentTool>? tools, String more = '', bool prefilled = true, bool hidden = false}) => [
+      (hidden ? AiTexts.notesRoleHidden : AiTexts.notesRole).fill({'found': prefilled ? AiTexts.notesGiven.fill() : AiTexts.notesNotGiven.fill({'advice': AiTexts.searchAdvice.fill()})}),
       if (tools != null) AiTexts.notesCall.fill() else AiTexts.agentAnswer.fill(),
       AiTexts.notesRules.fill(),
       if (tools != null) 'Tools:\n${tools.map((t) => '- ${t.usage}').join('\n')}',

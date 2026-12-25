@@ -185,8 +185,15 @@ extension _Rounds on AssistantChat {
     final within = _within, scope = _scope;
     final limited = scoping != null && within != null && scope != null && !scope.onlyHere && !scope.on.any((i) => i.kind == ScopeKind.all);
     final here = scoping?.here;
+    // a conversation beside a note that draws on more than that note still works on it, in a turn that may change things; not when
+    // it is locked or not one of the sources, whose text stays where it is
+    final beside = scoping != null && reading != null && index != null && !readOnly;
+    final openToo = beside && here != null && (within?.contains(here) ?? false);
+    // (its text goes with the request: the answer draws on it)
+    if (openToo) _gave.add(here);
     try {
-      return await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here) : agent, request, previous, history, answer, cancel, readOnly: readOnly, directly: directly, mayStart: mayStart, attachedImages: attachedImages);
+      return await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here, openTools: openToo) : agent, request, previous, history, answer, cancel,
+          readOnly: readOnly, directly: directly, mayStart: mayStart, openToo: openToo, hidden: beside && !openToo, attachedImages: attachedImages);
     } finally {
       asked?.onNoteGiven = null;
       reader?.notesKnowledge = null;
@@ -213,7 +220,7 @@ extension _Rounds on AssistantChat {
     answer.given = given.toString();
   }
 
-  Future<bool> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, List<AiImage> attachedImages = const []}) async {
+  Future<bool> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, bool openToo = false, bool hidden = false, List<AiImage> attachedImages = const []}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = _reading;
     final allNotes = knowledge != null;
@@ -221,7 +228,7 @@ extension _Rounds on AssistantChat {
     // question is answered in one round; a model with tools searches again with its own words only when they do not answer it)
     const prefill = true;
     final roundImages = <AiImage>[];
-    final all = allNotes ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)];
+    final all = allNotes && !openToo ? [for (final t in agent.allTools) if (notesAgentTools.contains(t.name) || t.name.startsWith('ext_')) t] : [...agent.allTools, if (index != null) ..._noteTools(roundImages, answer)];
     final names = {for (final t in all) t.name};
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
     final open = <String>{};
@@ -235,13 +242,16 @@ extension _Rounds on AssistantChat {
         : [for (final t in all) if (groupOf(t.name) == null || open.contains(groupOf(t.name))) t, if (agentToolGroups.keys.any(closed)) more];
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
-    final canView = ai.canSeeImages && !allNotes && (pageImages != null || imageById != null);
+    final canView = ai.canSeeImages && (!allNotes || openToo) && (pageImages != null || imageById != null);
     final follow = readOnly && ai.contextChars >= _roomyChars;
     String bare(bool native) => readOnly
         ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView)
-        : allNotes
-            ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill)
-            : (native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView));
+        : allNotes && !openToo
+            ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill, hidden: hidden)
+            : [
+                native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView),
+                if (openToo) AiTexts.besideNote.fill(),
+              ].join('\n\n');
     String systemFor(bool native) => follow ? [bare(native), AiTexts.nextQuestions.fill()].join('\n\n') : bare(native);
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
@@ -255,7 +265,18 @@ extension _Rounds on AssistantChat {
     Future<void> prepare() async {
       userImages = [...attachedImages];
       var lead = const <AiTurn>[];
-      if (allNotes) {
+      if (openToo) {
+        // the passages of the sources, and the open note as the assistant of one note is given it, each with half the room
+        final given = await _readNotes(knowledge!, request, previous, budget ~/ 2, answer);
+        final read = await _read(request, previous, budget ~/ 2);
+        userImages = [...attachedImages, ...read.images];
+        final whole = _noteFirst(read);
+        lead = whole?.lead ?? const [];
+        user = [
+          if (given.isNotEmpty) 'Passages of the notes:\n$given',
+          agentRequest(whole?.text ?? read.text, request, whereAmI == null ? agent.selected?.call()?.trim() : null),
+        ].join('\n\n');
+      } else if (allNotes) {
         final given = await _readNotes(knowledge, request, previous, budget, answer);
         user = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
         if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history, images: userImages);
@@ -405,7 +426,7 @@ extension _Rounds on AssistantChat {
           results.add('${calls[at++].name}: not done, there were too many calls at once.');
           continue;
         }
-        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes, open: open, groupOf: groupOf);
+        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, open: open, groupOf: groupOf);
         final together = _together(agent, turn, calls, at, most);
         if (together != null) {
           results.addAll(await _askTogether(agent, turn, together));
