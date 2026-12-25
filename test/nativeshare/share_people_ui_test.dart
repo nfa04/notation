@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -44,6 +45,23 @@ class _Linked extends FakeShareProvider {
 Future<void> settle(WidgetTester tester, {int rounds = 30}) async {
   for (var i = 0; i < rounds; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+/// Settles until [done] says so, for as long as a slow machine may need (at most 300 rounds; what is expected after it then says what is
+/// missing). [done] is not waited for inside a round: it may read the database while a write begun in the test's fake time holds it, and
+/// that write only goes on with the pump of the next round.
+Future<void> settleUntil(WidgetTester tester, FutureOr<bool> Function() done) async {
+  var reached = false, asking = false;
+  for (var i = 0; i < 300 && !reached; i++) {
+    await tester.runAsync(() async {
+      if (!asking) {
+        asking = true;
+        unawaited(Future<bool>.sync(done).then((v) => reached = v, onError: (_) => false).whenComplete(() => asking = false));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    });
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
@@ -178,6 +196,8 @@ void main() {
     await settle(tester, rounds: 3);
     await tester.tap(find.text('No folder (top level)'));
     await settle(tester, rounds: 12);
+    // (the share is in the list before its note has been written)
+    await settleUntil(tester, () async => bsvc.pending.isEmpty && await bdev.text(noteId) == 'light');
 
     expect(bsvc.pending, isEmpty);
     expect(bsvc.received.single.kind, ShareKind.note);
@@ -214,6 +234,7 @@ void main() {
     await settle(tester, rounds: 3);
     await tester.tap(find.text('No folder (top level)'));
     await settle(tester, rounds: 12);
+    await settleUntil(tester, () => bsvc.pending.isEmpty && find.byKey(const ValueKey('share-invitations')).evaluate().isEmpty);
 
     expect(bsvc.pending, isEmpty);
     expect(find.byKey(const ValueKey('share-invitations')), findsNothing);
