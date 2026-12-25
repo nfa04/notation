@@ -6597,4 +6597,9 @@ const italianTexts = <String, String>{
   'The store\'s catalogue is not signed by the key this app trusts. Nothing was used.': 'Il catalogo del negozio non è firmato con la chiave di cui si fida questa app. Non è stato usato nulla.',
   'Sharing needs a readable account on the Notation server. A sealed account cannot share for now.': 'Per condividere serve un account leggibile sul server Notation. Per ora un account sigillato non può condividere.',
   'Live sessions on the server need a readable account. The notes of a sealed account are never opened by the server.': 'Le sessioni dal vivo sul server richiedono un account leggibile. Il server non apre mai le note di un account sigillato.',
+  'Send': 'Invia',
+  'To the latest': 'Vai all’ultimo',
+  'Looked at 1 thing': '1 elemento consultato',
+  'Looked at {n} things': '{n} elementi consultati',
+  'What it said on the way': 'Cosa ha detto strada facendo',
 };

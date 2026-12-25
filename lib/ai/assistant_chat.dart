@@ -135,7 +135,7 @@ class ChatMessage {
         if (notesLooked != null) 'n': notesLooked,
         if (byWords > 0) 'w': byWords,
         if (notesOf > 0) 'o': notesOf,
-        if (fit != NotesFit.good) 'f': fit.name,
+        if (fit != NotesFit.good) 'fit': fit.name,
         if (check != null && check!.cited) 'c': check!.toJson(),
         if (drew != null) 'r': drew!.toList(),
         'h': ?hidden,
@@ -149,7 +149,8 @@ class ChatMessage {
     ..notesLooked = m['n'] is num ? (m['n'] as num).toInt() : null
     ..byWords = m['w'] is num ? (m['w'] as num).toInt() : 0
     ..notesOf = m['o'] is num ? (m['o'] as num).toInt() : 0
-    ..fit = NotesFit.values.where((v) => v.name == m['f']).firstOrNull ?? NotesFit.good
+    // (conversations kept before had the name under 'f', which is also that of [failed])
+    ..fit = NotesFit.values.where((v) => v.name == (m['fit'] ?? m['f'])).firstOrNull ?? NotesFit.good
     ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
     ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
     ..hidden = m['h'] is String ? m['h'] as String : null

@@ -6623,4 +6623,9 @@ const germanTexts = <String, String>{
   '{n} slide coached': '{n} Folie mit dem Coach durchgegangen',
   '{n} slides coached': '{n} Folien mit dem Coach durchgegangen',
   'The coach is not available here. You can open the slides instead.': 'Der Coach ist hier nicht verfügbar. Du kannst stattdessen die Folien öffnen.',
+  'Send': 'Senden',
+  'To the latest': 'Zum Neuesten',
+  'Looked at 1 thing': '1 Sache angeschaut',
+  'Looked at {n} things': '{n} Sachen angeschaut',
+  'What it said on the way': 'Was er unterwegs gesagt hat',
 };
