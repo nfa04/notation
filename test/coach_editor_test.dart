@@ -99,7 +99,7 @@ void main() {
     final model = FakeModel(_reply);
     final (repo, _) = await open(tester, const Size(1600, 1400), model: model);
     // (a chat left on "do things" is not what the coach asks with)
-    await tester.runAsync(() => repo.settings.set('assistant_agent_mode', '1'));
+    await tester.runAsync(() => repo.settings.set('assistant_may_edit', '1'));
     final before = model.prompts.length;
     await study(tester);
     expect(model.prompts.length, before + 1);

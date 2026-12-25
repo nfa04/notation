@@ -882,9 +882,8 @@ void main() {
         ai: AiService(providers: [provider]),
         index: () async => DocumentIndex([const DocChunk('Page 1', 0, 'Some content on page 1.')]),
         agent: NoteAgent(api: _EmptyApi(), tools: const []),
-        acting: true,
       );
-      await chat.ask('Do something with page 1');
+      await chat.ask('Fix page 1');
       expect(chat.messages.last.cutOff, isTrue);
       expect(chat.messages.last.text, 'First part of act reply');
 

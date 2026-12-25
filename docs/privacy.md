@@ -94,7 +94,7 @@ If you add an external AI provider (an OpenAI-compatible address such as OpenAI,
 
 * what you type into the chat, the conversation so far, and pictures you attach;
 * the content of your notes: typed text, handwriting as it was read, the text of PDFs, transcripts of recordings, **pictures of pages** with your handwriting and images, and passages of *other* notes that fit your question;
-* in Agent mode, what the assistant looks up, such as notes, tasks and calendar events, after you allowed it;
+* what the assistant looks up with its tools, such as other notes, tasks and calendar events, after you allowed it;
 * the notes you make summaries, flashcards, quizzes, translations, study material, a graph or a coaching session from.
 
 **This can also happen without a question from you:** a rule you set up under Automations (a summary or flashcards when a note is closed, for example) sends the note each time it runs, and an extension you allowed to use the AI can send what it works on. A locked note is not used for questions about other notes, but if you open it and use the AI in it, its content is sent too. Reading handwriting, transcribing recordings and searching by meaning always stay on your device.

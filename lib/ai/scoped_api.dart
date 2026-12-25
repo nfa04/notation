@@ -25,10 +25,17 @@ class ScopedNotesApi extends ExtensionApi {
     'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename', 'tasks.add', 'reminders.add', 'calendar.addEvent', 'clipboard.write',
   };
 
-  /// [agent] working on [scope] only.
-  static NoteAgent agentFor(NoteAgent agent, Set<String> scope, {String? openNote}) => NoteAgent(
+  /// The tools that work inside the open note, offered beside them in a turn that may change it.
+  static const openNoteTools = {
+    'note.get', 'note.insertText', 'note.replaceText', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
+    'note.moveToFolder', 'cards.add', 'pages.list', 'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.list', 'textBoxes.add', //
+    'textBoxes.move', 'textBoxes.delete', 'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes',
+  };
+
+  /// [agent] working on [scope] only. With [openTools] also inside the open note, which has to be one of them.
+  static NoteAgent agentFor(NoteAgent agent, Set<String> scope, {String? openNote, bool openTools = false}) => NoteAgent(
         api: ScopedNotesApi(agent.api, scope, openNote: openNote),
-        tools: [for (final t in agent.tools) if (tools.contains(t.name)) t],
+        tools: [for (final t in agent.tools) if (tools.contains(t.name) || openTools && openNoteTools.contains(t.name)) t],
         selected: agent.selected,
         copies: agent.copies,
         beforeChange: agent.beforeChange,
@@ -81,6 +88,9 @@ class ScopedNotesApi extends ExtensionApi {
   }
 
   @override
+  Future<Object?> noteStamp(String id) async => inner.noteStamp(_check(id));
+
+  @override
   Future<void> moveNoteTo(String id, String? folder) async => inner.moveNoteTo(_check(id), folder);
 
   @override
@@ -119,4 +129,144 @@ class ScopedNotesApi extends ExtensionApi {
 
   @override
   Future<void> copy(String text) => inner.copy(text);
+
+  // ---- what works inside the open note (offered only when it is one of the sources, see [openNoteTools])
+
+  @override
+  Future<void> insertText(String text) async {
+    _check(null);
+    return inner.insertText(text);
+  }
+
+  @override
+  Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async {
+    _check(null);
+    return inner.insertTextAt(text, after: after, before: before, atStart: atStart);
+  }
+
+  @override
+  Future<int> replaceText(String find, String replacement, {bool all = false}) async {
+    _check(null);
+    return inner.replaceText(find, replacement, all: all);
+  }
+
+  @override
+  Future<String> formatText(Map<String, Object?> options) async {
+    _check(null);
+    return inner.formatText(options);
+  }
+
+  @override
+  Future<String> inspectText(String target) async {
+    _check(null);
+    return inner.inspectText(target);
+  }
+
+  @override
+  Future<void> setTitle(String title) async {
+    _check(null);
+    return inner.setTitle(title);
+  }
+
+  @override
+  Future<int> resolveChanges({required bool accept}) async {
+    _check(null);
+    return inner.resolveChanges(accept: accept);
+  }
+
+  @override
+  Future<void> addTags(List<String> tags) async {
+    _check(null);
+    return inner.addTags(tags);
+  }
+
+  @override
+  Future<void> moveToFolder(String? folder) async {
+    _check(null);
+    return inner.moveToFolder(folder);
+  }
+
+  @override
+  Future<int> addCards(List<Map<String, String>> cards) async {
+    _check(null);
+    return inner.addCards(cards);
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> pages() async {
+    _check(null);
+    return inner.pages();
+  }
+
+  @override
+  Future<int> addPage({int? at}) async {
+    _check(null);
+    return inner.addPage(at: at);
+  }
+
+  @override
+  Future<void> deletePage(int page) async {
+    _check(null);
+    return inner.deletePage(page);
+  }
+
+  @override
+  Future<void> movePage(int page, int to) async {
+    _check(null);
+    return inner.movePage(page, to);
+  }
+
+  @override
+  Future<String> setupPage(Map<String, Object?> options) async {
+    _check(null);
+    return inner.setupPage(options);
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> textBoxes() async {
+    _check(null);
+    return inner.textBoxes();
+  }
+
+  @override
+  Future<String> addTextBox(String text, {int? page, double? x, double? y, double? width}) async {
+    _check(null);
+    return inner.addTextBox(text, page: page, x: x, y: y, width: width);
+  }
+
+  @override
+  Future<void> moveTextBox(String id, {int? page, double? x, double? y, double? width}) async {
+    _check(null);
+    return inner.moveTextBox(id, page: page, x: x, y: y, width: width);
+  }
+
+  @override
+  Future<void> deleteTextBox(String id) async {
+    _check(null);
+    return inner.deleteTextBox(id);
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> images() async {
+    _check(null);
+    return inner.images();
+  }
+
+  @override
+  Future<void> moveImage(String id, {int? page, double? x, double? y, double? width}) async {
+    _check(null);
+    return inner.moveImage(id, page: page, x: x, y: y, width: width);
+  }
+
+  @override
+  Future<void> deleteImage(String id) async {
+    _check(null);
+    return inner.deleteImage(id);
+  }
+
+  @override
+  Future<int> drawStrokes(List<Map<String, Object?>> strokes, {int? page}) async {
+    _check(null);
+    return inner.drawStrokes(strokes, page: page);
+  }
 }

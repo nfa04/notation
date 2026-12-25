@@ -223,7 +223,7 @@ class ExtensionBlock {
   Map<String, Object?> toJson() => {'id': id, 'title': title, 'language': language};
 }
 
-/// A tool the assistant in Agent mode may call.
+/// A tool the assistant may call when it acts.
 class ExtensionAgentTool {
   final String id, title, description;
 

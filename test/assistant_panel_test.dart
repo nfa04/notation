@@ -63,19 +63,21 @@ _Answer _script(List<AiToolReply> replies) => (p, onPartial) async {
       return r;
     };
 
-class _Api extends ExtensionApi {}
+class _Api extends ExtensionApi {
+  @override
+  Future<void> setTitle(String title) async {}
+}
 
 AgentTool _tool(String name, Future<String> Function() run, {ExtensionPermission? permission}) =>
     AgentTool(name: name, usage: '$name {} : x', permission: permission, describe: (args) => AgentAction('$name ${args['k'] ?? ''}'), run: (api, args) => run());
 
 AiToolCall _c(String id, String name, String k) => AiToolCall(id, name.replaceAll('.', '_'), {'k': k});
 
-AssistantChat _chat(_Model model, {List<AgentTool>? tools, bool acting = false}) {
+AssistantChat _chat(_Model model, {List<AgentTool>? tools}) {
   final chat = AssistantChat(
     ai: AiService(providers: [model]),
     index: () async => DocumentIndex(chunkText('Page 1', 0, 'The mitochondria is the powerhouse.')),
     agent: tools == null ? null : NoteAgent(api: _Api(), tools: tools),
-    acting: acting,
   );
   addTearDown(chat.dispose);
   return chat;
@@ -148,21 +150,21 @@ void main() {
     testWidgets('a permission card is not folded, nor what was changed; no asking again then', (tester) async {
       final model = _Model(answer: _script([
         AiToolReply('', [_c('1', 'note.get', 'a')]),
-        AiToolReply('', [_c('2', 'note.setTitle', 't')]),
+        AiToolReply('', [_c('2', 'tasks.add', 't')]),
         const AiToolReply('Renamed.'),
       ]));
-      final chat = _chat(model, acting: true, tools: [_tool('note.get', () async => 'x'), _tool('note.setTitle', () async => 'Done', permission: ExtensionPermission.noteWrite)]);
+      final chat = _chat(model, tools: [_tool('note.get', () async => 'x'), _tool('tasks.add', () async => 'Done', permission: ExtensionPermission.tasks)]);
       await _panel(tester, chat);
-      unawaited(chat.ask('Rename'));
+      unawaited(chat.ask('Rename it'));
       await _settle(tester);
       expect(_key('agent-allow'), findsOneWidget);
       expect(_key('agent-deny'), findsOneWidget);
-      expect(find.text('note.setTitle t'), findsOneWidget);
+      expect(find.text('tasks.add t'), findsOneWidget);
 
       await _tap(tester, _key('agent-allow'));
       expect(chat.busy, isFalse);
       expect(find.text('Looked at 1 thing'), findsOneWidget);
-      expect(find.text('note.setTitle t'), findsOneWidget);
+      expect(find.text('tasks.add t'), findsOneWidget);
       expect(_key('assistant-retry'), findsNothing);
       expect(_key('assistant-edit'), findsNothing);
     });
@@ -287,16 +289,61 @@ void main() {
     await _settle(tester);
   });
 
+  testWidgets('the lock under the field says what the conversation may do, and is tapped to change it', (tester) async {
+    final chat = _chat(_Model(), tools: const []);
+    await _panel(tester, chat);
+    expect(find.text('May edit this note'), findsOneWidget);
+    expect(find.text('Ask, or say what to change'), findsOneWidget);
+    await _tap(tester, _key('assistant-may-edit'));
+    expect(chat.mayEdit, isFalse);
+    expect(find.text('Only answers'), findsOneWidget);
+    expect(find.text('Ask a question...'), findsOneWidget);
+  });
+
+  testWidgets('several of one kind are one card; what changed in the note is a row that can be tapped; both fit a narrow phone with large text', (tester) async {
+    final model = _Model(answer: _script([
+      AiToolReply('', [_c('1', 'tasks.add', 'one'), _c('2', 'tasks.add', 'two'), _c('3', 'tasks.add', 'three')]),
+      const AiToolReply('', [AiToolCall('4', 'note_setTitle', {'title': 'Mitochondria and the energy of the cell'})]),
+      const AiToolReply('Done both.'),
+    ]));
+    final chat = _chat(model, tools: [
+      _tool('tasks.add', () async => 'Done', permission: ExtensionPermission.tasks),
+      ...agentTools.where((t) => t.name == 'note.setTitle'),
+    ]);
+    final shown = <AgentStep>[];
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)), child: child!),
+      home: Scaffold(body: AssistantPanel(ai: chat.ai, chat: chat, flashcards: false, onShowChange: shown.add)),
+    ));
+    unawaited(chat.ask('Add three tasks and retitle it'));
+    await _settle(tester);
+    expect(_key('agent-allow'), findsOneWidget);
+    for (final row in ['tasks.add one', 'tasks.add two', 'tasks.add three']) {
+      expect(find.text(row), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+
+    await _tap(tester, _key('agent-allow'));
+    expect(chat.busy, isFalse);
+    expect(find.text('Reworded'), findsOneWidget);
+    await _tap(tester, find.text('Reworded'));
+    expect(shown.single.tool!.name, 'note.setTitle');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('nothing overflows on a narrow phone with large text', (tester) async {
     const long = 'What would happen to the whole cell if all of its mitochondria stopped working at once?';
     final model = _Model(answer: _script([
       AiToolReply('Looking it up in the note first.', [_c('1', 'note.get', 'a')]),
-      AiToolReply('', [_c('2', 'note.setTitle', 'a new title that is rather long for so narrow a screen')]),
+      AiToolReply('', [_c('2', 'tasks.add', 'a new title that is rather long for so narrow a screen')]),
       const AiToolReply('Renamed.'),
     ]));
-    final chat = _chat(model, acting: true, tools: [_tool('note.get', () async => 'x'), _tool('note.setTitle', () async => 'Done', permission: ExtensionPermission.noteWrite)]);
+    final chat = _chat(model, tools: [_tool('note.get', () async => 'x'), _tool('tasks.add', () async => 'Done', permission: ExtensionPermission.tasks)]);
     await _panel(tester, chat, size: const Size(320, 700), scale: 2);
-    unawaited(chat.ask('Rename', quote: _quote));
+    unawaited(chat.ask('Rename it', quote: _quote));
     await _settle(tester);
     expect(tester.takeException(), isNull);
     await _tap(tester, _key('agent-allow'));

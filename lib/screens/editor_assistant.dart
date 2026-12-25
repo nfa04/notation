@@ -84,19 +84,13 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
           return _keepVersion(VersionReason.assistant, what);
         },
       ),
-      // (the choice between answering and acting is kept: it is easy to be in the one you did not mean in a note you just opened)
-      acting: _agentMode,
-      onActingChanged: (on) {
-        _agentMode = on;
-        repo.settings.set(_agentModeSetting, on ? '1' : '0');
-      },
+      // (whether it may edit is kept, for every note alike)
+      settings: repo.settings,
     )
       ..restoreCards()
       ..restoreChat();
     return chat;
   }
-
-  static const _agentModeSetting = 'assistant_agent_mode';
 
   bool _pageHasVisuals(int i) {
     if (!_isBlank && !_nativePages.contains(i)) return true;
@@ -421,6 +415,13 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
             onPlayMoment: (id, audioId, ms) {
               Navigator.pop(context);
               _openCitedMoment(id, audioId, ms);
+            },
+            onShowChange: (step) {
+              Navigator.pop(context);
+              // (once the note is laid out again under it)
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showAgentChange(summary: step.action.summary);
+              });
             },
             onAddToNote: (text, target, {title}) {
               Navigator.pop(context);

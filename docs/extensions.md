@@ -562,8 +562,8 @@ shows as a one-line message in place of the drawing.
 
 Manifest: `agentTools` (`{ id, title, description, args }`; `args` is an object of argument name to a short description), up to 10, **not** in
 an extension with `network` (a page the assistant read must not be able to make it send a note away). `notation.agentTool(id, async (ctx) => ...)`
-gets `ctx.args` and returns text or JSON, which is what the assistant is told. In *Agent* mode the assistant sees it as `ext_<extension id>_<tool id>`
-and the person is asked each time (the permission `assistant.tool` is that question; it is not for a manifest). Ask mode never calls them.
+gets `ctx.args` and returns text or JSON, which is what the assistant is told. When it may act (see below), the assistant sees it as `ext_<extension id>_<tool id>`
+and the person is asked each time (the permission `assistant.tool` is that question; it is not for a manifest). While it only answers, it never calls them.
 
 ## Packages: modules, templates, versions
 
@@ -645,12 +645,31 @@ The store is a place to find extensions, not what keeps a bad one out: the perso
 
 ## The assistant as an agent
 
-The assistant beside a note has two modes, the **Ask / Agent** switch at the top of its panel. In *Agent* mode it can act on the note that is open, with **the same
+The assistant beside a note is one conversation. Asked to change or make something, it can act on the note that is open, with **the same
 calls as an extension** (`lib/ai/note_agent.dart`): `note.get`, `note.inspect`, `pdf.read`, `pdf.search`, `note.insertText` (also after or before a line, or at the start), `note.replaceText`, `note.format` (also `like`: copy the formatting of other text), `note.setTitle`, `pages.list`, `pages.add`, `pages.delete`, `pages.move`, `pages.setup`, `textBoxes.list`, `textBoxes.add`, `textBoxes.move`, `textBoxes.delete`, `images.list`, `images.move`, `images.delete`, `draw.shape`, `draw.strokes`, `notes.search`, `notes.read`, `notes.list`, `notes.create`, `notes.move`, `notes.tag`, `notes.favorite`, `notes.trash`, `notes.restore`, `folders.list`, `folders.create`, `folders.rename`, `note.addTags`, `note.moveToFolder`, `calendar.events`, `calendar.addEvent`, `reminders.add`, `reminders.list`, `reminders.remove`, `cards.add`, `tasks.add`, `tasks.list`, `tasks.complete`, `tasks.update`, `tasks.remove` and `clipboard.write`, each under the
 permission an extension would need for it (`note.read`, `note.write`, `pages.edit`, `draw.page`, `notes.readAll`, `notes.manage`, `notes.delete`, `reminders.manage`, `cards.add`, `calendar.manage`, `tasks.add`, `tasks.manage`, `clipboard.write`). Nothing else is reachable: no network, no storage, no drawing, no events,
 so that text in a note (a PDF, a pasted page) cannot make the assistant send the note anywhere.
 
-The difference is who decides. An extension is given its permissions in the Settings ahead of time; the assistant **asks when it wants to do something**: a card in the
+**When it acts.** A lock button under the question field (*May edit this note* / *Only answers*, kept between notes; open at first) says whether the
+conversation may change anything at all. Locked, no tool that changes something is offered or run. Not locked, the app looks at each question itself
+(`asksForChange` in `lib/ai/change_request.dart`, English, German, French, Spanish and Italian): only the message the person typed counts, never a quoted
+selection, the text of a note or what a tool said. A request for a change is worked on with the tools below; any other question is answered as if locked,
+except that a model that takes tools and has a large window may call `note.startEditing` to say that a change was asked for after all. An answer that goes on
+with unfinished or acted work ("yes", "go on") keeps what that turn could do.
+
+A conversation beside a note that draws on more than that note still edits it: a turn that may change things has the tools of the open note beside those of
+all notes (`ScopedNotesApi.openNoteTools` while the sources are a choice), and the open note's text is given apart from the passages of the others. When the
+open note is locked or not one of the sources, its text is not sent and it cannot be changed, and the model is told to say so. The conversation about all notes
+has no open note.
+
+**What it asks about.** After the person's own request, what the note's undo takes back in the open note (text, formatting, title, pages, text boxes, pictures,
+shapes and drawings), new flashcards and a new note are made at once; a new note can be undone from its step while nobody changed it. Everything else is asked
+about: the trash, other notes, folders and tags, tasks, reminders, the calendar, tools of extensions, and reading other notes. In a turn that
+`note.startEditing` started, every change is asked about. A step that changed the open note is listed under the answer (*Reworded*, *Added*, *Removed*,
+*Formatted*, *Moved*). The table is `agentFreeInNote` in `lib/ai/note_agent.dart`; it is for this assistant only, extensions and MCP keep their own rules.
+
+The difference from an extension is who decides. An extension is given its permissions in the Settings ahead of time; the assistant **asks when it wants to do
+something of the kind above**; calls next to each other that need the same leave share one card: a card in the
 conversation says what it would do (and shows the text it would write), with *Allow*, *Allow for this chat* (that permission for the rest of the conversation; a new
 conversation or *clear* asks again) and *Don't allow* (it is told, and does not try again). Before it asks, the app **tries the change on copies of the text** and shows what would differ in the card, as lines (red: taken out, green: put in, a line of context around them);
 nothing of the note is touched by looking. A replacement or format whose quoted text is not in the note fails at once instead of asking. A formatting that only changes looks kept
@@ -667,7 +686,7 @@ named for what the assistant did. The History panel shows them with a sparkle ic
 them too. They are versions like the others: thinned out as they get older (all of the last day), unless you keep one with a name. A note that keeps no versions (an encrypted one) gets none, and
 the assistant is not held up by it. Where nothing changed since the last version, that one is used instead of making another. A change is one step for the note's
 **undo button**, so it can be taken back; it works on the written document and on the text boxes (not on comments or a PDF's own text), and not while the note is shown for reading
-or its layer is locked. In *Ask* mode, as before, the note is never changed.
+or its layer is locked.
 
 **Tools of its own, and tools in groups.** Besides the extension calls the assistant has two tools that only read the open note, from the same text it is
 given for every question (written document, text boxes, handwriting that was read, the PDF's text): `note.pages {from, to}` (whole pages) and `note.find {query}`
@@ -678,9 +697,9 @@ changes; `planner`: tasks, reminders, calendar, flashcards, clipboard). The mode
 tools; a tool of a closed group that it calls by its name is done all the same and opens its group. This keeps the instructions at about 6 000 characters instead of
 11 000 (and the tool list a service is sent with each request at about a third), which leaves a small model room for the note.
 
-**Ask mode with a model that takes tools.** With a service that takes tools and has a large window (the OpenAI-compatible provider), *Ask* is the same loop
+**Answering with a model that takes tools.** With a service that takes tools and has a large window (the OpenAI-compatible provider), answering is the same loop
 with only the tools that read the open note (`note.get`, `note.pages`, `note.find`, `note.inspect`, `pdf.read`, `pdf.search`): the model answers from the
-passages and may read more pages when they are not enough. Nothing is asked and nothing changes; a call of any other tool is answered with "only reading is
+passages and may read more pages when they are not enough. Nothing is asked and nothing changes (but see `note.startEditing` above); a call of any other tool is answered with "only reading is
 possible". A service that takes no tools answers from the passages as before.
 
 **What the assistant is given for a question** (`lib/ai/document_index.dart`, `AssistantChat._read`):

@@ -2182,10 +2182,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // (what was asked the last time a note was translated: the dialog starts from it)
     widget.repository.settings.get(translateLanguageKey).then((v) => _translateLast = v);
     widget.repository.settings.get(translateGlossaryKey).then((v) => _translateWords = v ?? '');
-    widget.repository.settings.get(_EditorAssistant._agentModeSetting).then((v) {
-      _agentMode = v == '1';
-      if (mounted && _agentMode) _assistant?.acting = true;
-    });
     _shortcuts.addHandler(_onShortcut);
     WidgetsBinding.instance.addObserver(this);
     widget.features?.addListener(_syncMathCheck);
@@ -2240,8 +2236,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void Function(BuildContext context)? _coachBack;
   double _coachShare = 0.45;
 
-  /// Whether the assistant was left acting on notes instead of answering (kept in the settings).
-  bool _agentMode = false;
   /// Which panel stands beside the pages, and how wide (see [_EditorSidePanels]); the names below read it.
   final _panels = PanelController();
   bool get _assistantOpen => _panels.assistantOpen;

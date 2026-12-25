@@ -1276,9 +1276,10 @@ files (for what a note file holds), decks, backups and device sync, are removed 
 
 ## The assistant as an agent
 
-The *Ask / Agent* switch in the assistant's panel lets it work on the open note: format it (headings, lists, bold, colours, alignment...), replace and add text, change the title,
-add tasks, use the clipboard. It uses the same API as the extensions (`note.format`, `note.replaceText`, ... see `docs/extensions.md`), but asks you for each kind of change
-as it comes (*Allow*, *Allow for this chat*, *Don't allow*); each change is a step of the note's undo. It can also look at how text is formatted (fonts, sizes, colours: `note.inspect`) and copy the formatting of one passage onto another (`like`), add text after or before a line, search and read your other notes, create notes in a folder, and tag and file the open one, add, delete and move its pages, look at, change and tick off your tasks, set reminders, make flashcards, read the calendar and add events, keep folders and the trash in order, and place text boxes, move pictures, draw shapes and set up the paper. `lib/ai/note_agent.dart`, `lib/extensions/note_format.dart`.
+Ask the assistant to change or make something and it works on the open note (a lock button under the question field limits it to answering). It can format it (headings, lists, bold, colours, alignment...), replace and add text, change the title,
+add tasks, use the clipboard. It uses the same API as the extensions (`note.format`, `note.replaceText`, ... see `docs/extensions.md`). What you asked for in the open note is done at once, listed under the answer, and is a step of the
+note's undo; new flashcards and a new note are made at once too. Everything else (the trash, other notes, folders, tags, tasks, reminders, calendar, extension tools) it asks about
+first (*Allow*, *Allow for this chat*, *Don't allow*), several things of one kind on one card. It can also look at how text is formatted (fonts, sizes, colours: `note.inspect`) and copy the formatting of one passage onto another (`like`), add text after or before a line, search and read your other notes, create notes in a folder, and tag and file the open one, add, delete and move its pages, look at, change and tick off your tasks, set reminders, make flashcards, read the calendar and add events, keep folders and the trash in order, and place text boxes, move pictures, draw shapes and set up the paper. `lib/ai/note_agent.dart`, `lib/extensions/note_format.dart`.
 
 ## An AI agent on your computer can use your notes
 

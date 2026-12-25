@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/line_diff.dart';
 import '../ai/note_agent.dart';
+import '../extensions/extension_manifest.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 
@@ -24,9 +25,18 @@ class AssistantSteps extends StatelessWidget {
   final bool open;
   final VoidCallback onToggle;
 
-  const AssistantSteps({super.key, required this.chat, required this.message, required this.index, required this.done, required this.open, required this.onToggle});
+  /// Opens a note a step made; null: not offered.
+  final void Function(String noteId)? onOpenNote;
+
+  const AssistantSteps({super.key, required this.chat, required this.message, required this.index, required this.done, required this.open, required this.onToggle, this.onOpenNote});
 
   static bool _folds(AgentStep s) => s.reads && s.state == AgentStepState.done;
+
+  /// Whether [s] changed the open note: it is shown as a row under the answer ([ChangeRows]), not as a line here.
+  static bool changedNote(AgentStep s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false) && s.change != null;
+
+  /// Whether [s] waits for leave on the same card as the step before it.
+  bool _withBefore(int j) => j > 0 && message.steps[j].together != null && message.steps[j - 1].state == AgentStepState.asking && identical(message.steps[j - 1].together, message.steps[j].together);
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +46,14 @@ class AssistantSteps extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       if (folding) _fold(context, looked),
       for (var j = 0; j < steps.length; j++)
-        if (!folding || open || !_folds(steps[j]))
-          steps[j].state == AgentStepState.asking ? _card(context, steps[j], j) : _line(context, steps[j], j),
+        if ((!folding || open || !_folds(steps[j])) && !changedNote(steps[j]))
+          if (steps[j].state != AgentStepState.asking)
+            _line(context, steps[j], j)
+          else if (!_withBefore(j))
+            if (j + 1 < steps.length && _withBefore(j + 1))
+              _AskCard(steps: this, first: j)
+            else
+              _card(context, steps[j], j),
     ]);
   }
 
@@ -96,6 +112,7 @@ class AssistantSteps extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
         ]),
+        if (step.madeNote != null && step.state == AgentStepState.done) _made(context, step, '$index-$j'),
         if (detail != null || (preview != null && preview.lines.isNotEmpty) || step.result.isNotEmpty)
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 22),
@@ -105,6 +122,24 @@ class AssistantSteps extends StatelessWidget {
               if (step.result.isNotEmpty) _result(context, step.result),
             ]),
           ),
+      ]),
+    );
+  }
+
+  /// Under the line of a note that was made: open it, or put it in the trash again.
+  Widget _made(BuildContext context, AgentStep step, String key) {
+    const compact = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(40, 40)), padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)));
+    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 14),
+      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+        if (step.undone)
+          Padding(padding: const EdgeInsets.all(8), child: Text.verbatim(tr('Undone: the note is in the trash.'), style: muted))
+        else ...[
+          if (onOpenNote != null) TextButton(key: ValueKey('agent-open-$key'), style: compact, onPressed: () => onOpenNote!(step.madeNote!), child: const Text('Open')),
+          TextButton(key: ValueKey('agent-undo-$key'), style: compact, onPressed: () => chat.undoMade(step), child: const Text('Undo')),
+          if (step.undoRefused.isNotEmpty) Text.verbatim(step.undoRefused, style: muted),
+        ],
       ]),
     );
   }
@@ -164,12 +199,25 @@ class AssistantSteps extends StatelessWidget {
 
   /// What waits for leave, with the buttons that give it.
   Widget _card(BuildContext context, AgentStep step, int j) {
-    final scheme = Theme.of(context).colorScheme;
-    final (icon, color) = _sign(scheme, step.state);
+    final (icon, color) = _sign(Theme.of(context).colorScheme, step.state);
     final detail = step.action.detail;
-    final permission = step.permission ?? step.tool?.permission;
+    return _frame(context, ValueKey('agent-step-$index-$j'), [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 6),
+        Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+      ]),
+      if (detail != null) _detail(context, detail),
+      if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
+      if (step.result.isNotEmpty) _result(context, step.result),
+      ..._leave(context, step.permission ?? step.tool?.permission),
+    ]);
+  }
+
+  Widget _frame(BuildContext context, Key key, List<Widget> children) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      key: ValueKey('agent-step-$index-$j'),
+      key: key,
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(8),
@@ -178,47 +226,161 @@ class AssistantSteps extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: scheme.primary),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
-        ]),
-        if (detail != null) _detail(context, detail),
-        if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
-        if (step.result.isNotEmpty) _result(context, step.result),
-        if (permission != null) ...[
-          const SizedBox(height: 6),
-          Text.verbatim(agentQuestion(permission), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 6),
-          if (chat.asksEachTurn(permission))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-            ),
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            FilledButton(
-              key: const ValueKey('agent-allow'),
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onPressed: () => chat.decide(AgentChoice.once),
-              child: Text(chat.asksEachTurn(permission) ? 'Allow once' : 'Allow'),
-            ),
-            if (!chat.asksEachTurn(permission))
-              OutlinedButton(
-                key: const ValueKey('agent-allow-chat'),
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                onPressed: () => chat.decide(AgentChoice.always),
-                child: const Text('Allow for this chat'),
-              ),
-            TextButton(
-              key: const ValueKey('agent-deny'),
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onPressed: () => chat.decide(AgentChoice.deny),
-              child: const Text('Don\'t allow'),
-            ),
-          ]),
-        ],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    );
+  }
+
+  /// The question of a card and its buttons.
+  List<Widget> _leave(BuildContext context, ExtensionPermission? permission) {
+    if (permission == null) return const [];
+    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return [
+      const SizedBox(height: 6),
+      Text.verbatim(agentQuestion(permission), style: muted),
+      const SizedBox(height: 6),
+      if (chat.asksEachTurn(permission))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: muted),
+        ),
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        FilledButton(
+          key: const ValueKey('agent-allow'),
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          onPressed: () => chat.decide(AgentChoice.once),
+          child: Text(chat.asksEachTurn(permission) ? 'Allow once' : 'Allow'),
+        ),
+        if (!chat.asksEachTurn(permission))
+          OutlinedButton(
+            key: const ValueKey('agent-allow-chat'),
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            onPressed: () => chat.decide(AgentChoice.always),
+            child: const Text('Allow for this chat'),
+          ),
+        TextButton(
+          key: const ValueKey('agent-deny'),
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          onPressed: () => chat.decide(AgentChoice.deny),
+          child: const Text('Don\'t allow'),
+        ),
       ]),
+    ];
+  }
+}
+
+/// One card for several calls that need the same leave: a list of what each does, each to be opened.
+class _AskCard extends StatefulWidget {
+  final AssistantSteps steps;
+
+  /// Where the first of them is among the steps.
+  final int first;
+
+  const _AskCard({required this.steps, required this.first});
+
+  @override
+  State<_AskCard> createState() => _AskCardState();
+}
+
+class _AskCardState extends State<_AskCard> {
+  final _shown = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.steps;
+    final all = card.message.steps;
+    final scheme = Theme.of(context).colorScheme;
+    final asked = [for (var j = widget.first; j < all.length && identical(all[j].together, all[widget.first].together); j++) j];
+    return card._frame(context, ValueKey('agent-step-${card.index}-${widget.first}'), [
+      for (final j in asked)
+        () {
+          final step = all[j];
+          final detail = step.action.detail;
+          final preview = step.preview;
+          final more = detail != null || (preview != null && preview.lines.isNotEmpty);
+          final open = _shown.contains(j);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Semantics(
+              button: more,
+              expanded: more ? open : null,
+              child: InkWell(
+                key: ValueKey('agent-batch-${card.index}-$j'),
+                onTap: more ? () => setState(() => open ? _shown.remove(j) : _shown.add(j)) : null,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Row(children: [
+                    Icon(more ? (open ? Symbols.expand_more : Symbols.chevron_right) : Symbols.remove, size: 16, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+                  ]),
+                ),
+              ),
+            ),
+            if (open && detail != null) card._detail(context, detail),
+            if (open && preview != null && preview.lines.isNotEmpty) card._diff(context, preview, '${card.index}-$j'),
+          ]);
+        }(),
+      ...card._leave(context, all[widget.first].permission),
+    ]);
+  }
+}
+
+/// What a turn changed in the open note, a row for each: what was done and the words it was done to.
+class ChangeRows extends StatelessWidget {
+  final ChatMessage message;
+  final int index;
+
+  /// Shows the change in the note; null: the rows are not tappable.
+  final void Function(AgentStep step)? onShow;
+
+  const ChangeRows({super.key, required this.message, required this.index, this.onShow});
+
+  static (IconData, String) _kind(StepChangeKind kind) => switch (kind) {
+        StepChangeKind.reworded => (Symbols.edit_note, tr('Reworded')),
+        StepChangeKind.added => (Symbols.post_add, tr('Added')),
+        StepChangeKind.removed => (Symbols.delete, tr('Removed')),
+        StepChangeKind.formatted => (Symbols.format_paint, tr('Formatted')),
+        StepChangeKind.moved => (Symbols.swap_vert, tr('Moved')),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final line = BorderSide(color: scheme.outlineVariant);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: line)),
+        child: Column(children: [
+          for (final (j, step) in message.steps.indexed)
+            if (AssistantSteps.changedNote(step))
+              () {
+                final change = step.change!;
+                final (icon, label) = _kind(change.kind);
+                return Semantics(
+                  button: onShow != null,
+                  child: InkWell(
+                    key: ValueKey('agent-step-$index-$j'),
+                    onTap: onShow == null ? null : () => onShow!(step),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(border: Border(bottom: line)),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text.verbatim(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+                            Text.verbatim(change.words, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  ),
+                );
+              }(),
+        ]),
+      ),
     );
   }
 }

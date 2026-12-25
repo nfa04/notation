@@ -13,7 +13,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/fake_model.dart';
 
-/// Opens a note made by [fill] and has the assistant answer with [replies], allowed for the whole chat.
+/// Opens a note made by [fill] and has the assistant answer with [replies]: what was asked for is changed without a card.
 Future<({NoteRepository repo, String id})> _assistantDoes(WidgetTester tester, void Function(NoteData note) fill, List<String> replies) async {
   tester.view.physicalSize = const Size(1600, 1000);
   tester.view.devicePixelRatio = 1;
@@ -36,8 +36,6 @@ Future<({NoteRepository repo, String id})> _assistantDoes(WidgetTester tester, v
   await tester.ensureVisible(find.byKey(const ValueKey('assistant-button')));
   await tester.tap(find.byKey(const ValueKey('assistant-button')));
   await tester.pumpAndSettle();
-  await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-  await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Change it');
   await tester.tap(find.byKey(const ValueKey('assistant-send')));
   Future<void> until(Finder f) async {
@@ -48,9 +46,6 @@ Future<({NoteRepository repo, String id})> _assistantDoes(WidgetTester tester, v
     expect(f, findsOneWidget);
   }
 
-  await until(find.byKey(const ValueKey('agent-allow-chat')));
-  await tester.tap(find.byKey(const ValueKey('agent-allow-chat')));
-  await tester.pump();
   await until(find.text('Done.'));
   await tester.pumpAndSettle();
   return (repo: repo, id: id);
@@ -126,6 +121,20 @@ void main() {
     expect(find.byKey(const ValueKey('review-bar')), findsNothing);
     expect(find.byKey(const ValueKey('review-chip-undo')), findsNothing);
     expect((await _saved(tester, at.repo, at.id)).documentText, 'Beta is new.');
+  });
+
+  testWidgets('tapping a change under the answer goes to it in the note', (tester) async {
+    await _assistantDoes(tester, (note) => note.documentText = 'Alpha is old.\n\nBeta stays.\n\nGamma is late.', [
+      _replace,
+      '<tool>{"name":"note.replaceText","args":{"find":"late","replacement":"early"}}</tool>',
+    ]);
+    expect(_changes(tester).open, hasLength(2));
+    expect(_changes(tester).current, 1);
+    final first = find.byWidgetPredicate((w) => w is InkWell && w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('agent-step-')).first;
+    await tester.ensureVisible(first);
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(_changes(tester).current, 0);
   });
 
   testWidgets('the bar fits a narrow phone with large text; while the note is read nothing can be taken back', (tester) async {

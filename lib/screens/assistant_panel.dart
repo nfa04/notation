@@ -101,6 +101,9 @@ class AssistantPanel extends StatefulWidget {
   /// Opens the coach on the note; null: not offered (not in a note, or the tool is off).
   final VoidCallback? onCoach;
 
+  /// Shows in the note what a step changed (its row is tapped); null: the rows are not tappable.
+  final void Function(AgentStep step)? onShowChange;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -126,6 +129,7 @@ class AssistantPanel extends StatefulWidget {
     this.onAnswerCards,
     this.onAnswerLink,
     this.unread,
+    this.onShowChange,
   });
 
   @override
@@ -160,8 +164,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// Questions to start with; what the AI can make of the note (a summary, ...) is offered apart from them.
   static const _suggestions = ['What are the key points?', 'What are the key terms and what do they mean?', 'What is unclear or missing?'];
 
-  /// What to start with when the assistant acts on the note.
-  static const _notesAgentSuggestions = ['Make a note that sums up my notes about exams', 'Put my notes about travel in a folder called Travel', 'Add a task for every deadline I wrote down'];
+  /// The change offered next to two questions, about all notes and about one.
+  static const _notesChangeSuggestion = 'Make a note that sums up my notes about exams', _noteChangeSuggestion = 'Fix the spelling mistakes';
+
+  /// What to start with: two questions and, when the assistant may edit, one change.
+  List<String> _starters(AssistantChat chat) {
+    final questions = widget.suggestions ?? _suggestions;
+    if (questions.isEmpty || chat.agent == null || !chat.mayEdit) return questions;
+    return [...questions.take(2), _allNotes ? _notesChangeSuggestion : _noteChangeSuggestion];
+  }
 
   /// Whether the panel is about all notes, not one.
   bool get _allNotes => widget.title != null;
@@ -188,8 +199,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
     );
     return [for (final (_, i) in sharedItems(reading, handlers)) ContextMenuButtonItem(label: i.label, onPressed: i.onPressed)];
   }
-
-  static const _agentSuggestions = ['Give this note a clear structure with headings', 'Fix the spelling mistakes', 'Turn the to-dos in this note into tasks'];
 
   @override
   void initState() {
@@ -418,7 +427,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
             _header(context, provider),
             if (widget.made != null && !chat.cardMode) _tabs(context, made),
             if (chat.scoping != null && !chat.cardMode) ScopeRow(chat: chat),
-            if (!made && chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
             const Divider(height: 1),
             if (widget.unread != null) UnreadInkLine(source: widget.unread!),
             if (made)
@@ -526,24 +534,35 @@ class _AssistantPanelState extends State<AssistantPanel> {
     );
   }
 
-  /// Whether the assistant only answers, or acts on the note.
-  Widget _modeSwitch(BuildContext context, AssistantChat chat) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<bool>(
-            key: const ValueKey('assistant-mode'),
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: [
-              ButtonSegment(value: false, icon: const Icon(Symbols.chat_bubble_outline, size: 16), label: const Text('Ask'), tooltip: _allNotes ? tr('Answers questions; your notes stay as they are') : tr('Answers questions; the note stays as it is')),
-              ButtonSegment(value: true, icon: const Icon(Symbols.auto_fix_normal, size: 16), label: const Text('Agent'), tooltip: _allNotes ? tr('Works on your notes, tasks and calendar; it asks before each change') : tr('Works on the note; it asks before each change')),
-            ],
-            selected: {chat.acting},
-            onSelectionChanged: chat.busy ? null : (v) => chat.acting = v.first,
+  /// Under the field: whether the assistant may change things when asked, or only answers.
+  Widget _lock(BuildContext context, AssistantChat chat) {
+    final scheme = Theme.of(context).colorScheme;
+    final may = chat.mayEdit;
+    final label = may ? (_allNotes ? tr('May edit your notes') : tr('May edit this note')) : tr('Only answers');
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Tooltip(
+        message: may ? tr('It changes things when you ask it to. Tap so that it only answers.') : tr('Nothing is changed. Tap so that it may edit when you ask.'),
+        child: Semantics(
+          button: true,
+          toggled: may,
+          child: InkWell(
+            key: const ValueKey('assistant-may-edit'),
+            borderRadius: BorderRadius.circular(6),
+            onTap: chat.busy ? null : () => chat.mayEdit = !may,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(may ? Symbols.lock_open : Symbols.lock, size: 18, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Flexible(child: Text.verbatim(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant))),
+              ]),
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _body(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
     final scheme = Theme.of(context).colorScheme;
@@ -559,16 +578,21 @@ class _AssistantPanelState extends State<AssistantPanel> {
     if (chat.messages.isEmpty) {
       return ListView(padding: const EdgeInsets.all(16), children: [
         Text.verbatim(
-          chat.acting && _allNotes
-              ? tr('Tell the assistant what to do with your notes: find, make, file, tag or trash notes, and add tasks, reminders and events. It asks before each change.')
-              : chat.acting
-              ? tr('Tell the assistant what to do with this note: format it, rewrite parts of it, add to it, make tasks from it. It asks before each change, and every change can be undone in the note.')
-              : widget.invitation ?? tr('Ask anything about this document: its pages, your notes and text boxes are read for every question.'),
+          widget.invitation ?? tr('Ask anything about this document: its pages, your notes and text boxes are read for every question.'),
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
+        if (chat.agent != null && chat.mayEdit)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text.verbatim(
+              _allNotes ? tr('It asks before it changes a note you have. A new note it makes can be undone.') : tr('Changes it makes are marked and can be undone.'),
+              key: const ValueKey('assistant-may-edit-line'),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final s in chat.acting ? (_allNotes ? _notesAgentSuggestions : _agentSuggestions) : widget.suggestions ?? _suggestions)
+          for (final s in _starters(chat))
             ActionChip(
               key: ValueKey('assistant-suggestion-$s'),
               label: Text(s),
@@ -731,6 +755,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               done: done,
               open: _openSteps.contains(m),
               onToggle: () => setState(() => _openSteps.contains(m) ? _openSteps.remove(m) : _openSteps.add(m)),
+              onOpenNote: widget.onOpenSource == null ? null : (id) => widget.onOpenSource!(id, null),
             ),
           if (m.text.isNotEmpty)
             m.failed
@@ -746,6 +771,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       if (n != null && sources != null && n >= 1 && n <= sources.length) _openSource(sources[n - 1].mark, sources[n - 1].quote);
                     },
                   ),
+          // (what was changed in the open note, under what the assistant says about it)
+          if (m.steps.any(AssistantSteps.changedNote)) ChangeRows(message: m, index: i, onShow: widget.onShowChange),
           if (done && !m.failed && m.notesLooked != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -1026,7 +1053,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     if (chat.cardMode) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
+      padding: EdgeInsetsDirectional.fromSTEB(12, 8, 8, chat.agent == null ? 8 : 0),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (_offered.isNotEmpty)
           Padding(
@@ -1109,7 +1136,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             maxLines: 4,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _send(),
-            decoration: InputDecoration(hintText: chat.acting ? (_allNotes ? tr('Say what to do with your notes...') : tr('Say what to do with this note...')) : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
+            decoration: InputDecoration(hintText: chat.agent != null && chat.mayEdit ? tr('Ask, or say what to change') : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
           ),
         ),
         if (widget.ai.canSeeImages)
@@ -1135,6 +1162,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         else
           IconButton.filled(key: const ValueKey('assistant-send'), tooltip: tr('Ask'), icon: const Icon(Symbols.arrow_upward), onPressed: _send),
         ]),
+        if (chat.agent != null) _lock(context, chat),
       ]),
     );
   }

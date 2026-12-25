@@ -220,6 +220,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             onAnswerLink: (r) => unawaited(_linkText(r)),
             onOpenSource: _openCitedSource,
             onPlayMoment: _openCitedMoment,
+            onShowChange: (step) => _showAgentChange(summary: step.action.summary),
             onAddToNote: _addGenerated,
             flashcards: _on(Feature.flashcards),
             unread: _unreadInk(),
