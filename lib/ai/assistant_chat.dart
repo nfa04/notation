@@ -696,12 +696,7 @@ class AssistantChat extends ChangeNotifier {
       }
       Future<void> change(NoteAgent agent, TurnEdit edit) async {
         answer.edit = edit;
-        agent.onTurn?.call(true);
-        try {
-          await _act(agent, q, previous, history, answer, cancel, directly: edit == TurnEdit.asked, attachedImages: images);
-        } finally {
-          agent.onTurn?.call(false);
-        }
+        await _act(agent, q, previous, history, answer, cancel, directly: edit == TurnEdit.asked, attachedImages: images);
       }
 
       if (edit != null) {

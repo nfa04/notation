@@ -33,7 +33,6 @@ class ScopedNotesApi extends ExtensionApi {
         copies: agent.copies,
         beforeChange: agent.beforeChange,
         afterChange: agent.afterChange,
-        onTurn: agent.onTurn,
       );
 
   String _check(String? id) {

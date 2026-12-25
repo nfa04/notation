@@ -676,7 +676,16 @@ extension _Rounds on AssistantChat {
       // (the note as it is, kept first: whatever the assistant does can be gone back from)
       if (tool.changesNote) await agent.beforeChange?.call(action.summary);
       step.tried = true;
-      final result = await tool.run(agent.api, call.args);
+      final String result;
+      try {
+        result = await tool.run(agent.api, call.args);
+      } catch (_) {
+        // (it may have changed something before it failed: that is compared and kept too; what the tool said stays what is told)
+        try {
+          if (tool.changesNote) await agent.afterChange?.call(action.summary);
+        } catch (_) {}
+        rethrow;
+      }
       if (tool.changesNote) await agent.afterChange?.call(action.summary);
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();

@@ -325,6 +325,7 @@ void main() {
       // (a page that is not there is found out only when it is tried: the version before is asked for, and History drops it as the
       // note is the same as in the version before that)
       'assistantBefore: Delete page 40 with everything on it',
+      'assistant: Delete page 40 with everything on it',
     ]);
     String results() => [for (final p in model.prompts) ...[p.user, for (final t in p.history) t.text]].join('\n');
     expect(results(), contains('Page 3 (notebook, 800 x 1131): 0 strokes, 1 text boxes, 0 pictures'));

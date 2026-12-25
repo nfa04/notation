@@ -79,6 +79,16 @@ class _Note extends ExtensionApi {
   Future<void> removeTask(String id) async => taskRows.removeWhere((t) => t['id'] == id);
 }
 
+/// A note where writing fails after it has written.
+class _HalfWay extends _Note {
+  _HalfWay(super.t);
+  @override
+  Future<void> insertText(String t) async {
+    await super.insertText(t);
+    throw ExtensionError('It stopped half way.');
+  }
+}
+
 void main() {
   group('formatting', () {
     test('a quoted phrase gets bold marks, and asking again changes nothing', () {
@@ -352,6 +362,28 @@ void main() {
         'before: Replace "powerhouse" | old',
         'after: Replace "powerhouse" | new',
       ], reason: 'not for reading, tasks, or a call that failed before it began');
+    });
+
+    test('a change that fails half way is compared all the same, once, and the model is told what the tool said', () async {
+      final log = <String>[];
+      note = _HalfWay('Intro');
+      chat = AssistantChat(
+        ai: AiService(providers: [model]),
+        index: () async => DocumentIndex(chunkText('Page 1', 0, note.body.text)),
+        agent: NoteAgent(
+          api: note,
+          beforeChange: (what) async => log.add('before: ${note.body.text}'),
+          afterChange: (what) async {
+            log.add('after: ${note.body.text}');
+            throw StateError('no version could be kept');
+          },
+        ),
+      );
+      replies = [call('note.insertText', {'text': 'half'}), 'It did not work.'];
+      await chat.ask('Add half');
+      expect(log, ['before: Intro', 'after: Intro\nhalf']);
+      expect(chat.messages.last.steps.single.state, AgentStepState.failed);
+      expect(chat.messages.last.steps.single.result, 'It stopped half way.');
     });
 
     test('pages are looked at freely and changed at once when asked, with versions; tasks are asked about, even to look at', () async {

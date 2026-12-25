@@ -1083,13 +1083,10 @@ class NoteAgent {
   /// Copies of the text of the note that a change can be tried on; null: changes cannot be shown beforehand.
   final List<RichInlineTextController> Function()? copies;
 
-  /// Called with what it is about to do before the assistant changes the note, and with what it did after it did (to keep versions).
+  /// Called with what it is about to do before the assistant changes the note, and with what it did after it did, also when that failed (to keep versions).
   final Future<void> Function(String summary)? beforeChange, afterChange;
 
-  /// Called when a turn that may change something starts (true) and when it ends (false).
-  final void Function(bool started)? onTurn;
-
-  NoteAgent({required this.api, List<AgentTool>? tools, this.more, this.selected, this.copies, this.beforeChange, this.afterChange, this.onTurn}) : tools = tools ?? agentTools;
+  NoteAgent({required this.api, List<AgentTool>? tools, this.more, this.selected, this.copies, this.beforeChange, this.afterChange}) : tools = tools ?? agentTools;
 }
 
 enum AgentChoice { once, always, deny }
