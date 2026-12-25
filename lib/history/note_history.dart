@@ -614,8 +614,8 @@ class NoteHistory extends ChangeNotifier {
   /// made from now on belong to the new branch. Throws if the name is taken or empty.
   Future<NoteBranch> createBranch(String noteId, String name, {NoteVersion? from}) async {
     final clean = name.trim();
-    if (clean.isEmpty || clean.toLowerCase() == mainBranch) throw StateError('"$name" cannot be the name of a branch');
-    if ((await branches(noteId)).any((b) => b.name.toLowerCase() == clean.toLowerCase())) throw StateError('There is a branch called "$clean" already');
+    if (clean.isEmpty || clean.toLowerCase() == mainBranch) throw StateError(tr('"{name}" cannot be the name of a branch.', {'name': clean}));
+    if ((await branches(noteId)).any((b) => b.name.toLowerCase() == clean.toLowerCase())) throw StateError(tr('There is a branch called "{name}" already.', {'name': clean}));
     final created = _now();
     final base = await _oneAtATime(() async {
       // (the version branched from must not be thinned out by the keeping of the note as it is, just before)
@@ -643,7 +643,7 @@ class NoteHistory extends ChangeNotifier {
   /// Puts the note on [name]: the note as it is now is kept as a version of the branch it was on. Returns the version the branch is at,
   /// which the caller makes the note (null: nothing to change).
   Future<NoteVersion?> switchTo(String noteId, String name) async {
-    if (!(await branches(noteId)).any((b) => b.name == name)) throw StateError('There is no branch "$name"');
+    if (!(await branches(noteId)).any((b) => b.name == name)) throw StateError(tr('There is no branch called "{name}".', {'name': name}));
     if (await activeBranch(noteId) == name) return null;
     await _oneAtATime(() async {
       // (without the note as it is kept first, switching would lose it)
@@ -680,13 +680,13 @@ class NoteHistory extends ChangeNotifier {
 
   /// Removes [name] and its versions. Not the main branch, not the one the note is on, not one that another branch began from.
   Future<void> deleteBranch(String noteId, String name) async {
-    if (name == mainBranch) throw StateError('The main branch cannot be deleted');
-    if (await activeBranch(noteId) == name) throw StateError('The note is on this branch: switch to another one first');
+    if (name == mainBranch) throw StateError(tr('The main branch cannot be deleted.'));
+    if (await activeBranch(noteId) == name) throw StateError(tr('The note is on this branch: switch to another one first.'));
     await _oneAtATime(() async {
       final versions = await list(noteId, branch: name);
       final ids = {for (final v in versions) v.id};
       final dependent = await _db.query('note_branches', where: 'note_id = ? AND name <> ? AND deleted = 0', whereArgs: [noteId, name]);
-      if (dependent.any((r) => ids.contains(r['base']))) throw StateError('Another branch began from a version of this one');
+      if (dependent.any((r) => ids.contains(r['base']))) throw StateError(tr('Another branch began from a version of this one.'));
       // what a tag or a stash names, or another branch is at (and all that was made from), stays
       final g = await graph(noteId);
       final kept = await _namedVersions(noteId);
@@ -807,13 +807,13 @@ class NoteHistory extends ChangeNotifier {
   /// Reads what merging the branch [source] into the branch the note is on needs.
   Future<PreparedMerge> prepareMerge(String noteId, String source) async {
     final active = await activeBranch(noteId);
-    if (source == active) throw StateError('A branch cannot be merged into itself');
+    if (source == active) throw StateError(tr('A branch cannot be merged into itself.'));
     final theirs = await head(noteId, source);
     final ours = await head(noteId, active);
     final g = await graph(noteId);
     final baseId = theirs == null || ours == null ? null : mergeBase(g.parents, g.times, ours.id, theirs.id);
     final base = baseId == null ? null : await _byId(baseId);
-    if (theirs == null || base == null) throw StateError('The branches have no common version to compare with');
+    if (theirs == null || base == null) throw StateError(tr('The two branches have no version in common to compare with.'));
     return _prepared(await read(base), theirs, theirs);
   }
 
@@ -1122,7 +1122,7 @@ class NoteHistory extends ChangeNotifier {
         for (final m in list) {
           final bytes = await _read(m.path);
           if (bytes == null) {
-            if (await File(m.path).exists()) throw StateError('a picture of the note cannot be read: no version is made without it');
+            if (await File(m.path).exists()) throw StateError(tr('A picture of the note cannot be read, so no version was made.'));
             continue; // (it is gone from the note already)
           }
           images[m.id] = bytes;
@@ -1137,7 +1137,7 @@ class NoteHistory extends ChangeNotifier {
         if (bytes != null) {
           documentImages[target] = bytes;
         } else if (await File(path).exists()) {
-          throw StateError('a picture of the note cannot be read: no version is made without it');
+          throw StateError(tr('A picture of the note cannot be read, so no version was made.'));
         }
       }
       final hasPdf = note.pdfName != null && note.pdfPath != null;
@@ -1157,7 +1157,7 @@ class NoteHistory extends ChangeNotifier {
           if (file.sha != null && file.sha!.isNotEmpty) hold(file.sha!);
           final known = file.sha != null && file.sha!.isNotEmpty && File(p.join(blobs.path, file.sha!)).existsSync();
           final pdf = known ? null : await _read(file.path);
-          if (!known && pdf == null && file.path != null && await File(file.path!).exists()) throw StateError('the PDF of the note cannot be read: no version is made without it');
+          if (!known && pdf == null && file.path != null && await File(file.path!).exists()) throw StateError(tr('The PDF of the note cannot be read, so no version was made.'));
           final sum = (file.sha?.isNotEmpty ?? false) ? file.sha : (pdf == null ? null : await sha256Of(pdf));
           if (sum == null || (!known && pdf == null)) continue; // (not here: listed in the missing ones)
           if (sum != file.sha) hold(sum);

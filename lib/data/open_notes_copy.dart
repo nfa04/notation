@@ -8,6 +8,7 @@ import 'content_store.dart';
 import 'hidden_text.dart';
 import 'learning_repository.dart';
 import 'lock_repository.dart';
+import '../l10n/language.dart';
 import '../util/whole_number.dart';
 
 /// A copy of the database as it would be with every locked note put away, for what writes tables out (the whole-library backup): while a
@@ -67,7 +68,7 @@ class OpenNotesCopy {
       // (what the coach kept goes without a trace here: as a removal it would take it away where the backup is restored)
       await copy.delete('learning_items', where: 'grp = ?', whereArgs: [LearningRepository.coachGroup(id)]);
       // (all of it, not only what the block is known to hold, which is what a purge takes)
-      await locks.study.takeOut(id, await locks.study.collect(id, lost: (picture) => warn('card_pictures $picture: its file is missing')));
+      await locks.study.takeOut(id, await locks.study.collect(id, lost: (_) => warn(tr('A picture of a flashcard is missing and was left out'))));
       await locks.purgeContent(id);
       await copy.update('note_locks', {'open': 0}, where: 'note_id = ?', whereArgs: [id]);
     }
@@ -76,7 +77,7 @@ class OpenNotesCopy {
       for (final r in await copy.query('settings', columns: ['key', 'value'], where: 'substr(key, 1, ?) = ?', whereArgs: [HiddenText.chatPrefix.length, HiddenText.chatPrefix])) {
         if (!ids.any((id) => (r['value'] as String).contains('"$id"'))) continue;
         await copy.delete('settings', where: 'key = ?', whereArgs: [r['key']]);
-        warn('${r['key']}: the conversation draws on a locked note that is open, it was left out');
+        warn(tr('A conversation with the assistant draws on a locked note that is open and was left out'));
       }
     }
     // What lost a part on the way must not look newer than the whole of it, in a merge or to the sync: it counts as a little older.

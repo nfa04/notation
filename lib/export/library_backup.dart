@@ -24,6 +24,7 @@ import '../data/repo_changes.dart';
 import '../core/hlc.dart';
 import '../l10n/language.dart';
 import '../lock/lock_crypto.dart' show LockKdf;
+import '../util/user_message.dart';
 import '../util/whole_number.dart';
 import 'backup_seal.dart';
 import 'backup_zip.dart';
@@ -302,7 +303,7 @@ class LibraryBackup {
       if (row == null) continue;
       open[id] = row;
       // (said by its id: the title of a locked note is not written anywhere)
-      if (!(await _notes.locks.sealNow?.call(id) ?? false)) warnings.add('$id: the locked note is open and could not be encrypted again, its last changes may be missing');
+      if (!(await _notes.locks.sealNow?.call(id) ?? false)) warnings.add(tr('Locked note ({id}): it is open and could not be encrypted again, its last changes may be missing', {'id': id}));
     }
     return OpenNotesCopy.use(_db, await _files.supportDirectory(), warnings.add, (copy) => _writeEntries(zip, copy, open, warnings, path, sealed, cancel, onProgress));
   }
@@ -381,9 +382,9 @@ class LibraryBackup {
           final row = await _withRow(id, locked: true, read: () async => (lock = await _notes.locks.lockRow(id)) != null);
           if (row == null) lock = null;
           r = open[id] ?? row ?? r;
-          if (lock == null) warnings.add('$id: the note is locked but has no lock record, it was left out');
+          if (lock == null) warnings.add(tr('Locked note ({id}): it has no lock record, it was left out', {'id': id}));
         } catch (e) {
-          warnings.add('$id: $e'); // (the file of its encrypted copy is lost)
+          warnings.add(tr('Locked note ({id}): it was left out ({error})', {'id': id, 'error': userMessage(e)})); // (the file of its encrypted copy is lost)
         }
         if (lock case final LockRow lock) {
           await put(entry, Uint8List.fromList(utf8.encode(jsonEncode(_lockToJson(lock)))));
@@ -396,7 +397,7 @@ class LibraryBackup {
           Future<void> Function(ZipSink)? write;
           final row = await _withRow(id, locked: false, read: () async => (write = await _files.prepareExport(id)) != null);
           if (row == null) {
-            warnings.add('${r['title']}: the note could not be read, it was left out');
+            warnings.add(tr('{title}: the note could not be read, it was left out', {'title': r['title']}));
           } else {
             r = row;
             final size = await zip.addStreamed(entry, write!);
@@ -404,7 +405,7 @@ class LibraryBackup {
             written = true;
           }
         } catch (e) {
-          warnings.add('${r['title']}: $e');
+          warnings.add(tr('{title}: it was left out ({error})', {'title': r['title'], 'error': userMessage(e)}));
         }
       }
       // the earlier versions of the note (a locked note has none here)
@@ -414,7 +415,7 @@ class LibraryBackup {
             warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')}');
           }
         } catch (e) {
-          warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')} ($e)');
+          warnings.add('${r['title']}: ${tr('its earlier versions could not be backed up')} (${userMessage(e)})');
         }
       }
       if (written) notesWritten++;
@@ -504,7 +505,7 @@ class LibraryBackup {
         try {
           bytes = blob == null ? null : await blob.unpack(ContentStore.shared, r);
         } catch (e) {
-          warnings.add('${t.name} ${r[t.key.first]}: $e');
+          warnings.add(tr('An entry could not be read and was left out ({name}): {error}', {'name': '${t.name} ${r[t.key.first]}', 'error': userMessage(e)}));
           continue;
         }
         final line = jsonEncode({
@@ -746,7 +747,7 @@ class LibraryBackup {
         await restoreNote(m);
       } catch (e) {
         // (one note that cannot be read costs that note only)
-        warnings.add(tr('{title}: it could not be restored ({error})', {'title': (m['title'] as String?) ?? '', 'error': '$e'}));
+        warnings.add(tr('{title}: it could not be restored ({error})', {'title': (m['title'] as String?) ?? '', 'error': userMessage(e)}));
         step('');
       }
     }

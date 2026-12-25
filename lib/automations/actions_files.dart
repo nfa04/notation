@@ -106,7 +106,7 @@ class FileActions {
     await _hub.saveFired();
     final said = tr('Backed up {n} notes as {path}', {'n': summary.notes, 'path': summary.path});
     if (!summary.incomplete) return said;
-    return '$said. ${tr('Not everything could be put in ({n}): {problem}', {'n': summary.warnings.length, 'problem': tr(summary.warnings.first)})}';
+    return '$said. ${tr('Not everything could be put in ({n}): {problem}', {'n': summary.warnings.length, 'problem': summary.warnings.first})}';
   }
 
   Future<void> _backUpInBackground(Automation a) async {

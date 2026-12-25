@@ -107,7 +107,7 @@ const originScheme = 'ai:';
 String _small(int n) => '$n'.split('').map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[int.parse(d)]).join();
 
 /// [text] with each citation `[1]` or `[1, 2]` of one of [count] sources written as a small number that leads there (`ai:<id>/1`).
-String linkCitations(String text, int count, String id) => text.replaceAllMapped(RegExp(r'\[(\d+(?:, ?\d+)*)\](?![(:])'), (m) {
+String linkCitations(String text, int count, String id) => replaceInProse(text, RegExp(r'\[(\d+(?:, ?\d+)*)\](?![(:])'), (m) {
       final numbers = m[1]!.split(RegExp(', ?')).map(int.parse).toList();
       if (numbers.any((n) => n < 1 || n > count)) return m[0]!;
       return numbers.map((n) => '[${_small(n)}]($originScheme$id/$n)').join('\u2009');

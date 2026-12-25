@@ -33,6 +33,13 @@ class KnownMark {
       KnownMark('${j['m']}', title: '${j['t'] ?? ''}', page: (j['p'] as num?)?.toInt(), noteId: '${j['n'] ?? ''}', audioId: '${j['a'] ?? ''}', at: (j['s'] as num?)?.toInt());
 }
 
+/// Code (between fences or backticks) and formulas of a Markdown text. A `$` with a space behind it, or a digit after the closing one,
+/// is an amount of money.
+final _codeOrMaths = RegExp(r'^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))|(?<!`)(`+)(?!`)[^\n]*?[^`\n]\2(?!`)|\$\$[\s\S]+?\$\$|(?<![\\$])\$(?![\s$])[^$\n]*?(?<![\s\\])\$(?!\d)', multiLine: true);
+
+/// [text] with what matches [what] replaced, but not in code or a formula: `a[1]` there is no citation.
+String replaceInProse(String text, RegExp what, String Function(Match m) replace) => text.splitMapJoin(_codeOrMaths, onMatch: (m) => m[0]!, onNonMatch: (t) => t.replaceAllMapped(what, replace));
+
 /// A source the answer names, and whether the passage it names says what the answer says there.
 class CitedSource {
   final KnownMark mark;
@@ -121,7 +128,7 @@ class AnswerCheck {
   const AnswerCheck(this.sources, this.unknown, {this.claims = const [], this.display = '', this.unsourced = 0});
 
   /// [display] with each number a link (`cite:1`) written small, as a footnote mark: tapping it goes to the source.
-  String get linked => display.replaceAllMapped(RegExp(r'\[(\d+(?:, \d+)*)\]'), (m) {
+  String get linked => replaceInProse(display, RegExp(r'\[(\d+(?:, \d+)*)\]'), (m) {
         final numbers = m[1]!.split(', ').map(int.parse).toList();
         if (numbers.any((n) => n < 1 || n > sources.length)) return m[0]!;
         const sup = '⁰¹²³⁴⁵⁶⁷⁸⁹';

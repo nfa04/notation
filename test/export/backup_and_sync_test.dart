@@ -196,6 +196,7 @@ void main() {
       final done = await backupOf(b).restore(path);
       expect(done.notes, 1);
       expect(done.warnings, isNotEmpty);
+      expect(done.warnings.join(), isNot(matches(RegExp('Exception|Bad state|Error'))));
       expect(await live(b), {good});
       expect(await b.text(good), 'kept');
       expect([for (final r in await b.db.query('note_tags')) r['tag']], ['two']);
@@ -228,7 +229,8 @@ void main() {
       final path = '${root.path}/x.notationbackup';
       final summary = await LibraryBackup(a.repo, files).write(path);
       expect(summary.notes, 1);
-      expect(summary.warnings.single, contains('Bad'));
+      expect(summary.warnings.single, startsWith('Bad: it was left out'));
+      expect(summary.warnings.single, isNot(matches(RegExp('Exception|Bad state|Error'))), reason: 'a sentence, not the raw error');
       expect(entries(path).keys.where((k) => k.endsWith('.notation')), ['notes/$good.notation']);
       await backupOf(b).restore(path);
       expect(await live(b), {good});
@@ -253,6 +255,7 @@ void main() {
         now = DateTime(2026, 12, day);
         final part = await at().writeInto(dir, keep: 1);
         expect(part.warnings, hasLength(1));
+        expect(part.warnings.single, isNot(contains('Bad state')));
         expect(part.notes, 1, reason: 'the note is in it');
         expect(File(part.path).existsSync(), isTrue);
       }

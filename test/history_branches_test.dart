@@ -7,6 +7,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/history/note_history.dart';
+import 'package:notes/l10n/language.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -83,6 +84,19 @@ void main() {
     expect(() => history.createBranch(id, 'TRY'), throwsStateError);
     expect(() => history.createBranch(id, ' '), throwsStateError);
     expect(() => history.createBranch(id, 'main'), throwsStateError);
+  });
+
+  test('why a branch cannot be made or deleted is said in the language of the app', () async {
+    final before = AppLanguage.instance;
+    addTearDown(() => AppLanguage.instance = before);
+    AppLanguage.instance = AppLanguage.inMemory('de');
+    await history.createBranch(id, 'Idee');
+    Matcher says(String text) => throwsA(isA<StateError>().having((e) => e.message, 'message', text));
+    await expectLater(history.createBranch(id, 'idee'), says('Es gibt schon einen Zweig namens „idee“.'));
+    await expectLater(history.createBranch(id, 'main'), says('„main“ kann kein Zweig heißen.'));
+    await expectLater(history.deleteBranch(id, 'main'), says('Der Hauptzweig kann nicht gelöscht werden.'));
+    await expectLater(history.deleteBranch(id, 'Idee'), says('Die Notiz ist auf diesem Zweig: wechsle zuerst zu einem anderen.'));
+    await expectLater(history.prepareMerge(id, 'Idee'), says('Ein Zweig kann nicht mit sich selbst zusammengeführt werden.'));
   });
 
   test('merging a branch: what only the branch changed comes in, what only the note changed stays, what both changed stays as the note has it', () async {
