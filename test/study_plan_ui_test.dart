@@ -415,6 +415,10 @@ void main() {
     await makePlan(tester);
 
     expect(find.byKey(const ValueKey('study-summary')), findsOneWidget);
+    // a session is one line until it is opened
+    for (var i = 0; i < find.byType(SessionLine).evaluate().length; i++) {
+      await press(tester, find.byType(SessionLine).at(i));
+    }
     expect(find.textContaining('Learn: Cells'), findsWidgets);
     expect(find.textContaining('Evolution'), findsNothing, reason: 'left out');
     expect(find.byKey(const ValueKey('study-target-label')), findsOneWidget);
