@@ -87,7 +87,7 @@ class SelectionPill extends StatelessWidget {
 
   /// Whether the words fit beside the other buttons in [width].
   bool _roomForWords(BuildContext context, double width) {
-    final style = Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13);
+    final style = Theme.of(context).textTheme.labelLarge;
     var needed = 16 + 10 + 40.0 * (own.length + (more.isNotEmpty ? 1 : 0));
     for (final i in words) {
       final painter = TextPainter(text: TextSpan(text: i.label, style: style), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
@@ -113,7 +113,7 @@ class SelectionPill extends StatelessWidget {
               if (spelled)
                 TextButton.icon(
                   key: i.key,
-                  style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13)),
+                  style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge),
                   onPressed: i.onPressed,
                   icon: IconTheme.merge(data: const IconThemeData(size: 18), child: i.icon),
                   label: Text.verbatim(i.label),

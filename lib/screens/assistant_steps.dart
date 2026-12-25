@@ -74,7 +74,7 @@ class AssistantSteps extends StatelessWidget {
             Flexible(
               child: Text.verbatim(
                 looked == 0 ? tr('What it said on the way') : trCount(looked, 'Looked at 1 thing', 'Looked at {n} things'),
-                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
           ]),
@@ -91,7 +91,7 @@ class AssistantSteps extends StatelessWidget {
       return Padding(
         key: key,
         padding: const EdgeInsets.only(bottom: 6),
-        child: Text.verbatim(step.action.summary, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+        child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
       );
     }
     final (icon, color) = _sign(scheme, step.state);
@@ -110,7 +110,7 @@ class AssistantSteps extends StatelessWidget {
                 : Icon(icon, size: 16, color: color),
           ),
           const SizedBox(width: 6),
-          Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+          Expanded(child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium)),
         ]),
         if (step.madeNote != null && step.state == AgentStepState.done) _made(context, step, '$index-$j'),
         if (detail != null || (preview != null && preview.lines.isNotEmpty) || step.result.isNotEmpty)
@@ -129,7 +129,7 @@ class AssistantSteps extends StatelessWidget {
   /// Under the line of a note that was made: open it, or put it in the trash again.
   Widget _made(BuildContext context, AgentStep step, String key) {
     const compact = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(40, 40)), padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)));
-    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 14),
       child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
@@ -156,23 +156,23 @@ class AssistantSteps extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 140),
-          child: SingleChildScrollView(child: SelectableText(detail, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))),
+          child: SingleChildScrollView(child: SelectableText(detail, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))),
         ),
       );
 
   Widget _result(BuildContext context, String result) => Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Text.verbatim(result, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.error)),
+        child: Text.verbatim(result, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)),
       );
 
-  /// The lines a change would make different: what goes red, what comes green, a little of what is around them.
+  /// The lines a change would make different: what goes, what comes, a little of what is around them.
   Widget _diff(BuildContext context, AgentPreview preview, String key) {
     final scheme = Theme.of(context).colorScheme;
-    const mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
+    final mono = (Theme.of(context).textTheme.bodySmall ?? const TextStyle()).copyWith(fontFamily: 'monospace');
     Widget line(DiffLine l) {
       final (mark, background, color) = switch (l.kind) {
-        DiffKind.added => ('+', Colors.green.withValues(alpha: 0.22), scheme.onSurface),
-        DiffKind.removed => ('-', Colors.red.withValues(alpha: 0.22), scheme.onSurface),
+        DiffKind.added => ('+', scheme.primary.withValues(alpha: 0.16), scheme.onSurface),
+        DiffKind.removed => ('-', scheme.error.withValues(alpha: 0.16), scheme.onSurface),
         DiffKind.same => (' ', null, scheme.onSurfaceVariant),
         DiffKind.gap => (' ', null, scheme.onSurfaceVariant),
       };
@@ -205,7 +205,7 @@ class AssistantSteps extends StatelessWidget {
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 6),
-        Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+        Expanded(child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium)),
       ]),
       if (detail != null) _detail(context, detail),
       if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
@@ -233,7 +233,7 @@ class AssistantSteps extends StatelessWidget {
   /// The question of a card and its buttons.
   List<Widget> _leave(BuildContext context, ExtensionPermission? permission) {
     if (permission == null) return const [];
-    final muted = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return [
       const SizedBox(height: 6),
       Text.verbatim(agentQuestion(permission), style: muted),
@@ -310,7 +310,7 @@ class _AskCardState extends State<_AskCard> {
                   child: Row(children: [
                     Icon(more ? (open ? Symbols.expand_more : Symbols.chevron_right) : Symbols.remove, size: 16, color: scheme.onSurfaceVariant),
                     const SizedBox(width: 6),
-                    Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
+                    Expanded(child: Text.verbatim(step.action.summary, style: Theme.of(context).textTheme.bodyMedium)),
                   ]),
                 ),
               ),
@@ -370,8 +370,8 @@ class ChangeRows extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text.verbatim(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
-                            Text.verbatim(change.words, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                            Text.verbatim(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+                            Text.verbatim(change.words, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium),
                           ]),
                         ),
                       ]),
