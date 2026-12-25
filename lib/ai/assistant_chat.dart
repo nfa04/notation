@@ -590,8 +590,8 @@ class AssistantChat extends ChangeNotifier {
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
-  /// [carried]: notes the question draws on besides those it reads itself (it goes on with an earlier answer).
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, Set<String>? carried}) async {
+  /// [goingOn]: it asks for the rest of an earlier answer; [carried]: the notes that one drew on, which this one draws on too.
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool goingOn = false, Set<String>? carried}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
     final shown = raw.isEmpty ? tr('Explain this image.') : raw;
@@ -637,7 +637,8 @@ class AssistantChat extends ChangeNotifier {
       // a model that takes tools and has room for what they give back may read more of the note than the passages it is given
       // (a greeting, or work on the answer just given, needs neither the notes nor tools: one plain answer)
       final needs = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
-      if (knowledge != null && needs == RetrievalNeed.none && !acting) {
+      // (going on with unfinished work needs the tools it was done with, whatever its few words say)
+      if (knowledge != null && needs == RetrievalNeed.none && !acting && !goingOn) {
         await _askNotes(knowledge, q, previous, history, answer, cancel, follow: follow, attachedImages: images);
         return;
       }
@@ -931,7 +932,7 @@ class AssistantChat extends ChangeNotifier {
     if (answer.fromUser || !answer.unfinished || answer.hidden != null || question.hidden != null) return;
     final before = messages.length;
     // (the same work: the notes it was asked about and those the answer drew on stay with it)
-    await _askOnce(tr('Go on with the rest'), refs: question.refs, quote: question.quote, carried: answer.drew);
+    await _askOnce(tr('Go on with the rest'), refs: question.refs, quote: question.quote, goingOn: true, carried: answer.drew);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
