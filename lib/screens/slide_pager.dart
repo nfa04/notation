@@ -193,6 +193,8 @@ class _SlidePagerState extends State<SlidePager> {
     if (n is ScrollStartNotification) {
       _pulled = 0;
       if (n.dragDetails != null) _moving = false;
+    } else if (n is ScrollUpdateNotification) {
+      if (n.dragDetails != null) _pulled = 0; // (pulled, then thought better of it)
     } else if (n is OverscrollNotification) {
       if (n.dragDetails != null) _pulled += n.overscroll;
     } else if (n is ScrollEndNotification) {
@@ -204,6 +206,7 @@ class _SlidePagerState extends State<SlidePager> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) widget.onPastEnd?.call();
         });
+        WidgetsBinding.instance.ensureVisualUpdate(); // (nothing else may be drawing a frame)
       }
     }
     return false;
@@ -231,9 +234,13 @@ class _SlidePagerState extends State<SlidePager> {
       onZoomed: (z) {
         if (z != _zoomed) setState(() => _zoomed = z);
       },
-      child: Padding(
+      // (zoomed in, the picture is drawn bigger)
+      builder: (zoomed) => Padding(
         padding: const EdgeInsets.all(Paper.gapS),
-        child: Center(child: FittedBox(fit: BoxFit.contain, child: slide.pages!.page(slide.page))),
+        child: LayoutBuilder(builder: (context, box) {
+          final pixels = box.biggest * (MediaQuery.devicePixelRatioOf(context) * (zoomed ? 2.5 : 1));
+          return Center(child: FittedBox(fit: BoxFit.contain, child: slide.pages!.page(slide.page, pixels: pixels)));
+        }),
       ),
     );
   }
@@ -253,9 +260,28 @@ class _SlidePagerState extends State<SlidePager> {
         autofocus: true,
         onKeyEvent: _key,
         child: LayoutBuilder(
-          builder: (context, box) => Stack(children: [
+          builder: (context, box) {
+            // where it is low (a phone on its side) the slide gets the height: one row for all there is around it
+            final low = box.maxHeight < 320 && box.maxWidth >= 480;
+            final counter = Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Paper.gapS),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text.verbatim('${_page + 1} / $count', key: const ValueKey('slide-counter'), style: Theme.of(context).textTheme.labelLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
+            );
+            final controls = <Widget>[
+              IconButton(key: const ValueKey('slide-prev'), tooltip: tr('Previous slide'), icon: const Icon(Symbols.chevron_left), onPressed: _page == 0 ? null : () => _step(-1)),
+              low ? counter : Flexible(child: counter),
+              IconButton(key: const ValueKey('slide-grid'), tooltip: tr('All slides'), icon: const Icon(Symbols.grid_view), onPressed: () => setState(() => _grid = true)),
+              IconButton(key: const ValueKey('slide-next'), tooltip: tr('Next slide'), icon: const Icon(Symbols.chevron_right), onPressed: () => _step(1)),
+            ];
+            return Stack(children: [
             Column(children: [
-              if (widget.header != null) widget.header!(context, _page),
+              if (low)
+                Row(children: [Expanded(child: widget.header?.call(context, _page) ?? const SizedBox.shrink()), ...controls])
+              else if (widget.header != null)
+                widget.header!(context, _page),
               Expanded(
                 child: Listener(
                   onPointerDown: (_) {
@@ -280,20 +306,7 @@ class _SlidePagerState extends State<SlidePager> {
                 ),
               ),
               if (box.maxHeight >= _stripFrom && count > 1) _SlideStrip(slides: widget.slides, current: _page, onTap: _jump),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                IconButton(key: const ValueKey('slide-prev'), tooltip: tr('Previous slide'), icon: const Icon(Symbols.chevron_left), onPressed: _page == 0 ? null : () => _step(-1)),
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Paper.gapS),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text.verbatim('${_page + 1} / $count', key: const ValueKey('slide-counter'), style: Theme.of(context).textTheme.labelLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                    ),
-                  ),
-                ),
-                IconButton(key: const ValueKey('slide-grid'), tooltip: tr('All slides'), icon: const Icon(Symbols.grid_view), onPressed: () => setState(() => _grid = true)),
-                IconButton(key: const ValueKey('slide-next'), tooltip: tr('Next slide'), icon: const Icon(Symbols.chevron_right), onPressed: () => _step(1)),
-              ]),
+              if (!low) Row(mainAxisAlignment: MainAxisAlignment.center, children: controls),
             ]),
             // (over the slide and not a page of its own: the deck stays as it is underneath)
             if (_grid)
@@ -309,7 +322,8 @@ class _SlidePagerState extends State<SlidePager> {
                   ]),
                 ),
               ),
-          ]),
+            ]);
+          },
         ),
       ),
     );
@@ -320,9 +334,9 @@ class _SlidePagerState extends State<SlidePager> {
 class _Zoomable extends StatefulWidget {
   final bool active;
   final ValueChanged<bool> onZoomed;
-  final Widget child;
+  final Widget Function(bool zoomed) builder;
 
-  const _Zoomable({super.key, required this.active, required this.onZoomed, required this.child});
+  const _Zoomable({super.key, required this.active, required this.onZoomed, required this.builder});
 
   @override
   State<_Zoomable> createState() => _ZoomableState();
@@ -364,7 +378,7 @@ class _ZoomableState extends State<_Zoomable> {
   }
 
   @override
-  Widget build(BuildContext context) => InteractiveViewer(transformationController: _transform, maxScale: 5, panEnabled: _zoomed, child: widget.child);
+  Widget build(BuildContext context) => InteractiveViewer(transformationController: _transform, maxScale: 5, panEnabled: _zoomed, child: widget.builder(_zoomed));
 }
 
 /// The thumbnails in a row, the one in view marked and scrolled to.

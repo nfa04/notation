@@ -11,7 +11,7 @@ class _Pages implements NotePages {
   _Pages(this.count);
 
   @override
-  Widget page(int index) => SizedBox(key: ValueKey('preview-page-$index'), width: 800, height: 600);
+  Widget page(int index, {Size? pixels}) => SizedBox(key: ValueKey('preview-page-$index'), width: 800, height: 600);
 
   @override
   Widget thumb(int index) => const SizedBox(width: 800, height: 600);

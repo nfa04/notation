@@ -3,6 +3,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -77,8 +78,9 @@ abstract class NotePageMarks {
 abstract class NotePages {
   int get count;
 
-  /// Page [index] at the width of its paper (see [notePageSlot]).
-  Widget page(int index);
+  /// Page [index] at the width of its paper (see [notePageSlot]). [pixels]: how many pixels of the screen it has room for; the picture
+  /// of a PDF page is drawn that big (only where pictures are not kept; 1200 across without it).
+  Widget page(int index, {Size? pixels});
 
   /// Page [index] to be shown small (a thumbnail): the picture of a PDF page is drawn [thumbPixelWidth] across and let go of when it
   /// leaves. It has no key of its own, so that it is not taken for the page.
@@ -170,7 +172,7 @@ class _NotePagesBuilderState extends State<NotePagesBuilder> implements NotePage
   int get count => _pageCount;
 
   @override
-  Widget page(int index) => _page(index);
+  Widget page(int index, {Size? pixels}) => _page(index, pixels: pixels);
 
   @override
   Widget thumb(int index) => _page(index, small: true);
@@ -246,7 +248,14 @@ class _NotePagesBuilderState extends State<NotePagesBuilder> implements NotePage
     );
   }
 
-  Widget _page(int index, {bool small = false}) {
+  /// How many pixels across the picture of page [index] of a PDF is drawn.
+  int _pictureWidth(PdfPage page, bool small, Size? pixels) {
+    if (small) return thumbPixelWidth;
+    if (pixels == null) return 1200;
+    return pagePixelWidth(screenPixels: math.min(pixels.width, pixels.height * page.width / page.height), pageWidth: page.width, dpi: 300);
+  }
+
+  Widget _page(int index, {bool small = false, Size? pixels}) {
     final key = small ? null : ValueKey('preview-page-$index');
     if (_infinite) return _canvasPage(index, key);
     final h = _heightOf(index);
@@ -279,7 +288,11 @@ class _NotePagesBuilderState extends State<NotePagesBuilder> implements NotePage
           if (_isPdf && !_note.nativePages.contains(index))
             Positioned.fill(
               child: small || !widget.keepRendered
-                  ? (_pdf != null && index < _pdf!.pages.length ? _PdfPicture(key: ValueKey(index), page: _pdf!.pages[index], pixelWidth: small ? thumbPixelWidth : 1200) : const SizedBox.shrink())
+                  ? (_pdf != null && index < _pdf!.pages.length ? _PdfPicture(
+                          key: ValueKey(index),
+                          page: _pdf!.pages[index],
+                          pixelWidth: _pictureWidth(_pdf!.pages[index], small, pixels),
+                          priority: small ? PdfPageRenderPriority.low : PdfPageRenderPriority.high) : const SizedBox.shrink())
                   : FutureBuilder<ui.Image?>(
                       future: _pdf == null ? null : _render(index),
                       builder: (context, snap) => snap.data == null ? const SizedBox.shrink() : RawImage(image: snap.data, fit: BoxFit.fill),
@@ -351,8 +364,9 @@ class _NotePagesBuilderState extends State<NotePagesBuilder> implements NotePage
 class _PdfPicture extends StatefulWidget {
   final PdfPage page;
   final int pixelWidth;
+  final PdfPageRenderPriority priority;
 
-  const _PdfPicture({super.key, required this.page, required this.pixelWidth});
+  const _PdfPicture({super.key, required this.page, required this.pixelWidth, required this.priority});
 
   @override
   State<_PdfPicture> createState() => _PdfPictureState();
@@ -361,24 +375,41 @@ class _PdfPicture extends StatefulWidget {
 class _PdfPictureState extends State<_PdfPicture> {
   ui.Image? _image;
 
-  /// Stops a render that is not needed any more (a strip of thumbnails that is flung through).
-  late final PdfPageRenderCancellationToken _cancel = widget.page.createCancellationToken();
+  /// Stops the render under way when it is not needed any more (a strip of thumbnails that is flung through).
+  PdfPageRenderCancellationToken? _pending;
 
   @override
   void initState() {
     super.initState();
-    renderPageImage(widget.page, widget.pixelWidth, cancel: _cancel).then((image) {
-      if (mounted) {
-        setState(() => _image = image);
-      } else {
+    _draw();
+  }
+
+  /// (the picture that is there stays until the new one is drawn)
+  @override
+  void didUpdateWidget(_PdfPicture old) {
+    super.didUpdateWidget(old);
+    if (old.page != widget.page || old.pixelWidth != widget.pixelWidth) _draw();
+  }
+
+  void _draw() {
+    _pending?.cancel();
+    final token = _pending = widget.page.createCancellationToken();
+    renderPageImage(widget.page, widget.pixelWidth, cancel: token, priority: widget.priority).then((image) {
+      if (!mounted || !identical(token, _pending)) {
         image.dispose();
+        return;
       }
+      _pending = null;
+      setState(() {
+        _image?.dispose();
+        _image = image;
+      });
     }, onError: (Object _) {});
   }
 
   @override
   void dispose() {
-    if (_image == null) _cancel.cancel();
+    _pending?.cancel();
     _image?.dispose();
     super.dispose();
   }

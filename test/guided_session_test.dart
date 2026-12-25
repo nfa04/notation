@@ -117,6 +117,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  String counter(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('slide-counter'), matching: find.byType(Text), matchRoot: true).first).data!;
+
   int itemOf(WorkKind kind) => session.session.items.indexWhere((i) => i.kind == kind);
 
   testWidgets('a whole session step by step: summary, pages, cards, quiz, and the report with what was gone through ticked', (tester) async {
@@ -204,19 +206,32 @@ void main() {
     final unit = plan.unit(learned.unitId!)!;
     await until(tester, () => find.byType(NotePagesBuilder).evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('preview-page-${unit.fromPage!}')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final left = counter(tester);
+    expect(left, startsWith('2 / '));
+
+    // the list and back keep the slide
+    await tester.tap(key('guided-list'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('session-guided'));
+    await tester.pump();
+    await until(tester, () => has('slide-counter'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), left);
     await tester.tap(key('guided-open-${unit.id}'));
     await real(tester, 3);
     await tester.pumpAndSettle();
     expect(opened.single.$1, noteId);
-    expect(opened.single.$2, isNotNull);
+    expect(opened.single.$2, unit.fromPage! + 1, reason: 'at the slide in view');
     expect(find.text('go'), findsOneWidget);
     expect(planner.running?.key, session.key);
     await open(tester);
     expect(stepName(tester), endsWith('Slides'));
+    await until(tester, () => has('slide-counter'));
+    expect(counter(tester), left, reason: 'back from the editor at the same slide');
     await tester.pumpWidget(const SizedBox());
   });
-
-  String counter(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('slide-counter'), matching: find.byType(Text), matchRoot: true).first).data!;
 
   testWidgets('forward past the last slide goes to the next step, and Back comes to the slide that was left', (tester) async {
     await setUpSession(tester, pages: true);
@@ -317,6 +332,22 @@ void main() {
         steps++;
       }
       expect(steps, greaterThan(3));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final size in [const Size(320, 640), const Size(640, 360)]) {
+    testWidgets('the slides step fits ${size.width.round()} x ${size.height.round()} with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await setUpSession(tester, size: size, pages: true);
+      await open(tester);
+      await until(tester, () => has('slide-counter'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(key('slide-grid'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

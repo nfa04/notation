@@ -31,6 +31,9 @@ import 'study_session_screen.dart';
 /// The clock of a guided session and where it is. A planned session is kept by the planner ([PlannedGuidedRun]), one without a plan only
 /// as long as it is open ([MemoryGuidedRun]). It notifies when anything the screen shows changes.
 abstract class GuidedRun implements Listenable {
+  /// The slide in view of each slides step (its [Slide.id]), for as long as the app runs; not kept beyond that.
+  Map<String, String> get slides;
+
   /// The clock was started; [paused]; another session is running (starting this one stops it).
   bool get started;
   bool get paused;
@@ -53,6 +56,12 @@ class PlannedGuidedRun implements GuidedRun {
   final String planId, key;
 
   PlannedGuidedRun(this.planner, this.planId, this.key);
+
+  // (the screen of the session goes away when the note is opened in the editor)
+  static final _slides = <String, Map<String, String>>{};
+
+  @override
+  Map<String, String> get slides => _slides.putIfAbsent('$planId/$key', () => {});
 
   RunningSession? get _mine {
     final r = planner.running;
@@ -99,6 +108,9 @@ class MemoryGuidedRun extends ChangeNotifier implements GuidedRun {
   String? routine;
 
   MemoryGuidedRun({DateTime Function()? clock}) : now = clock ?? DateTime.now;
+
+  @override
+  final slides = <String, String>{};
 
   @override
   bool get started => _from != null;
@@ -300,8 +312,6 @@ class _GuidedSessionState extends State<GuidedSession> {
   /// The cards due of the parts (for a flashcard step of today's cards).
   List<String> _partCards = const [];
   final _notes = <String, Future<ParsedNoteFile?>>{};
-  /// The slide in view of each slides step (its [Slide.id]), for as long as the session is open.
-  final _slideAt = <String, String>{};
   final _coachSummaries = <String, Future<({int visited, int missed, List<CoachPageState> pages})>>{};
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -607,8 +617,8 @@ class _GuidedSessionState extends State<GuidedSession> {
       key: const ValueKey('guided-slides'),
       parts: step.parts,
       read: notes == null ? null : (id) => _notes[id] ??= readNotePages(notes, id),
-      initial: _slideAt[step.id],
-      onPlace: (slide) => _slideAt[step.id] = slide,
+      initial: widget.run.slides[step.id],
+      onPlace: (slide) => widget.run.slides[step.id] = slide,
       onPastEnd: () => _leave(went: true),
       title: _partTitle,
       // reading the slides is the first step, so opening the note or the coach there is where the clock starts
