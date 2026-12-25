@@ -984,6 +984,70 @@ final agentTools = <AgentTool>[
   ),
 ];
 
+/// What the assistant beside a note may do without asking when the person's own message asked for a change (see asksForChange): change
+/// the open note, where the note's undo takes it back, keep flashcards and make a new note. Everything else asks: the trash, other notes,
+/// folders and tags, tasks, reminders, the calendar, the clipboard and the tools of extensions. When the model asked to edit of its own
+/// accord ([startEditing]), everything that changes asks. This is for the assistant only: extensions and agents from outside have their
+/// own rules.
+const agentFreeInNote = {
+  'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', 'note.resolveChanges', //
+  'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', //
+  'images.move', 'images.delete', 'draw.shape', 'draw.strokes', ...agentFreeAnywhere,
+};
+
+/// Those of them that need no open note: all there is in a conversation about all notes.
+const agentFreeAnywhere = {'cards.add', 'notes.create'};
+
+/// What the model calls, while it only answers, to be given the tools that change something: the turn starts again with them, and
+/// every change is asked about.
+final startEditing = AgentTool(
+  name: 'note.startEditing',
+  usage: 'note.startEditing {} : $startEditingDoes',
+  parameters: const {'type': 'object', 'properties': <String, Object?>{}},
+  describe: (args) => AgentAction(tr('Look at more tools')),
+  run: (api, args) async => '',
+);
+
+/// What a step changed in the open note, in a word and the words it is about.
+enum AgentChangeKind { reworded, added, removed, formatted, moved }
+
+class AgentChange {
+  final AgentChangeKind kind;
+  final String words;
+  const AgentChange(this.kind, this.words);
+}
+
+/// What the call of tool [name] with [args] changes in the open note; null for one that changes nothing there.
+AgentChange? agentChange(String name, Map<String, Object?> args) {
+  String said(Object? v) => v is List ? v.join(' ') : (v is String ? v : '');
+  String words(Object? v) {
+    final line = said(v).replaceAll(RegExp(r'\s+'), ' ').trim();
+    return line.length > 80 ? '${line.substring(0, 80)}...' : line;
+  }
+
+  // (a model may give the one text of a call under another name, see [_text])
+  Object? text(String key) => args[key] ?? (args.length == 1 ? args.values.single : null);
+  String page() => tr('page {n}', {'n': '${args['page'] ?? args['at'] ?? ''}'});
+  return switch (name) {
+    'note.insertText' => AgentChange(AgentChangeKind.added, words(text('text'))),
+    'note.replaceText' => said(args['replacement']).isEmpty ? AgentChange(AgentChangeKind.removed, words(args['find'])) : AgentChange(AgentChangeKind.reworded, words(args['replacement'])),
+    'note.format' => AgentChange(AgentChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
+    'note.setTitle' => AgentChange(AgentChangeKind.reworded, words(text('title'))),
+    'note.resolveChanges' => AgentChange(AgentChangeKind.reworded, tr('Tracked changes')),
+    'pages.add' => AgentChange(AgentChangeKind.added, args['at'] == null ? tr('A page') : page()),
+    'pages.delete' => AgentChange(AgentChangeKind.removed, page()),
+    'pages.move' => AgentChange(AgentChangeKind.moved, page()),
+    'pages.setup' => AgentChange(AgentChangeKind.formatted, tr('The paper')),
+    'textBoxes.add' => AgentChange(AgentChangeKind.added, words(text('text'))),
+    'textBoxes.move' => AgentChange(AgentChangeKind.moved, tr('A text box')),
+    'textBoxes.delete' => AgentChange(AgentChangeKind.removed, tr('A text box')),
+    'images.move' => AgentChange(AgentChangeKind.moved, tr('A picture')),
+    'images.delete' => AgentChange(AgentChangeKind.removed, tr('A picture')),
+    'draw.shape' || 'draw.strokes' => AgentChange(AgentChangeKind.added, tr('A drawing')),
+    _ => null,
+  };
+}
+
 /// What the person is asked for a permission.
 String agentQuestion(ExtensionPermission permission) => switch (permission) {
       ExtensionPermission.noteWrite => tr('The assistant asks to change this note.'),
@@ -1022,7 +1086,10 @@ class NoteAgent {
   /// Called with what it is about to do before the assistant changes the note, and with what it did after it did (to keep versions).
   final Future<void> Function(String summary)? beforeChange, afterChange;
 
-  NoteAgent({required this.api, List<AgentTool>? tools, this.more, this.selected, this.copies, this.beforeChange, this.afterChange}) : tools = tools ?? agentTools;
+  /// Called when a turn that may change something starts (true) and when it ends (false).
+  final void Function(bool started)? onTurn;
+
+  NoteAgent({required this.api, List<AgentTool>? tools, this.more, this.selected, this.copies, this.beforeChange, this.afterChange, this.onTurn}) : tools = tools ?? agentTools;
 }
 
 enum AgentChoice { once, always, deny }
@@ -1050,6 +1117,21 @@ class AgentStep {
 
   /// Set when the tool is run (it was allowed, or needed no leave).
   bool tried = false;
+
+  /// The arguments of the call.
+  Map<String, Object?> args = const {};
+
+  /// What this changes (or would change) in the open note; null for a step that changes nothing there.
+  AgentChange? get change => tool == null ? null : agentChange(tool!.name, args);
+
+  /// Steps that are asked about on one card share this.
+  Object? together;
+
+  /// For a note the step made: its id, what it was like then (to tell whether it was changed since), and what came of "Undo".
+  String? madeNote;
+  Object? madeStamp;
+  bool undone = false;
+  String undoRefused = '';
 
   /// Whether this step only reads or says something: nothing is changed by it.
   bool get reads => isNote || (tool?.onlyReads ?? false);

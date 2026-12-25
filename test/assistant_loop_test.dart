@@ -82,12 +82,11 @@ String _whole(AiPrompt p) => [p.system, for (final t in p.history) t.text, p.use
 
 bool _isLastAsk(AiPrompt p) => p.user.contains(AiTexts.outOfRounds.standard);
 
-AssistantChat _chat(_Model model, {List<AgentTool> tools = const [], bool acting = false, Set<ExtensionPermission> granted = const {}, Future<DocumentIndex> Function()? index, NoteContext Function()? where}) =>
+AssistantChat _chat(_Model model, {List<AgentTool> tools = const [], Set<ExtensionPermission> granted = const {}, Future<DocumentIndex> Function()? index, NoteContext Function()? where}) =>
     AssistantChat(
       ai: AiService(providers: [model]),
       index: index ?? () async => _doc(),
       agent: NoteAgent(api: _Api(), tools: tools),
-      acting: acting,
       granted: granted,
       whereAmI: where,
     );
@@ -107,8 +106,8 @@ void main() {
     for (final (chars, rounds) in [(48000, 24), (3000, 8)]) {
       test('a model of $chars characters has $rounds rounds, then says without tools what is left', () async {
         final model = _Model(chars: chars, answer: endless());
-        final chat = _chat(model, tools: [_tool('note.get', (_) async => 'x')], acting: true);
-        await chat.ask('Do a lot');
+        final chat = _chat(model, tools: [_tool('note.get', (_) async => 'x')]);
+        await chat.ask('Add a lot');
         expect(model.prompts.length, rounds + 1);
         expect(model.withTools.last, isFalse);
         final answer = chat.messages.last;
@@ -120,14 +119,14 @@ void main() {
 
     test('when that last request fails, the plain sentence is shown; going on asks for the rest', () async {
       final model = _Model(chars: 3000, answer: endless(fail: true));
-      final chat = _chat(model, tools: [_tool('note.get', (_) async => 'x')], acting: true);
-      await chat.ask('Do a lot');
+      final chat = _chat(model, tools: [_tool('note.get', (_) async => 'x')]);
+      await chat.ask('Add a lot');
       expect(chat.messages.last.text, contains('stopped after 8 rounds'));
       model.answer = _say('All done.');
       await chat.goOn();
       expect(chat.messages.length, 4);
       expect(chat.messages[2].text, 'Go on with the rest');
-      expect(_whole(model.prompts.last), contains('Do a lot'));
+      expect(_whole(model.prompts.last), contains('Add a lot'));
       expect(chat.messages.last.unfinished, isFalse);
       await chat.goOn();
       expect(chat.messages.length, 4, reason: 'nothing is left');
@@ -184,11 +183,11 @@ void main() {
         AiToolReply('', [_c('1', 'note.get', 'a'), _c('2', 'note.setTitle', 't'), _c('3', 'note.get', 'b'), _c('4', 'note.get', 'b')]),
         const AiToolReply('Done.'),
       ]));
-      final chat = _chat(model, acting: true, granted: const {ExtensionPermission.noteWrite}, tools: [
+      final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
         _tool('note.get', (a) => run('${a['k']}')),
         _tool('note.setTitle', (a) => run('change'), permission: ExtensionPermission.noteWrite),
       ]);
-      await chat.ask('Read, change, read');
+      await chat.ask('Change it, between two reads');
       expect(log, ['start a', 'end a', 'start change', 'end change', 'start b', 'end b']);
       final results = [for (final t in model.prompts.last.history) if (t.resultOf != null) t.text];
       expect(results.last, contains(AiTexts.repeatedTool.standard));
@@ -255,7 +254,7 @@ void main() {
 
     test('an answer that changed something is not asked again', () async {
       final model = _Model(chars: 3000, answer: _script([AiToolReply('', [_c('1', 'note.setTitle')]), const AiToolReply('Renamed.')]));
-      final chat = _chat(model, acting: true, granted: const {ExtensionPermission.noteWrite}, tools: [_tool('note.setTitle', (_) async => 'Done', permission: ExtensionPermission.noteWrite)]);
+      final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [_tool('note.setTitle', (_) async => 'Done', permission: ExtensionPermission.noteWrite)]);
       await chat.ask('Rename');
       await chat.retry();
       await chat.editLast('Rename it');
@@ -391,7 +390,7 @@ void main() {
       final small = _Model(chars: 3000);
       await _chat(small).ask('What is it?');
       final acting = _Model();
-      await _chat(acting, acting: true).ask('Do it');
+      await _chat(acting).ask('Fix it');
       final plain = _Model();
       await _chat(plain).ask('What is it?', plain: true);
       for (final m in [small, acting, plain]) {

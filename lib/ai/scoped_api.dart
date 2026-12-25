@@ -33,6 +33,7 @@ class ScopedNotesApi extends ExtensionApi {
         copies: agent.copies,
         beforeChange: agent.beforeChange,
         afterChange: agent.afterChange,
+        onTurn: agent.onTurn,
       );
 
   String _check(String? id) {
@@ -79,6 +80,9 @@ class ScopedNotesApi extends ExtensionApi {
     scope.add(id);
     return id;
   }
+
+  @override
+  Future<Object?> noteStamp(String id) async => inner.noteStamp(_check(id));
 
   @override
   Future<void> moveNoteTo(String id, String? folder) async => inner.moveNoteTo(_check(id), folder);

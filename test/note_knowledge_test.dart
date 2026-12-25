@@ -402,7 +402,7 @@ void main() {
       agent: NoteAgent(api: NotesAgentApi(repo, isOpen: (_) => false)),
       granted: const {ExtensionPermission.notesReadAll},
       onChanged: () => changed++,
-    )..acting = true;
+    );
     final done = chat.ask('Star my biology note');
     // (real database work is going on: wait until it asks, not for a number of turns)
     for (var i = 0; i < 200 && !(chat.messages.last.steps.isNotEmpty && chat.messages.last.steps.last.state == AgentStepState.asking); i++) {
@@ -512,8 +512,25 @@ void main() {
       expect(hits.firstWhere((m) => m['id'] == bio)['pages'], 1);
     });
 
-    AssistantChat chatWith(_ToolModel model, NoteKnowledge knowledge, NotesAgentApi api, {bool acting = false}) =>
-        AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll})..acting = acting;
+    AssistantChat chatWith(_ToolModel model, NoteKnowledge knowledge, NotesAgentApi api) =>
+        AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api), granted: const {ExtensionPermission.notesReadAll});
+
+    test('in a chat about all notes there is no open note: a change to one is asked about, a new note is not', () async {
+      final (_, knowledge, api, bio) = await setUp();
+      final model = _ToolModel(chars: 48000)
+        ..replies = [
+          AiToolReply('', [AiToolCall('1', 'notes_create', const {'title': 'Sum', 'text': 'x'}), AiToolCall('2', 'notes_trash', {'id': bio})]),
+          const AiToolReply('Left it.'),
+        ];
+      final chat = chatWith(model, knowledge, api);
+      final done = chat.ask('Make a note that sums up the biology one and trash it');
+      for (var i = 0; i < 50 && !chat.messages.last.steps.any((s) => s.state == AgentStepState.asking); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect([for (final s in chat.messages.last.steps) (s.tool!.name, s.state)], [('notes.create', AgentStepState.done), ('notes.trash', AgentStepState.asking)]);
+      chat.decide(AgentChoice.deny);
+      await done;
+    });
 
     for (final acting in [false, true]) {
       test('a model that takes tools is given the passages that fit and may search again, and what it found can be cited (${acting ? 'agent' : 'ask'})', () async {
@@ -523,8 +540,8 @@ void main() {
             const AiToolReply('', [AiToolCall('s1', 'notes_search', {'query': 'mitochondria energy ATP'})]),
             const AiToolReply('They make ATP [Biology - Page 1].'),
           ];
-        final chat = chatWith(model, knowledge, api, acting: acting);
-        final done = chat.ask('What do mitochondria do?');
+        final chat = chatWith(model, knowledge, api);
+        final done = chat.ask(acting ? 'Write down what mitochondria do' : 'What do mitochondria do?');
         for (var i = 0; i < 200 && chat.busy; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 25));
           if (chat.messages.last.steps.any((s) => s.state == AgentStepState.asking)) chat.decide(AgentChoice.always);

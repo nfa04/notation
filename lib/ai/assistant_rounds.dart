@@ -42,6 +42,37 @@ AiPrompt _continuePrompt(String system, String user, List<AiTurn> turns, List<Ai
   return AiPrompt(system: system, user: nextUser, history: plain, images: images);
 }
 
+/// What the calls of one reply are done with.
+class _Turn {
+  final List<AgentTool> tools;
+  final ChatMessage answer;
+  final Set<String> done;
+
+  /// Only answering; else whether the person's own message asked for a change.
+  final bool readOnly, directly;
+
+  /// Whether there is an open note that is worked on (not a conversation about all notes).
+  final bool openNote;
+  final Set<String>? open;
+  final String? Function(String name)? groupOf;
+
+  const _Turn(this.tools, this.answer, this.done, {required this.readOnly, required this.directly, required this.openNote, this.open, this.groupOf});
+}
+
+/// A call that can be done.
+class _Ready {
+  final AgentCall call;
+  final AgentTool tool;
+  final AgentAction action;
+  final ExtensionPermission? permission;
+
+  /// The same call again has the same.
+  final String key;
+  final bool ask;
+
+  const _Ready(this.call, this.tool, this.action, this.permission, this.key, {required this.ask});
+}
+
 /// The assistant's work with tools: the rounds, the calls and what is allowed.
 extension _Rounds on AssistantChat {
   /// The tools that read the open note itself, from what the assistant reads anyway ([index]): whole pages, and a search in it (with the
@@ -135,9 +166,10 @@ extension _Rounds on AssistantChat {
       );
 
   /// Works on [request]: the model answers, and as long as that answer has calls in it, they are done (with leave) and it is told what
-  /// came of them. The answer that has no calls is what the person reads. With [readOnly] (the Ask mode) it only answers, and may
-  /// read more of the note on the way; nothing is asked of the person and nothing is changed.
-  Future<void> _act(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, List<AiImage> attachedImages = const []}) async {
+  /// came of them. The answer that has no calls is what the person reads. With [readOnly] (a question, or a locked chat) it only
+  /// answers, and may read more of the note on the way; nothing is asked of the person and nothing is changed. With [mayStart] it may
+  /// then ask to edit ([startEditing]): true when it did. [directly]: the person's own message asked for a change (see [agentFreeInNote]).
+  Future<bool> _act(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, List<AiImage> attachedImages = const []}) async {
     // (what the tools may give back in all of this turn, and what the searches and reads of the notes give: the passages to cite)
     _toolLeft = math.max(3000, ai.contextChars ~/ 2);
     final api = agent.api;
@@ -154,7 +186,7 @@ extension _Rounds on AssistantChat {
     final limited = scoping != null && within != null && scope != null && !scope.onlyHere && !scope.on.any((i) => i.kind == ScopeKind.all);
     final here = scoping?.here;
     try {
-      await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here) : agent, request, previous, history, answer, cancel, readOnly: readOnly, attachedImages: attachedImages);
+      return await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here) : agent, request, previous, history, answer, cancel, readOnly: readOnly, directly: directly, mayStart: mayStart, attachedImages: attachedImages);
     } finally {
       asked?.onNoteGiven = null;
       reader?.notesKnowledge = null;
@@ -181,7 +213,7 @@ extension _Rounds on AssistantChat {
     answer.given = given.toString();
   }
 
-  Future<void> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, List<AiImage> attachedImages = const []}) async {
+  Future<bool> _actRounds(NoteAgent agent, String request, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool readOnly = false, bool directly = false, bool mayStart = false, List<AiImage> attachedImages = const []}) async {
     // (the assistant of all notes has no open note: none of the tools that work inside one)
     final knowledge = _reading;
     final allNotes = knowledge != null;
@@ -197,8 +229,9 @@ extension _Rounds on AssistantChat {
     final more = _moreTool(all, open);
     // (only reading: the tools that need no more than what the assistant reads anyway)
     bool reads(AgentTool t) => !t.changesNote && t.permission != ExtensionPermission.assistantTool && (t.permission == null || t.permission == ExtensionPermission.noteRead || granted.contains(t.permission));
+    // ([startEditing] only goes with the request: a model that writes its calls as text is not offered it)
     List<AgentTool> usable() => readOnly
-        ? [for (final t in all) if (reads(t) && groupOf(t.name) == null) t]
+        ? [for (final t in all) if (reads(t) && groupOf(t.name) == null) t, if (mayStart && !_textCalls && ai.canCallTools) startEditing]
         : [for (final t in all) if (groupOf(t.name) == null || open.contains(groupOf(t.name))) t, if (agentToolGroups.keys.any(closed)) more];
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
@@ -342,8 +375,9 @@ extension _Rounds on AssistantChat {
       if (cancel.cancelled) {
         if (answer.text.trim().isEmpty) answer.text = split.text.trim();
         stopped();
-        return;
+        return false;
       }
+      if (native && mayStart && calls.any((c) => c.name == startEditing.name)) return true;
       if (calls.isEmpty) {
         answer.text = split.text.trim();
         answer.next = split.next;
@@ -356,33 +390,41 @@ extension _Rounds on AssistantChat {
           answer.text = worked ? tr('Done.') : tr('The model gave no answer.');
           answer.failed = !worked;
         }
-        return;
+        return false;
       }
       // (what was written next to the calls is part of the work, not of the answer)
       final words = native || reply.contains('<tool') ? split.text.replaceAll('```', '').trim() : '';
       if (words.isNotEmpty) answer.steps = [...answer.steps, AgentStep.note(words.length > 200 ? '${words.substring(0, 200)}...' : words)];
       answer.text = '';
       final results = <String>[];
-      // (calls next to each other that only read, and need no leave, run at the same time; any other runs alone and in its place)
+      // (calls next to each other that only read, and need no leave, run at the same time; calls next to each other that need the
+      // same leave are asked about together and run one after the other; any other runs alone and in its place)
       var at = 0;
       while (at < calls.length) {
         if (at >= most) {
           results.add('${calls[at++].name}: not done, there were too many calls at once.');
           continue;
         }
-        var end = at + 1;
-        if (_atOnce(tools, calls[at], readOnly)) {
-          while (end < calls.length && end < most && _atOnce(tools, calls[end], readOnly)) {
-            end++;
+        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes, open: open, groupOf: groupOf);
+        final together = _together(agent, turn, calls, at, most);
+        if (together != null) {
+          results.addAll(await _askTogether(agent, turn, together));
+          at += together.length;
+        } else {
+          var end = at + 1;
+          if (_atOnce(tools, calls[at], readOnly)) {
+            while (end < calls.length && end < most && _atOnce(tools, calls[end], readOnly)) {
+              end++;
+            }
           }
+          final made = await Future.wait([for (final call in calls.sublist(at, end)) _call(agent, turn, call)]);
+          // (in the order of the calls, so that the room for results is shared out the same way whichever came first)
+          results.addAll([for (final result in made) result()]);
+          at = end;
         }
-        final made = await Future.wait([for (final call in calls.sublist(at, end)) _call(agent, tools, call, answer, done, readOnly: readOnly, open: open, groupOf: groupOf)]);
-        // (in the order of the calls, so that the room for results is shared out the same way whichever came first)
-        results.addAll([for (final result in made) result()]);
-        at = end;
         if (cancel.cancelled) {
           stopped();
-          return;
+          return false;
         }
       }
       if (native) {
@@ -434,6 +476,7 @@ extension _Rounds on AssistantChat {
     } else {
       answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': rounds});
     }
+    return false;
   }
 
   /// Halves the longest of what the tools gave back (in [turns] from the request at [first] on, and [user] when it is that too):
@@ -460,67 +503,175 @@ extension _Rounds on AssistantChat {
     return permission == null || _covered(permission) || (readOnly && permission == ExtensionPermission.noteRead);
   }
 
-  /// Does [call], if the person lets it happen. What comes back is for the model, once it is called: what is read is counted against
-  /// the room of the turn then (see [_fit]).
-  Future<String Function()> _call(NoteAgent agent, List<AgentTool> tools, AgentCall call, ChatMessage answer, Set<String> done, {bool readOnly = false, Set<String>? open, String? Function(String name)? groupOf}) async {
-    // (a call that cannot be done is shown too, with why: the person should not have to guess what went wrong)
-    String Function() failed(String summary, String why) {
-      answer.steps = [...answer.steps, AgentStep(null, AgentAction(summary), AgentStepState.failed)..result = why];
-      _notify();
-      return () => 'Error: $why';
-    }
-
-    if (call.error != null) return failed(tr('A call that could not be read'), call.error!);
+  /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
+  ({_Ready? ready, String? failed, String reply}) _prepare(_Turn turn, AgentCall call, Set<String> done) {
+    ({_Ready? ready, String? failed, String reply}) not(String? summary, String reply) => (ready: null, failed: summary, reply: reply);
+    if (call.error != null) return not(tr('A call that could not be read'), call.error!);
+    final tools = turn.tools;
     final tool = tools.where((t) => t.name == call.name).firstOrNull;
-    if (tool == null) return failed(call.name, 'there is no tool "${call.name}". There are: ${tools.map((t) => t.name).join(', ')}.');
+    if (tool == null) return not(call.name, 'there is no tool "${call.name}". There are: ${tools.map((t) => t.name).join(', ')}.');
     // (a tool of a group that was not opened, called by its name: it is meant, and the group is open from now on)
-    final group = (groupOf ?? agentGroupOf)(tool.name);
-    if (group != null) open?.add(group);
+    final group = (turn.groupOf ?? agentGroupOf)(tool.name);
+    if (group != null) turn.open?.add(group);
     // (asking the person the same thing twice is no use: the model is going round in circles)
     final key = jsonEncode([call.name, call.args]);
-    if (done.contains(key)) return () => '${call.name}: ${AiTexts.repeatedTool.fill()}';
+    if (done.contains(key)) return not(null, '${call.name}: ${AiTexts.repeatedTool.fill()}');
     final AgentAction action;
     try {
       action = tool.describe(call.args);
     } on ExtensionError catch (e) {
-      return failed(call.name, '${call.name}: ${e.message}');
+      return not(call.name, '${call.name}: ${e.message}');
     }
     final permission = tool.permissionFor(call.args);
+    final readOnly = turn.readOnly;
     if (readOnly && (tool.changesNote || (permission != null && permission != ExtensionPermission.noteRead && !granted.contains(permission)))) {
-      return failed(action.summary, '${call.name}: ${AiTexts.readOnlyTool.fill()}');
+      return not(action.summary, '${call.name}: ${AiTexts.readOnlyTool.fill()}');
     }
-    final ask = permission != null && !_covered(permission) && !(readOnly && permission == ExtensionPermission.noteRead);
+    return (ready: _Ready(call, tool, action, permission, key, ask: _needsLeave(turn, tool, permission)), failed: null, reply: '');
+  }
+
+  /// Whether the person has to say yes to a call of [tool].
+  bool _needsLeave(_Turn turn, AgentTool tool, ExtensionPermission? permission) {
+    if (permission == null || (turn.readOnly && permission == ExtensionPermission.noteRead)) return false;
+    if (turn.readOnly) return !_covered(permission);
+    // the person's own message asked for a change: what the note's undo takes back, cards and a new note are made at once
+    if (turn.directly) return !(turn.openNote ? agentFreeInNote : agentFreeAnywhere).contains(tool.name) && !_covered(permission);
+    // the model's own idea to edit (a page it read may have put it there): everything that changes is asked about, whatever was
+    // allowed for the chat before; what is allowed from a card of this turn counts
+    if (!tool.onlyReads) return !(granted.contains(permission) || _thisTurn.contains(permission));
+    return !_covered(permission);
+  }
+
+  /// What [ready] would change, tried on [scratch] copies of the text (they are changed, so that the next change can be tried on top);
+  /// null for a tool that does not change the text. Fails with [ExtensionError] when it cannot be done.
+  AgentPreview? _tried(_Ready ready, List<RichInlineTextController>? scratch) => scratch == null ? null : ready.tool.preview?.call(scratch, ready.call.args);
+
+  AgentStep _step(ChatMessage answer, _Ready ready, AgentPreview? preview) {
+    final step = AgentStep(ready.tool, ready.action, ready.ask ? AgentStepState.asking : AgentStepState.running, ready.permission)
+      ..preview = preview
+      ..args = ready.call.args;
+    answer.steps = [...answer.steps, step];
+    return step;
+  }
+
+  /// A call that cannot be done is shown too, with why: the person should not have to guess what went wrong.
+  String _refuse(ChatMessage answer, String? summary, String why) {
+    if (summary == null) return why;
+    answer.steps = [...answer.steps, AgentStep(null, AgentAction(summary), AgentStepState.failed)..result = why];
+    _notify();
+    return 'Error: $why';
+  }
+
+  /// Does [call], if the person lets it happen. What comes back is for the model, once it is called: what is read is counted against
+  /// the room of the turn then (see [_fit]).
+  Future<String Function()> _call(NoteAgent agent, _Turn turn, AgentCall call) async {
+    final answer = turn.answer;
+    final (:ready, :failed, :reply) = _prepare(turn, call, turn.done);
+    if (ready == null) {
+      final said = _refuse(answer, failed, reply);
+      return () => said;
+    }
     // what it would change is tried on copies first: the person looks at that when asked, and a change that cannot be done is not asked about
     AgentPreview? preview;
-    final previewer = tool.preview, copies = agent.copies;
-    if (ask && previewer != null && copies != null) {
+    final copies = agent.copies;
+    if (ready.ask && ready.tool.preview != null && copies != null) {
       final scratch = copies();
       try {
-        preview = previewer(scratch, call.args);
+        preview = _tried(ready, scratch);
       } on ExtensionError catch (e) {
-        return failed(action.summary, '${call.name}: ${e.message}');
+        final said = _refuse(answer, ready.action.summary, '${call.name}: ${e.message}');
+        return () => said;
       } finally {
         for (final c in scratch) {
           c.dispose();
         }
       }
     }
-    final step = AgentStep(tool, action, ask ? AgentStepState.asking : AgentStepState.running, permission)..preview = preview;
-    answer.steps = [...answer.steps, step];
-    if (ask) {
-      final choice = await _ask(step);
-      if (choice == AgentChoice.deny) {
-        step.state = AgentStepState.refused;
-        _notify();
-        return () => '${call.name}: the user did not allow this.';
-      }
-      if (choice == AgentChoice.always || choice == AgentChoice.once && asksEachTurn(permission)) (asksEachTurn(permission) ? _thisTurn : _allowed).add(permission);
+    final step = _step(answer, ready, preview);
+    if (ready.ask) {
+      final choice = await _ask([step]);
+      if (choice == AgentChoice.deny) return _denied(call, step);
+      _allow(choice, ready.permission!);
       step.state = AgentStepState.running;
     }
+    return _run(agent, turn, ready, step);
+  }
+
+  /// The calls from [at] on that need the same leave, to ask about on one card (as they would be after one another); null when there
+  /// are not two of them.
+  List<({_Ready ready, AgentPreview? preview})>? _together(NoteAgent agent, _Turn turn, List<AgentCall> calls, int at, int most) {
+    final found = <({_Ready ready, AgentPreview? preview})>[];
+    final seen = {...turn.done};
+    List<RichInlineTextController>? scratch;
+    try {
+      for (var i = at; i < calls.length && i < most; i++) {
+        final ready = _prepare(turn, calls[i], seen).ready;
+        if (ready == null || !ready.ask || (found.isNotEmpty && ready.permission != found.first.ready.permission)) break;
+        AgentPreview? preview;
+        if (ready.tool.preview != null) {
+          scratch ??= agent.copies?.call();
+          try {
+            preview = _tried(ready, scratch);
+          } on ExtensionError {
+            break; // (it may need what comes before it: it is looked at again when its turn comes)
+          }
+        }
+        seen.add(ready.key);
+        found.add((ready: ready, preview: preview));
+      }
+    } finally {
+      for (final c in scratch ?? const <RichInlineTextController>[]) {
+        c.dispose();
+      }
+    }
+    return found.length < 2 ? null : found;
+  }
+
+  /// Asks once about [calls], then does them in their order; each has its own result.
+  Future<List<String>> _askTogether(NoteAgent agent, _Turn turn, List<({_Ready ready, AgentPreview? preview})> calls) async {
+    final together = Object();
+    final steps = [for (final c in calls) _step(turn.answer, c.ready, c.preview)..together = together];
+    final choice = await _ask(steps);
+    if (choice != AgentChoice.deny) _allow(choice, calls.first.ready.permission!);
+    for (final step in steps) {
+      step.state = choice == AgentChoice.deny ? AgentStepState.refused : AgentStepState.running;
+    }
+    _notify();
+    final results = <String>[];
+    for (final (i, c) in calls.indexed) {
+      if (choice == AgentChoice.deny) {
+        results.add(_denied(c.ready.call, steps[i])());
+      } else if (_cancel?.cancelled ?? false) {
+        steps[i].state = AgentStepState.refused;
+        results.add('${c.ready.call.name}: not done, the user stopped.');
+      } else {
+        results.add((await _run(agent, turn, c.ready, steps[i]))());
+      }
+    }
+    return results;
+  }
+
+  String Function() _denied(AgentCall call, AgentStep step) {
+    step.state = AgentStepState.refused;
+    _notify();
+    return () => '${call.name}: the user did not allow this.';
+  }
+
+  void _allow(AgentChoice choice, ExtensionPermission permission) {
+    if (asksEachTurn(permission)) {
+      _thisTurn.add(permission);
+    } else if (choice == AgentChoice.always) {
+      _allowed.add(permission);
+      _thisTurn.add(permission);
+    }
+  }
+
+  Future<String Function()> _run(NoteAgent agent, _Turn turn, _Ready ready, AgentStep step) async {
+    final _Ready(:call, :tool, :action, :permission, :key) = ready;
     status = action.summary;
     _notify();
     // (marked before it runs, so that the same call next to it is seen as done already; taken out again when it does not work)
-    done.add(key);
+    turn.done.add(key);
     try {
       // (the note as it is, kept first: whatever the assistant does can be gone back from)
       if (tool.changesNote) await agent.beforeChange?.call(action.summary);
@@ -528,14 +679,19 @@ extension _Rounds on AssistantChat {
       final result = await tool.run(agent.api, call.args);
       if (tool.changesNote) await agent.afterChange?.call(action.summary);
       // (something that needed leave changed something: the lists on screen are to show it)
-      if (permission != null && !(readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
+      if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
+      if (tool.name == 'notes.create') {
+        step.madeNote = RegExp(r'\(id (.+)\)\.$').firstMatch(result)?[1];
+        final made = step.madeNote;
+        if (made != null) step.madeStamp = await agent.api.noteStamp(made);
+      }
       step.state = AgentStepState.done;
       return () => _fit(call.name, result);
     } catch (e) {
       step
         ..state = AgentStepState.failed
         ..result = userMessage(e);
-      done.remove(key);
+      turn.done.remove(key);
       return () => 'Error in ${call.name}: ${step.result}';
     } finally {
       _notify();
@@ -554,8 +710,8 @@ extension _Rounds on AssistantChat {
     return '$name: $shown';
   }
 
-  /// Waits for what the person says about [step].
-  Future<AgentChoice> _ask(AgentStep step) async {
+  /// Waits for what the person says about [steps] (one card).
+  Future<AgentChoice> _ask(List<AgentStep> steps) async {
     final choice = _choice = Completer<AgentChoice>();
     status = tr('Waiting for your answer...');
     _notify();

@@ -98,6 +98,9 @@ mixin ManageNotesApi on ExtensionApi {
   }
 
   @override
+  Future<Object?> noteStamp(String id) async => (await managedNotes.noteTimes(id))?.edited;
+
+  @override
   Future<void> restoreNote(String id) async {
     final repo = managedNotes;
     if (!(await repo.listTrash()).any((n) => n.id == id)) throw ExtensionError('There is no such note in the trash.');

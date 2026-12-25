@@ -78,19 +78,13 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         beforeChange: (what) => _keepVersion(VersionReason.assistantBefore, what),
         afterChange: (what) => _keepVersion(VersionReason.assistant, what),
       ),
-      // (the choice between answering and acting is kept: it is easy to be in the one you did not mean in a note you just opened)
-      acting: _agentMode,
-      onActingChanged: (on) {
-        _agentMode = on;
-        repo.settings.set(_agentModeSetting, on ? '1' : '0');
-      },
+      // (whether it may edit is kept, for every note alike)
+      settings: repo.settings,
     )
       ..restoreCards()
       ..restoreChat();
     return chat;
   }
-
-  static const _agentModeSetting = 'assistant_agent_mode';
 
   bool _pageHasVisuals(int i) {
     if (!_isBlank && !_nativePages.contains(i)) return true;

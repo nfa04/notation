@@ -288,12 +288,27 @@ void main() {
         ai: AiService(providers: [model]),
         index: () async => DocumentIndex(chunkText('Page 1', 0, note.body.text)),
         agent: NoteAgent(api: note, copies: () => [scratchCopy(note.body)]),
-      )..acting = true;
+      );
     });
 
+    /// A model that answers a question and asks to edit of its own accord, then makes [calls], one reply each: every change is asked about.
+    (AssistantChat, _ToolModel) ownIdea(List<AiToolReply> calls) {
+      final tools = _ToolModel(chars: 48000)..replies = [const AiToolReply('', [AiToolCall('s', 'note_startEditing', {})]), ...calls];
+      final chat = AssistantChat(
+        ai: AiService(providers: [tools]),
+        index: () async => DocumentIndex(chunkText('Page 1', 0, note.body.text)),
+        agent: NoteAgent(api: note, copies: () => [scratchCopy(note.body)]),
+      );
+      return (chat, tools);
+    }
+
     test('what a change would do is shown while the person is asked, and nothing is changed by it', () async {
-      replies = [call('note.replaceText', {'find': 'powerhouse', 'replacement': 'engine'}), call('note.format', {'target': 'Intro', 'block': 'heading1'}), 'Done.'];
-      final done = chat.ask('Reword and head');
+      final (chat, _) = ownIdea([
+        const AiToolReply('', [AiToolCall('a', 'note_replaceText', {'find': 'powerhouse', 'replacement': 'engine'})]),
+        const AiToolReply('', [AiToolCall('b', 'note_format', {'target': 'Intro', 'block': 'heading1'})]),
+        const AiToolReply('Done.'),
+      ]);
+      final done = chat.ask('Could this be better?');
       await pumpEventQueue();
       final first = chat.messages.last.steps.single;
       expect(first.state, AgentStepState.asking);
@@ -319,7 +334,7 @@ void main() {
           beforeChange: (what) async => log.add('before: $what | ${note.body.text.contains('powerhouse') ? 'old' : 'new'}'),
           afterChange: (what) async => log.add('after: $what | ${note.body.text.contains('powerhouse') ? 'old' : 'new'}'),
         ),
-      )..acting = true;
+      );
       replies = [
         call('note.get', {}),
         call('note.replaceText', {'find': 'powerhouse', 'replacement': 'engine'}),
@@ -327,7 +342,7 @@ void main() {
         call('note.setTitle', {'title': ''}),
         'Done.',
       ];
-      final done = chat.ask('Do it');
+      final done = chat.ask('Fix it');
       for (var i = 0; i < 4; i++) {
         await pumpEventQueue();
         chat.decide(AgentChoice.always);
@@ -339,13 +354,13 @@ void main() {
       ], reason: 'not for reading, tasks, or a call that failed before it began');
     });
 
-    test('pages are looked at freely, changed after asking and with versions; tasks are asked about, even to look at', () async {
+    test('pages are looked at freely and changed at once when asked, with versions; tasks are asked about, even to look at', () async {
       final log = <String>[];
       chat = AssistantChat(
         ai: AiService(providers: [model]),
         index: () async => DocumentIndex(chunkText('Page 1', 0, note.body.text)),
         agent: NoteAgent(api: note, beforeChange: (what) async => log.add('before: $what'), afterChange: (what) async => log.add('after: $what')),
-      )..acting = true;
+      );
       replies = [
         call('pages.list', {}),
         call('pages.move', {'page': '3', 'to': 1.0}),
@@ -357,24 +372,17 @@ void main() {
         call('tasks.update', {'id': 't2', 'title': 'Call Sam back', 'due': ''}),
         'Done.',
       ];
-      final done = chat.ask('Tidy up');
+      final done = chat.ask('Tidy up the pages');
       await pumpEventQueue();
-      expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.asking], reason: 'listing pages is only reading: the first to ask about is the move');
+      expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done, AgentStepState.done, AgentStepState.done, AgentStepState.failed, AgentStepState.asking], reason: 'the first to ask about is the list of tasks');
       final seen = <String>[];
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 3; i++) {
         seen.add(chat.messages.last.steps.last.action.summary);
         chat.decide(AgentChoice.once);
         await pumpEventQueue();
       }
       await done;
-      expect(seen, [
-        'Move page 3 to page 1',
-        'Delete page 2 with everything on it',
-        'Add a blank page as page 2',
-        'Look at your tasks',
-        'Tick off the task t1',
-        'Change the task t2',
-      ]);
+      expect(seen, ['Look at your tasks', 'Tick off the task t1', 'Change the task t2']);
       expect(note.pageNames, ['three', 'new', 'two']);
       expect(note.taskRows, [
         {'id': 't1', 'title': 'Buy milk', 'due': '2026-12-24', 'done': true},
@@ -393,23 +401,23 @@ void main() {
 
     test('tracked changes are settled after the person has seen what would be left', () async {
       note = _Note('Intro\nThe {--old--}{++new++} word and {++an addition++}.');
-      chat = AssistantChat(
-        ai: AiService(providers: [model]),
-        index: () async => DocumentIndex(chunkText('Page 1', 0, note.body.text)),
-        agent: NoteAgent(api: note, copies: () => [scratchCopy(note.body)]),
-      )..acting = true;
-      replies = [call('note.resolveChanges', {'accept': false}), call('note.resolveChanges', {'accept': true}), 'Done.'];
-      final done = chat.ask('Reject the suggestions, then accept them');
+      final (chat, _) = ownIdea([
+        const AiToolReply('', [AiToolCall('a', 'note_resolveChanges', {'accept': false})]),
+        const AiToolReply('', [AiToolCall('b', 'note_resolveChanges', {'accept': true})]),
+        const AiToolReply('Done.'),
+      ]);
+      // (the group of the tool is not open: a call by its name is done all the same)
+      final done = chat.ask('What do the suggestions say?');
       await pumpEventQueue();
       final first = chat.messages.last.steps.last;
       expect(first.action.summary, 'Reject all tracked changes');
       expect(first.preview!.lines.join('|'), '  Intro|- The {--old--}{++new++} word and {++an addition++}.|+ The old word and .');
       chat.decide(AgentChoice.once);
       await pumpEventQueue();
+      await done;
       expect(note.body.text, 'Intro\nThe old word and .');
       // (nothing is left to settle the second time)
       expect(chat.messages.last.steps.last.state, AgentStepState.failed);
-      await done;
     });
 
     test('a change that cannot be done is not asked about', () async {
@@ -419,18 +427,14 @@ void main() {
       expect(chat.messages.last.steps.single.result, contains('not in the note'));
     });
 
-    test('it asks first; allowing lets it work, and it is told what came of it', () async {
+    test('a change the person asked for is made at once, and the model is told what came of it', () async {
       replies = [call('note.format', {'target': 'Intro', 'block': 'heading1'}), 'Made it a heading.'];
-      final done = chat.ask('Make Intro a heading');
-      await pumpEventQueue();
+      await chat.ask('Make Intro a heading');
       final step = chat.messages.last.steps.single;
-      expect(step.state, AgentStepState.asking);
-      expect(step.action.summary, contains('Intro'));
-      expect(note.body.text, startsWith('Intro'), reason: 'nothing happens before the answer');
-      chat.decide(AgentChoice.once);
-      await done;
-      expect(note.body.text, startsWith('# Intro'));
       expect(step.state, AgentStepState.done);
+      expect(step.action.summary, contains('Intro'));
+      expect((step.change!.kind, step.change!.words), (AgentChangeKind.formatted, 'Intro'));
+      expect(note.body.text, startsWith('# Intro'));
       expect(chat.messages.last.text, 'Made it a heading.');
       expect(model.prompts.first.system, contains('note.format'));
       expect(model.prompts.first.user, contains('Request: Make Intro a heading'));
@@ -440,34 +444,33 @@ void main() {
 
     test('"allow for this chat" is asked only once; a new conversation asks again', () async {
       replies = [
-        call('note.setTitle', {'title': 'Cells'}),
-        call('note.replaceText', {'find': 'powerhouse', 'replacement': 'engine'}),
+        call('tasks.add', {'title': 'Cells'}),
+        call('tasks.add', {'title': 'Engines'}),
         'Both done.',
       ];
-      final done = chat.ask('Retitle and reword');
+      final done = chat.ask('Add two tasks');
       await pumpEventQueue();
       chat.decide(AgentChoice.always);
       await done;
-      expect(note.title, 'Cells');
-      expect(note.body.text, contains('engine'));
+      expect(note.tasks, ['Cells|null', 'Engines|null']);
       expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done]);
       chat.clear();
-      replies = [call('note.setTitle', {'title': 'Again'}), 'ok'];
-      final again = chat.ask('Retitle');
+      replies = [call('tasks.add', {'title': 'Again'}), 'ok'];
+      final again = chat.ask('Add a task');
       await pumpEventQueue();
       expect(chat.messages.last.steps.single.state, AgentStepState.asking);
       chat.decide(AgentChoice.deny);
       await again;
-      expect(note.title, 'Cells');
+      expect(note.tasks, hasLength(2));
     });
 
     test('a refusal changes nothing and the model is told not to go on', () async {
-      replies = [call('note.replaceText', {'find': 'mitochondria', 'replacement': 'ribosome'}), 'I did not change it.'];
-      final done = chat.ask('Reword');
+      replies = [call('tasks.add', {'title': 'Read'}), 'I did not add it.'];
+      final done = chat.ask('Add a task');
       await pumpEventQueue();
       chat.decide(AgentChoice.deny);
       await done;
-      expect(note.body.text, contains('mitochondria'));
+      expect(note.tasks, isEmpty);
       expect(chat.messages.last.steps.single.state, AgentStepState.refused);
       expect(model.prompts.last.user, contains('did not allow'));
     });
@@ -479,11 +482,7 @@ void main() {
         call('note.format', {'target': 'powerhouse', 'bold': true}),
         'Bolded.',
       ];
-      final done = chat.ask('Bold the powerhouse');
-      await pumpEventQueue();
-      expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.failed, AgentStepState.asking], reason: 'the doomed change was not asked about');
-      chat.decide(AgentChoice.always);
-      await done;
+      await chat.ask('Bold the powerhouse');
       final steps = chat.messages.last.steps;
       expect(steps.map((s) => s.state), [AgentStepState.done, AgentStepState.failed, AgentStepState.done]);
       expect(steps[1].result, contains('not in the note'));
@@ -496,7 +495,7 @@ void main() {
         call('network.fetch', {'url': 'https://example.com'}),
         'Could not.',
       ];
-      await chat.ask('Do things');
+      await chat.ask('Fix things');
       expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.failed, AgentStepState.failed], reason: 'what went wrong is shown');
       expect(chat.messages.last.steps.first.result, contains('Say what to change'));
       expect(model.prompts.last.user, contains('there is no tool "network.fetch"'));
@@ -505,16 +504,16 @@ void main() {
 
     test('a model that never stops is stopped, and stop() answers a question that is open with no', () async {
       model.respond = (_) => call('note.get', {'again': DateTime.now().microsecondsSinceEpoch});
-      await chat.ask('Loop');
+      await chat.ask('Fix the loop');
       expect(chat.messages.last.text, contains('stopped after'));
 
-      replies = [call('note.setTitle', {'title': 'X'}), 'unreachable'];
+      replies = [call('tasks.add', {'title': 'X'}), 'unreachable'];
       model.respond = (_) => replies.removeAt(0);
-      final done = chat.ask('Retitle');
+      final done = chat.ask('Add a task');
       await pumpEventQueue();
       chat.stop();
       await done;
-      expect(note.title, 'Biology');
+      expect(note.tasks, isEmpty);
       expect(chat.busy, isFalse);
     });
 
@@ -527,7 +526,7 @@ void main() {
           ai: AiService(providers: [tools]),
           index: () async => DocumentIndex(chunkText('Page 1', 0, note.body.text)),
           agent: NoteAgent(api: note),
-        )..acting = true;
+        );
       });
 
       test('the tools go with the request, the answers to the calls come back under their ids, no text protocol is used', () async {
@@ -535,10 +534,7 @@ void main() {
           const AiToolReply('', [AiToolCall('id1', 'note_insertText', {'text': '# Greek\n\nhistory'}), AiToolCall('id2', 'note_setTitle', {'title': 'Greece'})]),
           const AiToolReply('Added it and renamed the note.'),
         ];
-        final done = chat.ask('Add a summary of Greek history');
-        await pumpEventQueue();
-        chat.decide(AgentChoice.always);
-        await done;
+        await chat.ask('Add a summary of Greek history');
         expect(note.body.text, endsWith('# Greek\n\nhistory'));
         expect(note.title, 'Greece');
         expect(chat.messages.last.text, 'Added it and renamed the note.');
@@ -561,7 +557,7 @@ void main() {
           const AiToolReply('', [AiToolCall('a', 'note_insertText', {}, error: 'The arguments were not a JSON object.'), AiToolCall('b', 'web_search', {'q': 'x'})]),
           const AiToolReply('Could not.'),
         ];
-        await chat.ask('Do things');
+        await chat.ask('Fix things');
         expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.failed, AgentStepState.failed]);
         final answers = tools.prompts.last.history.where((t) => t.resultOf != null).toList();
         expect(answers.map((t) => t.resultOf), ['a', 'b']);
@@ -572,10 +568,7 @@ void main() {
       test('a service that takes no tools gets the calls as text instead, and is not asked with tools again', () async {
         tools.refuse = true;
         tools.replies = [AiToolReply('<tool>{"name":"note.setTitle","args":{"title":"Text"}}</tool>'), const AiToolReply('Retitled.')];
-        final done = chat.ask('Retitle');
-        await pumpEventQueue();
-        chat.decide(AgentChoice.once);
-        await done;
+        await chat.ask('Retitle it');
         expect(note.title, 'Text');
         expect(tools.prompts.first.system, contains('<tool>'));
         expect(tools.specs.length, 1, reason: 'only the one refused request had tools');
@@ -589,7 +582,7 @@ void main() {
       expect(system, isNot(contains('pages.add {')));
       expect(system.length, lessThan(agentSystem(agentTools).length * 0.7));
       replies = [call('tools.more', {'group': 'layout'}), call('pages.list', {}), 'There is one page.'];
-      await chat.ask('How many pages are there?');
+      await chat.ask('Add pages if there are few');
       expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done]);
       expect(model.prompts[1].user, contains('pages.add {'), reason: 'how to use the tools of the group is told');
       expect(model.prompts[1].system, contains('- pages.list'), reason: 'and they stay at hand');
@@ -599,7 +592,7 @@ void main() {
     test('the note is read by pages and searched without asking', () async {
       note = _Note('Intro\n\nThe mitochondria is the powerhouse.\n\nThe nucleus keeps the DNA.');
       replies = [call('note.pages', {'from': 1}), call('note.find', {'query': 'nucleus'}), 'Found it.'];
-      await chat.ask('Where is the DNA?');
+      await chat.ask('Add where the DNA is');
       expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done]);
       final results = model.prompts.map((p) => p.user).join('\n');
       expect(results, contains('note.pages: [Page 1]'));
@@ -644,7 +637,7 @@ void main() {
     });
 
     test('only answering: the model gets no tools and nothing is asked', () async {
-      chat.acting = false;
+      chat.mayEdit = false;
       replies = ['It is the powerhouse.'];
       await chat.ask('What is it?');
       expect(model.prompts.single.system, isNot(contains('note.format')));

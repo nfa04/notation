@@ -44,13 +44,13 @@ void main() {
     final api = _Api();
     final replies = <String>[];
     model.respond = (_) => replies.removeAt(0);
-    final chat = AssistantChat(ai: AiService(providers: [model]), index: () async => DocumentIndex([]), agent: NoteAgent(api: api))..acting = true;
+    final chat = AssistantChat(ai: AiService(providers: [model]), index: () async => DocumentIndex([]), agent: NoteAgent(api: api));
     return (chat, api, replies);
   }
 
   /// Asks, and says [choice] to each question until the answer is there; how many questions there were.
   Future<int> run(AssistantChat chat, AgentChoice choice) async {
-    final done = chat.ask('Go');
+    final done = chat.ask('Add these');
     var asked = 0;
     var finished = false;
     done.whenComplete(() => finished = true);
@@ -108,7 +108,7 @@ void main() {
       }
     }
 
-    chat.ask('Go');
+    chat.ask('Add these');
     await settle();
     expect(find.textContaining('Dentist'), findsWidgets);
     expect(find.textContaining('Until 2026-12-24T10:30'), findsOneWidget);

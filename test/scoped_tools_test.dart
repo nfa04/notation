@@ -117,10 +117,10 @@ void main() {
       scoping: ScopeSource(repo, knowledge, const ScopeItem(ScopeKind.all)),
       agent: NoteAgent(api: NotesAgentApi(repo, isOpen: (_) => false)),
       granted: const {ExtensionPermission.notesReadAll},
-    )..acting = true;
+    );
     addTearDown(chat.dispose);
     chat.scope = ChatScope([const ScopeItem(ScopeKind.all, on: false), ScopeItem(ScopeKind.note, id: a, title: 'Allowed')]);
-    await chat.ask('Read the other note');
+    await chat.ask('Add what the other note says');
     expect(model.prompts.map((p) => '${p.system}\n${p.user}\n${p.history.map((t) => t.text).join('\n')}').join(), isNot(contains('HIDDEN')));
     expect(model.prompts.length, greaterThan(1), reason: 'the call was answered');
   });

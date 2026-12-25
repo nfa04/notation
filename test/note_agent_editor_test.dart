@@ -53,7 +53,7 @@ class _Versions extends NoteHistory {
 void main() {
   setUpAll(AppDatabase.initFfi);
 
-  testWidgets('the assistant works on the open note: it asks, then formats, reworded and retitled; the note\'s undo takes it back', (tester) async {
+  testWidgets('the assistant works on the open note: asked to, it formats, rewords and retitles at once; the note\'s undo takes it back', (tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -85,8 +85,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Bold Entropy, say closed instead of isolated, retitle');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
 
@@ -109,19 +107,14 @@ void main() {
         }).then((v) => v!);
     }
 
-    await until(find.byKey(const ValueKey('agent-allow-chat')));
-    expect(await box(), 'Entropy never decreases in an isolated system.', reason: 'nothing changed before the person said yes');
-    // (what the first change would do is on the card: the line as it is, and as it would be)
-    expect(find.textContaining('+ **Entropy** never decreases in an isolated system.'), findsOneWidget);
-    expect(find.textContaining('- Entropy never decreases in an isolated system.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('agent-allow-chat')));
-    await tester.pump();
     await until(find.text('Done: bold word, closed system, new title.'));
     await tester.pumpAndSettle();
 
     expect(await box(), '**Entropy** never decreases in an closed system.');
     expect(texts(), contains('Thermodynamics'));
-    expect(find.byKey(const ValueKey('agent-allow')), findsNothing, reason: 'allowed for the whole chat: not asked again');
+    expect(find.byKey(const ValueKey('agent-allow')), findsNothing, reason: 'the person asked for it: nothing to allow in the open note');
+    expect(find.text('Reworded'), findsNWidgets(2), reason: 'the replaced word and the title');
+    expect(find.text('Formatted'), findsOneWidget);
     // (a version of the note before each change, and one after it, each saying what it was)
     expect(versions.kept, [
       'assistantBefore: Format "Entropy": bold',
@@ -142,7 +135,7 @@ void main() {
     expect(texts(), contains('Physics'));
   });
 
-  testWidgets('the choice between Ask and Agent is kept for the next note', (tester) async {
+  testWidgets('the lock on editing is kept for the next note', (tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -151,7 +144,7 @@ void main() {
     await tester.runAsync(() async {
       repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       id = await repo.createNote();
-      await repo.settings.set('assistant_agent_mode', '1');
+      await repo.settings.set('assistant_may_edit', '0');
     });
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [FakeModel('x')]))));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
@@ -160,12 +153,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    final mode = tester.widget<SegmentedButton<bool>>(find.byKey(const ValueKey('assistant-mode')));
-    expect(mode.selected, {true}, reason: 'it was Agent last time');
-
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Ask')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
-    expect(await tester.runAsync(() => repo.settings.get('assistant_agent_mode')), '0');
+    expect(find.text('Only answers'), findsOneWidget, reason: 'it was locked last time');
+
+    await tester.tap(find.byKey(const ValueKey('assistant-may-edit')));
+    await tester.pumpAndSettle();
+    expect(find.text('May edit this note'), findsOneWidget);
+    expect(await tester.runAsync(() => repo.settings.get('assistant_may_edit')), '1');
   });
 
   testWidgets('the assistant works across notes: finds and reads another, makes a note in a folder, files this one, looks at the formatting, adds after a line', (tester) async {
@@ -207,13 +202,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Make a note about foxes and file this one');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
 
-    // each kind of permission is asked once: other notes, filing, and this note's text
-    for (var asked = 0; asked < 3; asked++) {
+    // other notes and filing are asked about once each; the new note and the line in this one were asked for
+    for (var asked = 0; asked < 2; asked++) {
       final button = find.byKey(const ValueKey('agent-allow-chat'));
       for (var i = 0; i < 80 && button.evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -289,13 +282,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Put gamma first, drop alpha, and tick off the milk');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
 
-    // (asked once for the pages and once for the tasks)
-    for (var asked = 0; asked < 2; asked++) {
+    // (the pages of the open note were asked for; the tasks are asked about)
+    for (var asked = 0; asked < 1; asked++) {
       final button = find.byKey(const ValueKey('agent-allow-chat'));
       for (var i = 0; i < 80 && button.evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
@@ -391,8 +382,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Sort my animal notes');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
 
@@ -472,9 +461,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Remind me and make cards');
+    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Add reminders and make cards');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
     final done = find.text('Done.');
     for (var i = 0; i < 200 && done.evaluate().isEmpty; i++) {
@@ -540,9 +527,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Plan my week');
+    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Add my week to the calendar');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
     final done = find.text('Done.');
     for (var i = 0; i < 200 && done.evaluate().isEmpty; i++) {
@@ -614,11 +599,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Rearrange the layout');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
-    // (with so many cards the last answer is far down the list, which does not build what is out of sight: the script being used up is the end)
+    // (with so many steps the last answer is far down the list, which does not build what is out of sight: the script being used up is the end)
     for (var i = 0; i < 300 && replies.isNotEmpty; i++) {
       final button = find.byKey(const ValueKey('agent-allow-chat'));
       if (button.evaluate().isNotEmpty) {
@@ -703,9 +686,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 300)); // (the panel slides in, from when the frame is done)
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'What does the paper say about energy?');
+    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Add what the paper says about energy');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
     for (var i = 0; i < 100 && replies.isNotEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -755,9 +736,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('assistant-mode')), matching: find.text('Agent')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Summarise my slides');
+    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Make a summary of my slides');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
     var asked = 0;
     for (var i = 0; i < 200 && replies.isNotEmpty; i++) {

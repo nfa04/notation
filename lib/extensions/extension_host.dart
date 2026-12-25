@@ -99,6 +99,9 @@ abstract class ExtensionApi {
   Future<void> trashNote(String id) async => throw ExtensionError('Notes cannot be put in the trash here.');
   Future<void> restoreNote(String id) async => throw ExtensionError('Notes cannot be brought back here.');
 
+  /// What changes when note [id] is changed; null when that cannot be told. For the app's own use: no script can call it.
+  Future<Object?> noteStamp(String id) async => null;
+
   /// The events of the days [from] to [to] (`YYYY-MM-DD`, inclusive; at most 62 days) of the calendars: `title`, `start`, `end` (a day
   /// for an all-day event, else a time like `2026-12-24T09:30`; null when unknown), `allDay` and `calendar`.
   Future<List<Map<String, Object?>>> listEvents(String from, String to) async => throw ExtensionError('The calendar cannot be looked at here.');

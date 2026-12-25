@@ -492,6 +492,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         knowledge: _knowledge,
         lookup: NoteLookup.of(_app.repository),
         scoping: ScopeSource(_app.repository, _knowledge, start),
+        settings: _app.repository.settings,
         agent: NoteAgent(
           more: _app.extensions == null ? null : () => extensionAgentTools(_app.extensions!),
           api: CommandApi(_app.repository,

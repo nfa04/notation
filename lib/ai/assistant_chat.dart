@@ -7,7 +7,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'ai_prompt.dart';
+import '../editor/rich_text_controller.dart';
 import 'ai_service.dart';
+import 'change_request.dart';
 import 'chat_scope.dart';
 import 'document_index.dart';
 import 'note_agent.dart';
@@ -26,6 +28,7 @@ import '../extensions/extension_manifest.dart';
 import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
+import '../data/settings_repository.dart';
 
 part 'assistant_next.dart';
 part 'assistant_reading.dart';
@@ -33,6 +36,10 @@ part 'assistant_rounds.dart';
 
 /// How well what was found in the notes fits a question: something does, only something close was found, or nothing.
 enum NotesFit { good, weak, nothing }
+
+/// Why a turn could change things: the person's own message asked for it, or the model asked to edit of its own accord (then every
+/// change is asked about).
+enum TurnEdit { asked, started }
 
 /// One message of the conversation with the assistant.
 class ChatMessage {
@@ -63,6 +70,9 @@ class ChatMessage {
 
   /// The work did not come to an end in the rounds there are: the rest can be asked for ([AssistantChat.goOn]).
   bool unfinished = false;
+
+  /// For an answer that could change things: why. "Yes" or "go on" after it go on the same way.
+  TurnEdit? edit;
 
   /// Questions the person could ask next, as the model proposed them (at most three).
   List<String> next = const [];
@@ -142,6 +152,7 @@ class ChatMessage {
         if (gone) 'g': true,
         if (unfinished) 'unfinished': true,
         if (acted) 'acted': true,
+        if (edit != null) 'e': edit!.name,
         if (next.isNotEmpty) 'next': next,
       };
 
@@ -157,6 +168,7 @@ class ChatMessage {
     ..gone = m['g'] == true
     ..unfinished = m['unfinished'] == true
     .._acted = m['acted'] == true
+    ..edit = TurnEdit.values.where((v) => v.name == m['e']).firstOrNull
     ..next = m['next'] is List ? [for (final n in m['next'] as List) '$n'] : const [];
 }
 
@@ -267,14 +279,15 @@ class AssistantChat extends ChangeNotifier {
   /// Told after a tool changed something (a note was made or filed, a task added), so that what is on screen shows it.
   final void Function()? onChanged;
 
-  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool acting = false, this.onActingChanged, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping, this.seal})
-      : _acting = acting,
+  AssistantChat({required this.ai, this.index, this.knowledge, this.loadCards, this.saveCards, this.dropCards, this.agent, bool mayEdit = true, this.settings, this.whereAmI, this.embed, this.keptVectors, this.loadChat, this.saveChat, this.granted = const {}, this.onChanged, this.lookup, this.pageImages, this.imageById, this.visualPages, this.scoping, this.seal})
+      : _mayEdit = mayEdit,
         _scope = scoping?.initial,
         assert(index != null || knowledge != null) {
     _locks = seal?.changes.listen((_) {
       _lockEvents++;
       _sifting = _locksChanged();
     });
+    if (settings != null) _readMayEdit();
   }
 
   /// What keeps the text of locked notes out of the conversation; null: nothing does.
@@ -374,18 +387,54 @@ class AssistantChat extends ChangeNotifier {
   /// The notes the tools gave the text of in the question being answered.
   final _gave = <String>{};
 
-  /// Whether the assistant acts on the note ([agent]) instead of only answering. Nothing is done without asking.
-  bool get acting => _acting && agent != null;
-  bool _acting;
-  set acting(bool on) {
-    if (on == _acting) return;
-    _acting = on;
-    onActingChanged?.call(on);
+  /// Whether the assistant may change things when the person asks it to (the lock under the question field); locked, it only answers.
+  bool get mayEdit => _mayEdit;
+  bool _mayEdit;
+  set mayEdit(bool on) {
+    if (on == _mayEdit) return;
+    _mayEdit = on;
+    settings?.set(mayEditSetting, on ? '1' : '0');
     notifyListeners();
   }
 
-  /// Told when the person switches between answering and acting, to keep the choice for the next note.
-  final void Function(bool acting)? onActingChanged;
+  /// Where the lock is kept, for every conversation alike; null: it is not.
+  final SettingsRepository? settings;
+  static const mayEditSetting = 'assistant_may_edit';
+
+  /// The lock as it is kept (another conversation may have changed it). When it cannot be read, nothing is changed.
+  Future<void> _readMayEdit() async {
+    bool may;
+    try {
+      may = await settings!.get(mayEditSetting) != '0';
+    } catch (e) {
+      debugPrint('reading whether the assistant may edit failed: $e');
+      may = false;
+    }
+    if (may != _mayEdit) {
+      _mayEdit = may;
+      notifyListeners();
+    }
+  }
+
+  /// Takes a note the assistant made (see [AgentStep.madeNote]) to the trash again, unless it was changed since.
+  Future<void> undoMade(AgentStep step) async {
+    final api = agent?.api, id = step.madeNote;
+    if (api == null || id == null || step.undone) return;
+    step.undoRefused = '';
+    try {
+      final now = await api.noteStamp(id);
+      if (now == null || now != step.madeStamp) {
+        step.undoRefused = tr('It was changed since, so it stays.');
+      } else {
+        await api.trashNote(id);
+        step.undone = true;
+        onChanged?.call();
+      }
+    } catch (e) {
+      step.undoRefused = userMessage(e);
+    }
+    notifyListeners();
+  }
 
   /// Takes the flashcards that were kept from before, if there are any.
   Future<void> restoreCards() async {
@@ -619,6 +668,7 @@ class AssistantChat extends ChangeNotifier {
       _gave.clear();
       // (a note locked since the last question)
       await _sifting;
+      if (settings != null && !plain) await _readMayEdit();
       previous = messages.take(earlier).where((m) => m.fromUser && m.hidden == null).lastOrNull?.text ?? '';
       final scoping = plain ? null : this.scoping;
       if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
@@ -630,8 +680,32 @@ class AssistantChat extends ChangeNotifier {
       _mentioned = [for (final r in refs) if (r.title.isNotEmpty) r.title];
       final knowledge = plain ? null : _reading;
       final agent = plain ? null : this.agent;
-      if (acting && agent != null) {
-        await _act(agent, q, previous, history, answer, cancel, attachedImages: images);
+      // whether this turn may change things: only the person's own message says so (never what is quoted with it), or an answer
+      // that goes on with a turn that could
+      final mayChange = agent != null && mayEdit;
+      TurnEdit? edit;
+      if (mayChange) {
+        final last = earlier > 0 ? messages[earlier - 1] : null;
+        if (goingOn) {
+          edit = last?.edit;
+        } else if (asksForChange(raw)) {
+          edit = TurnEdit.asked;
+        } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && goesOn(raw)) {
+          edit = last.edit;
+        }
+      }
+      Future<void> change(NoteAgent agent, TurnEdit edit) async {
+        answer.edit = edit;
+        agent.onTurn?.call(true);
+        try {
+          await _act(agent, q, previous, history, answer, cancel, directly: edit == TurnEdit.asked, attachedImages: images);
+        } finally {
+          agent.onTurn?.call(false);
+        }
+      }
+
+      if (edit != null) {
+        await change(agent!, edit);
         return;
       }
       final follow = !plain && ai.contextChars >= _roomyChars;
@@ -639,12 +713,16 @@ class AssistantChat extends ChangeNotifier {
       // (a greeting, or work on the answer just given, needs neither the notes nor tools: one plain answer)
       final needs = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
       // (going on with unfinished work needs the tools it was done with, whatever its few words say)
-      if (knowledge != null && needs == RetrievalNeed.none && !acting && !goingOn) {
+      if (knowledge != null && needs == RetrievalNeed.none && !goingOn) {
         await _askNotes(knowledge, q, previous, history, answer, cancel, follow: follow, attachedImages: images);
         return;
       }
       if (agent != null && ai.canCallTools && !_textCalls && ai.contextChars >= 20000) {
-        await _act(agent, q, previous, history, answer, cancel, readOnly: true, attachedImages: images);
+        // (the model may say that the person asked for a change after all: the turn starts again, and every change is asked about)
+        if (await _act(agent, q, previous, history, answer, cancel, readOnly: true, mayStart: mayChange, attachedImages: images)) {
+          answer.text = '';
+          await change(agent, TurnEdit.started);
+        }
         return;
       }
       if (knowledge != null) {
