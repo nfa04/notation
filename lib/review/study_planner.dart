@@ -1164,6 +1164,16 @@ class StudyPlanner extends ChangeNotifier {
     return shape == null ? const [] : unitsOfNote(shape, perPage: perPage ?? minutesPerPdfPage, skipNonImportant: skipNonImportant);
   }
 
+  /// [units] with the parts of PDF pages timed again for [skipNonImportant] (see [retimedUnits]); nothing is cut anew.
+  Future<List<StudyUnit>> retimed(List<StudyUnit> units, {required double perPage, required bool skipNonImportant}) async {
+    var out = units;
+    for (final id in {for (final u in units) if (!u.manual) u.noteId}) {
+      final shape = await readNote?.call(id);
+      if (shape != null && !shape.locked) out = retimedUnits(out, shape, perPage: perPage, skipNonImportant: skipNonImportant);
+    }
+    return out;
+  }
+
   /// A summary already made for [u] in any study plan (matching note and overlapping pages or title); null when none exists.
   UnitMaterial? sharedMaterialOf(StudyUnit u) {
     if (u.manual) return null;

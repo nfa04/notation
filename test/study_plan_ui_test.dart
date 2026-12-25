@@ -9,6 +9,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/graph/study.dart';
+import 'package:notes/l10n/text.dart' as app;
 import 'package:notes/review/study_calendar.dart';
 import 'package:notes/review/study_generate.dart';
 import 'package:notes/review/study_material.dart';
@@ -19,6 +20,7 @@ import 'package:notes/review/study_schedule.dart';
 import 'package:notes/review/study_topics.dart';
 import 'package:notes/screens/study_plan_screen.dart';
 import 'package:notes/screens/study_session_screen.dart';
+import 'package:notes/screens/study_weeks.dart';
 import 'package:notes/sync/caldav_remote.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -106,6 +108,33 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Taps what may first have to be scrolled to.
+  Future<void> press(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
+  /// Shows the parts of a note in the setup (its card is one line until then).
+  Future<void> expand(WidgetTester tester, String id) => press(tester, find.byKey(ValueKey('study-note-open-$id')));
+
+  /// Opens a fold of the setup.
+  Future<void> fold(WidgetTester tester, String name) async {
+    final header = find.byKey(ValueKey('study-fold-$name'));
+    await tester.scrollUntilVisible(header, 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-setup-list')), matching: find.byType(Scrollable)).first);
+    await press(tester, header);
+    await real(tester, 3);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> addNote(WidgetTester tester) async {
+    await press(tester, find.byKey(const ValueKey('study-add-note')));
+    await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
+    await tester.pumpAndSettle();
+    await real(tester, 3);
+  }
+
   Future<void> makePlan(WidgetTester tester, {bool inCalendar = true}) async {
     await tester.tap(find.byKey(const ValueKey('new-study-plan')));
     await tester.pump();
@@ -121,26 +150,25 @@ void main() {
     await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
     await tester.pumpAndSettle();
     await real(tester, 3);
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('study-unit-$noteId#0')), findsNothing, reason: 'one line a note');
+    await expand(tester, noteId);
     expect(find.byKey(ValueKey('study-unit-$noteId#0')), findsOneWidget);
     expect(find.text('Cells'), findsOneWidget);
     expect(find.text('Evolution'), findsOneWidget);
 
     // Evolution is left out; Genetics is hard
-    await tester.tap(find.byKey(ValueKey('study-unit-on-$noteId#2')));
-    await tester.pump();
-    await tester.tap(find.byKey(ValueKey('study-unit-diff-$noteId#1')));
-    await tester.pumpAndSettle();
+    await press(tester, find.byKey(ValueKey('study-unit-on-$noteId#2')));
+    await press(tester, find.byKey(ValueKey('study-unit-diff-$noteId#1')));
     await tester.tap(find.text('Hard').last);
     await tester.pumpAndSettle();
     expect(find.text('30 min'), findsOneWidget, reason: 'ten pages at two minutes, half as long again');
 
-    await tester.scrollUntilVisible(see, 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-setup-list')), matching: find.byType(Scrollable)).first);
-    await tester.pumpAndSettle();
     // a new plan is in no calendar until that is chosen
+    await fold(tester, 'routine');
     expect(find.byKey(const ValueKey('study-target')), findsNothing);
     if (inCalendar) {
-      await tester.tap(find.byKey(const ValueKey('study-in-calendar')));
-      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const ValueKey('study-in-calendar')));
       expect(find.byKey(const ValueKey('study-target')), findsOneWidget);
     }
     await tester.tap(see);
@@ -181,6 +209,9 @@ void main() {
     expect(find.byType(SimpleDialog), findsNothing, reason: 'the folder list closed');
     expect(find.byKey(const ValueKey('study-add-folder')), findsOneWidget, reason: 'the plan setup is still open');
 
+    for (final id in [noteId, l2, l10, lab1]) {
+      await expand(tester, id);
+    }
     double top(String id) => tester.getTopLeft(find.byKey(ValueKey('study-unit-$id#0'))).dy;
     for (final id in [noteId, l2, l10, lab1]) {
       expect(find.byKey(ValueKey('study-unit-$id#0')), findsOneWidget, reason: id);
@@ -188,7 +219,7 @@ void main() {
     expect(find.byKey(ValueKey('study-unit-$noteId#3')), findsNothing, reason: 'the note added by hand is not added twice');
     expect([top(noteId), top(l2), top(l10), top(lab1)], orderedEquals([top(noteId), top(l2), top(l10), top(lab1)]..sort()),
         reason: 'the note added by hand, then the folder by title (2 before 10), then the subfolder');
-    expect(find.byKey(ValueKey('study-unit-$outside#0')), findsNothing);
+    expect(find.byKey(ValueKey('study-note-$outside')), findsNothing);
   });
 
   test('titles are ordered as a person reads them', () {
@@ -214,8 +245,9 @@ void main() {
     await tester.tap(find.byKey(ValueKey('study-menu-${plan.id}')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('study-edit')));
-    await until(tester, () => find.byKey(ValueKey('study-reread-$noteId')).evaluate().isNotEmpty);
+    await until(tester, () => find.byKey(ValueKey('study-note-$noteId')).evaluate().isNotEmpty);
     await tester.pumpAndSettle();
+    await expand(tester, noteId);
     int shown() => [for (var i = 0; i < 3; i++) int.parse(tester.widget<Text>(find.descendant(of: find.byKey(ValueKey('study-unit-$noteId#$i')), matching: find.textContaining(RegExp(r'^\d+ min$')))).data!.split(' ').first)].fold(0, (a, b) => a + b);
     expect(shown(), expected);
 
@@ -231,7 +263,149 @@ void main() {
     await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
     await tester.pumpAndSettle();
     await real(tester, 3);
+    await tester.pumpAndSettle();
+    await expand(tester, noteId);
     expect(shown(), expected, reason: 'added');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<void> newSetup(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('new-study-plan')));
+    await tester.pump();
+    await real(tester, 4);
+    await tester.pumpAndSettle();
+    await addNote(tester);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a note is one card: all of it is studied or not, and how hard, without opening it', (tester) async {
+    await open(tester);
+    await newSetup(tester);
+    bool? whole() => tester.widget<Checkbox>(find.byKey(ValueKey('study-note-on-$noteId'))).value;
+    Difficulty? level() => tester.widget<DropdownButton<Difficulty>>(find.byKey(ValueKey('study-note-diff-$noteId'))).value;
+    bool part(int i) => tester.widget<Checkbox>(find.byKey(ValueKey('study-unit-on-$noteId#$i'))).value!;
+    expect(whole(), isTrue);
+    expect(level(), Difficulty.medium);
+    expect(find.byKey(ValueKey('study-note-time-$noteId')), findsOneWidget);
+    expect(find.byKey(ValueKey('study-unit-$noteId#0')), findsNothing);
+    expect(find.byKey(const ValueKey('study-total')), findsOneWidget);
+
+    await expand(tester, noteId);
+    await press(tester, find.byKey(ValueKey('study-unit-on-$noteId#1')));
+    expect(whole(), isNull, reason: 'some of it');
+    await press(tester, find.byKey(ValueKey('study-note-on-$noteId')));
+    expect(whole(), isTrue);
+    expect([part(0), part(1), part(2)], [true, true, true]);
+    await press(tester, find.byKey(ValueKey('study-note-on-$noteId')));
+    expect(whole(), isFalse);
+    expect([part(0), part(1), part(2)], [false, false, false]);
+    expect(find.byKey(const ValueKey('study-total')), findsNothing);
+    await press(tester, find.byKey(ValueKey('study-note-on-$noteId')));
+
+    await press(tester, find.byKey(ValueKey('study-unit-diff-$noteId#0')));
+    await tester.tap(find.text('Easy').last);
+    await tester.pumpAndSettle();
+    expect(level(), isNull);
+    expect(find.text('Mixed'), findsOneWidget);
+    await press(tester, find.byKey(ValueKey('study-note-diff-$noteId')));
+    await tester.tap(find.text('Hard').last);
+    await tester.pumpAndSettle();
+    expect(level(), Difficulty.hard);
+    for (var i = 0; i < 3; i++) {
+      expect(tester.widget<DropdownButton<Difficulty>>(find.byKey(ValueKey('study-unit-diff-$noteId#$i'))).value, Difficulty.hard);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the choices of the setup are folds that say what is chosen; one with something wrong stays open', (tester) async {
+    await open(tester, size: const Size(1000, 4000));
+    await newSetup(tester);
+    String said(String name) => tester.widget<app.Text>(find.byKey(ValueKey('study-fold-summary-$name'))).data!;
+    expect(find.byKey(const ValueKey('study-from')), findsNothing);
+    expect(find.byKey(const ValueKey('study-make-detail')), findsNothing);
+    expect(find.byKey(const ValueKey('study-in-calendar')), findsNothing);
+    expect(said('when'), contains('min sessions'));
+    expect(said('routine'), contains('No calendar: to-dos only'));
+
+    await fold(tester, 'when');
+    await press(tester, find.byKey(const ValueKey('study-length-60')));
+    expect(said('when'), contains('60 min sessions'));
+    for (var d = 1; d <= 7; d++) {
+      await press(tester, find.byKey(ValueKey('study-off-$d')));
+    }
+    expect(said('when'), 'No day is left to study on.');
+    await press(tester, find.byKey(const ValueKey('study-fold-when')));
+    expect(find.byKey(const ValueKey('study-off-1')), findsOneWidget, reason: 'what is wrong is not hidden');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('title and reference slides are counted or not without the parts being cut again', (tester) async {
+    final texts = [for (var i = 0; i < 30; i++) i.isEven ? 'the cell membrane lets water and small molecules pass through its two layers of fat ' * 12 : 'x'];
+    await open(tester, size: const Size(1000, 4000), withCards: false, pageTexts: texts);
+    await newSetup(tester);
+    await expand(tester, noteId);
+    List<int> shown() => [for (var i = 0; i < 3; i++) int.parse(tester.widget<app.Text>(find.descendant(of: find.byKey(ValueKey('study-unit-$noteId#$i')), matching: find.byWidgetPredicate((w) => w is app.Text && RegExp(r'^\d+ min$').hasMatch(w.data ?? '')))).data!.split(' ').first)];
+    final before = shown();
+    await fold(tester, 'slides');
+    await tester.tap(find.byKey(const ValueKey('study-skip-non-important')));
+    await real(tester, 4);
+    await tester.pumpAndSettle();
+    expect(shown().fold<int>(0, (a, b) => a + b), greaterThan(before.fold<int>(0, (a, b) => a + b)));
+    await tester.tap(find.byKey(const ValueKey('study-skip-non-important')));
+    await real(tester, 4);
+    await tester.pumpAndSettle();
+    expect(shown(), before);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('on a phone with large text the setup and the proposal fit, also when opened', (tester) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // (tall: the list builds only what is in view; it is the width that is looked at)
+    await open(tester, size: const Size(360, 4000));
+    await tester.tap(find.byKey(const ValueKey('new-study-plan')));
+    await tester.pump();
+    await real(tester, 4);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('study-name')), 'Biology');
+    await addNote(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await tester.pumpAndSettle();
+    await expand(tester, noteId);
+    for (final name in ['when', 'routine']) {
+      await fold(tester, name);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('study-see')));
+    await until(tester, () => find.byKey(const ValueKey('study-summary')).evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    final row = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('study-session-')).first;
+    await tester.scrollUntilVisible(row, 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-proposal-list')), matching: find.byType(Scrollable)).first);
+    await press(tester, row);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the sessions are by week: past weeks are folded, a tap shows all of a session', (tester) async {
+    await open(tester, size: const Size(1000, 4000));
+    await makePlan(tester);
+    await approve(tester);
+    final plan = planner.plans.single;
+    final first = plan.sessions.first, last = plan.sessions.last;
+    expect(weekOf(last.session.start), isNot(weekOf(first.session.start)));
+    final monday = weekOf(last.session.start);
+    now = DateTime(monday.year, monday.month, monday.day, 8);
+    await tester.runAsync(planner.refresh);
+    await tester.pump();
+    await press(tester, find.byKey(ValueKey('study-detail-${plan.id}')));
+    await press(tester, find.byKey(const ValueKey('plan-tab-sessions')));
+    expect(find.byKey(ValueKey('study-week-${weekKey(weekOf(first.session.start))}')), findsOneWidget);
+    expect(find.byKey(ValueKey('plan-session-${first.key}')), findsNothing, reason: 'a past week');
+    expect(find.byKey(ValueKey('plan-session-${last.key}')), findsOneWidget);
+    expect(find.byKey(ValueKey('plan-session-open-${last.key}')), findsNothing);
+    await press(tester, find.byKey(ValueKey('plan-session-${last.key}')));
+    expect(find.byKey(ValueKey('plan-session-open-${last.key}')), findsOneWidget);
+    await press(tester, find.byKey(ValueKey('study-week-${weekKey(weekOf(first.session.start))}')));
+    expect(find.byKey(ValueKey('plan-session-${first.key}')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -284,7 +458,6 @@ void main() {
 
     await write('study-add-part', 'Read the protocol');
     expect(find.text('Your own parts'), findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('study-see')), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(const ValueKey('study-see')));
     await until(tester, () => find.byKey(const ValueKey('study-approve')).evaluate().isNotEmpty);
     await approve(tester);
@@ -446,8 +619,12 @@ void main() {
   testWidgets('a session can be refused: the plan is made again without that time', (tester) async {
     await open(tester);
     await makePlan(tester);
+    expect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('study-refuse-')), findsNothing, reason: 'one line a session');
+    await press(tester, find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('study-session-')).first);
     final first = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('study-refuse-')).first;
     final key = (tester.widget(first).key! as ValueKey<String>).value.substring('study-refuse-'.length);
+    await tester.ensureVisible(first);
+    await tester.pumpAndSettle();
     await tester.tap(first);
     await until(tester, () => find.byKey(ValueKey('study-session-$key')).evaluate().isEmpty);
     await tester.pumpAndSettle();
@@ -478,10 +655,19 @@ void main() {
     await until(tester, () => find.byKey(const ValueKey('study-summary')).evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(find.text('Apply the changes'), findsOneWidget);
+    expect(find.text('Dentist'), findsNothing, reason: 'the events are asked for');
+    await press(tester, find.byKey(const ValueKey('study-show-events')));
+    if (find.byKey(ValueKey('study-removed-${later.key}')).evaluate().isEmpty) {
+      await press(tester, find.byKey(ValueKey('study-week-${weekKey(weekOf(later.session.start))}')));
+    }
     await tester.scrollUntilVisible(find.text('Dentist'), 200, scrollable: find.descendant(of: find.byKey(const ValueKey('study-proposal-list')), matching: find.byType(Scrollable)).first);
     expect(find.text('Dentist'), findsOneWidget, reason: 'the events are shown among the sessions');
     expect(find.byKey(ValueKey('study-session-${later.key}')), findsNothing);
     expect(find.byKey(ValueKey('study-removed-${later.key}')), findsOneWidget, reason: 'the session that clashes is shown as taken away');
+    final week = weekKey(weekOf(later.session.start));
+    await press(tester, find.byKey(ValueKey('study-week-$week')));
+    expect(find.byKey(ValueKey('study-removed-${later.key}')), findsNothing);
+    expect(find.byKey(ValueKey('study-week-changed-$week')), findsOneWidget, reason: 'a folded week says that something changed in it');
     await approve(tester);
     expect(find.byKey(ValueKey('study-attention-${plan.id}')), findsNothing);
     expect(calendar.written.containsKey(later.eventId), isFalse);
@@ -657,7 +843,11 @@ void main() {
     await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
     await tester.pumpAndSettle();
     await real(tester, 3);
+    await tester.pumpAndSettle();
+    await expand(tester, noteId);
     expect(find.text('Pages 1-15'), findsOneWidget, reason: 'cut by page number');
+    await tester.ensureVisible(find.byKey(ValueKey('study-split-$noteId')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('study-split-$noteId')));
     await until(tester, () => find.text('Genetics').evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('study-unit-$noteId#p0')), findsOneWidget);
@@ -689,6 +879,8 @@ void main() {
     await tester.pumpAndSettle();
     await real(tester, 3);
     final before = (await tester.runAsync(() => cards.all(source: noteId)))!.length;
+    await tester.pumpAndSettle();
+    await fold(tester, 'material');
     await tester.ensureVisible(find.byKey(const ValueKey('study-make')));
     await tester.tap(find.byKey(const ValueKey('study-make')));
     await until(tester, () => find.byKey(const ValueKey('study-made')).evaluate().isNotEmpty);
