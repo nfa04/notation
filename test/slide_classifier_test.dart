@@ -153,7 +153,8 @@ void main() {
         'Questions?\nThank you for your attention during this first lecture session.',
       ];
       final units = unitsOfNote(NoteShape(noteId: 'n', title: 'Algo', pdfPages: texts.length, pdfPageTexts: texts));
-      expect(units.single.minutes, inInclusiveRange(9, 14));
+      // (a deck: six slides of 70 words at 54 seconds, the other four skipped)
+      expect(units.single.minutes, 5);
 
       final unscaled = [
         const StudyUnit(id: 'u1', noteId: 'n', title: 'Ch 1', fromPage: 0, toPage: 9, minutes: 20),

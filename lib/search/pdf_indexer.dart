@@ -36,49 +36,54 @@ class PdfIndexer {
   }
 
   Future<void> _read(String id, String path, bool Function()? stop, {NotePdfs? table}) async {
-    if (table != null) return _readTable(id, table, stop);
-    if (!await File(path).exists()) return;
-    PdfDocument? doc;
+    final pages = await readPdfPageTexts(path, table, stop: stop);
+    if (pages == null) return;
     try {
-      doc = await openPdfFile(path);
-      final pages = <String>[];
-      for (final page in doc.pages) {
-        if (stop?.call() ?? false) return;
-        pages.add((await page.loadText())?.fullText ?? "");
-      }
       await repository.text.savePdfText(id, pages);
     } catch (_) {
-      // a PDF that cannot be read is left out; the next search tries again
-    } finally {
-      await doc?.dispose();
+      // the next search tries again
     }
   }
+}
 
-  /// A note with several PDFs: the text of each page of the note, from the file and page its table says (a blank page has none).
-  Future<void> _readTable(String id, NotePdfs table, bool Function()? stop) async {
-    final docs = <int, PdfDocument>{};
-    try {
-      final texts = <String>[];
+/// The text of each page of a note's PDF: its one file at [path], or with [table] the file and page its table says for each page of
+/// the note (a blank page has none). Null when a file is not there or cannot be read, or when [stop] says so (what is read of a note
+/// is read whole or not at all).
+Future<List<String>?> readPdfPageTexts(String path, NotePdfs? table, {bool Function()? stop}) async {
+  final docs = <int, PdfDocument>{};
+  Future<PdfDocument?> open(int file, String at) async {
+    if (!await File(at).exists()) return null;
+    return docs[file] ??= await openPdfFile(at);
+  }
+
+  try {
+    final texts = <String>[];
+    if (table == null) {
+      final doc = await open(0, path);
+      if (doc == null) return null;
+      for (final page in doc.pages) {
+        if (stop?.call() ?? false) return null;
+        texts.add((await page.loadText())?.fullText ?? '');
+      }
+    } else {
       for (final ref in table.layout) {
-        if (stop?.call() ?? false) return;
+        if (stop?.call() ?? false) return null;
         if (ref.isBlank) {
           texts.add('');
           continue;
         }
-        final path = table.files[ref.file].path;
-        if (!docs.containsKey(ref.file)) {
-          if (!await File(path).exists()) return;
-          docs[ref.file] = await openPdfFile(path);
-        }
-        texts.add((await docs[ref.file]!.pages[ref.page].loadText())?.fullText ?? '');
+        final doc = docs[ref.file] ?? await open(ref.file, table.files[ref.file].path);
+        if (doc == null) return null;
+        texts.add((await doc.pages[ref.page].loadText())?.fullText ?? '');
       }
-      await repository.text.savePdfText(id, texts);
-    } catch (_) {
-      // a PDF that cannot be read is left out; the next search tries again
-    } finally {
-      for (final d in docs.values) {
-        await d.dispose();
-      }
+    }
+    return texts;
+  } catch (_) {
+    // a PDF that cannot be read is left out
+    return null;
+  } finally {
+    for (final d in docs.values) {
+      await d.dispose();
     }
   }
 }

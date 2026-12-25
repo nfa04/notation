@@ -492,6 +492,12 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
   void _setUnit(String id, {Difficulty? difficulty, bool? included}) =>
       _edit(UnitEdit.set(NoteRepository.newId(), (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, id, difficulty: difficulty, included: included));
 
+  /// Gives the parts of the note [noteId] [total] minutes in all.
+  void _setTotal(String noteId, int total) {
+    final edits = totalTimeEdits([for (final u in _e.units) if (u.noteId == noteId) u], total, at: (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, newKey: NoteRepository.newId);
+    setState(() => _e = edits.fold(_e, applyEdit));
+  }
+
   Future<void> _addPart() async {
     final edit = await askForPart(context, clock: widget.clock);
     if (edit != null && mounted) _edit(edit);
@@ -816,7 +822,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text.verbatim(title, style: Theme.of(context).textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
-            Text.verbatim(_hours(minutes), style: Theme.of(context).textTheme.bodySmall),
+            if (noteId.isEmpty) Text.verbatim(_hours(minutes), style: Theme.of(context).textTheme.bodySmall),
             if (_splitting == noteId)
               IconButton(
                 key: ValueKey('study-split-stop-$noteId'),
@@ -845,6 +851,8 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
               onPressed: _splitting == noteId ? null : () => setState(() => _e = _e.copyWith(units: [for (final u in _e.units) if (u.noteId != noteId) u])),
             ),
           ]),
+          if (noteId.isNotEmpty)
+            NoteTimeButton(key: ValueKey('study-note-time-$noteId'), units: units, fresh: () => _unitsOf(noteId), onTotal: (t) => _setTotal(noteId, t)),
           if (_splitting == noteId) Padding(padding: const EdgeInsetsDirectional.only(end: 8, bottom: 4), child: LinearProgressIndicator(value: _splitDone)),
           for (final u in units)
             Row(key: ValueKey('study-unit-${u.id}'), children: [

@@ -6586,4 +6586,9 @@ const frenchTexts = <String, String>{
   'The store\'s catalogue is not signed by the key this app trusts. Nothing was used.': 'Le catalogue de la boutique n’est pas signé par la clé à laquelle cette application fait confiance. Rien n’a été utilisé.',
   'Sharing needs a readable account on the Notation server. A sealed account cannot share for now.': 'Le partage nécessite un compte lisible sur le serveur Notation. Un compte scellé ne peut pas partager pour l’instant.',
   'Live sessions on the server need a readable account. The notes of a sealed account are never opened by the server.': 'Les sessions en direct sur le serveur nécessitent un compte lisible. Le serveur n’ouvre jamais les notes d’un compte scellé.',
+  '{n} slide': '{n} diapositive',
+  '{n} slides': '{n} diapositives',
+  'Time for this note': 'Temps pour cette note',
+  'Minutes in all': 'Minutes au total',
+  'Suggested: {n} min': 'Proposition : {n} min',
 };

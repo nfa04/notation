@@ -164,8 +164,10 @@ void main() {
         ..facts = _Facts(source);
       await planner.load();
       final units = [for (final u in [...await planner.unitsOf(noteId), if (earlier) ...await planner.unitsOf(otherId)]) u.copyWith(minutes: math.max(u.minutes, 5))]; // (a part is at least 5 minutes here: with less, one session holds parts of both notes)
+      // (the parts of the other note are learnt already: they are in no session, so they are earlier material in every one)
+      final learnt = {for (final u in units) if (u.noteId == otherId) u.id: (learned: 1.0, reviewed: 1.0)};
       final draft = planner.draft(name: 'Science', exam: DateTime(2026, 6, 12)).copyWith(
-          units: units, cardSources: () => {noteId, if (earlier) otherId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
+          progress: learnt, units: units, cardSources: () => {noteId, if (earlier) otherId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
       plan = await planner.approve(await planner.propose(draft));
       // (the session of the plan that quizzes the parts of the first note: the parts of the other one are earlier material)
       session = plan.sessions.firstWhere((s) => s.session.items.any((i) => i.kind == WorkKind.quiz && plan.unit(i.unitId!)!.noteId == noteId));

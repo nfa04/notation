@@ -123,6 +123,45 @@ Set<String> freedTimes(StudyPlanEntry e) {
   return out;
 }
 
+/// The minutes each included part of [units] is kept with (at a medium pace) when they are to take [total] minutes in all at their
+/// difficulty, shared as their time is now. Each takes a minute at least.
+Map<String, int> shareTotalTime(List<StudyUnit> units, int total) {
+  final parts = [for (final u in units) if (u.included) u];
+  final all = parts.fold<int>(0, (n, u) => n + u.learnMinutes);
+  if (all == 0) return const {};
+  final exact = [for (final u in parts) total * u.learnMinutes / all];
+  final got = [for (final x in exact) math.max(1, x.floor())];
+  var left = total - got.fold<int>(0, (n, m) => n + m);
+  // (what rounding down left goes to the parts that lost the most by it)
+  final order = [for (var i = 0; i < parts.length; i++) i]..sort((a, b) => (exact[b] - exact[b].floor()).compareTo(exact[a] - exact[a].floor()));
+  for (final i in order) {
+    if (left <= 0) break;
+    got[i]++;
+    left--;
+  }
+  // (and what the parts raised to a minute took too much comes off the longest ones)
+  while (left < 0) {
+    var longest = 0;
+    for (var i = 1; i < got.length; i++) {
+      if (got[i] > got[longest]) longest = i;
+    }
+    if (got[longest] <= 1) break;
+    got[longest]--;
+    left++;
+  }
+  return {for (final (i, u) in parts.indexed) u.id: math.max(1, (got[i] / u.difficulty.factor).round())};
+}
+
+/// [units] with the included ones given [total] minutes in all (for parts that are not in a plan).
+List<StudyUnit> withTotalTime(List<StudyUnit> units, int total) {
+  final minutes = shareTotalTime(units, total);
+  return [for (final u in units) minutes[u.id] == null ? u : u.copyWith(minutes: minutes[u.id], edited: true)];
+}
+
+/// The changes that give the included parts of [units] [total] minutes in all.
+List<UnitEdit> totalTimeEdits(List<StudyUnit> units, int total, {required int at, required String Function() newKey}) =>
+    [for (final e in shareTotalTime(units, total).entries) UnitEdit.set(newKey(), at, e.key, minutes: e.value)];
+
 /// Whether [a] and [b] can be put together: of the same note (or both written by hand), and for pages, next to each other.
 bool canMergeUnits(StudyUnit a, StudyUnit b) =>
     a.id != b.id && a.noteId == b.noteId && a.hasPages == b.hasPages && (!a.hasPages || (a.fromPage! <= b.toPage! + 1 && b.fromPage! <= a.toPage! + 1));
@@ -152,14 +191,15 @@ StudyPlanEntry? _apply(StudyPlanEntry e, UnitEdit edit) {
       final title = (edit.data['title'] as String?)?.trim(), minutes = (edit.data['min'] as num?)?.toInt();
       final renamed = title != null && title.isNotEmpty && title != u.title;
       final timed = minutes != null && math.max(1, minutes) != u.minutes;
+      // (a time that was said is kept when the note is read again, also where it is the time the part had: see [totalTimeEdits])
       return e.copyWith(
           units: replaced(u.copyWith(
         title: renamed ? title : null,
         minutes: timed ? math.max(1, minutes) : null,
         difficulty: edit.data['diff'] == null ? null : Difficulty.byName(edit.data['diff']),
         included: edit.data['on'] as bool?,
-        edited: u.edited || renamed || timed,
-        plain: u.plain && !renamed && !timed,
+        edited: u.edited || renamed || minutes != null,
+        plain: u.plain && !renamed && minutes == null,
         // (the text of a section of the written document is found by its heading, which a new title does not change)
         sections: renamed && !u.hasPages && u.noteId.isNotEmpty && u.sections.isEmpty ? [u.title] : null,
       )));

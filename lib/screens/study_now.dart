@@ -9,6 +9,7 @@ import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/session_flow.dart';
+import '../review/study_edits.dart';
 import '../review/study_generate.dart';
 import '../review/study_material.dart';
 import '../review/study_planner.dart';
@@ -20,6 +21,7 @@ import 'note_picker_dialog.dart';
 import 'routine_editor.dart';
 import 'study_plan_screen.dart';
 import 'study_session_screen.dart';
+import 'study_unit_editor.dart';
 
 /// What builds the warm-up and the quiz of a "Study now" session: the one place to change when it gets other builders than the plan's
 /// sessions have (it is the same as [StudySessionScreen]'s).
@@ -67,6 +69,9 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
   final _units = <String, List<StudyUnit>>{};
   final _dueCounts = <String, int>{};
   final _off = <String>{};
+
+  /// The minutes a note was given in all (none: as estimated).
+  final _totals = <String, int>{};
   String? _routine;
   double _minutesPerPage = minutesPerPdfPage;
   bool _skipNonImportant = true;
@@ -107,10 +112,18 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
     });
   }
 
-  Future<List<StudyUnit>> _unitsOf(String id) async => [
+  Future<List<StudyUnit>> _unitsOf(String id) async => _timed(id, [
         for (final u in await widget.planner.unitsOf(id, perPage: _minutesPerPage, skipNonImportant: _skipNonImportant))
           if (!u.manual && u.included) u,
-      ];
+      ]);
+
+  /// [units] with the time the note [id] was given shared over the ticked ones.
+  List<StudyUnit> _timed(String id, List<StudyUnit> units) {
+    final total = _totals[id];
+    if (total == null) return units;
+    final timed = {for (final u in withTotalTime([for (final u in units) if (!_off.contains(u.id)) u], total)) u.id: u};
+    return [for (final u in units) timed[u.id] ?? u];
+  }
 
   Future<void> _loadDue(String id, List<StudyUnit> units) async {
     final cards = widget.cards;
@@ -403,9 +416,22 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
                 onPressed: () => setState(() {
                   _chosen.remove(n.id);
                   _units.remove(n.id);
+                  _totals.remove(n.id);
                 }),
               ),
             ]),
+            NoteTimeButton(
+              key: ValueKey('study-now-time-${n.id}'),
+              units: [for (final u in units) u.copyWith(included: !_off.contains(u.id))],
+              fresh: () => widget.planner.unitsOf(n.id, perPage: _minutesPerPage, skipNonImportant: _skipNonImportant),
+              onTotal: (total) {
+                if (!mounted || !_chosen.contains(n.id)) return;
+                setState(() {
+                  _totals[n.id] = total;
+                  _units[n.id] = _timed(n.id, _units[n.id] ?? const []);
+                });
+              },
+            ),
             if (units.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Nothing to study was found in that note.')),
             for (final u in units)
               CheckboxListTile(
@@ -414,7 +440,11 @@ class _StudyNowScreenState extends State<StudyNowScreen> {
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 value: !_off.contains(u.id),
-                onChanged: (v) => setState(() => v == true ? _off.remove(u.id) : _off.add(u.id)),
+                onChanged: (v) => setState(() {
+                  v == true ? _off.remove(u.id) : _off.add(u.id);
+                  // (a time given for the note goes with the parts that are ticked: leaving one out takes its time with it)
+                  if (_totals.containsKey(n.id)) _totals[n.id] = units.where((x) => !_off.contains(x.id)).fold<int>(0, (s, x) => s + x.minutes);
+                }),
                 title: Text.verbatim(u.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                 subtitle: Text.verbatim(_unitSubtitle(u)),
               ),

@@ -160,6 +160,43 @@ SlideClassification classifySlide(
   return SlideClassification(SlideKind.core, '', w);
 }
 
+/// Whether the pages of a PDF are a slide deck: at least five of them have text, and half of those have 90 words or fewer (a textless
+/// scan is not one).
+bool isSlideDeck(List<String> pageTexts) {
+  final counts = [for (final t in pageTexts) if (_countWords(t) case final n when n > 0) n]..sort();
+  if (counts.length < 5) return false;
+  final mid = counts.length ~/ 2;
+  final median = counts.length.isOdd ? counts[mid] : (counts[mid - 1] + counts[mid]) / 2;
+  return median <= 90;
+}
+
+/// Seconds to study a slide of a deck at the standard pace: by its words; a few for one that is little but a picture; none for a title,
+/// outline, divider or closing slide that is skipped.
+double deckSlideSeconds(SlideClassification c, {bool skipNonImportant = true}) {
+  if (c.kind == SlideKind.thin) return 12;
+  if (!c.important) return skipNonImportant ? 0 : 15;
+  return (12 + 0.6 * c.wordCount).clamp(10, 150).toDouble();
+}
+
+final _pageNumberLine = RegExp(r'^\d+(?:\s*[/|]\s*\d+)?$');
+
+/// The heading of a slide that opens a section of a deck (null: it is none), for cutting a deck into parts. Unlike [classifySlide], which
+/// calls every page of under eight words thin, a short single heading counts.
+String? dividerTitle(String text) {
+  final lines = [
+    for (final raw in text.split('\n'))
+      if (raw.trim().isNotEmpty && !_pageNumberLine.hasMatch(raw.trim())) raw.trim(),
+  ];
+  final w = lines.fold<int>(0, (n, l) => n + _countWords(l));
+  if (w == 0 || w >= 20 || lines.length > 4) return null;
+  final first = lines.first;
+  if (!_dividerPrefix.hasMatch(first) && !(lines.length == 1 && w <= 6 && !first.endsWith('.'))) return null;
+  // (not a slide that ends the deck or lists what is in it)
+  if (classifySlide(text, page: 2, totalPages: 3, hasVisuals: true).kind != SlideKind.core) return null;
+  final title = _stripHeading(first);
+  return title.isEmpty ? null : title;
+}
+
 /// Estimates study time in minutes for a classified slide.
 double estimateSlideMinutes(
   SlideClassification c, {

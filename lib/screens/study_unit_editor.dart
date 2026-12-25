@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -71,6 +73,118 @@ class _PartDialogState extends State<_PartDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel')),
         FilledButton(key: const ValueKey('part-save'), onPressed: ok ? () => Navigator.pop(context, (title: _title.text.trim(), minutes: minutes, difficulty: _level)) : null, child: Text('Save')),
+      ],
+    );
+  }
+}
+
+/// The time the included parts of [mine] (the parts of a note) would take, from the note as it is read now ([fresh]): its time, for
+/// the share of the pages (or parts) that is included.
+int suggestedTotalTime(List<StudyUnit> fresh, List<StudyUnit> mine) {
+  int weight(Iterable<StudyUnit> units) => units.fold(0, (n, u) => n + math.max(1, u.pageCount));
+  final time = fresh.fold<int>(0, (n, u) => n + u.learnMinutes);
+  final all = weight(mine);
+  return time == 0 || all == 0 ? 0 : math.max(1, (time * weight(mine.where((u) => u.included)) / all).round());
+}
+
+/// "40 slides · 20 min" for the parts of a note that are studied; a tap asks for another time for all of them, which [onTotal] is told.
+class NoteTimeButton extends StatelessWidget {
+  /// All parts of the note.
+  final List<StudyUnit> units;
+
+  /// The note read anew, for the time that is suggested.
+  final Future<List<StudyUnit>> Function() fresh;
+  final ValueChanged<int> onTotal;
+
+  /// The note's name, where it is not said beside.
+  final String? title;
+
+  const NoteTimeButton({super.key, required this.units, required this.fresh, required this.onTotal, this.title});
+
+  Future<int> _suggested() async {
+    try {
+      return suggestedTotalTime(await fresh(), units);
+    } catch (e) {
+      debugPrint('reading a note for the time it takes failed: $e');
+      return 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final studied = [for (final u in units) if (u.included) u];
+    if (studied.isEmpty) return const SizedBox();
+    final pages = studied.fold<int>(0, (n, u) => n + u.pageCount);
+    final minutes = studied.fold<int>(0, (n, u) => n + u.learnMinutes);
+    return TextButton.icon(
+      icon: const Icon(Symbols.timer, size: 18),
+      label: Text.verbatim([?title, if (pages > 0) trCount(pages, '{n} slide', '{n} slides'), trCount(minutes, '{n} min', '{n} min')].join(' · ')),
+      onPressed: () async {
+        final total = await showDialog<int>(context: context, builder: (_) => _TotalTimeDialog(current: minutes, suggested: _suggested()));
+        if (total != null) onTotal(total);
+      },
+    );
+  }
+}
+
+/// Asks how many minutes a note is to take in all.
+class _TotalTimeDialog extends StatefulWidget {
+  final int current;
+  final Future<int> suggested;
+  const _TotalTimeDialog({required this.current, required this.suggested});
+
+  @override
+  State<_TotalTimeDialog> createState() => _TotalTimeDialogState();
+}
+
+class _TotalTimeDialogState extends State<_TotalTimeDialog> {
+  late final _minutes = TextEditingController(text: '${widget.current}');
+
+  /// What is suggested (0: not known, yet or at all).
+  int _suggested = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.suggested.then((v) {
+      if (mounted) setState(() => _suggested = v);
+    });
+  }
+
+  @override
+  void dispose() {
+    _minutes.dispose();
+    super.dispose();
+  }
+
+  void _set(int minutes) => setState(() => _minutes.text = '$minutes');
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = int.tryParse(_minutes.text.trim());
+    final ok = minutes != null && minutes >= 1 && minutes <= 6000;
+    return PlatformAlertDialog(
+      scrollable: true,
+      title: Text('Time for this note'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextField(key: const ValueKey('total-minutes'), controller: _minutes, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: InputDecoration(labelText: tr('Minutes in all'))),
+        const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final m in const [10, 20, 30, 45, 60])
+            ChoiceChip(key: ValueKey('total-quick-$m'), label: Text.verbatim(trCount(m, '{n} min', '{n} min')), selected: minutes == m, onSelected: (_) => _set(m)),
+        ]),
+        if (_suggested > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text.verbatim(tr('Suggested: {n} min', {'n': _suggested}), key: const ValueKey('total-suggested')),
+              TextButton(key: const ValueKey('total-use-suggested'), onPressed: () => _set(_suggested), child: Text('Use it')),
+            ]),
+          ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text('Cancel')),
+        FilledButton(key: const ValueKey('total-save'), onPressed: ok ? () => Navigator.pop(context, minutes) : null, child: Text('Save')),
       ],
     );
   }

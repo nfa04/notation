@@ -6612,4 +6612,9 @@ const germanTexts = <String, String>{
   '{n} slide coached': '{n} Folie mit dem Coach durchgegangen',
   '{n} slides coached': '{n} Folien mit dem Coach durchgegangen',
   'The coach is not available here. You can open the slides instead.': 'Der Coach ist hier nicht verfügbar. Du kannst stattdessen die Folien öffnen.',
+  '{n} slide': '{n} Folie',
+  '{n} slides': '{n} Folien',
+  'Time for this note': 'Zeit für diese Notiz',
+  'Minutes in all': 'Minuten insgesamt',
+  'Suggested: {n} min': 'Vorschlag: {n} Min.',
 };
