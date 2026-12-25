@@ -1559,8 +1559,13 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   rest is planned around them, and as always nothing is written to the calendar before you approve. The summary of a part can be written
   and changed too. A device with an older version that rewrites a plan loses the record of these changes, and the lines of your own in its
   sessions.
+  **Short screens.** In the setup each note is one card (its pages and time, whether all of it is studied and how hard), opened to its
+  parts; *When to study*, *Summaries and flashcards*, *Routine and calendar* and *Intro and reference slides* are folds that say what is
+  chosen, and the total and *See the plan* stay at the bottom. The proposal and the *Sessions* tab list the sessions by week, one line
+  each, with only the current week open; a tap on a session shows its work and what can be done with it. The calendars' events are shown
+  on the proposal when asked for.
   It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
-  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
+  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_weeks.dart`, `lib/screens/study_session_screen.dart`.
   Led through step by step ([mastery.md](mastery.md)), the slides of a session are read one at a time as one deck, with thumbnails, a grid of
   all slides and zoom (`lib/screens/slide_pager.dart`).
 

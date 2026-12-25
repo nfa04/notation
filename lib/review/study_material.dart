@@ -539,6 +539,20 @@ List<StudyUnit> unitsOfNote(
   return out;
 }
 
+/// [units] with the parts of [note]'s PDF timed again for [skipNonImportant]: the parts stay as they were cut (ids, pages, titles), and
+/// those changed by hand, or not made of pages of the PDF, keep their time.
+List<StudyUnit> retimedUnits(List<StudyUnit> units, NoteShape note, {required double perPage, required bool skipNonImportant}) {
+  final texts = note.pdfPageTexts;
+  final deck = isSlideDeck(texts);
+  return [
+    for (final u in units)
+      if (u.noteId == note.noteId && !u.edited && u.hasPages && u.toPage! < note.pdfPages)
+        u.copyWith(minutes: _pagesMinutes(u.fromPage!, u.toPage!, note.pdfPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: texts, deck: deck))
+      else
+        u,
+  ];
+}
+
 /// Rescales unedited page-based units from [fromPerPage] to [toPerPage].
 List<StudyUnit> rescalePageUnits(
   List<StudyUnit> units, {

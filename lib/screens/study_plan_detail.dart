@@ -29,6 +29,7 @@ import 'study_session_editor.dart';
 import 'study_session_screen.dart';
 import 'study_summary_page.dart';
 import 'study_unit_editor.dart';
+import 'study_weeks.dart';
 
 String _clock(BuildContext context, DateTime t) =>
     MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(t), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
@@ -92,6 +93,7 @@ enum _Tab { overview, parts, sessions }
 
 class _StudyPlanDetailState extends State<StudyPlanDetail> {
   _Tab _tab = _Tab.overview;
+  final _weeks = WeekState();
 
   StudyPlanner get planner => widget.planner;
   String get planId => widget.planId;
@@ -189,9 +191,6 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
 
   Widget _body(BuildContext context, StudyPlanEntry e) {
     final now = (clock ?? DateTime.now)();
-    final l = MaterialLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final days = DateTime(e.exam.year, e.exam.month, e.exam.day).difference(DateTime(now.year, now.month, now.day)).inDays;
     final progress = PlanProgress.of(e, now, current: planner.current()?.plan.id == e.id ? planner.current()!.session : null, index: _index);
     final curve = PlanProgress.curve(e, now);
@@ -199,10 +198,6 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     final done = sessions.where((s) => s.credited).length;
     final left = sessions.where((s) => !s.credited && s.session.end.isAfter(now)).fold<int>(0, (n, s) => n + s.session.minutes);
     final parts = e.units.where((u) => u.included).toList();
-    final byDay = <DateTime, List<BookedSession>>{};
-    for (final s in sessions) {
-      byDay.putIfAbsent(DateTime(s.session.start.year, s.session.start.month, s.session.start.day), () => []).add(s);
-    }
     final today = DateTime(now.year, now.month, now.day);
     return Scaffold(
       appBar: AppBar(
@@ -269,13 +264,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
             child: OutlinedButton.icon(key: const ValueKey('plan-add-session'), onPressed: () => _editSession(e), icon: const Icon(Symbols.add), label: Text('Add a session')),
           ),
           if (sessions.isEmpty) Text('There are no sessions yet. Approve the plan to get them.'),
-          for (final d in byDay.entries) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 2),
-              child: Text.verbatim(l.formatFullDate(d.key), style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, fontWeight: FontWeight.w500)),
-            ),
-            for (final s in d.value) _session(context, e, s, now),
-          ],
+          WeekSessions(state: _weeks, now: now, entries: [for (final s in sessions) _sessionEntry(context, e, s, now)]),
           BlockedTimes(plan: e, now: now, onChange: (edit) => _change(e, edit)),
         ],
         ])),
@@ -625,19 +614,68 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     );
   }
 
-  Widget _session(BuildContext context, StudyPlanEntry e, BookedSession s, DateTime now) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final past = s.session.end.isBefore(now);
-    final (IconData, String, Color) state = s.credited
+  /// How a session stands: the mark, the words and the colour.
+  (IconData, String, Color) _state(BuildContext context, BookedSession s, DateTime now) {
+    final scheme = Theme.of(context).colorScheme;
+    return s.credited
         ? (Symbols.check_circle, tr('Done'), scheme.primary)
         : s.gone
             ? (Symbols.event_busy, tr('Deleted in the calendar'), scheme.outline)
             : s.unfinished
                 ? (Symbols.timelapse, tr('Work left undone'), scheme.tertiary)
-                : past
+                : s.session.end.isBefore(now)
                     ? (Symbols.error_outline, tr('Not ticked off'), scheme.error)
                     : (Symbols.schedule, tr('To come'), scheme.outline);
+  }
+
+  Widget _sessionMenu(StudyPlanEntry e, BookedSession s, DateTime now) => PopupMenuButton<String>(
+        key: ValueKey('plan-session-menu-${s.key}'),
+        tooltip: tr('More'),
+        onSelected: (v) => v == 'change' ? _editSession(e, s) : _change(e, UnitEdit.drop(NoteRepository.newId(), now.millisecondsSinceEpoch, s)),
+        itemBuilder: (_) => [
+          PopupMenuItem(key: const ValueKey('session-change'), value: 'change', child: Text('Change the session')),
+          PopupMenuItem(key: const ValueKey('session-remove'), value: 'remove', child: Text('Remove')),
+        ],
+      );
+
+  /// A session in the list of weeks (the "Sessions" tab).
+  WeekEntry _sessionEntry(BuildContext context, StudyPlanEntry e, BookedSession s, DateTime now) {
+    final theme = Theme.of(context);
+    final state = _state(context, s, now);
+    return WeekEntry(
+      id: s.key,
+      start: s.session.start,
+      minutes: s.gone ? null : s.session.minutes,
+      build: (open, toggle) => _flat(
+        context,
+        key: ValueKey('plan-session-${s.key}'),
+        bottom: true,
+        child: SessionLine(
+          start: s.session.start,
+          minutes: s.session.minutes,
+          items: [for (final i in s.session.items) itemText(i, i.unitId == null ? null : e.unit(i.unitId!))],
+          open: open,
+          onTap: toggle,
+          leading: Tooltip(message: state.$2, child: Icon(state.$1, size: 20, color: state.$3, semanticLabel: state.$2)),
+          marks: [if (open) Text.verbatim(state.$2, style: theme.textTheme.labelSmall)],
+          actions: [
+            if (!s.gone)
+              TextButton.icon(
+                key: ValueKey('plan-session-open-${s.key}'),
+                onPressed: () => openStudySession(context, planner, e.id, s.key, cards: cards, onOpenNoteAt: onOpenNoteAt, clock: clock),
+                icon: const Icon(Symbols.play_circle),
+                label: Text('Open the session'),
+              ),
+            if (canChangeSession(s, now)) _sessionMenu(e, s, now),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _session(BuildContext context, StudyPlanEntry e, BookedSession s, DateTime now) {
+    final theme = Theme.of(context);
+    final state = _state(context, s, now);
     return _flat(
       context,
       key: ValueKey('plan-session-${s.key}'),
@@ -654,16 +692,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                 for (final i in s.session.items) Text.verbatim('• ${itemText(i, i.unitId == null ? null : e.unit(i.unitId!))}', style: theme.textTheme.bodyMedium),
               ]),
             ),
-            if (canChangeSession(s, now))
-              PopupMenuButton<String>(
-                key: ValueKey('plan-session-menu-${s.key}'),
-                tooltip: tr('More'),
-                onSelected: (v) => v == 'change' ? _editSession(e, s) : _change(e, UnitEdit.drop(NoteRepository.newId(), now.millisecondsSinceEpoch, s)),
-                itemBuilder: (_) => [
-                  PopupMenuItem(key: const ValueKey('session-change'), value: 'change', child: Text('Change the session')),
-                  PopupMenuItem(key: const ValueKey('session-remove'), value: 'remove', child: Text('Remove')),
-                ],
-              ),
+            if (canChangeSession(s, now)) _sessionMenu(e, s, now),
           ]),
         ),
       ),
