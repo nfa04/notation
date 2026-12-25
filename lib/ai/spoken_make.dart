@@ -78,7 +78,7 @@ class SpokenMaker {
   Future<int> flashcards(CardRepository cards, String noteId, String audioId, AiCancel cancel, {int count = 8}) async {
     final passages = await _passages(noteId, audioId);
     final facts = _facts(passages);
-    final made = await writeCited(_ask, facts, count, cardsFromFactsPrompt, cancel, budget: ai.contextChars);
+    final made = await writeCited(_ask, facts, count, cardsFromFactsPrompt, cancel, budget: ai.writeChars);
     await _stillOpen(noteId, cancel);
     if (made.isEmpty) throw StateError(tr('The model did not make any flashcards. Try again.'));
     var added = 0;
@@ -93,7 +93,7 @@ class SpokenMaker {
   Future<int> quiz(String noteId, String audioId, String name, AiCancel cancel, {int count = 6}) async {
     final passages = await _passages(noteId, audioId);
     final facts = _facts(passages);
-    final questions = await generateQuestions(_ask, facts, count, const {QuizType.choice}, cancel, budget: ai.contextChars);
+    final questions = await generateQuestions(_ask, facts, count, const {QuizType.choice}, cancel, budget: ai.writeChars);
     await _stillOpen(noteId, cancel);
     if (questions.isEmpty) throw StateError(tr('The AI did not write any usable questions. Try again.'));
     final cited = <QuizItem>[];

@@ -63,7 +63,7 @@ class GraphStudyFacts implements StudyFactSource, StudyQuestions {
       model: () => service.canStudy ? service.studyComplete : null,
       noteTitles: service.noteTitles,
       mastery: mastery,
-      budget: service.ai?.contextChars ?? 6000,
+      budget: service.ai?.writeChars ?? 6000,
       parallel: service.studyParallel);
 
   @override
@@ -222,7 +222,7 @@ class _CardsTabState extends State<_CardsTab> with AutomaticKeepAliveClientMixin
       _error = null;
     });
     try {
-      final made = await writeCited(widget.service.studyComplete, widget.facts, _count, cardsFromFactsPrompt, cancel, budget: widget.service.ai?.contextChars ?? 6000, parallel: widget.service.studyParallel);
+      final made = await writeCited(widget.service.studyComplete, widget.facts, _count, cardsFromFactsPrompt, cancel, budget: widget.service.ai?.writeChars ?? 6000, parallel: widget.service.studyParallel);
       if (!mounted || cancel.cancelled) return;
       if (made.isEmpty) {
         setState(() {
@@ -338,7 +338,7 @@ Future<String?> makeQuiz(BuildContext context, GraphService service, String titl
     runQuizWork<String>(context, (cancel) async {
       final open = await unlockedFacts(service.notes, facts);
       if (open.isEmpty) throw StateError(tr('A quiz is not made of a locked note: it would be kept unencrypted.'));
-      final questions = await generateQuestions(service.studyComplete, open, count, const {QuizType.free}, cancel, budget: service.ai?.contextChars ?? 6000, parallel: service.studyParallel);
+      final questions = await generateQuestions(service.studyComplete, open, count, const {QuizType.free}, cancel, budget: service.ai?.writeChars ?? 6000, parallel: service.studyParallel);
       if (cancel.cancelled) throw StateError(tr('(stopped)'));
       if (questions.isEmpty) throw StateError(tr('The AI did not write any usable questions. Try again.'));
       return QuizRepository(service.edits.learning).create(name: title, origin: origin, key: key, questions: questions);

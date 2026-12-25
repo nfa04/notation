@@ -592,4 +592,81 @@ void main() {
       expect(sent[1].body['max_tokens'], 2198);
     });
   });
+
+  group('context size', () {
+    OpenAiProvider listing(List<Map<String, Object?>> models, {SettingsRepository? settings}) =>
+        OpenAiProvider(settings: settings, secret: secret, get: (_, _) async => jsonEncode({'data': models}));
+
+    test('it is read under each name a service uses; only numbers above zero', () async {
+      final p = listing([
+        {'id': 'router', 'context_length': 100000},
+        {'id': 'served', 'context_length': 100000, 'top_provider': {'context_length': 60000}},
+        {'id': 'top', 'top_provider': {'context_length': 70000}},
+        {'id': 'groq', 'context_window': 131072},
+        {'id': 'mistral', 'max_context_length': 32768},
+        {'id': 'vllm', 'max_model_len': 8192},
+        {'name': 'models/gemini', 'inputTokenLimit': 1048576},
+        {'id': 'snake', 'input_token_limit': 4096},
+        {'id': 'text', 'context_length': '9000'},
+        {'id': 'zero', 'context_length': 0},
+        {'id': 'huge', 'context_length': 999999999},
+        {'id': 'none'},
+      ]);
+      expect(await p.listModelsAt('https://api.example.com/v1/', ''), containsAll(['router', 'gemini', 'none']));
+      int of(String model) => p.contextTokensOf('https://api.example.com/v1/chat/completions', model);
+      expect([for (final m in ['router', 'served', 'top', 'groq', 'mistral', 'vllm', 'gemini', 'snake', 'text', 'zero', 'huge', 'none']) of(m)],
+          [100000, 60000, 70000, 131072, 32768, 8192, 1048576, 4096, 0, 0, OpenAiConfig.maxContextTokens, 0]);
+      expect(p.contextTokensOf('https://other.example.com/v1', 'router'), 0);
+    });
+
+    test('it is filled in when a model is chosen or saved, kept over a restart, and never stays with another model', () async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      await db.delete('settings', where: "key LIKE 'ai_%'");
+      final settings = SettingsRepository(db);
+      final p = listing([{'id': 'big', 'context_length': 128000}, {'id': 'small', 'context_length': 4096}, {'id': 'silent'}], settings: settings);
+      const base = 'https://api.example.com/v1';
+      await p.save(const OpenAiConfig(baseUrl: base, model: 'big'), '');
+      expect(p.config.contextTokens, 0, reason: 'no list was opened, and none is asked for on its own');
+      await p.listModelsAt(base, '');
+      await p.save(const OpenAiConfig(baseUrl: base, model: 'big'), '');
+      expect(p.config.contextTokens, 128000);
+      await p.selectModel('small');
+      expect(p.config.contextTokens, 4096);
+      await p.selectModel('silent');
+      expect(p.config.contextTokens, 0);
+
+      // typed by the person: stays with the same model
+      await p.save(const OpenAiConfig(baseUrl: base, model: 'silent', contextTokens: 20000), '');
+      await p.selectModel('silent');
+      expect(p.config.contextTokens, 20000);
+      final again = OpenAiProvider(settings: settings, secret: secret);
+      await again.load();
+      expect(again.config.contextTokens, 20000);
+      await again.selectModel('other');
+      expect(again.config.contextTokens, 0);
+    });
+
+    test('it is written only when known and clamped when read', () {
+      expect(jsonDecode(const OpenAiConfig().encode()) as Map, isNot(contains('context')));
+      expect(OpenAiConfig.decode(const OpenAiConfig(contextTokens: 5000).encode()).contextTokens, 5000);
+      expect(OpenAiConfig.decode('{"context": -4}').contextTokens, 0);
+      expect(OpenAiConfig.decode('{"context": 1e12}').contextTokens, OpenAiConfig.maxContextTokens);
+      expect(const OpenAiConfig(model: 'a', contextTokens: 9).withModel('b').contextTokens, 0);
+      expect(const OpenAiConfig(model: 'a', contextTokens: 9).withModel('b', contextTokens: 7).contextTokens, 7);
+      expect(const OpenAiConfig(model: 'a', contextTokens: 9).withModel('a', contextTokens: 7).contextTokens, 9);
+    });
+
+    test('how much text the provider takes follows from it', () async {
+      final p = make((_, _) => const Stream.empty());
+      Future<int> chars(int tokens) async {
+        await p.save(OpenAiConfig(model: 'm', contextTokens: tokens), '');
+        return p.contextChars;
+      }
+
+      expect(await chars(0), 48000);
+      expect(await chars(128000), (128000 - 8192) * 3);
+      expect(await chars(4096), (4096 - 1024) * 3);
+      expect(await chars(1000), 3500);
+    });
+  });
 }

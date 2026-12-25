@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -27,12 +28,18 @@ class OpenAiConfig {
   /// memory for one.
   final int parallel;
 
-  const OpenAiConfig({this.baseUrl = defaultBaseUrl, this.model = '', this.pauseSeconds = 0, this.parallel = 1});
+  /// How much the model reads at once, in tokens (0: not known): from the service's model list, or typed by the person.
+  final int contextTokens;
+
+  const OpenAiConfig({this.baseUrl = defaultBaseUrl, this.model = '', this.pauseSeconds = 0, this.parallel = 1, this.contextTokens = 0});
 
   static const maxPauseSeconds = 600;
   static const maxParallel = 32;
+  static const maxContextTokens = 10000000;
 
-  OpenAiConfig withModel(String model) => OpenAiConfig(baseUrl: baseUrl, model: model, pauseSeconds: pauseSeconds, parallel: parallel);
+  /// [contextTokens] is what is known of the new [model]: the size of the old one does not stay with another model.
+  OpenAiConfig withModel(String model, {int contextTokens = 0}) =>
+      OpenAiConfig(baseUrl: baseUrl, model: model, pauseSeconds: pauseSeconds, parallel: parallel, contextTokens: model == this.model && this.contextTokens > 0 ? this.contextTokens : contextTokens);
 
   static const defaultBaseUrl = 'https://api.openai.com/v1';
 
@@ -56,7 +63,7 @@ class OpenAiConfig {
     return Uri.parse(base.endsWith('/chat/completions') ? base : '$base/chat/completions');
   }
 
-  String encode() => jsonEncode({'baseUrl': baseUrl, 'model': model, if (pauseSeconds > 0) 'pause': pauseSeconds, if (parallel > 1) 'parallel': parallel});
+  String encode() => jsonEncode({'baseUrl': baseUrl, 'model': model, if (pauseSeconds > 0) 'pause': pauseSeconds, if (parallel > 1) 'parallel': parallel, if (contextTokens > 0) 'context': contextTokens});
 
   static OpenAiConfig decode(String? text) {
     try {
@@ -66,6 +73,7 @@ class OpenAiConfig {
         model: m['model'] as String? ?? '',
         pauseSeconds: ((m['pause'] as num?)?.toInt() ?? 0).clamp(0, maxPauseSeconds),
         parallel: ((m['parallel'] as num?)?.toInt() ?? 1).clamp(1, maxParallel),
+        contextTokens: ((m['context'] as num?)?.toInt() ?? 0).clamp(0, maxContextTokens),
       );
     } catch (_) {
       return const OpenAiConfig();
@@ -246,7 +254,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   Future<void> save(OpenAiConfig config, String key, {String? name, String? id}) async {
     id ??= _active.id;
     if (_profiles.every((p) => p.id != id)) return;
-    final clean = OpenAiConfig(baseUrl: config.baseUrl.trim(), model: config.model.trim(), pauseSeconds: config.pauseSeconds.clamp(0, OpenAiConfig.maxPauseSeconds), parallel: config.parallel.clamp(1, OpenAiConfig.maxParallel));
+    final clean = OpenAiConfig(baseUrl: config.baseUrl.trim(), model: config.model.trim(), pauseSeconds: config.pauseSeconds.clamp(0, OpenAiConfig.maxPauseSeconds), parallel: config.parallel.clamp(1, OpenAiConfig.maxParallel), contextTokens: config.contextTokens > 0 ? config.contextTokens.clamp(0, OpenAiConfig.maxContextTokens) : contextTokensOf(config.baseUrl, config.model));
     _profiles = [for (final p in _profiles) p.id == id ? p.copyWith(name: name?.trim(), config: clean) : p];
     _keys[id] = key.trim();
     _noVision.remove('${clean.baseUrl}|${clean.model}');
@@ -317,13 +325,33 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     return ids;
   }
 
-  /// The models of any address with any key (the form that is not saved yet).
-  Future<List<String>> listModelsAt(String baseUrl, String key) async {
+  /// What the model lists read so far said of how much each model reads (tokens), by address and model.
+  final Map<(String, String), int> _sizes = {};
+
+  /// The context size of [model] at [baseUrl], as a model list that was opened said it (0: not known).
+  int contextTokensOf(String baseUrl, String model) => _sizes[(_baseOf(baseUrl), model.trim())] ?? 0;
+
+  static String _baseOf(String baseUrl) {
     var base = baseUrl.trim();
     while (base.endsWith('/')) {
       base = base.substring(0, base.length - 1);
     }
-    if (base.endsWith('/chat/completions')) base = base.substring(0, base.length - '/chat/completions'.length);
+    return base.endsWith('/chat/completions') ? base.substring(0, base.length - '/chat/completions'.length) : base;
+  }
+
+  /// The names services give the size under: OpenRouter, Groq, Mistral and LM Studio, vLLM, Gemini.
+  static const _sizeNames = ['context_length', 'context_window', 'max_context_length', 'max_model_len', 'inputTokenLimit', 'input_token_limit'];
+
+  /// The smallest size [model]'s entry says (OpenRouter names the model's and the serving provider's, which may be less); 0: none.
+  static int _sizeIn(Map model) {
+    final top = model['top_provider'];
+    final said = [for (final name in _sizeNames) model[name], if (top is Map) top['context_length']].whereType<num>().where((n) => n >= 1);
+    return said.isEmpty ? 0 : said.map((n) => n.clamp(1, OpenAiConfig.maxContextTokens).toInt()).reduce(math.min);
+  }
+
+  /// The models of any address with any key (the form that is not saved yet).
+  Future<List<String>> listModelsAt(String baseUrl, String key) async {
+    final base = _baseOf(baseUrl);
     final url = Uri.parse('$base/models');
     if (!OpenAiConfig.isAllowedUrl(url)) {
       throw StateError('Refusing non-HTTPS remote OpenAI URL: $url');
@@ -334,11 +362,20 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     });
     final json = jsonDecode(body);
     final list = json is Map ? (json['data'] ?? json['models']) : json;
-    return <String>{
-      for (final m in (list as List? ?? const []))
-        if (m is Map && (m['id'] ?? m['name']) is String) ((m['id'] ?? m['name']) as String).replaceFirst(RegExp(r'^models/'), '') else if (m is String) m,
-    }.toList()
-      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final ids = <String>{};
+    for (final m in (list as List? ?? const [])) {
+      if (m is String) ids.add(m);
+      if (m is! Map || (m['id'] ?? m['name']) is! String) continue;
+      final id = ((m['id'] ?? m['name']) as String).replaceFirst(RegExp(r'^models/'), '');
+      ids.add(id);
+      final size = _sizeIn(m);
+      if (size > 0) {
+        _sizes[(base, id)] = size;
+      } else {
+        _sizes.remove((base, id));
+      }
+    }
+    return ids.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
   /// Asks a short question with a form that is not saved (nothing is kept), and gives the answer; throws what went wrong.
@@ -350,7 +387,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
 
   /// Switches to [model] and keeps everything else as it is.
   Future<void> selectModel(String model) =>
-      save(config.withModel(model), _key);
+      save(config.withModel(model, contextTokens: contextTokensOf(config.baseUrl, model)), _key);
 
   static Future<String> _dioGet(Uri url, Map<String, String> headers) async {
     if (!OpenAiConfig.isAllowedUrl(url)) {
@@ -392,9 +429,15 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   @override
   int get parallelRequests => config.parallel;
 
-  /// Services of this kind take long texts (and charge by the token): about 12 000 tokens.
+  /// Services of this kind take long texts (and charge by the token). With a known size: what is left after the room for the answer
+  /// and the thinking, at a careful 3 characters a token (German and formulas take more tokens than English). Else about 12 000 tokens.
   @override
-  int get contextChars => 48000;
+  int get contextChars {
+    final tokens = config.contextTokens;
+    if (tokens <= 0) return 48000;
+    final int reserve = math.min(8192, tokens ~/ 4);
+    return math.max(3500, (tokens - reserve) * 3);
+  }
 
   @override
   ProviderState get state => config.complete ? ProviderState.ready : ProviderState.unavailable;

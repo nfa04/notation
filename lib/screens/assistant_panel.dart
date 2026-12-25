@@ -21,7 +21,6 @@ import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/citations.dart';
 import '../ai/flashcards.dart' show Flashcard;
-import '../ai/line_diff.dart';
 import '../ai/note_agent.dart';
 import '../ai/note_lookup.dart';
 import '../ai/openai_provider.dart' show OpenAiProvider;
@@ -31,6 +30,8 @@ import '../markdown/chat_markdown.dart';
 import '../ai/selection_reading.dart';
 import '../markdown/markdown_view.dart';
 import 'add_to_note.dart';
+import 'assistant_asking.dart';
+import 'assistant_steps.dart';
 import 'flashcard_view.dart';
 import 'openai_model_switcher.dart';
 
@@ -135,6 +136,22 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   int _shown = 0;
+  bool _wasBusy = false;
+
+  /// Whether the view goes along with what is written: it does while the person is at the bottom (within [_atBottom]).
+  bool _following = true;
+  static const _atBottom = 48.0;
+
+  /// A finger (or a trackpad) is moving the conversation: it is not moved from under it.
+  bool _dragging = false;
+
+  /// The question being changed, and its field; null: none is.
+  ChatMessage? _editing;
+  TextEditingController? _editInput;
+  final _editFocus = FocusNode();
+
+  /// The answers whose folded steps are opened.
+  final _openSteps = <ChatMessage>{};
 
   /// The "Made" tab is shown, when the panel keeps that itself (see [AssistantPanel.showMade]).
   late final ValueNotifier<bool> _ownMade = ValueNotifier(false);
@@ -177,7 +194,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
   @override
   void initState() {
     super.initState();
+    _wasBusy = widget.chat.busy;
     widget.chat.addListener(_followAnswer);
+    _scroll.addListener(_scrolled);
     _input.addListener(_typed);
     widget.draft?.addListener(_takeDraft);
     _quote.addListener(_quoteChanged);
@@ -202,21 +221,82 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _quote.removeListener(_quoteChanged);
     _ownMade.dispose();
     _ownQuote.dispose();
+    _editInput?.dispose();
+    _editFocus.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// Keeps the newest text in view while it is being written.
+  /// Keeps the newest text in view while it is being written, unless the person has scrolled up from it. A new question starts it
+  /// again. A question being changed is left when the conversation changes under it.
   void _followAnswer() {
-    final count = widget.chat.messages.length;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      if (widget.chat.busy || count != _shown) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
-      _shown = count;
+    final chat = widget.chat;
+    final count = chat.messages.length;
+    final busy = chat.busy;
+    if (_editing != null && (busy || count < 2 || !identical(chat.messages[count - 2], _editing))) setState(_dropEdit);
+    if ((busy && !_wasBusy) || count > _shown) _following = true;
+    // (also when the work has just ended: what comes under the answer is shown too)
+    final moved = busy || _wasBusy || count != _shown;
+    _wasBusy = busy;
+    _shown = count;
+    if (!moved) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _toEnd());
+  }
+
+  /// To the end of the conversation. The list only guesses how long what is not built yet is, so it is looked at again once it is.
+  void _toEnd([int again = 2]) {
+    if (!mounted || !_scroll.hasClients || !_following || _dragging) return;
+    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    if (again > 0) WidgetsBinding.instance.addPostFrameCallback((_) => _toEnd(again - 1));
+  }
+
+  void _scrolled() {
+    if (!_scroll.hasClients) return;
+    final at = _scroll.position;
+    final bottom = at.maxScrollExtent - at.pixels <= _atBottom;
+    if (bottom != _following) setState(() => _following = bottom);
+  }
+
+  void _toLatest() {
+    setState(() => _following = true);
+    _toEnd();
+  }
+
+  /// Whether the last question and its answer may be taken away, to ask it again or ask another in its place: not while busy, not
+  /// after something was changed for it, not when one of them stands for a locked note.
+  bool _replaceable(AssistantChat chat) {
+    final m = chat.messages;
+    if (chat.busy || m.length < 2) return false;
+    final question = m[m.length - 2], answer = m.last;
+    return question.fromUser && !answer.fromUser && question.hidden == null && answer.hidden == null && !answer.acted;
+  }
+
+  void _edit(ChatMessage question) {
+    setState(() {
+      _dropEdit();
+      _editing = question;
+      _editInput = TextEditingController.fromValue(TextEditingValue(text: question.text, selection: TextSelection.collapsed(offset: question.text.length)));
     });
+    // (asked for, not autofocus: the field of the panel may have the focus)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editing != null) _editFocus.requestFocus();
+    });
+  }
+
+  void _dropEdit() {
+    final field = _editInput;
+    _editing = null;
+    _editInput = null;
+    // (once the field that uses it is gone)
+    if (field != null) WidgetsBinding.instance.addPostFrameCallback((_) => field.dispose());
+  }
+
+  void _sendEdit() {
+    final question = _editing, text = _editInput?.text;
+    if (question == null || text == null || (text.trim().isEmpty && question.images.isEmpty)) return;
+    setState(_dropEdit);
+    unawaited(widget.chat.editLast(text));
   }
 
   /// The notes the person picked after an `@` in what they are writing, and the ones offered now for the word they are typing.
@@ -290,9 +370,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
     if ((q.trim().isEmpty && images.isEmpty) || widget.chat.busy) return;
     // (a note whose @Title was taken out of the text again is not meant any more)
     final refs = [for (final r in _refs) if (q.contains('@${r.title}')) r];
-    _input.clear();
-    _refs.clear();
-    if (text == null) _attached.clear();
+    // (a suggestion leaves what is being written in the field)
+    if (text == null) {
+      _input.clear();
+      _refs.clear();
+      _attached.clear();
+    }
     setState(() => _offered = const []);
     final quoted = _quote.value;
     _quote.value = null;
@@ -518,11 +601,14 @@ class _AssistantPanelState extends State<AssistantPanel> {
           ),
       ]);
     }
-    return ListView.builder(
+    // (the steps say what is being done while one of them runs or asks; the status line says it otherwise)
+    final status = chat.busy &&
+        !(chat.messages.lastOrNull?.steps.any((s) => s.state == AgentStepState.running || s.state == AgentStepState.asking) ?? false);
+    final list = ListView.builder(
       key: const ValueKey('assistant-messages'),
       controller: _scroll,
       padding: const EdgeInsets.all(12),
-      itemCount: chat.messages.length + (chat.busy ? 1 : 0),
+      itemCount: chat.messages.length + (status ? 1 : 0),
       itemBuilder: (context, i) {
         if (i == chat.messages.length) {
           return Padding(
@@ -539,6 +625,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
         return i == chat.messages.length - 1 ? Appear(key: ValueKey('appear-$i'), child: bubble) : bubble;
       },
     );
+    return Stack(fit: StackFit.expand, children: [
+      NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.depth == 0) {
+            if (n is ScrollStartNotification) _dragging = n.dragDetails != null;
+            if (n is ScrollEndNotification) _dragging = false;
+          }
+          return false;
+        },
+        child: list,
+      ),
+      if (chat.busy && !_following) PositionedDirectional(bottom: 4, end: 8, child: ToLatestButton(onPressed: _toLatest)),
+    ]);
   }
 
   Widget _bubble(BuildContext context, ChatMessage m, int i) {
@@ -554,11 +653,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     final scheme = Theme.of(context).colorScheme;
     if (m.fromUser) {
-      return Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: Container(
+      if (identical(m, _editing)) {
+        return QuestionEditor(key: ValueKey('assistant-editing-$i'), question: m, controller: _editInput!, focusNode: _editFocus, onCancel: () => setState(_dropEdit), onSend: _sendEdit);
+      }
+      final editable = i == widget.chat.messages.length - 2 && _replaceable(widget.chat);
+      final question = Container(
           key: ValueKey('assistant-question-$i'),
-          margin: const EdgeInsetsDirectional.only(bottom: 8, start: 40),
+          margin: EdgeInsetsDirectional.only(bottom: 8, start: editable ? 0 : 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
           child: Column(
@@ -591,11 +692,26 @@ class _AssistantPanelState extends State<AssistantPanel> {
               SelectableText(m.text, style: TextStyle(color: scheme.onPrimaryContainer)),
             ],
           ),
-        ),
       );
+      if (!editable) return Align(alignment: AlignmentDirectional.centerEnd, child: question);
+      return Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        IconButton(
+          key: const ValueKey('assistant-edit'),
+          tooltip: tr('Edit question'),
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Symbols.edit, size: 16),
+          onPressed: () => _edit(m),
+        ),
+        Flexible(child: question),
+      ]);
     }
-    final done = !(widget.chat.busy && i == widget.chat.messages.length - 1);
-    return Align(
+    final last = i == widget.chat.messages.length - 1;
+    final done = !(widget.chat.busy && last);
+    final said = m.text.trim().isNotEmpty && m.text != '(stopped)';
+    final retry = last && _replaceable(widget.chat);
+    // (a work that did not come to an end is gone on with; else an answer cut off is written on)
+    final goOn = last && !widget.chat.busy && m.unfinished && i > 0 && widget.chat.messages[i - 1].hidden == null;
+    final answer = Align(
       alignment: AlignmentDirectional.centerStart,
       child: Container(
         key: ValueKey('assistant-answer-$i'),
@@ -607,7 +723,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          for (var j = 0; j < m.steps.length; j++) _step(context, m.steps[j], i, j),
+          if (m.steps.isNotEmpty)
+            AssistantSteps(
+              chat: widget.chat,
+              message: m,
+              index: i,
+              done: done,
+              open: _openSteps.contains(m),
+              onToggle: () => setState(() => _openSteps.contains(m) ? _openSteps.remove(m) : _openSteps.add(m)),
+            ),
           if (m.text.isNotEmpty)
             m.failed
                 ? SelectableText(m.text, style: TextStyle(color: scheme.onErrorContainer))
@@ -662,7 +786,17 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   ),
               ]),
             ),
-          if (done && m.cutOff && i == widget.chat.messages.length - 1)
+          if (goOn)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: TextButton.icon(
+                key: const ValueKey('assistant-go-on'),
+                icon: const Icon(Symbols.keyboard_double_arrow_down, size: 16),
+                label: Text(tr('Continue')),
+                onPressed: widget.chat.goOn,
+              ),
+            ),
+          if (done && m.cutOff && !goOn && last)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: TextButton.icon(
@@ -672,9 +806,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 onPressed: widget.chat.continueAnswer,
               ),
             ),
-          if (done && (m.failed || (m.text.trim().isNotEmpty && m.text != '(stopped)')))
+          if (done && (m.failed || said || retry))
             Row(mainAxisSize: MainAxisSize.min, children: [
-              if (!m.failed) ...[
+              if (!m.failed && said) ...[
                 IconButton(
                   tooltip: tr('Copy'),
                   visualDensity: VisualDensity.compact,
@@ -688,7 +822,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   ),
               ],
               // (asked again, an answer that acted on the note would act again: only answers that changed nothing)
-              if (i == widget.chat.messages.length - 1 && m.steps.isEmpty)
+              if (retry)
                 IconButton(
                   key: const ValueKey('assistant-retry'),
                   tooltip: tr('Ask again'),
@@ -710,6 +844,11 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ]),
       ),
     );
+    if (!last || widget.chat.busy || m.failed || m.next.isEmpty) return answer;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      answer,
+      NextQuestions(questions: m.next, onAsk: widget.ai.provider?.state == ProviderState.ready ? _send : null),
+    ]);
   }
 
   /// One source of an answer: its number (as in the text), where it is (opens the place with the words lit up), what it says there
@@ -853,115 +992,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Close')))],
       ),
-    );
-  }
-
-  /// The lines a change would make different: what goes red, what comes green, a little of what is around them.
-  Widget _diff(BuildContext context, AgentPreview preview, String key) {
-    final scheme = Theme.of(context).colorScheme;
-    const mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
-    Widget line(DiffLine l) {
-      final (mark, background, color) = switch (l.kind) {
-        DiffKind.added => ('+', Colors.green.withValues(alpha: 0.22), scheme.onSurface),
-        DiffKind.removed => ('-', Colors.red.withValues(alpha: 0.22), scheme.onSurface),
-        DiffKind.same => (' ', null, scheme.onSurfaceVariant),
-        DiffKind.gap => (' ', null, scheme.onSurfaceVariant),
-      };
-      return Container(
-        color: background,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Text.verbatim(
-          l.kind == DiffKind.gap ? '  ... ${tr('{n} more lines', {'n': l.text})}' : '$mark ${l.text.isEmpty ? ' ' : l.text}',
-          style: mono.copyWith(color: color),
-        ),
-      );
-    }
-
-    return Padding(
-      key: ValueKey('agent-diff-$key'),
-      padding: const EdgeInsets.only(top: 6),
-      child: Container(
-        decoration: BoxDecoration(color: scheme.surfaceContainerHighest.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(4)),
-        constraints: const BoxConstraints(maxHeight: 180),
-        child: SingleChildScrollView(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final l in preview.lines) line(l)]))),
-      ),
-    );
-  }
-
-  /// One thing the assistant does; while it waits for leave, with the buttons that give it.
-  Widget _step(BuildContext context, AgentStep step, int i, int j) {
-    final scheme = Theme.of(context).colorScheme;
-    final (icon, color) = switch (step.state) {
-      AgentStepState.asking => (Symbols.help_outline, scheme.primary),
-      AgentStepState.running => (Symbols.more_horiz, scheme.onSurfaceVariant),
-      AgentStepState.done => (Symbols.check_circle_outline, scheme.primary),
-      AgentStepState.refused => (Symbols.block, scheme.onSurfaceVariant),
-      AgentStepState.failed => (Symbols.error_outline, scheme.error),
-    };
-    final detail = step.action.detail;
-    final permission = step.permission ?? step.tool?.permission;
-    return Container(
-      key: ValueKey('agent-step-$i-$j'),
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: step.state == AgentStepState.asking ? scheme.primary : scheme.outlineVariant),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Expanded(child: Text.verbatim(step.action.summary, style: const TextStyle(fontSize: 13))),
-        ]),
-        if (detail != null && step.state != AgentStepState.refused)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 140),
-              child: SingleChildScrollView(child: SelectableText(detail, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
-            ),
-          ),
-        if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$i-$j'),
-        if (step.result.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text.verbatim(step.result, style: TextStyle(fontSize: 12, color: scheme.error)),
-          ),
-        if (step.state == AgentStepState.asking && permission != null) ...[
-          const SizedBox(height: 6),
-          Text.verbatim(agentQuestion(permission), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 6),
-          if (widget.chat.asksEachTurn(permission))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': widget.chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-            ),
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            FilledButton(
-              key: const ValueKey('agent-allow'),
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onPressed: () => widget.chat.decide(AgentChoice.once),
-              child: Text(widget.chat.asksEachTurn(permission) ? 'Allow once' : 'Allow'),
-            ),
-            if (!widget.chat.asksEachTurn(permission))
-              OutlinedButton(
-                key: const ValueKey('agent-allow-chat'),
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                onPressed: () => widget.chat.decide(AgentChoice.always),
-                child: const Text('Allow for this chat'),
-              ),
-            TextButton(
-              key: const ValueKey('agent-deny'),
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onPressed: () => widget.chat.decide(AgentChoice.deny),
-              child: const Text('Don\'t allow'),
-            ),
-          ]),
-        ],
-      ]),
     );
   }
 

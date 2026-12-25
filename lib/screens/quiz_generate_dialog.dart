@@ -108,7 +108,7 @@ class _GeneratorState extends State<_Generator> {
 
   Future<void> _make() async {
     final id = await runQuizWork<String>(context, (cancel) async {
-      final budget = widget.graphs.ai?.contextChars ?? 6000;
+      final budget = widget.graphs.ai?.writeChars ?? 6000;
       final String name;
       final List<StudyFact> facts;
       if (_source == _Source.note) {
