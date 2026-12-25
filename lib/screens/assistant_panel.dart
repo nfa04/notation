@@ -13,6 +13,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/motion.dart';
+import '../style/paper_tokens.dart';
 import 'package:flutter/services.dart';
 
 import '../ai/ai_image_util.dart';
@@ -34,6 +35,7 @@ import 'assistant_asking.dart';
 import 'assistant_steps.dart';
 import 'flashcard_view.dart';
 import 'openai_model_switcher.dart';
+import 'tutor_question.dart';
 
 /// Questions and answers about the whole document, beside it (or over it on a
 /// narrow screen). Who answers is the AI provider chosen in the Settings.
@@ -104,6 +106,12 @@ class AssistantPanel extends StatefulWidget {
   /// Shows in the note what a step changed (its row is tapped); null: the rows are not tappable.
   final void Function(AgentStep step)? onShowChange;
 
+  /// What an empty conversation offers while the tutor is on (ways to start it).
+  final WidgetBuilder? tutorEmpty;
+
+  /// Shows what the tutor knows about the person; null: not offered.
+  final VoidCallback? onTutorKnows;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -130,6 +138,8 @@ class AssistantPanel extends StatefulWidget {
     this.onAnswerLink,
     this.unread,
     this.onShowChange,
+    this.tutorEmpty,
+    this.onTutorKnows,
   });
 
   @override
@@ -274,12 +284,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   /// Whether the last question and its answer may be taken away, to ask it again or ask another in its place: not while busy, not
   /// after something was changed for it, not when one of them stands for a locked note.
-  bool _replaceable(AssistantChat chat) {
-    final m = chat.messages;
-    if (chat.busy || m.length < 2) return false;
-    final question = m[m.length - 2], answer = m.last;
-    return question.fromUser && !answer.fromUser && question.hidden == null && answer.hidden == null && !answer.acted;
-  }
+  bool _replaceable(AssistantChat chat) => chat.canReplace;
 
   void _edit(ChatMessage question) {
     setState(() {
@@ -575,6 +580,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         onKeep: widget.onKeepCards,
       );
     }
+    if (chat.messages.isEmpty && chat.tutor) return _tutorStart(context, provider, chat);
     if (chat.messages.isEmpty) {
       return ListView(padding: const EdgeInsets.all(16), children: [
         Text.verbatim(
@@ -662,6 +668,59 @@ class _AssistantPanelState extends State<AssistantPanel> {
       ),
       if (chat.busy && !_following) PositionedDirectional(bottom: 4, end: 8, child: ToLatestButton(onPressed: _toLatest)),
     ]);
+  }
+
+  /// The empty conversation while the tutor is on: how it works, and the ways to start.
+  Widget _tutorStart(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
+    final theme = Theme.of(context);
+    final quiet = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    final ask = _allNotes ? 'Ask me about my notes' : 'Ask me about this page';
+    return ListView(key: const ValueKey('assistant-tutor-start'), padding: const EdgeInsets.all(16), children: [
+      Text('The tutor asks, you answer. It starts with a hint, then shows a step, then the answer. Say “just tell me” to get the answer at once.', style: quiet),
+      const SizedBox(height: 12),
+      if (widget.tutorEmpty != null)
+        widget.tutorEmpty!(context)
+      else
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ActionChip(key: const ValueKey('assistant-tutor-ask'), label: Text(ask), onPressed: provider?.state == ProviderState.ready ? () => _send(tr(ask)) : null),
+        ),
+      if (widget.onTutorKnows != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const ValueKey('assistant-tutor-knows'),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            icon: const Icon(Symbols.person_search, size: 18),
+            label: const Text('What the tutor knows about you'),
+            onPressed: widget.onTutorKnows,
+          ),
+        ),
+    ]);
+  }
+
+  /// The switch of the tutor, beside the lock.
+  Widget _tutorSwitch(BuildContext context, AssistantChat chat) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: chat.tutor ? tr('It asks you questions instead of just answering. Tap to switch the tutor off.') : tr('Let it ask you questions and help you to the answer.'),
+      child: MergeSemantics(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: chat.busy ? null : () => chat.tutor = !chat.tutor,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Symbols.school, size: 18, color: chat.tutor ? scheme.primary : scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Flexible(child: Text('Tutor', style: Theme.of(context).textTheme.labelLarge)),
+              const SizedBox(width: 4),
+              Switch.adaptive(key: const ValueKey('assistant-tutor'), value: chat.tutor, onChanged: chat.busy ? null : (on) => chat.tutor = on),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _bubble(BuildContext context, ChatMessage m, int i) {
@@ -871,6 +930,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ]),
       ),
     );
+    if (m.tutor case final asked?) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // (a question with nothing said before it has no bubble of its own)
+        if (m.text.isNotEmpty || m.steps.isNotEmpty) answer,
+        TutorQuestionCard(key: ObjectKey(asked), chat: widget.chat, message: m, index: i),
+      ]);
+    }
     if (!last || widget.chat.busy || m.failed || m.next.isEmpty) return answer;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       answer,
@@ -1136,7 +1202,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             maxLines: 4,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _send(),
-            decoration: InputDecoration(hintText: chat.agent != null && chat.mayEdit ? tr('Ask, or say what to change') : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
+            decoration: InputDecoration(hintText: chat.tutor ? tr('Answer, or ask something') : chat.agent != null && chat.mayEdit ? tr('Ask, or say what to change') : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
           ),
         ),
         if (widget.ai.canSeeImages)
@@ -1162,7 +1228,17 @@ class _AssistantPanelState extends State<AssistantPanel> {
         else
           IconButton.filled(key: const ValueKey('assistant-send'), tooltip: tr('Ask'), icon: const Icon(Symbols.arrow_upward), onPressed: _send),
         ]),
-        if (chat.agent != null) _lock(context, chat),
+        if (chat.canTutor)
+          // (the two go under each other where there is no room beside one another)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: Paper.gapM, children: [
+              _tutorSwitch(context, chat),
+              if (chat.agent != null) _lock(context, chat),
+            ]),
+          )
+        else if (chat.agent != null)
+          _lock(context, chat),
       ]),
     );
   }
