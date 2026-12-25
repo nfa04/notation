@@ -21,7 +21,8 @@ DrawingStroke line(String id, double y) =>
 void main() {
   setUpAll(AppDatabase.initFfi);
 
-  testWidgets('a change of an earlier version is reviewed and cherry-picked into the note', (tester) async {
+  for (final way in ['menu', 'strip', 'head']) {
+    testWidgets('a change of an earlier version is reviewed and cherry-picked into the note ($way)', (tester) async {
     tester.view.physicalSize = const Size(1600, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -43,7 +44,7 @@ void main() {
       await repo.saveNote((await repo.loadNote(id))!..strokes = {0: [line('s1', 100)]});
       await history.snapshot(id);
       await repo.saveNote((await repo.loadNote(id))!..strokes[0]!.add(line('s2', 300)));
-      withSecond = (await history.snapshot(id))!;
+      withSecond = (await history.snapshot(id, manual: true, label: 'Second'))!; // (saved, so that the graph does not fold it away)
       await repo.saveNote((await repo.loadNote(id))!..strokes = {0: [line('s1', 100)]});
       await history.snapshot(id);
     });
@@ -93,9 +94,27 @@ void main() {
     ));
     await settle();
 
-    await tester.tap(find.byKey(ValueKey('version-menu-${withSecond.id}')));
-    await settle();
-    await tester.tap(find.text('Cherry-pick changes...'));
+    if (way == 'menu') {
+      await tester.tap(find.byKey(const ValueKey('history-manual')));
+      await settle();
+      await tester.tap(find.byKey(ValueKey('version-menu-${withSecond.id}')));
+      await settle();
+      await tester.tap(find.text('Cherry-pick changes...'));
+    } else {
+      await tester.tap(find.byKey(const ValueKey('history-graph')));
+      await until(find.byKey(ValueKey('graph-${withSecond.id}')));
+      await until(find.byKey(const ValueKey('graph-drop-head')));
+      await settle(); // (found already while the tab is still sliding in: a press there would hit nothing)
+      expect(find.byKey(const ValueKey('graph-drop-strip')), findsNothing);
+      final gesture = await tester.startGesture(tester.getCenter(find.byKey(ValueKey('graph-${withSecond.id}'))));
+      await tester.pump(const Duration(seconds: 1)); // (held, as by touch)
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('graph-drop-strip')), findsOneWidget, reason: 'the drag has begun');
+      await gesture.moveTo(tester.getCenter(find.byKey(ValueKey(way == 'strip' ? 'graph-drop-strip' : 'graph-drop-head'))));
+      await tester.pump();
+      await gesture.up();
+    }
     await settle();
     await until(find.byKey(const ValueKey('review-item-stroke:s2')));
 
@@ -107,7 +126,8 @@ void main() {
       expect([for (final s in note.strokes[0]!) s.id], containsAll(['s1', 's2']));
       expect((await history.head(id, 'main'))!.reason, VersionReason.picked);
     });
-  });
+    });
+  }
 
   test('the preview of a note keeps its pictures, text boxes and PDF', () async {
     final dir = await Directory.systemTemp.createTemp('preview_');

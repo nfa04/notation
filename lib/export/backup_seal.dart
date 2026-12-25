@@ -108,7 +108,12 @@ class BackupSeal {
   static Uint8List _aad(Uint8List header, int counter, bool last) {
     final b = BytesBuilder(copy: false)
       ..add(header)
-      ..add((ByteData(8)..setUint64(0, counter)).buffer.asUint8List())
+      // (the counter as 64 bits, in two halves: a browser has no 64 bit access to bytes)
+      ..add((ByteData(8)
+            ..setUint32(0, counter ~/ 0x100000000)
+            ..setUint32(4, counter % 0x100000000))
+          .buffer
+          .asUint8List())
       ..addByte(last ? 1 : 0);
     return b.toBytes();
   }

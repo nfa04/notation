@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show getCrc32;
+import 'package:archive/archive.dart' show Deflate, getCrc32;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 /// Where the bytes of a zip go: a file, or the sealing writer of an encrypted backup.
 abstract class ZipSink {
@@ -34,6 +35,7 @@ class StreamingZipWriter {
 
   final List<_Entry> _entries = [];
   var _offset = 0;
+  var _broken = false;
   final DateTime _stamp;
 
   StreamingZipWriter(this._out, {this.zip64At = 0xFFFFFFFF, DateTime? now}) : _stamp = now ?? DateTime.now();
@@ -50,7 +52,8 @@ class StreamingZipWriter {
     var method = 0;
     var data = bytes;
     if (deflate && bytes.length > 64) {
-      final packed = Uint8List.fromList(ZLibCodec(raw: true, level: 6).encode(bytes));
+      // (a browser has no zlib in dart:io: the archive package's own, in Dart, there)
+      final packed = kIsWeb ? Deflate(bytes, level: 6).getBytes() : Uint8List.fromList(ZLibCodec(raw: true, level: 6).encode(bytes));
       if (packed.length < bytes.length) {
         method = 8;
         data = packed;
@@ -72,13 +75,47 @@ class StreamingZipWriter {
     await _writeEntry(utf8.encode(name), 0, crc, size, size, null, file: file);
   }
 
-  Future<void> _writeEntry(List<int> nameBytes, int method, int crc, int packed, int size, Uint8List? data, {File? file}) async {
+  /// Adds a stored entry whose bytes [write] gives, piece by piece, to the sink it is handed: nothing is made beside the zip first. The size
+  /// and CRC are not known before, so they follow the bytes (flag bit 3) and stand in the directory. Returns the size. When [write] throws,
+  /// the entry is not in the directory: what went out of it is skipped by every reader.
+  Future<int> addStreamed(String name, Future<void> Function(ZipSink sink) write) async {
+    final nameBytes = utf8.encode(name);
     final dos = _dos(_stamp);
+    final at = _offset;
+    await _write(_localHeader(nameBytes, 0x0808, 0, dos, 0, 0, 0));
+    final body = _Body(this);
+    await write(body);
+    if (_broken) throw const FileSystemException('The backup could not be written.');
+    if (body.size >= 0xFFFFFFFF) throw const FileSystemException('A file in the backup is 4 GB or more.');
+    await _write((ByteData(16)
+          ..setUint32(0, 0x08074b50, Endian.little)
+          ..setUint32(4, body.crc, Endian.little)
+          ..setUint32(8, body.size, Endian.little)
+          ..setUint32(12, body.size, Endian.little))
+        .buffer
+        .asUint8List());
+    _entries.add(_Entry(nameBytes, 0x0808, 0, dos, body.crc, body.size, body.size, at));
+    return body.size;
+  }
+
+  /// All that goes out goes through here. A sink that failed once has lost its place: nothing is written after that.
+  Future<void> _write(Uint8List bytes) async {
+    if (_broken) throw const FileSystemException('The backup could not be written.');
+    try {
+      await _out.write(bytes);
+    } catch (_) {
+      _broken = true;
+      rethrow;
+    }
+    _offset += bytes.length;
+  }
+
+  Uint8List _localHeader(List<int> nameBytes, int flags, int method, (int, int) dos, int crc, int packed, int size) {
     final header = ByteData(30 + nameBytes.length);
     header
       ..setUint32(0, 0x04034b50, Endian.little)
       ..setUint16(4, 20, Endian.little)
-      ..setUint16(6, 0x0800, Endian.little) // names are UTF-8
+      ..setUint16(6, flags, Endian.little)
       ..setUint16(8, method, Endian.little)
       ..setUint16(10, dos.$1, Endian.little)
       ..setUint16(12, dos.$2, Endian.little)
@@ -87,21 +124,29 @@ class StreamingZipWriter {
       ..setUint32(22, size, Endian.little)
       ..setUint16(26, nameBytes.length, Endian.little)
       ..setUint16(28, 0, Endian.little);
-    header.buffer.asUint8List().setAll(30, nameBytes);
-    _entries.add(_Entry(nameBytes, method, dos, crc, packed, size, _offset));
-    await _out.write(header.buffer.asUint8List());
+    return header.buffer.asUint8List()..setAll(30, nameBytes);
+  }
+
+  /// (in two halves: a browser has no 64 bit access to bytes)
+  static void _setUint64(ByteData b, int at, int value) => b
+    ..setUint32(at, value % 0x100000000, Endian.little)
+    ..setUint32(at + 4, value ~/ 0x100000000, Endian.little);
+
+  Future<void> _writeEntry(List<int> nameBytes, int method, int crc, int packed, int size, Uint8List? data, {File? file}) async {
+    final dos = _dos(_stamp);
+    _entries.add(_Entry(nameBytes, 0x0800, method, dos, crc, packed, size, _offset)); // (0x0800: names are UTF-8)
+    await _write(_localHeader(nameBytes, 0x0800, method, dos, crc, packed, size));
     var written = 0;
     if (data != null) {
-      await _out.write(data);
+      await _write(data);
       written = data.length;
     } else {
       await for (final chunk in file!.openRead()) {
-        await _out.write(chunk is Uint8List ? chunk : Uint8List.fromList(chunk));
+        await _write(chunk is Uint8List ? chunk : Uint8List.fromList(chunk));
         written += chunk.length;
       }
       if (written != size) throw FileSystemException('The file changed while it was written into the backup.', file.path);
     }
-    _offset += header.lengthInBytes + written;
   }
 
   /// Writes the directory at the end; the zip is complete after this.
@@ -116,7 +161,7 @@ class StreamingZipWriter {
         ..setUint32(0, 0x02014b50, Endian.little)
         ..setUint16(4, big ? 45 : 20, Endian.little)
         ..setUint16(6, big ? 45 : 20, Endian.little)
-        ..setUint16(8, 0x0800, Endian.little)
+        ..setUint16(8, e.flags, Endian.little)
         ..setUint16(10, e.method, Endian.little)
         ..setUint16(12, e.dos.$1, Endian.little)
         ..setUint16(14, e.dos.$2, Endian.little)
@@ -134,34 +179,32 @@ class StreamingZipWriter {
       if (big) {
         b
           ..setUint16(46 + e.name.length, 0x0001, Endian.little)
-          ..setUint16(48 + e.name.length, 8, Endian.little)
-          ..setUint64(50 + e.name.length, e.offset, Endian.little);
+          ..setUint16(48 + e.name.length, 8, Endian.little);
+        _setUint64(b, 50 + e.name.length, e.offset);
       }
-      await _out.write(b.buffer.asUint8List());
+      await _write(b.buffer.asUint8List());
       directorySize += b.lengthInBytes;
     }
-    _offset += directorySize;
     final many = _entries.length >= 0xFFFF;
     final far = directoryStart >= zip64At || directoryStart >= 0xFFFFFFFF;
     if (many || far) {
       final z = ByteData(56 + 20);
       z
         ..setUint32(0, 0x06064b50, Endian.little)
-        ..setUint64(4, 44, Endian.little)
         ..setUint16(12, 45, Endian.little)
         ..setUint16(14, 45, Endian.little)
         ..setUint32(16, 0, Endian.little)
         ..setUint32(20, 0, Endian.little)
-        ..setUint64(24, _entries.length, Endian.little)
-        ..setUint64(32, _entries.length, Endian.little)
-        ..setUint64(40, directorySize, Endian.little)
-        ..setUint64(48, directoryStart, Endian.little)
         ..setUint32(56, 0x07064b50, Endian.little)
         ..setUint32(60, 0, Endian.little)
-        ..setUint64(64, directoryStart + directorySize, Endian.little)
         ..setUint32(72, 1, Endian.little);
-      await _out.write(z.buffer.asUint8List());
-      _offset += z.lengthInBytes;
+      _setUint64(z, 4, 44);
+      _setUint64(z, 24, _entries.length);
+      _setUint64(z, 32, _entries.length);
+      _setUint64(z, 40, directorySize);
+      _setUint64(z, 48, directoryStart);
+      _setUint64(z, 64, directoryStart + directorySize);
+      await _write(z.buffer.asUint8List());
     }
     final end = ByteData(22);
     end
@@ -173,8 +216,7 @@ class StreamingZipWriter {
       ..setUint32(12, far || many ? 0xFFFFFFFF : directorySize, Endian.little)
       ..setUint32(16, far || many ? 0xFFFFFFFF : directoryStart, Endian.little)
       ..setUint16(20, 0, Endian.little);
-    await _out.write(end.buffer.asUint8List());
-    _offset += 22;
+    await _write(end.buffer.asUint8List());
   }
 
   static (int, int) _dos(DateTime t) {
@@ -184,8 +226,25 @@ class StreamingZipWriter {
   }
 }
 
+/// The bytes of an entry that is being streamed: counted on their way into the zip.
+class _Body implements ZipSink {
+  final StreamingZipWriter _zip;
+  var crc = 0;
+  var size = 0;
+
+  _Body(this._zip);
+
+  @override
+  Future<void> write(Uint8List bytes) async {
+    crc = getCrc32(bytes, crc);
+    size += bytes.length;
+    await _zip._write(bytes);
+  }
+}
+
 class _Entry {
   final List<int> name;
+  final int flags;
   final int method;
   final (int, int) dos;
   final int crc;
@@ -193,5 +252,5 @@ class _Entry {
   final int size;
   final int offset;
 
-  _Entry(this.name, this.method, this.dos, this.crc, this.packed, this.size, this.offset);
+  _Entry(this.name, this.flags, this.method, this.dos, this.crc, this.packed, this.size, this.offset);
 }

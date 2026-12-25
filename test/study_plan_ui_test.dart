@@ -63,7 +63,7 @@ void main() {
     expect(planner.plans, isNotEmpty, reason: 'approved (before: $before)');
   }
 
-  Future<void> open(WidgetTester tester, {Size size = const Size(1000, 1400), bool withCards = true, bool outline = true, bool nested = false}) async {
+  Future<void> open(WidgetTester tester, {Size size = const Size(1000, 1400), bool withCards = true, bool outline = true, bool nested = false, List<String> pageTexts = const []}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -86,6 +86,7 @@ void main() {
                 noteId: id,
                 title: 'Biology notes',
                 pdfPages: 30,
+                pdfPageTexts: pageTexts,
                 pdfOutline: outline ? const [(title: 'Cells', level: 1, page: 0), (title: 'Genetics', level: 1, page: 10), (title: 'Evolution', level: 1, page: 20)] : const [],
               ),
           now: () => now);
@@ -193,6 +194,45 @@ void main() {
   test('titles are ordered as a person reads them', () {
     final titles = ['Lecture 10', 'lecture 2', 'Lecture 1b', 'Lecture 1', 'Appendix'];
     expect(titles..sort(compareTitles), ['Appendix', 'Lecture 1', 'Lecture 1b', 'lecture 2', 'Lecture 10']);
+  });
+
+  testWidgets('a note added to or read again in a plan is read at the plan\'s pace and with its choice of slides', (tester) async {
+    // (every other page is nearly empty: a slide that is skipped unless the plan keeps it)
+    final texts = [for (var i = 0; i < 30; i++) i.isEven ? 'the cell membrane lets water and small molecules pass through its two layers of fat ' * 3 : 'x'];
+    await open(tester, size: const Size(1000, 4000), withCards: false, pageTexts: texts);
+    late StudyPlanEntry plan;
+    late int expected, usual;
+    await tester.runAsync(() async {
+      int total(List<StudyUnit> units) => units.fold(0, (n, u) => n + u.minutes);
+      final units = await planner.unitsOf(noteId, perPage: 4, skipNonImportant: false);
+      expected = total(units);
+      usual = total(await planner.unitsOf(noteId));
+      plan = await planner.approve(await planner.propose(planner.draft(name: 'Biology', exam: DateTime(2026, 6, 12)).copyWith(units: units, minutesPerPage: 4, skipNonImportant: false, cardSources: () => const {})));
+    });
+    expect(expected, isNot(usual));
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('study-menu-${plan.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('study-edit')));
+    await until(tester, () => find.byKey(ValueKey('study-reread-$noteId')).evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    int shown() => [for (var i = 0; i < 3; i++) int.parse(tester.widget<Text>(find.descendant(of: find.byKey(ValueKey('study-unit-$noteId#$i')), matching: find.textContaining(RegExp(r'^\d+ min$')))).data!.split(' ').first)].fold(0, (a, b) => a + b);
+    expect(shown(), expected);
+
+    await tester.tap(find.byKey(ValueKey('study-reread-$noteId')));
+    await real(tester, 6);
+    await tester.pumpAndSettle();
+    expect(shown(), expected, reason: 'read again');
+
+    await tester.tap(find.byKey(ValueKey('study-drop-note-$noteId')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('study-add-note')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('pick-note-$noteId')));
+    await tester.pumpAndSettle();
+    await real(tester, 3);
+    expect(shown(), expected, reason: 'added');
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a new plan: the material, the time, the proposal; nothing is written before it is approved', (tester) async {
