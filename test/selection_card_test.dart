@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/block_editor/block_editor.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
@@ -386,6 +387,85 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('selection-card-close')));
       await tester.pumpAndSettle();
       expect(card, findsNothing);
+      await closeEditor(tester);
+    });
+  });
+
+  group('over the written document', () {
+    final text = [for (var i = 0; i < 300; i++) 'Line number $i of the old text.'].join('\n');
+
+    Future<BlockEditorState> open(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1600, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late NoteRepository repo;
+      late String id;
+      await tester.runAsync(() async {
+        final db = await AppDatabase.open(path: inMemoryDatabasePath);
+        repo = NoteRepository(db);
+        await repo.settings.set('index_handwriting', '0');
+        id = await repo.createNote();
+        final note = (await repo.loadNote(id))!;
+        note.documentText = text;
+        await repo.saveNote(note);
+      });
+      await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [_Big('It is a line.')]))));
+      await settleEditor(tester);
+      await tester.ensureVisible(find.text('Document'));
+      await tester.tap(find.text('Document'));
+      await tester.pumpAndSettle();
+      return tester.state<BlockEditorState>(find.byType(BlockEditor).first);
+    }
+
+    /// Selects the first word of line [line] with a held finger and asks to explain it.
+    Future<TextRange> explain(WidgetTester tester, BlockEditorState written, int line) async {
+      final at = text.indexOf('Line number $line of');
+      await tester.longPressAt(written.screenRectOf(TextRange(start: at + 1, end: at + 2))!.center);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Explain'));
+      await tester.pumpAndSettle();
+      return TextRange(start: at, end: at + 4);
+    }
+
+    final card = find.byKey(const ValueKey('selection-card'));
+
+    testWidgets('the card stands beside the words, moves with the page and stays when they are scrolled away', (tester) async {
+      final written = await open(tester);
+      final word = await explain(tester, written, 4);
+      Rect words() => written.screenRectsOf(word).single;
+      expect(tester.getRect(card).left, closeTo(words().right + 12, 2));
+      expect(tester.getRect(card).top, closeTo(words().top, 2));
+
+      final page = tester.state<ScrollableState>(find.ancestor(of: find.byType(BlockEditor), matching: find.byType(Scrollable)).first).position;
+      final before = tester.getRect(card).top;
+      page.jumpTo(page.pixels + 60);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(card).top, closeTo(before - 60, 2));
+
+      final kept = tester.getRect(card);
+      page.jumpTo(page.pixels + 4000);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(card).topLeft, kept.topLeft);
+      await closeEditor(tester);
+    });
+
+    testWidgets('Keep and Undo beside a change are not shown while a card is open', (tester) async {
+      final written = await open(tester);
+      final document = tester.widget<BlockEditor>(find.byType(BlockEditor).first).controller;
+      final changes = debugAgentChanges(tester.state(find.byType(FixedPageNoteEditor)))!;
+      changes.begin([document]);
+      final old = document.text.indexOf('old');
+      document.replaceRanges([(start: old, end: old + 3, text: 'new')]);
+      changes.record('note.replaceText', [document]);
+      await tester.pumpAndSettle();
+      final chip = find.byKey(const ValueKey('review-chip-keep'));
+      expect(chip, findsOneWidget);
+      await explain(tester, written, 6);
+      expect(card, findsOneWidget);
+      expect(chip, findsNothing);
+      await tester.tap(find.byKey(const ValueKey('selection-card-close')));
+      await tester.pumpAndSettle();
+      expect(chip, findsOneWidget);
       await closeEditor(tester);
     });
   });

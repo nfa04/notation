@@ -325,6 +325,50 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
     return rows;
   }
 
+  /// The rows of the words from [start] to [end] of the written document, in the coordinates of [over] (see also the card beside a
+  /// selection); null: its page is not there.
+  List<Rect>? _documentRows(int start, int end, RenderBox over) {
+    final writing = _documentEditor.currentState;
+    if (writing != null) return [for (final r in writing.screenRectsOf(TextRange(start: start, end: end))) Rect.fromPoints(over.globalToLocal(r.topLeft), over.globalToLocal(r.bottomRight))];
+    final page = _marginSnapshot().pageRect(_marginDocPage);
+    if (page == null) return null;
+    final scale = _textView ? 1.0 : _pageScale;
+    final (left, top, _) = _documentInsets;
+    return [
+      for (final (from, paragraph, at) in _readParagraphs())
+        if (end > from && start < from + paragraph.text.toPlainText(includeSemanticsLabels: false).length)
+          for (final r in _agentRows(paragraph, math.max(0, start - from), end - from))
+            () {
+              final y = _documentSheets <= 1 ? top + at + r.top : _documentY(at + r.top);
+              return Rect.fromLTWH(page.left + (left + r.left) * scale, page.top + y * scale, r.width * scale, r.height * scale);
+            }(),
+    ];
+  }
+
+  /// The rows of the words from [start] to [end] of the text shown inside [render] (a text box), in the coordinates of [over].
+  List<Rect> _fieldRows(RenderObject render, int start, int end, RenderBox over) {
+    final rows = <Rect>[];
+    var from = 0;
+    void look(RenderObject o) {
+      if (o is RenderParagraph || o is RenderEditable) {
+        final length = o is RenderParagraph ? o.text.toPlainText(includeSemanticsLabels: false).length : (o as RenderEditable).plainText.length;
+        if (end > from && start < from + length) {
+          final box = o as RenderBox;
+          rows.addAll([
+            for (final r in _agentRows(box, math.max(0, start - from), math.min(length, end - from)))
+              Rect.fromPoints(over.globalToLocal(box.localToGlobal(r.topLeft)), over.globalToLocal(box.localToGlobal(r.bottomRight))),
+          ]);
+        }
+        from += length + 1;
+        return;
+      }
+      o.visitChildren(look);
+    }
+
+    look(render);
+    return rows;
+  }
+
   /// Where a change is on the screen, in the coordinates of [over]: the rows of its words (or the thing), and how far left the line
   /// beside it goes. Null: it is not there to be seen.
   ({List<Rect> rows, double beside, bool underline})? _agentShape(AgentChange change, RenderBox over) {
@@ -339,25 +383,11 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
         end = math.min(length, end + 1);
       }
       if (identical(c.text, _documentController)) {
+        final rows = _documentRows(start, end, over);
+        if (rows == null) return null;
         final page = _marginSnapshot().pageRect(_marginDocPage);
         final scale = _textView ? 1.0 : _pageScale;
-        final (left, top, _) = _documentInsets;
-        final writing = _documentEditor.currentState;
-        List<Rect> rows;
-        if (writing != null) {
-          rows = [for (final r in writing.screenRectsOf(TextRange(start: start, end: end))) Rect.fromPoints(over.globalToLocal(r.topLeft), over.globalToLocal(r.bottomRight))];
-        } else {
-          if (page == null) return null;
-          rows = [
-            for (final (from, paragraph, at) in _readParagraphs())
-              if (end > from && start < from + paragraph.text.toPlainText(includeSemanticsLabels: false).length)
-                for (final r in _agentRows(paragraph, math.max(0, start - from), end - from))
-                  () {
-                    final y = _documentSheets <= 1 ? top + at + r.top : _documentY(at + r.top);
-                    return Rect.fromLTWH(page.left + (left + r.left) * scale, page.top + y * scale, r.width * scale, r.height * scale);
-                  }(),
-          ];
-        }
+        final (left, _, _) = _documentInsets;
         if (rows.isEmpty) return null;
         final edge = page == null ? rows.map((r) => r.left).reduce(math.min) : page.left + left * scale;
         return (rows: rows, beside: edge - 16 * scale, underline: underline);
@@ -368,23 +398,7 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
       final render = _boxKeys[box.id]?.currentContext?.findRenderObject();
       if (render is! RenderBox || !render.attached || !render.hasSize) return null;
       final whole = local(render, Offset.zero & render.size);
-      final rows = <Rect>[];
-      if (change case AgentTextChange c when !box.inChain) {
-        var from = 0;
-        void look(RenderObject o) {
-          if (o is RenderParagraph || o is RenderEditable) {
-            final length = o is RenderParagraph ? o.text.toPlainText(includeSemanticsLabels: false).length : (o as RenderEditable).plainText.length;
-            if (c.end > from && c.start < from + length) {
-              rows.addAll([for (final r in _agentRows(o as RenderBox, math.max(0, c.start - from), math.min(length, c.end - from))) local(o, r)]);
-            }
-            from += length + 1;
-            return;
-          }
-          o.visitChildren(look);
-        }
-
-        look(render);
-      }
+      final rows = change is AgentTextChange && !box.inChain ? _fieldRows(render, change.start, change.end, over) : const <Rect>[];
       return rows.isEmpty ? (rows: [whole], beside: whole.left - 6, underline: change is AgentOtherChange) : (rows: rows, beside: whole.left - 6, underline: true);
     }
     if (change case AgentOtherChange o when !_infinite && o.target != null) {
@@ -504,7 +518,7 @@ class _AgentMarksState extends State<_AgentMarks> {
       if (chips)
         ValueListenableBuilder(
           valueListenable: _chip,
-          builder: (context, at, _) => at == null || e._activeSelectedBox != null || e._hasSelection
+          builder: (context, at, _) => at == null || e._card != null || e._activeSelectedBox != null || e._hasSelection
               ? const SizedBox.shrink()
               : Positioned(
                   left: at.dx,

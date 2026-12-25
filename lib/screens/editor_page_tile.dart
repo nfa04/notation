@@ -226,6 +226,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
   /// and marking it. [hide] closes the menu; [menuAt] is where it is, for the colours.
   List<ContextMenuButtonItem> _selectionMenuItems(int pageIndex, SelectableRegionState region, VoidCallback hide, Offset menuAt) {
     final picked = _currentSelectedText;
+    final anchor = _onPageText(pageIndex) ?? _atMenu(menuAt);
     // the same for every selection, first: Ask about this, Explain, Make cards, Link to, Copy
     final buttonItems = <ContextMenuButtonItem>[
       ..._sharedMenuItems(
@@ -235,7 +236,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           final at = await _positionUnderSelection(pageIndex, picked);
           return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary, width: 320, textSize: 12, runOnPages: true);
         },
-        anchor: _atMenu(menuAt),
+        anchor: anchor,
       ),
       // (the selection's own, Copy and the like, close this menu too when it was opened by the editor)
       for (final item in region.contextMenuButtonItems)
@@ -255,7 +256,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
         final at = await _positionUnderSelection(pageIndex, picked);
         return (summary) => _addTextBoxAt(pageIndex, at, initialText: summary, width: 320, textSize: 12, runOnPages: true);
       },
-      anchor: _atMenu(menuAt),
+      anchor: anchor,
     ));
     buttonItems.add(
       ContextMenuButtonItem(

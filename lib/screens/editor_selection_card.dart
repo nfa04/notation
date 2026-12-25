@@ -41,6 +41,40 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
         return Rect.fromLTRB(top.dx - 160, top.dy, top.dx + 160, bottom);
       };
 
+  /// The anchor of selected words of the written document or a text box: where they stand now, so that the card moves with the page.
+  /// [fallback] while they were never found (nothing of them is built).
+  _CardAnchor _onWords(RichInlineTextController text, int start, int end, _CardAnchor fallback) {
+    var found = false;
+    return (area) {
+      final rect = _wordsRect(text, start, end, area);
+      if (rect != null) found = true;
+      return found ? rect : fallback(area);
+    };
+  }
+
+  Rect? _wordsRect(RichInlineTextController text, int start, int end, RenderBox area) {
+    final from = start.clamp(0, text.text.length), to = end.clamp(from, text.text.length);
+    Rect? union(List<Rect> rows) => rows.isEmpty ? null : rows.reduce((a, b) => a.expandToInclude(b));
+    if (identical(text, _documentController)) return union(_documentRows(from, to, area) ?? const []);
+    final box = _textBoxesPerPage.values.expand((l) => l).where((b) => identical(b.controller, text)).firstOrNull;
+    final render = box == null ? null : _boxKeys[box.id]?.currentContext?.findRenderObject();
+    if (render is! RenderBox || !render.attached || !render.hasSize) return null;
+    // (a box of a chain shows only a part of the text: the box stands for its words)
+    return (box!.inChain ? null : union(_fieldRows(render, from, to, area))) ?? MatrixUtils.transformRect(render.getTransformTo(area), Offset.zero & render.size);
+  }
+
+  /// The anchor of the words selected in the text layer of page [page] (PDF text, and the written document while it is read); null:
+  /// their place cannot be told.
+  _CardAnchor? _onPageText(int page) {
+    final layer = _layerOf(page);
+    final selection = layer?.selection;
+    final tile = _tileKeys[page]?.currentContext?.findRenderObject();
+    if (layer == null || selection == null || tile is! RenderBox || !layer.hasSize) return null;
+    final rows = layer.model.rectsOf(selection.$1, selection.$2);
+    if (rows.isEmpty) return null;
+    return _onPage(page, MatrixUtils.transformRect(layer.getTransformTo(tile), rows.reduce((a, b) => a.expandToInclude(b))));
+  }
+
   /// What the words of [around] say near the passage, and the heading it stands under.
   String _textBackground(String around, int start, int end) {
     final reach = widget.ai!.aroundChars;
