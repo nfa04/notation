@@ -15,12 +15,12 @@ import 'package:notes/llm/causal_lm.dart';
 import 'package:notes/llm/chat_models.dart';
 import 'package:notes/llm/onnx_chat_provider.dart';
 import 'package:notes/models/canvas_models.dart';
-import 'package:notes/screens/ai_summary_dialog.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/settings_screen.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 /// A provider that answers with a fixed text, growing it word by word.
 class _FakeProvider extends ChangeNotifier implements TextModelProvider {
@@ -527,66 +527,6 @@ void main() {
     });
   });
 
-  group('the dialog for questions and "tell me more"', () {
-    Future<void> open(WidgetTester tester, AiService ai, AiTask task, {void Function(String?)? done}) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async {
-              final r = await showDialog<String>(
-                  context: context, builder: (_) => AiSummaryDialog(ai: ai, text: 'The cat sat on the mat.', task: task));
-              done?.call(r);
-            },
-            child: const Text('open'),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pump();
-    }
-
-    testWidgets('the question is asked first, then the answer is written', (tester) async {
-      final p = _FakeProvider('a', answer: 'The cat.');
-      String? added;
-      await open(tester, AiService(providers: [p]), AiTask.ask, done: (r) => added = r);
-      await tester.pumpAndSettle();
-      expect(find.text('Ask a question'), findsOneWidget); // the title
-      expect(p.prompts, isEmpty);
-      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('ask-send'))).onPressed, isNull); // nothing asked yet
-      await tester.enterText(find.byKey(const ValueKey('ask-question')), 'Who sat?');
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('ask-send')));
-      await tester.pumpAndSettle();
-      expect(p.prompts.single.user, 'Passage:\nThe cat sat on the mat.\n\nQuestion: Who sat?');
-      await tester.tap(find.byKey(const ValueKey('summary-edit')));
-      await tester.pump();
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('summary-text'))).controller!.text, 'The cat.');
-      await tester.tap(find.byKey(const ValueKey('summary-add')));
-      await tester.pumpAndSettle();
-      expect(added, 'The cat.');
-    });
-
-    testWidgets('tell me more starts at once', (tester) async {
-      final p = _FakeProvider('a', answer: 'It is a sentence.');
-      await open(tester, AiService(providers: [p]), AiTask.explain);
-      await tester.pumpAndSettle();
-      expect(find.text('Tell me more'), findsOneWidget);
-      expect(p.prompts.single.user, contains('The cat sat on the mat.'));
-      expect(p.prompts.single.system, AiTask.explain.defaultSystem);
-      expect(find.byKey(const ValueKey('summary-preview')), findsOneWidget);
-    });
-
-    testWidgets('a provider that needs a download asks before the question', (tester) async {
-      final p = _FakeProvider('a', state: ProviderState.needsDownload);
-      await open(tester, AiService(providers: [p]), AiTask.ask);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('summary-download')));
-      await tester.pumpAndSettle();
-      expect(p.prepared, 1);
-      expect(find.byKey(const ValueKey('ask-question')), findsOneWidget);
-    });
-  });
-
   group('answers that run into their limit', () {
     test('explain asks again with twice the room, and leaves out a half-written end if it still does not fit', () async {
       final p = _CutProvider();
@@ -629,81 +569,6 @@ void main() {
     });
   });
 
-  group('the dialog', () {
-    Future<String?> open(WidgetTester tester, AiService ai, {String text = 'one two three four'}) async {
-      String? result;
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () async => result = await showDialog<String>(context: context, builder: (_) => AiSummaryDialog(ai: ai, text: text)),
-            child: const Text('open'),
-          ),
-        ),
-      ));
-      await tester.tap(find.text('open'));
-      await tester.pump();
-      return result;
-    }
-
-    testWidgets('a ready provider writes the summary, which can be edited and added', (tester) async {
-      final p = _FakeProvider('a', answer: 'Four words in total.');
-      final ai = AiService(providers: [p]);
-      await open(tester, ai);
-      await tester.pumpAndSettle();
-      expect(p.prompts.single.user, contains('one two three four'));
-      await tester.tap(find.byKey(const ValueKey('summary-edit')));
-      await tester.pump();
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('summary-text'))).controller!.text, 'Four words in total.');
-      await tester.enterText(find.byKey(const ValueKey('summary-text')), 'Four words.');
-      await tester.tap(find.byKey(const ValueKey('summary-add')));
-      await tester.pumpAndSettle();
-      expect(find.byType(AiSummaryDialog), findsNothing);
-    });
-
-    testWidgets('it shows the summary as it grows, and Stop keeps what there is', (tester) async {
-      final p = _FakeProvider('a', answer: 'one two three four five')..hold = Completer<void>();
-      final ai = AiService(providers: [p]);
-      await open(tester, ai);
-      await tester.pump();
-      expect(find.text('one'), findsOneWidget); // the first words are on screen already
-      expect(find.byKey(const ValueKey('summary-stop')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('summary-stop')));
-      p.hold!.complete();
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('summary-preview')), findsOneWidget); // done, with the start
-      await tester.tap(find.byKey(const ValueKey('summary-edit')));
-      await tester.pump();
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('summary-text'))).controller!.text, startsWith('one'));
-    });
-
-    testWidgets('a provider that needs a download asks first, then goes on', (tester) async {
-      final p = _FakeProvider('a', state: ProviderState.needsDownload);
-      final ai = AiService(providers: [p]);
-      await open(tester, ai);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('summary-download')), findsOneWidget);
-      expect(p.prompts, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('summary-download')));
-      await tester.pumpAndSettle();
-      expect(p.prepared, 1);
-      expect(find.byKey(const ValueKey('summary-preview')), findsOneWidget);
-    });
-
-    testWidgets('a provider that cannot work here says why', (tester) async {
-      final p = _FakeProvider('a', state: ProviderState.unavailable, reason: 'Needs 4 GB.');
-      await open(tester, AiService(providers: [p]));
-      await tester.pumpAndSettle();
-      expect(find.text('Needs 4 GB.'), findsOneWidget);
-      expect(p.prompts, isEmpty);
-    });
-
-    testWidgets('a failure is shown', (tester) async {
-      final p = _Failing();
-      await open(tester, AiService(providers: [p]));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('network down'), findsOneWidget);
-    });
-  });
 
   testWidgets('settings: the prompt can be changed, saved and reset, the provider shows its state', (tester) async {
     tester.view.physicalSize = const Size(1000, 2400);
@@ -940,9 +805,10 @@ void main() {
     await tester.tap(find.text('Summarise'));
     await tester.pumpAndSettle();
     expect(provider.prompts.single.user, contains('The cat sat on the mat.'));
-    await tester.tap(find.byKey(const ValueKey('summary-add')));
+    await tester.tap(find.byKey(const ValueKey('card-add')));
     await tester.pumpAndSettle();
     expect(field.widget.controller.text, 'The cat sat on the mat.\n\nA cat on a mat.\nSecond paragraph.');
+    await closeEditor(tester);
   });
 
   testWidgets('no summary is offered when the provider cannot work on this device', (tester) async {
@@ -978,13 +844,6 @@ void main() {
 }
 
 class QwenTok {}
-
-class _Failing extends _FakeProvider {
-  _Failing() : super('f');
-  @override
-  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async =>
-      throw StateError('network down');
-}
 
 class _SizedFakeProvider extends _FakeProvider implements ContextSized {
   _SizedFakeProvider(this.contextChars) : super('sized');

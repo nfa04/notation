@@ -12,6 +12,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/selection_actions.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/fake_model.dart';
+import 'support/selection_more.dart';
 import 'close_editor.dart';
 
 class _Reader extends InkRecognizer {
@@ -167,11 +168,16 @@ void main() {
       await open(tester, ink: true);
       await lasso(tester);
       final pill = tester.widget<SelectionPill>(find.byType(SelectionPill));
-      expect(pill.shared.map((e) => e.$1), [SharedAction.ask, SharedAction.explain, SharedAction.makeCards, SharedAction.link, SharedAction.copy, SharedAction.showAsText]);
-      // the old keys of what stays are still there
-      expect(find.byKey(const ValueKey('make-cards-from-selection')), findsOneWidget);
-      expect(find.byKey(const ValueKey('link-from-ink')), findsOneWidget);
+      // the first three helpers by name, then copy, style and delete
+      expect([for (final i in pill.words) i.label], ['Explain', 'Simplify', 'Quiz me']);
+      expect(find.byKey(const ValueKey('selection-copy')), findsOneWidget);
+      expect(find.byKey(const ValueKey('style-selection')), findsOneWidget);
       expect(find.byKey(const ValueKey('delete-selection')), findsOneWidget);
+      // the old keys of what moved under "More" are still there
+      await openSelectionMore(tester);
+      for (final key in ['selection-ask', 'make-cards-from-selection', 'link-from-ink', 'selection-showAsText', 'duplicate-selection']) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+      }
 
       await tester.tap(find.byKey(const ValueKey('selection-ask')));
       await tester.pumpAndSettle();

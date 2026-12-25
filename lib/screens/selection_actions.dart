@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../ai/selection_reading.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../style/paper_tokens.dart';
 
 /// The actions every selection has, whatever it is (handwriting, written text, a text box, a PDF's text, an answer), in this order.
 enum SharedAction {
@@ -67,32 +68,67 @@ class SelectionPill extends StatelessWidget {
   /// Buttons that are not the shared ones (a phone's pill: one button for the sheet and the trash).
   final List<Widget>? bare;
 
-  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []}) : bare = null;
+  /// Actions shown with their words, first (where there is no room for words, as icons with tooltips).
+  final List<SelectionItem> words;
+
+  const SelectionPill({super.key, required this.shared, this.own = const [], this.more = const []})
+      : bare = null,
+        words = const [];
+
+  const SelectionPill.words({super.key, required this.words, this.own = const [], this.more = const []})
+      : shared = const [],
+        bare = null;
 
   const SelectionPill.bare(List<Widget> this.bare, {super.key})
       : shared = const [],
+        words = const [],
         own = const [],
         more = const [];
+
+  /// Whether the words fit beside the other buttons in [width].
+  bool _roomForWords(BuildContext context, double width) {
+    final style = Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13);
+    var needed = 16 + 10 + 40.0 * (own.length + (more.isNotEmpty ? 1 : 0));
+    for (final i in words) {
+      final painter = TextPainter(text: TextSpan(text: i.label, style: style), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
+      needed += painter.width + 18 + 6 + 20;
+      painter.dispose();
+    }
+    return needed <= width;
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      elevation: 3,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))), // (round ends for one row of 40)
       color: scheme.surface,
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          ...?bare,
-          for (final (_, i) in shared)
-            IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
-          if (shared.isNotEmpty && (own.isNotEmpty || more.isNotEmpty))
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: SizedBox(key: const ValueKey('selection-rule'), width: 1, height: 22, child: ColoredBox(color: scheme.outlineVariant))),
-          ...own,
-          if (more.isNotEmpty) SelectionMoreButton(items: more),
-        ],
-      ),
+      shape: RoundedRectangleBorder(borderRadius: const BorderRadius.all(Radius.circular(Paper.radiusPage)), side: BorderSide(color: scheme.outlineVariant)),
+      child: LayoutBuilder(builder: (context, box) {
+        final spelled = words.isNotEmpty && _roomForWords(context, box.maxWidth);
+        return Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ...?bare,
+            for (final i in words)
+              if (spelled)
+                TextButton.icon(
+                  key: i.key,
+                  style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(40, 40), textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13)),
+                  onPressed: i.onPressed,
+                  icon: IconTheme.merge(data: const IconThemeData(size: 18), child: i.icon),
+                  label: Text.verbatim(i.label),
+                )
+              else
+                IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
+            for (final (_, i) in shared)
+              IconButton(key: i.key, icon: i.icon, tooltip: i.label, visualDensity: VisualDensity.compact, onPressed: i.onPressed),
+            if ((shared.isNotEmpty || words.isNotEmpty) && (own.isNotEmpty || more.isNotEmpty))
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: SizedBox(key: const ValueKey('selection-rule'), width: 1, height: 22, child: ColoredBox(color: scheme.outlineVariant))),
+            ...own,
+            if (more.isNotEmpty) SelectionMoreButton(items: more),
+          ],
+        );
+      }),
     );
   }
 }
@@ -140,11 +176,12 @@ Future<void> showSelectionSheet(
   required String moreLabel,
   List<SelectionItem> own = const [],
   List<Widget> extra = const [],
+  List<SelectionItem> helps = const [],
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (sheet) => SelectionSheet(title: title, reading: reading, shared: shared, moreLabel: moreLabel, own: own, extra: extra),
+    builder: (sheet) => SelectionSheet(title: title, reading: reading, shared: shared, moreLabel: moreLabel, own: own, extra: extra, helps: helps),
   );
 }
 
@@ -156,7 +193,10 @@ class SelectionSheet extends StatefulWidget {
   final List<SelectionItem> own;
   final List<Widget> extra;
 
-  const SelectionSheet({super.key, required this.title, required this.reading, required this.shared, required this.moreLabel, this.own = const [], this.extra = const []});
+  /// Helpers that open the card, first.
+  final List<SelectionItem> helps;
+
+  const SelectionSheet({super.key, required this.title, required this.reading, required this.shared, required this.moreLabel, this.own = const [], this.extra = const [], this.helps = const []});
 
   @override
   State<SelectionSheet> createState() => _SelectionSheetState();
@@ -207,6 +247,7 @@ class _SelectionSheetState extends State<SelectionSheet> {
               ]),
             ),
             if (!_own) ...[
+              for (final i in widget.helps) _row(context, i),
               for (final (_, i) in widget.shared) _row(context, i),
               if (widget.own.isNotEmpty || widget.extra.isNotEmpty) ...[
                 Divider(height: 1, thickness: 1, color: scheme.outlineVariant),

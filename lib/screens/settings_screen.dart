@@ -65,6 +65,7 @@ import 'share_storage_settings.dart';
 import 'library_backup_settings.dart';
 import '../export/library_backup.dart' show LibraryBackup;
 import 'openai_providers_settings.dart';
+import 'own_actions_settings.dart';
 import 'shortcut_settings.dart';
 import '../shortcuts/shortcut_service.dart';
 import 'share_people.dart';

@@ -15,6 +15,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'close_editor.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, scribble, until, word;
+import 'support/selection_more.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -265,6 +266,7 @@ void main() {
     testWidgets('the sheet of the manual check can be corrected as well', (tester) async {
       await open(tester, {'a': r'2x + 3 = 11', 'b': r'2x = 8', 'c': r'x = 5'});
       await circleAll(tester);
+      await revealSelectionTool(tester, 'check-selected-maths');
       await tester.tap(find.byKey(const ValueKey('check-selected-maths')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
@@ -292,6 +294,7 @@ void main() {
     testWidgets('circling some maths and pressing the button checks it now', (tester) async {
       await open(tester, {'a': r'2x + 3 = 11', 'b': r'2x = 8', 'c': r'x = 5'});
       await circleAll(tester);
+      await revealSelectionTool(tester, 'check-selected-maths');
       await tester.tap(find.byKey(const ValueKey('check-selected-maths')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
@@ -305,6 +308,7 @@ void main() {
     testWidgets('what the model reads as an environment is shown as text (the formula widget cannot lay it out)', (tester) async {
       await open(tester, {'a': r'\begin{array}{} \end{array}', 'b': r'\begin{aligned} a &= b \\ c \end{aligned}'});
       await circleAll(tester);
+      await revealSelectionTool(tester, 'check-selected-maths');
       await tester.tap(find.byKey(const ValueKey('check-selected-maths')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();

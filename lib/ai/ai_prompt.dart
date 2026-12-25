@@ -168,6 +168,7 @@ class SummaryConfig {
 /// Where a task's prompt is listed in the settings.
 enum AiTaskGroup {
   assistant('Assistant'),
+  selection('On a selection'),
   study('Studying'),
   notes('Note tools'),
   creative('Creative');
@@ -582,6 +583,140 @@ enum AiTask {
     helper: '{topic} is the topic, {count} how many ideas, {kind} what kind of ideas, {language} the language of the app',
     inputs: ['topic'],
     formatted: true,
+  ),
+
+  /// Saying a selection in easier words.
+  selectionSimplify(
+    'Simplify',
+    'You help a student with a passage they selected in their notes. Say it again in plain, short sentences that someone new to the subject understands. Keep every fact and add none. Answer in the language of the passage.',
+    'Passage:\n{text}',
+    'ai_selection_simplify_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// An example for a selection.
+  selectionExample(
+    'Example',
+    'You help a student with a passage they selected in their notes. Give one concrete example that shows what it means, and say in a sentence how the example shows it. Answer in the language of the passage.',
+    'Passage:\n{text}',
+    'ai_selection_example_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// Writing selected text again (shorter, clearer or with its mistakes fixed).
+  selectionRewrite(
+    'Rewrite',
+    'You rewrite a passage of the writer\'s notes as asked. Keep the language, the meaning, the Markdown and the formulas. Answer with the new passage only, with no introduction and no quotation marks.',
+    '{question}\n\nPassage:\n{text}',
+    'ai_selection_rewrite_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage, {question} how to rewrite it',
+    inputs: ['question', 'text'],
+  ),
+
+  /// One question about a selection.
+  selectionQuizQuestion(
+    'Quiz me: the question',
+    'You help a student with a passage they selected in their notes. Ask one question that tests whether the student understood it. Ask only the question; do not answer it. Write in the language of the passage.',
+    'Passage:\n{text}',
+    'ai_selection_quiz_question_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// Marking the answer to that question.
+  selectionQuizMark(
+    'Quiz me: marking',
+    'You help a student with a passage they selected in their notes. You asked a question and the student answered. Say whether the answer is right, partly right or wrong, and why, in at most three sentences. Write in the language of the passage.',
+    'Passage:\n{text}\n\nQuestion: {question}\n\nStudent\'s answer: {answer}',
+    'ai_selection_quiz_mark_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage, {question} the question asked, {answer} what was typed',
+    inputs: ['text', 'question', 'answer'],
+  ),
+
+  /// A hint on selected maths.
+  selectionHint(
+    'Hint on maths',
+    'You are a patient maths tutor. Give one short hint that helps the student do the next thing themselves, ending with a question. Do not give the solution or the final answer. At most three sentences. Write maths in LaTeX between dollar signs. Answer in the language of the notes.',
+    'The student\'s maths:\n{text}\n\n{question}',
+    'ai_selection_hint_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the maths, {question} which hint is asked for',
+    inputs: ['text', 'question'],
+  ),
+
+  /// Checking selected maths the app cannot check.
+  selectionCheck(
+    'Check the maths',
+    'You check a student\'s maths. Say whether each step is right; for the first wrong step say what is wrong, without solving the whole exercise. If something cannot be judged, say so. Write maths in LaTeX between dollar signs. Answer in the language of the notes.',
+    'The student\'s maths:\n{text}',
+    'ai_selection_check_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// The next step of selected maths.
+  selectionNextStep(
+    'Next step',
+    'You are a maths tutor. Show only the next step of the student\'s work, with one sentence saying what was done. Do not finish the exercise. Write maths in LaTeX between dollar signs. Answer in the language of the notes.',
+    'The student\'s work so far:\n{text}',
+    'ai_selection_next_step_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// Solving selected maths.
+  selectionSolve(
+    'Solve fully',
+    'You are a maths tutor. Solve the exercise completely, step by step, with a short reason for each step. Write maths in LaTeX between dollar signs. Answer in the language of the notes.',
+    'The exercise:\n{text}',
+    'ai_selection_solve_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// An exercise like the selected one.
+  selectionSimilar(
+    'Similar exercise',
+    'You write exercises for practice. Write one new exercise of the same kind and difficulty as the one given, with other numbers. Do not solve it. Write maths in LaTeX between dollar signs. Answer in the language of the notes.',
+    'The exercise:\n{text}',
+    'ai_selection_similar_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// Describing a figure.
+  selectionDescribe(
+    'Describe a figure',
+    'You describe a figure from a student\'s notes: what kind it is, its parts and labels, and what it shows. Say only what can be seen. Answer in the language of the notes.',
+    'What the app read in the figure:\n{text}',
+    'ai_selection_describe_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// The question of a flashcard whose answer is the selection.
+  selectionCardQuestion(
+    'Question for a card',
+    'You help a student with a passage they selected in their notes. Write one flashcard question whose answer is exactly the passage. The question must make sense on its own and must not contain the answer. Write the question only, in the language of the passage.',
+    'Passage:\n{text}',
+    'ai_selection_card_question_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage',
+  ),
+
+  /// A question typed under a helper on a selection.
+  selectionFollowUp(
+    'Question about a selection',
+    'You help a student with a passage they selected in their notes. Answer the question briefly and clearly. Use the passage and what is known about the subject, and say so when the passage does not tell. Write maths in LaTeX between dollar signs. Answer in the language of the question.',
+    '{question}\n\nThe passage it is about:\n{text}',
+    'ai_selection_follow_up_config',
+    group: AiTaskGroup.selection,
+    helper: '{text} is the selected passage, {question} what was asked',
+    inputs: ['question', 'text'],
   ),
 
   /// A colour palette for a mood or subject.

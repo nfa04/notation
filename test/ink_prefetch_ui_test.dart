@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'close_editor.dart';
 
 import 'ink_prefetch_test.dart' show FakeReader, word;
+import 'support/selection_more.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -72,6 +73,7 @@ void main() {
 
     await selectWriting(tester);
     expect(find.byKey(const ValueKey('ink-ready-text-true')), findsOneWidget, reason: 'a green dot: it is ready');
+    await revealSelectionTool(tester, 'convert-to-text');
     await tester.tap(find.byKey(const ValueKey('convert-to-text')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -87,6 +89,7 @@ void main() {
     await open(tester, text: text);
     await selectWriting(tester);
     expect(find.byKey(const ValueKey('ink-ready-text-false')), findsOneWidget, reason: 'no dot');
+    await revealSelectionTool(tester, 'convert-to-text');
     await tester.tap(find.byKey(const ValueKey('convert-to-text')));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -106,6 +109,7 @@ void main() {
 
     await selectWriting(tester);
     expect(find.byKey(const ValueKey('ink-ready-math-true')), findsOneWidget);
+    await revealSelectionTool(tester, 'convert-to-math');
     await tester.tap(find.byKey(const ValueKey('convert-to-math')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

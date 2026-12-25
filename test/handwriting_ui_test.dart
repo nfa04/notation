@@ -18,6 +18,7 @@ import 'package:notes/style/app_theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'close_editor.dart';
 import 'support/temp_dir.dart';
+import 'support/selection_more.dart';
 
 HandwritingService fakeService(Directory dir, {bool installed = true, List<List<int>>? tokens}) {
   if (installed) {
@@ -147,8 +148,10 @@ void main() {
     final pageLeft = (1600 - 800) / 2;
     await tester.tapAt(Offset(pageLeft + 230, page.dy + 16 + 300));
     await tester.pumpAndSettle();
+    await revealSelectionTool(tester, 'convert-to-text');
     expect(find.byKey(const ValueKey('convert-to-text')), findsOneWidget);
 
+    await revealSelectionTool(tester, 'convert-to-text');
     await tester.tap(find.byKey(const ValueKey('convert-to-text')));
     // reading happens in real time (rendering the picture, the fake model)
     for (var i = 0; i < 40 && find.byKey(const ValueKey('recognized-text')).evaluate().isEmpty; i++) {
@@ -208,8 +211,10 @@ void main() {
     await tester.tapAt(Offset((1600 - 800) / 2 + 230, page.dy + 16 + 300));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('convert-to-text')), findsNothing); // no text reader in this test
+    await revealSelectionTool(tester, 'convert-to-math');
     expect(find.byKey(const ValueKey('convert-to-math')), findsOneWidget);
 
+    await revealSelectionTool(tester, 'convert-to-math');
     await tester.tap(find.byKey(const ValueKey('convert-to-math')));
     for (var i = 0; i < 40 && find.byKey(const ValueKey('recognized-text')).evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -265,8 +270,10 @@ void main() {
     await tester.tapAt(Offset((1600 - 800) / 2 + 230, page.dy + 16 + 300));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('convert-to-text')), findsNothing); // no text reader in this test
+    await revealSelectionTool(tester, 'convert-to-math');
     expect(find.byKey(const ValueKey('convert-to-math')), findsOneWidget);
 
+    await revealSelectionTool(tester, 'convert-to-math');
     await tester.tap(find.byKey(const ValueKey('convert-to-math')));
     for (var i = 0; i < 40 && find.byKey(const ValueKey('recognized-text')).evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -328,6 +335,7 @@ void main() {
     await tester.tapAt(Offset((1600 - 800) / 2 + 230, page.dy + 16 + 300));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('convert-to-text')), findsNothing); // no text reader in this test
+    await revealSelectionTool(tester, 'convert-to-math');
     expect(find.byKey(const ValueKey('convert-to-math')), findsOneWidget);
 
     // beside the page
@@ -340,6 +348,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tapAt(Offset((1600 - 800) / 2 + 230, page.dy + 16 + 300));
     await tester.pumpAndSettle();
+    await revealSelectionTool(tester, 'convert-to-math');
     expect(find.byKey(const ValueKey('convert-to-math')), findsOneWidget);
     final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
     await pen.down(Offset((1600 - 800) / 2 + 600, page.dy + 16 + 700));

@@ -268,8 +268,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
 
   /// "Summarise" (more than two words) for highlighted text, when an AI provider can work here.
   ///
-  /// [prepare] runs when an item is pressed, while the highlight is still there
-  /// (the dialog takes it away), and returns what puts the answer in the note.
+  /// [prepare] runs when an item is pressed, while the highlight is still there, and returns what puts the answer in the note.
   List<ContextMenuButtonItem> _summarizeItems(
     String? selected,
     VoidCallback hide,
@@ -277,27 +276,20 @@ extension _EditorLookup on _FixedPageNoteEditorState {
     String around = '',
     int start = 0,
     int end = 0,
+    _CardAnchor? anchor,
   }) {
     final ai = widget.ai;
-    if (ai == null || !ai.canSummarize || !hasWords(selected)) return const [];
-    final background = aiContextFor(title: noteTitle, around: around, start: start, end: end, reach: ai.aroundChars);
-    ContextMenuButtonItem item(String label, AiTask? task) => ContextMenuButtonItem(
-          label: label,
-          onPressed: () async {
-            hide();
-            final place = await prepare();
-            if (!mounted) return;
-            final answer = await showDialog<String>(
-              context: context,
-              barrierDismissible: false,
-              builder: (_) => AiSummaryDialog(ai: ai, text: selected!, task: task, context: background),
-            );
-            if (answer != null && mounted) place(answer);
-          },
-        );
+    if (ai == null || !ai.canSummarize || !hasWords(selected) || !worthSummarizing(selected)) return const [];
     // (Explain and Ask about this are the shared actions of every selection, see [_sharedMenuItems])
     return [
-      if (worthSummarizing(selected)) item('Summarise', null),
+      ContextMenuButtonItem(
+        label: 'Summarise',
+        onPressed: () {
+          hide();
+          unawaited(_helpWith(SelectionReading(kind: SelectionKind.documentText, text: selected!, noteId: widget.noteId), SelectionHelp.summarise,
+              prepare: prepare, around: around, start: start, end: end, anchor: anchor));
+        },
+      ),
     ];
   }
 
@@ -331,7 +323,9 @@ extension _EditorLookup on _FixedPageNoteEditorState {
         };
       }
 
-      final summaries = _summarizeItems(picked, state.hide, prepare, around: state.value.text, start: selection.start, end: selection.end);
+      final anchor = _atMenu(state.anchors.primaryAnchor, state.anchors.secondaryAnchor);
+      final _TextPlace? place = controller is RichInlineTextController ? (text: controller, start: selection.start, end: selection.end) : null;
+      final summaries = _summarizeItems(picked, state.hide, prepare, around: state.value.text, start: selection.start, end: selection.end, anchor: anchor);
       // the same for every selection: Ask about this, Explain, Make cards, Link to, Copy
       final shared = _sharedMenuItems(
         SelectionReading(kind: state.scaled ? SelectionKind.textBox : SelectionKind.documentText, text: picked, noteId: widget.noteId),
@@ -340,6 +334,8 @@ extension _EditorLookup on _FixedPageNoteEditorState {
         around: state.value.text,
         start: selection.start,
         end: selection.end,
+        anchor: anchor,
+        replace: place,
       );
       if (picked.trim().isNotEmpty && !isPlainWords(picked) && (canCalculate(picked) || canPlot(picked))) {
         items.insert(
