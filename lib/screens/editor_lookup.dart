@@ -323,7 +323,8 @@ extension _EditorLookup on _FixedPageNoteEditorState {
         };
       }
 
-      final anchor = _atMenu(state.anchors.primaryAnchor, state.anchors.secondaryAnchor);
+      final atMenu = _atMenu(state.anchors.primaryAnchor, state.anchors.secondaryAnchor);
+      final anchor = controller is RichInlineTextController ? _onWords(controller, selection.start, selection.end, atMenu) : atMenu;
       final _TextPlace? place = controller is RichInlineTextController ? (text: controller, start: selection.start, end: selection.end) : null;
       final summaries = _summarizeItems(picked, state.hide, prepare, around: state.value.text, start: selection.start, end: selection.end, anchor: anchor);
       // the same for every selection: Ask about this, Explain, Make cards, Link to, Copy

@@ -478,7 +478,8 @@ class _SelectionCardLayerState extends State<SelectionCardLayer> {
       final area = context.findRenderObject();
       if (area is! RenderBox || !area.attached || !area.hasSize) return;
       final rect = widget.anchor(area);
-      if (rect != null && rect != _last) setState(() => _last = rect);
+      // (scrolled out of sight: the card stays where it was)
+      if (rect != null && rect != _last && (_last == null || rect.overlaps(Offset.zero & area.size))) setState(() => _last = rect);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
