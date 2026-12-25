@@ -283,7 +283,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           taken.add(file);
           _tableDocs[file.path] = doc;
         } catch (e) {
-          throw StateError('${p.basename(source)}: $e');
+          throw StateError('${p.basename(source)}: ${userMessage(e)}');
         }
       }
       if (!mounted) return;
@@ -387,7 +387,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           taken.add(file);
           _tableDocs[file.path] = doc;
         } catch (e) {
-          throw StateError('${p.basename(source)}: $e');
+          throw StateError('${p.basename(source)}: ${userMessage(e)}');
         }
       }
       if (!mounted) return;
