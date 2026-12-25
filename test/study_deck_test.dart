@@ -55,6 +55,31 @@ void main() {
     expect(_total(unitsOfNote(_deck(texts), perPage: 4)), inInclusiveRange(34, 40));
   });
 
+  test('leaving title and reference slides out or not times the parts again without cutting them', () {
+    final sparse = [for (var i = 0; i < 40; i++) i.isEven ? _words(25) : 'x'];
+    final dense = [for (var i = 0; i < 30; i++) i.isEven ? _words(200) : 'x'];
+    for (final texts in [sparse, dense]) {
+      final note = _deck(texts, document: '# Notes\n\n${_words(400)}');
+      final cut = unitsOfNote(note);
+      // (changed by hand, written by hand, and pages beyond the PDF: none of these is timed again)
+      final others = [
+        const StudyUnit(id: 'n#e', noteId: 'n', title: 'Retitled', fromPage: 0, toPage: 9, minutes: 77, edited: true),
+        const StudyUnit(id: 'n#t', noteId: 'n', title: 'Timed', fromPage: 0, toPage: 9, minutes: 66, edited: true, timed: true),
+        const StudyUnit(id: 'manual#1', noteId: '', title: 'Own', minutes: 55),
+        StudyUnit(id: 'n#x', noteId: 'n', title: 'Written on', fromPage: texts.length, toPage: texts.length + 1, minutes: 44, plain: true),
+      ];
+      final units = [...cut, ...others];
+      List<StudyUnit> timed(List<StudyUnit> of, bool skip) => retimedUnits(of, note, perPage: minutesPerPdfPage, skipNonImportant: skip);
+      final all = timed(units, false);
+      expect([for (final u in all) (u.id, u.fromPage, u.toPage, u.title)], [for (final u in units) (u.id, u.fromPage, u.toPage, u.title)]);
+      expect(_total(all), greaterThan(_total(units)));
+      for (var i = 0; i < units.length; i++) {
+        if (units[i].edited || !units[i].hasPages || units[i].toPage! >= texts.length) expect(all[i].minutes, units[i].minutes, reason: units[i].title);
+      }
+      expect([for (final u in timed(all, true)) u.minutes], [for (final u in units) u.minutes]);
+    }
+  });
+
   test('dense pages and textless scans are not decks', () {
     expect(isSlideDeck(List.filled(40, _words(300))), isFalse);
     expect(isSlideDeck(List.filled(40, '')), isFalse);

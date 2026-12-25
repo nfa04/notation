@@ -945,7 +945,11 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (_making) LinearProgressIndicator(value: _madeDone),
+          if (_making)
+            Row(children: [
+              Expanded(child: LinearProgressIndicator(value: _madeDone)),
+              IconButton(key: const ValueKey('study-make-stop-bar'), tooltip: tr('Stop'), icon: const Icon(Symbols.stop_circle), onPressed: () => _makeCancel?.cancel()),
+            ]),
           Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
             if (minutes > 0) Text.verbatim(tr('About {time}', {'time': _hours(minutes)}), key: const ValueKey('study-total')) else const SizedBox(),
             FilledButton.icon(
@@ -1353,11 +1357,9 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Row(children: [
-            Expanded(
-              child: Text.verbatim(_target, key: const ValueKey('study-target-label'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
-            ),
-            const SizedBox(width: 12),
+          // (with large text the button goes on a line of its own)
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
+            Text.verbatim(_target, key: const ValueKey('study-target-label'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
             FilledButton(
               key: const ValueKey('study-approve'),
               onPressed: _working ? null : (canApprove ? _approve : () => Navigator.pop(context, false)),

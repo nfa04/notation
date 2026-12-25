@@ -359,15 +359,16 @@ void main() {
   });
 
   testWidgets('on a phone with large text the setup and the proposal fit, also when opened', (tester) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await open(tester, size: const Size(360, 780));
+    // (tall: the list builds only what is in view; it is the width that is looked at)
+    await open(tester, size: const Size(360, 4000));
     await tester.tap(find.byKey(const ValueKey('new-study-plan')));
     await tester.pump();
     await real(tester, 4);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('study-name')), 'Biology');
     await addNote(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
     await tester.pumpAndSettle();
     await expand(tester, noteId);
     for (final name in ['when', 'routine']) {
@@ -663,6 +664,10 @@ void main() {
     expect(find.text('Dentist'), findsOneWidget, reason: 'the events are shown among the sessions');
     expect(find.byKey(ValueKey('study-session-${later.key}')), findsNothing);
     expect(find.byKey(ValueKey('study-removed-${later.key}')), findsOneWidget, reason: 'the session that clashes is shown as taken away');
+    final week = weekKey(weekOf(later.session.start));
+    await press(tester, find.byKey(ValueKey('study-week-$week')));
+    expect(find.byKey(ValueKey('study-removed-${later.key}')), findsNothing);
+    expect(find.byKey(ValueKey('study-week-changed-$week')), findsOneWidget, reason: 'a folded week says that something changed in it');
     await approve(tester);
     expect(find.byKey(ValueKey('study-attention-${plan.id}')), findsNothing);
     expect(calendar.written.containsKey(later.eventId), isFalse);
