@@ -159,7 +159,7 @@ class BlobColumn {
       return inline == null ? null : Uint8List.fromList(inline as List<int>);
     }
     final bytes = await store?.get(name);
-    if (bytes == null) throw StateError(tr('A stored file is missing ({name}).', {'name': '$name'}));
+    if (bytes == null) throw StateError(tr('A stored file is missing ({name}).', {'name': name}));
     return bytes;
   }
 

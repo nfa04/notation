@@ -1202,6 +1202,7 @@ const frenchTexts = <String, String>{
   'A conversation with the assistant draws on a locked note that is open and was left out': 'Une conversation avec l’assistant s’appuie sur une note verrouillée qui est ouverte et a été omise',
   'A stored file is damaged ({name}).': 'Un fichier enregistré est endommagé ({name}).',
   'A stored file is missing ({name}).': 'Un fichier enregistré manque ({name}).',
+  'There is no room for the writing on this page. Move the text box, or make it wider.': 'Il n’y a pas de place pour l’écriture sur cette page. Déplace la zone de texte ou élargis-la.',
   'There is nothing on that branch yet.': 'Il n\'y a encore rien sur cette branche.',
   'The branch is on top of that one already.': 'La branche est déjà au-dessus de celle-là.',
   'This branch has taken in another one since they parted: merge instead.': 'Cette branche en a intégré une autre depuis leur séparation : fusionnez plutôt.',

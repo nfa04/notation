@@ -1202,6 +1202,7 @@ const spanishTexts = <String, String>{
   'A conversation with the assistant draws on a locked note that is open and was left out': 'Una conversación con el asistente se basa en una nota bloqueada que está abierta y se omitió',
   'A stored file is damaged ({name}).': 'Un archivo guardado está dañado ({name}).',
   'A stored file is missing ({name}).': 'Falta un archivo guardado ({name}).',
+  'There is no room for the writing on this page. Move the text box, or make it wider.': 'No hay sitio para la escritura en esta página. Mueve el cuadro de texto o hazlo más ancho.',
   'There is nothing on that branch yet.': 'Aún no hay nada en esa rama.',
   'The branch is on top of that one already.': 'La rama ya está encima de esa.',
   'This branch has taken in another one since they parted: merge instead.': 'Esta rama ha incorporado otra desde que se separaron: fusiona en su lugar.',

@@ -6242,6 +6242,7 @@ const germanTexts = <String, String>{
   'Write: {words}': 'Schreibe: {words}',
   'Characters': 'Zeichen',
   'Write this again': 'Noch einmal schreiben',
+  'There is no room for the writing on this page. Move the text box, or make it wider.': 'Auf dieser Seite ist kein Platz für die Schrift. Verschiebe das Textfeld oder mach es breiter.',
   'Write in my hand': 'In meiner Handschrift schreiben',
   'Write in my hand: first write your letters on the sheet (Settings, Your handwriting)': 'In meiner Handschrift schreiben: Schreibe zuerst deine Buchstaben auf das Blatt (Einstellungen, Deine Handschrift)',
   'Left out, because you have not written them yet: {characters}': 'Ausgelassen, weil du sie noch nicht geschrieben hast: {characters}',

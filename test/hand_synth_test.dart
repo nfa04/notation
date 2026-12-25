@@ -82,6 +82,15 @@ void main() {
     });
   });
 
+  test('writing goes below its text box, above it at the end of the page, and never off the page', () {
+    const box = Rect.fromLTWH(40, 700, 200, 50);
+    expect(handOrigin(box, 100, pageHeight: 1000), const Offset(40, 758));
+    expect(handOrigin(box, 242, pageHeight: 1000), const Offset(40, 758), reason: 'it just fits');
+    expect(handOrigin(box, 300, pageHeight: 1000), const Offset(40, 392));
+    expect(handOrigin(box, 900, pageHeight: 1000), isNull);
+    expect(handOrigin(box, 900), const Offset(40, 758), reason: 'a page without an end has room');
+  });
+
   group('laying text out', () {
     test('the same seed gives the same strokes, another seed another', () {
       final p = sheet();
