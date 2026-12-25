@@ -92,8 +92,10 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 
   static const _agentModeSetting = 'assistant_agent_mode';
 
-  bool _pageHasVisuals(int i) {
-    if (!_isBlank && !_nativePages.contains(i)) return true;
+  bool _pageHasVisuals(int i) => !_isBlank && !_nativePages.contains(i) || _pageHasAdditions(i);
+
+  /// Whether something was put on page [i] (the page of a PDF itself does not count).
+  bool _pageHasAdditions(int i) {
     if ((_imagesPerPage[i] ?? const []).isNotEmpty) return true;
     if ((_strokesPerPage[i] ?? const []).isNotEmpty) return true;
     if (_isDocumentPage(i) && documentImageTargets(_documentController.text).isNotEmpty) return true;

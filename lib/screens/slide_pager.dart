@@ -447,7 +447,10 @@ class SlideGrid extends StatefulWidget {
   final int? current;
   final ValueChanged<int> onTap;
 
-  const SlideGrid({super.key, required this.slides, required this.onTap, this.current});
+  /// What scrolls above the thumbnails.
+  final Widget? header;
+
+  const SlideGrid({super.key, required this.slides, required this.onTap, this.current, this.header});
 
   @override
   State<SlideGrid> createState() => _SlideGridState();
@@ -470,13 +473,20 @@ class _SlideGridState extends State<SlideGrid> {
           final row = (box.maxWidth - 2 * Paper.gapS) / columns / _ratio;
           // (opens at the row of the slide in view)
           _scroll ??= ScrollController(initialScrollOffset: ((widget.current ?? 0) ~/ columns) * row);
-          return GridView.builder(
+          return CustomScrollView(
             key: const ValueKey('slide-grid-view'),
             controller: _scroll,
-            padding: const EdgeInsets.all(Paper.gapS),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, childAspectRatio: _ratio),
-            itemCount: widget.slides.length,
-            itemBuilder: (context, i) => _Thumb(key: ValueKey('slide-cell-$i'), slide: widget.slides[i], number: i + 1, selected: i == widget.current, onTap: () => widget.onTap(i)),
+            slivers: [
+              if (widget.header != null) SliverToBoxAdapter(child: widget.header),
+              SliverPadding(
+                padding: const EdgeInsets.all(Paper.gapS),
+                sliver: SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, childAspectRatio: _ratio),
+                  itemCount: widget.slides.length,
+                  itemBuilder: (context, i) => _Thumb(key: ValueKey('slide-cell-$i'), slide: widget.slides[i], number: i + 1, selected: i == widget.current, onTap: () => widget.onTap(i)),
+                ),
+              ),
+            ],
           );
         },
       );

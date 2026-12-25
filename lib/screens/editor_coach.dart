@@ -7,8 +7,9 @@ extension _EditorCoach on _FixedPageNoteEditorState {
 
   bool get _canCoach => !_infinite && _on(Feature.coach);
 
-  /// Opens the coach (the pages [range] only, when a study session asks for them; [back] then leads back to it).
-  Future<void> _openCoach({(int, int)? range, String? focusTopic, void Function(BuildContext context)? back}) async {
+  /// Opens the coach (the pages [range] only, when a study session asks for them; [back] then leads back to it). [autoSkip] overrides the
+  /// kept setting (a study plan says whether title and reference slides are skipped).
+  Future<void> _openCoach({(int, int)? range, String? focusTopic, bool? autoSkip, void Function(BuildContext context, bool finished)? back}) async {
     await ready;
     if (!mounted || !_on(Feature.coach)) return;
     if (_infinite) {
@@ -17,7 +18,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     }
     _endCoach();
     final locked = await widget.repository.locks.lockModeOf(widget.noteId) != 0;
-    final autoSkip = (await widget.repository.settings.get('coach_auto_skip')) != 'false';
+    final skip = autoSkip ?? (await widget.repository.settings.get('coach_auto_skip')) != 'false';
     final depthName = await widget.repository.settings.get('coach_depth');
     final depth = CoachDepth.values.where((d) => d.name == depthName).firstOrNull ?? CoachDepth.standard;
     final topics = await _coachTopics();
@@ -29,10 +30,11 @@ extension _EditorCoach on _FixedPageNoteEditorState {
         model: _coachModel,
         images: _coachImages,
         hasVisuals: (p) async => _pageHasVisuals(p),
+        hasAdditions: (p) async => _pageHasAdditions(p),
       ),
       store,
       range: range,
-      autoSkip: autoSkip,
+      autoSkip: skip,
       focusTopic: focusTopic,
       depth: depth,
       topics: topics,
@@ -56,6 +58,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
       _endPictureEdit(null);
       _coach = coach;
       _coachBack = back;
+      _coachSkipGiven = autoSkip != null;
       _panels.show(SidePanel.coach);
     });
     await coach.load();
@@ -145,15 +148,16 @@ extension _EditorCoach on _FixedPageNoteEditorState {
 
   Future<List<AiImage>> _coachImages(int page) async => (widget.ai?.canSeeImages ?? false) && _pageHasVisuals(page) ? _pageImagesForAi(page) : const [];
 
-  /// Turns to [page] (when the coach came to it) and lights the lines its lesson quotes.
+  /// Turns to [page] (when the coach came to it) and lights the lines its lesson quotes, on every page taught with it.
   Future<void> _showCoachPage(int page) async {
     final coach = _coach;
     if (coach == null || page >= _pageCount) return;
     if (_coachLit?.page != page) _jumpToPage(page);
+    final pages = coach.groupOf(page);
     final quotes = coach.lessonOf(page)?.quotes ?? const <String>[];
     final ink = quotes.isEmpty ? const <InkText>[] : await widget.repository.text.inkTexts(widget.noteId);
-    if (!mounted || _coach != coach || coach.page != page) return;
-    setState(() => _coachLit = (page: page, quotes: quotes, ink: [for (final q in quotes) ?citedInk(ink, page, q)?.bounds]));
+    if (!mounted || _coach != coach || coach.viewed != page) return;
+    setState(() => _coachLit = (page: page, quotes: quotes, ink: {for (final p in pages) p: [for (final q in quotes) ?citedInk(ink, p, q)?.bounds]}));
   }
 
   Widget _coachGlow(List<Rect> rects) {
@@ -166,7 +170,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
   /// The lit lines that are words of the PDF.
   Widget _coachPdfOverlay(int pageIndex, PdfPageWords words) {
     final lit = _coachLit;
-    if (lit == null || lit.page != pageIndex) return const SizedBox.shrink();
+    if (lit == null || !lit.ink.containsKey(pageIndex)) return const SizedBox.shrink();
     final k = basePageWidth / words.pageWidth;
     final rects = [for (final q in lit.quotes) for (final r in quoteRects(words, q)) Rect.fromLTRB(r.left * k, r.top * k, r.right * k, r.bottom * k)];
     return rects.isEmpty ? const SizedBox.shrink() : Stack(children: [_coachGlow(rects)]);
@@ -174,32 +178,45 @@ extension _EditorCoach on _FixedPageNoteEditorState {
 
   /// The lit lines that are handwriting.
   Widget _coachInkOverlay(int pageIndex) {
-    final lit = _coachLit;
-    return lit == null || lit.page != pageIndex || lit.ink.isEmpty ? const SizedBox.shrink() : _coachGlow(lit.ink);
+    final rects = _coachLit?.ink[pageIndex];
+    return rects == null || rects.isEmpty ? const SizedBox.shrink() : _coachGlow(rects);
   }
 
-  /// Writes the lit lines of [page] into the note as highlights, as one step to take back. False: none of them was found on it.
+  /// Writes the lit lines of [page] (and of the pages taught with it) into the note as highlights, as one step to take back. False: none
+  /// of them was found.
   Future<bool> _keepCoachHighlights(int page) async {
     final lit = _coachLit;
-    if (lit == null || lit.page != page || _isDocumentPage(page)) return false;
-    final rects = [...lit.ink];
-    if (_pdfDocument != null && !_nativePages.contains(page) && !_isBlank) {
-      try {
-        final words = await _pageWords(page, urgent: true);
-        final k = basePageWidth / words.pageWidth;
-        rects.addAll([for (final q in lit.quotes) for (final r in quoteRects(words, q)) Rect.fromLTRB(r.left * k, r.top * k, r.right * k, r.bottom * k)]);
-      } catch (e) {
-        debugPrint('the words of page $page could not be read for the coach: $e');
+    if (lit == null || !lit.ink.containsKey(page)) return false;
+    final found = <int, List<Rect>>{};
+    for (final p in lit.ink.keys) {
+      if (p >= _pageCount || _isDocumentPage(p)) continue;
+      final rects = [...lit.ink[p]!];
+      if (_pdfDocument != null && !_nativePages.contains(p) && !_isBlank) {
+        try {
+          final words = await _pageWords(p, urgent: true);
+          final k = basePageWidth / words.pageWidth;
+          rects.addAll([for (final q in lit.quotes) for (final r in quoteRects(words, q)) Rect.fromLTRB(r.left * k, r.top * k, r.right * k, r.bottom * k)]);
+        } catch (e) {
+          debugPrint('the words of page $p could not be read for the coach: $e');
+        }
       }
+      if (rects.isNotEmpty) found[p] = rects;
     }
-    if (!mounted || rects.isEmpty) return false;
-    final made = [
-      for (final r in rects)
-        if (!(_highlightsPerPage[page] ?? const <PdfHighlight>[]).any((h) => h.rect == r)) PdfHighlight(rect: r, color: _highlightColor, author: _authorship.current),
-    ];
+    if (!mounted || found.isEmpty) return false;
+    final made = {
+      for (final MapEntry(key: p, value: rects) in found.entries)
+        p: [
+          for (final r in rects)
+            if (!(_highlightsPerPage[p] ?? const <PdfHighlight>[]).any((h) => h.rect == r)) PdfHighlight(rect: r, color: _highlightColor, author: _authorship.current),
+        ],
+    }..removeWhere((_, list) => list.isEmpty);
     if (made.isEmpty) return true;
     _flushMeta();
-    setState(() => _highlightsPerPage.putIfAbsent(page, () => []).addAll(made));
+    setState(() {
+      for (final MapEntry(key: p, value: list) in made.entries) {
+        _highlightsPerPage.putIfAbsent(p, () => []).addAll(list);
+      }
+    });
     _recordMeta();
     _scheduleSave();
     return true;
@@ -210,7 +227,7 @@ extension _EditorCoach on _FixedPageNoteEditorState {
     final chat = _assistant, coach = _coach;
     if (chat == null || coach == null || _coachModel() == null) return null;
     return (question, page) async {
-      final text = coach.textOf(page);
+      final text = coach.groupText(page);
       await chat.ask(question,
           plain: true,
           quote: text.trim().isEmpty ? null : SelectionReading(kind: SelectionKind.pdfText, text: text.length > 1500 ? text.substring(0, 1500) : text, noteId: widget.noteId, page: page));
@@ -315,9 +332,10 @@ extension _EditorCoach on _FixedPageNoteEditorState {
         answerSoFar: _coachAnswerSoFar,
         onReadAloud: widget.readAloud == null ? null : (t) => unawaited(_coachReadAloud(t)),
         onQuiz: _coachBack == null ? _coachQuiz : null,
-        onBackToSession: _coachBack == null ? null : () => _coachBack!(context),
+        onBackToSession: _coachBack == null ? null : () => _coachBack!(context, _coach?.reachedEnd ?? false),
         onMakeCard: widget.cards == null ? null : _makeCoachCard,
-        onAutoSkipChanged: (v) => unawaited(widget.repository.settings.set('coach_auto_skip', v ? 'true' : 'false')),
+        // (a plan's choice is for its walk only: it is not kept as the person's)
+        onAutoSkipChanged: _coachSkipGiven ? null : (v) => unawaited(widget.repository.settings.set('coach_auto_skip', v ? 'true' : 'false')),
         onDepthChanged: (d) => unawaited(widget.repository.settings.set('coach_depth', d.name)),
         reader: padReaderOf(context),
         settings: widget.repository.settings,

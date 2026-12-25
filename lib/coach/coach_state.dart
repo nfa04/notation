@@ -26,9 +26,13 @@ class CoachPageState {
 
   /// What was said in other words or by example, after the explanation.
   final List<String> more;
-  CoachPageState({this.lesson, List<CoachQuestion>? questions, this.picked, this.visited = false, List<String>? more})
+
+  /// The pages of the note this was in front for (a group of sparse slides has several; pages that read the same share a row).
+  final Set<int> on;
+  CoachPageState({this.lesson, List<CoachQuestion>? questions, this.picked, this.visited = false, List<String>? more, Set<int>? on})
       : questions = questions ?? [],
-        more = more ?? [];
+        more = more ?? [],
+        on = on ?? {};
 
   /// Whether the check was answered wrongly.
   bool get missed => picked != null && lesson?.check != null && picked != lesson!.check!.answer;
@@ -39,6 +43,7 @@ class CoachPageState {
         'p': ?picked,
         if (visited) 'v': true,
         if (more.isNotEmpty) 'm': more,
+        if (on.isNotEmpty) 'g': on.toList()..sort(),
       };
 
   static CoachPageState fromJson(Map<String, Object?> j) => CoachPageState(
@@ -51,7 +56,16 @@ class CoachPageState {
         picked: j['p'] is int ? j['p'] as int : null,
         visited: j['v'] == true,
         more: [if (j['m'] case final List list) for (final m in list) '$m'],
+        on: {if (j['g'] case final List list) for (final p in list) if (p is int) p},
       );
+}
+
+/// The pages a row of [key] was in front for: those kept in it, else (a page that goes by its number) that number; none when it goes by
+/// its text and was made before the pages were kept.
+Set<int> _pagesOf(String key, CoachPageState state) {
+  if (state.on.isNotEmpty) return state.on;
+  final number = RegExp(r'^p(\d+)(?::|$)').firstMatch(key)?[1];
+  return number == null ? const {} : {int.parse(number)};
 }
 
 /// What a page goes by: its text, or (a page with next to none) its number.
@@ -163,7 +177,8 @@ class CoachStore {
       final items = await repo.list(g);
       int? lastPage;
       String? focusTopic;
-      var visitedCount = 0;
+      final visitedPages = <int>{};
+      var unplaced = 0; // (rows that do not say which pages they are)
       var missedCount = 0;
       var updatedAt = 0;
       for (final item in items) {
@@ -174,10 +189,14 @@ class CoachStore {
           focusTopic = f is String && f.trim().isNotEmpty ? f.trim() : null;
         } else if (item.kind == 'page') {
           final state = CoachPageState.fromJson(item.data);
-          if (state.visited) visitedCount++;
+          if (state.visited) {
+            final pages = _pagesOf(item.id.substring(g.length + 1), state);
+            pages.isEmpty ? unplaced++ : visitedPages.addAll(pages);
+          }
           if (state.missed) missedCount++;
         }
       }
+      final visitedCount = visitedPages.length + unplaced;
       if (visitedCount == 0 && lastPage == null) continue;
       out.add(CoachNoteProgress(
         noteId: noteId,
@@ -204,6 +223,17 @@ class CoachStore {
       if (state.missed) missed++;
     }
     return (visited: visited, missed: missed, pages: pages);
+  }
+
+  /// The pages of the note that were in front, as far as the rows say (what was made before they were kept goes by the text only).
+  static Future<Set<int>> visitedPages(LearningRepository repo, String noteId) async {
+    final group = LearningRepository.coachGroup(noteId);
+    final out = <int>{};
+    for (final item in await repo.list(group, kind: 'page')) {
+      final state = CoachPageState.fromJson(item.data);
+      if (state.visited) out.addAll(_pagesOf(item.id.substring(group.length + 1), state));
+    }
+    return out;
   }
 
   Future<void> save(String key) async {

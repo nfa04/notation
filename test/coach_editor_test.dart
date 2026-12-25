@@ -283,7 +283,7 @@ void main() {
       CoachSource(
         pages: () async => [
           'Lecture 1\nIntroduction',
-          'Gradient descent minimizes the loss function step by step using derivatives of the objective.',
+          'Gradient descent minimizes the loss function step by step using derivatives of the objective. It starts somewhere, looks at the slope where it stands, moves a little against it, and repeats this until the slope is nearly flat or the steps run out.',
         ],
         model: () => (prompt, {cancel}) async {
           prompts.add(prompt.system);
@@ -360,5 +360,71 @@ void main() {
     expect(madeCards.last.$1, 1);
     expect(madeCards.last.$2, 'Where?');
     expect(madeCards.last.$3, 'On the mat\nIt says so.');
+  });
+
+  testWidgets('the way back to the session says whether the walk got to its end', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late NoteRepository repo;
+    late String id;
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      repo = NoteRepository(db);
+      await repo.settings.set('index_handwriting', '0');
+      await db.delete('learning_items');
+      id = await repo.createNote();
+      final note = (await repo.loadNote(id))!;
+      note.strokes[0] = [DrawingStroke(color: const Color(0xFF000000), width: 3, points: [for (var i = 0; i <= 20; i++) Offset(150 + i * 15.0, 300 + (i.isEven ? 0 : 20))])];
+      await repo.saveNote(note);
+      await repo.text.saveInkText(id, [const InkText(key: 'k', page: 0, text: 'the cat sat on the mat and then it slept', bounds: _area)], {'k'});
+    });
+    final told = <bool>[];
+    final nav = NavigationRequests();
+    addTearDown(nav.dispose);
+    nav.requestCoach(id, autoSkip: false, back: (context, finished) => told.add(finished));
+    await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(noteId: id, repository: repo, navigation: nav, ai: AiService(providers: [FakeModel(_reply)]))));
+    await settleEditor(tester);
+    await letRead(tester, 1500);
+
+    await tester.tap(find.byKey(const ValueKey('coach-header-back')));
+    await tester.tap(find.byKey(const ValueKey('coach-next')));
+    await letRead(tester, 300);
+    await tester.tap(find.byKey(const ValueKey('coach-session')));
+    expect(told, [false, true]);
+    await closeEditor(tester);
+  });
+
+  testWidgets('sparse slides have one lesson and a chip for each, also on a narrow screen with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final shown = <int>[];
+    final coach = CoachController(
+      CoachSource(pages: () async => ['Cells have a membrane around them', 'Cells have a nucleus inside them', 'Cells make their own proteins too'], model: () => (prompt, {cancel}) async => _reply),
+      CoachStore.memory('n1'),
+    );
+    addTearDown(coach.dispose);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)), child: child!),
+      home: Scaffold(body: CoachPanel(coach: coach, onClose: () {}, onShowPage: shown.add, ask: () => null)),
+    ));
+    await coach.load();
+    await tester.pumpAndSettle();
+    expect(find.text('Slides 1-3'), findsOneWidget);
+    expect(find.text('Finish'), findsOneWidget);
+    expect(shown.last, 0);
+    for (var p = 0; p < 3; p++) {
+      expect(find.byKey(ValueKey('coach-page-$p')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('coach-page-2')));
+    await tester.pumpAndSettle();
+    expect(shown.last, 2);
+    expect(coach.page, 0);
+    await tester.tap(find.byKey(const ValueKey('coach-next')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('coach-recap-0')), findsOneWidget);
+    expect(find.text('1-3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
