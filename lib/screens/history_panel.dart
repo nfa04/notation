@@ -106,6 +106,9 @@ class _NameDialogState extends State<_NameDialog> {
       );
 }
 
+/// Whether [width] is too narrow, for the size of the text, for a label and what it belongs to in one line.
+bool _tight(BuildContext context, double width) => width / MediaQuery.textScalerOf(context).scale(1) < 360;
+
 /// The history of a note, for the side of the editor (or a page of its own on a narrow screen): two tabs, the
 /// versions the app made and the ones the person saved. Choosing one shows it in the panel, compared with the note
 /// now or the version before, with Restore. [current] gives the note as it is now (saved first); [restore] restores
@@ -520,7 +523,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         // the head: what is shown, and what can be done with it
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
-          child: Row(children: [
+          child: LayoutBuilder(builder: (context, room) => Row(children: [
             if (shown != null)
               IconButton(key: const ValueKey('history-back'), tooltip: tr('Back to the list'), icon: const Icon(Symbols.arrow_back), onPressed: () => setState(() => _shown = null))
             else
@@ -534,14 +537,17 @@ class _HistoryPanelState extends State<HistoryPanel> {
                     ]),
             ),
             if (shown != null)
-              FilledButton.icon(
-                key: const ValueKey('preview-restore'),
-                onPressed: _busy ? null : () => _restore(shown),
-                icon: const Icon(Symbols.restore, size: 18),
-                label: const Text('Restore'),
-              ),
+              if (_tight(context, room.maxWidth))
+                IconButton.filled(key: const ValueKey('preview-restore'), tooltip: tr('Restore'), icon: const Icon(Symbols.restore), onPressed: _busy ? null : () => _restore(shown))
+              else
+                FilledButton.icon(
+                  key: const ValueKey('preview-restore'),
+                  onPressed: _busy ? null : () => _restore(shown),
+                  icon: const Icon(Symbols.restore, size: 18),
+                  label: const Text('Restore'),
+                ),
             IconButton(key: const ValueKey('history-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: widget.onClose),
-          ]),
+          ])),
         ),
         if (_busy) const LinearProgressIndicator() else const Divider(height: 1),
         Expanded(
@@ -978,7 +984,7 @@ class _VersionViewState extends State<_VersionView> {
     Widget chip(Color color, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 14, height: 4, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 6),
-          Text.verbatim(text, style: const TextStyle(fontSize: 12)),
+          Flexible(child: Text.verbatim(text, style: const TextStyle(fontSize: 12))),
         ]);
     return Padding(
       key: const ValueKey('author-legend'),
@@ -1001,14 +1007,15 @@ class _VersionViewState extends State<_VersionView> {
         ]);
     final toNow = widget.compare == CompareWith.now;
     final two = widget.compare == CompareWith.other;
+    final compareWith = Text('Compare with', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant));
     return Material(
       color: scheme.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: LayoutBuilder(builder: (context, room) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_tight(context, room.maxWidth)) compareWith,
           Row(children: [
-            Text('Compare with', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-            const SizedBox(width: 8),
+            if (!_tight(context, room.maxWidth)) ...[compareWith, const SizedBox(width: 8)],
             Flexible(
               child: DropdownButton<CompareWith>(
                 key: const ValueKey('preview-compare'),
@@ -1087,7 +1094,7 @@ class _VersionViewState extends State<_VersionView> {
           ],
           if (widget.compare == CompareWith.authors && _file != null) _authorLegend(context, NoteAuthors.of(_file!.note)),
           if (widget.compare == CompareWith.blame) _blameLegend(context),
-        ]),
+        ])),
       ),
     );
   }

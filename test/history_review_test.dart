@@ -8,6 +8,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/history/note_history.dart';
 import 'package:notation_content/models/image_item.dart';
 import 'package:notes/history/version_diff.dart';
+import 'package:notes/l10n/language.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/history_panel.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -287,5 +288,62 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('history-graph')));
     await until(find.byKey(const ValueKey('stash-first try')));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a version and its comparison fit a small phone, in German and with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final before = AppLanguage.instance;
+    addTearDown(() => AppLanguage.instance = before);
+    AppLanguage.instance = AppLanguage.inMemory('de');
+    late Directory dir;
+    late Database db;
+    late NoteRepository repo;
+    late NoteHistory history;
+    late NoteVersion first;
+    late String id;
+    await tester.runAsync(() async {
+      dir = await Directory.systemTemp.createTemp('narrow_');
+      Directory('${dir.path}/support').createSync();
+      db = await AppDatabase.open(path: '${dir.path}/n.db');
+      repo = NoteRepository(db);
+      history = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/support'));
+      id = await repo.createNote(title: 'Plan');
+      await repo.saveNote((await repo.loadNote(id))!..strokes = {0: [line('s1', 100)]});
+      first = (await history.snapshot(id))!;
+      await repo.saveNote((await repo.loadNote(id))!..strokes[0]!.add(line('s2', 300)));
+    });
+    addTearDown(() => tester.runAsync(() async {
+          history.dispose();
+          await db.close();
+          await deleteTree(dir);
+        }));
+    Future<void> until(Finder finder) async {
+      for (var i = 0; i < 80 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(finder, findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: HistoryPanel(history: history, noteId: id, current: () async => (await repo.loadNote(id))!, restore: (_) async {}, onClose: () {})),
+    ));
+    await until(find.byKey(ValueKey('version-${first.id}')));
+    expect(tester.takeException(), isNull, reason: 'the list');
+    await tester.tap(find.byKey(ValueKey('version-${first.id}')));
+    await until(find.byKey(const ValueKey('preview-compare')));
+    expect(tester.takeException(), isNull, reason: 'the version');
+    expect(find.byTooltip('Wiederherstellen'), findsOneWidget, reason: 'the button says what it does without its label');
+    await tester.tap(find.byKey(const ValueKey('preview-compare')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text(tr('The note now')).last);
+    await until(find.byKey(const ValueKey('compare-side')));
+    expect(tester.takeException(), isNull, reason: 'the comparison');
   });
 }
