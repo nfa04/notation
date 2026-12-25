@@ -1872,6 +1872,8 @@ const frenchTexts = <String, String>{
   'With {n} filters': 'Avec {n} filtres',
   'Regular expression': 'Expression régulière',
   'No matches.': 'Aucune correspondance.',
+  '1 match in 1 note': '1 correspondance dans 1 note',
+  '{n} matches in 1 note': '{n} correspondances dans 1 note',
   '{n} matches in {notes} notes': '{n} correspondances dans {notes} notes',
   ' (the first ones are shown)': ' (les premières sont affichées)',
   '{n} more in this note': '{n} de plus dans cette note',

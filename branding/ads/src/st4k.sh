@@ -1,0 +1,1 @@
+cd /content; mkdir -p st; for a in "key 3840 2160" "p_macro 2160 3840" "p_dark 3840 2160"; do set -- $a; blender/blender -b -P scene3d.py -- $1 /content/st/$1 $2 $3 ${SPP:-220} 1 1 1 > st/$1.log 2>&1; echo "$1 done $(date +%T)"; done; echo ST_DONE

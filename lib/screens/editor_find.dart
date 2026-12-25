@@ -483,7 +483,8 @@ extension _EditorFind on _FixedPageNoteEditorState {
         ),
       );
 
-  /// The bar at the top of the note: the words, the switches, where the match is, and the arrows between matches.
+  /// The bar at the top of the note: the words, the switches, where the match is, and the arrows between matches. Where one row has no
+  /// room for all of it (a phone, a tablet held upright), the switches and the arrows get a row of their own.
   Widget _findBar() {
     final q = _findQuery;
     final problem = q.problem;
@@ -491,97 +492,115 @@ extension _EditorFind on _FixedPageNoteEditorState {
         ? ''
         : (_findNote ?? (problem != null ? tr('Not a valid expression') : (_found.isEmpty ? tr('No matches') : '${_foundAt + 1} / ${_found.length}')));
     final canReplace = _found.any(_replaceable);
+    KeyEventResult escape(FocusNode _, KeyEvent e) {
+      if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+        _closeFind();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    final toggleReplace = IconButton(
+      key: const ValueKey('find-toggle-replace'),
+      tooltip: tr('Replace'),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+      iconSize: 18,
+      icon: Icon(_replaceOpen ? Symbols.expand_more : Symbols.chevron_right),
+      onPressed: () {
+        setState(() => _replaceOpen = !_replaceOpen);
+        (_replaceOpen ? _replaceFocus : _findFocus).requestFocus();
+      },
+    );
+    final field = Focus(
+      onKeyEvent: escape,
+      child: TextField(
+        key: const ValueKey('find-field'),
+        controller: _findField,
+        focusNode: _findFocus,
+        autofocus: true,
+        decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: tr('Find in this note'), errorText: problem == null ? null : ' '),
+        onChanged: (_) => _findChanged(),
+        onSubmitted: (_) {
+          _findStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1);
+          _findFocus.requestFocus();
+        },
+      ),
+    );
+    final switches = <Widget>[
+      _toggleChip('find-case', 'Aa', 'Match the case', q.caseSensitive, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: v, wholeWord: q.wholeWord)),
+      const SizedBox(width: 4),
+      _toggleChip('find-word', 'ab', 'Whole words only', q.wholeWord, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: q.caseSensitive, wholeWord: v)),
+      const SizedBox(width: 4),
+      _toggleChip('find-regex', '.*', 'Regular expression', q.regex, (v) => SearchQuery(q.text, regex: v, caseSensitive: q.caseSensitive, wholeWord: q.wholeWord)),
+    ];
+    final count = Text.verbatim(label, key: const ValueKey('find-count'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12));
+    final arrows = <Widget>[
+      IconButton(key: const ValueKey('find-prev'), tooltip: tr('Previous match'), icon: const Icon(Symbols.keyboard_arrow_up), onPressed: _found.isEmpty ? null : () => _findStep(-1)),
+      IconButton(key: const ValueKey('find-next'), tooltip: tr('Next match'), icon: const Icon(Symbols.keyboard_arrow_down), onPressed: _found.isEmpty ? null : () => _findStep(1)),
+    ];
+    final close = IconButton(key: const ValueKey('find-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: _closeFind);
+    final replaceField = Focus(
+      onKeyEvent: escape,
+      child: TextField(
+        key: const ValueKey('replace-field'),
+        controller: _replaceField,
+        focusNode: _replaceFocus,
+        decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: tr('Replace with')),
+        onSubmitted: (_) {
+          if (canReplace) _replaceOne();
+          _replaceFocus.requestFocus();
+        },
+      ),
+    );
+    final replaceButtons = <Widget>[
+      TextButton(key: const ValueKey('replace-one'), onPressed: canReplace ? _replaceOne : null, child: Text(tr('Replace'))),
+      TextButton(key: const ValueKey('replace-all'), onPressed: canReplace ? _replaceAll : null, child: Text(tr('Replace all'))),
+    ];
+
     return Material(
       elevation: toolBarElevation(context, 2),
       shape: flatBars(context) ? Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            IconButton(
-              key: const ValueKey('find-toggle-replace'),
-              tooltip: tr('Replace'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-              iconSize: 18,
-              icon: Icon(_replaceOpen ? Symbols.expand_more : Symbols.chevron_right),
-              onPressed: () {
-                setState(() => _replaceOpen = !_replaceOpen);
-                (_replaceOpen ? _replaceFocus : _findFocus).requestFocus();
-              },
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 260,
-              child: Focus(
-                onKeyEvent: (_, e) {
-                  if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
-                    _closeFind();
-                    return KeyEventResult.handled;
-                  }
-                  return KeyEventResult.ignored;
-                },
-                child: TextField(
-                  key: const ValueKey('find-field'),
-                  controller: _findField,
-                  focusNode: _findFocus,
-                  autofocus: true,
-                  decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: tr('Find in this note'), errorText: problem == null ? null : ' '),
-                  onChanged: (_) => _findChanged(),
-                  onSubmitted: (_) {
-                    _findStep(HardwareKeyboard.instance.isShiftPressed ? -1 : 1);
-                    _findFocus.requestFocus();
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _toggleChip('find-case', 'Aa', 'Match the case', q.caseSensitive, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: v, wholeWord: q.wholeWord)),
-            const SizedBox(width: 4),
-            _toggleChip('find-word', 'ab', 'Whole words only', q.wholeWord, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: q.caseSensitive, wholeWord: v)),
-            const SizedBox(width: 4),
-            _toggleChip('find-regex', '.*', 'Regular expression', q.regex, (v) => SearchQuery(q.text, regex: v, caseSensitive: q.caseSensitive, wholeWord: q.wholeWord)),
-            const SizedBox(width: 12),
-            Text.verbatim(label, key: const ValueKey('find-count'), style: const TextStyle(fontSize: 12)),
-            IconButton(key: const ValueKey('find-prev'), tooltip: tr('Previous match'), icon: const Icon(Symbols.keyboard_arrow_up), onPressed: _found.isEmpty ? null : () => _findStep(-1)),
-            IconButton(key: const ValueKey('find-next'), tooltip: tr('Next match'), icon: const Icon(Symbols.keyboard_arrow_down), onPressed: _found.isEmpty ? null : () => _findStep(1)),
-            const Spacer(),
-            IconButton(key: const ValueKey('find-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: _closeFind),
-          ]),
-          if (_replaceOpen)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(children: [
-                const SizedBox(width: 34),
-                SizedBox(
-                  width: 260,
-                  child: Focus(
-                    onKeyEvent: (_, e) {
-                      if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
-                        _closeFind();
-                        return KeyEventResult.handled;
-                      }
-                      return KeyEventResult.ignored;
-                    },
-                    child: TextField(
-                      key: const ValueKey('replace-field'),
-                      controller: _replaceField,
-                      focusNode: _replaceFocus,
-                      decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: tr('Replace with')),
-                      onSubmitted: (_) {
-                        if (canReplace) _replaceOne();
-                        _replaceFocus.requestFocus();
-                      },
-                    ),
-                  ),
-                ),
+        child: LayoutBuilder(builder: (context, room) {
+          // (what one row takes with a label of a few words; larger text needs more)
+          if (room.maxWidth < 720 * MediaQuery.textScalerOf(context).scale(14) / 14) {
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [toggleReplace, const SizedBox(width: 8), Expanded(child: field), close]),
+              const SizedBox(height: 4),
+              Row(children: [
+                ...switches,
                 const SizedBox(width: 8),
-                TextButton(key: const ValueKey('replace-one'), onPressed: canReplace ? _replaceOne : null, child: Text(tr('Replace'))),
-                TextButton(key: const ValueKey('replace-all'), onPressed: canReplace ? _replaceAll : null, child: Text(tr('Replace all'))),
+                Expanded(child: Align(alignment: AlignmentDirectional.centerEnd, child: count)),
+                ...arrows,
               ]),
-            ),
-        ]),
+              if (_replaceOpen) ...[
+                const SizedBox(height: 6),
+                replaceField,
+                OverflowBar(alignment: MainAxisAlignment.end, overflowAlignment: OverflowBarAlignment.end, children: replaceButtons),
+              ],
+            ]);
+          }
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              toggleReplace,
+              const SizedBox(width: 8),
+              SizedBox(width: 260, child: field),
+              const SizedBox(width: 8),
+              ...switches,
+              const SizedBox(width: 12),
+              Expanded(child: Row(children: [Flexible(child: count), ...arrows])),
+              close,
+            ]),
+            if (_replaceOpen)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(children: [const SizedBox(width: 34), SizedBox(width: 260, child: replaceField), const SizedBox(width: 8), ...replaceButtons]),
+              ),
+          ]);
+        }),
       ),
     );
   }

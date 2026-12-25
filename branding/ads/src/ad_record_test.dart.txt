@@ -1,0 +1,547 @@
+// Films the real app (v0.2.2) frame by frame. SCENE picks the scene; every scene runs in its own process with its own empty library.
+// Strokes come from /content/strokes/<scene>.json ({group: [[[x,y,pressure],...],...]} in units of a page 800 wide).
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show timeDilation;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:notes/ai/flashcards.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/features/feature.dart';
+import 'package:notes/main.dart' as app;
+import 'package:notes/models/canvas_models.dart';
+import 'package:notes/screens/review_view.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+final env = Platform.environment;
+final scene = env['SCENE'] ?? 'find';
+final outDir = env['OUT'] ?? '/content/clips';
+void say(String s) => debugPrint('REC[$scene] $s');
+final still = env['DARK'] == '2' || env['DARK'] == '3'; // no film, only large pictures of the end of each clip
+final dilation = still ? 1.0 : 10.0;
+
+late WidgetTester t;
+late NoteRepository repo;
+late Map<String, List<List<List<double>>>> ink;
+typedef Pt = ({Offset at, double press});
+
+RenderRepaintBoundary windowBoundary() {
+  final w = t.view.physicalSize / t.view.devicePixelRatio;
+  for (final e in find.byType(RepaintBoundary).evaluate()) {
+    final r = e.renderObject;
+    if (r is RenderRepaintBoundary && r.hasSize && r.size.width >= w.width * .95 && r.size.height >= w.height * .95) return r;
+  }
+  throw StateError('no boundary');
+}
+
+/// One clip: raw frames piped into ffmpeg (near lossless); `<name>.json` has where the pen was and the page on every frame.
+class Clip {
+  final String name;
+  final Process? ff;
+  final List<Object?> track = [];
+  final Stopwatch clock = Stopwatch()..start();
+  int n = 0;
+  Offset? pen;
+  double press = 0;
+  Clip(this.name, this.ff);
+  static Future<Clip> start(String name) async {
+    if (still) return Clip(name, null);
+    final s = t.view.physicalSize;
+    await Directory(outDir).create(recursive: true);
+    final ff = await Process.start('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', '${s.width.toInt()}x${s.height.toInt()}', '-r', '30', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '6', '-pix_fmt', 'yuv444p', '$outDir/$name.mp4']);
+    unawaited(ff.stderr.transform(utf8.decoder).forEach((e) => say('ffmpeg $e')));
+    unawaited(ff.stdout.drain<void>());
+    say('clip $name');
+    return Clip(name, ff);
+  }
+
+  /// Takes the frame as it is. [live]: animations run, so real time (slowed by [dilation]) must have passed since the last frame.
+  Future<void> frame({bool live = true}) async {
+    if (still) {
+      n++;
+      return t.pump(const Duration(milliseconds: 16));
+    }
+    if (live) {
+      final want = Duration(microseconds: (1e6 / 30 * dilation).round());
+      final left = want - clock.elapsed;
+      await t.pump(left > Duration.zero ? left : Duration.zero);
+    } else {
+      await t.pump();
+    }
+    clock.reset();
+    final image = await windowBoundary().toImage(pixelRatio: t.view.devicePixelRatio);
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    image.dispose();
+    ff!.stdin.add(bytes.buffer.asUint8List());
+    if (n % 8 == 0) await ff!.stdin.flush();
+    final pg = find.byKey(const ValueKey('page-0'));
+    Rect? r;
+    if (pg.evaluate().isNotEmpty) r = t.getRect(pg);
+    track.add([pen?.dx, pen?.dy, press, r?.left, r?.top, r?.width]);
+    n++;
+  }
+
+  Future<void> hold(int frames, {bool live = true}) async {
+    for (var i = 0; i < frames; i++) await frame(live: live);
+  }
+
+  Future<void> end() async {
+    if (still) {
+      await settle(900);
+      final image = await windowBoundary().toImage(pixelRatio: t.view.devicePixelRatio * 2.4);
+      final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      await Directory('/content/stills').create(recursive: true);
+      await File('/content/stills/$name.png').writeAsBytes(png.buffer.asUint8List());
+      final pg = find.byKey(const ValueKey('page-0'));
+      final r = pg.evaluate().isEmpty ? null : t.getRect(pg);
+      await File('/content/stills/$name.json').writeAsString(jsonEncode({'scale': t.view.devicePixelRatio * 2.4, 'pen': [pen?.dx, pen?.dy], 'page': [r?.left, r?.top, r?.width]}));
+      return say('still $name ${image.width}x${image.height}');
+    }
+    final ff = this.ff!;
+    await ff.stdin.flush();
+    await ff.stdin.close();
+    final code = await ff.exitCode;
+    await File('$outDir/$name.json').writeAsString(jsonEncode({'fps': 30, 'w': t.view.physicalSize.width, 'h': t.view.physicalSize.height, 'dpr': t.view.devicePixelRatio, 'track': track}));
+    await snap(name);
+    say('clip $name done: $n frames, ffmpeg $code');
+  }
+}
+
+Future<void> settle([int ms = 500]) async {
+  final end = DateTime.now().add(Duration(milliseconds: ms));
+  while (DateTime.now().isBefore(end)) await t.pump(const Duration(milliseconds: 40));
+}
+
+Future<bool> until(Finder f, {int seconds = 30}) async {
+  final end = DateTime.now().add(Duration(seconds: seconds));
+  while (DateTime.now().isBefore(end)) {
+    await t.pump(const Duration(milliseconds: 100));
+    if (f.evaluate().isNotEmpty) return true;
+  }
+  say('NOT FOUND $f');
+  return false;
+}
+
+Future<void> tap(Finder f, {int wait = 600}) async {
+  if (f.evaluate().isEmpty) return say('CANNOT TAP $f');
+  await t.tap(f.first, warnIfMissed: false);
+  await settle(wait);
+}
+
+Finder key(String k) => find.byKey(ValueKey(k));
+var _ids = 500;
+
+/// Writes strokes with the stylus. [clip]: filmed, [perFrame] points a frame; null: at once.
+Future<void> pen(List<List<List<double>>> strokes, {Clip? clip, int perFrame = 4, int lift = 2}) async {
+  final page = t.getRect(key('page-0'));
+  final k = page.width / 800;
+  var n = 0;
+  for (final s in strokes) {
+    Offset at(List<double> q) => page.topLeft + Offset(q[0], q[1]) * k;
+    if (clip != null && clip.pen != null && lift > 0) {
+      final from = clip.pen!, to = at(s.first);
+      clip.press = 0;
+      final steps = lift + ((to - from).distance / (page.width * .12)).floor().clamp(0, 5);
+      for (var i = 1; i < steps; i++) {
+        clip.pen = Offset.lerp(from, to, Curves.easeInOut.transform(i / steps));
+        await clip.frame(live: false);
+      }
+    }
+    final id = _ids++;
+    final g = await t.startGesture(at(s.first), pointer: id, kind: PointerDeviceKind.stylus);
+    var ms = 0;
+    for (var i = 1; i < s.length; i++) {
+      ms += 8;
+      await g.updateWithCustomEvent(PointerMoveEvent(timeStamp: Duration(milliseconds: ms), pointer: id, kind: PointerDeviceKind.stylus, position: at(s[i]), delta: at(s[i]) - at(s[i - 1]), pressure: s[i][2], pressureMin: 0, pressureMax: 1));
+      if (clip != null) {
+        clip.pen = at(s[i]);
+        clip.press = s[i][2];
+        if (++n % perFrame == 0) await clip.frame(live: false);
+      }
+    }
+    await g.up();
+    if (clip != null) clip.press = 0; else await t.pump(const Duration(milliseconds: 5));
+  }
+  clip?.pen = null;
+}
+
+List<DrawingStroke> asInk(List<List<List<double>>> strokes, {double width = 2.4, Color color = Colors.black}) => [
+      for (final s in strokes)
+        DrawingStroke(color: color, width: width, points: [for (final q in s) Offset(q[0], q[1])], pressures: [for (final q in s) (q[2] * 255).round()]),
+    ];
+
+Future<String> inkNote(String title, String? folder, String group, {List<String> more = const []}) async {
+  final id = await repo.createNote(title: title, folderId: folder);
+  final n = (await repo.loadNote(id))!;
+  n.strokes[0] = [for (final g in [group, ...more]) ...asInk(ink[g]!)];
+  await repo.saveNote(n);
+  return id;
+}
+
+void view(double w, double h, double dpr) {
+  t.view.physicalSize = Size(w, h);
+  t.view.devicePixelRatio = dpr;
+}
+
+bool get phone => t.view.physicalSize.width / t.view.devicePixelRatio < 700;
+
+Future<void> goTo(int id) async {
+  if (key('nav-$id').evaluate().isEmpty) {
+    if (key('phone-menu').evaluate().isEmpty) await tap(find.byIcon(Symbols.arrow_back).evaluate().isNotEmpty ? find.byIcon(Symbols.arrow_back) : find.byTooltip('Back'), wait: 2500);
+    await tap(key('phone-menu'), wait: 1200);
+  }
+  await tap(key('nav-$id'), wait: 1500);
+}
+
+Future<void> openNote(String title) async {
+  await goTo(1);
+  await until(find.text(title));
+  await settle(800);
+  await tap(find.text(title), wait: 1500);
+  await until(key('page-0'));
+  await settle(1500);
+}
+
+/// The first stroke of the pen switches the editor to Draw; it is taken back before anything is filmed.
+Future<void> drawMode() async {
+  if (!phone) await tap(find.text('Draw'), wait: 1200);
+  for (var i = 0; i < 3; i++) {
+    await pen([[for (var k = 0; k < 60; k++) [200.0 + k * 6, 640.0 + (k % 20) * 3, 0.5]]]);
+    await settle(1500);
+  }
+  for (var i = 0; i < 8; i++) await tap(find.byTooltip('Undo'), wait: 250);
+  await settle(800);
+  final id = _noteId;
+  say('after priming: menu ${key('mode-menu').evaluate().length}, row ${key('draw-row').evaluate().length}, strokes ${(await repo.loadNote(id!))?.strokes.values.fold<int>(0, (s, l) => s + l.length)}');
+  await snap('${scene}_ready');
+}
+
+String? _noteId;
+
+Future<void> snap(String name) async {
+  final image = await windowBoundary().toImage(pixelRatio: 1);
+  final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+  await File('/content/snap_$name.png').writeAsBytes(png.buffer.asUint8List());
+}
+
+Future<void> newNote(String title) async {
+  final id = _noteId = await repo.createNote(title: title);
+  await goTo(0);
+  await openNote(title);
+  await drawMode();
+  say('note $id open');
+}
+
+int marks() => find.byWidgetPredicate((w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.startsWith('math-mark-')).evaluate().length;
+String markNames() => find.byWidgetPredicate((w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.startsWith('math-mark-')).evaluate().map((e) => (e.widget.key as ValueKey).value).join(' ');
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('record', (tester) async {
+    t = tester;
+    final root = env['SMOKE_DIR'] ?? '', xdg = env['XDG_DATA_HOME'] ?? '';
+    if (root.isEmpty || !xdg.startsWith(root)) throw StateError('XDG_DATA_HOME must be inside SMOKE_DIR');
+    final data = await getApplicationSupportDirectory();
+    if (!p.isWithin(root, data.path) || File(p.join(data.path, 'notes.db')).existsSync()) throw StateError('not an empty demo library: ${data.path}');
+    await Directory(p.join(data.path, 'models')).create(recursive: true);
+    for (final m in ['glm_ocr', 'texteller']) await Link(p.join(data.path, 'models', m)).create('/content/models/$m');
+    ink = (jsonDecode(await File('/content/strokes/$scene.json').readAsString()) as Map<String, dynamic>).map((k, v) => MapEntry(k, [for (final s in v as List) [for (final q in s as List) [for (final c in q as List) (c as num).toDouble()]]]));
+
+    final dark = env['DARK'] == '1' || env['DARK'] == '3';
+    t.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
+    if (scene == 'tabs') view(1600, 2560, 1.6); else if (scene.startsWith('tab')) view(2400, 1800, 2); else if (scene.startsWith('desk')) view(2560, 1600, 1.28); else if (scene == 'cards') view(1080, 1920, 1080 / 780); else view(1080, 1920, 2.6);
+    final before = FlutterError.onError;
+    app.main();
+    while (identical(FlutterError.onError, before)) await Future<void>.delayed(const Duration(milliseconds: 1));
+    FlutterError.onError = (d) => say('FLUTTERERROR ${d.exceptionAsString().split('\n').first}');
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearAllTestValues);
+    addTearDown(() => timeDilation = 1);
+    if (!await until(key('intro'), seconds: 90)) throw StateError('no intro');
+    await tap(key('intro-skip'), wait: 1500);
+    final services = t.widget<app.NotationApp>(find.byType(app.NotationApp)).services;
+    repo = services.repository;
+    await services.features!.apply({...FeaturePresets.everything}..remove(Feature.straighten)..remove(Feature.live)..remove(Feature.lock));
+    say('readers: ${services.handwriting?.status} ${services.math?.status}');
+    await scenes[scene.split('-').first == 'x' ? scene : scene]!();
+    say('SCENE_OK');
+  }, timeout: const Timeout(Duration(minutes: 25)));
+}
+
+final scenes = <String, Future<void> Function()>{'math': math, 'find': findIt, 'cards': cards, 'tablet': tablet, 'desk': three, 'phone': three, 'tabs': three};
+
+/// V3: worked maths, line by line, with the marks of the app's own checker.
+Future<void> math() async {
+  await newNote('Homework 3');
+  await settle(6000);
+  timeDilation = dilation;
+  final names = ink.keys.toList();
+  for (final name in names) {
+    if (name.startsWith('undo')) {
+      final c = await Clip.start('math_$name');
+      await c.hold(4);
+      for (var i = 0; i < ink[name]!.length; i++) {
+        await t.tap(find.byTooltip('Undo').first, warnIfMissed: false);
+        await c.hold(1);
+      }
+      await c.hold(10);
+      await c.end();
+      continue;
+    }
+    final was = markNames();
+    final c = await Clip.start('math_$name');
+    await pen(ink[name]!, clip: c);
+    await c.hold(6);
+    await c.end();
+    if (name == names.first) {
+      timeDilation = 1;
+      await settle(9000);
+      timeDilation = dilation;
+      say('$name -> ${markNames()}');
+      continue;
+    }
+    final end = DateTime.now().add(const Duration(seconds: 420));
+    while (markNames() == was && DateTime.now().isBefore(end)) await t.pump(const Duration(milliseconds: 60));
+    say('$name -> ${markNames()} (was $was)');
+    final m = await Clip.start('math_${name}_mark');
+    await m.hold(24);
+    await m.end();
+    if (markNames().contains('wrong')) {
+      timeDilation = 1;
+      await settle(9000); // (the second look at a mistake)
+      timeDilation = dilation;
+      say('$name after the second look -> ${markNames()}');
+      final m2 = await Clip.start('math_${name}_mark2');
+      await m2.hold(10);
+      await m2.end();
+    }
+  }
+}
+
+
+/// Waits (not filmed) until the background reader has put [word] of the open note into the search.
+Future<bool> indexed(String word, {int seconds = 600}) async {
+  timeDilation = 1;
+  final end = DateTime.now().add(Duration(seconds: seconds));
+  while (DateTime.now().isBefore(end)) {
+    await settle(2500);
+    final src = await repo.text.searchSources();
+    for (final x in src) {
+      if (x.toString().contains(word) || dumpSource(x).toLowerCase().contains(word.toLowerCase())) {
+        say('indexed "$word": ${dumpSource(x)}');
+        timeDilation = dilation;
+        return true;
+      }
+    }
+  }
+  say('NOT INDEXED "$word"');
+  timeDilation = dilation;
+  return false;
+}
+
+String dumpSource(Object x) {
+  try {
+    return '${(x as dynamic).text}';
+  } catch (_) {
+    return '';
+  }
+}
+
+Future<void> filmTap(Clip c, Finder f, {int before = 4, int after = 16}) async {
+  if (f.evaluate().isEmpty) return say('CANNOT FILM TAP $f');
+  c.pen = t.getCenter(f.first);
+  c.press = -1; // (a finger, not the pen: the edit draws a touch here)
+  await c.hold(before);
+  await t.tap(f.first, warnIfMissed: false);
+  c.press = 0;
+  await c.hold(after);
+  c.pen = null;
+}
+
+Future<void> typeInto(Clip c, Finder f, String word, {int each = 3}) async {
+  for (var i = 1; i <= word.length; i++) {
+    await t.enterText(f, word.substring(0, i));
+    await c.hold(each);
+  }
+}
+
+/// Folders with notes in ink, so that the library looks used.
+Future<void> library() async {
+  final bio = await repo.createFolder('Biology'), mat = await repo.createFolder('Maths'), his = await repo.createFolder('History');
+  await inkNote('Homework 2', mat, 'n_math');
+  await inkNote('Causes of 1848', his, 'n_history');
+  await inkNote('Shopping', null, 'n_list');
+  await inkNote('Seminar questions', his, 'n_seminar');
+  await inkNote('The plant cell', bio, 'n_cell');
+}
+
+/// V2: a line is written, and found again by typing a word of it.
+Future<void> findIt() async {
+  await library();
+  await newNote('Lecture 7');
+  await settle(6000);
+  timeDilation = dilation;
+  final a = await Clip.start('find_write');
+  await a.hold(6);
+  await pen(ink['write']!, clip: a, perFrame: 6);
+  await a.hold(14);
+  await a.end();
+  final ok = await indexed(env['WORD'] ?? 'thylakoid');
+  say('index ok $ok');
+  timeDilation = 1;
+  await goTo(0);
+  await settle(5000);
+  timeDilation = dilation;
+  final b = await Clip.start('find_home');
+  await b.hold(30);
+  await b.end();
+  timeDilation = 1;
+  await goTo(6);
+  await until(key('search-field'));
+  await settle(1500);
+  timeDilation = dilation;
+  final c = await Clip.start('find_search');
+  await c.hold(10);
+  await typeInto(c, key('search-field'), env['WORD'] ?? 'thylakoid');
+  await c.hold(36);
+  final hit = find.byWidgetPredicate((w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.startsWith('search-hit-'));
+  say('hits ${hit.evaluate().length}');
+  await filmTap(c, hit, after: 50);
+  await c.end();
+}
+
+/// V4: a drawing becomes covered cards, and is asked again.
+Future<void> cards() async {
+  await library();
+  await newNote('Cell structure');
+  timeDilation = dilation;
+  final a = await Clip.start('cards_draw');
+  await a.hold(5);
+  await pen(ink['cell']!, clip: a, perFrame: 7);
+  await pen(ink['labels']!, clip: a, perFrame: 6);
+  await a.hold(10);
+  await a.end();
+  timeDilation = 1;
+  await tap(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'));
+  timeDilation = dilation;
+  final b = await Clip.start('cards_lasso');
+  await b.hold(4);
+  await pen(ink['lasso']!, clip: b, perFrame: 3);
+  await b.hold(20);
+  await b.end();
+  final make = key('make-cards-from-selection');
+  if (make.evaluate().isEmpty) {
+    final tips = find.byType(Tooltip).evaluate().map((e) => (e.widget as Tooltip).message).join(' | ');
+    say('no card button; tooltips: $tips');
+  }
+  final c = await Clip.start('cards_make');
+  if (make.evaluate().isNotEmpty) await t.ensureVisible(make.first);
+  await c.hold(6);
+  await filmTap(c, make, after: 30);
+  await until(key('make-card-mode-covers'), seconds: 8);
+  await filmTap(c, key('make-card-mode-covers'), after: 14);
+  final boxes = (jsonDecode(env['COVERS'] ?? '[[0.60,0.03,0.93,0.18],[0.62,0.28,1.0,0.45],[0.60,0.60,0.93,0.77]]') as List).cast<List>();
+  for (final m in boxes) {
+    final area = t.getRect(key('make-card-cover-area')); // (the dialog moves as it grows)
+    final from = area.topLeft + Offset(m[0] * area.width, m[1] * area.height), to = area.topLeft + Offset(m[2] * area.width, m[3] * area.height);
+    final g = await t.startGesture(from);
+    c.press = -1;
+    for (var i = 1; i <= 12; i++) {
+      c.pen = Offset.lerp(from, to, i / 12);
+      await g.moveTo(c.pen!);
+      await c.frame();
+    }
+    await g.up();
+    c.press = 0;
+    await c.hold(5);
+  }
+  await c.hold(8);
+  final save = key('make-card-save');
+  await filmTap(c, save, after: 40);
+  await c.end();
+  timeDilation = 1;
+  await settle(1500);
+  final services = t.widget<app.NotationApp>(find.byType(app.NotationApp)).services;
+  final nav = Navigator.of(t.element(find.byType(Scaffold).first));
+  unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: services.cards!))));
+  await until(key('flashcard-flip'));
+  await settle(2000);
+  timeDilation = dilation;
+  final d = await Clip.start('cards_review');
+  await d.hold(24);
+  for (var i = 0; i < 3; i++) {
+    if (key('flashcard-flip').evaluate().isEmpty) break;
+    await filmTap(d, key('flashcard-flip'), after: 26);
+    await filmTap(d, key('review-good'), after: 24);
+  }
+  await d.hold(20);
+  await d.end();
+}
+
+/// The hero's pages on a tablet held sideways: a lecture page written from an empty one.
+Future<void> tablet() async {
+  await library();
+  await newNote('Lecture 7');
+  await t.tapAt(const Offset(201, 28)); // (folds the sidebar)
+  await settle(1500);
+  await settle(6000);
+  timeDilation = dilation;
+  final a = await Clip.start('tablet_write${env['DARK']}');
+  await a.hold(8);
+  await pen(ink['write']!, clip: a, perFrame: 6);
+  await a.hold(20);
+  await a.end();
+  final b = await Clip.start('tablet_sketch${env['DARK']}');
+  await pen(ink['sketch']!, clip: b, perFrame: 7);
+  await b.hold(20);
+  await b.end();
+  timeDilation = 1;
+  await goTo(0);
+  await settle(5000);
+  timeDilation = dilation;
+  final c = await Clip.start('tablet_home${env['DARK']}');
+  await c.hold(20);
+  await c.end();
+}
+
+/// P6: one note, on each screen.
+Future<void> three() async {
+  await library();
+  await newNote('Lecture 7');
+  if (scene == 'tabs') await t.tapAt(const Offset(201, 28));
+  await settle(3000);
+  final a = await Clip.start('three_$scene');
+  final page = t.getRect(key('page-0')), bottom = t.view.physicalSize.height / t.view.devicePixelRatio - 74;
+  final seen = [for (final s in ink['write']!) if (s.every((q) => page.top + q[1] * page.width / 800 < bottom)) s]; // (lower ones would land on the bar)
+  say('three: ${seen.length} of ${ink['write']!.length} strokes');
+  await pen(seen, clip: a, perFrame: 8);
+  final rest = [for (final s in ink['write']!) if (!seen.contains(s)) s];
+  if (rest.isNotEmpty) {
+    Future<void> wheel(double dy) async {
+      final p = TestPointer(9000 + dy.sign.toInt(), PointerDeviceKind.mouse);
+      p.hover(t.getCenter(key('page-0')).translate(0, -page.height * .25));
+      await t.sendEventToBinding(p.scroll(Offset(0, dy)));
+      await settle(1500);
+    }
+    await wheel(420);
+    say('three: scrolled from ${page.top} to ${t.getRect(key('page-0')).top}, ${rest.length} left');
+    await pen(rest, clip: a, perFrame: 8);
+    await settle(1500);
+    await wheel(-2000);
+    say('three: back at ${t.getRect(key('page-0')).top}');
+  }
+  await settle(6000);
+  final end = DateTime.now().add(const Duration(minutes: 9));
+  while (find.textContaining('Reading the handwriting').evaluate().isNotEmpty && DateTime.now().isBefore(end)) await settle(1000);
+  await settle(1500);
+  await a.end();
+}
