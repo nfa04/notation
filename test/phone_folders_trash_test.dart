@@ -183,6 +183,11 @@ void main() {
 
     // the Folders place: one menu button in the corner (its own drawer once put a second one under it), room for the title, the rest in a menu
     await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Folders')));
+    // (the page starts to read the library when it is first drawn, and shows a turning circle until it is done: nothing settles before that)
+    for (var i = 0; i < 100 && find.byKey(const ValueKey('folders-more')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    }
     await settle(tester);
     final bar = find.ancestor(of: find.byKey(const ValueKey('folders-more')), matching: find.byType(AppBar));
     expect(bar, findsOneWidget);
