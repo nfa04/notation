@@ -376,7 +376,7 @@ class _ModelPickerState extends State<_ModelPicker> {
             if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
             if (snap.hasError) {
               return Column(mainAxisSize: MainAxisSize.min, children: [
-                Text.verbatim('${snap.error}'.replaceFirst('Bad state: ', '')),
+                Text.verbatim(explainError(snap.error!)),
                 const SizedBox(height: 8),
                 Text(tr('Not every service lists its models. You can still type the name.')),
                 TextButton(onPressed: () => setState(() { _models = widget.load(); }), child: Text(tr('Try again'))),

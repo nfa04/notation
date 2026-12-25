@@ -6,10 +6,10 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../ai/cloze.dart';
+import '../core/cloze.dart';
 import '../ai/flashcards.dart';
-import '../ai/fsrs.dart';
-import '../ai/spaced_repetition.dart';
+import '../core/fsrs.dart';
+import '../core/spaced_repetition.dart';
 import 'cited_places_repository.dart';
 import 'content_store.dart';
 import 'learning_repository.dart';

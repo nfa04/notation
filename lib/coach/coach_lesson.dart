@@ -1,6 +1,7 @@
 /// What the coach says about one page, and how the model is asked for it. The reply is plain lines, which small models manage too.
 library;
 
+import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
 
 /// A small question after the page: three or so [options], [answer] the index of the right one, [why] a line about it.
@@ -78,27 +79,17 @@ AiPrompt lessonPrompt({
   CoachDepth depth = CoachDepth.standard,
 }) {
   final explain = switch (depth) {
-    CoachDepth.quick => 'one or two concise sentences giving only the core point of this page',
-    CoachDepth.standard => 'two to four short sentences, spoken to the student, saying what this page is about, what matters on it and how it connects to what came before',
-    CoachDepth.deep => 'four to six clear sentences explaining the intuition, underlying reasoning, and how it connects to what came before',
+    CoachDepth.quick => AiTexts.coachQuick,
+    CoachDepth.standard => AiTexts.coachStandard,
+    CoachDepth.deep => AiTexts.coachDeep,
   };
   final focus = focusTopic.trim();
-  final focusLine = focus.isEmpty
-      ? ''
-      : ' Focus your explanation, quotes, takeaway, and question specifically on: "$focus". If this page only relates indirectly to that focus, state the connection briefly.';
+  final role = AiTexts.coachLesson.fill();
+  final form = AiTexts.coachLessonFormat.fill({'explain': explain.fill(), 'quotes': '$_maxQuotes'});
+  final focusLine = focus.isEmpty ? '' : ' ${AiTexts.coachFocus.fill({'topic': focus})}';
+  final system = '$role\n$form$focusLine';
   return AiPrompt(
-    system: 'You are a patient teacher sitting beside a student who is studying their lecture slides, one page at a time. '
-        'Answer in the language of the page. Use only what the page says and plain knowledge of the subject; never invent facts about the page. '
-        'Reply with exactly these lines and nothing else:\n'
-        'EXPLAIN: $explain\n'
-        'REMEMBER: the one sentence to remember\n'
-        'QUOTE: an important phrase copied letter for letter from the page (one to $_maxQuotes such lines, each a different phrase of 2 to 12 words)\n'
-        'QUESTION: one question that checks the student understood this page\n'
-        'A: an answer\n'
-        'B: an answer\n'
-        'C: an answer\n'
-        'ANSWER: the letter of the only right one\n'
-        'WHY: one sentence saying why it is right$focusLine',
+    system: system,
     user: '${outline.isEmpty ? '' : 'The pages of the deck:\n$outline\n\n'}${previous.isEmpty ? '' : 'The page before taught: $previous\n\n'}'
         'Page ${page + 1}:\n${_cut(pageText, _pageChars)}',
     exact: true,
@@ -108,10 +99,10 @@ AiPrompt lessonPrompt({
 AiPrompt retellPrompt(CoachRetelling how, {required String pageText, required String explanation, String focusTopic = ''}) {
   final focus = focusTopic.trim();
   return AiPrompt(
-    system: 'You are a patient teacher. Answer in the language of the page, with a few short sentences and no heading.',
+    system: AiTexts.coachRetell.fill(),
     user: 'The page:\n${_cut(pageText, _pageChars)}\n\nYou explained it so: $explanation\n\n'
-        '${how == CoachRetelling.simpler ? 'Explain it again in simpler words, as to someone who is new to the subject.' : 'Give one concrete example that makes it clear.'}'
-        '${focus.isEmpty ? '' : ' Keep the focus on "$focus".'}',
+        '${(how == CoachRetelling.simpler ? AiTexts.coachSimpler : AiTexts.coachExample).fill()}'
+        '${focus.isEmpty ? '' : ' ${AiTexts.coachRetellFocus.fill({'topic': focus})}'}',
   );
 }
 

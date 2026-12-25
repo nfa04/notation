@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
 import '../ai/ai_service.dart';
 import '../ai/provenance.dart';
@@ -120,7 +121,7 @@ mixin MoreApi on ExtensionApi {
   Future<String> aiComplete(String prompt, {int maxTokens = 400}) async {
     final ai = moreAi;
     if (ai == null || ai.provider == null) throw ExtensionError('No AI is set up: the person has to choose one in the settings.');
-    return ai.generate(AiPrompt(system: 'You answer for a small program that was written for the person. Answer briefly and only with what was asked.', user: prompt), maxTokens: maxTokens);
+    return ai.generate(AiPrompt(system: AiTexts.extensionHelper.fill(), user: prompt), maxTokens: maxTokens);
   }
 
   /// Called before the text of the open note is looked at as it is kept, so that what was typed a moment ago is there.

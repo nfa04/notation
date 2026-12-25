@@ -74,6 +74,15 @@ void main() {
   });
 
   group('citations and how much was changed', () {
+    test('a number in brackets in code or a formula is no citation', () {
+      const code = '```python\nx = a[1]\n```';
+      expect(linkCitations('Said [1].\n\n$code\n\nAnd [1].', 1, 'r1'), 'Said [¹](ai:r1/1).\n\n$code\n\nAnd [¹](ai:r1/1).');
+      expect(linkCitations('Take `a[1]` [1].', 1, 'r1'), 'Take `a[1]` [¹](ai:r1/1).');
+      expect(linkCitations(r'With $x[1]$ and $$y[1]$$ [1].', 1, 'r1'), r'With $x[1]$ and $$y[1]$$ [¹](ai:r1/1).');
+      expect(linkCitations(r'It costs $5 [1], not $6 [1].', 1, 'r1'), r'It costs $5 [¹](ai:r1/1), not $6 [¹](ai:r1/1).');
+      expect(linkCitations('Said [1].\n```\na[1]', 1, 'r1'), 'Said [¹](ai:r1/1).\n```\na[1]', reason: 'a block that is still open');
+    });
+
     test('a citation is a link while it is in the note and a number for a model', () {
       final linked = linkCitations('Athens was one [1].', 1, 'r1');
       expect(linked, 'Athens was one [¹](ai:r1/1).');

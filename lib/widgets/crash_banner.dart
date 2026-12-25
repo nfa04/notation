@@ -2,7 +2,7 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../l10n/text.dart';
-import '../screens/lookup_panel.dart' show openInBrowser;
+import '../util/open_in_browser.dart';
 import '../style/paper_tokens.dart';
 import '../util/error_log.dart';
 import 'paper.dart';

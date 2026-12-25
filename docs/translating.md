@@ -6,8 +6,9 @@ filled in over time.
 
 ## Filling in a language that is started
 
-`french.dart`, `spanish.dart` and `italian.dart` exist and are empty. While a table is empty its language is not offered in the
-settings; the first entry makes it appear.
+`french.dart`, `spanish.dart` and `italian.dart` are filled in (French says *vous*, Spanish and Italian *tú* and *tu*). A text that is new
+in the code is missing from them until it is added, so run the tool below before a release. While a table is empty its language is not
+offered in the settings; the first entry makes it appear.
 
 ```
 dart run tool/translation_todo.dart fr            # what is missing, as JSON {"English": ""}

@@ -87,7 +87,7 @@ class _LibraryBackupSettingsState extends State<LibraryBackupSettings> {
         if (mounted) setState(() => _progress = p);
       });
       _say(tr('Backed up {n} notes as {path} ({mb} MB)', {'n': r.notes, 'path': r.path, 'mb': (r.bytes / (1024 * 1024)).toStringAsFixed(1)}) +
-          (r.warnings.isEmpty ? '' : '\n${r.warnings.map(tr).join('\n')}'));
+          (r.warnings.isEmpty ? '' : '\n${r.warnings.join('\n')}'));
     } catch (e) {
       _say(e is BackupException && e.problem == BackupProblem.cancelled ? tr('Stopped. Nothing was written.') : tr('The backup failed: {error}', {'error': _why(e)}), failed: !(e is BackupException && e.problem == BackupProblem.cancelled));
     } finally {

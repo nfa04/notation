@@ -21,3 +21,4 @@ test/collab/roster_test.dart
 test/collab/succession_test.dart
 test/citation_style_test.dart
 test/citation_export_test.dart
+test/web/backup_web_test.dart

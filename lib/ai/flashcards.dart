@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -66,7 +67,7 @@ List<Flashcard> clozeCards(String text, {String extra = '', int? page}) => [for 
 
 /// The prompt that asks for [count] cards from the [passages] of a document. The cards come back as
 /// plain lines (`Q:` / `A:` / `Page:`), which small models keep to better than JSON.
-AiPrompt flashcardPrompt(String passages, int count) => AiTask.flashcards.template.fill({'passages': passages, 'count': '$count'}, format: cardFormat);
+AiPrompt flashcardPrompt(String passages, int count) => AiTask.flashcards.template.fill({'passages': passages, 'count': '$count'}, format: AiTexts.cardsFormat.fill());
 
 /// The form of the cards the app reads ([parseFlashcards]), added after the standing instructions the user may change.
 const cardFormat = 'Write each card exactly like this:\n'

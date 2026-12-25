@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show Random;
@@ -71,8 +72,8 @@ class McpTool {
   Map<String, Object?> toJson() => {
         'name': name,
         'title': name.replaceAll('_', ' '),
-        'description': description,
-        'inputSchema': inputSchema,
+        'description': AiText.changed('mcp.$name') ?? description,
+        'inputSchema': AiText.describe('mcp.$name', inputSchema),
         'annotations': {
           'readOnlyHint': !changes,
           if (changes) 'destructiveHint': destructive,
@@ -309,7 +310,7 @@ class McpProtocol {
           'protocolVersion': chosen,
           'capabilities': _capabilities,
           'serverInfo': {'name': name, 'version': version},
-          if (instructions.isNotEmpty) 'instructions': instructions,
+          if (instructions.isNotEmpty) 'instructions': AiText.changed(AiTexts.mcpIntro.id) ?? instructions,
         }), 200, {if (_sessions.containsKey(session)) 'Mcp-Session-Id': session});
       case 'ping':
         return McpReply(result({}));
@@ -320,7 +321,7 @@ class McpProtocol {
           '_meta': {
             _serverInfoKey: {'name': name, 'version': version},
           },
-          if (instructions.isNotEmpty) 'instructions': instructions,
+          if (instructions.isNotEmpty) 'instructions': AiText.changed(AiTexts.mcpIntro.id) ?? instructions,
         }, cacheable: true));
       case 'tools/list':
         return McpReply(result({

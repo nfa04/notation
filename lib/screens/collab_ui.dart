@@ -1,3 +1,4 @@
+import 'note_file_actions.dart' show askAboutHistory;
 import '../util/user_message.dart';
 import '../widgets/settings_link.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -457,8 +458,20 @@ class _CopyShareState extends State<_CopyShare> {
     });
     try {
       await widget.beforeShare?.call();
-      final invite = await widget.service.cloudShare!.shareCopy(
+      final share = widget.service.cloudShare!;
+      var withHistory = false;
+      if (await share.hasHistoryToOffer(widget.noteId)) {
+        if (!mounted) return;
+        final choice = await askAboutHistory(context);
+        if (choice == null) {
+          if (mounted) setState(() => _working = false);
+          return;
+        }
+        withHistory = choice;
+      }
+      final invite = await share.shareCopy(
         widget.noteId,
+        withHistory: withHistory,
         from: widget.service.name == tr('Someone') ? null : widget.service.name,
         storage: _chosen,
       );

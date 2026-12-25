@@ -7,6 +7,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/history/note_history.dart';
+import 'package:notes/l10n/language.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -85,6 +86,19 @@ void main() {
     expect(() => history.createBranch(id, 'main'), throwsStateError);
   });
 
+  test('why a branch cannot be made or deleted is said in the language of the app', () async {
+    final before = AppLanguage.instance;
+    addTearDown(() => AppLanguage.instance = before);
+    AppLanguage.instance = AppLanguage.inMemory('de');
+    await history.createBranch(id, 'Idee');
+    Matcher says(String text) => throwsA(isA<StateError>().having((e) => e.message, 'message', text));
+    await expectLater(history.createBranch(id, 'idee'), says('Es gibt schon einen Zweig namens „idee“.'));
+    await expectLater(history.createBranch(id, 'main'), says('„main“ kann kein Zweig heißen.'));
+    await expectLater(history.deleteBranch(id, 'main'), says('Der Hauptzweig kann nicht gelöscht werden.'));
+    await expectLater(history.deleteBranch(id, 'Idee'), says('Die Notiz ist auf diesem Zweig: wechsle zuerst zu einem anderen.'));
+    await expectLater(history.prepareMerge(id, 'Idee'), says('Ein Zweig kann nicht mit sich selbst zusammengeführt werden.'));
+  });
+
   test('merging a branch: what only the branch changed comes in, what only the note changed stays, what both changed stays as the note has it', () async {
     await change((n) => n.strokes[0] = [line('s1', 10), line('both', 30), line('gone-on-branch', 50)]);
     await history.snapshot(id);
@@ -110,9 +124,14 @@ void main() {
     expect(byKey.containsKey('stroke:new-on-main'), isFalse, reason: 'the branch never had it, and the note keeps it');
     expect(byKey['note:title'], false);
 
-    // the next merge begins from where the branch was
+    // the merge is a version made from both lines, and the next merge begins from where the branch was
     await history.completeMerge(id, 'idea', merge.head);
-    expect((await history.branches(id)).firstWhere((b) => b.name == 'idea').base, merge.head.id);
+    final merged = (await history.head(id, 'main'))!;
+    expect(merged.reason, VersionReason.merged);
+    expect(merged.mergeParent, merge.head.id);
+    final again = await history.mergeChanges(id, 'idea', await note());
+    expect(again.changes, isEmpty);
+    expect(again.conflicts, 0);
   });
 
   test('the version a branch began from and the heads of branches are not thinned out', () async {

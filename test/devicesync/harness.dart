@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math';
 
+import 'package:notes/history/note_history.dart';
 import 'package:notes/collab/transport.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/audio_repository.dart';
@@ -56,6 +57,23 @@ class Device {
   late final DeviceBook book = DeviceBook((k) async => store[k], (k, v) async => store[k] = v);
   final Directory dir;
   Set<String> busy = {};
+
+  /// Only a device that was given this syncs the histories of its notes.
+  NoteHistory? history;
+
+  Device withHistory() {
+    final kept = history = NoteHistory(db, repo, supportDirectory: () async => Directory('${dir.path}/history'));
+    // (as the app wires it, see main.dart)
+    library
+      ..beforeContent = (id) async {
+        if ((await kept.list(id)).isNotEmpty) await kept.snapshot(id);
+      }
+      ..afterContent = kept.markArrived
+      ..onLockChanged = (id, {required locked}) async {
+        if (locked) await kept.forgetNote(id);
+      };
+    return this;
+  }
   late final TestProfile profile;
 
   /// The sounds kept with notes; only a device that was given them ([withAudio]) syncs lecture recordings.
@@ -115,6 +133,7 @@ class Device {
         accounts: accounts,
         lazyNotes: lazyNotes,
         splitFiles: splitFiles,
+        history: history,
         confirmBulkDelete: confirmBulkDelete,
         rotationFor: rotationFor,
         rotationDelivered: rotationDelivered,

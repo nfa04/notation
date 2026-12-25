@@ -44,6 +44,9 @@ class _PresenceVault implements PassphraseVault, PresenceCheckableVault {
   }
 
   @override
+  Future<String?> readUnprompted(String noteId) async => null;
+
+  @override
   Future<String?> read(String noteId) async {
     reads++;
     return kept[noteId];
@@ -386,6 +389,69 @@ void main() {
       await vault.delete('n1');
       expect(storage.data.containsKey('note_lock_has_n1'), isFalse);
       expect(storage.data.containsKey('note_lock_n1'), isFalse);
+    });
+
+    const light = LockKdf.argon2id(memoryKiB: 64, iterations: 1, parallelism: 1);
+
+    test('a new passcode whose key the biometric storage refuses still opens with the device', () async {
+      final storage = _FakeSecureStorage();
+      final bio = _FakeSecureStorage();
+      final locks = NoteLockService(repo, files, deviceAuth: _Device(), vault: KeystoreVault(storage, bio), kdf: light);
+      final id = await createSampleNote();
+      await locks.lockWithPasscode(id, '1111', allowDevice: true);
+
+      // (the prompt was dismissed; the old entry cannot even be deleted)
+      bio
+        ..throwOnWrite = true
+        ..throwOnDelete = true;
+      expect(await locks.changeSecret(id, '2222', allowDevice: true), isTrue);
+      await locks.seal(id);
+      expect(await locks.unlockWithDevice(id, 'open'), isTrue);
+      expect((await repo.loadNote(id))!.documentText, 'Argon2id protected body');
+
+      // once the storage takes it, the key is there and nowhere else
+      await locks.seal(id);
+      bio
+        ..throwOnWrite = false
+        ..throwOnDelete = false;
+      expect(await locks.unlockWithDevice(id, 'open'), isTrue);
+      expect(storage.data.containsKey('note_lock_$id'), isFalse);
+      await locks.seal(id);
+      expect(await locks.unlockWithDevice(id, 'open'), isTrue);
+    });
+
+    test('a refused write takes the older key out of the biometric storage', () async {
+      final storage = _FakeSecureStorage();
+      final bio = _FakeSecureStorage();
+      final vault = KeystoreVault(storage, bio);
+      await vault.write('n', 'dk1:old');
+      bio.throwOnWrite = true;
+      await vault.write('n', 'dk1:new');
+      expect(bio.data, isEmpty);
+      expect(await vault.read('n'), 'dk1:new');
+    });
+
+    test('opening with the passcode does not read the biometric storage, which would ask for a finger', () async {
+      final storage = _FakeSecureStorage();
+      final bio = _FakeSecureStorage();
+      final locks = NoteLockService(repo, files, deviceAuth: _Device(), vault: KeystoreVault(storage, bio), kdf: light);
+      final id = await createSampleNote();
+      await locks.lockWithPasscode(id, '1111', allowDevice: true);
+      await locks.seal(id);
+      expect(await locks.unlock(id, '1111'), isTrue);
+      expect(bio.readCalls, 0);
+    });
+
+    test('a passphrase kept by an older build is replaced by the data key and never gets into the biometric storage', () async {
+      final storage = _FakeSecureStorage();
+      final bio = _FakeSecureStorage();
+      final locks = NoteLockService(repo, files, deviceAuth: _Device(), vault: KeystoreVault(storage, bio), kdf: light);
+      final id = await createSampleNote();
+      await locks.lockEncrypted(id, 'old passphrase');
+      storage.data['note_lock_$id'] = 'old passphrase';
+      expect(await locks.unlockWithDevice(id, 'open'), isTrue);
+      expect(storage.data.containsKey('note_lock_$id'), isFalse);
+      expect(bio.data['note_lock_bio_$id'], startsWith(NoteLockService.keyPrefix));
     });
   });
 }

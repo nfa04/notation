@@ -129,9 +129,10 @@ void main() {
 
     // reading wrote nothing; the next edit brings the anchors up to date
     final old = await store.rows('abc');
-    expect(old.any((x) => '${x.data}'.contains('f100')), isFalse);
+    // (the id as a whole: the random ids of the rows can have these letters in them)
+    expect(old.any((x) => '${x.data}'.contains('id: f100,')), isFalse);
     await store.editNode(again, 'f102', title: 'Skin');
-    expect((await store.rows('abc')).any((x) => '${x.data}'.contains('f100')), isTrue);
+    expect((await store.rows('abc')).any((x) => '${x.data}'.contains('id: f100,')), isTrue);
     expect((await store.load(again)).unmatched, isEmpty);
   });
 

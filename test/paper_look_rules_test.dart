@@ -31,10 +31,16 @@ String _code(String line) {
   return i < 0 ? line : line.substring(0, i);
 }
 
-/// rule -> file -> count, over lib/screens/.
+/// Files that were in lib/screens/ and moved to a lower layer: the rules hold for them as before.
+const _moved = ['lib/editor/text_chain.dart', 'lib/widgets/board_card.dart', 'lib/widgets/document_sheet.dart'];
+
+/// rule -> file -> count, over lib/screens/ (and [_moved]).
 Map<String, Map<String, int>> _count() {
   final out = {for (final r in _rules.keys) r: <String, int>{}};
-  final files = Directory('lib/screens').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart')).toList()..sort((a, b) => a.path.compareTo(b.path));
+  final files = [
+    for (final f in Directory('lib/screens').listSync(recursive: true).whereType<File>()) if (f.path.endsWith('.dart')) f,
+    for (final f in _moved) File(f),
+  ]..sort((a, b) => a.path.compareTo(b.path));
   for (final f in files) {
     final lines = f.readAsLinesSync();
     for (final r in _rules.entries) {

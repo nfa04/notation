@@ -1,6 +1,6 @@
 part of 'fixed_page_note_editor.dart';
 
-/// "Write in my hand": the text of the selected text box written out below it in strokes that look like the person's own writing (see
+/// "Write in my hand": the text of the selected text box written out below it (above it where the page ends) in strokes that look like the person's own writing (see
 /// `hand_synth.dart`). The strokes are marked synthetic, are in the pen the person writes with now, and are one step to take back. Not
 /// offered for anything else: there is no signature field, and a signature must not be made this way.
 ///
@@ -31,9 +31,14 @@ extension _EditorHandWrite on _FixedPageNoteEditorState {
       return;
     }
     final written = HandWriter(profile, seed: DateTime.now().microsecondsSinceEpoch & 0x7fffffff).write(text, width: box.size.width);
+    final origin = handOrigin(box.position & box.size, written.height, pageHeight: _infinite ? null : _heightOf(page));
+    if (origin == null) {
+      _showAdded(tr('There is no room for the writing on this page. Move the text box, or make it wider.'));
+      return;
+    }
     final strokes = handStrokes(
       written,
-      origin: Offset(box.position.dx, box.position.dy + box.size.height + 8),
+      origin: origin,
       color: _selectedPenColor,
       penWidth: _strokeWidth,
       brush: _brush,

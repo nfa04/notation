@@ -61,7 +61,7 @@ class _GalleryDialogState extends State<_GalleryDialog> {
                 if (snapshot.connectionState != ConnectionState.done) return const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()));
                 if (snapshot.hasError) {
                   return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text.verbatim('${snapshot.error}'),
+                    Text.verbatim(explainError(snapshot.error!)),
                     TextButton(key: const ValueKey('gallery-retry'), onPressed: () => setState(() => _entries = widget.gallery.list()), child: const Text('Try again')),
                   ]);
                 }

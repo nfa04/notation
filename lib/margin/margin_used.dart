@@ -10,7 +10,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../models/canvas_models.dart' show DrawingStroke;
 import '../models/free_transform.dart' show boundsOfPoints;
-import '../screens/add_to_note.dart' show keptKind;
+import '../data/note_ai_repository.dart' show keptKind;
 import '../transcript/spoken.dart' show spokenMark;
 import '../transcript/transcript.dart' show clockText;
 import 'margin_marks.dart';

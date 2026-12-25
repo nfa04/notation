@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui' show Color, Offset;
+import 'dart:ui' show Color, Offset, Rect;
 
 import '../models/canvas_models.dart';
 
@@ -480,6 +480,14 @@ class _Placed {
   final _Word word;
   final double at;
   _Placed(this.word, this.at);
+}
+
+/// Where writing of [height] that belongs to a text box at [box] goes on a page of [pageHeight] (null: a page without an end): below the
+/// box, else above it. Null: it fits on neither side, and would run off the page.
+Offset? handOrigin(Rect box, double height, {double? pageHeight}) {
+  const gap = 8.0;
+  if (pageHeight == null || box.bottom + gap + height <= pageHeight) return Offset(box.left, box.bottom + gap);
+  return box.top - gap - height >= 0 ? Offset(box.left, box.top - gap - height) : null;
 }
 
 /// The strokes of the note's own model for [text], with the top left of the block at [origin], in the pen the person writes with now.

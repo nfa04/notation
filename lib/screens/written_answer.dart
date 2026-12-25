@@ -154,22 +154,28 @@ class _WrittenAnswerState extends State<WrittenAnswer> {
         ),
       ]);
     }
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(padding: const EdgeInsets.only(top: Paper.gapS), child: Text('Read as', style: quiet)),
-      const SizedBox(width: Paper.gapM),
-      Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: KeyedSubtree(key: const ValueKey('pad-read'), child: QuizText(answer.text)))),
-      if (widget.editable)
-        TextButton(
-          key: const ValueKey('pad-edit'),
-          style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-          onPressed: () => setState(() {
-            _editing = true;
-            _fieldOf = revision;
-            _field.text = answer.text;
-          }),
-          child: const Text('Edit'),
-        ),
-    ]);
+    final label = Padding(padding: const EdgeInsets.only(top: Paper.gapS), child: Text('Read as', style: quiet));
+    final read = Align(alignment: AlignmentDirectional.centerStart, child: KeyedSubtree(key: const ValueKey('pad-read'), child: QuizText(answer.text)));
+    final edit = !widget.editable
+        ? null
+        : TextButton(
+            key: const ValueKey('pad-edit'),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            onPressed: () => setState(() {
+              _editing = true;
+              _fieldOf = revision;
+              _field.text = answer.text;
+            }),
+            child: const Text('Edit'),
+          );
+    // (on a narrow screen, or with large text, there is no room for all three in a line: what was read goes under the other two)
+    if (MediaQuery.sizeOf(context).width / MediaQuery.textScalerOf(context).scale(1) < 360) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: label), ?edit]),
+        read,
+      ]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [label, const SizedBox(width: Paper.gapM), Expanded(child: read), ?edit]);
   }
 }
 

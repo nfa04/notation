@@ -9,6 +9,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../l10n/language.dart';
+
 /// Big blobs (the encrypted copy of a locked note, saved templates, the pictures of cards) kept as files named by the SHA-256 of their
 /// bytes, `<root>/<first two letters>/<sha>`, with only that name in the database. A file appears only whole: it is written as
 /// `<name>.<random>.part` and renamed, so a crash leaves a stray `.part` (swept later) and never a torn blob.
@@ -95,7 +97,7 @@ class ContentStore {
     } on FileSystemException {
       return null;
     }
-    if (hashOf(bytes) != sha) throw StateError('The stored file $sha is damaged.');
+    if (hashOf(bytes) != sha) throw StateError(tr('A stored file is damaged ({name}).', {'name': sha}));
     return bytes;
   }
 
@@ -157,7 +159,7 @@ class BlobColumn {
       return inline == null ? null : Uint8List.fromList(inline as List<int>);
     }
     final bytes = await store?.get(name);
-    if (bytes == null) throw StateError('The file $name of $table is missing.');
+    if (bytes == null) throw StateError(tr('A stored file is missing ({name}).', {'name': name}));
     return bytes;
   }
 

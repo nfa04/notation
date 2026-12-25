@@ -45,6 +45,10 @@ class LockRepository {
   /// now, so that what is sent is as new as the version it is sent with (set by the lock service).
   Future<void> Function(String noteId)? flushSealed;
 
+  /// Asked by the backup: writes the encrypted copy of an open note now, whether or not a save is waiting (cards and quizzes made from it
+  /// change without one). False when it could not be written (set by the lock service).
+  Future<bool> Function(String noteId)? sealNow;
+
   /// 0 not locked, 1 passcode, 2 encrypted; 0 for a note that is not there.
   Future<int> lockModeOf(String id) async {
     final rows = await _db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [id]);
@@ -302,6 +306,7 @@ class LockRepository {
         'note_properties',
         'audio_marks',
         'note_branches',
+        'note_refs',
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }

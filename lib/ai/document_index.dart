@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'rank_terms.dart';
+
 /// A piece of the document, with where it is.
 class DocChunk {
   /// For the assistant's text and the person: 'Page 3', or 'Title'.
@@ -129,6 +131,9 @@ final _whole = RegExp(
     caseSensitive: false,
     unicode: true);
 
+/// Whether [question] is about the page the person is on ("what does this page say?").
+bool asksAboutThisPage(String question) => _thisPage.hasMatch(question);
+
 /// Whether [question] is about the whole document, about pages it names (or "this page", which is [currentPage]), or about
 /// something in particular. Page numbers count from 1 in the question; pages past [pageCount] are left out.
 QuestionFocus focusOf(String question, {int? currentPage, int? pageCount}) {
@@ -232,7 +237,7 @@ class DocumentIndex {
     // (what was said has no pages)
     final said = chunks.every((c) => c.at != null);
     if (said && focus.scope == QuestionScope.pages) focus = QuestionFocus.passages;
-    final terms = searchTerms(query).toSet();
+    final terms = questionTerms(query);
     final scores = _scores(terms, queryVector);
 
     // pages of the best matches, for pointing the person at them
@@ -326,7 +331,7 @@ class DocumentIndex {
         for (final c in chunks)
           () {
             final tf = <String, int>{};
-            for (final t in searchTerms(c.text)) {
+            for (final t in rankTerms(c.text)) {
               tf[t] = (tf[t] ?? 0) + 1;
             }
             return tf;
@@ -363,10 +368,19 @@ class DocumentIndex {
   /// The document skimmed into [budget] characters: every place (page) gets a share of the room that goes with its length, and
   /// fills it with its first line when that is short (a heading) and then with its sentences that say the most that is its own (the
   /// rarest words in the document), back in their order. Sentences every page has (a header, the same remarks) count for little.
-  String _skim(int budget) {
+  String _skim(int budget) => [for (final c in skimmed(budget)) '[${c.where}]\n${c.text}'].join('\n\n');
+
+  /// What [_skim] is made of: a passage for each place. With more places than there is room for, an even spread of them.
+  List<DocChunk> skimmed(int budget) {
     final places = <String, List<int>>{};
     for (var i = 0; i < chunks.length; i++) {
       places.putIfAbsent(chunks[i].where, () => []).add(i);
+    }
+    final most = math.max(1, budget ~/ 92);
+    if (places.length > most) {
+      final names = places.keys.toList();
+      final keep = {for (var i = 0; i < most; i++) names[i * names.length ~/ most]};
+      places.removeWhere((k, _) => !keep.contains(k));
     }
     final sentences = <String, List<String>>{
       for (final e in places.entries)
@@ -393,7 +407,8 @@ class DocumentIndex {
       return sum / math.sqrt(terms.length + 2);
     }
 
-    final out = StringBuffer();
+    final out = <DocChunk>[];
+    var length = 0;
     final total = sentences.values.fold(0, (a, l) => a + l.fold(0, (b, s) => b + s.length + 1)) + 1;
     for (final e in sentences.entries) {
       final list = e.value;
@@ -412,11 +427,14 @@ class DocumentIndex {
         used += list[i].length + 1;
       }
       if (chosen.isEmpty) continue;
-      final piece = '${out.isEmpty ? '' : '\n\n'}[${e.key}]\n${(chosen.toList()..sort()).map((i) => list[i]).join(' ')}';
-      if (out.length + piece.length > budget + 200) break;
-      out.write(piece);
+      final text = (chosen.toList()..sort()).map((i) => list[i]).join(' ');
+      final cost = text.length + e.key.length + 5;
+      if (length + cost > budget + 200) break;
+      length += cost;
+      final at = chunks[places[e.key]!.first];
+      out.add(DocChunk(at.where, at.page, text, audioId: at.audioId, at: at.at));
     }
-    return out.toString();
+    return out;
   }
 
   /// Chunks marked with their place; neighbours on one page share a mark.

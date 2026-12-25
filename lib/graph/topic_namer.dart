@@ -1,3 +1,4 @@
+import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
 
 /// A topic as the model is shown it: its number, the words it is known by so far, and titles of some of what is in it.
@@ -16,7 +17,7 @@ AiPrompt topicNamePrompt(List<TopicSample> topics) {
     lines.writeln('${t.index} (words: ${t.words}): ${t.titles.join('; ')}');
   }
   return AiTask.topicNames.template.fill({'groups': lines.toString().trimRight()},
-      format: 'Answer with one line per group, exactly "number | name", and nothing else.', exact: true);
+      format: AiTexts.topicNamesFormat.fill(), exact: true);
 }
 
 /// The names in a model's [reply] by topic number; lines that are not of the form "number | name", names that are empty or too long to be a

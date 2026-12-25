@@ -1,3 +1,4 @@
+import 'ai/ai_texts.dart';
 import 'util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
@@ -294,6 +295,7 @@ Future<void> _start() async {
   // sound kept with notes lives beside the pictures; it travels in a note's file, and an encrypted note leaves none of it lying about
   final audio = AudioRepository(db, root: () async => Directory(p.join((await noteFiles.supportDirectory()).path, 'audio')));
   noteFiles.audio = audio;
+  noteFiles.history = history;
   unawaited(audio.purgeOrphans().catchError((Object _) => 0));
   final locks = NoteLockService(repository, noteFiles, onSealed: (id) async {
     await history.forgetNote(id, wipe: true);
@@ -433,16 +435,27 @@ Future<void> _start() async {
   // the copies up there are kept up to date with the note
   share.markers
     ..editedOf = ((id) async => (await repository.noteTimes(id))?.edited)
-    ..exportOf = noteFiles.exportBytes;
+    ..exportOf = ((id, withHistory) => noteFiles.exportBytes(id, shared: true, withHistory: withHistory));
   collab.attachShare(share);
   collab.history = history;
   collab.useProfile(profile);
   CloudSyncService? cloudSync;
   NativeShareService? nativeSharesRef;
+  // what arrives from another device takes a note's place only after what was here is kept in its history
+  Future<void> keepBeforeSync(String id) async {
+    try {
+      if ((await history.list(id)).isNotEmpty) await history.snapshot(id);
+    } catch (e) {
+      debugPrint('[history] no version was made before a note was synced: $e');
+    }
+  }
+
   final sync = DeviceSyncService(
     settings: settings,
     keys: const KeystoreSyncKeys(),
     library: SyncLibrary(db, repository, noteFiles, settings)
+      ..beforeContent = keepBeforeSync
+      ..afterContent = history.markArrived
       ..onLockChanged = (id, {required locked}) async {
         // a note that was locked on another device is out of this one's database now: what is kept beside it goes too
         if (locked) {
@@ -455,6 +468,7 @@ Future<void> _start() async {
     serverOf: () => collab.server,
     iceServers: () => ice.servers,
     changes: repository.changes,
+    history: history,
     accounts: AppAccounts(settings: settings, caldav: caldav, s3: s3, dropbox: dropbox, onedrive: onedrive, googledrive: googledrive),
     onSettingsChanged: () {
       // what a sync changed is read again where it is held in memory
@@ -663,10 +677,9 @@ Future<void> _start() async {
   nativeShares.onReceived = (s) => automations.bus.emit(AppEvent(AutomationEvent.shareReceived.name, title: s.name, data: {'name': s.name, 'kind': s.kind.name, 'owner': s.owner}));
   final bookmarks = BookmarkRepository(db);
   // an AI agent beside the app can work with the notes, on a computer; the phones' builds leave all of it out
-  final mcp = !mcpSupported
+  final mcpNotes = !mcpSupported
       ? null
-      : McpService(
-          notes: McpNotes(
+      : McpNotes(
             repository: repository,
             tasks: tasks,
             tags: tags,
@@ -679,7 +692,12 @@ Future<void> _start() async {
             calendar: CalendarAccess.of(caldav: caldav, device: device, ics: ics),
             reminders: reminders,
             authorship: authorship,
-          ),
+        );
+  if (mcpNotes != null) listMcpTools(mcpNotes.tools);
+  final mcp = mcpNotes == null
+      ? null
+      : McpService(
+          notes: mcpNotes,
           read: settings.get,
           write: settings.set,
           secret: const KeystoreSecretStore(appSecureStorage, 'mcp_token'),

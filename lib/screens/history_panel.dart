@@ -2,17 +2,27 @@ import '../ink/ink_looks.dart';
 import '../util/user_message.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
+import 'dart:convert' show base64Decode;
+import 'dart:io' show File;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 
+import 'package:notation_content/history/commit_graph.dart';
+import 'package:notation_content/history/pdf_page_merge.dart';
+import 'package:notation_content/history/three_way.dart';
+
 import '../data/note_data.dart';
 import '../data/note_file.dart';
+import '../data/note_pdfs.dart';
+import '../data/point_codec.dart';
+import '../ink/ink_clusters.dart';
 import '../history/note_history.dart';
 import 'model_disk_use.dart' show byteSizeText;
 import '../history/version_diff.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../collab/replica.dart' show CollabOp, ElementKind;
+import '../collab/replica.dart' show CollabOp, ElementKind, Replica;
 import '../models/authorship.dart' show Author;
 import '../models/brush_desc.dart' show CustomBrushes;
 import '../models/canvas_models.dart';
@@ -22,6 +32,8 @@ import '../painters/canvas_painters.dart';
 import 'note_pages.dart';
 import '../style/platform_dialog.dart';
 
+part 'history_graph.dart';
+part 'history_review.dart';
 part 'note_pages_view.dart';
 
 /// The words for why a version was made.
@@ -37,6 +49,10 @@ String versionTitle(NoteVersion v) {
     VersionReason.joined => tr('Before joining a live session'),
     VersionReason.branch => tr('Before switching branch'),
     VersionReason.manual => tr('Saved version'),
+    VersionReason.merged => v.who == null || v.who!.isEmpty ? tr('Merged changes') : tr('Merged "{who}"', {'who': v.who}),
+    VersionReason.picked => v.who == null || v.who!.isEmpty ? tr('Changes were cherry-picked') : tr('Cherry-picked "{what}"', {'what': v.who}),
+    VersionReason.stash => tr('Set aside'),
+    VersionReason.reverted => v.who == null || v.who!.isEmpty ? tr('Changes were reverted') : tr('Reverted "{what}"', {'what': v.who}),
     VersionReason.assistantBefore => v.label?.trim().isNotEmpty == true ? tr('Before the assistant: {what}', {'what': v.label}) : tr('Before the assistant changed the note'),
     VersionReason.assistant => v.label?.trim().isNotEmpty == true ? tr('Made by the assistant: {what}', {'what': v.label}) : tr('Made by the assistant'),
   };
@@ -90,6 +106,9 @@ class _NameDialogState extends State<_NameDialog> {
       );
 }
 
+/// Whether [width] is too narrow, for the size of the text, for a label and what it belongs to in one line.
+bool _tight(BuildContext context, double width) => width / MediaQuery.textScalerOf(context).scale(1) < 360;
+
 /// The history of a note, for the side of the editor (or a page of its own on a narrow screen): two tabs, the
 /// versions the app made and the ones the person saved. Choosing one shows it in the panel, compared with the note
 /// now or the version before, with Restore. [current] gives the note as it is now (saved first); [restore] restores
@@ -104,10 +123,13 @@ class HistoryPanel extends StatefulWidget {
   /// note (a merged branch). With both, the panel offers branches.
   final Future<void> Function(NoteVersion version)? apply;
   final Future<void> Function(List<CollabOp> changes)? applyChanges;
+
+  /// [applyChanges] where the PDF or its pages change with them.
+  final Future<void> Function(List<CollabOp> changes, PdfPagesChange pages)? applyPages;
   final VoidCallback onClose;
 
   const HistoryPanel(
-      {super.key, required this.history, required this.noteId, required this.current, required this.restore, this.apply, this.applyChanges, required this.onClose});
+      {super.key, required this.history, required this.noteId, required this.current, required this.restore, this.apply, this.applyChanges, this.applyPages, required this.onClose});
 
   @override
   State<HistoryPanel> createState() => _HistoryPanelState();
@@ -118,10 +140,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
   bool get _canBranch => widget.apply != null && widget.applyChanges != null;
   NoteVersion? _shown;
   NoteVersion? _previous;
+  List<NoteVersion> _all = const []; // the versions there were when one was opened, to compare it with another
   List<NoteBranch> _branches = [NoteBranch(NoteHistory.mainBranch, null, DateTime.fromMillisecondsSinceEpoch(0), true)];
   String? _viewBranch; // the branch whose versions are listed (null: the one the note is on)
   CompareWith _compare = CompareWith.nothing;
   bool _busy = false;
+  bool _advanced = false;
   late Future<({int total, int? budget, bool manualOverBudget})> _usage = widget.history.usage();
 
   @override
@@ -129,6 +153,9 @@ class _HistoryPanelState extends State<HistoryPanel> {
     super.initState();
     widget.history.addListener(_reload);
     _loadBranches();
+    widget.history.showsAdvanced().then((on) {
+      if (mounted && on) setState(() => _advanced = true);
+    });
   }
 
   Future<void> _loadBranches() async {
@@ -175,13 +202,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   Future<void> _saveNow() async {
     final name = await _askName(context, title: tr('Save this version'));
     if (name == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
+    await _guarded(() async {
       await widget.current(); // (the note on screen is saved first)
       await widget.history.snapshot(widget.noteId, manual: true, label: name.isEmpty ? null : name);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    });
   }
 
   Future<void> _restore(NoteVersion v) async {
@@ -193,6 +217,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
       if (!mounted) return;
       setState(() => _shown = null);
       _snack(tr('Restored "{name}"', {'name': versionTitle(v)}));
+    } on PdfPagesDiffer catch (e) {
+      if (mounted) _snack(e.message);
     } catch (e) {
       if (mounted) _snack(tr('Could not restore the version: {error}', {'error': userMessage(e)}));
     } finally {
@@ -201,13 +227,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
   }
 
   void _show(NoteVersion v, List<NoteVersion> all, {CompareWith compare = CompareWith.nothing}) {
-    // the version made before it on its branch (of either kind; a branch's first follows the version it began from), to compare with
-    final line = [for (final x in all) if (x.branch == v.branch) x];
-    final i = line.indexWhere((x) => x.id == v.id);
-    final base = _branches.where((b) => b.name == v.branch).firstOrNull?.base;
+    // the version it was made from, to compare with
     setState(() {
       _shown = v;
-      _previous = i >= 0 && i + 1 < line.length ? line[i + 1] : (base == null ? null : all.where((x) => x.id == base).firstOrNull);
+      _previous = all.where((x) => x.id == v.parent).firstOrNull;
+      _all = all;
       _compare = compare;
     });
   }
@@ -232,9 +256,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
     final name = await _askName(context, title: from == null ? tr('New branch from the note now') : tr('New branch from this version'), hint: tr('e.g. Second approach'));
     if (name == null || name.isEmpty || !mounted) return;
     await _guarded(() async {
-      await widget.current(); // (the note on screen is saved first)
+      final now = await widget.current(); // (the note on screen is saved first)
+      // (all of the version is read before anything is done: one that cannot be read changes nothing)
+      if (from != null) await widget.history.restorePlan(from, now);
+      final before = await widget.history.activeBranch(widget.noteId);
       await widget.history.createBranch(widget.noteId, name, from: from);
-      if (from != null) await widget.apply!(from);
+      if (from != null) await _applyOr(from, before);
       if (!mounted) return;
       setState(() {
         _viewBranch = null;
@@ -246,9 +273,12 @@ class _HistoryPanelState extends State<HistoryPanel> {
 
   Future<void> _switchTo(String name) async {
     await _guarded(() async {
-      await widget.current();
+      final now = await widget.current();
+      final there = await widget.history.head(widget.noteId, name);
+      if (there != null) await widget.history.restorePlan(there, now);
+      final before = await widget.history.activeBranch(widget.noteId);
       final head = await widget.history.switchTo(widget.noteId, name);
-      if (head != null) await widget.apply!(head);
+      if (head != null) await _applyOr(head, before);
       if (!mounted) return;
       setState(() {
         _viewBranch = null;
@@ -258,8 +288,91 @@ class _HistoryPanelState extends State<HistoryPanel> {
     });
   }
 
+  /// Makes the note what it was in [version]; if that fails before the note was changed, it goes back to the branch [before].
+  Future<void> _applyOr(NoteVersion version, String before) async {
+    try {
+      await widget.apply!(version);
+    } on NotSaved {
+      rethrow; // (the note has it: it is on the branch it says)
+    } catch (_) {
+      await widget.history.returnTo(widget.noteId, before);
+      rethrow;
+    }
+  }
+
+  /// Opens the review of a merge, cherry-pick or revert, and applies what was picked there.
+  Future<void> _review(String title, HistoryOperation operation, Future<PreparedMerge> Function() prepare, {String? source, String? what}) async {
+    PreparedMerge? prepared;
+    await _guarded(() async {
+      await widget.current(); // (the note on screen is saved first)
+      prepared = await prepare();
+    });
+    final ready = prepared;
+    if (ready == null || !mounted) return;
+    final choice = await Navigator.of(context).push<({Set<String>? only, Map<String, MergeSide> choices})>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (context) => _ReviewPage(title: title, prepared: ready, current: widget.current)),
+    );
+    if (choice == null || !mounted) return;
+    await _guarded(() async {
+      // (worked out again with the note as it is now: it may have changed while the review was open)
+      final now = await widget.current();
+      final result = ready.run(now, only: choice.only, choices: choice.choices);
+      // (a change made meanwhile can have brought a conflict nobody has seen)
+      if (result.conflicts.any((c) => !choice.choices.containsKey(c.key)) || (result.pages?.conflict == true && !choice.choices.containsKey(PreparedMerge.pagesKey))) throw StateError(tr('The note changed while you were looking: please look again.'));
+      final reason = switch (operation) { HistoryOperation.merge => VersionReason.merge, HistoryOperation.cherryPick => VersionReason.picked, HistoryOperation.revert => VersionReason.reverted };
+      await widget.history.safetySnapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.merge : VersionReason.restore, who: source);
+      await _apply(result.ops, ready.pagesChange(now, result));
+      // (a merge of which only a part was taken is not a merge: the rest is offered again the next time)
+      if (operation == HistoryOperation.merge && choice.only == null) {
+        await widget.history.completeMerge(widget.noteId, source!, ready.version);
+      } else if (!result.isEmpty) {
+        await widget.history.snapshot(widget.noteId, reason: operation == HistoryOperation.merge ? VersionReason.picked : reason, who: what ?? source);
+      }
+      if (!mounted) return;
+      setState(() => _shown = null);
+      _snack(trCount(result.ops.length + (result.changesPages ? 1 : 0), '1 change was put into the note', '{n} changes were put into the note'));
+    });
+  }
+
+  /// Puts [changes] into the note, with [pages] where its PDF changes too.
+  Future<void> _apply(List<CollabOp> changes, PdfPagesChange? pages) async {
+    if (pages == null) return widget.applyChanges!(changes);
+    final apply = widget.applyPages;
+    if (apply == null) throw PdfPagesDiffer();
+    await apply(changes, pages);
+  }
+
+  Future<void> _rebase(String onto) async {
+    final on = _active;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => PlatformAlertDialog(
+        title: Text.verbatim(tr('Rebase "{branch}" onto "{onto}"?', {'branch': on, 'onto': onto})),
+        content: Text.verbatim(tr(
+            'The note becomes what "{onto}" holds, with what was done on "{branch}" put on top. Where the two branches changed the same things, nothing is done. Where "{branch}" was is kept under a tag.',
+            {'branch': on, 'onto': onto})),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(key: const ValueKey('rebase-ok'), onPressed: () => Navigator.pop(context, true), child: const Text('Rebase')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _guarded(() async {
+      final made = await widget.history.rebase(widget.noteId, onto,
+          current: widget.current, applyVersion: widget.apply!, applyChanges: widget.applyChanges!, tag: tr('before rebase'));
+      if (!mounted) return;
+      setState(() => _shown = null);
+      _snack(trCount(made, '1 version was put on top', '{n} versions were put on top'));
+    });
+  }
+
   Future<void> _merge(String source) async {
     final into = _active;
+    if (_advanced) {
+      await _review(tr('Merge "{from}" into "{into}"', {'from': source, 'into': into}), HistoryOperation.merge, () => widget.history.prepareMerge(widget.noteId, source), source: source);
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => PlatformAlertDialog(
@@ -277,19 +390,19 @@ class _HistoryPanelState extends State<HistoryPanel> {
     await _guarded(() async {
       final now = await widget.current();
       final merge = await widget.history.mergeChanges(widget.noteId, source, now);
-      if (merge.changes.isEmpty) {
+      if (merge.isEmpty) {
         await widget.history.completeMerge(widget.noteId, source, merge.head);
         if (mounted) _snack(merge.conflicts == 0 ? tr('Nothing to merge: the note has everything of "{name}" already', {'name': source}) : tr('Nothing could be merged: {n} things were changed on both sides, the note keeps its own', {'n': merge.conflicts}));
         return;
       }
-      await widget.history.snapshot(widget.noteId, reason: VersionReason.merge, who: source);
-      await widget.applyChanges!(merge.changes);
+      await widget.history.safetySnapshot(widget.noteId, reason: VersionReason.merge, who: source);
+      await _apply(merge.changes, merge.pages);
       await widget.history.completeMerge(widget.noteId, source, merge.head);
       if (!mounted) return;
       setState(() => _shown = null);
       _snack(merge.conflicts == 0
-          ? tr('Merged {n} changes from "{name}"', {'n': merge.changes.length, 'name': source})
-          : tr('Merged {n} changes from "{name}"; {k} things were changed on both sides and keep the note\'s version', {'n': merge.changes.length, 'name': source, 'k': merge.conflicts}));
+          ? tr('Merged {n} changes from "{name}"', {'n': merge.changes.length + (merge.pages == null ? 0 : 1), 'name': source})
+          : tr('Merged {n} changes from "{name}"; {k} things were changed on both sides and keep the note\'s version', {'n': merge.changes.length + (merge.pages == null ? 0 : 1), 'name': source, 'k': merge.conflicts}));
     });
   }
 
@@ -369,6 +482,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
         await _restore(v);
       case 'branch':
         await _newBranch(from: v);
+      case 'pick':
+        await _review(tr('Cherry-pick "{what}"', {'what': versionTitle(v)}), HistoryOperation.cherryPick, () => widget.history.prepareCherryPick(v), what: versionTitle(v));
+      case 'revert':
+        await _review(tr('Revert "{what}"', {'what': versionTitle(v)}), HistoryOperation.revert, () => widget.history.prepareRevert(v), what: versionTitle(v));
       case 'keep':
         final name = await _askName(context, title: tr('Keep this version'), initial: versionTitle(v));
         if (name != null) await widget.history.keep(v, name.isEmpty ? versionTitle(v) : name);
@@ -406,7 +523,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         // the head: what is shown, and what can be done with it
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 6, 4, 2),
-          child: Row(children: [
+          child: LayoutBuilder(builder: (context, room) => Row(children: [
             if (shown != null)
               IconButton(key: const ValueKey('history-back'), tooltip: tr('Back to the list'), icon: const Icon(Symbols.arrow_back), onPressed: () => setState(() => _shown = null))
             else
@@ -420,14 +537,17 @@ class _HistoryPanelState extends State<HistoryPanel> {
                     ]),
             ),
             if (shown != null)
-              FilledButton.icon(
-                key: const ValueKey('preview-restore'),
-                onPressed: _busy ? null : () => _restore(shown),
-                icon: const Icon(Symbols.restore, size: 18),
-                label: const Text('Restore'),
-              ),
+              if (_tight(context, room.maxWidth))
+                IconButton.filled(key: const ValueKey('preview-restore'), tooltip: tr('Restore'), icon: const Icon(Symbols.restore), onPressed: _busy ? null : () => _restore(shown))
+              else
+                FilledButton.icon(
+                  key: const ValueKey('preview-restore'),
+                  onPressed: _busy ? null : () => _restore(shown),
+                  icon: const Icon(Symbols.restore, size: 18),
+                  label: const Text('Restore'),
+                ),
             IconButton(key: const ValueKey('history-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: widget.onClose),
-          ]),
+          ])),
         ),
         if (_busy) const LinearProgressIndicator() else const Divider(height: 1),
         Expanded(
@@ -438,6 +558,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
                   history: widget.history,
                   version: shown,
                   previous: _previous,
+                  all: _all,
                   current: widget.current,
                   compare: _compare,
                   onCompare: (c) => setState(() => _compare = c),
@@ -448,8 +569,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
   }
 
   Widget _lists(BuildContext context) {
+    final graph = _advanced && _canBranch;
     return DefaultTabController(
-      length: 2,
+      key: ValueKey('history-tabs-$graph'),
+      length: graph ? 3 : 2,
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -482,17 +605,19 @@ class _HistoryPanelState extends State<HistoryPanel> {
         TabBar(tabs: [
           Tab(key: const ValueKey('history-auto'), text: tr('Automatic')),
           Tab(key: const ValueKey('history-manual'), text: tr('Saved by you')),
+          if (graph) Tab(key: const ValueKey('history-graph'), text: tr('Graph')),
         ]),
         Expanded(
           child: FutureBuilder<List<NoteVersion>>(
             future: _versions,
             builder: (context, snap) {
-              if (snap.hasError) return Center(child: Text.verbatim('${snap.error}'));
+              if (snap.hasError) return Center(child: Text.verbatim(explainError(snap.error!)));
               if (!snap.hasData) return const Center(child: CircularProgressIndicator.adaptive(),);
               final all = snap.data!;
               return TabBarView(children: [
-                _list([for (final v in all) if (!v.manual && (!_canBranch || v.branch == _viewing)) v], all, manual: false),
+                _list([for (final v in all) if (!v.manual && v.reason != VersionReason.stash && (!_canBranch || v.branch == _viewing)) v], all, manual: false),
                 _list([for (final v in all) if (v.manual && (!_canBranch || v.branch == _viewing)) v], all, manual: true),
+                if (graph) _GraphView(panel: this, versions: all),
               ]);
             },
           ),
@@ -538,6 +663,8 @@ class _HistoryPanelState extends State<HistoryPanel> {
               const PopupMenuItem(value: 'compare', child: Text('Compare with now')),
               const PopupMenuItem(value: 'restore', child: Text('Restore')),
               if (_canBranch) const PopupMenuItem(value: 'branch', child: Text('Branch from this version')),
+              if (_canBranch && _advanced) const PopupMenuItem(value: 'pick', child: Text('Cherry-pick changes...')),
+              if (_canBranch && _advanced) const PopupMenuItem(value: 'revert', child: Text('Revert changes...')),
               if (manual) const PopupMenuItem(value: 'rename', child: Text('Rename')) else const PopupMenuItem(value: 'keep', child: Text('Keep...')),
               const PopupMenuItem(value: 'delete', child: Text('Delete')),
             ],
@@ -549,6 +676,10 @@ class _HistoryPanelState extends State<HistoryPanel> {
 
   static IconData _iconOf(VersionReason r) => switch (r) {
         VersionReason.merge => Symbols.call_merge,
+        VersionReason.merged => Symbols.merge,
+        VersionReason.picked => Symbols.content_copy,
+        VersionReason.reverted => Symbols.undo,
+        VersionReason.stash => Symbols.inventory_2,
         VersionReason.restore => Symbols.restore,
         VersionReason.joined => Symbols.group,
         VersionReason.left => Symbols.logout,
@@ -565,11 +696,12 @@ class _VersionView extends StatefulWidget {
   final NoteVersion version;
   final NoteVersion? previous;
   final Future<NoteData> Function() current;
+  final List<NoteVersion> all;
   final CompareWith compare;
   final ValueChanged<CompareWith> onCompare;
 
   const _VersionView(
-      {super.key, required this.history, required this.version, this.previous, required this.current, required this.compare, required this.onCompare});
+      {super.key, required this.history, required this.version, this.previous, this.all = const [], required this.current, required this.compare, required this.onCompare});
 
   @override
   State<_VersionView> createState() => _VersionViewState();
@@ -579,6 +711,10 @@ class _VersionViewState extends State<_VersionView> {
   ParsedNoteFile? _file;
   NoteData? _now;
   NoteData? _before;
+  NoteVersion? _other; // the version chosen to compare with
+  ParsedNoteFile? _otherFile;
+  bool _sideBySide = false;
+  Future<ParsedNoteFile>? _against; // what stands on the other side, for the two next to each other
   Object? _error;
   NoteBlame? _blame;
   double? _blaming; // how far the blame is (0 to 1) while it is worked out
@@ -593,7 +729,52 @@ class _VersionViewState extends State<_VersionView> {
   void didUpdateWidget(_VersionView old) {
     super.didUpdateWidget(old);
     if (widget.compare == CompareWith.blame && old.compare != CompareWith.blame) _loadBlame();
+    if (widget.compare != old.compare) _against = null;
   }
+
+  Future<void> _pickOther() async {
+    final picked = await showDialog<NoteVersion>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Compare with which version?'),
+        children: [
+          for (final v in widget.all)
+            if (v.id != widget.version.id && v.reason != VersionReason.stash)
+              SimpleDialogOption(
+                key: ValueKey('compare-pick-${v.id}'),
+                onPressed: () => Navigator.pop(context, v),
+                child: Text.verbatim('${versionTitle(v)} · ${_when(context, v.at)}'),
+              ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final file = await widget.history.read(picked, lenient: true);
+      if (!mounted) return;
+      setState(() {
+        _other = picked;
+        _otherFile = file;
+        _against = null;
+      });
+      widget.onCompare(CompareWith.other);
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  /// Whether the version shown is the newer of the two compared.
+  bool get _shownIsNewer => switch (widget.compare) {
+        CompareWith.previous => true,
+        CompareWith.other => _other != null && widget.version.at.isAfter(_other!.at),
+        _ => false,
+      };
+
+  Future<ParsedNoteFile> _otherSide() => switch (widget.compare) {
+        CompareWith.previous => widget.history.read(widget.previous!, lenient: true),
+        CompareWith.other => Future.value(_otherFile!),
+        _ => previewOf(_now!, const []),
+      };
 
   Future<void> _loadBlame() async {
     final file = _file;
@@ -613,7 +794,7 @@ class _VersionViewState extends State<_VersionView> {
 
   Future<void> _load() async {
     try {
-      final file = await widget.history.read(widget.version);
+      final file = await widget.history.read(widget.version, lenient: true);
       // the designed brushes an old version was drawn with (it may be one this device never saw: a version from before a sync)
       for (final desc in file.brushes) {
         CustomBrushes.learn(desc);
@@ -622,7 +803,7 @@ class _VersionViewState extends State<_VersionView> {
       final fresh = {for (final e in file.extensionBrushes.entries) if (CustomBrushes.extensionDesc(e.key) == null) e.key: e.value};
       if (fresh.isNotEmpty) CustomBrushes.syncEmbeddedExtension({for (final d in CustomBrushes.allExtensionCopies.entries) d.key: d.value, ...fresh});
       final now = await widget.current();
-      final before = widget.previous == null ? null : (await widget.history.read(widget.previous!, withPdf: false)).note;
+      final before = widget.previous == null ? null : (await widget.history.read(widget.previous!, withPdf: false, lenient: true)).note;
       if (!mounted) return;
       setState(() {
         _file = file;
@@ -643,6 +824,10 @@ class _VersionViewState extends State<_VersionView> {
       CompareWith.nothing || CompareWith.authors || CompareWith.blame => null,
       CompareWith.now => _now == null ? null : VersionDiff.between(file.note, _now!),
       CompareWith.previous => _before == null ? null : VersionDiff.between(_before!, file.note),
+      CompareWith.other => switch (_otherFile) {
+          null => null,
+          final other => _shownIsNewer ? VersionDiff.between(other.note, file.note) : VersionDiff.between(file.note, other.note),
+        },
     };
   }
 
@@ -655,13 +840,23 @@ class _VersionViewState extends State<_VersionView> {
     return Column(children: [
       _compareBar(context, diff),
       Expanded(
-        child: NotePagesView(
-          file: file,
-          diff: diff,
-          newer: widget.compare == CompareWith.previous,
-          byAuthor: widget.compare == CompareWith.authors,
-          blame: widget.compare == CompareWith.blame ? _blame : null,
-        ),
+        child: _sideBySide && diff != null
+            ? FutureBuilder<ParsedNoteFile>(
+                future: _against ??= _otherSide(),
+                builder: (context, snap) {
+                  final other = snap.data;
+                  if (other == null) return const Center(child: CircularProgressIndicator.adaptive());
+                  final older = _shownIsNewer ? other : file, newer = _shownIsNewer ? file : other;
+                  return _SideBySide(key: ValueKey(other), older: older, newer: newer, diff: diff);
+                },
+              )
+            : NotePagesView(
+                file: file,
+                diff: diff,
+                newer: _shownIsNewer,
+                byAuthor: widget.compare == CompareWith.authors,
+                blame: widget.compare == CompareWith.blame ? _blame : null,
+              ),
       ),
     ]);
   }
@@ -789,7 +984,7 @@ class _VersionViewState extends State<_VersionView> {
     Widget chip(Color color, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 14, height: 4, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 6),
-          Text.verbatim(text, style: const TextStyle(fontSize: 12)),
+          Flexible(child: Text.verbatim(text, style: const TextStyle(fontSize: 12))),
         ]);
     return Padding(
       key: const ValueKey('author-legend'),
@@ -811,14 +1006,16 @@ class _VersionViewState extends State<_VersionView> {
           Flexible(child: Text.verbatim(text, style: const TextStyle(fontSize: 12))),
         ]);
     final toNow = widget.compare == CompareWith.now;
+    final two = widget.compare == CompareWith.other;
+    final compareWith = Text('Compare with', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant));
     return Material(
       color: scheme.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: LayoutBuilder(builder: (context, room) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_tight(context, room.maxWidth)) compareWith,
           Row(children: [
-            Text('Compare with', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-            const SizedBox(width: 8),
+            if (!_tight(context, room.maxWidth)) ...[compareWith, const SizedBox(width: 8)],
             Flexible(
               child: DropdownButton<CompareWith>(
                 key: const ValueKey('preview-compare'),
@@ -830,23 +1027,38 @@ class _VersionViewState extends State<_VersionView> {
                   DropdownMenuItem(value: CompareWith.nothing, child: Text(tr('Nothing'))),
                   DropdownMenuItem(value: CompareWith.now, child: Text(tr('The note now'))),
                   if (widget.previous != null) DropdownMenuItem(value: CompareWith.previous, child: Text(tr('The version before'))),
+                  DropdownMenuItem(value: CompareWith.other, child: Text(tr('Another version...'))),
                   DropdownMenuItem(value: CompareWith.authors, child: Text(tr('Who added what'))),
                   DropdownMenuItem(value: CompareWith.blame, child: Text(tr('Blame: when each thing came in'))),
                 ],
                 onChanged: (c) {
-                  if (c != null) widget.onCompare(c);
+                  if (c == CompareWith.other) {
+                    _pickOther();
+                  } else if (c != null) {
+                    widget.onCompare(c);
+                  }
                 },
               ),
             ),
+            if (diff != null)
+              IconButton(
+                key: const ValueKey('compare-side'),
+                tooltip: tr('Side by side'),
+                isSelected: _sideBySide,
+                icon: const Icon(Symbols.splitscreen),
+                onPressed: () => setState(() => _sideBySide = !_sideBySide),
+              ),
           ]),
+          if (two && _other != null)
+            Text.verbatim(tr('Changes between this version and "{name}" from {when}', {'name': versionTitle(_other!), 'when': _when(context, _other!.at)}), style: Theme.of(context).textTheme.labelSmall),
           if (diff != null) ...[
             const SizedBox(height: 6),
             if (diff.isEmpty)
-              Text(toNow ? 'The note now is the same as this version.' : 'Nothing changed from the version before.', key: const ValueKey('diff-none'), style: const TextStyle(fontSize: 12))
+              Text(toNow ? 'The note now is the same as this version.' : two ? 'The two versions are the same.' : 'Nothing changed from the version before.', key: const ValueKey('diff-none'), style: const TextStyle(fontSize: 12))
             else
               Wrap(spacing: 14, runSpacing: 4, children: [
-                legend(Colors.green, (toNow ? tr('Added since: {n}', {'n': diff.count(ChangeKind.added)}) : tr('New in this version: {n}', {'n': diff.count(ChangeKind.added)})) + _kinds(diff.byKind(ChangeKind.added)) + _by(diff.byAuthor(ChangeKind.added))),
-                legend(Colors.red, (toNow ? tr('Removed since: {n}', {'n': diff.count(ChangeKind.removed)}) : tr('Removed in this version: {n}', {'n': diff.count(ChangeKind.removed)})) + _kinds(diff.byKind(ChangeKind.removed)) + _by(diff.byAuthor(ChangeKind.removed))),
+                legend(Colors.green, (toNow ? tr('Added since: {n}', {'n': diff.count(ChangeKind.added)}) : tr(two ? 'Added: {n}' : 'New in this version: {n}', {'n': diff.count(ChangeKind.added)})) + _kinds(diff.byKind(ChangeKind.added)) + _by(diff.byAuthor(ChangeKind.added))),
+                legend(Colors.red, (toNow ? tr('Removed since: {n}', {'n': diff.count(ChangeKind.removed)}) : tr(two ? 'Removed: {n}' : 'Removed in this version: {n}', {'n': diff.count(ChangeKind.removed)})) + _kinds(diff.byKind(ChangeKind.removed)) + _by(diff.byAuthor(ChangeKind.removed))),
                 legend(Colors.orange, tr('Changed: {n}', {'n': diff.count(ChangeKind.changed)}) + _kinds(diff.byKind(ChangeKind.changed)) + _by(diff.byAuthor(ChangeKind.changed))),
               ]),
             if (diff.linesAdded > 0 || diff.linesRemoved > 0)
@@ -872,6 +1084,7 @@ class _VersionViewState extends State<_VersionView> {
                       if (diff.fields.contains('title')) tr('the title'),
                       if (diff.fields.contains('setup')) tr('the page setup'),
                       if (diff.fields.contains('doc')) tr('the written document'),
+                      if (diff.fields.contains('form')) tr('filled-in form fields'),
                     ].join(', ')
                   }),
                   key: const ValueKey('diff-fields'),
@@ -881,7 +1094,7 @@ class _VersionViewState extends State<_VersionView> {
           ],
           if (widget.compare == CompareWith.authors && _file != null) _authorLegend(context, NoteAuthors.of(_file!.note)),
           if (widget.compare == CompareWith.blame) _blameLegend(context),
-        ]),
+        ])),
       ),
     );
   }
@@ -903,4 +1116,4 @@ Future<bool?> confirmRestore(BuildContext context, NoteVersion v,) => showDialog
     );
 
 /// What a version is compared with in the preview.
-enum CompareWith { nothing, now, previous, authors, blame }
+enum CompareWith { nothing, now, previous, other, authors, blame }

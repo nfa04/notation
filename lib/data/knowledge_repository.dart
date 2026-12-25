@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../citations/citation_document.dart' show findCitations;
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
 import 'note_data.dart';
@@ -83,17 +83,28 @@ class KnowledgeRepository {
         await txn.insert('note_chunk_state', {'note_id': id, 'model': model, 'text_hash': textHash}, conflictAlgorithm: ConflictAlgorithm.replace);
       });
 
-  Future<List<StoredChunk>> chunksOf(String id) async {
-    final rows = await _db.query('note_chunks', where: 'note_id = ?', whereArgs: [id], orderBy: 'idx');
-    return [
-      for (final r in rows)
-        StoredChunk(
-          r['page'] as int?,
-          r['label'] as String,
-          r['text'] as String,
-          r['vector'] == null ? null : Float32List.fromList(Float32List.view((r['vector'] as Uint8List).buffer, (r['vector'] as Uint8List).offsetInBytes, (r['vector'] as Uint8List).lengthInBytes ~/ 4)),
-        ),
-    ];
+  Future<List<StoredChunk>> chunksOf(String id) async => [
+        for (final r in await _db.query('note_chunks', where: 'note_id = ?', whereArgs: [id], orderBy: 'idx')) _chunkOf(r),
+      ];
+
+  /// The passages kept of the notes [ids] that were read by [model], in one go (note id -> passages); a note without any is left out.
+  Future<Map<String, List<StoredChunk>>> chunksOfAll(List<String> ids, String model) async {
+    final out = <String, List<StoredChunk>>{};
+    for (var i = 0; i < ids.length; i += 400) {
+      final part = ids.skip(i).take(400).toList();
+      final rows = await _db.rawQuery(
+          'SELECT c.* FROM note_chunks c JOIN note_chunk_state s ON s.note_id = c.note_id WHERE s.model = ? AND c.note_id IN (${List.filled(part.length, '?').join(',')}) ORDER BY c.note_id, c.idx',
+          [model, ...part]);
+      for (final r in rows) {
+        (out[r['note_id'] as String] ??= []).add(_chunkOf(r));
+      }
+    }
+    return out;
+  }
+
+  static StoredChunk _chunkOf(Map<String, Object?> r) {
+    final bytes = r['vector'] as Uint8List?;
+    return StoredChunk(r['page'] as int?, r['label'] as String, r['text'] as String, bytes == null ? null : Float32List.fromList(Float32List.view(bytes.buffer, bytes.offsetInBytes, bytes.lengthInBytes ~/ 4)));
   }
 
   // ---- facts and the graph (see GraphService)

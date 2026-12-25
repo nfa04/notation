@@ -5,7 +5,7 @@ import '../palette/swatch_formats.dart';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../devicesync/hlc.dart';
+import '../core/hlc.dart';
 import '../util/whole_number.dart';
 
 /// Non-secret app settings, as strings. Secrets (passwords) do not belong
@@ -26,6 +26,12 @@ class SettingsRepository {
   Future<String?> get(String key) async {
     final rows = await _db.query('settings', where: 'key = ?', whereArgs: [key]);
     return rows.isEmpty ? null : rows.single['value'] as String;
+  }
+
+  /// Every setting whose key starts with [prefix].
+  Future<Map<String, String>> withPrefix(String prefix) async {
+    final rows = await _db.query('settings', where: 'substr(key, 1, ?) = ?', whereArgs: [prefix.length, prefix]);
+    return {for (final r in rows) r['key'] as String: r['value'] as String};
   }
 
   Future<void> set(String key, String value) {

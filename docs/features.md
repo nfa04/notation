@@ -564,6 +564,16 @@ in the last three days, a short look at them on the day of the exam. Each day is
 The plan is made again every day and whenever cards were answered, so it follows what was got right; it says when the minutes do not fit the cards.
 (`lib/review/study_plan.dart`, `study_planner.dart`, `lib/screens/study_plan_screen.dart`.)
 
+## Changing what the AI is told
+
+*Settings > AI assistant* (with *Advanced* on) > **Prompts** holds everything the app itself tells a model: the prompt of each task (standing
+instructions and request), the form each answer has to have, the coach's way of teaching, what the assistant is told about tools and about the
+passages it is given, the descriptions of its tools, and the instructions for agents connected from outside. Each one can be changed and taken
+back to the standard wording. Changing the form of an answer can stop the app from understanding it (a quiz that does not parse, say); taking
+it back undoes that. Not listed, because they are not instructions: your own text and notes, the date and page numbers, what a tool answers, the
+markers the handwriting and formula models were trained on, and the connection test. Kept in `lib/ai/ai_texts.dart` and `lib/ai/ai_prompt.dart`
+(a test fails when a system prompt or an answer form is written straight into the code). These wordings stay on the device they were changed on.
+
 ## Extensions
 
 Scripts the person installs add tools to the menu of selected text (text boxes and the written document) and actions to the automations
@@ -1149,25 +1159,47 @@ what they are in brackets ("Added since: 3 [3 drawings]") and per person. A thin
 not one removed and one added (both pages still mark it). The written document is counted by line ("Written text: 2 lines new,
 1 line gone"), by the longest run of lines in the same order.
 
-**Branches.** Above the lists is a branch selector (`NoteHistory.branches`, schema 30). A note starts on `main`. *New branch from
-the note now* (or *Branch from this version* in a version's menu) makes a branch and puts the note on it: the versions made from
-then on belong to it, and the note as it was is kept first on the branch it leaves. *Switch the note to...* keeps the note as it is on
-the branch it is on and makes it what the other branch is at (a branch with no version of its own is at the version it began from).
-*Merge "x" into "y"* is a three-way merge by thing: what only the branch changed since it began (or since the last merge) comes in,
-what only the note changed stays, and where both changed the same thing the note keeps its own (the count of those is shown). The
-note is kept as a version first, so a merge can be undone, and in a live session the others get the merged changes like any other.
-A branch can be deleted with its versions, except the main one, the one the note is on, or one another began from. The version a
-branch began from and where each branch is are never thinned out.
+**Branches.** Above the lists is a branch selector (`NoteHistory.branches`). A note starts on `main`. *New branch from the note now*
+(or *Branch from this version* in a version's menu) makes a branch and puts the note on it: the versions made from then on belong to
+it, and the note as it was is kept first on the branch it leaves. *Switch the note to...* keeps the note as it is and makes it what the
+other branch is at. A branch can be deleted with its versions, except the main one, the one the note is on, or one another began from.
 
-**Blame.** *Compare with > Blame* colours every drawing, text box, picture and highlight of the shown version by the version it
-is from (blue for old to orange for new, grey for "from before the oldest kept version", purple for "not in a version yet"): the
-first version from which the thing looked the way it does ever after. A legend gives each version with how many things (and by
-whom) came in then, and *Written text, line by line* does the same for the lines of the written document. It goes through the
-versions of the branch, after the ones it began from; the first run reads them all (with a progress bar), later ones are quick.
+**The versions are a graph** (schema 86). Each version names the one it was made from (two for a merge) and has a commit hash over
+those, its content, author, time and reason (`packages/notation_content/lib/history/commit_graph.dart`). Where the branches are, what
+they began from, what tags and stashes name, and what two branches last had in common are never thinned out; deleting a version
+joins what was made from it to what it was made from. Versions from before the graph are linked by branch and time when the database
+is upgraded, and their hashes are worked out after start-up.
 
-A version is the note's `.notation` file without its PDF and pictures. Those are kept once, by their checksum, in
-`versions/blobs/` of the app's storage, so many versions of a note made from a big PDF hold the PDF once. Files no
-version needs any more are removed; so are the versions of a note that is deleted for good.
+**Merging, cherry-picking and reverting** are one three-way merge (`history/three_way.dart`): what the other side changed since the
+common version is put into the note; what only the note changed stays. It follows pages that were put in or taken out, merges the
+written document line by line, and brings the layer or comment text that a picked thing needs. Where both changed the same thing it
+is a conflict: the note's stays unless you choose theirs or both. A merge is a version of its own, so a branch can be merged again.
+
+**The pages of a PDF** are merged with the rest (`history/pdf_page_merge.dart`): pages added, taken out, moved or edited on either
+side. A page is known by what is on it (its text and how it looks) and the things on it, never by its number, and a page that cannot
+be told for sure to be another's counts as a new one, so ink never moves to a page it was not on. A page one side took out stays if
+the other side drew on it or edited it. Where both changed the order, or the same page differently, you are asked. No PDF is
+rewritten for it: the note gets a table of pages of the files both sides have, so it can end up holding two copies of a PDF.
+Restoring a version and switching branches bring that version's pages with it. It cannot be done between a state with a PDF and one
+without, or during a live session, and a rebase over changed pages is refused (merge instead).
+
+**With the advanced settings shown:**
+
+- *Merge* opens a **review** of what will happen, before and after on the pages. Untick what to leave (handwriting is offered by word
+  or line), and settle conflicts: nothing is chosen for you, and *Apply* waits until each is. Taking only a part does not count as merged: the rest is offered again.
+- A version's menu has **Cherry-pick changes...** (put just what that version changed into the note) and **Revert changes...** (take
+  it back out, keeping what came after), both through the same review. In the graph a version can also be dragged to cherry-pick it:
+  onto the version the note is at, or onto the strip that shows while dragging (a folded run of versions is picked as a whole).
+- A version's preview compares it with the note now, with the version before or with **any other version**, marked on the pages or
+  **side by side**, scrolled together.
+- A **Graph** tab draws the lines of work, with branches and tags named. Runs of automatic versions are one node, which can be opened
+  or combined into one. Versions can be tagged.
+- **Set changes aside** (a stash) keeps what changed since the last version you saved, puts the note back to that version, and offers
+  the changes again when you want them.
+
+History goes with your notes when your own devices sync directly with each other: versions, branches, tags and set-aside changes, and which branch a note is on. Where two devices went on separately, the other's line is added as a branch named after it; nothing is replaced. It also goes through your cloud folder when your devices sync that way, always sealed with your sync key, even if you chose to keep the notes there readable; it takes space in your cloud storage, and it is removed from the folder when you lock the note. Folders you share with other people carry none. Library backups include it (so a backup also holds what you have since erased, and restoring one brings the versions back beside what is there). It is never sent when a note is shared with someone else. The history of a locked note never leaves the device. When you save a note that has earlier versions as a file (with advanced features on), you are asked whether to include them; without them is the first choice. The same is asked when you make a link to a copy of a note, and the link keeps your answer. A copy given away without its history also leaves out readings of erased handwriting and AI texts made from an earlier version (those you wrote or saved yourself stay). Live sessions and sharing with people send the note without its history.
+
+A branch can also be rebased onto another (from the graph, with advanced features on): the note takes the other branch's content with this branch's saved and tagged versions, and its newest, put on top again. If both changed the same things nothing is done, and where the branch was is kept under a tag.
 
 ## The trash, previews and PDF notes
 
@@ -1183,11 +1215,17 @@ other sources (Anki decks, decks written by hand, the graph) are kept.
 
 ## Asking all your notes
 
-The "Assistant" page in the left menu ("Ask your notes", it takes the whole page; it is gone while the AI is off) answers questions from every note. First the few notes closest to the question are
-found (by the vectors the sorting of notes keeps, and by their words), then, in those, the passages closest to it: every note is
-cut into passages once, each with a vector (`note_chunks`), made again only when the note changes. The passages are given to the
-assistant, and the answer names the notes and pages (tap to open). Without the sentence model the words alone find the passages.
-`lib/ai/note_knowledge.dart`.
+The "Assistant" page in the left menu ("Ask your notes", it takes the whole page; it is gone while the AI is off) answers questions from every note. The passages of all notes are compared with the question by
+their words and by their meaning, the notes with the best ones are chosen, and their passages are given to the assistant; the answer names the notes and pages
+(tap to open). Without the sentence model the words alone find the passages. `lib/ai/note_knowledge.dart`.
+
+- **Every note takes part in every question.** Vectors are made in the background only (`note_chunks`; of a changed note only the passages that changed). A note
+  the model has not read yet, or not as it is now, is found by its words, and the line under the answer says how many notes that were.
+- **Passages** (`lib/ai/search_passages.dart`): the handwriting of a page together in reading order (in pieces of about 320 characters), its text boxes together, the written document on its real page,
+  the PDF by page, the title with the name of the PDF. The model reads each with the title of the note and the heading it is under. `chunksOfNote` is another cut of the
+  same text that must not change: summaries and facts are kept with its hash.
+- **Words** (`lib/ai/rank_terms.dart`): endings and accents do not matter, short names and numbers do ("OS", "lecture 7"), a rare word counts for more than a common
+  one, and the folders and tags of a note count like its title.
 
 ### Sources, in both directions
 
@@ -1412,7 +1450,7 @@ The Obsidian importer turns the frontmatter of a page, and the Notion importer t
 for each card how firmly it is known (its stability) and how hard it is, and brings the card back on the day you are 90 % likely to still remember it. A new or forgotten
 card comes back after ten minutes until it is answered good or easy. Old cards, scheduled before FSRS, are taken over on their first answer (the interval becomes the stability, the ease the difficulty).
 *How often cards come back* (*Card settings* on the Learning hub's *Cards* tab, which also sets how many new cards of each deck are shown a day) moves that chance between 70 and 97 %: higher means more reviews and less forgotten. The *Review cards* button on the dashboard, with the number of cards due,
-goes through them; a card answered "again" comes back in the same round. `lib/ai/spaced_repetition.dart`, `lib/ai/fsrs.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`, `lib/screens/study_card.dart`.
+goes through them; a card answered "again" comes back in the same round. `lib/core/spaced_repetition.dart`, `lib/core/fsrs.dart`, `lib/data/card_repository.dart`, `lib/screens/review_view.dart`, `lib/screens/study_card.dart`.
 
 **Kinds of cards.** Besides question and answer there are **cloze** cards (words of a text are hidden, one card for each hidden part, `{{c1::...}}`) and cards of **a part of a page**: select a part of a page and *Make cards* offers the picture
 as a question or an answer, covers over parts of it that are asked one at a time (image occlusion, with the other covers kept on or taken off), or a text with words hidden. A card of a part of a page opens its note at that page.

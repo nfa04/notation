@@ -1,3 +1,4 @@
+import 'ai_texts.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -106,7 +107,7 @@ const originScheme = 'ai:';
 String _small(int n) => '$n'.split('').map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[int.parse(d)]).join();
 
 /// [text] with each citation `[1]` or `[1, 2]` of one of [count] sources written as a small number that leads there (`ai:<id>/1`).
-String linkCitations(String text, int count, String id) => text.replaceAllMapped(RegExp(r'\[(\d+(?:, ?\d+)*)\](?![(:])'), (m) {
+String linkCitations(String text, int count, String id) => replaceInProse(text, RegExp(r'\[(\d+(?:, ?\d+)*)\](?![(:])'), (m) {
       final numbers = m[1]!.split(RegExp(', ?')).map(int.parse).toList();
       if (numbers.any((n) => n < 1 || n > count)) return m[0]!;
       return numbers.map((n) => '[${_small(n)}]($originScheme$id/$n)').join('\u2009');
@@ -475,8 +476,7 @@ Future<AiPrompt?> originAgainPrompt(NoteRepository notes, String noteId, OriginR
     }
     if (passages.isEmpty) return null;
     return AiPrompt(
-      system: 'You write a text of a student\'s notes again, because the passages it was written from have changed. Keep its form, its language and about its length. Say only what the passages say. '
-          'Cite a passage with its number in square brackets, like [1]. Write only the new text.',
+      system: AiTexts.rewrite.fill(),
       user: '${record.ask.isEmpty ? '' : 'What was asked for:\n${record.ask}\n\n'}The text as it was:\n\n${plainCitations(old)}\n\nThe passages as they are now:\n\n$passages',
     );
     });

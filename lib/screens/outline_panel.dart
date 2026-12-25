@@ -1,4 +1,5 @@
 import 'package:material_symbols_icons/symbols.dart';
+import '../util/user_message.dart';
 import '../data/note_data.dart' show isUntitled;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart' hide Text;
@@ -271,7 +272,7 @@ class _LinksTabState extends State<_LinksTab> {
     return FutureBuilder(
       future: _found,
       builder: (context, snap) {
-        if (snap.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text.verbatim('${snap.error}', style: TextStyle(color: scheme.error))));
+        if (snap.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text.verbatim(explainError(snap.error!), style: TextStyle(color: scheme.error))));
         if (!snap.hasData) return const Center(child: CircularProgressIndicator.adaptive());
         final (linked, mentions) = snap.data!;
         if (linked.isEmpty && mentions.isEmpty) {

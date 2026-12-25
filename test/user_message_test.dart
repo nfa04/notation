@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory, File;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
@@ -63,5 +64,22 @@ void main() {
     final dio = DioException(requestOptions: RequestOptions(), type: DioExceptionType.badCertificate);
     expect(explainError(dio), contains('certificate'));
     expect(explainError(DioException(requestOptions: RequestOptions(), type: DioExceptionType.connectionError)), contains('could not be reached'));
+  });
+
+  test('what a provider or a file says is kept, also behind the name of the file', () {
+    expect(explainError(StateError('Mistral: this key is not valid for the project')), 'Mistral: this key is not valid for the project');
+    expect(explainError(StateError('slides.pdf: ${explainError(StateError('The PDF has a password'))}')), 'slides.pdf: The PDF has a password');
+  });
+
+  test('no screen shows a raw error: it goes through userMessage or explainError', () {
+    // the error of a FutureBuilder as it is, or an error put as it is into a message that is shown
+    final raw = RegExp(r"'[^']*\$\{(?:snap|snapshot|shot)\.error[^']*'|(?:StateError|Exception)\(.*\$(?:e|error)\b");
+    final found = [
+      for (final f in Directory('lib/screens').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart'))
+          for (final (i, l) in f.readAsLinesSync().indexed)
+            if (raw.hasMatch(l) && !l.contains('debugPrint')) '${f.path}:${i + 1}: ${l.trim()}',
+    ];
+    expect(found, isEmpty);
   });
 }

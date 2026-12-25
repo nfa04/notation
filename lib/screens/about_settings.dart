@@ -15,7 +15,7 @@ import '../widgets/notation_logo.dart';
 import '../l10n/language.dart';
 import '../app_version.dart';
 import '../util/update_check.dart';
-import 'lookup_panel.dart' show openInBrowser;
+import '../util/open_in_browser.dart';
 
 /// Where the privacy policy is read (docs/privacy.md). Once the website serves it, point this at that page and use the same address
 /// in the store listings.
