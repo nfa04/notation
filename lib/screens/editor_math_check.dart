@@ -50,7 +50,7 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
   List<Widget> _markWidgets(int pageIndex) => [
         if (_checkOn)
           for (final m in _marks)
-          if (m.page == pageIndex) _markBadge(m),
+          if (m.page == pageIndex && (m.check.verdict == null || !_workCovers(m.key))) _markBadge(m),
       ];
 
   (IconData, Color) _verdictIcon(LineCheck c, bool doubtful) => switch (c.verdict) {

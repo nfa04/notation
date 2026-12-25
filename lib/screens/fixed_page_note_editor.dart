@@ -319,6 +319,8 @@ import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import '../review/mastery_service.dart' show MasteryService;
 import '../margin/margin_cards.dart';
 import '../margin/margin_marks.dart';
+import '../margin/margin_work.dart';
+import '../ai/work_check.dart';
 import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
 import '../margin/margin_read.dart';
@@ -419,6 +421,7 @@ part 'editor_duplicate.dart';
 part 'editor_ink_looks.dart';
 part 'editor_ink_prefetch.dart';
 part 'editor_math_check.dart';
+part 'editor_work_check.dart';
 part 'editor_ink_spelling.dart';
 part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
@@ -2340,6 +2343,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   StreamSubscription<RepoChange>? _originLocks; // (the same)
   late final OriginMemory _originMemory = OriginMemory(_originTexts);
 
+  /// The marks of "Check my work", the lines of each page, what was read of them for it, and the check that is going (see
+  /// editor_work_check.dart).
+  late final WorkMarks _workMarks = WorkMarks(
+    lines: _workLines,
+    changed: _workChanged,
+    onAskTutor: widget.ai == null ? null : (question, page) => unawaited(_askTutorAbout(question, page)),
+  );
+  final _workClusters = PageClusters();
+  final _workRead = <String, String>{};
+  AiCancel? _workCancel;
+
   /// For what adds its own marks to the margin (see [DocBlock]), in the tests.
   @visibleForTesting
   void debugAddMarginProvider(MarginProvider provider) {
@@ -2661,7 +2675,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
     _originHeld();
     _inkMaybeChanged(); // the writing that changed is read again, a moment later
-    if (_questionMarksOn) _margin.refreshSoon(); // (a question mark written, erased or undone: with or without a reader)
+    if (_questionMarksOn || _workMarks.hasMarks) _margin.refreshSoon(); // (a question mark or a checked line written, erased or undone)
     _refreshInkSpellingSoon();
     if (_checkOn) {
       _marksTimer?.cancel();

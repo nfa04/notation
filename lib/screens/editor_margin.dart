@@ -71,6 +71,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         blocks: _saidBlocks,
         play: (audioId, ms) => unawaited(_playMoment(audioId, ms)),
       ))
+      ..register(_workMarks)
       ..register(QuestionMarks(enabled: () => _questionMarksOn, strokes: _questionStrokes, ask: (mark, page) => unawaited(_askAboutQuestion(mark, page))));
     for (final changes in [widget.repository.cited.changes, LearningRepository(widget.repository.database).changes, ?widget.cards?.changes]) {
       _usedSubs.add(changes.listen((_) => unawaited(_loadUsedIn())));
@@ -105,6 +106,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   }
 
   void _disposeMargin() {
+    _workCancel?.cancel();
     _marginPrefsSub?.cancel();
     _noteCardsSub?.cancel();
     for (final s in _usedSubs) {

@@ -77,21 +77,7 @@ class MathMarker {
         final c = a.rect.top.compareTo(b.rect.top);
         return c != 0 ? c : a.rect.left.compareTo(b.rect.left);
       });
-      final blocks = <List<ReadLine>>[];
-      for (final row in rows) {
-        List<ReadLine>? best;
-        var bestCost = double.infinity;
-        for (final block in blocks) {
-          final last = block.last.rect;
-          if (!_follows(last, row.rect)) continue;
-          final cost = (row.rect.top - last.bottom) + 0.5 * (row.rect.left - last.left).abs();
-          if (cost < bestCost) {
-            bestCost = cost;
-            best = block;
-          }
-        }
-        best != null ? best.add(row) : blocks.add([row]);
-      }
+      final blocks = solutionsOf(rows);
       for (final block in blocks) {
         final latex = [for (final l in block) _text(l)];
         if (latex.every((l) => l == null)) continue;
@@ -114,6 +100,27 @@ class MathMarker {
       }
     }
     return out;
+  }
+
+  /// The worked solutions of the [rows] of one page (top to bottom, then left to right): each line goes on from the solution whose last
+  /// line it follows most closely.
+  static List<List<ReadLine>> solutionsOf(List<ReadLine> rows) {
+    final blocks = <List<ReadLine>>[];
+    for (final row in rows) {
+      List<ReadLine>? best;
+      var bestCost = double.infinity;
+      for (final block in blocks) {
+        final last = block.last.rect;
+        if (!_follows(last, row.rect)) continue;
+        final cost = (row.rect.top - last.bottom) + 0.5 * (row.rect.left - last.left).abs();
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = block;
+        }
+      }
+      best != null ? best.add(row) : blocks.add([row]);
+    }
+    return blocks;
   }
 
   static String? _text(ReadLine l) {
