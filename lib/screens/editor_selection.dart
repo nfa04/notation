@@ -942,7 +942,7 @@ class _ToolsLayout extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final x = rect.left.clamp(0.0, math.max(0.0, size.width - rightInset - childSize.width)).toDouble();
-    final y = (rect.top - 40).clamp(0.0, math.max(0.0, size.height - childSize.height)).toDouble();
+    final y = (rect.top - math.max(40, childSize.height)).clamp(0.0, math.max(0.0, size.height - childSize.height)).toDouble();
     return Offset(x, y);
   }
 

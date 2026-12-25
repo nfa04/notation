@@ -54,6 +54,7 @@ List<(SharedAction, SelectionItem)> sharedItems(SelectionReading reading, Shared
 }
 
 /// The pill above a selection: the shared actions, a 1 px rule, then what is this kind's own (and a "More" for the rarely used).
+/// Where it is wider than the room there is (a tablet held upright, a panel beside the page), it goes on in a second row.
 class SelectionPill extends StatelessWidget {
   final List<(SharedAction, SelectionItem)> shared;
 
@@ -78,10 +79,10 @@ class SelectionPill extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Material(
       elevation: 3,
-      shape: const StadiumBorder(),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))), // (round ends for one row of 40)
       color: scheme.surface,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ...?bare,
           for (final (_, i) in shared)

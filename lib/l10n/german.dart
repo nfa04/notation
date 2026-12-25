@@ -1979,6 +1979,8 @@ const germanTexts = <String, String>{
   'Check the spelling, or try fewer or shorter words.': 'Prüfe die Schreibweise oder versuche weniger oder kürzere Wörter.',
   'Search in all folders and places': 'In allen Ordnern und Bereichen suchen',
   'Try by meaning': 'Nach Bedeutung suchen',
+  '1 match in 1 note': '1 Treffer in 1 Notiz',
+  '{n} matches in 1 note': '{n} Treffer in 1 Notiz',
   '{n} matches in {notes} notes': '{n} Treffer in {notes} Notizen',
   ' (the first ones are shown)': ' (die ersten werden angezeigt)',
   '{n} more in this note': '{n} weitere in dieser Notiz',

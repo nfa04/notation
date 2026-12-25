@@ -1871,6 +1871,8 @@ const spanishTexts = <String, String>{
   'With {n} filters': 'Con {n} filtros',
   'Regular expression': 'Expresión regular',
   'No matches.': 'Sin coincidencias.',
+  '1 match in 1 note': '1 coincidencia en 1 nota',
+  '{n} matches in 1 note': '{n} coincidencias en 1 nota',
   '{n} matches in {notes} notes': '{n} coincidencias en {notes} notas',
   ' (the first ones are shown)': ' (se muestran las primeras)',
   '{n} more in this note': '{n} más en esta nota',

@@ -1871,6 +1871,8 @@ const italianTexts = <String, String>{
   'With {n} filters': 'Con {n} filtri',
   'Regular expression': 'Espressione regolare',
   'No matches.': 'Nessuna corrispondenza.',
+  '1 match in 1 note': '1 corrispondenza in 1 nota',
+  '{n} matches in 1 note': '{n} corrispondenze in 1 nota',
   '{n} matches in {notes} notes': '{n} corrispondenze in {notes} note',
   ' (the first ones are shown)': ' (sono mostrate le prime)',
   '{n} more in this note': 'Altre {n} in questa nota',
