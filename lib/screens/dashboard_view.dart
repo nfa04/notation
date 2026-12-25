@@ -387,14 +387,6 @@ class _DashboardViewState extends State<DashboardView> {
   /// The card's menu, where a right click or a long press lands.
   Future<void> _showCardMenu(NoteSummary note, Offset global) => _noteActions.showAt(context, note, global);
 
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return tr('just now');
-    if (d.inMinutes < 60) return tr('{n} mins ago', {'n': d.inMinutes});
-    if (d.inHours < 24) return tr('{n} hours ago', {'n': d.inHours});
-    return tr('{n} days ago', {'n': d.inDays});
-  }
-
   @override
   Widget build(BuildContext context) {
     final collab = widget.collab;
@@ -746,7 +738,7 @@ class _DashboardViewState extends State<DashboardView> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text.verbatim(note.shownTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, height: 1.25, color: scheme.onSurface)),
               const SizedBox(height: 2),
-              Text(_ago(note.updatedAt), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+              Text(agoText(note.updatedAt), style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
             ]),
           ),
           if (_selecting)

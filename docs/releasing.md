@@ -53,6 +53,9 @@ flutter test integration_test/screenshots_test.dart -d linux          # xvfb-run
 
 They land in `fastlane/metadata/android/en-US/images/phoneScreenshots/` (phone-sized) and `fastlane/metadata/desktop-screenshots/`.
 
+The easier way is the workflow *Store screenshots* (`.github/workflows/screenshots.yml`): run it by hand, download its artifact `store-screenshots`,
+look at every picture, and copy its `fastlane` folder over the one here. The artifact also has a `website` folder: all screens in light and dark.
+
 ## Website downloads
 
 `site/` links to `…/releases/latest/download/Notation-<platform>.<ext>`. `docs/install.md` and `docs/privacy.md` are the sources of

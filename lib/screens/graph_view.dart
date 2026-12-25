@@ -979,7 +979,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     if (versions.isEmpty || !mounted) return;
     final before = await widget.service.loadVersion(versions.first.id);
     if (before == null || !mounted || _id != graphId || _graph == null) return;
-    _showCompare(tr('the picture before ({when})', {'when': _ago(versions.first.builtAt)}), before);
+    _showCompare(tr('the picture before ({when})', {'when': agoText(versions.first.builtAt)}), before);
   }
 
   /// Offers what the graph in front can be compared with: its earlier pictures and the other graphs of the same kind.
@@ -1001,7 +1001,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
             SimpleDialogOption(
               key: ValueKey('graph-compare-version-${v.id}'),
               onPressed: () => Navigator.pop(context, v),
-              child: Text.verbatim(tr('Earlier picture: {when} ({n} nodes)', {'when': _ago(v.builtAt), 'n': v.nodes})),
+              child: Text.verbatim(tr('Earlier picture: {when} ({n} nodes)', {'when': agoText(v.builtAt), 'n': v.nodes})),
             ),
           for (final o in others)
             SimpleDialogOption(
@@ -1014,7 +1014,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     );
     if (pick is GraphVersion) {
       final before = await widget.service.loadVersion(pick.id);
-      if (before != null && mounted) _showCompare(tr('the picture of {when}', {'when': _ago(pick.builtAt)}), before);
+      if (before != null && mounted) _showCompare(tr('the picture of {when}', {'when': agoText(pick.builtAt)}), before);
     } else if (pick is SavedGraph) {
       final before = await widget.service.loadRaw(pick.id);
       if (before != null && mounted) _showCompare(pick.name, before);
@@ -1058,7 +1058,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
         await _open(result.graphId);
         final version = result.versionId == null ? null : await widget.service.loadVersion(result.versionId!);
         final when = (await widget.service.allVersions()).where((v) => v.id == result.versionId).firstOrNull;
-        if (version != null && mounted && _id == result.graphId) _showCompare(tr('the picture of {when}', {'when': when == null ? '' : _ago(when.builtAt)}), version);
+        if (version != null && mounted && _id == result.graphId) _showCompare(tr('the picture of {when}', {'when': when == null ? '' : agoText(when.builtAt)}), version);
     }
   }
 
@@ -1369,14 +1369,6 @@ _graphMenu(g),
       ),);
   }
 
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return tr('just now');
-    if (d.inMinutes < 60) return tr('{n} mins ago', {'n': d.inMinutes});
-    if (d.inHours < 24) return tr('{n} hours ago', {'n': d.inHours});
-    return tr('{n} days ago', {'n': d.inDays});
-  }
-
   /// The nodes that match the search or the chosen topic; null when everything shows.
   Set<int>? _lit(KnowledgeGraph g) {
     final q = _search.text.trim().toLowerCase();
@@ -1629,7 +1621,7 @@ _graphMenu(g),
                     // (it gives way on a phone, where the buttons need the room)
                     Flexible(
                       child: Text.verbatim(
-                        '${trCount(_through(graph).count(graph), '{n} node', '{n} nodes')}${_filter.active ? ' / ${graph.nodes.length}' : ''}  -  ${trCount(graph.clusters.length, '{n} topic', '{n} topics')}  -  ${_ago(graph.builtAt)}',
+                        '${trCount(_through(graph).count(graph), '{n} node', '{n} nodes')}${_filter.active ? ' / ${graph.nodes.length}' : ''}  -  ${trCount(graph.clusters.length, '{n} topic', '{n} topics')}  -  ${agoText(graph.builtAt)}',
                         maxLines: phone ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),

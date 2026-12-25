@@ -7,7 +7,6 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/paper_tokens.dart';
 import '../widgets/paper.dart';
-import 'sync_settings.dart' show agoText;
 
 /// The state of all syncing of this device in a few plain lines, at the top of the sync settings: whether it is in a profile, which cloud
 /// service the cloud folder sync goes through (or that it is off), and how the devices sync directly.

@@ -24,14 +24,6 @@ import 'scan_link_screen.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 
-String agoText(DateTime t) {
-  final d = DateTime.now().difference(t);
-  if (d.inMinutes < 1) return tr('just now');
-  if (d.inMinutes < 60) return tr('{n} mins ago', {'n': d.inMinutes});
-  if (d.inHours < 24) return tr('{n} hours ago', {'n': d.inHours});
-  return tr('{n} days ago', {'n': d.inDays});
-}
-
 /// Settings: the profile on several devices - which devices are in it, adding one, syncing now, and the opt-in automatic sync.
 class SyncSettings extends StatefulWidget {
   final DeviceSyncService service;

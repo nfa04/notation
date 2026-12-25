@@ -183,14 +183,6 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
     super.dispose();
   }
 
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return tr('just now');
-    if (d.inMinutes < 60) return tr('{n} mins ago', {'n': d.inMinutes});
-    if (d.inHours < 24) return tr('{n} hours ago', {'n': d.inHours});
-    return tr('{n} days ago', {'n': d.inDays});
-  }
-
   @override
   Widget build(BuildContext context) {
     final open = _open;
@@ -279,7 +271,7 @@ class _NoteAiSheetState extends State<_NoteAiSheet> {
         NoteAiKind.actions => Symbols.checklist,
       }),
       title: Text(kind.label),
-      subtitle: Text.verbatim(row == null ? tr(kind.description) : '${row.byHand ? tr('Edited') : tr('Made')} ${_ago(row.createdAt)}${stale ? ' - ${tr('the note has changed since')}' : ''}'),
+      subtitle: Text.verbatim(row == null ? tr(kind.description) : '${row.byHand ? tr('Edited') : tr('Made')} ${agoText(row.createdAt)}${stale ? ' - ${tr('the note has changed since')}' : ''}'),
       trailing: row == null
           ? Row(mainAxisSize: MainAxisSize.min, children: [
               if (kind != NoteAiKind.quiz)

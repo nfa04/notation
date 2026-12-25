@@ -102,7 +102,7 @@ class _GraphLibraryState extends State<GraphLibrary> {
   }
 
   Future<void> _deleteVersion(GraphVersion v) async {
-    if (!await _sure(tr('Delete this earlier picture?'), tr('The picture of {when} is removed. The graph itself stays.', {'when': _GraphViewState._ago(v.builtAt)}))) return;
+    if (!await _sure(tr('Delete this earlier picture?'), tr('The picture of {when} is removed. The graph itself stays.', {'when': agoText(v.builtAt)}))) return;
     await _service.deleteVersion(v.id);
     await _load();
   }
@@ -152,7 +152,7 @@ class _GraphLibraryState extends State<GraphLibrary> {
                           leading: Icon(g.mode == 'notes' ? Symbols.description : Symbols.lightbulb_outline),
                           title: Text.verbatim(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.id == widget.frontId ? const TextStyle(fontWeight: FontWeight.w500) : null),
                           subtitle: Text.verbatim(
-                            '${g.mode == 'notes' ? tr('Notes') : tr('Facts')} - ${_scope(g)} - ${_GraphViewState._ago(g.builtAt)}'
+                            '${g.mode == 'notes' ? tr('Notes') : tr('Facts')} - ${_scope(g)} - ${agoText(g.builtAt)}'
                             '${_versions.where((v) => v.graphUid == g.uid).isEmpty ? '' : ' - ${trCount(_versions.where((v) => v.graphUid == g.uid).length, '{n} earlier picture', '{n} earlier pictures')}'}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -186,7 +186,7 @@ class _GraphLibraryState extends State<GraphLibrary> {
                                 key: ValueKey('graph-version-${v.id}'),
                                 dense: true,
                                 contentPadding: const EdgeInsetsDirectional.only(start: 72, end: 8),
-                                title: Text.verbatim(tr('Picture of {when}', {'when': _GraphViewState._ago(v.builtAt)})),
+                                title: Text.verbatim(tr('Picture of {when}', {'when': agoText(v.builtAt)})),
                                 subtitle: Text.verbatim(trCount(v.nodes, '{n} node', '{n} nodes'), style: TextStyle(color: scheme.onSurfaceVariant)),
                                 trailing: Wrap(
                                   children: [
