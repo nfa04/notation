@@ -612,8 +612,11 @@ extension HistoryExchange on NoteHistory {
     for (final k in kept) {
       final id = held[k.commit];
       if (id == null) continue;
-      final mine = (await _db.query('note_versions', columns: ['hlc'], where: 'id = ?', whereArgs: [id])).single['hlc'];
-      if (newer(k.hlc, mine)) await _db.update('note_versions', {'manual': 1, 'label': k.label, 'hlc': k.hlc}, where: 'id = ?', whereArgs: [id]);
+      final row = (await _db.query('note_versions', columns: ['hlc', 'label'], where: 'id = ?', whereArgs: [id])).single;
+      final mine = row['hlc'];
+      // (named on two devices in the same millisecond: both take the same one of the two names)
+      final tied = k.hlc != null && mine != null && k.hlc == wholeNumber(mine) && (k.label ?? '').compareTo(row['label'] as String? ?? '') > 0;
+      if (tied || newer(k.hlc, mine)) await _db.update('note_versions', {'manual': 1, 'label': k.label, 'hlc': k.hlc}, where: 'id = ?', whereArgs: [id]);
     }
 
     // deleted branches first. One with work the other side never saw stays, and so does what that work was made from
