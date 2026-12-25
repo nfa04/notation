@@ -1,9 +1,10 @@
 part of 'assistant_chat.dart';
 
-/// How many times the model is asked for one request, and how many calls of one answer are looked at. (A model that goes round in
-/// circles must come to an end, and each call of a good one takes a moment of the person's attention.)
-const _agentRounds = 8;
-const _agentCalls = 5;
+/// How many times the model is asked for one request, and how many calls of one answer are looked at: a model that takes much (see
+/// [_roomyChars]) is given more of both. (A model that goes round in circles must come to an end, and each call of a good one takes
+/// a moment of the person's attention.)
+const _agentRounds = 8, _roomyRounds = 24;
+const _agentCalls = 5, _roomyCalls = 10;
 
 AiPrompt _continuePrompt(String system, String user, List<AiTurn> turns, List<AiImage> images) {
   if (turns.every((t) => t.calls.isEmpty && t.resultOf == null)) {
@@ -202,35 +203,59 @@ extension _Rounds on AssistantChat {
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
     final canView = ai.canSeeImages && !allNotes && (pageImages != null || imageById != null);
-    String systemFor(bool native) => readOnly
+    final follow = readOnly && ai.contextChars >= _roomyChars;
+    String bare(bool native) => readOnly
         ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView)
         : allNotes
             ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill)
             : (native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView));
+    String systemFor(bool native) => follow ? [bare(native), AiTexts.nextQuestions.fill()].join('\n\n') : bare(native);
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
-    final budget = (ai.contextChars - used).clamp(1000, 1 << 30);
-    final String user0;
-    var userImages = <AiImage>[...attachedImages];
-    if (allNotes) {
-      final given = await _readNotes(knowledge, request, previous, budget, answer);
-      user0 = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
-      if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history, images: userImages);
-    } else {
-      final read = await _read(request, previous, budget);
-      userImages = [...attachedImages, ...read.images];
-      answer.pages = read.excerpts.pages.isNotEmpty ? read.excerpts.pages : read.visualPages;
-      answer.given = read.text;
-      answer.known = read.marks;
-      // (what is selected is in what was read, when there is a [whereAmI] to say it)
-      user0 = readOnly ? ai.conversePrompt(read.text, request).user : agentRequest(read.text, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
-      if (readOnly) answer.prompt = ai.conversePrompt(read.text, request, history: history, images: userImages);
-    }
-    var user = user0;
-    final turns = [...history];
-    final done = <String>{};
+    var budget = (ai.contextChars - used).clamp(1000, 1 << 30);
+    var user = '';
+    var userImages = <AiImage>[];
+    var turns = <AiTurn>[];
     var visionStripped = false;
-    for (var round = 0; round < _agentRounds; round++) {
+    // (where the request itself is in [turns]: before it, the note when it is given first, and what was said)
+    var first = 0;
+    Future<void> prepare() async {
+      userImages = [...attachedImages];
+      var lead = const <AiTurn>[];
+      if (allNotes) {
+        final given = await _readNotes(knowledge, request, previous, budget, answer);
+        user = readOnly ? ai.converseNotesPrompt(given, request).user : notesAgentRequest(given, request);
+        if (readOnly) answer.prompt = ai.converseNotesPrompt(given, request, history: history, images: userImages);
+      } else {
+        final read = await _read(request, previous, budget);
+        userImages = [...attachedImages, ...read.images];
+        answer.pages = read.excerpts.pages.isNotEmpty ? read.excerpts.pages : read.visualPages;
+        answer.given = read.text;
+        answer.known = read.marks;
+        final whole = _noteFirst(read);
+        lead = whole?.lead ?? const [];
+        final body = whole?.text ?? read.text;
+        // (what is selected is in what was read, when there is a [whereAmI] to say it)
+        user = readOnly ? ai.conversePrompt(body, request).user : agentRequest(body, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
+        if (readOnly) answer.prompt = ai.conversePrompt(body, request, history: [...lead, ...history], images: userImages);
+      }
+      if (visionStripped) userImages = [];
+      turns = [for (final t in [...lead, ...history]) visionStripped && t.images.isNotEmpty ? AiTurn(t.fromUser, t.text) : t];
+      first = turns.length;
+    }
+
+    await prepare();
+    final done = <String>{};
+    final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
+    final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
+    var shrunk = false;
+    void stopped() {
+      // (what was shown already stays)
+      if (answer.text.trim().isEmpty) answer.text = tr('(stopped)');
+      answer.cutOff = false;
+    }
+
+    for (var round = 0; round < rounds; round++) {
       cancel.cutOff = false;
       roundImages.clear();
       status = tr('Thinking...');
@@ -251,7 +276,7 @@ extension _Rounds on AssistantChat {
             maxTokens: math.max(1200, ai.answerTokens),
             cancel: cancel,
             onPartial: (partial) {
-              answer.text = partial;
+              answer.text = follow ? _splitNext(partial).text : partial;
               _notify();
             },
           );
@@ -267,7 +292,7 @@ extension _Rounds on AssistantChat {
             cancel: cancel,
             whole: false,
             onPartial: (partial) {
-              answer.text = visibleAnswer(partial);
+              answer.text = follow ? _splitNext(visibleAnswer(partial)).text : visibleAnswer(partial);
               _notify();
             },
           );
@@ -295,29 +320,68 @@ extension _Rounds on AssistantChat {
         }
         round--;
         continue;
+      } catch (e) {
+        // (the request was too large for the service: once more with less)
+        if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) rethrow;
+        shrunk = true;
+        answer.text = '';
+        if (round == 0) {
+          budget = math.min(budget, answer.given.length) ~/ 2;
+          await prepare();
+        } else {
+          final shorter = _shorten(turns, user, first: first, native: native);
+          if (shorter == null) rethrow;
+          user = shorter;
+          _toolLeft ~/= 2;
+        }
+        round--;
+        continue;
       }
+      final written = native || calls.isEmpty ? reply : visibleAnswer(reply);
+      final split = follow ? _splitNext(written) : (text: written, next: const <String>[], cut: false);
       if (cancel.cancelled) {
-        answer.text = tr('(stopped)');
+        if (answer.text.trim().isEmpty) answer.text = split.text.trim();
+        stopped();
         return;
       }
       if (calls.isEmpty) {
-        answer.text = reply.trim();
-        answer.cutOff = cancel.cutOff && !cancel.cancelled;
+        answer.text = split.text.trim();
+        answer.next = split.next;
+        answer.cutOff = cancel.cutOff && !cancel.cancelled && !split.cut;
         if (answer.cutOff) {
           answer.prompt = _continuePrompt(systemFor(false), user, turns, userImages);
         }
         if (answer.text.isEmpty) {
-          answer.text = answer.steps.isEmpty ? tr('The model gave no answer.') : tr('Done.');
-          answer.failed = answer.steps.isEmpty;
+          final worked = answer.steps.any((s) => !s.isNote);
+          answer.text = worked ? tr('Done.') : tr('The model gave no answer.');
+          answer.failed = !worked;
         }
         return;
       }
+      // (what was written next to the calls is part of the work, not of the answer)
+      final words = native || reply.contains('<tool') ? split.text.replaceAll('```', '').trim() : '';
+      if (words.isNotEmpty) answer.steps = [...answer.steps, AgentStep.note(words.length > 200 ? '${words.substring(0, 200)}...' : words)];
       answer.text = '';
       final results = <String>[];
-      for (final (i, call) in calls.indexed) {
-        results.add(i < _agentCalls ? await _call(agent, tools, call, answer, done, readOnly: readOnly, open: open, groupOf: groupOf) : '${call.name}: not done, there were too many calls at once.');
+      // (calls next to each other that only read, and need no leave, run at the same time; any other runs alone and in its place)
+      var at = 0;
+      while (at < calls.length) {
+        if (at >= most) {
+          results.add('${calls[at++].name}: not done, there were too many calls at once.');
+          continue;
+        }
+        var end = at + 1;
+        if (_atOnce(tools, calls[at], readOnly)) {
+          while (end < calls.length && end < most && _atOnce(tools, calls[end], readOnly)) {
+            end++;
+          }
+        }
+        final made = await Future.wait([for (final call in calls.sublist(at, end)) _call(agent, tools, call, answer, done, readOnly: readOnly, open: open, groupOf: groupOf)]);
+        // (in the order of the calls, so that the room for results is shared out the same way whichever came first)
+        results.addAll([for (final result in made) result()]);
+        at = end;
         if (cancel.cancelled) {
-          answer.text = tr('(stopped)');
+          stopped();
           return;
         }
       }
@@ -338,16 +402,72 @@ extension _Rounds on AssistantChat {
         userImages = List.of(roundImages);
       }
     }
-    answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': _agentRounds});
+    // the rounds are used up: once more without tools, to say what was done and what is left
+    answer.unfinished = true;
+    answer.text = '';
+    status = tr('Writing...');
+    _notify();
+    var said = '';
+    try {
+      cancel.cutOff = false;
+      final flat = _continuePrompt(systemFor(!_textCalls && ai.canCallTools), user, turns, userImages);
+      final reply = await ai.generate(
+        AiPrompt(system: flat.system, user: '${flat.user}\n\n${AiTexts.outOfRounds.fill()}', history: flat.history, exact: true, images: flat.images),
+        maxTokens: math.max(1200, ai.answerTokens),
+        cancel: cancel,
+        whole: false,
+        onPartial: (partial) {
+          answer.text = follow ? _splitNext(visibleAnswer(partial)).text : visibleAnswer(partial);
+          _notify();
+        },
+      );
+      final split = follow ? _splitNext(visibleAnswer(reply)) : (text: visibleAnswer(reply), next: const <String>[], cut: false);
+      said = split.text.trim();
+      answer.next = split.next;
+    } catch (e) {
+      debugPrint('what was done could not be said: $e');
+    }
+    if (said.isNotEmpty) {
+      answer.text = said;
+    } else if (cancel.cancelled) {
+      stopped();
+    } else {
+      answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': rounds});
+    }
   }
 
-  /// Does [call], if the person lets it happen. What comes back is for the model.
-  Future<String> _call(NoteAgent agent, List<AgentTool> tools, AgentCall call, ChatMessage answer, Set<String> done, {bool readOnly = false, Set<String>? open, String? Function(String name)? groupOf}) async {
+  /// Halves the longest of what the tools gave back (in [turns] from the request at [first] on, and [user] when it is that too):
+  /// the new [user], null when nothing is long enough to be worth it.
+  String? _shorten(List<AiTurn> turns, String user, {required int first, required bool native}) {
+    // (with calls written as text, what came of them is what the app said after the request)
+    final at = [for (var i = first; i < turns.length; i++) if (turns[i].resultOf != null || (!native && i > first && turns[i].fromUser)) i];
+    final longest = at.fold<int>(native ? 0 : user.length, (most, i) => math.max(most, turns[i].text.length));
+    if (longest < 1200) return null;
+    String cut(String text) => text.length * 2 < longest ? text : fitText(text, text.length ~/ 2);
+    for (final i in at) {
+      final t = turns[i];
+      turns[i] = AiTurn(t.fromUser, cut(t.text), images: t.images, resultOf: t.resultOf);
+    }
+    return native ? user : cut(user);
+  }
+
+  /// Whether [call] may run at the same time as its neighbours: it only reads, and nobody has to be asked. (Looking at a picture
+  /// is left out: the pictures go to the model in the order they were asked for.)
+  bool _atOnce(List<AgentTool> tools, AgentCall call, bool readOnly) {
+    final tool = call.error == null ? tools.where((t) => t.name == call.name).firstOrNull : null;
+    if (tool == null || !tool.onlyReads || tool.name == 'note.view') return false;
+    final permission = tool.permissionFor(call.args);
+    return permission == null || _covered(permission) || (readOnly && permission == ExtensionPermission.noteRead);
+  }
+
+  /// Does [call], if the person lets it happen. What comes back is for the model, once it is called: what is read is counted against
+  /// the room of the turn then (see [_fit]).
+  Future<String Function()> _call(NoteAgent agent, List<AgentTool> tools, AgentCall call, ChatMessage answer, Set<String> done, {bool readOnly = false, Set<String>? open, String? Function(String name)? groupOf}) async {
     // (a call that cannot be done is shown too, with why: the person should not have to guess what went wrong)
-    String failed(String summary, String why) {
+    String Function() failed(String summary, String why) {
       answer.steps = [...answer.steps, AgentStep(null, AgentAction(summary), AgentStepState.failed)..result = why];
       _notify();
-      return 'Error: $why';
+      return () => 'Error: $why';
     }
 
     if (call.error != null) return failed(tr('A call that could not be read'), call.error!);
@@ -358,7 +478,7 @@ extension _Rounds on AssistantChat {
     if (group != null) open?.add(group);
     // (asking the person the same thing twice is no use: the model is going round in circles)
     final key = jsonEncode([call.name, call.args]);
-    if (done.contains(key)) return '${call.name}: ${AiTexts.repeatedTool.fill()}';
+    if (done.contains(key)) return () => '${call.name}: ${AiTexts.repeatedTool.fill()}';
     final AgentAction action;
     try {
       action = tool.describe(call.args);
@@ -392,38 +512,46 @@ extension _Rounds on AssistantChat {
       if (choice == AgentChoice.deny) {
         step.state = AgentStepState.refused;
         _notify();
-        return '${call.name}: the user did not allow this.';
+        return () => '${call.name}: the user did not allow this.';
       }
       if (choice == AgentChoice.always || choice == AgentChoice.once && asksEachTurn(permission)) (asksEachTurn(permission) ? _thisTurn : _allowed).add(permission);
       step.state = AgentStepState.running;
     }
     status = action.summary;
     _notify();
+    // (marked before it runs, so that the same call next to it is seen as done already; taken out again when it does not work)
+    done.add(key);
     try {
       // (the note as it is, kept first: whatever the assistant does can be gone back from)
       if (tool.changesNote) await agent.beforeChange?.call(action.summary);
+      step.tried = true;
       final result = await tool.run(agent.api, call.args);
       if (tool.changesNote) await agent.afterChange?.call(action.summary);
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       step.state = AgentStepState.done;
-      done.add(key);
-      // (what is read may be longer than the model can take in: a share of its room for one result, and a budget for the turn)
-      if (_toolLeft <= 0) return '${call.name}: ${AiTexts.turnFull.fill()}';
-      final cap = math.min(math.max(1500, ai.contextChars ~/ 4), _toolLeft);
-      final shown = result.length > cap
-          ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. ${AiTexts.readInParts.fill()}]'
-          : result;
-      _toolLeft -= shown.length;
-      return '${call.name}: $shown';
+      return () => _fit(call.name, result);
     } catch (e) {
       step
         ..state = AgentStepState.failed
         ..result = userMessage(e);
-      return 'Error in ${call.name}: ${step.result}';
+      done.remove(key);
+      return () => 'Error in ${call.name}: ${step.result}';
     } finally {
       _notify();
     }
+  }
+
+  /// What the model is told came of [name]: what is read may be longer than it can take in, so one result has a share of its room,
+  /// and the turn has a budget.
+  String _fit(String name, String result) {
+    if (_toolLeft <= 0) return '$name: ${AiTexts.turnFull.fill()}';
+    final cap = math.min(math.max(1500, ai.contextChars ~/ 4), _toolLeft);
+    final shown = result.length > cap
+        ? '${result.substring(0, cap)}\n[Truncated: $cap of ${result.length} characters shown. ${AiTexts.readInParts.fill()}]'
+        : result;
+    _toolLeft -= shown.length;
+    return '$name: $shown';
   }
 
   /// Waits for what the person says about [step].

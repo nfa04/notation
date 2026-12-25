@@ -27,6 +27,7 @@ import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 
+part 'assistant_next.dart';
 part 'assistant_reading.dart';
 part 'assistant_rounds.dart';
 
@@ -59,6 +60,17 @@ class ChatMessage {
 
   /// The answer stopped at the most it could write: the rest can be asked for ([AssistantChat.continueAnswer]).
   bool cutOff = false;
+
+  /// The work did not come to an end in the rounds there are: the rest can be asked for ([AssistantChat.goOn]).
+  bool unfinished = false;
+
+  /// Questions the person could ask next, as the model proposed them (at most three).
+  List<String> next = const [];
+
+  bool _acted = false;
+
+  /// Whether something was changed for this answer (or was allowed and tried): it is not asked again then ([AssistantChat.retry]).
+  bool get acted => _acted || steps.any((s) => s.tried && !s.reads);
 
   /// For a conversation about all notes: how many notes the answer looked at (0: it needed none); null when not known or not about notes.
   int? notesLooked;
@@ -128,6 +140,9 @@ class ChatMessage {
         if (drew != null) 'r': drew!.toList(),
         'h': ?hidden,
         if (gone) 'g': true,
+        if (unfinished) 'unfinished': true,
+        if (acted) 'acted': true,
+        if (next.isNotEmpty) 'next': next,
       };
 
   static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
@@ -138,7 +153,10 @@ class ChatMessage {
     ..restoredCheck = m['c'] is Map ? AnswerCheck.fromJson(m['c'] as Map) : null
     ..drew = m['r'] is List ? {for (final r in m['r'] as List) '$r'} : null
     ..hidden = m['h'] is String ? m['h'] as String : null
-    ..gone = m['g'] == true;
+    ..gone = m['g'] == true
+    ..unfinished = m['unfinished'] == true
+    .._acted = m['acted'] == true
+    ..next = m['next'] is List ? [for (final n in m['next'] as List) '$n'] : const [];
 }
 
 /// Where the person is in the note when they ask (the page they look at, what they selected): told to the model with the passages, so
@@ -163,13 +181,16 @@ class _Read {
   /// What the model is given: a few lines about the note and what of it this is, then the passages.
   final String text;
 
+  /// The part of [text] that changes from question to question: those lines and what is selected.
+  final String about;
+
   /// Pictures of visual pages attached automatically for vision-capable providers.
   final List<AiImage> images;
 
   /// Zero-based page numbers whose images were attached.
   final List<int> visualPages;
 
-  const _Read(this.excerpts, this.text, this.marks, {this.images = const [], this.visualPages = const []});
+  const _Read(this.excerpts, this.text, this.marks, {this.about = '', this.images = const [], this.visualPages = const []});
 }
 
 /// A note (and the page in it, zero-based) that an answer drew on.
@@ -210,7 +231,7 @@ class AssistantChat extends ChangeNotifier {
 
   /// What [embed] made of the passages of the note, by their text: read once for the conversation.
   final Map<String, Float32List> _vectors = {};
-  bool _keptLoaded = false;
+  Future<void>? _keptLoading;
 
   /// Where the conversation is kept between openings of the note (on this device only: it is not part of the note, which may be
   /// shared); null: it is not kept. [saveChat] with null forgets it.
@@ -569,7 +590,8 @@ class AssistantChat extends ChangeNotifier {
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false}) async {
+  /// [carried]: notes the question draws on besides those it reads itself (it goes on with an earlier answer).
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, Set<String>? carried}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
     final shown = raw.isEmpty ? tr('Explain this image.') : raw;
@@ -611,11 +633,12 @@ class AssistantChat extends ChangeNotifier {
         await _act(agent, q, previous, history, answer, cancel, attachedImages: images);
         return;
       }
+      final follow = !plain && ai.contextChars >= _roomyChars;
       // a model that takes tools and has room for what they give back may read more of the note than the passages it is given
       // (a greeting, or work on the answer just given, needs neither the notes nor tools: one plain answer)
       final needs = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
       if (knowledge != null && needs == RetrievalNeed.none && !acting) {
-        await _askNotes(knowledge, q, previous, history, answer, cancel, attachedImages: images);
+        await _askNotes(knowledge, q, previous, history, answer, cancel, follow: follow, attachedImages: images);
         return;
       }
       if (agent != null && ai.canCallTools && !_textCalls && ai.contextChars >= 20000) {
@@ -623,38 +646,32 @@ class AssistantChat extends ChangeNotifier {
         return;
       }
       if (knowledge != null) {
-        await _askNotes(knowledge, q, previous, history, answer, cancel, attachedImages: images);
+        await _askNotes(knowledge, q, previous, history, answer, cancel, follow: follow, attachedImages: images);
         return;
       }
       final used = history.fold<int>(0, (sum, t) => sum + t.text.length);
-      final budget = (ai.contextChars - used).clamp(1500, 1 << 30);
-      final read = await _read(q, previous, budget);
-      final allImages = [...images, ...read.images];
-      answer.pages = read.excerpts.pages.isNotEmpty ? read.excerpts.pages : read.visualPages;
-      answer.given = read.text;
-      answer.known = read.marks;
-      status = tr('Writing...');
-      notifyListeners();
-      final body = read.excerpts.text.isEmpty && allImages.isEmpty ? '${read.text}\n(The document has no text.)' : read.text;
-      final prompt = answer.prompt = ai.conversePrompt(body, q, history: history, images: allImages);
-      String text;
-      try {
-        text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
-          answer.text = partial;
-          notifyListeners();
-        });
-      } on ImagesNotSupported {
-        final fallback = answer.prompt = _stripImages(prompt);
-        text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
-          answer.text = partial;
-          notifyListeners();
-        });
-      }
-      answer.text = text.isEmpty && cancel.cancelled ? answer.text : text;
-      answer.cutOff = cancel.cutOff && !cancel.cancelled;
-      if (answer.text.trim().isEmpty) {
-        answer.text = cancel.cancelled ? tr('(stopped)') : tr('The model gave no answer.');
-        answer.failed = !cancel.cancelled;
+      var budget = (ai.contextChars - used).clamp(1500, 1 << 30);
+      for (var again = false;; again = true) {
+        final read = await _read(q, previous, budget);
+        final allImages = [...images, ...read.images];
+        answer.pages = read.excerpts.pages.isNotEmpty ? read.excerpts.pages : read.visualPages;
+        answer.given = read.text;
+        answer.known = read.marks;
+        status = tr('Writing...');
+        notifyListeners();
+        final whole = _noteFirst(read);
+        final body = whole?.text ?? (read.excerpts.text.isEmpty && allImages.isEmpty ? '${read.text}\n(The document has no text.)' : read.text);
+        var prompt = ai.conversePrompt(body, q, history: [...?whole?.lead, ...history], images: allImages);
+        if (follow) prompt = _askingNext(prompt);
+        answer.prompt = prompt;
+        try {
+          await _write(prompt, answer, cancel, follow: follow);
+          break;
+        } catch (e) {
+          if (again || !_wasTooLarge(e, cancel)) rethrow;
+          budget = math.min(budget, answer.given.length) ~/ 2;
+          answer.text = '';
+        }
       }
     } catch (e) {
       answer.text = userMessage(e);
@@ -671,6 +688,7 @@ class AssistantChat extends ChangeNotifier {
       } else if (refs.isNotEmpty || _gave.isNotEmpty) {
         answer.drew = {for (final r in refs) r.id, ..._gave};
       }
+      if (carried != null && carried.isNotEmpty) answer.drew = {...?answer.drew, ...carried};
       if (_reading != null && !answer.failed) {
         answer.notesLooked = {for (final s in answer.sources) s.noteId, for (final r in refs) r.id}.length;
       }
@@ -716,33 +734,60 @@ class AssistantChat extends ChangeNotifier {
   /// Set once the service has refused tools: the rest of the conversation writes its calls as text.
   bool _textCalls = false;
 
-  Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {List<AiImage> attachedImages = const []}) async {
+  Future<void> _askNotes(NoteKnowledge knowledge, String q, String previous, List<AiTurn> history, ChatMessage answer, AiCancel cancel, {bool follow = false, List<AiImage> attachedImages = const []}) async {
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length);
-    final budget = (ai.contextChars - used).clamp(1500, 1 << 30);
-    final given = await _readNotes(knowledge, q, previous, budget, answer);
-    status = tr('Writing...');
-    notifyListeners();
-    final prompt = answer.prompt = ai.converseNotesPrompt(given, q, history: history, images: attachedImages);
+    var budget = (ai.contextChars - used).clamp(1500, 1 << 30);
+    for (var again = false;; again = true) {
+      final given = await _readNotes(knowledge, q, previous, budget, answer);
+      status = tr('Writing...');
+      notifyListeners();
+      var prompt = ai.converseNotesPrompt(given, q, history: history, images: attachedImages);
+      if (follow) prompt = _askingNext(prompt);
+      answer.prompt = prompt;
+      try {
+        await _write(prompt, answer, cancel, follow: follow);
+        return;
+      } catch (e) {
+        if (again || !_wasTooLarge(e, cancel)) rethrow;
+        budget = math.min(budget, given.length) ~/ 2;
+        answer.text = '';
+      }
+    }
+  }
+
+  /// Writes the answer to [prompt] into [answer]; a model that takes no pictures gets it without them.
+  Future<void> _write(AiPrompt prompt, ChatMessage answer, AiCancel cancel, {required bool follow}) async {
+    void partial(String said) {
+      answer.text = follow ? _splitNext(said).text : said;
+      notifyListeners();
+    }
+
     String text;
     try {
-      text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
-        answer.text = partial;
-        notifyListeners();
-      });
+      text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);
     } on ImagesNotSupported {
       final fallback = answer.prompt = _stripImages(prompt);
-      text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
-        answer.text = partial;
-        notifyListeners();
-      });
+      text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);
+    }
+    var tagged = false;
+    if (follow) {
+      final split = _splitNext(text);
+      text = split.text;
+      answer.next = split.next;
+      tagged = split.cut;
     }
     answer.text = text.isEmpty && cancel.cancelled ? answer.text : text;
-    answer.cutOff = cancel.cutOff && !cancel.cancelled;
+    // (cut off in the line of questions: the answer itself is whole)
+    answer.cutOff = cancel.cutOff && !cancel.cancelled && !tagged;
     if (answer.text.trim().isEmpty) {
       answer.text = cancel.cancelled ? tr('(stopped)') : tr('The model gave no answer.');
       answer.failed = !cancel.cancelled;
+      answer.next = const [];
     }
   }
+
+  /// Whether a request failed only because there was too much in it, so that it is worth asking once more with less.
+  static bool _wasTooLarge(Object e, AiCancel cancel) => !cancel.cancelled && AiService.tooLarge(e);
 
   static AiPrompt _stripImages(AiPrompt prompt) => AiPrompt(
         system: prompt.system,
@@ -768,7 +813,7 @@ class AssistantChat extends ChangeNotifier {
       final within = _within;
       if (within != null && !(a.drew ?? {scoping?.here ?? ''}).every(within.contains)) continue;
       // (for what follows, the assistant has to know what it changed)
-      final did = a.steps.where((s) => s.state == AgentStepState.done).map((s) => s.action.summary).join('; ');
+      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => s.action.summary).join('; ');
       pairs.add((q.text, did.isEmpty ? a.text : '${a.text}\n(Actions taken: $did)', q.images));
     }
     var room = ai.contextChars ~/ 4;
@@ -802,6 +847,12 @@ class AssistantChat extends ChangeNotifier {
     final locksBefore = _lockEvents;
     answer.cutOff = false;
     notifyListeners();
+    final follow = sent.system.contains(AiTexts.nextQuestions.fill());
+    void partial(String more) {
+      answer.text = _joined(before, follow ? _splitNext(more).text : more);
+      notifyListeners();
+    }
+
     try {
       final prompt = AiPrompt(
         system: sent.system,
@@ -810,18 +861,19 @@ class AssistantChat extends ChangeNotifier {
       );
       String more;
       try {
-        more = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
-          answer.text = _joined(before, partial);
-          notifyListeners();
-        });
+        more = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);
       } on ImagesNotSupported {
-        more = await ai.generate(_stripImages(prompt), maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: (partial) {
-          answer.text = _joined(before, partial);
-          notifyListeners();
-        });
+        more = await ai.generate(_stripImages(prompt), maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);
+      }
+      var tagged = false;
+      if (follow) {
+        final split = _splitNext(more);
+        more = split.text;
+        if (split.next.isNotEmpty) answer.next = split.next;
+        tagged = split.cut;
       }
       answer.text = _joined(before, more);
-      answer.cutOff = cancel.cutOff && !cancel.cancelled;
+      answer.cutOff = cancel.cutOff && !cancel.cancelled && !tagged;
       // (asked again from here, the whole of it is the answer)
       answer.prompt = AiPrompt(system: sent.system, history: sent.history, user: sent.user, images: sent.images);
     } catch (e) {
@@ -848,13 +900,39 @@ class AssistantChat extends ChangeNotifier {
     return '$before $m';
   }
 
+  /// The last question, when it and its answer may be taken away to ask anew: not while busy, not one that changed something (that
+  /// would be done twice), not one that stands for a locked note.
+  ChatMessage? get _replaceable {
+    if (_busy || messages.length < 2) return null;
+    final answer = messages.last, question = messages[messages.length - 2];
+    return answer.fromUser || !question.fromUser || question.hidden != null || answer.hidden != null || answer.acted ? null : question;
+  }
+
   /// Asks the last question again (the answer to it is dropped).
   Future<void> retry() async {
-    if (_busy || messages.length < 2 || messages.last.fromUser) return;
-    final question = messages[messages.length - 2];
-    if (!question.fromUser || question.hidden != null) return;
+    final question = _replaceable;
+    if (question == null) return;
     messages.removeRange(messages.length - 2, messages.length);
-    await ask(question.text, refs: question.refs, images: question.images);
+    await ask(question.text, refs: question.refs, images: question.images, quote: question.quote);
+  }
+
+  /// Asks [text] instead of the last question, with its pictures, its quote and those of its notes that [text] still names.
+  Future<void> editLast(String text) async {
+    final question = _replaceable;
+    if (question == null || (text.trim().isEmpty && question.images.isEmpty)) return;
+    messages.removeRange(messages.length - 2, messages.length);
+    await ask(text, refs: [for (final r in question.refs) if (text.contains('@${r.title}')) r], images: question.images, quote: question.quote);
+  }
+
+  /// Asks to go on with what the last answer did not finish (see [ChatMessage.unfinished]).
+  Future<void> goOn() async {
+    if (_busy || messages.length < 2) return;
+    final answer = messages.last, question = messages[messages.length - 2];
+    if (answer.fromUser || !answer.unfinished || answer.hidden != null || question.hidden != null) return;
+    final before = messages.length;
+    // (the same work: the notes it was asked about and those the answer drew on stay with it)
+    await _askOnce(tr('Go on with the rest'), refs: question.refs, quote: question.quote, carried: answer.drew);
+    if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
   @override

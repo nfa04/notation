@@ -11,6 +11,18 @@ final _visualWord = RegExp(
 
 /// What is read for a question: the note, the notes, the notes a question names.
 extension _Reading on AssistantChat {
+  /// The note whole, put first in the conversation: a service reuses the beginning of a request that did not change, and the note
+  /// stays the same from question to question while what is around it (the page in view, the date) does not. [lead] goes before what
+  /// was said, [text] where the passages would. Null when the note is not given so: a small model, a part of the note, pictures of
+  /// its pages, or notes named with `@`. The note stays something the person says, never a standing instruction.
+  ({List<AiTurn> lead, String text})? _noteFirst(_Read read) {
+    if (ai.contextChars < _roomyChars || !read.excerpts.complete || read.excerpts.text.isEmpty || read.images.isNotEmpty || _mention.isNotEmpty || _mentioned.isNotEmpty) return null;
+    return (
+      lead: [AiTurn(true, '${AiTexts.noteFirst.fill()}\n\n${read.excerpts.text}'), AiTurn(false, AiTexts.noteRead.fill())],
+      text: '${read.about}\n\n${AiTexts.noteAbove.fill()}',
+    );
+  }
+
   /// Finds what the notes say about [q] (with the [previous] question, for a follow-up that says little) in [budget] characters: the
   /// passages, marked with their notes, after the date of today. [answer] gets the notes they come from.
   Future<String> _readNotes(NoteKnowledge knowledge, String q, String previous, int budget, ChatMessage answer) async {
@@ -247,10 +259,11 @@ extension _Reading on AssistantChat {
         AiTexts.aboutImages.fill({'pages': attachedLabels.join(', ')}),
     ];
     final selected = where?.selected?.trim() ?? '';
+    final marked = selected.isEmpty ? null : 'Selected by the user:\n${selected.length > 3000 ? '${selected.substring(0, 3000)}...' : selected}';
     final text = [
       about.join(' '),
       if (_mention.isNotEmpty) _mention,
-      if (selected.isNotEmpty) 'Selected by the user:\n${selected.length > 3000 ? '${selected.substring(0, 3000)}...' : selected}',
+      ?marked,
       if (excerpts.text.isNotEmpty) excerpts.text,
       for (final l in attachedLabels) '[$l image]',
     ].join('\n\n');
@@ -261,20 +274,19 @@ extension _Reading on AssistantChat {
       for (final p in attachedPages)
         if (seen.add(tr('Page {n}', {'n': p + 1}))) KnownMark(tr('Page {n}', {'n': p + 1}), page: p),
     ];
-    return _Read(excerpts, text, marks, images: attached, visualPages: attachedPages);
+    return _Read(excerpts, text, marks, about: [about.join(' '), ?marked].join('\n\n'), images: attached, visualPages: attachedPages);
   }
 
   /// The vector of each chunk of [doc] that is known: those kept from before, those read earlier in the conversation, and up to
   /// [_embedPerQuestion] more now (first those that share words with [query]).
   Future<List<Float32List?>> _vectorsOf(DocumentIndex doc, String query, Future<Float32List?> Function(String) embed) async {
-    if (!_keptLoaded) {
-      _keptLoaded = true;
+    await (_keptLoading ??= () async {
       try {
         _vectors.addAll({for (final e in (await keptVectors?.call() ?? const <String, Float32List>{}).entries) vectorKey(e.key): e.value});
       } catch (e) {
         debugPrint('the kept vectors could not be read: $e');
       }
-    }
+    }());
     final terms = searchTerms(query).toSet();
     // (what the model reads of a passage has its title and heading with it, as in the vectors that are kept)
     final texts = textsToEmbed([for (final c in doc.chunks) (page: c.page, said: c.at != null, text: c.text)]);

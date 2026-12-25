@@ -79,6 +79,10 @@ class AgentTool {
     return own == null || at < 0 ? standardUsage : '${standardUsage.substring(0, at + 3)}$own';
   }
 
+  /// Whether it only reads: nothing is changed, wherever it looks. (A permission does not say it: one for the tasks covers looking at
+  /// them and changing them.) A tool of an extension is taken to change something.
+  bool get onlyReads => _readingTools.contains(name);
+
   /// The arguments as the services get them, with the person's wording of their descriptions.
   Map<String, Object?>? get describedParameters {
     final given = parameters;
@@ -90,6 +94,11 @@ class AgentTool {
 
   AiToolSpec get spec => AiToolSpec(wire, usage.substring(usage.indexOf(' : ') + 3), describedParameters);
 }
+
+const _readingTools = {
+  'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.list', //
+  'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'calendar.events', 'reminders.list', 'tools.more',
+};
 
 Map<String, Object?> _schema(Map<String, Map<String, Object?>> properties, {List<String> required = const []}) =>
     {'type': 'object', 'properties': properties, if (required.isNotEmpty) 'required': required};
@@ -1036,7 +1045,22 @@ class AgentStep {
   /// What it needs the person to allow (the tool's permission, or what these arguments need); null: nothing.
   ExtensionPermission? permission;
 
-  AgentStep(this.tool, this.action, this.state, [this.permission]);
+  /// A line the assistant wrote on the way, next to its calls: part of the work, not of the answer.
+  final bool isNote;
+
+  /// Set when the tool is run (it was allowed, or needed no leave).
+  bool tried = false;
+
+  /// Whether this step only reads or says something: nothing is changed by it.
+  bool get reads => isNote || (tool?.onlyReads ?? false);
+
+  AgentStep(this.tool, this.action, this.state, [this.permission]) : isNote = false;
+
+  AgentStep.note(String words)
+      : tool = null,
+        action = AgentAction(words),
+        state = AgentStepState.done,
+        isNote = true;
 }
 
 /// A call the assistant wrote in its answer; [error] when it could not be read.
