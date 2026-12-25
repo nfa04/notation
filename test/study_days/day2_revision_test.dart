@@ -162,6 +162,9 @@ void main() {
     await tester.tap(find.byTooltip(lassoTooltip));
     await tester.pumpAndSettle();
     await lassoAround(tester, const Rect.fromLTRB(110, 260, 300, 370));
+    // (with an AI the helpers come first over handwriting, and "Show as text" is under "More")
+    await tapWhenThere(tester, find.byKey(const ValueKey('selection-more')), 'step 4: the lasso has More');
+    await tester.pumpAndSettle();
     final show = find.byKey(const ValueKey('selection-showAsText'));
     await waitFor(tester, show, 'step 4: the lasso offers "Show as text"');
     await tester.tap(show);

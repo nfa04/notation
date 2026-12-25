@@ -82,6 +82,8 @@ void main() {
     await tester.tap(find.byTooltip(lassoTooltip));
     await tester.pumpAndSettle();
     await lassoAround(tester, const Rect.fromLTRB(280, 356, 410, 386), kind: PointerDeviceKind.stylus);
+    await tapWhenThere(tester, find.byKey(const ValueKey('selection-more')), 'step 2: the lasso has More, with Ask in it');
+    await tester.pumpAndSettle();
     final ask = find.byKey(const ValueKey('selection-ask'));
     await waitFor(tester, ask, 'step 2: the lasso has Ask');
     await tapWhenThere(tester, ask, 'step 2: Ask can be tapped');
@@ -99,6 +101,8 @@ void main() {
     await tester.tapAt(onPage(tester, const Offset(650, 600)), kind: PointerDeviceKind.stylus); // (the step is let go of, and its buttons with it)
     await tester.pumpAndSettle();
     await lassoAround(tester, const Rect.fromLTRB(270, 312, 430, 425), kind: PointerDeviceKind.stylus);
+    await tapWhenThere(tester, find.byKey(const ValueKey('selection-more')), 'step 3: the lasso has More, with the cards in it');
+    await tester.pumpAndSettle();
     final make = find.byKey(const ValueKey('make-cards-from-selection'));
     await waitFor(tester, make, 'step 3: the lasso offers cards');
     await tapWhenThere(tester, make, 'step 3: cards can be tapped');
