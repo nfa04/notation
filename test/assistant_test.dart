@@ -293,12 +293,13 @@ void main() {
       final big = _Provider(chars: 100000);
       final c = AssistantChat(ai: AiService(providers: [big]), index: () async => longDocument());
       await c.ask('When is the final exam?');
-      expect(big.prompts.single.user, contains('Filler text about nothing in particular on page 2.')); // all of it fits
+      // all of it fits, and goes first in the conversation
+      expect(big.prompts.single.history.first.text, contains('Filler text about nothing in particular on page 2.'));
 
       for (var i = 0; i < 6; i++) {
         await c.ask('question $i');
       }
-      expect(big.prompts.last.history.length, lessThanOrEqualTo(10));
+      expect(big.prompts.last.history.length, lessThanOrEqualTo(12)); // the note, its answer and what was said
       expect(big.prompts.last.history.first.fromUser, isTrue);
     });
 
@@ -463,7 +464,7 @@ void main() {
       await c.ask('First?');
       await c.ask('Second?');
       await c.ask('Third?');
-      final history = provider.prompts.last.history;
+      final history = provider.prompts.last.history.skip(2).toList(); // after the note
       expect(history.last.text.length, greaterThan(1500));
       expect(history[1].text.length, greaterThan(1500)); // there was room for both
     });
