@@ -3,7 +3,7 @@
 Asks the real assistant of one note (`AssistantChat`, with the `OpenAiProvider` of the app) 44 questions and edits over five made-up
 notes, with a real model, and checks each answer by code. Run it before and after a change and compare.
 
-It measures: whether the facts are in the answer (and what must not be is not), whether the pages are cited, what the Agent mode made of
+It measures: whether the facts are in the answer (and what must not be is not), whether the pages are cited, what its edits made of
 the note, the time until the first text of the answer showed and until it was done, the number of requests and the characters sent, and the
 citations given and doubted by the app's own check.
 

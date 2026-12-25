@@ -60,7 +60,7 @@ class _Counted extends OpenAiProvider {
   }
 }
 
-/// A made note in memory: what the assistant reads and, in Agent mode, changes.
+/// A made note in memory: what the assistant reads and, when asked to, changes.
 class _Note extends ExtensionApi {
   _Note(this.made, String extra)
       : title = made.title,
@@ -114,7 +114,7 @@ Future<(int?, int)> _ask(AssistantChat chat, String question) async {
     final m = chat.messages.lastOrNull;
     if (m == null || m.fromUser) return;
     if (first == null && !m.failed && m.text.isNotEmpty) first = watch.elapsedMilliseconds;
-    // (every permission the Agent mode asks for is given, once)
+    // (every leave it asks for is given, once)
     if (m.steps.any((s) => s.state == AgentStepState.asking)) scheduleMicrotask(() => chat.decide(AgentChoice.once));
   }
 
@@ -134,7 +134,6 @@ Future<Map<String, Object?>> _run(BenchCase c, _Counted provider, AiService ai) 
     index: () async => note.index(),
     // (the app gives the assistant the agent also when it only answers: it may then read more of the note)
     agent: NoteAgent(api: note, copies: () => [scratchCopy(note.body)]),
-    acting: c.acting,
     whereAmI: () => NoteContext(title: note.title, page: c.page - 1, pageCount: note.made.pages.length),
   );
   try {

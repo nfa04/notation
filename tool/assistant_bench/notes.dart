@@ -90,7 +90,7 @@ Professor Vance said the test on 9 April covers determinants and eigenvalues but
   ]),
 };
 
-/// The written note that the edits of the Agent mode work on.
+/// The written note that the edits work on.
 const planner = '''Harvest fair on 20 September, village green, from 10 to 16 o'clock.
 
 Teh volunteers shoud arive befor nine and recieve thier badges at the tent.
