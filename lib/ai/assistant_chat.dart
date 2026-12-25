@@ -27,6 +27,7 @@ import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 
+part 'assistant_adopt.dart';
 part 'assistant_next.dart';
 part 'assistant_reading.dart';
 part 'assistant_rounds.dart';

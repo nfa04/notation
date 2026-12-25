@@ -7,6 +7,7 @@ import '../data/settings_repository.dart';
 import 'ai_prompt.dart';
 import 'document_index.dart' show chunkText;
 import 'flashcards.dart';
+import 'own_actions.dart';
 import 'note_ai.dart' show NoteAi;
 import 'text_provider.dart';
 import '../l10n/language.dart';
@@ -35,6 +36,24 @@ class AiService extends ChangeNotifier {
 
   SummaryConfig get summaryConfig => _summary;
 
+  static const _ownKey = 'ai_own_actions';
+  List<OwnAction> _ownActions = const [];
+
+  /// The person's own actions on a selection (made in the settings).
+  List<OwnAction> get ownActions => _ownActions;
+
+  Future<void> setOwnActions(List<OwnAction> actions) async {
+    _ownActions = List.unmodifiable(actions);
+    notifyListeners();
+    await _settings?.set(_ownKey, OwnAction.encode(actions));
+  }
+
+  /// Whether the model is a small one (on this device, with little room): it is only given the simple helpers on a selection.
+  bool get smallModel {
+    final p = provider;
+    return p is ContextSized && (p as ContextSized).contextChars < 20000;
+  }
+
   /// How long the next summary of a note is made, 0 (a few sentences) to 1 (40 % of the note); the slider in the assistant and in the
   /// list of what the AI makes of a note share it.
   final ValueNotifier<double> noteSummaryLength = ValueNotifier(0.35);
@@ -52,6 +71,7 @@ class AiService extends ChangeNotifier {
     _providerId = await _settings?.get(_providerKey);
     _summary = SummaryConfig.decode(await _settings?.get(_summaryKey));
     _input = AiInputSize.byName(await _settings?.get(_inputKey));
+    _ownActions = OwnAction.decode(await _settings?.get(_ownKey));
     for (final t in AiTask.values) {
       _templates[t] = PromptTemplate.decode(t, await _settings?.get(t.settingsKey));
       PromptTemplate.use(_templates[t]!); // (for the prompts made where no service is at hand: AiTask.template)
