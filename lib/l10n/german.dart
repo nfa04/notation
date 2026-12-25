@@ -5989,7 +5989,6 @@ const germanTexts = <String, String>{
   'Reading notes for matches: {done} of {total}': 'Notizen für Treffer lesen: {done} von {total}',
   'Leave out notes already linked': 'Bereits verlinkte Notizen auslassen',
   'A note the text on the screen links to is not named again.': 'Eine Notiz, auf die der Text auf dem Bildschirm verlinkt, wird nicht erneut genannt.',
-  'Hold for more': 'Gedrückt halten für mehr',
   'Open beside': 'Daneben öffnen',
   'Link here': 'Hier verlinken',
   'Not related': 'Nicht verwandt',

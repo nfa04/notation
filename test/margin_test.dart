@@ -42,6 +42,24 @@ class _Fake implements MarginProvider {
       ];
 }
 
+/// Three marks of one page, each with a number and a long popover.
+class _Many extends MarginProvider {
+  @override
+  String get kind => 'echo';
+  @override
+  List<MarginMark> marks() => [
+        for (var i = 0; i < 3; i++)
+          MarginMark(
+            kind: 'echo',
+            id: 'echo:$i',
+            icon: Icons.hub,
+            count: 2,
+            label: 'Mark $i',
+            body: (c, close) => Column(mainAxisSize: MainAxisSize.min, children: [for (var n = 0; n < 40; n++) SizedBox(height: 44, child: Text('line $n'))]),
+          ),
+      ];
+}
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -128,6 +146,52 @@ void main() {
       s.model.refresh();
       await tester.pump();
       expect(find.byKey(ValueKey('margin-mark-read:$key')), findsNothing, reason: 'a corrected reading has no unsure word');
+    });
+
+    testWidgets('of two unsure words neither is taken as right until both were decided', (tester) async {
+      final picked = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ReadPopoverBody(
+            reading: 'form on form',
+            unsure: const {'form', 'on'},
+            // (the words are put in together: "from" is not looked at again)
+            alternatives: (w) => w == 'form' ? ['on', 'from'] : ['or'],
+            onPick: picked.add,
+            onEdit: () {},
+          ),
+        ),
+      ));
+      await tester.tap(find.byKey(const ValueKey('margin-alt-on')));
+      await tester.pump();
+      expect(picked, isEmpty);
+      expect(find.byKey(const ValueKey('margin-decided-form')), findsOneWidget);
+      expect(find.byKey(const ValueKey('margin-decided-on')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('margin-alt-or')));
+      await tester.pump();
+      expect(picked, ['on or on']);
+    });
+
+    testWidgets('a long popover scrolls inside the margin, and marks with a number do not overlap', (tester) async {
+      final model = MarginModel(MarginRegistry()..register(_Many()));
+      addTearDown(model.dispose);
+      model.refresh();
+      await show(tester, model, area: const Size(1400, 500));
+      final boxes = [for (var i = 0; i < 3; i++) tester.getRect(find.byKey(ValueKey('margin-mark-echo:$i')))];
+      expect(boxes[0].width, 40);
+      expect(boxes[1].left, boxes[0].right + 6);
+      expect(boxes[2].left, boxes[1].right + 6);
+      await tester.tap(find.byKey(const ValueKey('margin-mark-echo:0')));
+      await tester.pump();
+      expect(tester.getRect(find.byKey(const ValueKey('margin-popover-echo:0'))).bottom, lessThanOrEqualTo(500));
+      await tester.scrollUntilVisible(find.text('line 39'), 200, scrollable: find.descendant(of: find.byKey(const ValueKey('margin-popover-scroll')), matching: find.byType(Scrollable)));
+      expect(tester.getRect(find.text('line 39')).bottom, lessThanOrEqualTo(500));
+
+      // room for one of them and the rest behind "+2"
+      await show(tester, model, area: const Size(1400, 500), rightLimit: 1010 + 80);
+      expect(find.byKey(const ValueKey('margin-mark-echo:0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('margin-mark-echo:1')), findsNothing);
+      expect(find.text('+2'), findsOneWidget);
     });
 
     testWidgets('Edit… asks for the text of the block', (tester) async {

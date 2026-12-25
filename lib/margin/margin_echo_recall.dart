@@ -80,7 +80,7 @@ class EchoMarks implements MarginProvider {
                   ),
                   IconButton(
                     key: ValueKey('echo-more-${e.noteId}'),
-                    tooltip: tr('Hold for more'),
+                    tooltip: tr('More'),
                     visualDensity: VisualDensity.compact,
                     iconSize: 18,
                     icon: const Icon(Symbols.more_horiz),

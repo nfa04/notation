@@ -186,7 +186,6 @@ class _MarginOverlayState extends State<MarginOverlay> {
     final scheme = Theme.of(context).colorScheme;
     final x = first.right + 10;
     final out = <Widget>[];
-    final capacity = math.max(1, ((room + _markGap) / (_markSize + _markGap)).floor());
     // the lens button at the top of the column
     final lensOn = widget.model.prefs.lens;
     final wide = room >= 68;
@@ -217,19 +216,18 @@ class _MarginOverlayState extends State<MarginOverlay> {
     for (final row in rows) {
       final page = snap.pageRect(row.page)!;
       final rx = page.right + 10;
-      final shown = row.marks.length <= capacity ? row.marks : row.marks.take(capacity - 1).toList();
-      for (var i = 0; i < shown.length; i++) {
-        final m = shown[i];
-        final left = rx + i * (_markSize + _markGap);
+      final shown = _fitting(row.marks, room);
+      var left = rx;
+      for (final m in shown) {
         final top = row.y - _markSize / 2;
         if (m.id == _open) {
           openMark = m;
           openAt = Offset(left, top);
         }
         out.add(Positioned(left: left, top: top, child: TapRegion(groupId: _group, child: _markBox(context, m))));
+        left += _widthOf(m) + _markGap;
       }
       if (shown.length < row.marks.length) {
-        final left = rx + shown.length * (_markSize + _markGap);
         final rest = row.marks.length - shown.length;
         out.add(Positioned(
           left: left,
@@ -246,6 +244,19 @@ class _MarginOverlayState extends State<MarginOverlay> {
     return out;
   }
 
+  static double _widthOf(MarginMark m) => _markSize + (m.count > 1 && m.icon != null ? 12 : 0);
+
+  /// Those of [marks] that fit in [room]: all of them, or as many as leave a place for "+n".
+  static List<MarginMark> _fitting(List<MarginMark> marks, double room) {
+    double width(Iterable<MarginMark> some) => some.fold(-_markGap, (sum, m) => sum + _widthOf(m) + _markGap);
+    if (width(marks) <= room || marks.length == 1) return marks;
+    var n = marks.length - 1;
+    while (n > 0 && width(marks.take(n)) + _markGap + _markSize > room) {
+      n--;
+    }
+    return marks.take(n).toList();
+  }
+
   Widget _markBox(BuildContext context, MarginMark m) {
     final scheme = Theme.of(context).colorScheme;
     final color = switch (m.tone) { MarkTone.quiet => scheme.onSurface, MarkTone.active => scheme.primary, MarkTone.warn => marginWarn };
@@ -258,7 +269,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
         message: m.label,
         child: _Box(
           key: ValueKey('margin-mark-${m.id}'),
-          width: _markSize + (m.count > 1 && m.icon != null ? 12 : 0),
+          width: _widthOf(m),
           border: border,
           dot: m.dot,
           onTap: m.onTap ??
@@ -287,7 +298,15 @@ class _MarginOverlayState extends State<MarginOverlay> {
         key: ValueKey('margin-popover-${m.id}'),
         color: scheme.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: scheme.outlineVariant)),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14), child: m.body!(context, _close)),
+        // (a page cited by many cards has a long list: it scrolls in the room there is)
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: math.max(120, above ? mark.dy - 40 : snap.area.height - mark.dy - _markSize - 40)),
+          child: SingleChildScrollView(
+            key: const ValueKey('margin-popover-scroll'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: m.body!(context, _close),
+          ),
+        ),
       ),
     );
     return [

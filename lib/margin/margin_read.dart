@@ -110,11 +110,12 @@ class ReadMarks implements MarginProvider {
 
 final _word = RegExp(r"[\p{L}\p{N}][\p{L}\p{N}'’-]*", unicode: true);
 
-/// [text] with every whole word [word] put as [to].
-String replaceWord(String text, String word, String to) => text.replaceAllMapped(_word, (m) => m.group(0) == word ? to : m.group(0)!);
+/// [text] with every whole word that is in [to] put as what it says there.
+String replaceWords(String text, Map<String, String> to) => text.replaceAllMapped(_word, (m) => to[m.group(0)] ?? m.group(0)!);
 
-/// The popover of a reading: what the machine read, which word is unsure and the way to correct it.
-class ReadPopoverBody extends StatelessWidget {
+/// The popover of a reading: what the machine read, which word is unsure and the way to correct it. With several unsure words each has to
+/// be decided before the reading is written: a corrected reading counts as right in all its words.
+class ReadPopoverBody extends StatefulWidget {
   /// The reading; null when the block was not read.
   final String? reading;
   final Set<String> unsure;
@@ -129,11 +130,31 @@ class ReadPopoverBody extends StatelessWidget {
   const ReadPopoverBody({super.key, required this.reading, required this.unsure, required this.alternatives, required this.onPick, required this.onEdit, this.onShowAsText, this.onAsk});
 
   @override
+  State<ReadPopoverBody> createState() => _ReadPopoverBodyState();
+}
+
+class _ReadPopoverBodyState extends State<ReadPopoverBody> {
+  /// What each unsure word that was decided is to be.
+  final _decided = <String, String>{};
+
+  @override
+  void didUpdateWidget(ReadPopoverBody old) {
+    super.didUpdateWidget(old);
+    if (old.reading != widget.reading) _decided.clear();
+  }
+
+  void _decide(List<String> words, String word, String as) {
+    setState(() => _decided[word] = as);
+    if (words.every(_decided.containsKey)) widget.onPick(replaceWords(widget.reading!, _decided));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final ReadPopoverBody(:unsure, :alternatives, :onEdit, :onShowAsText, :onAsk) = widget;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final muted = theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant);
-    final text = reading;
+    final text = widget.reading;
     final words = <String>{for (final m in _word.allMatches(text ?? '')) if (unsure.contains(m.group(0))) m.group(0)!}.toList();
     Widget button(String label, {required bool chosen, required VoidCallback onTap, Key? key}) => OutlinedButton(
           key: key,
@@ -168,8 +189,9 @@ class ReadPopoverBody extends StatelessWidget {
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 // (what was read, as it is: the person says it is right)
-                button(w, chosen: true, key: ValueKey('margin-keep-$w'), onTap: () => onPick(text)),
-                for (final a in alternatives(w).where((a) => a != w).take(3)) button(a, chosen: false, key: ValueKey('margin-alt-$a'), onTap: () => onPick(replaceWord(text, w, a))),
+                button(w, chosen: (_decided[w] ?? w) == w, key: ValueKey('margin-keep-$w'), onTap: () => _decide(words, w, w)),
+                for (final a in alternatives(w).where((a) => a != w).take(3)) button(a, chosen: _decided[w] == a, key: ValueKey('margin-alt-$a'), onTap: () => _decide(words, w, a)),
+                if (_decided.containsKey(w)) Icon(Symbols.check, key: ValueKey('margin-decided-$w'), size: 18, color: scheme.primary),
               ]),
             ],
           ],
@@ -189,8 +211,8 @@ class ReadPopoverBody extends StatelessWidget {
           Divider(height: 1, color: scheme.outlineVariant),
           const SizedBox(height: 10),
           Wrap(spacing: 16, children: [
-            if (onShowAsText != null) _Link(key: const ValueKey('margin-show-as-text'), label: tr('Show as text'), onTap: onShowAsText!),
-            if (onAsk != null) _Link(key: const ValueKey('margin-ask'), label: tr('Ask about this'), onTap: onAsk!),
+            if (onShowAsText != null) _Link(key: const ValueKey('margin-show-as-text'), label: tr('Show as text'), onTap: onShowAsText),
+            if (onAsk != null) _Link(key: const ValueKey('margin-ask'), label: tr('Ask about this'), onTap: onAsk),
           ]),
         ],
       ],
