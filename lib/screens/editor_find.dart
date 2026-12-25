@@ -343,7 +343,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
     final asked = nav?.coachFor(widget.noteId);
     if (!mounted || asked == null) return;
     nav!.coachDone(widget.noteId);
-    await _openCoach(range: asked.range, focusTopic: asked.focusTopic, back: asked.back);
+    await _openCoach(range: asked.range, focusTopic: asked.focusTopic, autoSkip: asked.autoSkip, back: asked.back);
   }
 
   Future<void> _takeMoment() async {

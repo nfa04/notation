@@ -139,11 +139,12 @@ class StudySchedule {
 /// known well yet, and in how many steps it is quizzed (0: no quiz; see `quizSteps`).
 typedef UnitPractice = ({int mistakes, int quizzes});
 
-/// The practice of a unit as pieces of work: a few minutes a mistake (5 to 15), and 10 minutes for each step of its quiz (the share
-/// of the quiz each step is, as [SessionItem.from]..[SessionItem.to]).
-List<(WorkKind, int, double, double)> practiceMinutes(UnitPractice p) => [
+/// The practice of a unit as pieces of work: a few minutes a mistake (5 to 15), and for each step of its quiz (the share of the quiz
+/// each step is, as [SessionItem.from]..[SessionItem.to]) 10 minutes, or with the unit's [learnMinutes] that time shared among the
+/// steps, 5 to 10 each.
+List<(WorkKind, int, double, double)> practiceMinutes(UnitPractice p, {int? learnMinutes}) => [
       if (p.mistakes > 0) (WorkKind.mistakes, (3 * p.mistakes).clamp(5, 15), 0.0, 1.0),
-      for (var i = 0; i < p.quizzes; i++) (WorkKind.quiz, 10, i / p.quizzes, (i + 1) / p.quizzes),
+      for (var i = 0; i < p.quizzes; i++) (WorkKind.quiz, learnMinutes == null ? 10 : (learnMinutes ~/ p.quizzes).clamp(5, 10), i / p.quizzes, (i + 1) / p.quizzes),
     ];
 
 /// How much more or less going over and practice a unit is given for the chance of remembering it on the day of the exam ([recall]): a
@@ -273,7 +274,7 @@ StudySchedule scheduleStudy({
       review.add(_Piece(WorkKind.review, u, p.reviewed.clamp(0, 1), 1, (u.reviewMinutes * factor * speed * (1 - p.reviewed.clamp(0, 1))).round()));
       final extra = practice[u.id];
       if (extra != null) {
-        for (final (kind, minutes, from, to) in practiceMinutes(extra)) {
+        for (final (kind, minutes, from, to) in practiceMinutes(extra, learnMinutes: u.learnMinutes)) {
           if (placed.any((i) => i.kind == kind && i.unitId == u.id && i.from < to - 1e-6 && i.to > from + 1e-6)) continue;
           review.add(_Piece(kind, u, from, to, (minutes * factor * speed).round()));
         }

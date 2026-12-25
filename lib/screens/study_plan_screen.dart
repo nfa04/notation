@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../util/user_message.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_symbols_icons/symbols.dart';
@@ -22,11 +24,13 @@ import 'folder_picker.dart';
 import 'guided_session.dart' show RoutinePicker;
 import 'note_picker_dialog.dart';
 import '../review/study_progress.dart';
+import '../review/routine.dart';
 import 'study_plan_detail.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_editor.dart';
 import 'study_session_screen.dart';
 import 'study_unit_editor.dart';
+import 'study_weeks.dart';
 
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -300,6 +304,10 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
   List<CalendarPlace> _places = const [];
   bool _loaded = false, _busy = false;
 
+  /// Whether notes that were added are being read (a PDF not read yet takes a while), and how far the notes of a folder are.
+  bool _reading = false;
+  double? _readDone;
+
   /// The note whose pages are being cut by topic, how far that is, and what stops it.
   String? _splitting;
   double? _splitDone;
@@ -311,16 +319,36 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
   AiCancel? _makeCancel;
   String? _madeText;
 
+  /// The notes whose parts are shown, and the folds that were opened.
+  final _openNotes = <String>{}, _openFolds = <String>{};
+
+  /// The routines there are and the one used by default, for what the fold of the routine says.
+  List<Routine> _routines = const [];
+  String _defaultRoutine = Routine.guided;
+  StreamSubscription<void>? _routineChanges;
+
   DateTime get _today => _day((widget.clock ?? DateTime.now)());
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadRoutines();
+    _routineChanges = widget.planner.routines.changes.listen((_) => _loadRoutines());
+  }
+
+  Future<void> _loadRoutines() async {
+    final all = await widget.planner.routines.all(), id = await widget.planner.routines.defaultId();
+    if (!mounted) return;
+    setState(() {
+      _routines = all;
+      _defaultRoutine = id;
+    });
   }
 
   @override
   void dispose() {
+    _routineChanges?.cancel();
     _name.dispose();
     super.dispose();
   }
@@ -370,14 +398,26 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     final taken = _noteIds.toSet();
     final choices = [for (final n in _notes.values) if (!n.locked && !taken.contains(n.id)) n];
     final id = await showDialog<String>(context: context, builder: (_) => NotePickerDialog(notes: choices, title: tr('A note to study')));
-    if (id == null) return;
-    final units = await _unitsOf(id);
+    if (id == null || !mounted) return;
+    final units = await _whileReading(() => _unitsOf(id));
     if (!mounted) return;
     if (units.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Nothing to study was found in that note.')));
       return;
     }
     setState(() => _e = _e.copyWith(units: [..._e.units, ...units]));
+  }
+
+  Future<T> _whileReading<T>(Future<T> Function() read) async {
+    setState(() {
+      _reading = true;
+      _readDone = null;
+    });
+    try {
+      return await read();
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
   }
 
   /// Adds every note of a folder and of its subfolders (subfolders after the folder's own notes, each folder's notes by title), as if
@@ -391,7 +431,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     }
     final picked = await pickFolder(context, folders: folders, title: tr('A folder to study'), offerTopLevel: false);
     final folderId = picked?.$1;
-    if (folderId == null) return;
+    if (folderId == null || !mounted) return;
     final taken = _noteIds.toSet();
     final ids = <String>[];
     void collect(String folder) {
@@ -406,11 +446,15 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
     collect(folderId);
     final added = <StudyUnit>[];
     var empty = 0;
-    for (final id in ids) {
-      final units = await _unitsOf(id);
-      if (units.isEmpty) empty++;
-      added.addAll(units);
-    }
+    await _whileReading(() async {
+      for (final (i, id) in ids.indexed) {
+        if (!mounted) return;
+        if (ids.length > 1) setState(() => _readDone = i / ids.length);
+        final units = await _unitsOf(id);
+        if (units.isEmpty) empty++;
+        added.addAll(units);
+      }
+    });
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (added.isEmpty) {
@@ -492,6 +536,36 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
   void _setUnit(String id, {Difficulty? difficulty, bool? included}) =>
       _edit(UnitEdit.set(NoteRepository.newId(), (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, id, difficulty: difficulty, included: included));
 
+  /// Gives the parts of the note [noteId] [total] minutes in all.
+  void _setTotal(String noteId, int total) {
+    final edits = totalTimeEdits([for (final u in _e.units) if (u.noteId == noteId) u], total, at: (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, newKey: NoteRepository.newId);
+    setState(() => _e = edits.fold(_e, applyEdit));
+  }
+
+  /// Studies all parts of the note [noteId], or none of them.
+  void _setNoteIncluded(String noteId, bool included) => setState(() {
+        for (final u in [for (final u in _e.units) if (u.noteId == noteId && u.included != included) u]) {
+          _e = applyEdit(_e, UnitEdit.set(NoteRepository.newId(), (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, u.id, included: included));
+        }
+      });
+
+  void _setNoteDifficulty(String noteId, Difficulty difficulty) => setState(() {
+        for (final u in [for (final u in _e.units) if (u.noteId == noteId && u.difficulty != difficulty) u]) {
+          _e = applyEdit(_e, UnitEdit.set(NoteRepository.newId(), (widget.clock ?? DateTime.now)().millisecondsSinceEpoch, u.id, difficulty: difficulty));
+        }
+      });
+
+  /// Times the parts again with or without the slides that matter less; they stay cut as they are.
+  Future<void> _setSkip(bool skip) async {
+    setState(() => _e = _e.copyWith(skipNonImportant: skip));
+    final timed = await _whileReading(() => widget.planner.retimed(_e.units, perPage: _e.minutesPerPage, skipNonImportant: skip));
+    if (!mounted) return;
+    final minutes = {for (final u in timed) u.id: u.minutes};
+    setState(() => _e = _e.copyWith(units: [for (final u in _e.units) u.edited ? u : u.copyWith(minutes: minutes[u.id])]));
+  }
+
+  void _toggleFold(String name) => setState(() => _openFolds.contains(name) ? _openFolds.remove(name) : _openFolds.add(name));
+
   Future<void> _addPart() async {
     final edit = await askForPart(context, clock: widget.clock);
     if (edit != null && mounted) _edit(edit);
@@ -564,6 +638,10 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
       const CalendarTarget.none(),
       _e.target,
     }.toList();
+    // (a fold with something wrong in it is open, and stays open once that is put right)
+    final noDay = _e.daysOff.length >= 7, noTime = _e.windowEnd <= _e.windowStart;
+    if (noDay || noTime) _openFolds.add('when');
+    final routine = (_routines.where((r) => r.id == _e.routine).firstOrNull ?? _routines.where((r) => r.id == _defaultRoutine).firstOrNull)?.title;
     return Scaffold(
       appBar: AppBar(title: Text.verbatim(widget.isNew ? tr('New study plan') : tr('Change the plan'))),
       body: !_loaded
@@ -609,11 +687,12 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   for (final id in _noteIds) _noteBlock(id),
                   if (_e.units.any((u) => u.manual)) _noteBlock(''),
                   const SizedBox(height: 8),
+                  if (_reading) Padding(padding: const EdgeInsets.only(bottom: 8), child: LinearProgressIndicator(key: const ValueKey('study-reading'), value: _readDone)),
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
-                      OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
-                      OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
+                      OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _reading ? null : _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
+                      OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _reading ? null : _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
                       OutlinedButton.icon(key: const ValueKey('study-add-part'), onPressed: _addPart, icon: const Icon(Symbols.edit_note), label: Text('Write a part')),
                       if (_e.units.isNotEmpty)
                         OutlinedButton.icon(
@@ -642,7 +721,22 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   ),
 
                   if (_noteIds.isNotEmpty) ...[
-                    _heading(tr('Summaries and flashcards')),
+                    const SizedBox(height: 20),
+                    _Fold(
+                      name: 'material',
+                      title: tr('Summaries and flashcards'),
+                      summary: [
+                        if (!widget.planner.canMakeMaterial)
+                          widget.planner.maker?.enabled() == false ? tr('The AI is switched off') : tr('No AI model is ready')
+                        else ...[
+                          switch (_detail) { MaterialDetail.brief => tr('Brief'), MaterialDetail.standard => tr('Normal'), MaterialDetail.thorough => tr('Thorough') },
+                          _autoMake ? tr('Made when you look at the plan') : tr('Made when you ask'),
+                        ],
+                      ].join(' · '),
+                      // (what is being made is seen, and can be stopped)
+                      open: _making || _openFolds.contains('material'),
+                      onToggle: () => _toggleFold('material'),
+                      children: [
                     Text(
                       'Made from the pages with the AI: a summary and flashcards for each part, as many as its length and the time until the exam call for. The sessions use them, and the parts get a quiz.',
                       style: Theme.of(context).textTheme.bodySmall,
@@ -704,15 +798,43 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text.verbatim(tr('{parts} have a summary.', {'parts': trCount(_e.units.where((u) => _e.material.containsKey(u.id)).length, '{n} part', '{n} parts')})),
                       ),
+                      ],
+                    ),
                   ],
+                  if (_e.units.any((u) => u.hasPages))
+                    _Fold(
+                      name: 'slides',
+                      title: tr('Intro and reference slides'),
+                      summary: _e.skipNonImportant ? tr('Skipped') : tr('Studied too'),
+                      open: _openFolds.contains('slides'),
+                      onToggle: () => _toggleFold('slides'),
+                      children: [
+                        SwitchListTile.adaptive(
+                          key: const ValueKey('study-skip-non-important'),
+                          contentPadding: EdgeInsets.zero,
+                          value: _e.skipNonImportant,
+                          title: Text('Skip intro, outline and reference slides'),
+                          onChanged: _reading ? null : _setSkip,
+                        ),
+                      ],
+                    ),
 
-                  _heading(tr('How to study')),
-                  RoutinePicker(
-                    routines: widget.planner.routines,
-                    value: _e.routine,
-                    onChanged: (v) => setState(() => _e = _e.copyWith(routine: () => v, routineAt: (widget.clock ?? DateTime.now)().millisecondsSinceEpoch)),
-                  ),
-                  _heading(tr('When to study')),
+                  _Fold(
+                    name: 'when',
+                    title: tr('When to study'),
+                    summary: noTime
+                        ? tr('The end has to be after the start.')
+                        : noDay
+                            ? tr('No day is left to study on.')
+                            : [
+                                '${_minutesOfDay(context, _e.windowStart)}-${_minutesOfDay(context, _e.windowEnd)}',
+                                tr('up to {time} a day', {'time': _hours(_e.maxPerDay)}),
+                                tr('{n} min sessions', {'n': _e.sessionLength}),
+                              ].join(' · '),
+                    problem: noTime || noDay,
+                    open: noTime || noDay || _openFolds.contains('when'),
+                    onToggle: () => _toggleFold('when'),
+                    children: [
                   Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
                     Text('Between'),
                     OutlinedButton(
@@ -736,6 +858,7 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                   if (_e.windowEnd <= _e.windowStart) Text('The end has to be after the start.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   const SizedBox(height: 8),
                   Text('No study on'),
+                  if (noDay) Text('No day is left to study on.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   Wrap(spacing: 6, children: [
                     for (var d = 1; d <= 7; d++)
                       FilterChip(
@@ -767,7 +890,21 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                       ),
                   ]),
 
-                  _heading(tr('Where the sessions go')),
+                    ],
+                  ),
+                  _Fold(
+                    name: 'routine',
+                    title: tr('Routine and calendar'),
+                    summary: [?routine, _e.target.isNone ? tr('No calendar: to-dos only') : _targetLabel(_e.target)].join(' · '),
+                    open: _openFolds.contains('routine'),
+                    onToggle: () => _toggleFold('routine'),
+                    children: [
+                  RoutinePicker(
+                    routines: widget.planner.routines,
+                    value: _e.routine,
+                    onChanged: (v) => setState(() => _e = _e.copyWith(routine: () => v, routineAt: (widget.clock ?? DateTime.now)().millisecondsSinceEpoch)),
+                  ),
+                  const SizedBox(height: 8),
                   SwitchListTile.adaptive(
                     key: const ValueKey('study-in-calendar'),
                     contentPadding: EdgeInsets.zero,
@@ -791,96 +928,225 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                     'Each session is a to-do. The events of the calendars shown in the app count as busy times.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    key: const ValueKey('study-see'),
-                    onPressed: _ready && !_busy ? _see : null,
-                    icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.event_note),
-                    label: Text('See the plan'),
+                    ],
                   ),
                 ]),
               ),
             ),
+      bottomNavigationBar: _loaded ? _bottomBar(context) : null,
     );
   }
 
+  /// Always in reach: how long all of it is to study, and the way to the sessions.
+  Widget _bottomBar(BuildContext context) {
+    final minutes = _e.units.where((u) => u.included).fold<int>(0, (n, u) => n + u.learnMinutes);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_making)
+            Row(children: [
+              Expanded(child: LinearProgressIndicator(value: _madeDone)),
+              IconButton(key: const ValueKey('study-make-stop-bar'), tooltip: tr('Stop'), icon: const Icon(Symbols.stop_circle), onPressed: () => _makeCancel?.cancel()),
+            ]),
+          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
+            if (minutes > 0) Text.verbatim(tr('About {time}', {'time': _hours(minutes)}), key: const ValueKey('study-total')) else const SizedBox(),
+            FilledButton.icon(
+              key: const ValueKey('study-see'),
+              onPressed: _ready && !_busy && !_reading ? _see : null,
+              icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Symbols.event_note),
+              label: Text('See the plan'),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  /// A note (or the parts written by hand, [noteId] ''): one card with its name, time, whether and how hard all of it is studied; a tap
+  /// on the name shows its parts.
   Widget _noteBlock(String noteId) {
     final units = [for (final u in _e.units) if (u.noteId == noteId) u];
     final title = noteId.isEmpty ? tr('Your own parts') : _notes[noteId]?.shownTitle ?? tr('A note that is gone');
-    final minutes = units.where((u) => u.included).fold<int>(0, (n, u) => n + u.learnMinutes);
+    final studied = [for (final u in units) if (u.included) u];
+    final minutes = studied.fold<int>(0, (n, u) => n + u.learnMinutes);
+    final levels = {for (final u in studied) u.difficulty};
+    final open = _openNotes.contains(noteId);
+    final theme = Theme.of(context);
     return Card(
       key: ValueKey('study-note-$noteId'),
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 4, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text.verbatim(title, style: Theme.of(context).textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
-            Text.verbatim(_hours(minutes), style: Theme.of(context).textTheme.bodySmall),
-            if (_splitting == noteId)
+            Checkbox(
+              key: ValueKey('study-note-on-$noteId'),
+              tristate: true,
+              semanticLabel: tr('Study all of this note'),
+              value: studied.length == units.length ? true : (studied.isEmpty ? false : null),
+              onChanged: (_) => _setNoteIncluded(noteId, studied.length != units.length),
+            ),
+            Expanded(
+              child: Semantics(
+                button: true,
+                expanded: open,
+                child: InkWell(
+                  key: ValueKey('study-note-open-$noteId'),
+                  onTap: () => setState(() => open ? _openNotes.remove(noteId) : _openNotes.add(noteId)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(children: [
+                      Expanded(child: Text.verbatim(title, style: theme.textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                      Icon(open ? Symbols.expand_less : Symbols.expand_more, size: 20),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (noteId.isNotEmpty)
+                NoteTimeButton(key: ValueKey('study-note-time-$noteId'), units: units, fresh: () => _unitsOf(noteId), onTotal: (t) => _setTotal(noteId, t))
+              else if (studied.isNotEmpty)
+                Text.verbatim(_hours(minutes), style: theme.textTheme.bodySmall),
+              if (studied.isNotEmpty)
+                DropdownButton<Difficulty>(
+                  key: ValueKey('study-note-diff-$noteId'),
+                  value: levels.length == 1 ? levels.single : null,
+                  hint: Text('Mixed'),
+                  underline: const SizedBox(),
+                  isDense: true,
+                  items: _difficulties(),
+                  onChanged: (d) {
+                    if (d != null) _setNoteDifficulty(noteId, d);
+                  },
+                ),
+            ]),
+          ),
+          if (_splitting == noteId)
+            Row(children: [
+              const SizedBox(width: 12),
+              Expanded(child: LinearProgressIndicator(value: _splitDone)),
               IconButton(
                 key: ValueKey('study-split-stop-$noteId'),
                 tooltip: tr('Stop'),
                 icon: const Icon(Symbols.stop_circle),
                 onPressed: () => _splitCancel?.cancel(),
-              )
-            else if (_canSplit(noteId))
-              IconButton(
-                key: ValueKey('study-split-$noteId'),
-                tooltip: tr('Cut the pages by their topics (with AI)'),
-                icon: const Icon(Symbols.auto_awesome),
-                onPressed: _splitting == null ? () => _split(noteId) : null,
-              ),
-            if (_notes[noteId]?.locked == false)
-              IconButton(
-                key: ValueKey('study-reread-$noteId'),
-                tooltip: tr('Read the note again'),
-                icon: const Icon(Symbols.refresh),
-                onPressed: _splitting == noteId ? null : () => _reread(noteId),
-              ),
-            IconButton(
-              key: ValueKey('study-drop-note-$noteId'),
-              tooltip: tr('Take this note out'),
-              icon: const Icon(Symbols.close),
-              onPressed: _splitting == noteId ? null : () => setState(() => _e = _e.copyWith(units: [for (final u in _e.units) if (u.noteId != noteId) u])),
-            ),
-          ]),
-          if (_splitting == noteId) Padding(padding: const EdgeInsetsDirectional.only(end: 8, bottom: 4), child: LinearProgressIndicator(value: _splitDone)),
-          for (final u in units)
-            Row(key: ValueKey('study-unit-${u.id}'), children: [
-              Checkbox(
-                key: ValueKey('study-unit-on-${u.id}'),
-                value: u.included,
-                onChanged: (v) => _setUnit(u.id, included: v ?? true),
-              ),
-              Expanded(
-                child: Text.verbatim(
-                  u.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: u.included ? null : TextStyle(color: Theme.of(context).disabledColor),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Text.verbatim(trCount(u.learnMinutes, '{n} min', '{n} min'), style: Theme.of(context).textTheme.bodySmall),
-              ),
-              DropdownButton<Difficulty>(
-                key: ValueKey('study-unit-diff-${u.id}'),
-                value: u.difficulty,
-                underline: const SizedBox(),
-                isDense: true,
-                items: [
-                  DropdownMenuItem(value: Difficulty.easy, child: Text('Easy')),
-                  DropdownMenuItem(value: Difficulty.medium, child: Text('Medium')),
-                  DropdownMenuItem(value: Difficulty.hard, child: Text('Hard')),
-                ],
-                onChanged: u.included ? (d) => _setUnit(u.id, difficulty: d) : null,
               ),
             ]),
+          if (open) ...[
+            for (final u in units)
+              Row(key: ValueKey('study-unit-${u.id}'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Checkbox(
+                  key: ValueKey('study-unit-on-${u.id}'),
+                  value: u.included,
+                  onChanged: (v) => _setUnit(u.id, included: v ?? true),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text.verbatim(u.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: u.included ? null : TextStyle(color: theme.disabledColor)),
+                      Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        Text.verbatim(trCount(u.learnMinutes, '{n} min', '{n} min'), style: theme.textTheme.bodySmall),
+                        DropdownButton<Difficulty>(
+                          key: ValueKey('study-unit-diff-${u.id}'),
+                          value: u.difficulty,
+                          underline: const SizedBox(),
+                          isDense: true,
+                          items: _difficulties(),
+                          onChanged: u.included ? (d) => _setUnit(u.id, difficulty: d) : null,
+                        ),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ]),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Wrap(children: [
+                if (_splitting != noteId && _canSplit(noteId))
+                  IconButton(
+                    key: ValueKey('study-split-$noteId'),
+                    tooltip: tr('Cut the pages by their topics (with AI)'),
+                    icon: const Icon(Symbols.auto_awesome),
+                    onPressed: _splitting == null ? () => _split(noteId) : null,
+                  ),
+                if (_notes[noteId]?.locked == false)
+                  IconButton(
+                    key: ValueKey('study-reread-$noteId'),
+                    tooltip: tr('Read the note again'),
+                    icon: const Icon(Symbols.refresh),
+                    onPressed: _splitting == noteId ? null : () => _reread(noteId),
+                  ),
+                IconButton(
+                  key: ValueKey('study-drop-note-$noteId'),
+                  tooltip: tr('Take this note out'),
+                  icon: const Icon(Symbols.close),
+                  onPressed: _splitting == noteId
+                      ? null
+                      : () => setState(() {
+                            _openNotes.remove(noteId);
+                            _e = _e.copyWith(units: [for (final u in _e.units) if (u.noteId != noteId) u]);
+                          }),
+                ),
+              ]),
+            ),
+          ],
         ]),
       ),
     );
+  }
+
+  List<DropdownMenuItem<Difficulty>> _difficulties() => [
+        DropdownMenuItem(value: Difficulty.easy, child: Text('Easy')),
+        DropdownMenuItem(value: Difficulty.medium, child: Text('Medium')),
+        DropdownMenuItem(value: Difficulty.hard, child: Text('Hard')),
+      ];
+}
+
+/// A part of the setup that says in one line what is chosen, and shows the choices when tapped.
+class _Fold extends StatelessWidget {
+  final String name, title, summary;
+  final bool open, problem;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  const _Fold({required this.name, required this.title, required this.summary, required this.open, required this.onToggle, required this.children, this.problem = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Divider(height: 1),
+      Semantics(
+        button: true,
+        expanded: open,
+        child: InkWell(
+          key: ValueKey('study-fold-$name'),
+          onTap: onToggle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              if (problem) Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: Icon(Symbols.error, size: 20, color: scheme.error)),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text.verbatim(title, style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary)),
+                  Text.verbatim(summary, key: ValueKey('study-fold-summary-$name'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: problem ? scheme.error : null)),
+                ]),
+              ),
+              Icon(open ? Symbols.expand_less : Symbols.expand_more, size: 20),
+            ]),
+          ),
+        ),
+      ),
+      if (open) Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children)),
+    ]);
   }
 }
 
@@ -906,6 +1172,8 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
   late StudyProposal _p = widget.proposal;
   bool _working = false, _edited = false;
   String _target = '';
+  final _weeks = WeekState();
+  bool _events = false;
 
   bool get _existing => widget.planner.plans.any((x) => x.id == _p.entry.id);
 
@@ -1018,8 +1286,9 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
     final days = <DateTime>{
       for (final x in _p.sessions) _day(x.session.start),
       for (final x in _p.removed) _day(x.session.start), // (only sessions still to come are ever taken away)
-    }.toList()
-      ..sort();
+    };
+    // (the events of the calendars are those of the days that have sessions, shown when asked for)
+    final events = [for (final ev in _p.events) if (days.contains(_day(ev.start))) ev];
     final unitNames = [for (final id in s.unitsLeftOver) e.unit(id)?.title ?? ''].where((t) => t.isNotEmpty).toList();
     // (a part renamed or marked as done may leave every session as it is, and still has to be kept)
     final stored = widget.planner.plans.where((x) => x.id == e.id).firstOrNull;
@@ -1067,7 +1336,20 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
                 child: OutlinedButton.icon(key: const ValueKey('study-add-session'), onPressed: _working ? null : () => _editSession(), icon: const Icon(Symbols.add), label: Text('Add a session')),
               ),
             ),
-            for (final d in days) ..._dayBlock(context, d),
+            if (events.isNotEmpty)
+              SwitchListTile.adaptive(
+                key: const ValueKey('study-show-events'),
+                contentPadding: EdgeInsets.zero,
+                value: _events,
+                title: Text('Show calendar events'),
+                onChanged: (v) => setState(() => _events = v),
+              ),
+            WeekSessions(state: _weeks, now: _now, entries: [
+              for (final x in _p.sessions) _sessionEntry(context, x),
+              for (final x in _p.removed) _removedEntry(context, x),
+              if (_events)
+                for (final (i, ev) in events.indexed) _eventEntry(context, i, ev),
+            ]),
             BlockedTimes(plan: e, now: _now, onChange: _working ? null : _change),
           ]),
         ),
@@ -1075,11 +1357,9 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Row(children: [
-            Expanded(
-              child: Text.verbatim(_target, key: const ValueKey('study-target-label'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
-            ),
-            const SizedBox(width: 12),
+          // (with large text the button goes on a line of its own)
+          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
+            Text.verbatim(_target, key: const ValueKey('study-target-label'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
             FilledButton(
               key: const ValueKey('study-approve'),
               onPressed: _working ? null : (canApprove ? _approve : () => Navigator.pop(context, false)),
@@ -1102,55 +1382,42 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
         child: Text.verbatim(text, style: TextStyle(color: foreground)),
       );
 
-  List<Widget> _dayBlock(BuildContext context, DateTime day) {
-    final l = MaterialLocalizations.of(context);
+  WeekEntry _eventEntry(BuildContext context, int i, DayEvent ev) {
     final theme = Theme.of(context);
-    final rows = <(DateTime, Widget)>[];
-    for (final ev in _p.events) {
-      if (_day(ev.start) != day) continue;
-      rows.add((
-        ev.start,
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(children: [
-            SizedBox(width: 100, child: Text.verbatim('${_time(context, ev.start)}-${_time(context, ev.end ?? ev.start)}', style: theme.textTheme.bodySmall)),
-            Expanded(child: Text.verbatim(ev.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: theme.disabledColor))),
-          ]),
-        ),
-      ));
-    }
-    for (final x in _p.sessions) {
-      if (_day(x.session.start) != day) continue;
-      rows.add((x.session.start, _sessionCard(context, x)));
-    }
-    for (final x in _p.removed) {
-      if (_day(x.session.start) != day) continue;
-      rows.add((
-        x.session.start,
-        Padding(
-          key: ValueKey('study-removed-${x.key}'),
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(children: [
-            SizedBox(width: 100, child: Text.verbatim('${_time(context, x.session.start)}-${_time(context, x.session.end)}', style: theme.textTheme.bodySmall)),
-            Expanded(
-              child: Text.verbatim('${tr('Taken away')}: ${x.title}',
-                  maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(decoration: TextDecoration.lineThrough, color: theme.disabledColor)),
-            ),
-          ]),
-        ),
-      ));
-    }
-    rows.sort((a, b) => a.$1.compareTo(b.$1));
-    return [
-      Padding(
-        padding: const EdgeInsets.only(top: 18, bottom: 4),
-        child: Text.verbatim(l.formatMediumDate(day), style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+    final when = '${MaterialLocalizations.of(context).formatMediumDate(ev.start)} · ${_time(context, ev.start)}-${_time(context, ev.end ?? ev.start)}';
+    return WeekEntry(
+      id: 'event-$i-${ev.start.toIso8601String()}',
+      start: ev.start,
+      build: (_, _) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Wrap(spacing: 8, children: [
+          Text.verbatim(when, style: theme.textTheme.bodySmall),
+          Text.verbatim(ev.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: theme.disabledColor)),
+        ]),
       ),
-      for (final r in rows) r.$2,
-    ];
+    );
   }
 
-  Widget _sessionCard(BuildContext context, ProposedSession x) {
+  WeekEntry _removedEntry(BuildContext context, BookedSession x) {
+    final theme = Theme.of(context);
+    final when = '${MaterialLocalizations.of(context).formatMediumDate(x.session.start)} · ${_time(context, x.session.start)}-${_time(context, x.session.end)}';
+    return WeekEntry(
+      id: 'removed-${x.key}',
+      start: x.session.start,
+      changed: true,
+      build: (_, _) => Padding(
+        key: ValueKey('study-removed-${x.key}'),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text.verbatim(when, style: theme.textTheme.bodySmall),
+          Text.verbatim('${tr('Taken away')}: ${x.title}',
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(decoration: TextDecoration.lineThrough, color: theme.disabledColor)),
+        ]),
+      ),
+    );
+  }
+
+  WeekEntry _sessionEntry(BuildContext context, ProposedSession x) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final e = _p.entry;
@@ -1159,48 +1426,45 @@ class _StudyProposalPageState extends State<StudyProposalPage> {
       SessionChange.changed => tr('Changed'),
       SessionChange.same => null,
     };
-    return Card(
-      key: ValueKey('study-session-${x.session.key}'),
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: scheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text.verbatim('${_time(context, x.session.start)}-${_time(context, x.session.end)}',
-                    style: theme.textTheme.labelLarge?.copyWith(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w500)),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: scheme.tertiary, borderRadius: BorderRadius.circular(4)),
-                    child: Text.verbatim(badge, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onTertiary)),
-                  ),
-                if (x.pinned != null)
-                  Text('Set by you', key: ValueKey('study-pinned-${x.session.key}'), style: theme.textTheme.labelSmall?.copyWith(color: scheme.onPrimaryContainer)),
-              ]),
-              const SizedBox(height: 2),
-              for (final i in x.session.items)
-                Text.verbatim('• ${itemText(i, i.unitId == null ? null : e.unit(i.unitId!))}', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onPrimaryContainer)),
-            ]),
-          ),
-          // (a session that began is not changed any more)
-          if (x.session.start.isAfter(_now)) ...[
-            IconButton(
-              key: ValueKey('study-change-${x.session.key}'),
-              tooltip: tr('Change the session'),
-              icon: Icon(Symbols.edit, color: scheme.onPrimaryContainer),
-              onPressed: _working ? null : () => _editSession(x),
-            ),
-            IconButton(
-              key: ValueKey('study-refuse-${x.session.key}'),
-              tooltip: x.pinned == null ? tr('Not at this time') : tr('Remove'),
-              icon: Icon(Symbols.close, color: scheme.onPrimaryContainer),
-              onPressed: _working ? null : () => _refuse(x),
-            ),
+    return WeekEntry(
+      id: x.session.key,
+      start: x.session.start,
+      minutes: x.session.minutes,
+      changed: badge != null,
+      build: (open, toggle) => Card(
+        key: ValueKey('study-session-${x.session.key}'),
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        color: scheme.primaryContainer,
+        clipBehavior: Clip.antiAlias,
+        child: SessionLine(
+          start: x.session.start,
+          minutes: x.session.minutes,
+          items: [for (final i in x.session.items) itemText(i, i.unitId == null ? null : e.unit(i.unitId!))],
+          open: open,
+          onTap: toggle,
+          color: scheme.onPrimaryContainer,
+          marks: [
+            if (badge != null) SessionBadge(badge),
+            if (x.pinned != null) Text('Set by you', key: ValueKey('study-pinned-${x.session.key}'), style: theme.textTheme.labelSmall?.copyWith(color: scheme.onPrimaryContainer)),
           ],
-        ]),
+          // (a session that began is not changed any more)
+          actions: [
+            if (x.session.start.isAfter(_now)) ...[
+              IconButton(
+                key: ValueKey('study-change-${x.session.key}'),
+                tooltip: tr('Change the session'),
+                icon: Icon(Symbols.edit, color: scheme.onPrimaryContainer),
+                onPressed: _working ? null : () => _editSession(x),
+              ),
+              IconButton(
+                key: ValueKey('study-refuse-${x.session.key}'),
+                tooltip: x.pinned == null ? tr('Not at this time') : tr('Remove'),
+                icon: Icon(Symbols.close, color: scheme.onPrimaryContainer),
+                onPressed: _working ? null : () => _refuse(x),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -521,7 +521,9 @@ the infinite canvas. (`lib/review/card_worthy.dart`, `lib/margin/margin_cards.da
 `lib/screens/practise_page.dart`.)
 
 ### Coach mode
-The coach goes through a note with you, page by page: it lights up the lines that matter (only words that really are on the page), explains them, asks one small question and takes yours. It stands beside the pages (below them on a phone). Open it from a note's menu ("Coach me through it"), the assistant, *Study now*, or "Walk me through" in a study session, which brings you back to the session afterwards. The highlights are only shown while the coach is there; *Keep highlights* writes them into the note. At the end it sums up what you went through and can quiz you on it; the quiz counts for what you know, the questions on the way do not. It needs an AI model to explain; without one you can still go through the pages and keep your questions. Switch it off under Features.
+The coach goes through a note with you, page by page (sparse slides that follow each other, under about 40 words and with nothing added
+on them, are taken together: up to 4 slides or 150 words, with one explanation and one check; the panel says "Slides 3-6" and has a chip
+for each): it lights up the lines that matter (only words that really are on the page), explains them, asks one small question and takes yours. It stands beside the pages (below them on a phone). Open it from a note's menu ("Coach me through it"), the assistant, *Study now*, or in a study session (the *With coach* choice of the slides step, or "Walk me through"), which brings you back to the session afterwards; going back after the walk's end marks the step done. The highlights are only shown while the coach is there; *Keep highlights* writes them into the note. At the end it sums up what you went through and can quiz you on it; the quiz counts for what you know, the questions on the way do not. It needs an AI model to explain; without one you can still go through the pages and keep your questions. Switch it off under Features.
 
 ### Show as text
 
@@ -1548,14 +1550,27 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.
+  **How long it takes** is estimated from the pages (their text is read for this when search has not read it yet). A **slide deck** (at
+  least five pages with text, half of them with 90 words or fewer) is counted slide by slide: 12 seconds and 0.6 a word (at most 150), 12
+  seconds for a slide with next to no words, nothing for title, outline, divider and reference slides. A deck without a table of contents
+  is cut at its divider slides and into parts of at most 25 slides or about 15 minutes; very short chapters of a table of contents are put
+  together. A part is quizzed in at most one step for every ten minutes of learning it. Each note shows "40 pages · 20 min" (in the setup,
+  on the *Parts* tab and in *Study now*); a tap sets another time for all of it, shared over its parts.
   The **parts** can be changed by hand (while setting up the plan and on its *Parts* tab): write a part of your own, rename, set the minutes
   and difficulty, reorder, split, merge, mark as done; reading the note again keeps what you changed. **Sessions** to come can be added,
   changed (day, time, length and what to do, also a line of your own) or removed, which keeps that time free until you free it again. The
   rest is planned around them, and as always nothing is written to the calendar before you approve. The summary of a part can be written
   and changed too. A device with an older version that rewrites a plan loses the record of these changes, and the lines of your own in its
   sessions.
+  **Short screens.** In the setup each note is one card (its pages and time, whether all of it is studied and how hard), opened to its
+  parts; *When to study*, *Summaries and flashcards*, *Routine and calendar* and *Intro and reference slides* are folds that say what is
+  chosen, and the total and *See the plan* stay at the bottom. The proposal and the *Sessions* tab list the sessions by week, one line
+  each, with only the current week open; a tap on a session shows its work and what can be done with it. The calendars' events are shown
+  on the proposal when asked for.
   It works without AI; the AI only helps to split unstructured material and to write summaries, cards and quizzes.
-  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_session_screen.dart`.
+  `lib/review/study_planner.dart`, `lib/review/study_progress.dart`, `lib/review/study_edits.dart`, `lib/screens/study_plan_screen.dart`, `lib/screens/study_weeks.dart`, `lib/screens/study_session_screen.dart`.
+  Led through step by step ([mastery.md](mastery.md)), the slides of a session are read one at a time as one deck, with thumbnails, a grid of
+  all slides and zoom (`lib/screens/slide_pager.dart`).
 
 **Focus timer.** Work in stretches with breaks (25 minutes, 5 minutes, and a 15-minute break after every 4th stretch at first; *Lengths of the
 focus timer* changes the four numbers). It has a start button and a clock in the Learning hub's *Today* tab (with the minutes of focus today and a strip

@@ -6,11 +6,15 @@ import '../data/note_pdfs.dart';
 import '../data/note_text_repository.dart';
 import '../pdf/note_pdf_document.dart';
 import '../pdf/open_pdf.dart';
+import '../search/pdf_indexer.dart';
 import 'study_material.dart';
 
 /// The table of contents of a note's PDF (its one file at `pdf_path`, or the files of its page table) with the note's page numbers, and
 /// how many pages the note's PDF has.
 typedef PdfOutlineReader = Future<({List<PageHeading> outline, int pages})> Function(String pdfPath, NotePdfs? table);
+
+/// The text of each page of a note's PDF (see [readPdfPageTexts]); null when it cannot be read.
+typedef PdfTextReader = Future<List<String>?> Function(String pdfPath, NotePdfs? table);
 
 /// Reads the table of contents with the PDF engine; none (and no pages) when the files cannot be opened.
 Future<({List<PageHeading> outline, int pages})> readPdfOutline(String pdfPath, NotePdfs? table) async {
@@ -34,7 +38,8 @@ Future<({List<PageHeading> outline, int pages})> readPdfOutline(String pdfPath, 
 
 /// What can be read about a note to cut it into parts for a study plan: its title, its PDF's pages and table of contents, its
 /// written document and how many of its pages have something on them. Null when the note is gone (or in the trash).
-Future<NoteShape?> readNoteShape(Database db, String noteId, {PdfOutlineReader? outline = readPdfOutline}) async {
+Future<NoteShape?> readNoteShape(Database db, String noteId,
+    {PdfOutlineReader? outline = readPdfOutline, PdfTextReader? pageText = readPdfPageTexts, NoteTextRepository? texts}) async {
   final rows = await db.query('notes',
       columns: ['title', 'lock_mode', 'document_text', 'pdf_path', 'pdf_page_count', 'pdf_files'], where: 'id = ? AND deleted_at IS NULL', whereArgs: [noteId]);
   if (rows.isEmpty) return null;
@@ -56,7 +61,23 @@ Future<NoteShape?> readNoteShape(Database db, String noteId, {PdfOutlineReader? 
     headings = read.outline;
     if (read.pages > 0) pdfPages = read.pages;
   }
-  final pdfPageTexts = pdfPath == null ? const <String>[] : (await NoteTextRepository(db).pdfPages(noteId)) ?? const <String>[];
+  var pdfPageTexts = const <String>[];
+  if (pdfPath != null) {
+    final store = texts ?? NoteTextRepository(db);
+    var read = await store.pdfPages(noteId);
+    // (the text of a PDF is read for search only when that is used: without it every page would count as much as any other)
+    if (read == null && pageText != null) {
+      read = await pageText(pdfPath, table);
+      if (read != null) {
+        try {
+          await store.savePdfText(noteId, read);
+        } catch (e) {
+          debugPrint('keeping the text of a PDF failed: $e');
+        }
+      }
+    }
+    pdfPageTexts = read ?? const <String>[];
+  }
   return NoteShape(
     noteId: noteId,
     title: title,

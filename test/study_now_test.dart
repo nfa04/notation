@@ -216,6 +216,28 @@ void main() {
     expect(saved, '4.0');
   });
 
+  testWidgets('a time given for a note is shared over its parts and stays when the pace changes', (tester) async {
+    await setUpScreen(tester, size: const Size(320, 640), pdfPages: 40); // (three parts)
+    await tester.ensureVisible(key('study-now-time-$noteId'));
+    await tester.tap(key('study-now-time-$noteId'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('total-quick-60'));
+    await tester.pump();
+    await tester.tap(key('total-save'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(shown(tester, 'study-now-minutes'), contains('60 minutes'));
+    // a part left out takes its 20 minutes with it
+    await tester.ensureVisible(key('study-now-unit-$noteId#0'));
+    await tester.tap(key('study-now-unit-$noteId#0'));
+    await tester.pump();
+    expect(shown(tester, 'study-now-minutes'), contains('40 minutes'));
+    await tester.scrollUntilVisible(key('study-now-pace-slider'), 100, scrollable: find.descendant(of: key('study-now-list'), matching: find.byType(Scrollable)).first);
+    tester.widget<Slider>(key('study-now-pace-slider')).onChanged!(4.0);
+    await real(tester, 3);
+    expect(shown(tester, 'study-now-minutes'), contains('40 minutes'));
+  });
+
   testWidgets('a summary from an existing study plan is visible in Overview', (tester) async {
     await setUpScreen(tester, withPlanSummary: true);
     await tester.tap(key('study-now-start'));

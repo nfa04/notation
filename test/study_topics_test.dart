@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/text_provider.dart';
+import 'package:notes/review/study_edits.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_topics.dart';
 
@@ -76,6 +77,16 @@ void main() {
       expect(r.progress['n#3'], (learned: 1.0, reviewed: 0.0), reason: 'what is not a run of pages is not touched');
       expect(StudyTopicSplitter.canSplit(r.units, 'n'), isFalse);
       expect(model.prompts.single.user, startsWith('Page 1: Text of page 1'));
+    });
+
+    test('a run that was given a time is cut too, keeps that time, and is left as it is by reading again', () async {
+      final timed = withTotalTime(unitsFromPages('n', 24), 20);
+      expect(StudyTopicSplitter.canSplit(timed, 'n'), isTrue);
+      final splitter = StudyTopicSplitter(pageTexts: (_) async => pages(), model: () => FakeModel('1-6 | Cells\n7-14 | Membranes\n15-24 | Transport'), enabled: () => true);
+      final r = await splitter.split(timed, const {}, 'n');
+      expect(r.units, hasLength(3));
+      expect(r.units.fold<int>(0, (n, u) => n + u.minutes), closeTo(20, 1));
+      expect(r.units.every((u) => u.edited), isTrue);
     });
 
     test('long runs are asked about in pieces; a topic going on into the next piece stays one part', () async {

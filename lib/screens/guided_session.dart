@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -25,11 +25,18 @@ import 'guided_steps.dart';
 import 'markdown_editor_page.dart';
 import 'note_pages.dart';
 import 'review_view.dart';
+import 'slide_pager.dart';
 import 'study_session_screen.dart';
 
 /// The clock of a guided session and where it is. A planned session is kept by the planner ([PlannedGuidedRun]), one without a plan only
 /// as long as it is open ([MemoryGuidedRun]). It notifies when anything the screen shows changes.
 abstract class GuidedRun implements Listenable {
+  /// The slide in view of each slides step (its [Slide.id]), for as long as the app runs; not kept beyond that.
+  Map<String, String> get slides;
+
+  /// The parts (`<step>/<part>`) the coach went through to their end, for as long as the app runs.
+  Set<String> get walked;
+
   /// The clock was started; [paused]; another session is running (starting this one stops it).
   bool get started;
   bool get paused;
@@ -52,6 +59,16 @@ class PlannedGuidedRun implements GuidedRun {
   final String planId, key;
 
   PlannedGuidedRun(this.planner, this.planId, this.key);
+
+  // (the screen of the session goes away when the note is opened in the editor)
+  static final _slides = <String, Map<String, String>>{};
+
+  @override
+  Map<String, String> get slides => _slides.putIfAbsent('$planId/$key', () => {});
+
+  static final _walked = <String, Set<String>>{};
+  @override
+  Set<String> get walked => _walked.putIfAbsent('$planId/$key', () => {});
 
   RunningSession? get _mine {
     final r = planner.running;
@@ -98,6 +115,11 @@ class MemoryGuidedRun extends ChangeNotifier implements GuidedRun {
   String? routine;
 
   MemoryGuidedRun({DateTime Function()? clock}) : now = clock ?? DateTime.now;
+
+  @override
+  final slides = <String, String>{};
+  @override
+  final walked = <String>{};
 
   @override
   bool get started => _from != null;
@@ -299,7 +321,11 @@ class _GuidedSessionState extends State<GuidedSession> {
   /// The cards due of the parts (for a flashcard step of today's cards).
   List<String> _partCards = const [];
   final _notes = <String, Future<ParsedNoteFile?>>{};
-  final _coachSummaries = <String, Future<({int visited, int missed, List<CoachPageState> pages})>>{};
+  final _coachedPages = <String, Future<Set<int>>>{};
+
+  /// The slides step is gone through with the coach (kept on this device).
+  bool _withCoach = false;
+  static const _withCoachKey = 'study_slides_coach';
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -383,6 +409,8 @@ class _GuidedSessionState extends State<GuidedSession> {
       s.kind == StepKind.warmup ? warmup = units : quiz = units;
     }
     if (!mounted || load != _load) return;
+    final withCoach = await widget.planner.noteRepository?.settings.get(_withCoachKey) == '1';
+    if (!mounted || load != _load) return;
     final facts = FlowFacts(dueCards: due, partCards: partDue, mistakes: mistakes, warmup: warmup, quiz: quiz);
     final flow = sessionFlow(routine, parts: widget.parts, items: widget.items, facts: facts, keep: {..._gone, ?_step});
     var at = flow.indexWhere((f) => f.id == _step);
@@ -396,7 +424,51 @@ class _GuidedSessionState extends State<GuidedSession> {
       _at = at < 0 ? 0 : at;
       _step = flow.isEmpty ? null : flow[_at].id; // (the step in front stays, also when there is nothing left of it)
       _loading = false;
+      _withCoach = withCoach;
     });
+    await _walkedThrough();
+  }
+
+  /// Marks the slides and coach steps whose every part the coach went through, as gone through with Next.
+  Future<void> _walkedThrough() async {
+    if (!widget.run.started || widget.run.walked.isEmpty) return;
+    for (final step in List.of(_flow)) {
+      if (step.kind != StepKind.slides && step.kind != StepKind.coach || _gone.contains(step.id)) continue;
+      final parts = [for (final p in step.parts) if (!p.unit.hidden) p];
+      if (parts.isEmpty || !parts.every((p) => widget.run.walked.contains('${step.id}/${p.id}'))) continue;
+      if (_flow[_at].id == step.id) {
+        await _leave(went: true);
+      } else {
+        _gone.add(step.id);
+        await _keep();
+        await widget.onDone?.call(doneItems(widget.items, _flow, _gone, _routine!, _facts));
+      }
+      if (!mounted) return;
+    }
+  }
+
+  Future<void> _setWithCoach(bool value) async {
+    setState(() => _withCoach = value);
+    await widget.planner.noteRepository?.settings.set(_withCoachKey, value ? '1' : '0');
+  }
+
+  /// Goes through the pages of [p] with the coach.
+  Future<void> _walk(GuidedPart p) async {
+    if (!widget.run.started) await widget.run.start();
+    await _keep();
+    // (the pages of a part cut by their number are no topic)
+    widget.onWalkThrough!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to), focusTopic: p.unit.plain ? null : p.unit.title);
+  }
+
+  /// The pages of [p] that were in front with the coach, of those [coached] of its note.
+  int _coachedIn(GuidedPart p, Set<int> coached) {
+    final pages = pagesOfShare(p.unit, p.from, p.to);
+    return pages == null ? coached.length : coached.where((n) => n >= pages.$1 && n <= pages.$2).length;
+  }
+
+  Future<Set<int>>? _coachedOf(String noteId) {
+    final notes = widget.planner.noteRepository;
+    return notes == null ? null : (_coachedPages[noteId] ??= CoachStore.visitedPages(LearningRepository(notes.database), noteId));
   }
 
   /// The questions of the step [id] were gone through: it counts as done also when it is left with Skip.
@@ -448,6 +520,7 @@ class _GuidedSessionState extends State<GuidedSession> {
     final scheme = Theme.of(context).colorScheme;
     final run = widget.run;
     final step = _flow.isEmpty ? null : _flow[_at];
+    final slim = !_loading && step?.kind == StepKind.slides;
     return Scaffold(
       appBar: AppBar(
         title: Text.verbatim(widget.title, maxLines: 2),
@@ -470,39 +543,32 @@ class _GuidedSessionState extends State<GuidedSession> {
         top: false,
         child: Column(children: [
           if (step != null) LinearProgressIndicator(key: const ValueKey('guided-progress'), value: (_at + 1) / _flow.length, minHeight: 3),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
-              ValueListenableBuilder<int>(
-                valueListenable: _ticks,
-                builder: (context, _, _) => Text.verbatim(
-                  _clockText(run.elapsed(_now())),
-                  key: const ValueKey('session-clock'),
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: run.paused ? scheme.outline : null),
-                ),
+          if (!slim)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: _clock(context, slim: false)),
+            )
+          else
+            // one row on the slides step, so that the slide gets the height
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                  _stepTitle(context, step!),
+                  Row(mainAxisSize: MainAxisSize.min, children: _clock(context, slim: true)),
+                ]),
               ),
-              if (!run.started)
-                OutlinedButton.icon(key: const ValueKey('session-start'), onPressed: () async {
-                  await run.start();
-                  await _keep();
-                }, icon: const Icon(Symbols.play_arrow), label: Text('Start the session'))
-              else if (run.paused)
-                IconButton.filledTonal(key: const ValueKey('session-resume'), tooltip: tr('Go on'), onPressed: () => run.pause(false), icon: const Icon(Symbols.play_arrow))
-              else
-                IconButton.outlined(key: const ValueKey('session-pause'), tooltip: tr('Pause'), onPressed: () => run.pause(true), icon: const Icon(Symbols.pause)),
-              TextButton.icon(key: const ValueKey('session-finish'), onPressed: widget.onFinish, icon: const Icon(Symbols.flag), label: Text('Finish')),
-            ]),
-          ),
+            ),
           if (run.other)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text('Another session is running. Starting this one stops its clock.', textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
             ),
-          if (step != null)
+          if (step != null && !slim)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text.verbatim(tr('Step {n} of {all}: {step}', {'n': _at + 1, 'all': _flow.length, 'step': stepName(step.kind)}),
-                  key: const ValueKey('guided-step-name'), style: Theme.of(context).textTheme.titleMedium),
+              child: _stepTitle(context, step),
             ),
           Expanded(
             child: _loading
@@ -528,9 +594,44 @@ class _GuidedSessionState extends State<GuidedSession> {
     );
   }
 
+  Widget _stepTitle(BuildContext context, FlowStep step) => Text.verbatim(tr('Step {n} of {all}: {step}', {'n': _at + 1, 'all': _flow.length, 'step': stepName(step.kind)}),
+      key: const ValueKey('guided-step-name'), style: Theme.of(context).textTheme.titleMedium);
+
+  /// The clock with its buttons ([slim]: in one row with the name of the step).
+  List<Widget> _clock(BuildContext context, {required bool slim}) {
+    final theme = Theme.of(context);
+    final run = widget.run;
+    Future<void> start() async {
+      await run.start();
+      await _keep();
+    }
+
+    return [
+      ValueListenableBuilder<int>(
+        valueListenable: _ticks,
+        builder: (context, _, _) => Text.verbatim(
+          _clockText(run.elapsed(_now())),
+          key: const ValueKey('session-clock'),
+          style: (slim ? theme.textTheme.titleMedium : theme.textTheme.headlineMedium)?.copyWith(fontFeatures: const [FontFeature.tabularFigures()], color: run.paused ? theme.colorScheme.outline : null),
+        ),
+      ),
+      if (!run.started)
+        slim
+            ? IconButton(key: const ValueKey('session-start'), tooltip: tr('Start the session'), onPressed: start, icon: const Icon(Symbols.play_arrow))
+            : OutlinedButton.icon(key: const ValueKey('session-start'), onPressed: start, icon: const Icon(Symbols.play_arrow), label: Text('Start the session'))
+      else if (run.paused)
+        IconButton.filledTonal(key: const ValueKey('session-resume'), tooltip: tr('Go on'), onPressed: () => run.pause(false), icon: const Icon(Symbols.play_arrow))
+      else
+        IconButton.outlined(key: const ValueKey('session-pause'), tooltip: tr('Pause'), onPressed: () => run.pause(true), icon: const Icon(Symbols.pause)),
+      slim
+          ? IconButton(key: const ValueKey('session-finish'), tooltip: tr('Finish'), onPressed: widget.onFinish, icon: const Icon(Symbols.flag))
+          : TextButton.icon(key: const ValueKey('session-finish'), onPressed: widget.onFinish, icon: const Icon(Symbols.flag), label: Text('Finish')),
+    ];
+  }
+
   Widget _content(BuildContext context, FlowStep step) => switch (step.kind) {
         StepKind.overview => _overview(context, step.parts),
-        StepKind.slides => _slides(context, step.parts),
+        StepKind.slides => _slides(context, step),
         StepKind.coach => _coachStep(context, step.parts),
         StepKind.cards => _cards(context, step.step!),
         StepKind.mistakes => _mistakes(context, step.parts),
@@ -569,85 +670,41 @@ class _GuidedSessionState extends State<GuidedSession> {
     ]);
   }
 
-  Widget _slides(BuildContext context, List<GuidedPart> parts) {
-    final theme = Theme.of(context);
+  Widget _slides(BuildContext context, FlowStep step) {
     final notes = widget.planner.noteRepository;
-    return CustomScrollView(
+    return _SlidesStep(
       key: const ValueKey('guided-slides'),
-      slivers: [
-        for (final p in parts) ...[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            sliver: SliverToBoxAdapter(
-              child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 4, children: [
-                Text.verbatim(_partTitle(p), style: theme.textTheme.titleMedium),
-                if (widget.onWalkThrough != null && !p.unit.hidden)
-                  TextButton.icon(
-                    key: ValueKey('guided-coach-${p.id}'),
-                    onPressed: () async {
-                      if (!widget.run.started) await widget.run.start();
-                      await _keep();
-                      widget.onWalkThrough!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to), focusTopic: p.unit.title);
-                    },
-                    icon: const Icon(Symbols.co_present, size: 18),
-                    label: Text('Walk me through'),
-                  ),
-                if (widget.onOpenNote != null)
-                  TextButton.icon(
-                    key: ValueKey('guided-open-${p.id}'),
-                    onPressed: () async {
-                      // reading the slides is the first step now, so opening the note there is where the clock starts
-                      if (!widget.run.started) await widget.run.start();
-                      await _keep();
-                      widget.onOpenNote!(p.unit.noteId, pagesOfShare(p.unit, p.from, p.to)?.$1);
-                    },
-                    icon: const Icon(Symbols.open_in_new, size: 18),
-                    label: Text('Open in the editor'),
-                  ),
-              ]),
-            ),
-          ),
-          if (notes != null)
-            FutureBuilder<ParsedNoteFile?>(
-              future: _notes[p.unit.noteId] ??= readNotePages(notes, p.unit.noteId),
-              builder: (context, snap) {
-                final file = snap.data;
-                if (file == null) {
-                  return SliverToBoxAdapter(
-                    child: snap.connectionState != ConnectionState.done
-                        ? const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
-                        : Padding(padding: const EdgeInsets.all(16), child: Text('This note cannot be shown here. It may be locked.')),
-                  );
-                }
-                final pages = pagesOfShare(p.unit, p.from, p.to);
-                if (pages == null) return _text(context, p.unit, file);
-                return NotePagesBuilder(
-                  file: file,
-                  keepRendered: false,
-                  builder: (context, shown) => SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    sliver: SliverList.builder(itemCount: pages.$2 - pages.$1 + 1, itemBuilder: (context, i) => notePageSlot(shown.page(pages.$1 + i))),
-                  ),
-                );
-              },
-            ),
-        ],
-      ],
+      parts: step.parts,
+      read: notes == null ? null : (id) => _notes[id] ??= readNotePages(notes, id),
+      initial: widget.run.slides[step.id],
+      onPlace: (slide) => widget.run.slides[step.id] = slide,
+      onPastEnd: () => _leave(went: true),
+      title: _partTitle,
+      // reading the slides is the first step, so opening the note or the coach there is where the clock starts
+      onWalkThrough: widget.onWalkThrough == null ? null : _walk,
+      withCoach: _withCoach,
+      onWithCoach: _setWithCoach,
+      walked: {for (final p in step.parts) if (widget.run.walked.contains('${step.id}/${p.id}')) p.id},
+      coached: (p) => _coachedOf(p.unit.noteId)?.then((pages) => _coachedIn(p, pages)),
+      onOpen: widget.onOpenNote == null
+          ? null
+          : (p, page) async {
+              if (!widget.run.started) await widget.run.start();
+              await _keep();
+              widget.onOpenNote!(p.unit.noteId, page);
+            },
     );
   }
 
   Widget _coachStep(BuildContext context, List<GuidedPart> parts) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final notes = widget.planner.noteRepository;
     return _list([
       for (final p in parts)
-        FutureBuilder<({int visited, int missed, List<CoachPageState> pages})>(
-          future: notes == null
-              ? null
-              : (_coachSummaries[p.unit.noteId] ??= CoachStore.summaryOf(LearningRepository(notes.database), p.unit.noteId)),
+        FutureBuilder<Set<int>>(
+          future: _coachedOf(p.unit.noteId),
           builder: (context, snap) {
-            final visited = snap.data?.visited ?? 0;
+            final visited = _coachedIn(p, snap.data ?? const {});
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: Padding(
@@ -669,15 +726,7 @@ class _GuidedSessionState extends State<GuidedSession> {
                         key: ValueKey('guided-coach-step-${p.id}'),
                         icon: const Icon(Symbols.co_present),
                         label: Text(visited > 0 ? 'Continue coaching' : 'Walk me through'),
-                        onPressed: () async {
-                          if (!widget.run.started) await widget.run.start();
-                          await _keep();
-                          widget.onWalkThrough!(
-                            p.unit.noteId,
-                            pagesOfShare(p.unit, p.from, p.to),
-                            focusTopic: p.unit.title,
-                          );
-                        },
+                        onPressed: () => _walk(p),
                       )
                     else if (widget.onWalkThrough == null) ...[
                       Text(
@@ -711,16 +760,6 @@ class _GuidedSessionState extends State<GuidedSession> {
   String _partTitle(GuidedPart p) {
     final pages = pagesOfShare(p.unit, p.from, p.to);
     return pages == null || p.from <= 1e-6 && p.to >= 1 - 1e-6 ? p.unit.title : '${p.unit.title} (${pagesTitle(pages.$1, pages.$2)})';
-  }
-
-  /// The text of a part of the written document.
-  Widget _text(BuildContext context, StudyUnit unit, ParsedNoteFile file) {
-    // (a part of a note that was locked since goes by a name that says nothing: its section is not known any more)
-    final text = unit.hidden ? '' : {for (final s in unit.sections.isEmpty ? [unit.title] : unit.sections) textOfSection(file.note.documentText, s).trim()}.join('\n\n');
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      sliver: SliverToBoxAdapter(child: WrittenText(text, selectable: false)),
-    );
   }
 
   Widget _cards(BuildContext context, RoutineStep step) {
@@ -783,4 +822,223 @@ class _GuidedSessionState extends State<GuidedSession> {
   Widget _also(BuildContext context, List<int> items) => _list([
         for (final i in items) widget.alsoItem?.call(context, i) ?? const SizedBox.shrink(),
       ]);
+}
+
+/// The slides of a session's parts as one deck, read one at a time. A part of a written document is one slide with its text.
+class _SlidesStep extends StatefulWidget {
+  final List<GuidedPart> parts;
+
+  /// Reads a note with its files (null: there is nothing to read from).
+  final Future<ParsedNoteFile?> Function(String noteId)? read;
+
+  /// The slide to start with, and the one in view when it changes.
+  final String? initial;
+  final ValueChanged<String> onPlace;
+  final VoidCallback onPastEnd;
+  final String Function(GuidedPart) title;
+  final void Function(GuidedPart)? onWalkThrough;
+  final void Function(GuidedPart, int? page)? onOpen;
+
+  /// The step is gone through with the coach (where it can be), and how that is changed; the parts already gone through to their end,
+  /// and how many pages of a part the coach had in front.
+  final bool withCoach;
+  final ValueChanged<bool> onWithCoach;
+  final Set<String> walked;
+  final Future<int>? Function(GuidedPart) coached;
+
+  const _SlidesStep(
+      {super.key,
+      required this.parts,
+      required this.read,
+      required this.initial,
+      required this.onPlace,
+      required this.onPastEnd,
+      required this.title,
+      this.onWalkThrough,
+      this.onOpen,
+      required this.withCoach,
+      required this.onWithCoach,
+      required this.walked,
+      required this.coached});
+
+  @override
+  State<_SlidesStep> createState() => _SlidesStepState();
+}
+
+class _SlidesStepState extends State<_SlidesStep> {
+  /// The notes of the parts, once all of them are read (null for one that cannot be shown).
+  Map<String, ParsedNoteFile?>? _files;
+  Set<String> _ids = const {};
+
+  /// The slide in view, and one picked in the coach's grid (read without changing what was chosen).
+  late String? _place = widget.initial;
+  bool _peek = false;
+
+  /// Below this height the switch is a button above the slide, so that the slide gets the room.
+  static const _switchFrom = 420.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_SlidesStep old) {
+    super.didUpdateWidget(old);
+    if (!setEquals(_ids, {for (final p in widget.parts) p.unit.noteId})) _load();
+  }
+
+  Future<void> _load() async {
+    final ids = _ids = {for (final p in widget.parts) p.unit.noteId};
+    final read = widget.read;
+    final files = <String, ParsedNoteFile?>{};
+    await Future.wait([
+      for (final id in ids)
+        if (read != null) read(id).then((f) => files[id] = f, onError: (Object _) => null),
+    ]);
+    if (mounted && identical(ids, _ids)) setState(() => _files = files);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final files = _files;
+    if (files == null) return Center(child: Icon(Symbols.hourglass_empty, color: Theme.of(context).colorScheme.outline));
+    final paged = [
+      for (final id in {for (final p in widget.parts) if (pagesOfShare(p.unit, p.from, p.to) != null) p.unit.noteId})
+        if (files[id] != null) id,
+    ];
+    // one builder per note around the one deck
+    Widget open(int i, Map<String, NotePages> pages) => i == paged.length
+        ? _pager(files, pages)
+        : NotePagesBuilder(key: ValueKey('guided-note-${paged[i]}'), file: files[paged[i]]!, keepRendered: false, builder: (context, shown) => open(i + 1, {...pages, paged[i]: shown}));
+    return open(0, const {});
+  }
+
+  /// The coach is offered where there is one and some part has pages to go through.
+  bool get _coachable => widget.onWalkThrough != null && widget.parts.any(_hasCoachPages);
+
+  bool _hasCoachPages(GuidedPart p) => !p.unit.hidden && pagesOfShare(p.unit, p.from, p.to) != null;
+
+  void _choose(bool coach) {
+    setState(() => _peek = false);
+    widget.onWithCoach(coach);
+  }
+
+  Widget _switch() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: SegmentedButton<bool>(
+          key: const ValueKey('guided-slides-mode'),
+          showSelectedIcon: false,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          segments: [
+            ButtonSegment(value: false, label: Text('Read myself', key: const ValueKey('guided-slides-read'), textAlign: TextAlign.center)),
+            ButtonSegment(value: true, label: Text('With coach', key: const ValueKey('guided-slides-coach'), textAlign: TextAlign.center)),
+          ],
+          selected: {widget.withCoach && !_peek},
+          onSelectionChanged: (v) => _choose(v.first),
+        ),
+      );
+
+  /// The button that starts the walk of each part, above all the slides.
+  Widget _coach(List<Slide> slides) => SlideGrid(
+        slides: slides,
+        onTap: (i) => setState(() {
+          _place = slides[i].id;
+          widget.onPlace(slides[i].id);
+          _peek = true;
+        }),
+        header: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _switch(),
+            for (final p in widget.parts)
+              if (_hasCoachPages(p)) _start(p),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+
+  Widget _start(GuidedPart p) {
+    final several = widget.parts.where(_hasCoachPages).length > 1;
+    return FutureBuilder<int>(
+      future: widget.coached(p),
+      builder: (context, snap) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: FilledButton.icon(
+          key: ValueKey('guided-coach-start-${p.id}'),
+          onPressed: () => widget.onWalkThrough!(p),
+          icon: Icon(widget.walked.contains(p.id) ? Symbols.check_circle : Symbols.co_present),
+          label: several
+              ? Text.verbatim(widget.title(p), textAlign: TextAlign.center)
+              : Text((snap.data ?? 0) > 0 ? 'Continue coaching' : 'Walk me through', textAlign: TextAlign.center),
+        ),
+      ),
+    );
+  }
+
+  Widget _pager(Map<String, ParsedNoteFile?> files, Map<String, NotePages> pages) {
+    final slides = <Slide>[];
+    final of = <GuidedPart>[]; // the part of each slide
+    for (final p in widget.parts) {
+      final file = files[p.unit.noteId];
+      final range = pagesOfShare(p.unit, p.from, p.to);
+      if (file == null) {
+        slides.add(Slide.other(p.id, (context) => widget.read == null ? const SizedBox.shrink() : Text('This note cannot be shown here. It may be locked.')));
+      } else if (range == null) {
+        slides.add(Slide.other(p.id, (context) => _text(p.unit, file)));
+      } else {
+        for (var i = range.$1; i <= range.$2; i++) {
+          slides.add(Slide.page('${p.id}:$i', pages[p.unit.noteId]!, i));
+          of.add(p);
+        }
+        continue;
+      }
+      of.add(p);
+    }
+    if (_coachable && widget.withCoach && !_peek) return _coach(slides);
+    Widget pager(bool low) => SlidePager(
+          slides: slides,
+          initial: _place,
+          onPlace: (slide) {
+            _place = slide;
+            widget.onPlace(slide);
+          },
+          onPastEnd: widget.onPastEnd,
+          header: (context, i) => _header(context, of[i], slides[i].pages == null ? pagesOfShare(of[i].unit, of[i].from, of[i].to)?.$1 : slides[i].page, low: low),
+        );
+    if (!_coachable) return pager(false);
+    return LayoutBuilder(builder: (context, box) {
+      final low = box.maxHeight < _switchFrom;
+      return Column(children: [
+        if (!low) _switch(),
+        Expanded(child: pager(low)),
+      ]);
+    });
+  }
+
+  /// The part of the slide in view, and what can be done with it.
+  Widget _header(BuildContext context, GuidedPart p, int? page, {bool low = false}) => LayoutBuilder(builder: (context, box) {
+        final narrow = box.maxWidth < 560;
+        Widget action(String key, IconData icon, String label, VoidCallback onPressed) => narrow
+            ? IconButton(key: ValueKey(key), tooltip: tr(label), onPressed: onPressed, icon: Icon(icon))
+            : TextButton.icon(key: ValueKey(key), onPressed: onPressed, icon: Icon(icon, size: 18), label: Text(label));
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            Expanded(child: Text.verbatim(widget.title(p), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+            // (where there is no room for the switch)
+            if (low) IconButton(key: const ValueKey('guided-mode-coach'), tooltip: tr('With coach'), onPressed: () => _choose(true), icon: const Icon(Symbols.school)),
+            if (widget.onWalkThrough != null && !p.unit.hidden) action('guided-coach-${p.id}', Symbols.co_present, 'Walk me through', () => widget.onWalkThrough!(p)),
+            if (widget.onOpen != null) action('guided-open-${p.id}', Symbols.open_in_new, 'Open in the editor', () => widget.onOpen!(p, page)),
+          ]),
+        );
+      });
+
+  /// The text of a part of the written document.
+  Widget _text(StudyUnit unit, ParsedNoteFile file) {
+    // (a part of a note that was locked since goes by a name that says nothing: its section is not known any more)
+    final text = unit.hidden ? '' : {for (final s in unit.sections.isEmpty ? [unit.title] : unit.sections) textOfSection(file.note.documentText, s).trim()}.join('\n\n');
+    return WrittenText(text, selectable: false);
+  }
 }

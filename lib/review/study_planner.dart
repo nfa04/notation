@@ -602,7 +602,7 @@ class StudyPlanner extends ChangeNotifier {
   /// The minutes of estimate the measured pace starts from, so that one session does not swing it (it counts as that much study at
   /// the estimated pace); and how far it may go.
   static const _paceWeight = 60;
-  static const _slowest = 1.8, _quickest = 0.6;
+  static const _slowest = 1.8, _quickest = 0.35;
 
   /// How much the pace must have changed since the plan was made before it is said.
   static const _paceNoticed = 0.15;
@@ -1164,6 +1164,16 @@ class StudyPlanner extends ChangeNotifier {
     return shape == null ? const [] : unitsOfNote(shape, perPage: perPage ?? minutesPerPdfPage, skipNonImportant: skipNonImportant);
   }
 
+  /// [units] with the parts of PDF pages timed again for [skipNonImportant] (see [retimedUnits]); nothing is cut anew.
+  Future<List<StudyUnit>> retimed(List<StudyUnit> units, {required double perPage, required bool skipNonImportant}) async {
+    var out = units;
+    for (final id in {for (final u in units) if (!u.manual) u.noteId}) {
+      final shape = await readNote?.call(id);
+      if (shape != null && !shape.locked) out = retimedUnits(out, shape, perPage: perPage, skipNonImportant: skipNonImportant);
+    }
+    return out;
+  }
+
   /// A summary already made for [u] in any study plan (matching note and overlapping pages or title); null when none exists.
   UnitMaterial? sharedMaterialOf(StudyUnit u) {
     if (u.manual) return null;
@@ -1336,7 +1346,8 @@ class StudyPlanner extends ChangeNotifier {
     final canQuiz = facts?.canQuiz ?? false;
     int quizzesOf(StudyUnit u) {
       if (!canQuiz) return 0;
-      return quizSteps(_quizFacts(u, factsIn(u, spots), e.material[u.id], cards).length);
+      // (no more quizzing than learning: a step for every ten minutes of it, one at least)
+      return math.min(quizSteps(_quizFacts(u, factsIn(u, spots), e.material[u.id], cards).length), math.max(1, u.learnMinutes ~/ 10));
     }
     return {
       for (final u in e.units)

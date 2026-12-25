@@ -2232,8 +2232,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Coach mode (editor_coach.dart): the walk that is going on, the lines lit on its page, the way back to the session that asked for
   /// it, and the share of a narrow screen the dock takes.
   CoachController? _coach;
-  ({int page, List<String> quotes, List<Rect> ink})? _coachLit;
-  void Function(BuildContext context)? _coachBack;
+  ({int page, List<String> quotes, Map<int, List<Rect>> ink})? _coachLit;
+  void Function(BuildContext context, bool finished)? _coachBack;
+  bool _coachSkipGiven = false;
   double _coachShare = 0.45;
 
   /// Which panel stands beside the pages, and how wide (see [_EditorSidePanels]); the names below read it.

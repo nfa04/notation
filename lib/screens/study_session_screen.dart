@@ -132,8 +132,19 @@ class _StudySessionScreenState extends State<StudySessionScreen> {
   void _walkThrough(String noteId, (int, int)? range, {String? focusTopic}) {
     // (the session is left for the note; this is how the coach comes back to it, where it was)
     final planner = _planner, planId = widget.planId, key = widget.sessionKey, cards = widget.cards, open = widget.onOpenNoteAt, clock = widget.clock;
-    AppScope.of(context).navigation.requestCoach(noteId,
-        range: range, focusTopic: focusTopic, back: (context) => openStudySession(context, planner, planId, key, cards: cards, onOpenNoteAt: open, clock: clock));
+    final found = planner.find(planId, key);
+    // (which parts of which step this walk is of, to mark them when it is gone through to its end)
+    final step = _mine?.step;
+    final walked = [
+      if (found != null && step != null)
+        for (final p in partsOfSession(found.session.session.items, found.plan.unit))
+          if (p.unit.noteId == noteId && pagesOfShare(p.unit, p.from, p.to) == range) '$step/${p.id}',
+    ];
+    final run = _run;
+    AppScope.of(context).navigation.requestCoach(noteId, range: range, focusTopic: focusTopic, autoSkip: found?.plan.skipNonImportant, back: (context, finished) {
+      if (finished) run.walked.addAll(walked);
+      openStudySession(context, planner, planId, key, cards: cards, onOpenNoteAt: open, clock: clock);
+    });
     _openNote(noteId, range?.$1);
   }
 

@@ -66,6 +66,9 @@ class StudyUnit {
   /// Changed by hand (title, minutes, cut or put together, written by hand): reading the material again keeps it as it is.
   final bool edited;
 
+  /// Changed by hand in its time alone: it is still a run of pages that may be cut by its topics (see study_topics.dart).
+  final bool timed;
+
   /// The headings of the written document it was made of, when its title no longer says them (see [textOfSection]).
   final List<String> sections;
 
@@ -80,6 +83,7 @@ class StudyUnit {
     this.included = true,
     this.plain = false,
     this.edited = false,
+    this.timed = false,
     this.sections = const [],
     this.hidden = false,
   });
@@ -100,7 +104,7 @@ class StudyUnit {
   /// Minutes the later going-over is given.
   int get reviewMinutes => math.max(1, (learnMinutes * reviewShare).round());
 
-  StudyUnit copyWith({String? title, int? minutes, Difficulty? difficulty, bool? included, bool? plain, bool? edited, List<String>? sections, bool? hidden}) => StudyUnit(
+  StudyUnit copyWith({String? title, int? minutes, Difficulty? difficulty, bool? included, bool? plain, bool? edited, bool? timed, List<String>? sections, bool? hidden}) => StudyUnit(
         id: id,
         noteId: noteId,
         title: title ?? this.title,
@@ -111,6 +115,7 @@ class StudyUnit {
         included: included ?? this.included,
         plain: plain ?? this.plain,
         edited: edited ?? this.edited,
+        timed: timed ?? this.timed,
         sections: sections ?? this.sections,
         hidden: hidden ?? this.hidden,
       );
@@ -127,6 +132,7 @@ class StudyUnit {
         if (plain) 'plain': true,
         if (hidden) 'hid': true,
         if (edited) 'edited': true,
+        if (timed) 'timed': true,
         if (sections.isNotEmpty) 'sec': sections,
       };
 
@@ -143,6 +149,7 @@ class StudyUnit {
       // (kept before this was: a title that is its pages)
       plain: j['plain'] == true || j['edited'] != true && from != null && to != null && title == pagesTitle(from, to),
       edited: j['edited'] == true,
+      timed: j['timed'] == true,
       hidden: j['hid'] == true,
       sections: [for (final s in (j['sec'] as List?) ?? const []) if (s is String) s],
       minutes: math.max(1, (j['min'] as num?)?.toInt() ?? 10),
@@ -171,6 +178,16 @@ int _cutLevel(Iterable<int> levels) {
   return all.where((l) => l <= second).length >= 3 ? second : top;
 }
 
+/// Seconds at the standard pace that the slides [from]..[to] (zero-based, inclusive) of a deck take.
+double _deckSeconds(int from, int to, int totalPages, List<String> pageTexts, {bool skipNonImportant = true}) {
+  var sum = 0.0;
+  for (var p = from; p <= to; p++) {
+    final text = p < pageTexts.length ? pageTexts[p] : '';
+    sum += deckSlideSeconds(classifySlide(text, page: p, totalPages: totalPages), skipNonImportant: skipNonImportant);
+  }
+  return sum;
+}
+
 int _pagesMinutes(
   int from,
   int to,
@@ -178,9 +195,14 @@ int _pagesMinutes(
   required double perPage,
   required bool skipNonImportant,
   List<String> pageTexts = const [],
+  bool deck = false,
 }) {
   if (to < from) return 1;
   if (pageTexts.isEmpty) return math.max(1, ((to - from + 1) * perPage).round());
+  if (deck) {
+    final seconds = _deckSeconds(from, to, totalPages, pageTexts, skipNonImportant: skipNonImportant);
+    return math.max(1, (seconds * perPage / minutesPerPdfPage / 60).round());
+  }
   var sum = 0.0;
   for (var p = from; p <= to; p++) {
     final text = p < pageTexts.length ? pageTexts[p] : '';
@@ -224,10 +246,11 @@ List<StudyUnit>? unitsFromOutline(
     }
   }
   if (cuts.length < 2) return null;
+  final deck = isSlideDeck(pageTexts);
   final out = <StudyUnit>[];
   var n = idFrom;
   if (cuts.first.page >= 3) {
-    out.add(_pagesUnit(noteId, n++, 0, cuts.first.page - 1, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts));
+    out.add(_pagesUnit(noteId, n++, 0, cuts.first.page - 1, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts, deck: deck));
   }
   for (var i = 0; i < cuts.length; i++) {
     final from = cuts[i].page, to = i + 1 < cuts.length ? cuts[i + 1].page - 1 : pageCount - 1;
@@ -237,7 +260,7 @@ List<StudyUnit>? unitsFromOutline(
       title: cuts[i].title,
       fromPage: from,
       toPage: to,
-      minutes: _pagesMinutes(from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts),
+      minutes: _pagesMinutes(from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts, deck: deck),
     ));
   }
   return out;
@@ -255,6 +278,7 @@ StudyUnit _pagesUnit(
   required double perPage,
   bool skipNonImportant = true,
   List<String> pageTexts = const [],
+  bool deck = false,
 }) =>
     StudyUnit(
       id: '$noteId#$n',
@@ -262,7 +286,7 @@ StudyUnit _pagesUnit(
       title: pagesTitle(from, to),
       fromPage: from,
       toPage: to,
-      minutes: _pagesMinutes(from, to, totalPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts),
+      minutes: _pagesMinutes(from, to, totalPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts, deck: deck),
       plain: true,
     );
 
@@ -279,14 +303,81 @@ List<StudyUnit> unitsFromPages(
   if (pageCount <= 0) return const [];
   final size = pagesPerUnit ?? math.max(1, (30 / perPage).round()).clamp(1, 15); // about half an hour each
   final count = math.max(1, (pageCount / size).round());
+  final deck = isSlideDeck(pageTexts);
   final out = <StudyUnit>[];
   for (var i = 0; i < count; i++) {
     final from = (i * pageCount / count).round(), to = ((i + 1) * pageCount / count).round() - 1;
     if (to >= from) {
-      out.add(_pagesUnit(noteId, idFrom + i, from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts));
+      out.add(_pagesUnit(noteId, idFrom + i, from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts, deck: deck));
     }
   }
   return out;
+}
+
+/// How a slide deck is cut: a part has at most this many slides and about this much time at the standard pace (so that the cuts are the
+/// same whatever pace is chosen), a divider slide starts a new part once the current one has some slides and about five minutes (a slide
+/// with a picture and a title looks like a divider), a short rest at the end joins
+/// the part before, and parts of the table of contents shorter than this are put together.
+const _deckPartSlides = 25, _deckPartSeconds = 15 * 60, _deckDividerAfter = 5, _deckTail = 4, _deckShortSeconds = 5 * 60;
+
+/// The parts of a slide deck that has no table of contents, cut at its divider slides and by size.
+List<StudyUnit> _unitsFromDeck(String noteId, int pageCount, List<String> pageTexts, {required double perPage, required bool skipNonImportant}) {
+  final starts = <({int page, String? title})>[(page: 0, title: null)];
+  var seconds = 0.0;
+  for (var p = 0; p < pageCount; p++) {
+    final size = p - starts.last.page;
+    final heading = size >= _deckDividerAfter && seconds >= _deckShortSeconds && p < pageTexts.length ? dividerTitle(pageTexts[p]) : null;
+    if (heading != null || size >= _deckPartSlides || seconds >= _deckPartSeconds) {
+      starts.add((page: p, title: heading));
+      seconds = 0;
+    }
+    seconds += _deckSeconds(p, p, pageCount, pageTexts);
+  }
+  if (starts.length > 1 && pageCount - starts.last.page < _deckTail) starts.removeLast();
+  return [
+    for (final (i, s) in starts.indexed)
+      () {
+        final to = i + 1 < starts.length ? starts[i + 1].page - 1 : pageCount - 1;
+        final unit = _pagesUnit(noteId, i, s.page, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts, deck: true);
+        return s.title == null ? unit : unit.copyWith(title: s.title, plain: false);
+      }(),
+  ];
+}
+
+/// The parts of a deck's table of contents with the short neighbouring ones put together (one bookmark a slide would give a part a
+/// slide), called "first - last".
+List<StudyUnit> _mergeDeckParts(String noteId, List<StudyUnit> parts, int pageCount, List<String> pageTexts, {required double perPage, required bool skipNonImportant}) {
+  bool short(List<StudyUnit> g) => _deckSeconds(g.first.fromPage!, g.last.toPage!, pageCount, pageTexts) < _deckShortSeconds;
+  bool fits(List<StudyUnit> g, StudyUnit last) => last.toPage! - g.first.fromPage! + 1 <= _deckPartSlides;
+  final groups = <List<StudyUnit>>[];
+  for (final u in parts) {
+    if (groups.isNotEmpty && short(groups.last) && fits(groups.last, u)) {
+      groups.last.add(u);
+    } else {
+      groups.add([u]);
+    }
+  }
+  // (a short rest at the end joins the part before)
+  if (groups.length > 1 && short(groups.last) && fits(groups[groups.length - 2], groups.last.last)) {
+    final rest = groups.removeLast();
+    groups.last.addAll(rest);
+  }
+  return [
+    for (final (n, g) in groups.indexed)
+      () {
+        final from = g.first.fromPage!, to = g.last.toPage!;
+        final named = [for (final u in g) if (!u.plain) u.title];
+        return StudyUnit(
+          id: '$noteId#$n',
+          noteId: noteId,
+          title: named.isEmpty ? pagesTitle(from, to) : (named.length == 1 ? named.single : '${named.first} - ${named.last}'),
+          fromPage: from,
+          toPage: to,
+          minutes: _pagesMinutes(from, to, pageCount, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: pageTexts, deck: true),
+          plain: named.isEmpty,
+        );
+      }(),
+  ];
 }
 
 final _headingLine = RegExp(r'^(?:\{(?:align|indent|spacing)=[^}\n]*\})? {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$');
@@ -419,23 +510,14 @@ List<StudyUnit> unitsOfNote(
   final texts = pageTexts.isNotEmpty ? pageTexts : note.pdfPageTexts;
   final out = <StudyUnit>[];
   if (note.pdfPages > 0) {
-    out.addAll(
-      unitsFromOutline(
-            note.noteId,
-            note.pdfOutline,
-            note.pdfPages,
-            perPage: perPage,
-            skipNonImportant: skipNonImportant,
-            pageTexts: texts,
-          ) ??
-          unitsFromPages(
-            note.noteId,
-            note.pdfPages,
-            perPage: perPage,
-            skipNonImportant: skipNonImportant,
-            pageTexts: texts,
-          ),
-    );
+    final deck = isSlideDeck(texts);
+    final outlined = unitsFromOutline(note.noteId, note.pdfOutline, note.pdfPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: texts);
+    out.addAll(switch (outlined) {
+      null when deck => _unitsFromDeck(note.noteId, note.pdfPages, texts, perPage: perPage, skipNonImportant: skipNonImportant),
+      null => unitsFromPages(note.noteId, note.pdfPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: texts),
+      _ when deck => _mergeDeckParts(note.noteId, outlined, note.pdfPages, texts, perPage: perPage, skipNonImportant: skipNonImportant),
+      _ => outlined,
+    });
   }
   out.addAll(unitsFromText(note.noteId, note.documentText, lead: note.title.trim().isEmpty ? null : note.title.trim(), idFrom: out.length));
   // handwriting on pages of its own (a PDF's pages that were written on are counted with the PDF)
@@ -455,6 +537,20 @@ List<StudyUnit> unitsOfNote(
     }
   }
   return out;
+}
+
+/// [units] with the parts of [note]'s PDF timed again for [skipNonImportant]: the parts stay as they were cut (ids, pages, titles), and
+/// those changed by hand, or not made of pages of the PDF, keep their time.
+List<StudyUnit> retimedUnits(List<StudyUnit> units, NoteShape note, {required double perPage, required bool skipNonImportant}) {
+  final texts = note.pdfPageTexts;
+  final deck = isSlideDeck(texts);
+  return [
+    for (final u in units)
+      if (u.noteId == note.noteId && !u.edited && u.hasPages && u.toPage! < note.pdfPages)
+        u.copyWith(minutes: _pagesMinutes(u.fromPage!, u.toPage!, note.pdfPages, perPage: perPage, skipNonImportant: skipNonImportant, pageTexts: texts, deck: deck))
+      else
+        u,
+  ];
 }
 
 /// Rescales unedited page-based units from [fromPerPage] to [toPerPage].

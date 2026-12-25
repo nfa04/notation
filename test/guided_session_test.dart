@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
+import 'package:notes/app_services.dart';
+import 'package:notes/style/app_theme.dart';
+import 'package:notes/style/style_service.dart';
+import 'package:notes/sync/caldav_service.dart';
+import 'package:notes/sync/device_calendar_service.dart';
+import 'package:notes/features/feature.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/settings_repository.dart';
@@ -38,6 +46,7 @@ void main() {
   var now = DateTime(2026, 6, 1, 8);
   final opened = <(String, int?)>[];
   final facts = _Facts();
+  late AppServices services;
 
   Future<void> real(WidgetTester tester, [int times = 6]) async {
     for (var i = 0; i < times; i++) {
@@ -58,7 +67,7 @@ void main() {
   bool has(String k) => key(k).evaluate().isNotEmpty;
 
   /// The note, a plan with a session that learns something, and a screen with a button that opens it.
-  Future<void> setUpSession(WidgetTester tester, {Size size = const Size(900, 1000), bool pages = false}) async {
+  Future<void> setUpSession(WidgetTester tester, {Size size = const Size(900, 1000), bool pages = false, bool skip = true, bool app = false}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -82,12 +91,12 @@ void main() {
       await planner.load();
       final units = await planner.unitsOf(noteId);
       final draft = planner.draft(name: 'Biology', exam: DateTime(2026, 6, 12)).copyWith(
-          units: units, cardSources: () => {noteId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
+          units: units, skipNonImportant: skip, cardSources: () => {noteId}, material: {for (final u in units) u.id: UnitMaterial(points: ['The point of ${u.title}.'], cards: 2)});
       plan = await planner.approve(await planner.propose(draft));
       session = plan.sessions.firstWhere((s) => s.session.items.any((i) => i.kind == WorkKind.learn));
       now = session.session.start;
     });
-    await tester.pumpWidget(MaterialApp(
+    final Widget screen = MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
@@ -96,7 +105,23 @@ void main() {
           ),
         ),
       ),
-    ));
+    );
+    if (!app) {
+      await tester.pumpWidget(screen);
+      return;
+    }
+    // (the app's services, with every tool on: the coach is offered and asked for through them)
+    final settings = SettingsRepository(notes.database), tasks = TaskRepository(notes.database);
+    services = AppServices(
+      repository: notes,
+      tasks: tasks,
+      caldav: CalDavService(settings, tasks),
+      device: DeviceCalendarService(settings),
+      style: StyleService.inMemory(),
+      appTheme: AppTheme.inMemory(),
+      features: FeatureSettings((key) async => null, (key, value) async {}),
+    );
+    await tester.pumpWidget(AppScope(services: services, child: screen));
   }
 
   Future<void> open(WidgetTester tester) async {
@@ -115,6 +140,8 @@ void main() {
     await until(tester, () => !has('guided-step-name') || stepName(tester) != before);
     await tester.pumpAndSettle();
   }
+
+  String counter(WidgetTester tester) => tester.widget<Text>(find.descendant(of: key('slide-counter'), matching: find.byType(Text), matchRoot: true).first).data!;
 
   int itemOf(WorkKind kind) => session.session.items.indexWhere((i) => i.kind == kind);
 
@@ -203,15 +230,84 @@ void main() {
     final unit = plan.unit(learned.unitId!)!;
     await until(tester, () => find.byType(NotePagesBuilder).evaluate().isNotEmpty);
     expect(find.byKey(ValueKey('preview-page-${unit.fromPage!}')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final left = counter(tester);
+    expect(left, startsWith('2 / '));
+
+    // the list and back keep the slide
+    await tester.tap(key('guided-list'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('session-guided'));
+    await tester.pump();
+    await until(tester, () => has('slide-counter'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), left);
     await tester.tap(key('guided-open-${unit.id}'));
     await real(tester, 3);
     await tester.pumpAndSettle();
     expect(opened.single.$1, noteId);
-    expect(opened.single.$2, isNotNull);
+    expect(opened.single.$2, unit.fromPage! + 1, reason: 'at the slide in view');
     expect(find.text('go'), findsOneWidget);
     expect(planner.running?.key, session.key);
     await open(tester);
     expect(stepName(tester), endsWith('Slides'));
+    await until(tester, () => has('slide-counter'));
+    expect(counter(tester), left, reason: 'back from the editor at the same slide');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('forward past the last slide goes to the next step, and Back comes to the slide that was left', (tester) async {
+    await setUpSession(tester, pages: true);
+    await open(tester);
+    await until(tester, () => has('slide-counter'));
+    final total = int.parse(counter(tester).split('/ ').last);
+    for (var i = 1; i < total; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    expect(counter(tester), '$total / $total');
+    expect(stepName(tester), endsWith('Slides'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await until(tester, () => stepName(tester).endsWith('Overview'));
+    await tester.pumpAndSettle();
+    expect(planner.running?.gone, contains('slides'), reason: 'as with Next');
+
+    await press(tester, 'guided-back');
+    await until(tester, () => has('slide-counter'));
+    expect(counter(tester), '$total / $total');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the parts are one deck, and the buttons are those of the part in view', (tester) async {
+    await setUpSession(tester);
+    final units = (await tester.runAsync(() => planner.unitsOf(noteId)))!;
+    await tester.pumpWidget(MaterialApp(
+      home: GuidedSession(
+        title: 'Deck',
+        run: MemoryGuidedRun(clock: () => now),
+        planner: planner,
+        parts: [GuidedPart(units[0]), GuidedPart(units[1])],
+        material: (_) => null,
+        quizKey: (u, from, to) => 'deck:${u.id}',
+        onOpenNote: (id, page) => opened.add((id, page)),
+        onFinish: () {},
+        clock: () => now,
+      ),
+    ));
+    await tester.pump();
+    await until(tester, () => has('slide-counter'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), '1 / 2');
+    expect(key('guided-open-${units[0].id}'), findsOneWidget);
+    await tester.tap(key('slide-next'));
+    await tester.pumpAndSettle();
+    expect(counter(tester), '2 / 2');
+    expect(key('guided-open-${units[0].id}'), findsNothing);
+    await tester.tap(key('guided-open-${units[1].id}'));
+    await tester.pumpAndSettle();
+    expect(opened.single.$1, noteId);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -265,6 +361,22 @@ void main() {
     });
   }
 
+  for (final size in [const Size(320, 640), const Size(640, 360)]) {
+    testWidgets('the slides step fits ${size.width.round()} x ${size.height.round()} with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await setUpSession(tester, size: size, pages: true);
+      await open(tester);
+      await until(tester, () => has('slide-counter'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(key('slide-grid'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('StepKind.coach renders guided-coach-step and invokes onWalkThrough with focusTopic', (tester) async {
     await setUpSession(tester, pages: true);
     final learned = session.session.items[itemOf(WorkKind.learn)];
@@ -301,9 +413,147 @@ void main() {
 
     expect(walkedNote, unit.noteId);
     expect(walkedRange, pagesOfShare(unit, 0, 1));
-    expect(walkedTopic, unit.title);
+    expect(walkedTopic, isNull, reason: 'a part cut by its pages has no topic');
     await tester.pumpWidget(const SizedBox());
   });
+
+  StudyUnit pagesUnit(String name, int from, int to, {bool plain = false}) =>
+      StudyUnit(id: '$noteId#$name', noteId: noteId, title: name, fromPage: from, toPage: to, minutes: 5, plain: plain);
+
+  /// A session of [units] with the coach, and what it was told.
+  Future<({MemoryGuidedRun run, List<String?> topics, List<Set<int>> done})> coached(
+      WidgetTester tester, List<StudyUnit> units, {Set<String> walked = const {}, Routine? routine}) async {
+    final run = MemoryGuidedRun(clock: () => now);
+    final topics = <String?>[];
+    final done = <Set<int>>[];
+    await tester.runAsync(() async {
+      if (walked.isNotEmpty) await run.start();
+    });
+    run.walked.addAll(walked);
+    await tester.pumpWidget(MaterialApp(
+      home: GuidedSession(
+        key: UniqueKey(),
+        title: 'Coach session',
+        run: run,
+        planner: planner,
+        routine: routine?.id,
+        parts: [for (final u in units) GuidedPart(u)],
+        items: [for (final u in units) SessionItem(WorkKind.learn, unitId: u.id, minutes: 5)],
+        material: (_) => null,
+        quizKey: (u, from, to) => 'coach:${u.id}',
+        onWalkThrough: (noteId, range, {focusTopic}) => topics.add(focusTopic),
+        onDone: (items) async => done.add(items),
+        onFinish: () {},
+        clock: () => now,
+      ),
+    ));
+    await tester.pump();
+    await until(tester, () => has('guided-next'));
+    await tester.pumpAndSettle();
+    return (run: run, topics: topics, done: done);
+  }
+
+  testWidgets('a step is gone through once the coach walked every part of it to the end', (tester) async {
+    await setUpSession(tester, pages: true);
+    final units = [pagesUnit('Cells', 0, 2), pagesUnit('Genes', 3, 5)];
+
+    var s = await coached(tester, units, walked: {'slides/${units[0].id}'});
+    expect(stepName(tester), endsWith('Slides'), reason: 'one part of two is not the step');
+    expect(s.done, isEmpty);
+
+    s = await coached(tester, units, walked: {for (final u in units) 'slides/${u.id}'});
+    await until(tester, () => !stepName(tester).endsWith('Slides'));
+    expect(s.run.gone, contains('slides'));
+    expect(s.done.last, containsAll([0, 1]));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a walk that did not get to the end changes nothing', (tester) async {
+    await setUpSession(tester, pages: true);
+    final s = await coached(tester, [pagesUnit('Cells', 0, 2)]);
+    expect(stepName(tester), endsWith('Slides'));
+    expect(s.run.gone, isEmpty);
+    expect(s.done, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the coach of a plan\'s session is asked for as the plan says, and only its end marks the step', (tester) async {
+    await setUpSession(tester, pages: true, skip: false, app: true);
+    await open(tester);
+    await until(tester, () => has('slide-counter'));
+    final learn = itemOf(WorkKind.learn);
+    final unit = plan.unit(session.session.items[learn].unitId!)!;
+
+    Future<void> walk({required bool finished}) async {
+      await tester.tap(key('guided-coach-${unit.id}'));
+      await real(tester, 3);
+      await tester.pumpAndSettle();
+      final asked = services.navigation.coachFor(noteId)!;
+      expect(asked.autoSkip, isFalse);
+      expect(asked.focusTopic, isNull);
+      asked.back!(tester.element(find.text('go')), finished);
+      await tester.pump();
+      await until(tester, () => has('guided-next'));
+      await tester.pumpAndSettle();
+    }
+
+    await walk(finished: false);
+    expect(stepName(tester), endsWith('Slides'));
+    expect(planner.running!.checked, isNot(contains(learn)));
+
+    await walk(finished: true);
+    await until(tester, () => stepName(tester).endsWith('Overview'));
+    expect(planner.running!.gone, contains('slides'));
+    expect(planner.running!.checked, contains(learn));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('only the pages of a part count as coached', (tester) async {
+    await setUpSession(tester, pages: true);
+    await tester.runAsync(() async {
+      final repo = LearningRepository(notes.database);
+      final group = LearningRepository.coachGroup(noteId);
+      for (final p in [0, 1, 4]) {
+        await repo.putCoach(noteId, 'page', {'v': true, 'g': [p]}, id: '$group:t$p');
+      }
+    });
+    final units = [pagesUnit('Cells', 0, 2), pagesUnit('Genes', 3, 5)];
+    await coached(tester, units, routine: Routine.builtInOf(Routine.coached));
+    await real(tester, 3);
+    expect(find.text('2 slides coached'), findsOneWidget);
+    expect(find.text('1 slide coached'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final size in [const Size(320, 640), const Size(640, 360)]) {
+    testWidgets('the slides step is read alone or with the coach, ${size.width.round()} x ${size.height.round()} with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await setUpSession(tester, size: size, pages: true);
+      final units = [pagesUnit('Cells and their parts', 0, 2), pagesUnit('Genes and how they are passed on', 3, 5, plain: true)];
+      final s = await coached(tester, units);
+      await until(tester, () => has('slide-counter'));
+      // (the switch, or where there is no room for it the button that does the same)
+      await tester.tap(has('guided-mode-coach') ? key('guided-mode-coach') : key('guided-slides-coach'));
+      await real(tester, 3);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(key('slide-counter'), findsNothing);
+      expect(key('slide-grid-view'), findsOneWidget);
+      expect(await tester.runAsync(() => notes.settings.get('study_slides_coach')), '1');
+      await tester.ensureVisible(key('guided-coach-start-${units[0].id}'));
+      await tester.tap(key('guided-coach-start-${units[0].id}'));
+      await real(tester, 2);
+      expect(s.topics, ['Cells and their parts']);
+      expect(tester.takeException(), isNull);
+
+      // remembered for the next session
+      await coached(tester, units);
+      await until(tester, () => has('slide-grid-view'));
+      expect(key('guided-coach-start-${units[1].id}'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 }
 
 class _Facts implements StudyFactSource {
