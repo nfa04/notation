@@ -605,7 +605,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
           child: FutureBuilder<List<NoteVersion>>(
             future: _versions,
             builder: (context, snap) {
-              if (snap.hasError) return Center(child: Text.verbatim('${snap.error}'));
+              if (snap.hasError) return Center(child: Text.verbatim(explainError(snap.error!)));
               if (!snap.hasData) return const Center(child: CircularProgressIndicator.adaptive(),);
               final all = snap.data!;
               return TabBarView(children: [

@@ -17,6 +17,7 @@ import 'package:notes/devicesync/card_sync.dart';
 import 'package:notes/ink/ink_recognizer.dart';
 import 'package:notes/ink/pad_reading.dart';
 import 'package:notes/ink/pad_strokes.dart';
+import 'package:notes/l10n/language.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
@@ -26,6 +27,7 @@ import 'package:notes/review/quiz.dart';
 import 'package:notes/screens/mock_exam_screen.dart';
 import 'package:notes/screens/quiz_runner.dart';
 import 'package:notes/screens/review_view.dart';
+import 'package:notes/screens/written_answer.dart';
 import 'package:notes/widgets/writing_pad.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
@@ -418,6 +420,33 @@ void main() {
       await cards.prunePictures();
       expect(await pictureIds(), {picture});
     });
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the pad and its switch fit a small phone, in German and with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final before = AppLanguage.instance;
+    addTearDown(() => AppLanguage.instance = before);
+    AppLanguage.instance = AppLanguage.inMemory('de');
+    final answer = PadAnswer(PadReader(text: _Reader('die Mitochondrien'), rest: _rest));
+    addTearDown(answer.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark(),
+      home: Scaffold(body: SingleChildScrollView(child: Column(children: [TypeWriteSwitch(write: true, onChanged: (_) {}), WrittenAnswer(answer: answer)]))),
+    ));
+    expect(tester.takeException(), isNull);
+    await write(tester);
+    await tester.pump(_rest * 2);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pad-read')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('pad-edit')));
+    await tester.tap(find.byKey(const ValueKey('pad-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pad-field')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

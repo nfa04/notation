@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter/material.dart' hide Text;
 
+import '../util/user_message.dart';
 import '../ai/ai_service.dart';
 import '../ai/openai_provider.dart';
 import '../l10n/language.dart';
@@ -94,7 +95,7 @@ class _ModelListState extends State<_ModelList> {
             if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
             if (snap.hasError) {
               return Column(mainAxisSize: MainAxisSize.min, children: [
-                Text.verbatim('${snap.error}'.replaceFirst('Bad state: ', '')),
+                Text.verbatim(explainError(snap.error!)),
                 const SizedBox(height: 8),
                 Text(tr('Not every service lists its models. You can still type the name in the Settings.')),
                 TextButton(onPressed: () => setState(() { _models = _load(refresh: true); }), child: Text(tr('Try again'))),

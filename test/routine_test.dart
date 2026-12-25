@@ -266,4 +266,22 @@ void main() {
       });
     }
   });
+
+  testWidgets('a routine with every kind of step fits a small phone, in German and with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final before = AppLanguage.instance;
+    addTearDown(() => AppLanguage.instance = before);
+    AppLanguage.instance = AppLanguage.inMemory('de');
+    final all = Routine(id: 'routine:mine', name: 'Theoretische Informatik vor der Klausur', steps: [for (final k in StepKind.values) RoutineStep(k)]);
+    await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: RoutineEditor(routines: routines, routine: all)));
+    await tester.pump();
+    for (var i = 0; i < StepKind.values.length; i++) {
+      await tester.scrollUntilVisible(find.byKey(ValueKey('step-title-$i')), 120, scrollable: find.byType(Scrollable).first);
+      expect(tester.takeException(), isNull, reason: StepKind.values[i].name);
+    }
+  });
 }
