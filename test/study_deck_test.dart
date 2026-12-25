@@ -200,7 +200,7 @@ void main() {
     final db = await AppDatabase.open(path: inMemoryDatabasePath);
     final notes = NoteRepository(db);
     final id = await notes.createNote(title: 'Lecture');
-    await db.update('notes', {'pdf_path': 'lecture.pdf', 'pdf_page_count': 40}, where: 'id = ?', whereArgs: [id]);
+    await db.update('notes', {'pdf_path': 'lecture.pdf', 'pdf_name': 'lecture.pdf', 'pdf_page_count': 40}, where: 'id = ?', whereArgs: [id]);
     var reads = 0;
     Future<NoteShape?> read() => readNoteShape(db, id, outline: null, texts: notes.text, pageText: (_, _) async {
           reads++;

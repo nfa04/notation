@@ -340,7 +340,8 @@ void main() {
 
     c.next();
     await settle();
-    expect((c.group, c.at), ([4, 5], 4));
+    expect(c.group, [4, 5]);
+    expect(c.at, 4);
     c.next();
     await settle();
     expect(c.group, [6]);
@@ -348,7 +349,8 @@ void main() {
     c.back();
     expect(c.group, [4, 5]);
     c.goTo(2);
-    expect((c.group, c.viewed), ([0, 1, 2, 3], 2));
+    expect(c.group, [0, 1, 2, 3]);
+    expect(c.viewed, 2);
 
     await c.answerCheck(0, 1);
     c.goTo(6);
