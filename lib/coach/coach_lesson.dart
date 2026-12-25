@@ -77,6 +77,7 @@ AiPrompt lessonPrompt({
   String previous = '',
   String focusTopic = '',
   CoachDepth depth = CoachDepth.standard,
+  List<(int, String)> group = const [],
 }) {
   final explain = switch (depth) {
     CoachDepth.quick => AiTexts.coachQuick,
@@ -91,7 +92,8 @@ AiPrompt lessonPrompt({
   return AiPrompt(
     system: system,
     user: '${outline.isEmpty ? '' : 'The pages of the deck:\n$outline\n\n'}${previous.isEmpty ? '' : 'The page before taught: $previous\n\n'}'
-        'Page ${page + 1}:\n${_cut(pageText, _pageChars)}',
+        // (a group of sparse pages: taught as one, each page told apart)
+        '${group.length > 1 ? 'Pages ${group.first.$1 + 1}-${group.last.$1 + 1}:\n${_cut([for (final (p, t) in group) '[Page ${p + 1}]\n$t'].join('\n\n'), _pageChars)}' : 'Page ${page + 1}:\n${_cut(pageText, _pageChars)}'}',
     exact: true,
   );
 }

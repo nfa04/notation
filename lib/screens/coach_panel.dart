@@ -22,7 +22,7 @@ class CoachPanel extends StatefulWidget {
   final CoachController coach;
   final VoidCallback onClose;
 
-  /// Turns to the page and lights its lines.
+  /// Turns to the page (of a group of sparse slides, the one looked at) and lights its lines.
   final ValueChanged<int> onShowPage;
 
   /// Writes the lit lines of a page into the note; null: they cannot be.
@@ -93,7 +93,8 @@ class _CoachPanelState extends State<CoachPanel> {
   final _savedCards = <String>{};
   PadAnswer? _pad;
   bool _write = false, _asking = false, _quizzing = false;
-  int? _shown;
+  /// The group and page last turned to, and whether its lesson was there.
+  (int, int, bool)? _shown;
 
   CoachController get coach => widget.coach;
 
@@ -127,16 +128,17 @@ class _CoachPanelState extends State<CoachPanel> {
     final page = coach.finished ? null : coach.page;
     // (the page is turned to and lit when it comes, and again when its lesson does)
     if (page != null && coach.loaded) {
-      final seen = page * 2 + (coach.lessonOf(page) == null ? 0 : 1);
+      final viewed = coach.viewed!;
+      final seen = (page, viewed, coach.lessonOf(page) != null);
       if (seen != _shown) {
-        final turned = _shown == null || _shown! ~/ 2 != page;
+        final turned = _shown?.$1 != page;
         _shown = seen;
         if (turned) {
           _field.clear();
           _pad?.ink.clear();
           if (_scroll.hasClients) _scroll.jumpTo(0);
         }
-        widget.onShowPage(page);
+        widget.onShowPage(viewed);
       }
     } else {
       _shown = null;
@@ -186,6 +188,12 @@ class _CoachPanelState extends State<CoachPanel> {
         CoachDepth.standard => 'Standard',
         CoachDepth.deep => 'Deep',
       };
+
+  /// The number of [page], or of the pages it is taught with: "3-6".
+  String _numbers(int page) {
+    final pages = coach.groupOf(page);
+    return pages.length == 1 ? '${pages.first + 1}' : '${pages.first + 1}-${pages.last + 1}';
+  }
 
   String _slideSummary(int page) {
     final first = coach.textOf(page).split('\n').map((l) => l.trim()).firstWhere((l) => l.isNotEmpty, orElse: () => '');
@@ -253,7 +261,7 @@ class _CoachPanelState extends State<CoachPanel> {
                     Builder(builder: (context) {
                       final c = coach.classificationOf(p);
                       final st = coach.stateOf(p);
-                      final isCurrent = !coach.finished && coach.page == p;
+                      final isCurrent = !coach.finished && coach.group.contains(p);
                       final dimmed = !c.important;
                       return ListTile(
                         key: ValueKey('coach-nav-slide-$p'),
@@ -310,9 +318,14 @@ class _CoachPanelState extends State<CoachPanel> {
     final scheme = theme.colorScheme;
     final page = coach.page;
     final canNavigate = coach.loaded && page != null;
+    final group = coach.group;
     final titleText = !canNavigate
         ? tr('Coach')
-        : (coach.finished ? tr('Recap') : tr('Page {n} of {all}', {'n': coach.at + 1, 'all': coach.pageCount}));
+        : coach.finished
+            ? tr('Recap')
+            : group.length > 1
+                ? tr('Slides {from}-{to}', {'from': group.first + 1, 'to': group.last + 1})
+                : tr('Page {n} of {all}', {'n': coach.at + 1, 'all': coach.pageCount});
     return Material(
       key: const ValueKey('coach-panel'),
       color: scheme.surface,
@@ -358,7 +371,7 @@ class _CoachPanelState extends State<CoachPanel> {
           ]),
         ),
         if (coach.loaded && coach.pageCount > 0)
-          LinearProgressIndicator(minHeight: 2, value: coach.finished ? 1 : (coach.at + 1) / coach.pageCount),
+          LinearProgressIndicator(minHeight: 2, value: coach.finished ? 1 : (coach.at + coach.group.length) / coach.pageCount),
         if (canNavigate) _controlsBar(context),
         if (canNavigate && !coach.finished && coach.lastSkipped.isNotEmpty) _skippedBanner(context),
         Expanded(
@@ -483,32 +496,35 @@ class _CoachPanelState extends State<CoachPanel> {
   }
 
   Widget _footer() {
-    final last = coach.at >= coach.pageCount - 1;
+    final last = coach.at + coach.group.length >= coach.pageCount;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Paper.gapL, Paper.gapM, Paper.gapL, Paper.gapM),
-      child: Row(children: [
-        TextButton(key: const ValueKey('coach-back'), onPressed: coach.at == 0 && !coach.finished ? null : coach.back, child: Text('Back')),
-        const Spacer(),
-        if (!coach.finished)
-          FilledButton(key: const ValueKey('coach-next'), onPressed: coach.next, child: Text(last ? 'Finish' : 'Next'))
-        else if (widget.onBackToSession != null)
-          FilledButton(key: const ValueKey('coach-session'), onPressed: widget.onBackToSession, child: Text('Back to the session'))
-        else if (widget.onQuiz != null && coach.taught.isNotEmpty)
-          FilledButton(
-            key: const ValueKey('coach-quiz'),
-            onPressed: _quizzing
-                ? null
-                : () async {
-                    setState(() => _quizzing = true);
-                    try {
-                      await widget.onQuiz!();
-                    } finally {
-                      if (mounted) setState(() => _quizzing = false);
-                    }
-                  },
-            child: Text('Quiz me'),
-          ),
-      ]),
+      // (on a narrow screen with large text the buttons go under each other)
+      child: SizedBox(
+        width: double.infinity,
+        child: OverflowBar(alignment: MainAxisAlignment.spaceBetween, overflowAlignment: OverflowBarAlignment.end, spacing: Paper.gapS, children: [
+          TextButton(key: const ValueKey('coach-back'), onPressed: coach.at == 0 && !coach.finished ? null : coach.back, child: Text('Back')),
+          if (!coach.finished)
+            FilledButton(key: const ValueKey('coach-next'), onPressed: coach.next, child: Text(last ? 'Finish' : 'Next'))
+          else if (widget.onBackToSession != null)
+            FilledButton(key: const ValueKey('coach-session'), onPressed: widget.onBackToSession, child: Text('Back to the session'))
+          else if (widget.onQuiz != null && coach.taught.isNotEmpty)
+            FilledButton(
+              key: const ValueKey('coach-quiz'),
+              onPressed: _quizzing
+                  ? null
+                  : () async {
+                      setState(() => _quizzing = true);
+                      try {
+                        await widget.onQuiz!();
+                      } finally {
+                        if (mounted) setState(() => _quizzing = false);
+                      }
+                    },
+              child: Text('Quiz me'),
+            ),
+        ]),
+      ),
     );
   }
 
@@ -522,6 +538,21 @@ class _CoachPanelState extends State<CoachPanel> {
     final lesson = coach.lessonOf(page), state = coach.stateOf(page);
     final (gap, error) = coach.gapOf(page);
     return [
+      // (sparse slides taught together: each can be looked at)
+      if (coach.group.length > 1)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Paper.gapM),
+          child: Wrap(spacing: Paper.gapS, runSpacing: Paper.gapS, children: [
+            for (final p in coach.group)
+              ChoiceChip(
+                key: ValueKey('coach-page-$p'),
+                label: Text.verbatim(tr('Slide {n}', {'n': p + 1})),
+                selected: coach.viewed == p,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Paper.radius), side: BorderSide(color: theme.colorScheme.outlineVariant)),
+                onSelected: (_) => coach.look(p),
+              ),
+          ]),
+        ),
       if (lesson == null && coach.making(page)) ...[_quiet('Reading the page...', key: const ValueKey('coach-reading')), const LinearProgressIndicator(minHeight: 2)],
       if (lesson == null && !coach.making(page)) ...[
         switch (gap) {
@@ -552,7 +583,7 @@ class _CoachPanelState extends State<CoachPanel> {
           TextButton(key: const ValueKey('coach-example'), onPressed: coach.retelling ? null : () => coach.retell(CoachRetelling.example), child: Text('An example')),
           if (widget.onReadAloud != null)
             TextButton(key: const ValueKey('coach-read'), onPressed: () => widget.onReadAloud!([lesson.explanation, lesson.remember].join('\n')), child: Text('Read aloud')),
-          if (widget.onKeep != null && lesson.quotes.isNotEmpty && (widget.canKeep?.call(page) ?? true))
+          if (widget.onKeep != null && lesson.quotes.isNotEmpty && coach.group.any((p) => widget.canKeep?.call(p) ?? true))
             TextButton(
               key: const ValueKey('coach-keep'),
               onPressed: () async {
@@ -567,7 +598,7 @@ class _CoachPanelState extends State<CoachPanel> {
               final cardKey = 'lesson:${coach.keyOf(page)}';
               final saved = _savedCards.contains(cardKey);
               final check = lesson.check;
-              final front = check != null ? check.question : tr('Key takeaway (Page {n})', {'n': page + 1});
+              final front = check != null ? check.question : tr('Key takeaway (Page {n})', {'n': _numbers(page)});
               final back = check != null ? check.options[check.answer] : lesson.remember;
               return TextButton(
                 key: const ValueKey('coach-save-card'),
@@ -707,7 +738,7 @@ class _CoachPanelState extends State<CoachPanel> {
         ListTile(
           key: ValueKey('coach-recap-$p'),
           contentPadding: EdgeInsets.zero,
-          leading: Text.verbatim('${p + 1}', style: theme.textTheme.titleMedium),
+          leading: Text.verbatim(_numbers(p), style: theme.textTheme.titleMedium),
           title: Text.verbatim(coach.lessonOf(p)?.remember.isNotEmpty ?? false ? coach.lessonOf(p)!.remember : coach.stateOf(p).questions.map((q) => q.question).join(' · ')),
           subtitle: coach.stateOf(p).missed ? Text('Check missed') : null,
           onTap: () => coach.goTo(p),

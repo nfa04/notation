@@ -521,7 +521,9 @@ the infinite canvas. (`lib/review/card_worthy.dart`, `lib/margin/margin_cards.da
 `lib/screens/practise_page.dart`.)
 
 ### Coach mode
-The coach goes through a note with you, page by page: it lights up the lines that matter (only words that really are on the page), explains them, asks one small question and takes yours. It stands beside the pages (below them on a phone). Open it from a note's menu ("Coach me through it"), the assistant, *Study now*, or "Walk me through" in a study session, which brings you back to the session afterwards. The highlights are only shown while the coach is there; *Keep highlights* writes them into the note. At the end it sums up what you went through and can quiz you on it; the quiz counts for what you know, the questions on the way do not. It needs an AI model to explain; without one you can still go through the pages and keep your questions. Switch it off under Features.
+The coach goes through a note with you, page by page (sparse slides that follow each other, under about 40 words and with nothing added
+on them, are taken together: up to 4 slides or 150 words, with one explanation and one check; the panel says "Slides 3-6" and has a chip
+for each): it lights up the lines that matter (only words that really are on the page), explains them, asks one small question and takes yours. It stands beside the pages (below them on a phone). Open it from a note's menu ("Coach me through it"), the assistant, *Study now*, or in a study session (the *With coach* choice of the slides step, or "Walk me through"), which brings you back to the session afterwards; going back after the walk's end marks the step done. The highlights are only shown while the coach is there; *Keep highlights* writes them into the note. At the end it sums up what you went through and can quiz you on it; the quiz counts for what you know, the questions on the way do not. It needs an AI model to explain; without one you can still go through the pages and keep your questions. Switch it off under Features.
 
 ### Show as text
 

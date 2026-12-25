@@ -1,0 +1,80 @@
+name: Store screenshots
+
+# Makes the store screenshots with the real app on Linux (on a virtual screen) and its made-up demo library: integration_test/screenshots_test.dart.
+# The pictures are an artifact of the run; nothing is committed from here. Look at them, then put them in the repository (docs/releasing.md).
+on:
+  push:
+    paths:
+      - integration_test/screenshots_test.dart
+      - .github/workflows/screenshots.yml
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.47.7 # keep in step with ci.yml
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Linux build tools and a screen
+        run: |
+          opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          sudo apt-get $opts update
+          sudo apt-get $opts install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev liblzma-dev xvfb dbus
+      - run: flutter pub get
+      # (a private session bus with no services, as in nightly.yml)
+      - name: Private session bus
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke/data" "$RUNNER_TEMP/shots"
+          cat > "$RUNNER_TEMP/bus.conf" <<BUS
+          <busconfig>
+            <type>session</type>
+            <listen>unix:path=$RUNNER_TEMP/bus.sock</listen>
+            <auth>EXTERNAL</auth>
+            <policy context="default">
+              <allow send_destination="*" eavesdrop="true"/>
+              <allow eavesdrop="true"/>
+              <allow own="*"/>
+            </policy>
+          </busconfig>
+          BUS
+          dbus-daemon --config-file="$RUNNER_TEMP/bus.conf" --fork
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=$RUNNER_TEMP/bus.sock" >> "$GITHUB_ENV"
+      # The script logs a screen it could not reach and goes on, so what counts is that all nine store pictures of both sizes are there.
+      # (the exit code of the flutter tool is not used: see native-priority.yml)
+      - name: Take the pictures
+        run: |
+          timeout 25m xvfb-run -a flutter test integration_test/screenshots_test.dart -d linux 2>&1 | tee "$RUNNER_TEMP/shots/log.txt" || true
+          missing=0
+          for n in 1 2 3 4 5 6 7 8 9; do
+            for d in android/en-US/images/phoneScreenshots desktop-screenshots; do
+              [ -s "$RUNNER_TEMP/shots/fastlane/metadata/$d/$n.png" ] || { echo "missing: $d/$n.png"; missing=1; }
+            done
+          done
+          exit $missing
+        env:
+          SMOKE_DIR: ${{ runner.temp }}/smoke/data
+          XDG_DATA_HOME: ${{ runner.temp }}/smoke/data
+          SMOKE_REPO: ${{ github.workspace }}
+          SHOT_OUT: ${{ runner.temp }}/shots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: store-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 7
+          if-no-files-found: warn

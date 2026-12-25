@@ -18,6 +18,16 @@ void main() {
     }
   });
 
+  test('how long ago something was: one hour and one day are not plural', () {
+    final now = DateTime(2026, 12, 25, 12);
+    String ago(Duration d) => agoText(now.subtract(d), now: now);
+    AppLanguage.instance = AppLanguage.inMemory('en');
+    expect([for (final d in const [Duration(seconds: 5), Duration(minutes: 1), Duration(hours: 1), Duration(hours: 5), Duration(days: 1), Duration(days: 3)]) ago(d)],
+        ['just now', '1 min ago', '1 hour ago', '5 hours ago', '1 day ago', '3 days ago']);
+    AppLanguage.instance = AppLanguage.inMemory('de');
+    expect([ago(const Duration(hours: 1)), ago(const Duration(days: 1)), ago(const Duration(days: 3))], ['vor 1 Stunde', 'vor 1 Tag', 'vor 3 Tagen']);
+  });
+
   test('tr gives the text of the language in use, fills places, and falls back to English', () {
     AppLanguage.instance = AppLanguage.inMemory('en');
     expect(tr('Settings'), 'Settings');

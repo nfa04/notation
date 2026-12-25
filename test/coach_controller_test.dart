@@ -13,8 +13,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/temp_dir.dart';
 
-const _cells = 'The cell is the basic unit of all living things on earth';
-const _dna = 'The nucleus holds the DNA that tells the cell what it does';
+// (forty words and more, so that pages of these are not taken together)
+const _more = ' and it is written here at some length so that a page of it is not one of the sparse ones that are gone through together with their neighbours in one group';
+const _cells = 'The cell is the basic unit of all living things on earth$_more';
+const _dna = 'The nucleus holds the DNA that tells the cell what it does$_more';
+
+/// A sparse page: [words] words, told apart by [name].
+String _sparse(String name, [int words = 12]) => [name, for (var i = 1; i < words; i++) 'w$i'].join(' ');
 
 const _reply = 'EXPLAIN: About cells.\nREMEMBER: Cells are units.\nQUOTE: basic unit\nQUESTION: What?\nA: yes\nB: no\nANSWER: A';
 
@@ -316,5 +321,101 @@ void main() {
     expect(c.page, 1, reason: 'only page containing nucleus matches');
     expect(prompts.last, contains('nucleus'));
     c.dispose();
+  });
+
+  test('sparse slides that follow each other are one group, up to four, with one lesson and one check', () async {
+    final pages = [for (var i = 0; i < 6; i++) _sparse('slide$i'), _cells];
+    final c = coach(pages);
+    await c.load();
+    await settle();
+    expect(c.group, [0, 1, 2, 3]);
+    expect((c.page, c.at, c.pageCount), (0, 0, 7));
+    expect(asked, hasLength(2), reason: 'this group and the next one');
+    expect(asked.first, contains('Pages 1-4:'));
+    expect(asked.first, contains('[Page 3]'));
+    expect(c.keyOf(2), coachPageKey(pages.sublist(0, 4).join('\n\n'), 0));
+    expect(c.lessonOf(3), c.lessonOf(0));
+    c.look(2);
+    expect((c.page, c.viewed), (0, 2));
+
+    c.next();
+    await settle();
+    expect((c.group, c.at), ([4, 5], 4));
+    c.next();
+    await settle();
+    expect(c.group, [6]);
+    expect(c.keyOf(6), coachPageKey(_cells, 6), reason: 'a page alone goes by what it always did');
+    c.back();
+    expect(c.group, [4, 5]);
+    c.goTo(2);
+    expect((c.group, c.viewed), ([0, 1, 2, 3], 2));
+
+    await c.answerCheck(0, 1);
+    c.goTo(6);
+    c.next();
+    expect(c.finished, isTrue);
+    expect(c.reachedEnd, isTrue);
+    expect(c.taught, [0, 4, 6]);
+    expect(c.missedPages, [0]);
+    expect(c.facts(note).map((f) => f.page), [0, 4, 6]);
+    await settle();
+    expect(await CoachStore.visitedPages(LearningRepository(db), note), {0, 1, 2, 3, 4, 5, 6});
+    expect((await CoachStore.listActive(LearningRepository(db))).single.visitedCount, 7);
+    c.goTo(0);
+    expect(c.reachedEnd, isTrue, reason: 'looking at a page again does not undo having got to the end');
+    await settle();
+    c.dispose();
+  });
+
+  test('a group ends at 150 words, at a divider and at a slide that is skipped', () async {
+    final long = coach([for (var i = 0; i < 5; i++) _sparse('s$i', 39)]);
+    await long.load();
+    expect(long.group, [0, 1, 2]);
+    await settle();
+    long.dispose();
+
+    final pages = [_sparse('a'), _sparse('b'), 'Part 2: DNA Structure, Replication and Gene Expression', _sparse('c'), 'References\nAlberts et al. Molecular Biology of the Cell, 7th edition'];
+    final c = coach(pages);
+    await c.load();
+    expect(c.group, [0, 1]);
+    c.next();
+    expect(c.group, [2, 3, 4], reason: 'a divider starts a group');
+    c.setAutoSkip(true);
+    expect([c.groupOf(2), c.groupOf(3), c.groupOf(4)], [[2], [3], [4]], reason: 'what is skipped is in no group');
+    expect(c.group, [3]);
+    c.setAutoSkip(false);
+    expect(c.group, [2, 3, 4]);
+    expect(c.viewed, 3);
+    await settle();
+    c.dispose();
+  });
+
+  test('a short divider starts a group too', () async {
+    final c = coach([_sparse('a'), 'Part 2: Genetics', _sparse('b')], model: false);
+    await c.load();
+    await settle();
+    expect([c.groupOf(0), c.groupOf(1)], [[0], [1, 2]]);
+    c.dispose();
+  });
+
+  test('the pages of a PDF are grouped, but not one with something added on it or one that is a picture', () async {
+    final pages = [_sparse('a'), _sparse('b'), _sparse('drawn'), _sparse('c'), _sparse('d'), 'diagram'];
+    final c = CoachController(
+      CoachSource(pages: () async => pages, model: () => null, hasVisuals: (p) async => true, hasAdditions: (p) async => p == 2),
+      CoachStore.memory(note),
+    );
+    await c.load();
+    await settle();
+    expect([c.groupOf(0), c.groupOf(2), c.groupOf(3), c.groupOf(5)], [[0, 1], [2], [3, 4], [5]]);
+    c.dispose();
+  });
+
+  test('pages that go by their number count as visited also without the pages being kept', () async {
+    final repo = LearningRepository(db);
+    final group = LearningRepository.coachGroup(note);
+    await repo.putCoach(note, 'page', {'v': true}, id: '$group:p3');
+    await repo.putCoach(note, 'page', {'v': true}, id: '$group:p3:dq');
+    await repo.putCoach(note, 'page', {'v': true}, id: '$group:tabc');
+    expect(await CoachStore.visitedPages(repo, note), {3});
   });
 }

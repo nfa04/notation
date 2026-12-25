@@ -180,6 +180,29 @@ void main() {
     expect(find.byKey(const ValueKey('extensions-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('extension-install-file')), findsOneWidget);
     expect(kIsWeb, isFalse, reason: 'the entry is left out in the browser, where extensions do not run');
+
+    // the Folders place: one menu button in the corner (its own drawer once put a second one under it), room for the title, the rest in a menu
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Folders')));
+    // (the page starts to read the library when it is first drawn, and shows a turning circle until it is done: nothing settles before that)
+    for (var i = 0; i < 100 && find.byKey(const ValueKey('folders-more')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    }
+    await settle(tester);
+    final bar = find.ancestor(of: find.byKey(const ValueKey('folders-more')), matching: find.byType(AppBar));
+    expect(bar, findsOneWidget);
+    expect(find.byKey(const ValueKey('phone-menu')), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.byType(DrawerButton)), findsNothing);
+    final corner = tester.getRect(find.byKey(const ValueKey('phone-menu')));
+    final title = find.descendant(of: bar, matching: find.text('Folders'));
+    expect(tester.getRect(title).overlaps(corner), isFalse);
+    expect(tester.getSize(title).width, greaterThan(100), reason: 'the title is not squeezed out by the buttons');
+    await tester.tap(find.byKey(const ValueKey('folders-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('menu-new-board')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('menu-select-notes')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('folders-more')), findsNothing, reason: 'the bar for selected notes is there instead');
     await tester.pumpWidget(const SizedBox());
   });
 }

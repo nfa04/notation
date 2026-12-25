@@ -1070,6 +1070,11 @@ class _FolderViewState extends State<FolderView> {
     if (!_loaded) return const Center(child: CircularProgressIndicator.adaptive());
     final selectedHere = _selectedHere;
     final narrow = _narrow;
+    final more = <({String key, IconData icon, String label, VoidCallback onTap})>[
+      (key: 'select-notes', icon: Symbols.checklist_rtl, label: tr('Select notes'), onTap: () => setState(() => _selecting = true)),
+      (key: 'new-board', icon: Symbols.dashboard, label: tr('New board'), onTap: _newBoard),
+      if (widget.templates != null) (key: 'new-from-template', icon: Symbols.dashboard_customize, label: tr('New note from a template'), onTap: _fromTemplate),
+    ];
     return Appear(rise: 0, child: PopScope(
       canPop: !(narrow && _inRealFolder && !_selecting),
       onPopInvokedWithResult: (didPop, _) {
@@ -1092,34 +1097,32 @@ class _FolderViewState extends State<FolderView> {
               allFavorite: selectedHere.isNotEmpty && _visibleNotes.where((n) => _selected.contains(n.id)).every((n) => n.favorite),
             )
           : AppBar(
+              // (narrow: the shell puts its menu button over this corner, so the bar must not add the button of the drawer of the folders there
+              // too; the title starts after that corner, and what is used less is in the menu, or no room is left for the title)
+              automaticallyImplyLeading: false,
+              leading: narrow ? const SizedBox.shrink() : null,
+              leadingWidth: narrow ? AppBarTheme.of(context).titleSpacing ?? NavigationToolbar.kMiddleSpacing : null,
+              titleSpacing: narrow ? 0 : null,
               title: const Text('Folders'),
               actions: [
                 if (narrow) IconButton(icon: const Icon(Symbols.account_tree), tooltip: tr('Folders'), onPressed: () => _scaffoldKey.currentState?.openDrawer()),
                 if (widget.sync != null) SyncNowButton(sync: widget.sync!, shares: widget.collab?.nativeShares),
-                IconButton(
-                  key: const ValueKey('select-notes'),
-                  tooltip: tr('Select notes'),
-                  icon: const Icon(Symbols.checklist_rtl),
-                  onPressed: () => setState(() => _selecting = true),
-                ),
-                IconButton(
-                  key: const ValueKey('new-board'),
-                  tooltip: tr('New board'),
-                  icon: const Icon(Symbols.dashboard),
-                  onPressed: _newBoard,
-                ),
-                if (widget.templates != null)
-                  IconButton(
-                    key: const ValueKey('new-from-template'),
-                    tooltip: tr('New note from a template'),
-                    icon: const Icon(Symbols.dashboard_customize),
-                    onPressed: _fromTemplate,
-                  ),
+                if (!narrow)
+                  for (final a in more) IconButton(key: ValueKey(a.key), tooltip: a.label, icon: Icon(a.icon), onPressed: a.onTap),
                 IconButton(
                   icon: const Icon(Symbols.create_new_folder),
                   tooltip: tr(_inRealFolder ? 'New subfolder' : 'New folder'),
                   onPressed: () => _newFolder(parentId: _inRealFolder ? _scope : null),
                 ),
+                if (narrow)
+                  PopupMenuButton<String>(
+                    key: const ValueKey('folders-more'),
+                    tooltip: tr('More'),
+                    onSelected: (key) => more.firstWhere((a) => a.key == key).onTap(),
+                    itemBuilder: (_) => [
+                      for (final a in more) PopupMenuItem(key: ValueKey('menu-${a.key}'), value: a.key, child: ListTile(leading: Icon(a.icon), title: Text.verbatim(a.label), contentPadding: EdgeInsets.zero)),
+                    ],
+                  ),
                 const SizedBox(width: 8),
               ],
             ),
@@ -1670,7 +1673,7 @@ class _FolderViewState extends State<FolderView> {
                 ),
               ),
         title: Text.verbatim(n.shownTitle, overflow: TextOverflow.ellipsis),
-        subtitle: Text.verbatim('${n.favorite && _narrow ? '★ ' : ''}${_ago(n.updatedAt)}$where${_tagLabel(n)}', overflow: TextOverflow.ellipsis),
+        subtitle: Text.verbatim('${n.favorite && _narrow ? '★ ' : ''}${agoText(n.updatedAt)}$where${_tagLabel(n)}', overflow: TextOverflow.ellipsis),
         onTap: () => _selecting || selectModifierPressed ? _toggleSelected(n.id) : widget.onOpenNote(n.id),
         trailing: _selecting
             ? null
@@ -1705,14 +1708,6 @@ class _FolderViewState extends State<FolderView> {
   String _tagLabel(NoteSummary n) {
     final tags = _noteTags[n.id];
     return tags == null || tags.isEmpty ? '' : '  -  ${(tags.toList()..sort()).map((t) => '#$t').join(' ')}';
-  }
-
-  static String _ago(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return tr('just now');
-    if (d.inMinutes < 60) return tr('{n} mins ago', {'n': d.inMinutes});
-    if (d.inHours < 24) return tr('{n} hours ago', {'n': d.inHours});
-    return tr('{n} days ago', {'n': d.inDays});
   }
 }
 

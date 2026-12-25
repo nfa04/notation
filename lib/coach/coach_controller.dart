@@ -1,5 +1,6 @@
 /// The walk through a note: which page is in front, what the coach says about it (made when the page comes, the next one ahead), what
-/// was asked and answered. It shows nothing; the panel listens to it.
+/// was asked and answered. Sparse slides that follow each other are gone through as one group, with one lesson and one check. It shows
+/// nothing; the panel listens to it.
 library;
 
 import 'dart:async';
@@ -14,6 +15,16 @@ import '../util/user_message.dart';
 import 'coach_lesson.dart';
 import 'coach_state.dart';
 import 'slide_classifier.dart';
+
+/// Slides with fewer words than this are sparse; a group of them has at most [_groupPages] pages and [_groupWords] words.
+const _sparseWords = 40, _groupPages = 4, _groupWords = 150;
+
+/// A short heading that opens a part ("Part 2: Genetics").
+final _dividerHeading = RegExp(
+  r'^(?:part|chapter|section|module|unit|lecture|teil|kapitel|abschnitt|vorlesung|chapitre|partie|secci[oó]n)(?![\p{L}\p{N}])',
+  caseSensitive: false,
+  unicode: true,
+);
 
 typedef CoachModel = Future<String> Function(AiPrompt prompt, {AiCancel? cancel});
 
@@ -40,7 +51,11 @@ class CoachSource {
   /// Whether a page has visuals (diagrams, images, strokes) worth keeping even if its text is short.
   final Future<bool> Function(int page)? hasVisuals;
 
-  const CoachSource({required this.pages, required this.model, this.images = _noImages, this.hasVisuals});
+  /// Whether something was added on a page (strokes, pictures): such a page is not grouped with others. Null: [hasVisuals] says it (every
+  /// page of a PDF has visuals, so an editor has to tell the two apart).
+  final Future<bool> Function(int page)? hasAdditions;
+
+  const CoachSource({required this.pages, required this.model, this.images = _noImages, this.hasVisuals, this.hasAdditions});
 
   static Future<List<AiImage>> _noImages(int page) async => const [];
 }
@@ -89,10 +104,17 @@ class CoachController extends ChangeNotifier {
   List<int> _pages = const [];
   final Map<int, SlideClassification> _classifications = {};
   List<int> _lastSkipped = const [];
-  int _at = 0;
-  bool _loaded = false, _finished = false, _disposed = false;
 
-  /// The lessons being made, by page, with what stops each.
+  /// The pages of the walk in the groups they are taught in (most are one page), and which group each page is in.
+  List<List<int>> _groups = const [];
+  Map<int, int> _groupAt = const {};
+  final Set<int> _groupable = {}, _dividers = {};
+
+  /// The group in front, and the page of it that is looked at.
+  int _at = 0, _view = 0;
+  bool _loaded = false, _finished = false, _reachedEnd = false, _disposed = false;
+
+  /// The lessons being made, by the first page of their group, with what stops each.
   final _making = <int, (Future<void>, AiCancel)>{};
   final _gaps = <int, (CoachGap, String)>{};
 
@@ -100,13 +122,38 @@ class CoachController extends ChangeNotifier {
 
   /// Past the last page: the recap is shown.
   bool get finished => _finished;
+
+  /// Whether the walk got to its end once, also when a page was looked at again since.
+  bool get reachedEnd => _reachedEnd;
   int get pageCount => _pages.length;
 
-  /// The place in the walk (from 0).
-  int get at => _at;
+  /// The place in the walk (from 0): that of the first page of the group in front.
+  int get at => _groups.isEmpty ? 0 : _pages.indexOf(_groups[_at].first);
 
-  /// The page of the note in front; null: nothing to go through.
-  int? get page => _pages.isEmpty ? null : _pages[_at];
+  /// The page of the note in front (the first of its group); null: nothing to go through.
+  int? get page => _groups.isEmpty ? null : _groups[_at].first;
+
+  /// The pages taught together with the one in front (one, but for sparse slides).
+  List<int> get group => _groups.isEmpty ? const [] : List.unmodifiable(_groups[_at]);
+
+  /// The page of the group in front that is looked at.
+  int? get viewed => _groups.isEmpty ? null : _view;
+
+  /// The pages taught together with [page].
+  List<int> groupOf(int page) {
+    final i = _groupAt[page];
+    return i == null ? [page] : _groups[i];
+  }
+
+  /// What the group of [page] says (the text of the page, when it is alone).
+  String groupText(int page) => groupOf(page).map(textOf).join('\n\n');
+
+  /// Looks at [page] of the group in front.
+  void look(int page) {
+    if (page == _view || !group.contains(page)) return;
+    _view = page;
+    notifyListeners();
+  }
 
   /// All pages of the note within the base [range], including skipped ones (for the slide navigator).
   List<int> get allPages => List.unmodifiable(_allPages);
@@ -133,13 +180,13 @@ class CoachController extends ChangeNotifier {
       _classifications[page] ?? classifySlide(textOf(page), page: page, totalPages: _texts.length);
 
   String textOf(int page) => page >= 0 && page < _texts.length ? _texts[page] : '';
-  String keyOf(int page) => coachPageKey(textOf(page), page, focusTopic: _focusTopic ?? '', depth: _depth);
+  String keyOf(int page) => coachPageKey(groupText(page), groupOf(page).first, focusTopic: _focusTopic ?? '', depth: _depth);
   CoachPageState stateOf(int page) => store.page(keyOf(page));
   CoachLesson? lessonOf(int page) => stateOf(page).lesson;
 
   /// Whether the lesson of [page] is being made.
-  bool making(int page) => _making.containsKey(page);
-  (CoachGap, String) gapOf(int page) => _gaps[page] ?? (CoachGap.none, '');
+  bool making(int page) => _making.containsKey(groupOf(page).first);
+  (CoachGap, String) gapOf(int page) => _gaps[groupOf(page).first] ?? (CoachGap.none, '');
 
   /// Reads the pages and goes to where the person was (or to [at], a page of the note).
   Future<void> load({int? at}) async {
@@ -153,44 +200,85 @@ class CoachController extends ChangeNotifier {
     final (from, to) = range ?? (0, texts.length - 1);
     _allPages = [for (var p = math.max(0, from); p <= math.min(texts.length - 1, to); p++) p];
     _classifications.clear();
+    _groupable.clear();
+    _dividers.clear();
     for (final p in _allPages) {
       final text = textOf(p);
-      var visuals = false;
-      if (source.hasVisuals != null && text.trim().length < 200) {
+      final words = classifySlide(text, page: p, totalPages: texts.length).wordCount;
+      var visuals = false, added = false;
+      if (source.hasVisuals != null && (text.trim().length < 200 || words < _sparseWords)) {
         try {
           visuals = await source.hasVisuals!(p);
         } catch (_) {}
       }
+      if (source.hasAdditions != null && words < _sparseWords) {
+        try {
+          added = await source.hasAdditions!(p);
+        } catch (_) {
+          added = true;
+        }
+      } else {
+        added = visuals;
+      }
       if (_disposed) return;
       _classifications[p] = classifySlide(text, page: p, totalPages: texts.length, hasVisuals: visuals);
+      // (a page with next to no words that is a picture may be a diagram: it stands alone)
+      if (words < _sparseWords && !added && !(words < 8 && visuals)) _groupable.add(p);
+      // (a divider starts a new group, also where the visuals of a PDF page keep it from being classified as one)
+      // (one of under 8 words is classified as thin before it is looked at as a divider)
+      final kind = classifySlide(text, page: p, totalPages: texts.length).kind;
+      if (kind == SlideKind.divider || kind == SlideKind.thin && _dividerHeading.hasMatch(text.trim())) _dividers.add(p);
     }
 
     _rebuildActivePages();
     final want = at ?? store.place;
     final explicitAt = at != null;
-    var i = want == null ? -1 : _pages.indexOf(want);
-    if (i < 0) i = 0;
+    var i = want == null ? 0 : _groupAt[want] ?? 0;
     _lastSkipped = const [];
-    if (_autoSkip && !explicitAt && _pages.isNotEmpty) {
-      final skipped = <int>[];
+    if (_autoSkip && !explicitAt && _groups.isNotEmpty) {
       var j = i;
-      while (j < _pages.length && !classificationOf(_pages[j]).important) {
-        skipped.add(_pages[j]);
+      while (j < _groups.length && !_important(j)) {
         j++;
       }
-      if (j < _pages.length) {
+      if (j < _groups.length) {
+        _lastSkipped = _pagesOfGroups(i, j);
         i = j;
-        _lastSkipped = skipped;
       }
     }
     _at = i;
     _loaded = true;
-    _arrive();
+    _arrive(view: explicitAt && want != null && _groupAt[want] == i ? want : null);
+  }
+
+  bool _important(int group) => classificationOf(_groups[group].first).important;
+
+  List<int> _pagesOfGroups(int from, int to) => [for (var i = from; i < to; i++) ..._groups[i]];
+
+  /// Puts the pages of the walk into groups: sparse pages that follow each other (and would not be skipped) are one, up to
+  /// [_groupPages] pages and [_groupWords] words; a divider starts a new one.
+  void _regroup() {
+    final groups = <List<int>>[];
+    var words = 0;
+    bool joins(int p) => _groupable.contains(p) && (!_autoSkip || classificationOf(p).important);
+    for (final p in _pages) {
+      final w = classificationOf(p).wordCount;
+      final last = groups.lastOrNull;
+      if (last != null && last.last == p - 1 && joins(last.last) && joins(p) && !_dividers.contains(p) && last.length < _groupPages && words + w <= _groupWords) {
+        last.add(p);
+        words += w;
+      } else {
+        groups.add([p]);
+        words = w;
+      }
+    }
+    _groups = groups;
+    _groupAt = {for (final (i, g) in groups.indexed) for (final p in g) p: i};
   }
 
   void _rebuildActivePages() {
     if (_texts.isEmpty) {
       _pages = const [];
+      _regroup();
       return;
     }
     final (from, to) = _activeRange ?? range ?? (0, _texts.length - 1);
@@ -207,40 +295,43 @@ class CoachController extends ChangeNotifier {
         ];
         if (matched.isNotEmpty) {
           _pages = matched;
+          _regroup();
           return;
         }
       }
     }
     _pages = scoped;
+    _regroup();
   }
 
   int? _nextIndex(int from) {
-    for (var i = from + 1; i < _pages.length; i++) {
-      if (!_autoSkip || classificationOf(_pages[i]).important) return i;
+    for (var i = from + 1; i < _groups.length; i++) {
+      if (!_autoSkip || _important(i)) return i;
     }
     return null;
   }
 
   int? _prevIndex(int from) {
     for (var i = from - 1; i >= 0; i--) {
-      if (!_autoSkip || classificationOf(_pages[i]).important) return i;
+      if (!_autoSkip || _important(i)) return i;
     }
     return null;
   }
 
   void next() {
-    if (_finished || _pages.isEmpty) return;
+    if (_finished || _groups.isEmpty) return;
     final target = _nextIndex(_at);
     if (target == null) {
       _finished = true;
-      _lastSkipped = [for (var i = _at + 1; i < _pages.length; i++) _pages[i]];
+      _reachedEnd = true;
+      _lastSkipped = _pagesOfGroups(_at + 1, _groups.length);
       // (a walk that was finished starts over)
       unawaited(store.setPlace(_pages.first));
       _stop(const {});
       notifyListeners();
       return;
     }
-    _lastSkipped = [for (var i = _at + 1; i < target; i++) _pages[i]];
+    _lastSkipped = _pagesOfGroups(_at + 1, target);
     _at = target;
     _arrive();
   }
@@ -249,7 +340,7 @@ class CoachController extends ChangeNotifier {
     if (_finished) {
       _finished = false;
       _lastSkipped = const [];
-      if (_autoSkip && _pages.isNotEmpty && !classificationOf(_pages[_at]).important) {
+      if (_autoSkip && _groups.isNotEmpty && !_important(_at)) {
         final prev = _prevIndex(_at);
         if (prev != null) _at = prev;
       }
@@ -263,48 +354,59 @@ class CoachController extends ChangeNotifier {
           return;
         }
       } else {
-        _lastSkipped = [for (var i = target + 1; i < _at; i++) _pages[i]];
+        _lastSkipped = _pagesOfGroups(target + 1, _at);
         _at = target;
       }
     }
     _arrive();
   }
 
-  /// Goes directly to [page] of the note (even if classified non-important).
+  /// Goes to the group of [page] of the note and looks at that page (even if classified non-important).
   void goTo(int page) {
-    var i = _pages.indexOf(page);
-    if (i < 0 && _allPages.contains(page)) {
+    var i = _groupAt[page];
+    if (i == null && _allPages.contains(page)) {
       _activeRange = range;
       _focusOnlyMatching = false;
+      _stop(const {});
       _rebuildActivePages();
-      i = _pages.indexOf(page);
+      i = _groupAt[page];
     }
-    if (i < 0) return;
+    if (i == null) return;
     _at = i;
     _finished = false;
     _lastSkipped = const [];
-    _arrive();
+    _arrive(view: page);
   }
 
   /// Turns auto-skip of non-important slides on or off.
   void setAutoSkip(bool enabled) {
     if (_autoSkip == enabled) return;
+    final current = viewed;
     _autoSkip = enabled;
     _lastSkipped = const [];
-    if (_loaded && !_finished && _autoSkip && _pages.isNotEmpty && !classificationOf(_pages[_at]).important) {
+    if (!_loaded) {
+      notifyListeners();
+      return;
+    }
+    // (what is skipped is not grouped, so the groups may be others now)
+    _stop(const {});
+    _gaps.clear();
+    _regroup();
+    _at = current == null ? 0 : _groupAt[current] ?? 0;
+    if (_finished) {
+      notifyListeners();
+      return;
+    }
+    if (_autoSkip && _groups.isNotEmpty && !_important(_at)) {
       final target = _nextIndex(_at);
       if (target != null) {
-        _lastSkipped = [for (var i = _at; i < target; i++) _pages[i]];
+        _lastSkipped = _pagesOfGroups(_at, target);
         _at = target;
         _arrive();
         return;
       }
     }
-    if (_loaded && !_finished) {
-      _arrive();
-      return;
-    }
-    notifyListeners();
+    _arrive(view: current);
   }
 
   /// Changes explanation depth (quick, standard, deep).
@@ -329,7 +431,7 @@ class CoachController extends ChangeNotifier {
     final nextMatching = nextTopic != null && onlyMatching;
     final changed = nextTopic != _focusTopic || nextRange != _activeRange || nextMatching != _focusOnlyMatching;
     if (!changed) return;
-    final currentPage = page;
+    final currentPage = viewed;
     _focusTopic = nextTopic;
     _activeRange = nextRange;
     _focusOnlyMatching = nextMatching;
@@ -343,30 +445,32 @@ class CoachController extends ChangeNotifier {
     }
     _rebuildActivePages();
     _finished = false;
-    var i = currentPage == null ? -1 : _pages.indexOf(currentPage);
-    if (i < 0) i = 0;
-    if (_autoSkip && _pages.isNotEmpty && !classificationOf(_pages[i]).important) {
+    var i = currentPage == null ? 0 : _groupAt[currentPage] ?? 0;
+    if (_autoSkip && _groups.isNotEmpty && !_important(i)) {
       final target = _nextIndex(i);
       if (target != null) {
-        _lastSkipped = [for (var k = i; k < target; k++) _pages[k]];
+        _lastSkipped = _pagesOfGroups(i, target);
         i = target;
       }
     }
     _at = i;
-    _arrive();
+    _arrive(view: currentPage != null && _groupAt[currentPage] == i ? currentPage : null);
   }
 
-  void _arrive() {
+  void _arrive({int? view}) {
     final page = this.page;
     if (page != null) {
+      _view = view ?? page;
       final state = stateOf(page);
-      if (!state.visited) {
+      final known = state.on.containsAll(group);
+      if (!state.visited || !known) {
         state.visited = true;
+        state.on.addAll(group);
         unawaited(store.save(keyOf(page)));
       }
       unawaited(store.setPlace(page));
       final nextIdx = _nextIndex(_at);
-      final ahead = nextIdx == null ? null : _pages[nextIdx];
+      final ahead = nextIdx == null ? null : _groups[nextIdx].first;
       _stop({page, ?ahead});
       // (one after the other: a model on the device answers one thing at a time)
       unawaited(_lesson(page).then((_) async {
@@ -402,7 +506,8 @@ class CoachController extends ChangeNotifier {
 
   Future<void> _make(int page, AiCancel cancel) async {
     try {
-      final text = textOf(page);
+      final pages = List.of(groupOf(page)), key = keyOf(page), state = stateOf(page);
+      final text = groupText(page);
       final thin = isThinPage(text);
       final model = source.model();
       if (model == null) {
@@ -410,20 +515,24 @@ class CoachController extends ChangeNotifier {
         return;
       }
       // (a picture is only worth its cost where the words say little)
-      final images = text.length < 400 ? await source.images(page) : const <AiImage>[];
+      final images = [
+        for (final p in pages)
+          if (textOf(p).length < 400) ...await source.images(p),
+      ];
       if (cancel.cancelled || _disposed) return;
       if (thin && images.isEmpty) {
         _gaps[page] = (CoachGap.thin, '');
         return;
       }
-      final prevIdx = _prevIndex(_pages.indexOf(page));
+      final prevIdx = _prevIndex(_groupAt[page] ?? 0);
       final prompt = lessonPrompt(
         pageText: text,
         page: page,
         outline: outlineOf(_texts),
-        previous: prevIdx == null ? '' : lessonOf(_pages[prevIdx])?.remember ?? '',
+        previous: prevIdx == null ? '' : lessonOf(_groups[prevIdx].first)?.remember ?? '',
         focusTopic: _focusTopic ?? '',
         depth: _depth,
+        group: [for (final p in pages) (p, textOf(p))],
       ).withImages(images);
       final reply = await model(prompt, cancel: cancel);
       if (cancel.cancelled || _disposed) return;
@@ -432,8 +541,8 @@ class CoachController extends ChangeNotifier {
         _gaps[page] = (CoachGap.failed, '');
         return;
       }
-      stateOf(page).lesson = lesson;
-      await store.save(keyOf(page));
+      state.lesson = lesson;
+      await store.save(key);
     } catch (e) {
       if (!cancel.cancelled) _gaps[page] = (CoachGap.failed, userMessage(e));
     }
@@ -469,7 +578,7 @@ class CoachController extends ChangeNotifier {
     _retellFailed = null;
     notifyListeners();
     try {
-      final reply = await model(retellPrompt(how, pageText: textOf(page), explanation: lesson.explanation, focusTopic: _focusTopic ?? ''));
+      final reply = await model(retellPrompt(how, pageText: groupText(page), explanation: lesson.explanation, focusTopic: _focusTopic ?? ''));
       final said = reply.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
       if (_disposed) return;
       if (said.isEmpty) {
@@ -505,11 +614,11 @@ class CoachController extends ChangeNotifier {
     await store.save(keyOf(page));
   }
 
-  /// The pages gone through that have something to say in the recap.
-  List<int> get taught => [for (final p in _pages) if (stateOf(p).visited && (lessonOf(p) != null || stateOf(p).questions.isNotEmpty)) p];
+  /// The pages gone through that have something to say in the recap (of a group, the first).
+  List<int> get taught => [for (final g in _groups) if (stateOf(g.first).visited && (lessonOf(g.first) != null || stateOf(g.first).questions.isNotEmpty)) g.first];
 
   /// Pages whose check was answered wrongly.
-  List<int> get missedPages => [for (final p in _pages) if (stateOf(p).missed) p];
+  List<int> get missedPages => [for (final g in _groups) if (stateOf(g.first).missed) g.first];
 
   /// What a quiz at the end is asked about: the pages gone through, what was asked about or missed first.
   List<StudyFact> facts(String noteId) {

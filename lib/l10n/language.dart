@@ -102,3 +102,12 @@ String tr(String text, [Map<String, Object?>? args]) {
 
 /// One or many: [one] for 1, else [many]; both have `{n}`.
 String trCount(int n, String one, String many) => tr(n == 1 ? one : many, {'n': n});
+
+/// How long ago [t] was, in words: 'just now', '5 min ago', '1 hour ago', '3 days ago'.
+String agoText(DateTime t, {DateTime? now}) {
+  final d = (now ?? DateTime.now()).difference(t);
+  if (d.inMinutes < 1) return tr('just now');
+  if (d.inMinutes < 60) return tr('{n} min ago', {'n': d.inMinutes});
+  if (d.inHours < 24) return trCount(d.inHours, '{n} hour ago', '{n} hours ago');
+  return trCount(d.inDays, '{n} day ago', '{n} days ago');
+}
