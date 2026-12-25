@@ -27,6 +27,32 @@
       <li>No account, no ads, no analytics</li>
     </ul>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The dashboard with folders and recent notes</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/nfa04/notation/v0.3.0/fastlane/metadata/desktop-screenshots/1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A handwritten note</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/nfa04/notation/v0.3.0/fastlane/metadata/desktop-screenshots/2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An imported PDF with a highlight and ink on it</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/nfa04/notation/v0.3.0/fastlane/metadata/desktop-screenshots/8.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A typed document with a formula</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/nfa04/notation/v0.3.0/fastlane/metadata/desktop-screenshots/7.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The calendar</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/nfa04/notation/v0.3.0/fastlane/metadata/desktop-screenshots/3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A flashcard with its answer</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/nfa04/notation/v0.3.0/fastlane/metadata/desktop-screenshots/5.png</image>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">io.github.nfa04.notation.desktop</launchable>
   <categories>
     <category>Office</category>
@@ -52,6 +78,11 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="0.3.0" date="2026-12-25" type="development">
+      <description>
+        <p>The history of a note has branches, a graph and merging. A margin beside the page, handwriting shown as text, quiz answers written by hand, recordings written down line by line, and Write in my hand. The assistant looks through all your notes, text it made is marked, and every AI instruction can be edited. For students: Coach goes through your slides with you, and study sessions follow routines. Backups are sealed more strongly: older versions cannot open them.</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-13" type="development">
       <description>
         <p>Predicted ink, neatened handwriting, links and tables from circled ink, replaying your writing, one Export and one Share button, a crash log you can switch off, and a phone layout with a tool row. For students: PowerPoint import, a focus timer, a class timetable, study tape, shared decks and course notebooks, maths hints, vocabulary lists and a chemistry check. Echoes show related passages as you write, and the assistant answers from your notes with citations.</p>
