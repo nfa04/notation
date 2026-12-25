@@ -13,9 +13,9 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Finds your other devices on the same Wi-Fi so your notes can sync directly between them.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Shows events from your calendars next to your tasks.</string>
+	<string>Shows events from your calendars next to your tasks, and can add, change or delete events, for example those of your study plan.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Shows events from your calendars next to your tasks. Nothing is changed.</string>
+	<string>Shows events from your calendars next to your tasks, and can add, change or delete events, for example those of your study plan.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

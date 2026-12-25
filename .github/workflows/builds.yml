@@ -281,8 +281,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      # --no-web-resources-cdn: CanvasKit and the fonts come from the build itself, not from gstatic.com
-      # (blocked or offline, the page would stay white)
+      # --no-web-resources-cdn: CanvasKit and Roboto come from the build itself, not from gstatic.com (blocked or offline, the page
+      # would stay white). The option does not cover the fonts for other scripts and emoji: web/fallback_fonts, see web/flutter_bootstrap.js
       # --base-href /live/: the build is served from the "live" folder of the website
       # --wasm: a WebAssembly version next to the JavaScript one; web/flutter_bootstrap.js lets every browser with WasmGC use it
       - run: flutter build web --release --no-web-resources-cdn --wasm --base-href /live/
@@ -292,6 +292,8 @@ jobs:
             test -e "build/web/$f" || { echo "missing build/web/$f"; exit 1; }
           done
           grep -q 'gecko: true' build/web/flutter_bootstrap.js || { echo "flutter_bootstrap.js does not allow WebAssembly in every browser"; exit 1; }
+          # a new Flutter may ask for other font files; then run tool/fallback_fonts.py and commit what it changes
+          python3 tool/fallback_fonts.py --check build/web
       - run: tar -czf notation-web.tar.gz -C build/web .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'

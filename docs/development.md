@@ -33,6 +33,9 @@ The workflows in `.github/workflows/` (every action is pinned to a commit):
 - `native-priority.yml` (changes to the ONNX Runtime plugin): thread priority of the model calls on Linux, macOS and Windows.
 - `coreml-check.yml`, `coreml-probe.yml` (by hand): what the Apple GPU and Neural Engine do with the models.
 
+After an upgrade of Flutter, run `python3 tool/fallback_fonts.py` and commit what it changes in `web/fallback_fonts/`: the web version serves
+the fonts for other scripts and emoji itself, and each Flutter names the files it wants (the web job of `builds.yml` fails if one is missing).
+
 The downloads of `builds.yml` are under *Artifacts* on the run page and are kept for three days.
 
 The language models, the handwriting and speech models and the dictionaries are downloaded from inside the app when

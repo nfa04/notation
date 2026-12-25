@@ -15,6 +15,8 @@ import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.providers.OrtTensorRTProviderOptions
 import android.os.Process
+import android.system.ErrnoException
+import android.system.Os
 import android.util.Log
 import androidx.annotation.NonNull
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -190,7 +192,19 @@ class FlutterOnnxruntimePlugin : FlutterPlugin, MethodCallHandler {
                 taskQueue,
             )
         channel.setMethodCallHandler(this)
+        // ONNX Runtime after 1.28 sends usage data to Microsoft from Android too, unless this variable is set before the environment
+        // is made; the app promises that nothing about its use is collected.
+        try {
+            Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)
+        } catch (e: ErrnoException) {
+            Log.w("FlutterOnnxruntime", "ORT_DISABLE_TELEMETRY could not be set", e)
+        }
         ortEnvironment = OrtEnvironment.getEnvironment()
+        try {
+            ortEnvironment.setTelemetry(false)
+        } catch (e: OrtException) {
+            Log.w("FlutterOnnxruntime", "the telemetry could not be turned off", e)
+        }
     }
 
     /** [result] with its answers handed to the main thread, which is where a method channel's reply belongs. */
